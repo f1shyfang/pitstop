@@ -39,6 +39,36 @@ type Campaign = {
     sourceVersion?: string;
   }>;
 };
+type PlanningAngle = {
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+  active: boolean;
+};
+type AngleListScope = {
+  generation: number;
+  workspaceId: string | null;
+  campaignId: string;
+  audienceId: string;
+  epoch: number;
+};
+type AnglePageRequest = {
+  cursor: string | null;
+  mode: "replace" | "append" | "refresh";
+};
+
+function mergeAngleRows(
+  first: PlanningAngle[],
+  second: PlanningAngle[],
+): PlanningAngle[] {
+  const seen = new Set<string>();
+  return [...first, ...second].filter((angle) => {
+    if (seen.has(angle.id)) return false;
+    seen.add(angle.id);
+    return true;
+  });
+}
 
 export function Strategy({
   path,
@@ -464,20 +494,21 @@ function Planner({
   notify: (s: string) => void;
 }) {
   const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
+  const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
   const generationRef = useRef(generation);
+  const angleRequestRevisionRef = useRef(0);
+  const angleInFlightRevisionRef = useRef<number | null>(null);
+  const angleScopeEpochRef = useRef(0);
+  const angleListScopeRef = useRef<AngleListScope | null>(null);
   const router = useRouter();
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [audiencesList, setAudiencesList] = useState<Audience[]>([]);
-  const [angles, setAngles] = useState<
-    Array<{
-      id: string;
-      name: string;
-      description: string;
-      version: number;
-      active: boolean;
-    }>
-  >([]);
+  const [angles, setAngles] = useState<PlanningAngle[]>([]);
+  const [nextAngleCursor, setNextAngleCursor] = useState<string | null>(null);
+  const [anglesLoading, setAnglesLoading] = useState(false);
+  const [angleLoadError, setAngleLoadError] = useState("");
+  const [failedAngleRequest, setFailedAngleRequest] =
+    useState<AnglePageRequest | null>(null);
   const [accounts, setAccounts] = useState<
     Array<{
       id: string;
@@ -559,12 +590,119 @@ function Planner({
       setBusy(false);
     }
   }, [campaignId, planningFetch]);
+  const isAngleScopeCurrent = useCallback(
+    (scope: AngleListScope) => {
+      const current = angleListScopeRef.current;
+      return (
+        isCurrent(scope.generation) &&
+        current?.generation === scope.generation &&
+        current.workspaceId === scope.workspaceId &&
+        current.campaignId === scope.campaignId &&
+        current.audienceId === scope.audienceId &&
+        current.epoch === scope.epoch
+      );
+    },
+    [isCurrent],
+  );
+  const isAngleRequestCurrent = useCallback(
+    (scope: AngleListScope, revision: number) =>
+      isAngleScopeCurrent(scope) &&
+      angleRequestRevisionRef.current === revision,
+    [isAngleScopeCurrent],
+  );
+  const loadAnglePage = useCallback(
+    async (
+      cursor: string | null,
+      mode: "replace" | "append" | "refresh",
+    ) => {
+      if (!audienceId || !workspaceId) return;
+      const scope: AngleListScope = {
+        generation,
+        workspaceId,
+        campaignId,
+        audienceId,
+        epoch: angleListScopeRef.current?.epoch ?? angleScopeEpochRef.current,
+      };
+      if (!isAngleScopeCurrent(scope)) return;
+      const revision = ++angleRequestRevisionRef.current;
+      angleInFlightRevisionRef.current = revision;
+      setAnglesLoading(true);
+      setAngleLoadError("");
+      setFailedAngleRequest(null);
+      const query = new URLSearchParams({ audienceId });
+      if (cursor !== null) query.set("cursor", cursor);
+      try {
+        const result = await planningFetch<{
+          items: PlanningAngle[];
+          nextCursor: string | null;
+        }>(`/api/planning/angles?${query.toString()}`);
+        if (!isAngleRequestCurrent(scope, revision)) return;
+        if (mode === "append")
+          setAngles((current) => mergeAngleRows(current, result.items));
+        else if (mode === "refresh")
+          setAngles((current) => mergeAngleRows(result.items, current));
+        else setAngles(mergeAngleRows(result.items, []));
+        // Advance by the server cursor even if this page contains only IDs
+        // already loaded from a post-create refresh or an overlapping page.
+        setNextAngleCursor(result.nextCursor ?? null);
+      } catch (cause) {
+        if (!isAngleRequestCurrent(scope, revision)) return;
+        setAngleLoadError(
+          cause instanceof Error ? cause.message : "Angles could not load.",
+        );
+        setFailedAngleRequest({ cursor, mode });
+      } finally {
+        if (isAngleRequestCurrent(scope, revision)) {
+          angleInFlightRevisionRef.current = null;
+          setAnglesLoading(false);
+        }
+      }
+    },
+    [
+      audienceId,
+      campaignId,
+      generation,
+      isAngleRequestCurrent,
+      isAngleScopeCurrent,
+      planningFetch,
+      workspaceId,
+    ],
+  );
+  const invalidateAngleRequests = useCallback(() => {
+    angleRequestRevisionRef.current += 1;
+    angleInFlightRevisionRef.current = null;
+    setAnglesLoading(false);
+  }, []);
+  const loadMoreAngles = () => {
+    if (
+      anglesLoading ||
+      angleInFlightRevisionRef.current !== null ||
+      nextAngleCursor === null
+    )
+      return;
+    void loadAnglePage(nextAngleCursor, "append");
+  };
+  const retryAnglePage = () => {
+    if (anglesLoading || angleInFlightRevisionRef.current !== null) return;
+    if (failedAngleRequest) {
+      void loadAnglePage(
+        failedAngleRequest.cursor,
+        failedAngleRequest.mode,
+      );
+      return;
+    }
+    loadMoreAngles();
+  };
   useEffect(() => {
     if (generationRef.current === generation) return;
     generationRef.current = generation;
     setCampaign(null);
     setAudiencesList([]);
     setAngles([]);
+    setNextAngleCursor(null);
+    setAnglesLoading(false);
+    setAngleLoadError("");
+    setFailedAngleRequest(null);
     setAccounts([]);
     setObjective("");
     setError("");
@@ -573,20 +711,42 @@ function Planner({
     void load();
   }, [load]);
   useEffect(() => {
-    if (!audienceId) {
-      setAngles([]);
-      return;
-    }
-    void planningFetch<{ items: typeof angles }>(
-      `/api/planning/angles?audienceId=${encodeURIComponent(audienceId)}`,
-    ).then(
-      (result) => setAngles(result.items),
-      (cause: unknown) =>
-        setError(
-          cause instanceof Error ? cause.message : "Angles could not load.",
-        ),
-    );
-  }, [audienceId, planningFetch]);
+    const scope: AngleListScope = {
+      generation,
+      workspaceId,
+      campaignId,
+      audienceId,
+      epoch: ++angleScopeEpochRef.current,
+    };
+    angleListScopeRef.current = scope;
+    invalidateAngleRequests();
+    setAngles([]);
+    setNextAngleCursor(null);
+    setAngleLoadError("");
+    setFailedAngleRequest(null);
+    if (audienceId) void loadAnglePage(null, "replace");
+    return () => {
+      if (
+        angleListScopeRef.current?.generation === scope.generation &&
+        angleListScopeRef.current.workspaceId === scope.workspaceId &&
+        angleListScopeRef.current.campaignId === scope.campaignId &&
+        angleListScopeRef.current.audienceId === scope.audienceId &&
+        angleListScopeRef.current.epoch === scope.epoch
+      ) {
+        angleListScopeRef.current = null;
+        angleScopeEpochRef.current += 1;
+      }
+      angleRequestRevisionRef.current += 1;
+      angleInFlightRevisionRef.current = null;
+    };
+  }, [
+    audienceId,
+    campaignId,
+    generation,
+    invalidateAngleRequests,
+    loadAnglePage,
+    workspaceId,
+  ]);
   useEffect(() => {
     const kinds =
       channel === "both" ? ["organic", "paid"] : channel ? [channel] : [];
@@ -817,7 +977,19 @@ function Planner({
                   <select
                     value={audienceId}
                     onChange={(event) => {
-                      setAudienceId(event.target.value);
+                      const nextAudienceId = event.target.value;
+                      invalidateAngleRequests();
+                      angleListScopeRef.current = {
+                        generation,
+                        workspaceId,
+                        campaignId,
+                        audienceId: nextAudienceId,
+                        epoch: ++angleScopeEpochRef.current,
+                      };
+                      setAngles([]);
+                      setNextAngleCursor(null);
+                      setAngleLoadError("");
+                      setAudienceId(nextAudienceId);
                       setAngleIds([]);
                     }}
                   >
@@ -843,10 +1015,12 @@ function Planner({
                         disabled={!angle.active}
                         checked={angleIds.includes(angle.id)}
                         onChange={(event) =>
-                          setAngleIds(
+                          setAngleIds((current) =>
                             event.target.checked
-                              ? [...angleIds, angle.id]
-                              : angleIds.filter((id) => id !== angle.id),
+                              ? current.includes(angle.id)
+                                ? current
+                                : [...current, angle.id]
+                              : current.filter((id) => id !== angle.id),
                           )
                         }
                       />
@@ -857,10 +1031,42 @@ function Planner({
                     </label>
                   </div>
                 ))}
+                {anglesLoading && (
+                  <p role="status">
+                    {nextAngleCursor ? "Loading more angles…" : "Loading angles…"}
+                  </p>
+                )}
+                {angleLoadError && <p role="alert">{angleLoadError}</p>}
+                {nextAngleCursor !== null && (
+                  <Button
+                    disabled={anglesLoading}
+                    onClick={retryAnglePage}
+                  >
+                    {failedAngleRequest?.mode === "refresh"
+                      ? "Retry angle refresh"
+                      : failedAngleRequest?.mode === "replace"
+                        ? "Retry angle loading"
+                        : "Load more angles"}
+                  </Button>
+                )}
+                {angleLoadError && nextAngleCursor === null && (
+                  <Button
+                    disabled={anglesLoading}
+                    onClick={retryAnglePage}
+                  >
+                    Retry angle loading
+                  </Button>
+                )}
                 <form
                   onSubmit={async (event) => {
                     event.preventDefault();
                     if (!audienceId) return;
+                    const requestScope = angleListScopeRef.current;
+                    if (
+                      !requestScope ||
+                      requestScope.audienceId !== audienceId
+                    )
+                      return;
                     try {
                       const angle = await planningFetch<{ id: string }>(
                         "/api/planning/angles",
@@ -874,16 +1080,17 @@ function Planner({
                           }),
                         },
                       );
-                      setAngleIds([...angleIds, angle.id]);
+                      if (!isAngleScopeCurrent(requestScope)) return;
+                      setAngleIds((current) =>
+                        current.includes(angle.id)
+                          ? current
+                          : [...current, angle.id],
+                      );
                       setAngleName("");
                       setAngleDescription("");
-                      const result = await planningFetch<{
-                        items: typeof angles;
-                      }>(
-                        `/api/planning/angles?audienceId=${encodeURIComponent(audienceId)}`,
-                      );
-                      setAngles(result.items);
+                      await loadAnglePage(null, "refresh");
                     } catch (cause) {
+                      if (!isAngleScopeCurrent(requestScope)) return;
                       setError(
                         cause instanceof Error
                           ? cause.message

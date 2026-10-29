@@ -10,24 +10,38 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Strategy } from "./strategy";
 
-const { planningFetch, isCurrent, getGeneration, setGeneration } = vi.hoisted(
-  () => {
-    let generation = 1;
-    return {
-      planningFetch: vi.fn(),
-      isCurrent: (value: number) => value === generation,
-      getGeneration: () => generation,
-      setGeneration: (value: number) => {
-        generation = value;
-      },
-    };
-  },
-);
+const {
+  planningFetch,
+  isCurrent,
+  getGeneration,
+  setGeneration,
+  getWorkspaceId,
+  setWorkspaceId,
+} = vi.hoisted(() => {
+  let generation = 1;
+  let workspaceId = "workspace-1";
+  return {
+    planningFetch: vi.fn(),
+    isCurrent: (value: number) => value === generation,
+    getGeneration: () => generation,
+    getWorkspaceId: () => workspaceId,
+    setGeneration: (value: number) => {
+      generation = value;
+    },
+    setWorkspaceId: (value: string) => {
+      workspaceId = value;
+    },
+  };
+});
 
 vi.mock("@/modules/planning/client/api", () => ({
   idempotencyKey: () => "goal-intent",
   usePlanningFetch: () => planningFetch,
-  usePlanningWorkspace: () => ({ generation: getGeneration(), isCurrent }),
+  usePlanningWorkspace: () => ({
+    generation: getGeneration(),
+    workspaceId: getWorkspaceId(),
+    isCurrent,
+  }),
 }));
 
 vi.mock("@/modules/publishing/client/calendar-client", () => ({
@@ -104,6 +118,7 @@ describe("Strategy goal version lifecycle", () => {
   beforeEach(() => {
     planningFetch.mockReset();
     setGeneration(1);
+    setWorkspaceId("workspace-1");
   });
 
   it("retries a failed objective read before saving with its loaded version", async () => {
@@ -219,6 +234,7 @@ describe("Strategy audience loading and creation", () => {
   beforeEach(() => {
     planningFetch.mockReset();
     setGeneration(1);
+    setWorkspaceId("workspace-1");
   });
 
   it("blocks creation during the initial load and retains loaded audiences when adding one", async () => {
@@ -662,5 +678,429 @@ describe("Strategy audience loading and creation", () => {
       await screen.findByText(created.label, { exact: true }),
     ).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("Planner angle pagination", () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    planningFetch.mockReset();
+    setGeneration(1);
+    setWorkspaceId("workspace-1");
+  });
+
+  const audienceA = { id: "audience-a", label: "Audience A", version: 1, active: true };
+  const audienceB = { id: "audience-b", label: "Audience B", version: 1, active: true };
+  const campaignPath = "/api/planning/campaigns/campaign-1";
+
+  function angle(id: string, name = id) {
+    return { id, name, description: `${name} description`, version: 1, active: true };
+  }
+
+  function campaign(overrides: Record<string, unknown> = {}) {
+    return {
+      id: "campaign-1",
+      version: 1,
+      state: "draft",
+      audienceId: audienceA.id,
+      objectiveText: "Goal",
+      channel: null,
+      format: null,
+      pace: null,
+      spokenCaptions: null,
+      currentStep: 1,
+      reviewBriefId: null,
+      angleIds: [],
+      accountRefs: [],
+      ...overrides,
+    };
+  }
+
+  function readPath(path: string) {
+    return new URL(path, "http://localhost");
+  }
+
+  it("keeps selected IDs outside the loaded page in ordered save payloads", async () => {
+    const selectedIds = ["older-1", "first", "older-2", "older-3", "older-4"];
+    let patchBody: Record<string, unknown> | undefined;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath && init?.method === "PATCH") {
+        patchBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return Promise.resolve(campaign({ ...patchBody, version: 2, currentStep: 2 }));
+      }
+      if (path === campaignPath && !init?.method)
+        return Promise.resolve(campaign({ angleIds: selectedIds }));
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({ items: [angle("first", "First")], nextCursor: "older-page" });
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("First description", { exact: true });
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    await waitFor(() => expect(patchBody).toBeDefined());
+    expect(patchBody?.angleIds).toEqual(selectedIds);
+  });
+
+  it("appends pages once, preserves server order, advances duplicate-only cursors, and removes the control at the end", async () => {
+    const secondPage = deferred<{
+      items: ReturnType<typeof angle>[];
+      nextCursor: string | null;
+    }>();
+    const angleReads: URL[] = [];
+    const first = [angle("angle-a", "Angle A"), angle("angle-b", "Angle B")];
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath) return Promise.resolve(campaign());
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method) {
+        const url = readPath(path);
+        angleReads.push(url);
+        if (angleReads.length === 1)
+          return Promise.resolve({ items: first, nextCursor: "opaque+/=one" });
+        if (angleReads.length === 2) return secondPage.promise;
+        if (url.searchParams.get("cursor") === "opaque+/=two")
+          return Promise.resolve({
+            items: [first[0]!, first[1]!],
+            nextCursor: "opaque/three",
+          });
+        if (url.searchParams.get("cursor") === "opaque/three")
+          return Promise.resolve({ items: [angle("angle-d", "Angle D")], nextCursor: null });
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Angle A description", { exact: true });
+    expect(screen.getByText("Angle B description", { exact: true })).toBeTruthy();
+    expect(angleReads[0]?.searchParams.get("audienceId")).toBe(audienceA.id);
+    expect(angleReads[0]?.searchParams.has("cursor")).toBe(false);
+
+    const loadMore = screen.getByRole("button", { name: "Load more angles" });
+    fireEvent.click(loadMore);
+    fireEvent.click(loadMore);
+    await waitFor(() => expect(angleReads).toHaveLength(2));
+    expect(loadMore).toHaveProperty("disabled", true);
+    expect(angleReads[1]?.searchParams.get("cursor")).toBe("opaque+/=one");
+    await act(async () => {
+      secondPage.resolve({
+        items: [first[1]!, angle("angle-c", "Angle C")],
+        nextCursor: "opaque+/=two",
+      });
+      await secondPage.promise;
+    });
+    expect(screen.getAllByText("Angle B description", { exact: true })).toHaveLength(1);
+    expect(screen.getByText("Angle C description", { exact: true })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    await waitFor(() => expect(angleReads).toHaveLength(3));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Load more angles" }).getAttribute("disabled")).toBeNull());
+    expect(angleReads[2]?.searchParams.get("cursor")).toBe("opaque+/=two");
+    expect(screen.getAllByText("Angle A description", { exact: true })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    await waitFor(() => expect(angleReads).toHaveLength(4));
+    expect(angleReads[3]?.searchParams.get("cursor")).toBe("opaque/three");
+    expect(await screen.findByText("Angle D description", { exact: true })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load more angles" })).toBeNull();
+  });
+
+  it("retries a failed page with the same cursor and preserves loaded rows", async () => {
+    const angleReads: URL[] = [];
+    let pageTwoCalls = 0;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath) return Promise.resolve(campaign());
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method) {
+        const url = readPath(path);
+        angleReads.push(url);
+        if (!url.searchParams.has("cursor"))
+          return Promise.resolve({ items: [angle("first", "First")], nextCursor: "retry + cursor" });
+        pageTwoCalls += 1;
+        if (pageTwoCalls === 1) return Promise.reject(new Error("Page unavailable."));
+        return Promise.resolve({ items: [angle("second", "Second")], nextCursor: null });
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("First description", { exact: true });
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Page unavailable.");
+    expect(screen.getByText("First description", { exact: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    expect(await screen.findByText("Second description", { exact: true })).toBeTruthy();
+    expect(angleReads[1]?.searchParams.get("cursor")).toBe("retry + cursor");
+    expect(angleReads[2]?.searchParams.get("cursor")).toBe("retry + cursor");
+    expect(screen.queryByRole("button", { name: "Load more angles" })).toBeNull();
+  });
+
+  it("ignores a delayed page after the audience changes and keeps the new audience rows", async () => {
+    const stalePage = deferred<{ items: ReturnType<typeof angle>[]; nextCursor: string | null }>();
+    const currentPage = deferred<{ items: ReturnType<typeof angle>[]; nextCursor: string | null }>();
+    const angleReads: URL[] = [];
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath) return Promise.resolve(campaign({ angleIds: ["selected-old"] }));
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA, audienceB] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method) {
+        const url = readPath(path);
+        angleReads.push(url);
+        if (
+          url.searchParams.get("audienceId") === audienceA.id &&
+          url.searchParams.get("cursor") === "old-cursor"
+        )
+          return stalePage.promise;
+        if (url.searchParams.get("audienceId") === audienceA.id)
+          return Promise.resolve({ items: [angle("old-first", "Old first")], nextCursor: "old-cursor" });
+        return currentPage.promise;
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Old first description", { exact: true });
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    await waitFor(() => expect(angleReads).toHaveLength(2));
+    fireEvent.change(screen.getByRole("combobox", { name: "Audience" }), {
+      target: { value: audienceB.id },
+    });
+    expect((await screen.findByRole("status")).textContent).toContain("Loading angles…");
+    await act(async () => {
+      stalePage.reject(new Error("Old audience page failed."));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("Old audience page failed.", { exact: true })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Loading angles…");
+    await act(async () => {
+      currentPage.resolve({ items: [angle("new-first", "New first")], nextCursor: null });
+      await currentPage.promise;
+    });
+    expect(screen.getByText("New first description", { exact: true })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Load more angles" })).toBeNull();
+  });
+
+  it("ignores a delayed page from the previous workspace generation", async () => {
+    const stalePage = deferred<{ items: ReturnType<typeof angle>[]; nextCursor: string | null }>();
+    let angleReads = 0;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath) return Promise.resolve(campaign());
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method) {
+        const url = readPath(path);
+        if (!url.searchParams.has("cursor"))
+          return Promise.resolve({ items: [angle(`first-${angleReads}`, `First ${angleReads++}`)], nextCursor: "workspace-cursor" });
+        return stalePage.promise;
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    const view = render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("First 0 description", { exact: true });
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    setWorkspaceId("workspace-2");
+    setGeneration(2);
+    view.rerender(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    expect(await screen.findByText("First 1 description", { exact: true })).toBeTruthy();
+    await act(async () => {
+      stalePage.resolve({ items: [angle("stale-workspace", "Stale workspace")], nextCursor: null });
+      await stalePage.promise;
+    });
+    expect(screen.queryByText("Stale workspace description", { exact: true })).toBeNull();
+    expect(screen.getByText("First 1 description", { exact: true })).toBeTruthy();
+  });
+
+  it("invalidates a pending angle read on unmount", async () => {
+    const pendingPage = deferred<{
+      items: ReturnType<typeof angle>[];
+      nextCursor: string | null;
+    }>();
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath) return Promise.resolve(campaign());
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return pendingPage.promise;
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const view = render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await waitFor(() =>
+      expect(
+        planningFetch.mock.calls.some(
+          ([path, init]) => path.startsWith("/api/planning/angles?") && !init?.method,
+        ),
+      ).toBe(true),
+    );
+    view.unmount();
+    await act(async () => {
+      pendingPage.reject(new Error("Unmounted page failed."));
+      await Promise.resolve();
+    });
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it("does not apply a create response after its audience scope leaves and returns", async () => {
+    const createResponse = deferred<{ id: string }>();
+    const angleReads: URL[] = [];
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath) return Promise.resolve(campaign());
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA, audienceB] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path === "/api/planning/angles" && init?.method === "POST")
+        return createResponse.promise;
+      if (path.startsWith("/api/planning/angles?") && !init?.method) {
+        const url = readPath(path);
+        angleReads.push(url);
+        const audience = url.searchParams.get("audienceId");
+        return Promise.resolve({
+          items: [
+            angle(
+              `first-${audience}`,
+              audience === audienceA.id ? "Current A" : "Current B",
+            ),
+          ],
+          nextCursor: null,
+        });
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Current A description", { exact: true });
+    fireEvent.change(screen.getByRole("textbox", { name: "Angle name" }), {
+      target: { value: "Late angle" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add angle" }));
+    await waitFor(() =>
+      expect(
+        planningFetch.mock.calls.some(
+          ([path, init]) => path === "/api/planning/angles" && init?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+
+    const audienceSelect = screen.getByRole("combobox", { name: "Audience" });
+    fireEvent.change(audienceSelect, { target: { value: audienceB.id } });
+    await screen.findByText("Current B description", { exact: true });
+    fireEvent.change(screen.getByRole("combobox", { name: "Audience" }), {
+      target: { value: audienceA.id },
+    });
+    await screen.findByText("Current A description", { exact: true });
+
+    await act(async () => {
+      createResponse.resolve({ id: "late-created-angle" });
+      await createResponse.promise;
+    });
+    expect(angleReads).toHaveLength(3);
+    expect(screen.queryByRole("checkbox", { name: /Late angle/ })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("merges a post-create first page without losing older rows or selected ID order", async () => {
+    const fresh = angle("angle-new", "Angle new");
+    const angleA = angle("angle-a", "Angle A");
+    const angleB = angle("angle-b", "Angle B");
+    const angleC = angle("angle-c", "Angle C");
+    const angleD = angle("angle-d", "Angle D");
+    const angleE = angle("angle-e", "Angle E");
+    const angleF = angle("angle-f", "Angle F");
+    const selectedIds = [angleC.id, angleA.id, angleB.id, angleD.id, angleE.id];
+    const angleReads: URL[] = [];
+    let firstPageCalls = 0;
+    let patchBody: Record<string, unknown> | undefined;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath && init?.method === "PATCH") {
+        patchBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return Promise.resolve(campaign({ ...patchBody, version: 2, currentStep: 2 }));
+      }
+      if (path === campaignPath && !init?.method)
+        return Promise.resolve(campaign({ angleIds: selectedIds }));
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path === "/api/planning/angles" && init?.method === "POST")
+        return Promise.resolve({ id: fresh.id });
+      if (path.startsWith("/api/planning/angles?") && !init?.method) {
+        const url = readPath(path);
+        angleReads.push(url);
+        const cursor = url.searchParams.get("cursor");
+        if (!cursor) {
+          firstPageCalls += 1;
+          if (firstPageCalls === 1)
+            return Promise.resolve({ items: [angleA, angleB], nextCursor: "after-first" });
+          if (firstPageCalls === 2)
+            return Promise.reject(new Error("Fresh angle page unavailable."));
+          return Promise.resolve({ items: [fresh, angleA, angleB], nextCursor: "after-create" });
+        }
+        if (cursor === "after-first")
+          return Promise.resolve({ items: [angleB, angleC, angleD, angleE], nextCursor: "before-create" });
+        if (cursor === "after-create")
+          return Promise.resolve({ items: [angleA, angleB, angleC, angleD, angleE], nextCursor: "after-overlap" });
+        if (cursor === "after-overlap")
+          return Promise.resolve({ items: [angleF], nextCursor: null });
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Angle A description", { exact: true });
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    await screen.findByText("Angle C description", { exact: true });
+    expect(screen.getByRole("checkbox", { name: /Angle C/ })).toHaveProperty("checked", true);
+    expect(screen.getByRole("checkbox", { name: /Angle D/ })).toHaveProperty("checked", true);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Angle name" }), {
+      target: { value: fresh.name },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "What it says" }), {
+      target: { value: fresh.description },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add angle" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Fresh angle page unavailable.",
+    );
+    expect(screen.getByText("Angle C description", { exact: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry angle refresh" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry angle refresh" }));
+    await screen.findByText("Angle new description", { exact: true });
+    expect(screen.getByRole("checkbox", { name: /Angle new/ })).toHaveProperty("checked", true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    await waitFor(() => expect(angleReads).toHaveLength(5));
+    expect(angleReads[3]?.searchParams.has("cursor")).toBe(false);
+    expect(angleReads[4]?.searchParams.get("cursor")).toBe("after-create");
+    expect(screen.getAllByText("Angle C description", { exact: true })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    await screen.findByText("Angle F description", { exact: true });
+    expect(angleReads[5]?.searchParams.get("cursor")).toBe("after-overlap");
+    expect(screen.queryByRole("button", { name: "Load more angles" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
+    await waitFor(() => expect(patchBody).toBeDefined());
+    expect(patchBody?.angleIds).toEqual([...selectedIds, fresh.id]);
   });
 });
