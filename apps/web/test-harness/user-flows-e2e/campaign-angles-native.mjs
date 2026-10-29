@@ -928,7 +928,7 @@ async function runAcceptance() {
     primaryWorkspaceId: grant.workspaceId, foreignWorkspaceId: grant.foreignWorkspaceId, actorId: grant.actorId,
     createdAudienceIds: [audienceA.id, audienceB.id, replayAudience.id, foreignAudience.id], uiAudienceId: audienceA.id,
     createdAngleIds: [...createdAngles.map((row) => row.id), crossAudience.data.id, foreignAngle.data.id, replayCreate.data.id, archivedReplayCreate.data.id],
-    createdCampaignIds: [campaignId], syntheticAngleCount: createdAngles.length + 4, syntheticAudienceCount: 4,
+    createdCampaignIds: [campaignId, replayCampaignId], syntheticAngleCount: createdAngles.length + 4, syntheticAudienceCount: 4, syntheticCampaignCount: 2,
     cases, startedAt: new Date(startedAt).toISOString(), finishedAt, elapsedMs: Date.now() - startedAt,
     triggerCleanupAcknowledged, rollbackObjects: rollbackObjectEvidence ?? rollbackObjectNames, status: "pass",
   };
