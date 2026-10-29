@@ -40,7 +40,7 @@ const planSha256 =
   "0dfd710e939194ef07767f8431f0eb9e9ed3a35ae75913322a66b4b5e10294f0";
 const nodePath = "/workspace/slowlane-toolchain/node_modules/.bin/node";
 const pnpmPath = "/workspace/slowlane-toolchain/node_modules/pnpm/pnpm";
-const databaseName = "slowlane_test_mvp_creative_c2_20261029";
+const databaseName = "slowlane_test_mvp_creative_c2_r2_20261029";
 const expectedUrl = `postgres://slowlane_test@127.0.0.1:55432/${databaseName}`;
 const purpose = "slowlane-creative-m2a-native-acceptance";
 const auditFaultFunction = "creative_m2a_reject_cleanup_audit_fn";
@@ -1585,11 +1585,17 @@ async function databaseTimePlus(
   milliseconds: number,
 ) {
   requireAuthority();
-  const [row] = await client.unsafe<{ lease_until: Date }[]>(
+  const [row] = await client.unsafe<{ lease_until: Date | string }[]>(
     "SELECT clock_timestamp()+($1::int * interval '1 millisecond') AS lease_until",
     [milliseconds],
   );
-  return row!.lease_until;
+  const leaseUntil =
+    row!.lease_until instanceof Date
+      ? row!.lease_until
+      : new Date(row!.lease_until);
+  if (!Number.isFinite(leaseUntil.getTime()))
+    throw new Error("Database returned an invalid native fixture lease timestamp.");
+  return leaseUntil;
 }
 
 async function waitForDbTime(
@@ -1601,7 +1607,7 @@ async function waitForDbTime(
     async () => {
       const [row] = await client.unsafe<{ expired: boolean }[]>(
         "SELECT clock_timestamp()>$1::timestamptz AS expired",
-        [target],
+        [target.toISOString()],
       );
       return row!.expired;
     },
@@ -1617,7 +1623,7 @@ async function expectDatabaseTimeLive(
   requireAuthority();
   const [row] = await client.unsafe<{ live: boolean }[]>(
     "SELECT clock_timestamp()<$1::timestamptz AS live",
-    [target],
+    [target.toISOString()],
   );
   expect(row!.live).toBe(true);
 }
@@ -1689,6 +1695,29 @@ async function waitForObservedLockWait(
   return row;
 }
 
+async function waitForLockBeforeSettlement<T>(
+  blocker: BlockerIdentity,
+  pending: PromiseLike<T>,
+  targetPid?: number,
+) {
+  const settlement = Promise.resolve(pending).then(
+    (value) => ({ status: "fulfilled" as const, value }),
+    (error: unknown) => ({ status: "rejected" as const, error }),
+  );
+  return Promise.race([
+    waitForObservedLockWait(blocker, targetPid),
+    settlement.then((result) => {
+      const details =
+        result.status === "fulfilled"
+          ? `fulfilled early with ${String(result.value)}`
+          : `rejected early: ${String(result.error)}`;
+      throw new Error(`Native operation ${details} before its expected row-lock wait was observed.`, {
+        cause: result.status === "rejected" ? result.error : undefined,
+      });
+    }),
+  ]);
+}
+
 async function waitForAuditInsertSleep(leaseUntil: Date) {
   const observer = observerClient;
   if (!observer) throw new Error("Native observer is unavailable.");
@@ -1712,7 +1741,7 @@ async function waitForAuditInsertSleep(leaseUntil: Date) {
         FROM pg_stat_activity WHERE datname=$1 AND application_name=$2 AND state='active'
           AND query ILIKE '%identity_audit_events%' AND query_start<$3::timestamptz
           AND wait_event_type='Timeout' AND wait_event='PgSleep' ORDER BY query_start DESC LIMIT 1`,
-        [databaseName, appName, leaseUntil],
+        [databaseName, appName, leaseUntil.toISOString()],
       );
       return rows[0];
     },
@@ -1986,7 +2015,7 @@ async function insertDeleteReceipt(
       providerRequestId,
       binding,
       leaseToken,
-      leaseUntil,
+      leaseUntil.toISOString(),
       fence,
     ],
   );
@@ -2032,7 +2061,7 @@ async function finishCleanupThroughBoundUploadRepository(
     );
   const [live] = await tx.unsafe<{ live: boolean }>(
     "SELECT clock_timestamp()<$1::timestamptz AS live",
-    [leaseUntil],
+    [leaseUntil.toISOString()],
   );
   if (!live?.live)
     throw new Error(
@@ -2448,7 +2477,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         void pending.catch(() => undefined);
         let result: number | null | undefined;
         try {
-          const waiter = await waitForObservedLockWait(blocker);
+          const waiter = await waitForLockBeforeSettlement(blocker, pending);
           expect(waiter.query.toLowerCase()).toContain("from creative_media");
           expect(waiter.query.toLowerCase()).toContain("for update");
           expect(Date.parse(waiter.query_start)).toBeLessThan(
@@ -2496,7 +2525,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         });
         void pending.catch(() => undefined);
         try {
-          const waiter = await waitForObservedLockWait(blocker);
+          const waiter = await waitForLockBeforeSettlement(blocker, pending);
           expect(waiter.query.toLowerCase()).toContain("identity_workspaces");
           expect(waiter.query.toLowerCase()).toContain("for update");
           expect(Date.parse(waiter.query_start)).toBeLessThan(
@@ -2592,7 +2621,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         const pending = access.authorizeEffect(input);
         void pending.catch(() => undefined);
         try {
-          const waiter = await waitForObservedLockWait(blocker);
+          const waiter = await waitForLockBeforeSettlement(blocker, pending);
           expect(waiter.query.toLowerCase()).toContain("from creative_media");
           expect(waiter.query.toLowerCase()).toContain("for update");
           expect(Date.parse(waiter.query_start)).toBeLessThan(
@@ -2659,7 +2688,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           providerRequestId,
           commandBinding,
           leaseToken,
-          leaseUntil,
+          leaseUntil.toISOString(),
           fence,
         ],
       );
@@ -2682,7 +2711,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
           );
           void pending.catch(() => undefined);
           try {
-            const waiter = await waitForObservedLockWait(blocker);
+            const waiter = await waitForLockBeforeSettlement(blocker, pending);
             expect(waiter.query.toLowerCase()).toContain(
               "creative_media_effects",
             );
@@ -2730,7 +2759,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         });
         void pending.catch(() => undefined);
         try {
-          await waitForObservedLockWait(blocker);
+          await waitForLockBeforeSettlement(blocker, pending);
           process.env.INTERNAL_JOB_SCOPES = "";
           release();
           await expect(pending).rejects.toThrow("Service purpose is disabled");
@@ -2777,7 +2806,7 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         );
         void pending.catch(() => undefined);
         try {
-          await waitForObservedLockWait(blocker);
+          await waitForLockBeforeSettlement(blocker, pending);
           process.env.INTERNAL_JOB_SCOPES = "";
           release();
           await expect(pending).rejects.toThrow("Service purpose is disabled");
@@ -3156,7 +3185,10 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
         void removal.catch(() => undefined);
         let effectPending: Promise<boolean> | undefined;
         try {
-          const removalWaiter = await waitForObservedLockWait(blocker);
+          const removalWaiter = await waitForLockBeforeSettlement(
+            blocker,
+            removal,
+          );
           expect(removalWaiter.application_name).toBe(appName);
           expect(removalWaiter.query.toLowerCase()).toContain(
             "identity_workspaces",
@@ -3167,7 +3199,10 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             action: "reconcile_complete",
           });
           void effectPending.catch(() => undefined);
-          const effectWaiter = await waitForObservedLockWait(blocker);
+          const effectWaiter = await waitForLockBeforeSettlement(
+            blocker,
+            effectPending!,
+          );
           expect(effectWaiter.application_name).toBe(secondAppName);
           expect(effectWaiter.query.toLowerCase()).toContain(
             "identity_workspaces",
