@@ -2,6 +2,8 @@
 
 Resumed at 10:00 Sydney (23:00 UTC on 28 October) after the user's continuation instruction. The earlier two-hour window remains an immutable historical checkpoint. Billing and live auth acceptance remain excluded. All ten domain acceptance gates remain open; the previous master remains paused. No new Identity successor was requested.
 
+Current reviewed application source: `9f182ed0c33436b64be7c63c43bf515f96b68a13`. The final offline Creative journey passes draft/library, edited script revision/exact readback, dialog dismissal, and persona persistence, with independent Postgres readback. Seventeen targeted tests, full type checking and production build pass. Earlier windows and their failures below remain preserved; the broad program is not accepted complete.
+
 ## Reviewed fixes and essential checks
 
 Application source `803ce568f8d6674f99e38268a109e60825ed4d79` integrates three bounded fixes, implemented with GPT-6 Luna high and independently source-reviewed with GPT-6.1 Sol medium:
@@ -45,3 +47,19 @@ The corrected Creative runner `790cd9b` passed draft creation, variant creation,
 That new blocker was reported and reassessed as a separate bounded script-body contract repair. It is assigned on an isolated MichaelF branch; no unreviewed repair is integrated in this checkpoint. The larger campaign/angle package stays paused.
 
 The first verification window's owned app stopped cleanly at 23:30 UTC. Port 3210 is free and database sessions are zero; rows remain retained. Actual per-flow statuses, exact source pins, hashes, row assertions and cleanup are recorded in `cloud-evidence/user-flow-continuation-browser-round1-20261029.json`. Full user-flow acceptance remains open.
+
+## Completed bounded script repair and final checks
+
+The script body projection fix was followed by a real wrong-text save: a background refresh could replace edited text before submission. The final reviewed repair stabilizes the Creative client API within the current actor/workspace/generation scope, preserves cancellation and stale-scope rejection, and protects dirty script text. It captures the optimistic version when editing opens, preserving that version during later reads. Nested development effect replay is covered. The Identity backend, API contracts, schema and paused C2 algorithm are unchanged.
+
+Source checkpoints `e13d052`, `e01baa6` and final typing/signal correction `d93bd17` all passed independent source review. Seventeen targeted hook/editor/upload tests passed; final type generation, full TypeScript check and production build passed at `9f182ed`. Earlier typecheck failures remain beside the successful results. Build log SHA256: `72f760f57108304529e87f0599bd7a567f0bc55e36015c25dfd7643993e38cb2`.
+
+At the 30-minute checkpoint, the production repair and its native write/readback were verified; the remaining failing step was a runner selector that clicked the backdrop instead of the dialog's Close button. This was reported and reassessed before finishing only the small selector correction and essential checks. No further feature package was started.
+
+The reviewed final runner `7c208d24a964e371ef4a957564b6385e930d6e5f` passed all selected cases: owner resume, fresh draft/variant creation and library readback, changed script save with exact revision GET and one parent-version increment, dialog close, and persona create/read/reload. No browser page errors or external requests occurred. Identity bootstrap was explicitly skipped in this resume run; this does not claim new live auth acceptance.
+
+Independent retained Postgres proof verifies creative `8bd9d88b-2a40-4c60-a227-cc45ae8460fb`, revision `dfb7fe96-c1a6-4983-bc92-bb7f9b06f7dd` at script revision 2 and creative version 2, with the changed text stored, plus persona `a16a46e2-df1f-46fb-88d2-3661af647997`. The final app source exactly matches the integration's production source. The owned app exited cleanly, port 3210 is free, all database sessions are closed, and the test database remains retained.
+
+Final scoped receipt: `cloud-evidence/creative-script-user-flow-final-20261029.json`. All earlier cold-start holds, wrong-text result, browser crash and backdrop-close failure remain preserved. This closes the bounded offline Creative flow; generation, training, billing, native C2 and whole-domain acceptance remain open. The broad P1 result is still non-green and the larger Planning campaign/angle package remains paused after reassessment.
+
+Independent artifact review `continuation_essential_receipt_review` passed the final scoped receipt: all declared hashes, raw case results, database proof, source match, essential checks and cleanup agree. This remains bounded local acceptance with the external Clerk boundary substituted.
