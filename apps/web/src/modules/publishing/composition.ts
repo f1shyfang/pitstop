@@ -2,8 +2,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { requireActor } from "@/lib/auth/actor";
-import { withWorkspaceMutation } from "@/lib/auth/workspace";
-import { getDb } from "@/lib/db";
+import {
+  requireWorkspaceInTransaction,
+  withWorkspaceMutation,
+} from "@/lib/auth/workspace";
+import { getDb, type AppTx } from "@/lib/db";
 import { createOAuthConnectionService } from "./application/oauth-connections";
 import type { BillingPort } from "./application/ports";
 import {
@@ -272,6 +275,99 @@ export async function listAccounts(workspaceId: string) {
       ),
     }));
   })();
+}
+
+export async function listPlanningOrganicAccountsInTransaction(
+  tx: AppTx,
+  actor: Awaited<ReturnType<typeof requireActor>>,
+  workspaceId: string,
+): Promise<{
+  available: true;
+  items: Array<{
+    id: string;
+    label: string;
+    connected: boolean;
+    usable: boolean;
+    version: string;
+  }>;
+}> {
+  const context = await requireWorkspaceInTransaction(
+    tx,
+    actor,
+    workspaceId,
+    "member",
+  );
+  const repository = new PublishingRepository(tx, context.workspaceId);
+  const rows = await repository.listPlanningAccountOptions();
+  return {
+    available: true,
+    items: rows.map((account) => {
+      const accountCapabilities = capabilities(
+        account.provider,
+        account.status,
+        account.grantedScopes,
+        account.modeCapabilities as Record<string, unknown>,
+        {
+          keyId: account.credentialKeyId,
+          expiresAt: account.credentialExpiresAt,
+          revokedAt: account.credentialRevokedAt,
+        },
+      );
+      const version = createHash("sha256")
+        .update(
+          stableAccountFingerprint({
+            account: {
+              id: account.id,
+              provider: account.provider,
+              displayName: account.displayName,
+              handle: account.handle,
+              status: account.status,
+              grantedScopes: account.grantedScopes,
+              modeCapabilities: account.modeCapabilities,
+              updatedAt: account.accountUpdatedAt,
+              credentialId: account.accountCredentialId,
+            },
+            credential: {
+              id: account.credentialVaultId,
+              provider: account.credentialProvider,
+              purpose: account.credentialPurpose,
+              subjectRef: account.credentialSubjectRef,
+              keyId: account.credentialKeyId,
+              revision: account.credentialRevision,
+              expiresAt: account.credentialExpiresAtExact,
+              revokedAt: account.credentialRevokedAtExact,
+            },
+            providerConfigured: providerConfigured(account.provider),
+            credentialExpired:
+              account.credentialExpiresAtExact === null ||
+              Date.parse(account.credentialExpiresAtExact) <= Date.now(),
+            capabilities: accountCapabilities,
+          }),
+        )
+        .digest("hex");
+      return {
+        id: account.id,
+        label: account.displayName,
+        connected: account.status === "connected",
+        usable: accountCapabilities.some((capability) => capability.available),
+        version,
+      };
+    }),
+  };
+}
+
+function stableAccountFingerprint(value: unknown): string {
+  const canonicalize = (item: unknown): unknown => {
+    if (Array.isArray(item)) return item.map(canonicalize);
+    if (!item || typeof item !== "object") return item;
+    const object = item as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(object)
+        .sort()
+        .map((key) => [key, canonicalize(object[key])]),
+    );
+  };
+  return JSON.stringify(canonicalize(value));
 }
 
 export async function listPlacements(workspaceId: string) {
