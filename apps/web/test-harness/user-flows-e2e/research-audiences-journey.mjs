@@ -296,10 +296,11 @@ async function run() {
 
 async function close() {
   const result = {};
+  const cleanupDeadline = Math.min(controllerDeadline, performance.now() + CLEANUP_MS);
   for (const [name, resource] of [["browserContext", context], ["browser", browser]]) {
     try {
       if (resource) {
-        const remaining = Math.max(1, Math.floor(controllerDeadline - performance.now()));
+        const remaining = Math.max(1, Math.floor(cleanupDeadline - performance.now()));
         let timer;
         const closed = await Promise.race([
           resource.close().then(() => true),
