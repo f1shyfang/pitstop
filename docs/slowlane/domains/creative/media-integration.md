@@ -23,6 +23,8 @@ Private reads require the exact current ready media version. The handler selects
 
 ## S3 and probe configuration
 
+For Cloudflare R2, use [Configure private media on Cloudflare R2](private-media-r2.md). R2 uses its own bucket-scoped credentials and an explicit provider mode. The Billing quota and decoder requirements below still apply.
+
 `createS3PrivateMediaStorageFromEnv()` requires `CREATIVE_MEDIA_S3_BUCKET`, `AWS_REGION` (or `AWS_DEFAULT_REGION`), and `CREATIVE_MEDIA_SESSION_SECRET` (at least 32 bytes). The AWS SDK uses the default IAM credential chain; explicit `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` may be supplied together. `CREATIVE_MEDIA_S3_ENDPOINT` is optional and must be HTTPS. Do not configure public bucket access. The application needs multipart create/upload-part/list-parts/complete/abort, head/get/put, list object versions, and delete permissions. Configure a bucket lifecycle rule to abort incomplete multipart uploads after one day.
 
 Bucket CORS must allow only the deployed application origin, allow browser `PUT`, allow `Content-Type`, and expose `ETag`. The backend derives `storageOrigin` from the configured endpoint or AWS signer and rejects mixed origins. Redirects are rejected by the browser uploader. Signed part links expire no later than the upload session.
