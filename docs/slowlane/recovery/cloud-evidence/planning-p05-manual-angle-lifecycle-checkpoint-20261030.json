@@ -1,0 +1,515 @@
+{
+  "schema": "slowlane-planning-p05-manual-angle-lifecycle-checkpoint/v1",
+  "recordedAtUTC": "2026-10-30T02:06:23.342522+00:00",
+  "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_PASS_PUBLICATION_CI_PENDING_REAL_ACCEPTANCE_OPEN",
+  "plan": "docs/slowlane/recovery/planning-p05-manual-angle-lifecycle-plan-20261030.md",
+  "planAuthor": "424e7fca8a39f13ed9b8e1f616d84e25457ea336",
+  "planIntegratedAt": "95bf07474b09fb56e8931cfed8b4e5eacdbd8dce",
+  "planReview": "PASS",
+  "sourceGO": {
+    "authority": "Root after independent plan PASS; this receipt grants no new source GO or scope.",
+    "startedAtUTC": "2026-10-30T01:26:00Z",
+    "estimateMinutes": [
+      70,
+      110
+    ],
+    "reassessAtUTC": "2026-10-30T01:56:00Z"
+  },
+  "evidenceWorktreeBaseline": "1a4a5c3097f809e344b3a0e312d08d8abd633f7a",
+  "ownership": {
+    "file": "/workspace/slowlane-private-mvp-20261030/planning-p05/ownership.json",
+    "backendPaths": [
+      "modules/planning/infrastructure/identity-runtime.ts",
+      "modules/planning/infrastructure/postgres-repository.ts",
+      "modules/planning/infrastructure/audit-actions.ts"
+    ],
+    "uiPaths": [
+      "components/fastlane/strategy.tsx"
+    ],
+    "testPaths": [
+      "components/fastlane/strategy.test.tsx",
+      "modules/planning/infrastructure/postgres-repository.test.ts",
+      "modules/planning/presentation/http.test.ts",
+      "modules/planning/infrastructure/angle-lifecycle-sql.test.ts",
+      "modules/planning/infrastructure/angle-lifecycle-runtime.test.ts (optional)"
+    ],
+    "qualification": "Source paths are relative to apps/web/src. Evidence owner writes only this receipt and narrow P05/currentWork documentation entries."
+  },
+  "sourceComponents": {
+    "backend": {
+      "authorPins": [
+        "c99ca69d9eb12df706ed3a07c5e134f2fd7df125",
+        "39808106751f7817161deb65bff0f1eab7715228"
+      ],
+      "sourceReview": "PASS"
+    },
+    "ui": {
+      "authorPins": [
+        "6f4ff460698b27e05d1bc36691275360d6e8d79d",
+        "48ebdd8c5d0de82162cb2c0173d6b7139bfa54cc",
+        "2566726bbf41c793cf16b45fba693db2eb3360c3"
+      ],
+      "sourceReview": "PASS"
+    },
+    "tests": {
+      "initialAuthor": "c94160dfac5365d485dbf727865c04ff35b0b573",
+      "initialReview": "CHANGES_REQUESTED",
+      "initialReviewIssues": [
+        "Audit failure assertion permitted a false positive.",
+        "Historical campaign/brief preservation coverage was incomplete."
+      ],
+      "sqlCorrectionPins": [
+        "5220665200dd4e99e6e4c577358a4ad8190a38a6",
+        "5b26aa262d0c46695c02c5540ea3308cc0fb297f"
+      ],
+      "sqlReview": "PASS",
+      "sqlProfile": "Actual current seven-entry canonical Drizzle migration journal with PGlite vector; real Planning repository SQL and unique-conflict SAVEPOINT path.",
+      "runtimeAndStrategyFinalPin": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+      "runtimeAndStrategyReview": "PASS_REQUIRED_PORTABLE_COVERAGE_CLOSED",
+      "qualification": "Independent test review passes final Strategy e926, Runtime e176, SQL5b and preceding437. Actual Identity/Intelligence authorities are mocked; real auth/native integration is not established.",
+      "runtimeAndStrategyCurrentAuthor": "43762ea1dcca1a0f9e7bb92375165ff3abf8d73b",
+      "runtimeAndStrategyCurrentComposedPin": "679b81be434d43da4a943d7565a4783d695153e8"
+    }
+  },
+  "behaviorScope": [
+    "Existing member-authorized angle partial PATCH and explicit archive with versions, idempotent replay, atomic audit/receipt and safe duplicate-name conflict handling.",
+    "Planner edit/archive/reconcile controls, explicit unavailable-selection removal and save(1) incomplete-draft recovery; scoped mutation/read fencing and retry keys.",
+    "Review/approved display reads the exact referenced immutable brief snapshot and never falls back to current live angle content."
+  ],
+  "history": {
+    "baselineRed": {
+      "baseline": "95bf07474b09fb56e8931cfed8b4e5eacdbd8dce",
+      "passed": 35,
+      "failed": 9,
+      "files": 5,
+      "provenanceFile": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests/provenance.txt",
+      "qualification": "Author baseline restored production source to the pinned baseline; missing repository lifecycle methods and new UI behavior failed. This is historical failing-first evidence, not acceptance."
+    },
+    "authorLogCopies": [
+      {
+        "source": "/tmp/slowlane-p05-test-logs/backend-author.log",
+        "copy": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests/backend-author.log",
+        "sha256": "fc1d9f169d78c7d669703322204ba94c6e96c31e11fc051afafaa7a340170622"
+      },
+      {
+        "source": "/tmp/slowlane-p05-test-logs/baseline-red.log",
+        "copy": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests/baseline-red.log",
+        "sha256": "582b069d3e1bb966a33dd79b91a53e1d4567f84d6823da5d8d21d5b1feeda9ff"
+      },
+      {
+        "source": "/tmp/slowlane-p05-test-logs/provenance.txt",
+        "copy": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests/provenance.txt",
+        "sha256": "1971db01f2685e9d7262e21069a86e4024c7f60f20a64b234062a266109210e6"
+      }
+    ],
+    "backendTypeFailure": {
+      "results": [
+        {
+          "label": "typegen",
+          "sourceHead": "e91692f6eaa04522803ffc95badbe75946a3ef9b",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/next/dist/bin/next",
+            "typegen"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 823,
+          "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/backend-checks/typegen.log",
+          "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+        },
+        {
+          "label": "typecheck",
+          "sourceHead": "e91692f6eaa04522803ffc95badbe75946a3ef9b",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/typescript/bin/tsc",
+            "--noEmit"
+          ],
+          "exitCode": 2,
+          "elapsedMs": 41728,
+          "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/backend-checks/typecheck.log",
+          "sha256": "484ebdc9aabd1a8980f18444138545da1a91b4cae2eff769bad5083d3d6950ef"
+        }
+      ],
+      "qualification": "Type generation passed; full TypeScript failed discriminated-union narrowing in angle runtime. Retained before the backend narrowing correction."
+    },
+    "candidateTypeFailure": {
+      "results": [
+        {
+          "label": "typegen",
+          "sourceHead": "e8827668e4f0e6787a317d3a7ffa8e35af3f2ca6",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/next/dist/bin/next",
+            "typegen"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 873,
+          "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/candidate-types/typegen.log",
+          "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+        },
+        {
+          "label": "typecheck",
+          "sourceHead": "e8827668e4f0e6787a317d3a7ffa8e35af3f2ca6",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/typescript/bin/tsc",
+            "--noEmit"
+          ],
+          "exitCode": 2,
+          "elapsedMs": 18137,
+          "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/candidate-types/typecheck.log",
+          "sha256": "9bd80778aaea04df2e4e8577da76d6bb8cee4ac59b98a865fa7eefad59e12365"
+        }
+      ],
+      "qualification": "Type generation passed; full TypeScript failed SQL fixture count typing. Retained before SQL count correction."
+    },
+    "author43762ea": {
+      "pin": "43762ea1dcca1a0f9e7bb92375165ff3abf8d73b",
+      "passed": 50,
+      "files": 5,
+      "logCopies": [
+        {
+          "source": "/tmp/slowlane-p05-test-logs/final-author.log",
+          "copy": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests-43762ea/final-author.log",
+          "sha256": "82a88add69d380a0b94fbf775c2fc40eafeb962a6ca7ab7ee298e9835cb98786",
+          "bytes": 4254
+        },
+        {
+          "source": "/tmp/slowlane-p05-test-logs/final-tsc.log",
+          "copy": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests-43762ea/final-tsc.log",
+          "sha256": "c632377dfb42da25febca84c0d05f220ea54aa8085e2ebd029cc6a91fcc8f2f1",
+          "bytes": 3358
+        },
+        {
+          "source": "/tmp/slowlane-p05-test-logs/rollback-baseline-red.log",
+          "copy": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests-43762ea/rollback-baseline-red.log",
+          "sha256": "b36574f182edf34d30575c342f6d3ea875c3e913c04fc20c37be81cf3b9b99ac",
+          "bytes": 2294
+        },
+        {
+          "source": "/tmp/slowlane-p05-test-logs/provenance.txt",
+          "copy": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests-43762ea/provenance.txt",
+          "sha256": "d78a2d48e6682c155ceb29543d083dff4b868fd3abe0e18c78abefb2b3ded753",
+          "bytes": 3866
+        }
+      ],
+      "qualification": "Author exact QA source copies are documented in retained provenance and are distinct from Root pinned composed verification. Author tsc still failed missing generated Next RouteContext types; Root later generated types and passed composed tsc. Focused audit rollback baseline fails with actual 503 rather than expected 500, confirming the repaired test detects the missing path."
+    },
+    "suspectedBriefWorkspaceRace": {
+      "outcome": "TEST_HARNESS_ISSUE",
+      "productionSourceChanged": false,
+      "qualification": "Root identified the suspected brief/workspace race as a test harness issue; it does not establish a product defect or require a new source pin."
+    },
+    "root679Verification": {
+      "status": "CURRENT_CHECKS_PASS_REQUIRED_COVERAGE_AMENDMENT_PENDING",
+      "sourceHead": "679b81be434d43da4a943d7565a4783d695153e8",
+      "resultsFile": "/workspace/slowlane-private-mvp-20261030/planning-p05/final-checks/results.json",
+      "results": [
+        {
+          "label": "lint",
+          "sourceHead": "679b81be434d43da4a943d7565a4783d695153e8",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "../../node_modules/@biomejs/biome/bin/biome",
+            "check",
+            "src/components/fastlane/strategy.test.tsx",
+            "src/components/fastlane/strategy.tsx",
+            "src/modules/performance/infrastructure/billing-entitlement.test.ts",
+            "src/modules/performance/infrastructure/billing-entitlement.ts",
+            "src/modules/planning/infrastructure/angle-lifecycle-runtime.test.ts",
+            "src/modules/planning/infrastructure/angle-lifecycle-sql.test.ts",
+            "src/modules/planning/infrastructure/audit-actions.ts",
+            "src/modules/planning/infrastructure/identity-runtime.ts",
+            "src/modules/planning/infrastructure/postgres-repository.ts",
+            "src/modules/planning/presentation/http.test.ts",
+            "--reporter=json",
+            "--max-diagnostics=10000"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 216,
+          "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/final-checks/lint.log",
+          "sha256": "fc6c854e0229eb1086723e91f0a605fcfcc8cce77dbb2867717fb0e8613b24f3"
+        },
+        {
+          "label": "focused",
+          "sourceHead": "679b81be434d43da4a943d7565a4783d695153e8",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/vitest/vitest.mjs",
+            "run",
+            "--no-file-parallelism",
+            "--maxWorkers=1",
+            "--testTimeout=20000",
+            "src/components/fastlane/strategy.test.tsx",
+            "src/modules/planning/infrastructure/postgres-repository.test.ts",
+            "src/modules/planning/presentation/http.test.ts",
+            "src/modules/planning/infrastructure/angle-lifecycle-sql.test.ts",
+            "src/modules/planning/infrastructure/angle-lifecycle-runtime.test.ts",
+            "src/modules/planning/domain/contracts.test.ts",
+            "src/modules/planning/application/campaign-review.test.ts",
+            "src/modules/planning/infrastructure/planning-sql-connection-unit.test.ts",
+            "src/modules/performance/infrastructure/billing-entitlement.test.ts"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 50896,
+          "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/final-checks/focused.log",
+          "sha256": "a6a138bf564f36cd016241ae8b574f9a60e7b4e299bed186dbde34bcb9e85707"
+        },
+        {
+          "label": "typegen",
+          "sourceHead": "679b81be434d43da4a943d7565a4783d695153e8",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/next/dist/bin/next",
+            "typegen"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 819,
+          "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/final-checks/typegen.log",
+          "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+        },
+        {
+          "label": "typecheck",
+          "sourceHead": "679b81be434d43da4a943d7565a4783d695153e8",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/typescript/bin/tsc",
+            "--noEmit"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 7020,
+          "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/final-checks/typecheck.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "focusedPassed": 60,
+      "focusedFiles": 9,
+      "qualification": "Current composed focused tests, lint, type generation and full TypeScript pass; required new portable cases are still being added and need final follow-up/review."
+    }
+  },
+  "latestMainReconciliation": {
+    "performanceMain": "b0e3836312ef84d309e3013252737905e808d45f",
+    "mainConsolidation": "6cee66af2f2e38aa7515fe89bb9268bda3f374a4",
+    "qaAfterMainSync": "1a4a5c3097f809e344b3a0e312d08d8abd633f7a",
+    "rootFocusedPassed": 15,
+    "rootFocusedFiles": 3,
+    "results": [
+      {
+        "label": "focused",
+        "sourceHead": "3ba7ae383920d7cb187efd420d83925fccd59b84",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/vitest/vitest.mjs",
+          "run",
+          "--no-file-parallelism",
+          "--maxWorkers=1",
+          "src/modules/performance/infrastructure/billing-entitlement.test.ts",
+          "src/modules/planning/infrastructure/postgres-repository.test.ts",
+          "src/modules/planning/presentation/http.test.ts"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 22616,
+        "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/latest-main-checks/focused.log",
+        "sha256": "bd8d23a7b8eb13298e82db7d5f35ca6e94eb7a3c660a4d815c70acc5bc005ced"
+      }
+    ],
+    "qualification": "Root reviewed the Performance readiness adapter and tested 15 combined cases. PR40 consolidated reviewed product bytes plus five documentation files; merged into Root and QA. This does not replace P05 final composed checks."
+  },
+  "rootFinalVerification": {
+    "status": "PASS",
+    "sourceHead": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+    "resultsFile": "/workspace/slowlane-private-mvp-20261030/planning-p05/final-amendment-checks/results.json",
+    "results": [
+      {
+        "label": "lint",
+        "sourceHead": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "../../node_modules/@biomejs/biome/bin/biome",
+          "check",
+          "src/components/fastlane/strategy.test.tsx",
+          "src/modules/planning/infrastructure/angle-lifecycle-runtime.test.ts",
+          "--reporter=json",
+          "--max-diagnostics=10000"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 165,
+        "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/final-amendment-checks/lint.log",
+        "sha256": "cf9fbed21241c65ee57c526f9b59b0b7b81a42d2817d8267c3d1112328dac820"
+      },
+      {
+        "label": "focused",
+        "sourceHead": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/vitest/vitest.mjs",
+          "run",
+          "--no-file-parallelism",
+          "--maxWorkers=1",
+          "--testTimeout=20000",
+          "src/components/fastlane/strategy.test.tsx",
+          "src/modules/planning/infrastructure/angle-lifecycle-runtime.test.ts"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 18489,
+        "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/final-amendment-checks/focused.log",
+        "sha256": "fb1249b635ace61bc0888c88a1a6b7789bd8b8a5fc103cd95cc0143d0185f593"
+      },
+      {
+        "label": "typegen",
+        "sourceHead": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/next/dist/bin/next",
+          "typegen"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 718,
+        "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/final-amendment-checks/typegen.log",
+        "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+      },
+      {
+        "label": "typecheck",
+        "sourceHead": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/typescript/bin/tsc",
+          "--noEmit"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 6498,
+        "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/final-amendment-checks/typecheck.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "focusedPassed": 48,
+    "focusedFiles": 2,
+    "strategyPassed": 43,
+    "runtimePassed": 5,
+    "qualification": "Final two amended test files passed plus lint, type generation and full TypeScript. Prior 60/9 Root run is preserved separately; overlapping run counts are not summed."
+  },
+  "sourcePublication": {
+    "status": "PENDING",
+    "qualification": "Planning source and evidence not yet published; Root will independently review docs before publication and source-integration PR."
+  },
+  "canonicalBuild": {
+    "status": "PASS",
+    "sourceHead": "679b81be434d43da4a943d7565a4783d695153e8",
+    "resultsFile": "/workspace/slowlane-private-mvp-20261030/planning-p05/integrated-build/results.json",
+    "results": [
+      {
+        "label": "build",
+        "sourceHead": "679b81be434d43da4a943d7565a4783d695153e8",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/next/dist/bin/next",
+          "build"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 30993,
+        "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/integrated-build/build.log",
+        "sha256": "8bff56d8b995e3c87fb9ebf4b70f96417b0b517c540b66bcb0e13f6ec8883acf"
+      }
+    ],
+    "qualification": "Exact product build PASS. Subsequent amendments are test-only and do not change backend398/UI256 product bytes; no newer-source build is claimed.",
+    "finalProductEquivalence": {
+      "sourceHead": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+      "deltaFromBuildPin": [
+        "apps/web/src/components/fastlane/strategy.test.tsx",
+        "apps/web/src/modules/planning/infrastructure/angle-lifecycle-runtime.test.ts"
+      ],
+      "productBytesUnchanged": true
+    }
+  },
+  "fullCI": {
+    "status": "PENDING"
+  },
+  "remainingGates": [
+    "Source/docs publication, current-main integration and CI remain pending.",
+    "Native PostgreSQL concurrency for angle edit/archive versus review/approval lock ordering remains OPEN; PGlite does not establish row-lock waits.",
+    "Real authenticated browser save/reload/readback and persisted state acceptance remain OPEN.",
+    "Actual Identity membership and Intelligence audience integration remain OPEN; portable runtime tests mock these boundaries.",
+    "Production review/approval composition and default bindings remain incomplete and OPEN.",
+    "Every included journey and whole-MVP acceptance remain OPEN."
+  ],
+  "nativeAuthorityIssued": false,
+  "realBrowserAcceptance": "OPEN",
+  "reviewApprovalCompositionAcceptance": "OPEN",
+  "allJourneyAcceptance": "OPEN",
+  "quotaActivation": false,
+  "schemaChanged": false,
+  "defaultBindingChanged": false,
+  "mvpComplete": false,
+  "qualification": "Bounded source, portable tests, types and product-equivalent build evidence only. No native execution, live auth/provider action, migration, quota activation, deployment or real journey acceptance is established.",
+  "reviewedComposedSource": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+  "requiredPortableCoverageAmendment": {
+    "status": "COMPLETE_PORTABLE_SCOPE",
+    "productionChangesAuthorized": false,
+    "scope": "Existing test files only; separate test owners.",
+    "gaps": [
+      "Late UI mutation/read races across scope changes.",
+      "Wrong brief ID rejection.",
+      "Edit cancel behavior.",
+      "Pending duplicate submission.",
+      "Runtime validation bounds."
+    ],
+    "finalPins": {
+      "strategy": "e92657438ea80b8d7b026aa73a4989d52c07bc67",
+      "runtime": "e17631ee5de68fe29629137ae170ca59194cfc43",
+      "sql": "5b26aa262d0c46695c02c5540ea3308cc0fb297f",
+      "precedingTests": "43762ea1dcca1a0f9e7bb92375165ff3abf8d73b"
+    },
+    "rootFocusedFollowup": "PASS_48_CASES_2_FILES",
+    "independentReview": "PASS",
+    "runtimeAuthor": "e17631ee5de68fe29629137ae170ca59194cfc43",
+    "runtimeReview": "PASS"
+  },
+  "composedSourceReview": {
+    "sourceHead": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+    "status": "PASS",
+    "model": "GPT-6.1 Sol medium",
+    "scope": "Whole eight-path composition and portable test evidence; final Root raw hashes and unchanged product build scope reviewed."
+  },
+  "authorExpandedVerification": {
+    "strategyPassed": 43,
+    "combinedPassed": 65,
+    "combinedFiles": 5,
+    "logCopies": [
+      {
+        "source": "/tmp/slowlane-p05-test-logs/final-expanded-author-2.log",
+        "copy": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests-expanded/final-expanded-author-2.log",
+        "sha256": "fc3261ba81970057ce3e450aa74fad485db8be17c7268333ac27031e6af7139c"
+      },
+      {
+        "source": "/tmp/slowlane-p05-test-logs/strategy-expanded.log",
+        "copy": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests-expanded/strategy-expanded.log",
+        "sha256": "83c3e93c03edf7458017760887534d6c86f47488f6e4e9db7829f897d40e0445"
+      },
+      {
+        "source": "/tmp/slowlane-p05-test-logs/provenance-expanded.txt",
+        "copy": "/workspace/slowlane-private-mvp-20261030/planning-p05/author-tests-expanded/provenance-expanded.txt",
+        "sha256": "b719c369a3c5070e1de8ce59c752da67fa719ec6c16b942c34331794becbac22"
+      }
+    ],
+    "qualification": "Author exact source-copy provenance is retained; not added to Root run totals."
+  },
+  "sourceScope": {
+    "comparisonBaseline": "6cee66af2f2e38aa7515fe89bb9268bda3f374a4",
+    "sourceHead": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+    "totalPaths": 8,
+    "productionPaths": 4,
+    "testPaths": 4,
+    "paths": [
+      "apps/web/src/components/fastlane/strategy.test.tsx",
+      "apps/web/src/components/fastlane/strategy.tsx",
+      "apps/web/src/modules/planning/infrastructure/angle-lifecycle-runtime.test.ts",
+      "apps/web/src/modules/planning/infrastructure/angle-lifecycle-sql.test.ts",
+      "apps/web/src/modules/planning/infrastructure/audit-actions.ts",
+      "apps/web/src/modules/planning/infrastructure/identity-runtime.ts",
+      "apps/web/src/modules/planning/infrastructure/postgres-repository.ts",
+      "apps/web/src/modules/planning/presentation/http.test.ts"
+    ],
+    "authorByteEquivalence": "Root independent whole-composition review confirmed author398/256/e926/e176/5b/437 equivalence."
+  }
+}
