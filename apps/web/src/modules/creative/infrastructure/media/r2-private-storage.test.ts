@@ -272,3 +272,100 @@ describe("R2 environment selection", () => {
     ).toThrow("Invalid R2 account");
   });
 });
+
+describe("R2 response generation normalization", () => {
+  function versionedResponse(versionId: string, provider: "s3" | "r2" = "r2") {
+    const bytes = Buffer.from("private media");
+    const requests: Array<{ method: string; query?: Record<string, unknown> }> =
+      [];
+    const client = new S3Client({
+      region: "auto",
+      endpoint,
+      credentials,
+      forcePathStyle: true,
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+      requestHandler: {
+        async handle(request: {
+          method: string;
+          query?: Record<string, unknown>;
+        }) {
+          requests.push(request);
+          return {
+            response: {
+              statusCode: 200,
+              headers: {
+                "x-amz-version-id": versionId,
+                "x-amz-meta-workspace": workspaceId,
+                "content-length": String(bytes.length),
+              },
+              body: Readable.from(request.method === "GET" ? [bytes] : []),
+            },
+          };
+        },
+      },
+    });
+    return {
+      bytes,
+      requests,
+      storage: createS3PrivateMediaStorage({
+        provider,
+        bucket: "private-bucket",
+        region: "auto",
+        endpoint,
+        sessionSecret,
+        client,
+      }),
+    };
+  }
+
+  it.each(["null", "arbitrary-r2-generation"])(
+    "omits response generation %s from R2 claims, signed reads and verified read requests",
+    async (versionId) => {
+      const { storage, bytes, requests } = versionedResponse(versionId);
+      const stored = await storage.putImmutable({
+        workspaceId,
+        bytes,
+        contentType: "image/png",
+      });
+      const claim = JSON.parse(
+        Buffer.from(stored.objectVersion, "base64url").toString("utf8"),
+      );
+      expect(claim).not.toHaveProperty("versionId");
+      const url = new URL(
+        await storage.issueRead({ workspaceId, ...stored, ttlSeconds: 60 }),
+      );
+      expect(url.searchParams.has("versionId")).toBe(false);
+      await expect(
+        storage.readImmutable({ workspaceId, ...stored, maxBytes: 100 }),
+      ).resolves.toEqual(new Uint8Array(bytes));
+      expect(requests.map((request) => request.method)).toEqual([
+        "PUT",
+        "HEAD",
+        "GET",
+      ]);
+      expect(
+        requests.every(
+          (request) => !request.query || !("versionId" in request.query),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it("preserves the existing S3 null-version behavior", async () => {
+    const { storage, bytes } = versionedResponse("null", "s3");
+    const stored = await storage.putImmutable({
+      workspaceId,
+      bytes,
+      contentType: "image/png",
+    });
+    const claim = JSON.parse(
+      Buffer.from(stored.objectVersion, "base64url").toString("utf8"),
+    );
+    expect(claim.versionId).toBe("null");
+    const url = new URL(
+      await storage.issueRead({ workspaceId, ...stored, ttlSeconds: 60 }),
+    );
+    expect(url.searchParams.get("versionId")).toBe("null");
+  });
+});
