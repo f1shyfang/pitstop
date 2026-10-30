@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DatasetError, filterSchema, id, roles } from "@repo/datasets";
 import {
+  corpusStats,
   type DatasetService,
   resolveDuplicate,
   updateMembership,
@@ -71,7 +72,22 @@ export function createDatasetHandler(deps: {
       if (resource && !["memberships"].includes(kind)) id.parse(resource);
       if (request.method === "GET") {
         if (kind === "workspaces") result = { items: await s.workspaces(user) };
-        else if (
+        else if (kind === "corpora" && !resource) {
+          const workspaceId = workspace();
+          const sources = await s.scope(user, workspaceId, "consumer", (db) =>
+            db.query(
+              "SELECT id FROM dataset_recordings WHERE workspace_id=$1 AND deleted_at IS NULL AND metadata->>'kind'='jsonl-corpus' ORDER BY created_at,id",
+              [workspaceId],
+            ),
+          );
+          result = {
+            items: await Promise.all(
+              sources.map((source) =>
+                corpusStats(s, user, workspaceId, String(source.id)),
+              ),
+            ),
+          };
+        } else if (
           (kind === "recordings" && resource && action === "evidence") ||
           (kind === "exports" && resource && action === "download")
         ) {

@@ -1,0 +1,42 @@
+{
+  "initial": {
+    "workspaceId": "1ef5a137-d66c-5ffc-a4a4-b6aad641f5d1",
+    "sourceId": "f26691fa-e471-5bb0-8c41-cb0977765f16",
+    "imported": 233,
+    "reused": 0,
+    "sourceSha256": "97bb4a8bea699da3714be1bf35d208e5b5e87d1e2bda932b2d3e53c8f38285a9",
+    "indexed": 233,
+    "batches": 4,
+    "remaining": 0,
+    "stats": {
+      "sourceId": "f26691fa-e471-5bb0-8c41-cb0977765f16",
+      "name": "x-posts-complete-v1.jsonl",
+      "imported": 233,
+      "eligible": 233,
+      "indexed": 233,
+      "indexingModel": "text-embedding-3-small",
+      "sourceRef": "git:10bf1d30e634c2ad13881ac3445f6fd60a22f1b0:apps/web/.dataset-storage/X_posts_only_complete_distinct.jsonl"
+    }
+  },
+  "verifiedRerun": {
+    "workspaceId": "1ef5a137-d66c-5ffc-a4a4-b6aad641f5d1",
+    "sourceId": "f26691fa-e471-5bb0-8c41-cb0977765f16",
+    "imported": 0,
+    "reused": 233,
+    "sourceSha256": "97bb4a8bea699da3714be1bf35d208e5b5e87d1e2bda932b2d3e53c8f38285a9",
+    "indexed": 0,
+    "batches": 0,
+    "remaining": 0,
+    "stats": {
+      "sourceId": "f26691fa-e471-5bb0-8c41-cb0977765f16",
+      "name": "x-posts-complete-v1.jsonl",
+      "imported": 233,
+      "eligible": 233,
+      "indexed": 233,
+      "indexingModel": "text-embedding-3-small",
+      "callsUsed": 4,
+      "callLimit": 25,
+      "sourceRef": "git:10bf1d30e634c2ad13881ac3445f6fd60a22f1b0:apps/web/.dataset-storage/X_posts_only_complete_distinct.jsonl"
+    }
+  }
+}

@@ -203,6 +203,17 @@ export type AnswerSource = {
   body: string;
   truncated: boolean;
 };
+export type CorpusSummary = {
+  sourceId: string;
+  name: string;
+  imported: number;
+  eligible: number;
+  indexed: number;
+  indexingModel: string;
+  sourceRef: string;
+  callsUsed: number;
+  callLimit: number;
+};
 export type DatasetAnswer = AnswerDraft & {
   sources: AnswerSource[];
   model: string | null;

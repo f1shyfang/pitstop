@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
@@ -184,6 +184,27 @@ describe("persistent corpus admission and batched indexing", () => {
     ).toEqual([{ n: 0 }]);
     expect(await db.query("SELECT id FROM dataset_jobs")).toEqual([]);
   });
+  it("rejects stale provenance and altered immutable source bytes on reuse", async () => {
+    await expect(
+      importCorpus(service, actor, {
+        ...input(),
+        sourceRef: "git:another-commit:corpus.jsonl",
+      }),
+    ).rejects.toMatchObject({ code: "CORPUS_CHANGED" });
+    const [source] = await db.query(
+      "SELECT object_key FROM dataset_recordings WHERE id=$1",
+      [sourceId],
+    );
+    const file = join(root, String(source.object_key));
+    await writeFile(file, "tampered");
+    try {
+      await expect(importCorpus(service, actor, input())).rejects.toMatchObject(
+        { code: "CORPUS_CHANGED" },
+      );
+    } finally {
+      await writeFile(file, text);
+    }
+  });
   it("indexes in four bounded calls and makes retries reuse posts and vectors", async () => {
     const result = await indexCorpus(service, actor, workspace, sourceId);
     expect(result).toMatchObject({ indexed: 233, batches: 4, remaining: 0 });
@@ -264,7 +285,33 @@ describe("persistent corpus admission and batched indexing", () => {
     expect(await first).toMatchObject({ indexed: 1, batches: 1 });
     expect(embedMany).toHaveBeenCalledTimes(5);
   });
+  it("resumes after a failed paid batch without embedding completed revisions again", async () => {
+    const otherImport = await importCorpus(service, actor, {
+      ...input(),
+      key: "resume-corpus",
+    });
+    embedMany
+      .mockImplementationOnce(async (texts) => ({
+        vectors: texts.map(() => [1, 0, 0]),
+        model: "fixture/embed",
+      }))
+      .mockRejectedValueOnce(new Error("provider unavailable"));
+    await expect(
+      indexCorpus(service, actor, workspace, otherImport.sourceId),
+    ).rejects.toThrow("provider unavailable");
+    expect(
+      await corpusStats(service, actor, workspace, otherImport.sourceId),
+    ).toMatchObject({ imported: 233, indexed: 64 });
+    const before = embedMany.mock.calls.length;
+    expect(
+      await indexCorpus(service, actor, workspace, otherImport.sourceId),
+    ).toMatchObject({ indexed: 169, batches: 3, remaining: 0 });
+    expect(
+      embedMany.mock.calls.slice(before).map(([texts]) => texts.length),
+    ).toEqual([64, 64, 41]);
+  });
   it("revocation excludes all imported posts and blocks indexing without provider spend", async () => {
+    const before = embedMany.mock.calls.length;
     await service.permissions(actor, sourceId, {
       expectedVersion: 1,
       permissions: {
@@ -280,6 +327,6 @@ describe("persistent corpus admission and batched indexing", () => {
     await expect(
       indexCorpus(service, actor, workspace, sourceId),
     ).rejects.toMatchObject({ code: "CORPUS_UNAVAILABLE" });
-    expect(embedMany).toHaveBeenCalledTimes(5);
+    expect(embedMany).toHaveBeenCalledTimes(before);
   });
 });
