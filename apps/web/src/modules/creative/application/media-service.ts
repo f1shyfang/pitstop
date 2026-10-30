@@ -16,6 +16,8 @@ export type UploadContext =
 export const MAX_IMAGE_BYTES = 10_485_760;
 export const MAX_VIDEO_BYTES = 52_428_800;
 export const MAX_DEMO_VIDEO_BYTES = 104_857_600;
+export const MAX_LIBRARY_VIDEO_DURATION_MS = 180_000;
+const MAX_OTHER_VIDEO_DURATION_MS = 600_000;
 const IMAGE_CONTEXTS = new Set<UploadContext>([
   "ai_reference",
   "persona_base",
@@ -576,11 +578,16 @@ export async function inspectMediaBytes(
       "This video is too long or too large to safely process.",
     );
   }
-  const maxDuration = context === "demo_video" ? 30_000 : 600_000;
+  const maxDuration =
+    context === "demo_video"
+      ? 30_000
+      : context === "library"
+        ? MAX_LIBRARY_VIDEO_DURATION_MS
+        : MAX_OTHER_VIDEO_DURATION_MS;
   if (kind === "video" && inspected.durationMs! > maxDuration)
     throw new MediaValidationError(
       "video_duration",
-      `This video must be ${maxDuration === 30_000 ? "30 seconds" : "10 minutes"} or shorter.`,
+      `This video must be ${maxDuration === 30_000 ? "30 seconds" : maxDuration === MAX_LIBRARY_VIDEO_DURATION_MS ? "180 seconds" : "10 minutes"} or shorter.`,
     );
   if (
     kind === "audio" &&
@@ -721,9 +728,11 @@ export function createMediaService(dependencies: {
       if (input.declaredBytes > maxBytes) {
         throw new MediaValidationError(
           "size_limit",
-          IMAGE_CONTEXTS.has(input.context)
-            ? "Images must be 10 MiB or smaller."
-            : "Uploads must be 50 MiB or smaller.",
+          IMAGE_CONTEXTS.has(input.context) || AUDIO_CONTEXTS.has(input.context)
+            ? "Images and audio must be 10 MiB or smaller."
+            : input.context === "demo_video"
+              ? "Demo videos must be 100 MiB or smaller."
+              : "Videos must be 50 MiB or smaller.",
         );
       }
       const uploadId = createId();

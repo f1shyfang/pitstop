@@ -1,0 +1,8 @@
+3dc946b9fd3ec11f5968c5e7add41d9cb867c20e4d46394970521dae5f523eeb  apps/web/src/modules/brand/application/brand-repository.ts
+8ae6c59b4728186e6ea389dcbb666128b52a1bb4d6934822ffae3cf0c2e141b3  apps/web/src/modules/brand/application/brand-service.ts
+701817c5212c856a29e35b5ec323992980b8ba1b92e5bc382939a85cc90ad5af  apps/web/src/modules/brand/application/brand-service.test.ts
+f74427365fcc722a5f91a0860200bf57c5f8b08c04608305ccb010f29a8f379c  apps/web/src/modules/brand/infrastructure/drizzle-brand-repository.ts
+e4444ec4779c0dd01b1a3968d01e4ffa7bbd7bcf35fc2173717026b920e24790  apps/web/src/modules/brand/infrastructure/drizzle-brand-repository-receipt.pglite.test.ts
+30b841f4733b2a1321401675e2bd42cfd042ac2c07b6172e13f295870b945f84  apps/web/src/modules/brand/presentation/brand-route.integration.test.ts
+074b6f467907653ab7238480df291b2b20f02b2efec723045232346eb735b78d  apps/web/src/modules/brand/presentation/pronunciation-receipt-route.test.ts
+54914608f23825eb6818b1da4db79711acaec630be36f80f75a2f5d0bdc488c9  apps/web/src/app/api/brand/[workspaceId]/pronunciation/route.ts

@@ -130,6 +130,60 @@ describe("Brand Creative upload adapter", () => {
     });
   });
 
+  it("uses Creative's demo_video policy for a product demo upload", async () => {
+    const requests: Array<{ path: string; init?: RequestInit }> = [];
+    const request: CreativeWorkspaceApi["request"] = async <T>(
+      path: string,
+      init?: RequestInit,
+    ) => {
+      requests.push({ path, init });
+      if (path.endsWith("/uploads")) return sessionFor(5) as T;
+      return {
+        media: {
+          ...readyMedia({
+            uploadId: "upload-5",
+            context: "demo_video",
+            version: 2,
+          }).media,
+          mimeType: "video/quicktime",
+          mediaType: "video",
+        },
+      } as T;
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(null, {
+            status: 200,
+            headers: { etag: "demo-part-etag" },
+          }),
+      ),
+    );
+    const port = fakeWorkspaceApi(request);
+
+    const result = await port.uploadFiles({
+      workspaceId: "workspace-a",
+      generation: 7,
+      purpose: "product_demo",
+      files: [new File(["video"], "demo.mov", { type: "video/quicktime" })],
+      signal: new AbortController().signal,
+    });
+
+    expect(JSON.parse(String(requests[0]?.init?.body))).toEqual({
+      context: "demo_video",
+      declaredBytes: 5,
+    });
+    expect(result).toEqual([
+      {
+        assetId: "asset-upload-5",
+        version: "2",
+        name: "demo.mov",
+        mimeType: "video/quicktime",
+      },
+    ]);
+  });
+
   it("maps pronunciation uploads to Creative audio and retains only verified partial success for retry", async () => {
     const creates: number[] = [];
     const finalizeCounts = new Map<string, number>();

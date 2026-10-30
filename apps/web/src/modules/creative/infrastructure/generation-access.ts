@@ -1,9 +1,11 @@
 import "server-only";
 import {
   type GenerationAccessPort,
+  GenerationConflictError,
   type GenerationRequest,
   GenerationValidationError,
 } from "../application/generation-jobs";
+import { captureCreativeBrandSnapshot } from "./brand-consumer";
 import type {
   CreativeSql,
   CreativeSqlTransaction,
@@ -26,8 +28,15 @@ export function createPostgresGenerationAccess(
   sql: CreativeSql,
 ): GenerationAccessPort {
   return {
-    async resolveAndAuthorize({ tx, workspaceId, request }) {
-      const sources = await resolveSources(tx, workspaceId, request);
+    async revalidateInTransaction({ tx, workspaceId, snapshot }) {
+      try {
+        return await revalidateCapturedBrand(tx, workspaceId, snapshot);
+      } catch {
+        return false;
+      }
+    },
+    async resolveAndAuthorize({ tx, workspaceId, actorId, request }) {
+      const sources = await resolveSources(tx, workspaceId, actorId, request);
       const canonicalInput: Record<string, unknown> = {
         operation: request.operation,
         formatKey: request.formatKey,
@@ -64,6 +73,7 @@ export function createPostgresGenerationAccess(
             const resolved = await resolveSources(
               tx,
               workspaceId,
+              actorId,
               request,
               snapshot,
             );
@@ -72,7 +82,15 @@ export function createPostgresGenerationAccess(
             const prior = snapshot.references as
               | Record<string, unknown>
               | undefined;
-            return stableJson(prior) === stableJson(resolved.value);
+            const priorWithoutBrand = prior ? { ...prior } : prior;
+            const currentWithoutBrand = { ...resolved.value };
+            delete priorWithoutBrand?.brand;
+            delete currentWithoutBrand.brand;
+            if (
+              stableJson(priorWithoutBrand) !== stableJson(currentWithoutBrand)
+            )
+              return false;
+            return await revalidateCapturedBrand(tx, workspaceId, snapshot);
           },
         );
       } catch {
@@ -85,13 +103,47 @@ export function createPostgresGenerationAccess(
 async function resolveSources(
   tx: CreativeSqlTransaction,
   workspaceId: string,
+  actorId: string,
   request: GenerationRequest,
   submittedSnapshot?: Record<string, unknown>,
 ) {
-  if (request.brandRef || request.briefRef || request.inspiration.length) {
+  if (request.briefRef || request.inspiration.length) {
     throw new GenerationValidationError(
-      "Brand, brief, and inspiration source adapters are not available.",
+      "Brief and inspiration source adapters are not available.",
     );
+  }
+  let brandSnapshot: Record<string, unknown> | undefined;
+  if (submittedSnapshot) {
+    const references = submittedSnapshot.references as
+      | Record<string, unknown>
+      | undefined;
+    if (references?.brand && typeof references.brand === "object")
+      brandSnapshot = references.brand as Record<string, unknown>;
+  } else if (request.brandRef) {
+    if (request.brandRef.id !== workspaceId)
+      throw new GenerationValidationError(
+        "Selected Brand kit does not belong to this workspace.",
+      );
+    try {
+      brandSnapshot = await captureCreativeBrandSnapshot({
+        tx,
+        workspaceId,
+        actorId,
+        expectedRevision: request.brandRef.version,
+        capturedAt: new Date(),
+      });
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        (error as { code?: unknown }).code === "KNOWLEDGE_CHANGED"
+      )
+        throw new GenerationConflictError(
+          "Brand knowledge changed; reload before quoting.",
+        );
+      throw error;
+    }
   }
   if (request.operation === "persona_training") {
     throw new GenerationValidationError(
@@ -325,10 +377,67 @@ async function resolveSources(
   const value = {
     media: resolvedMedia,
     sets,
+    ...(brandSnapshot ? { brand: brandSnapshot } : {}),
     ...(script ? { script } : {}),
     ...(annotation ? { annotation } : {}),
   };
   return { value, annotationRevisionId, variantVersion, variantInputHash };
+}
+
+async function revalidateCapturedBrand(
+  tx: CreativeSqlTransaction,
+  workspaceId: string,
+  snapshot: Record<string, unknown>,
+): Promise<boolean> {
+  const references = snapshot.references as Record<string, unknown> | undefined;
+  const brand = references?.brand as Record<string, unknown> | undefined;
+  if (!brand) return true;
+  if (
+    brand.schemaVersion !== 2 ||
+    brand.workspaceId !== workspaceId ||
+    !Number.isSafeInteger(brand.knowledgeRevision) ||
+    typeof brand.contentHash !== "string" ||
+    !/^[0-9a-f]{64}$/.test(brand.contentHash) ||
+    (brand.media as { completeness?: unknown } | undefined)?.completeness !==
+      "complete" ||
+    !Array.isArray((brand.media as { assets?: unknown[] } | undefined)?.assets)
+  )
+    return false;
+  const promotion = brand.promotion as { lastDay?: unknown } | null;
+  if (
+    promotion &&
+    typeof promotion.lastDay === "string" &&
+    new Date().toISOString().slice(0, 10) > promotion.lastDay
+  )
+    return false;
+  const assets = (
+    brand.media as { assets: Array<{ assetId?: unknown; version?: unknown }> }
+  ).assets;
+  if (assets.length === 0) return true;
+  if (
+    assets.some(
+      (asset) =>
+        typeof asset.assetId !== "string" || typeof asset.version !== "string",
+    )
+  )
+    return false;
+  const versionsById = new Map<string, string>();
+  for (const asset of assets) {
+    const assetId = asset.assetId as string;
+    const version = asset.version as string;
+    const prior = versionsById.get(assetId);
+    if (prior !== undefined && prior !== version) return false;
+    versionsById.set(assetId, version);
+  }
+  const rows = await tx.unsafe<{ id: string; version: number }>(
+    `SELECT id,version FROM creative_media WHERE workspace_id=$1 AND id=ANY($2::uuid[])
+      AND status='ready' AND upload_state='complete' AND quota_state='committed'`,
+    [workspaceId, [...versionsById.keys()]],
+  );
+  return (
+    rows.length === versionsById.size &&
+    rows.every((row) => versionsById.get(row.id) === String(row.version))
+  );
 }
 
 function safeMedia(row: MediaRow | undefined, version: number) {
@@ -366,6 +475,7 @@ function requestFromSnapshot(
           version: number;
           members: Array<{ id: string; version: number }>;
         }>;
+        brand?: { workspaceId?: string; knowledgeRevision?: number };
       }
     | undefined;
   return {
@@ -389,6 +499,12 @@ function requestFromSnapshot(
       typeof snapshot.annotationRevisionId === "string"
         ? snapshot.annotationRevisionId
         : undefined,
+    brandRef: references?.brand
+      ? {
+          id: String(references.brand.workspaceId ?? ""),
+          version: String(references.brand.knowledgeRevision ?? ""),
+        }
+      : undefined,
     inspiration: [],
     media: (references?.media ?? []).map((item) => ({
       assetId: item.id,

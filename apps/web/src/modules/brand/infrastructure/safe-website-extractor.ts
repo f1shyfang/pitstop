@@ -84,7 +84,8 @@ function ipv6Words(input: string): number[] | null {
 export function isPublicAddress(address: string): boolean {
   const family = isIP(address);
   if (family === 4) {
-    const ip = ipv4Octets(address)!;
+    const ip = ipv4Octets(address);
+    if (!ip) return false;
     const blocked: Array<[number[], number]> = [
       [[0, 0, 0, 0], 8],
       [[10, 0, 0, 0], 8],
@@ -297,6 +298,10 @@ async function safeFetch(
       requestBudget,
       "Website request timed out.",
     );
+    // Keep the size invariant at the extractor boundary as well as in the
+    // concrete streaming transport, so alternate adapters cannot bypass it.
+    if (response.body.byteLength > MAX_BYTES)
+      throw new Error("Website response exceeded the size limit.");
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       if (redirect === REDIRECT_LIMIT)
         throw new Error("Website redirected too many times.");
@@ -324,10 +329,18 @@ async function safeFetch(
     ).toLowerCase();
     if (encoding !== "identity")
       throw new Error("Compressed website responses are not supported.");
+    let body: string;
+    try {
+      body = new TextDecoder("utf-8", { fatal: true }).decode(response.body);
+    } catch {
+      throw new Error("Website response contains invalid UTF-8.");
+    }
+    if (Buffer.byteLength(body, "utf8") > MAX_BYTES)
+      throw new Error("Decoded website response exceeded the size limit.");
     return {
       finalUrl: current.toString(),
       contentType,
-      body: new TextDecoder("utf-8", { fatal: false }).decode(response.body),
+      body,
     };
   }
   throw new Error("Website redirect handling failed.");

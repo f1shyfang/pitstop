@@ -9,6 +9,7 @@ import {
 const publicDns = async () => [
   { address: "93.184.216.34", family: 4 as const },
 ];
+const MAX_BYTES = 2 * 1024 * 1024;
 const response = (html: string) => ({
   status: 200,
   headers: {
@@ -89,6 +90,90 @@ describe("safe Brand website extraction", () => {
     await expect(downgrade.extract("https://example.com")).rejects.toThrow(
       "downgrade",
     );
+  });
+
+  it("rejects credentials, unsafe ports, compressed encodings, and oversized bodies", async () => {
+    const request = vi.fn(async () => response("<title>Safe</title>"));
+    const extractor = createSafeWebsiteExtractor({
+      resolve: publicDns,
+      request,
+    });
+    await expect(
+      extractor.extract("https://user:pass@example.com/"),
+    ).rejects.toThrow("credentials");
+    await expect(
+      extractor.extract("https://example.com:8443/"),
+    ).rejects.toThrow("port");
+    expect(request).not.toHaveBeenCalled();
+
+    const compressed = createSafeWebsiteExtractor({
+      resolve: publicDns,
+      request: async () => ({
+        status: 200,
+        headers: {
+          "content-type": "text/html",
+          "content-encoding": "br",
+        },
+        body: Buffer.from("compressed"),
+      }),
+    });
+    await expect(compressed.extract("https://example.com/")).rejects.toThrow(
+      "Compressed",
+    );
+
+    const oversized = createSafeWebsiteExtractor({
+      resolve: publicDns,
+      request: async (_url, _addresses, _timeout, byteLimit) => ({
+        status: 200,
+        headers: { "content-type": "text/html" },
+        body: Buffer.alloc(byteLimit + 1),
+      }),
+    });
+    await expect(oversized.extract("https://example.com/")).rejects.toThrow(
+      "size limit",
+    );
+  });
+
+  it("rejects malformed UTF-8 and accepts a valid multibyte body at the decoded limit", async () => {
+    const malformed = createSafeWebsiteExtractor({
+      resolve: publicDns,
+      request: async () => ({
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "content-encoding": "identity",
+        },
+        body: Buffer.alloc(MAX_BYTES, 0xff),
+      }),
+    });
+    await expect(malformed.extract("https://example.com/")).rejects.toThrow(
+      "invalid UTF-8",
+    );
+
+    const prefix = Buffer.from("<title>Boundary</title>", "utf8");
+    const remaining = MAX_BYTES - prefix.byteLength;
+    const filler = `${"é".repeat(Math.floor(remaining / 2))}${remaining % 2 ? "x" : ""}`;
+    const exactLimitBody = Buffer.concat([prefix, Buffer.from(filler, "utf8")]);
+    expect(exactLimitBody.byteLength).toBe(MAX_BYTES);
+
+    const validBoundary = createSafeWebsiteExtractor({
+      resolve: publicDns,
+      request: async () => ({
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "content-encoding": "identity",
+        },
+        body: exactLimitBody,
+      }),
+    });
+    await expect(
+      validBoundary.extract("https://example.com/"),
+    ).resolves.toMatchObject({
+      suggestions: [
+        expect.objectContaining({ field: "name", value: "Boundary" }),
+      ],
+    });
   });
 
   it("rejects non-public IPv4, IPv6 and metadata destinations", () => {

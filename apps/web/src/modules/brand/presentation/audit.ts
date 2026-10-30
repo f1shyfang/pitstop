@@ -23,6 +23,15 @@ const actions = {
   "refresh.dismissed": { targetType: "brand_profile", metadata: {} },
   "media.updated": { targetType: "brand_profile", metadata: {} },
   "refresh.job_updated": { targetType: "brand_profile", metadata: {} },
+  "refresh.admission_cleanup": {
+    targetType: "brand_profile",
+    metadata: {
+      reason: {
+        kind: "enum",
+        values: ["authorization_lost", "queue_expired"],
+      },
+    },
+  },
 } as const;
 
 export type BrandAuditAction = keyof typeof actions;
@@ -50,7 +59,12 @@ export function registerBrandAuditActionsForTests(
 
 export function appendBrandUserAudit(
   tx: AppTx,
-  input: { workspaceId: string; actorId: string; action: BrandAuditAction },
+  input: {
+    workspaceId: string;
+    actorId: string;
+    action: BrandAuditAction;
+    metadata?: Record<string, unknown>;
+  },
 ): Promise<void> {
   return appendAudit(tx, {
     workspaceId: input.workspaceId as WorkspaceId,
@@ -59,7 +73,7 @@ export function appendBrandUserAudit(
     action: `brand.${input.action}`,
     targetType: "brand_profile",
     targetId: input.workspaceId,
-    metadata: {},
+    metadata: input.metadata ?? {},
   });
 }
 
@@ -95,6 +109,11 @@ export function brandAuditAction(request: Request): BrandAuditAction | null {
   if (route === "products" && method === "POST") return "product.created";
   if (/^products\/[^/]+$/u.test(route) && method === "DELETE")
     return "product.archived";
+  if (
+    /^products\/[^/]+\/demo$/u.test(route) &&
+    ["PUT", "DELETE"].includes(method)
+  )
+    return "media.updated";
   if (route === "refresh" && method === "POST") return "refresh.queued";
   if (/^refresh\/[^/]+$/u.test(route) && method === "POST")
     return "refresh.applied";

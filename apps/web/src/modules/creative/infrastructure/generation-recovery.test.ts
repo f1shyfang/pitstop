@@ -68,22 +68,23 @@ async function seedJob(
     state?: string;
     settlement?: string;
     withReservation?: boolean;
+    brandSnapshot?: Record<string, unknown>;
   } = {},
 ) {
+  const inputSnapshot = {
+    operation: "image",
+    modeKey: "ai:image",
+    model: "image-v1",
+    prompt: "A safe test image",
+    options: {},
+    ...(input.brandSnapshot
+      ? { references: { brand: input.brandSnapshot } }
+      : {}),
+  };
   const [quote] = await sql.unsafe<{ id: string }>(
     `INSERT INTO creative_quotes(workspace_id,actor_id,operation,input_snapshot,input_hash,billing_quote_id,expires_at)
      VALUES ($1,$2,'image',$3::jsonb,repeat('a',64),'billing-quote-1',now()+interval '1 hour') RETURNING id`,
-    [
-      workspaceId,
-      actorId,
-      JSON.stringify({
-        operation: "image",
-        modeKey: "ai:image",
-        model: "image-v1",
-        prompt: "A safe test image",
-        options: {},
-      }),
-    ],
+    [workspaceId, actorId, JSON.stringify(inputSnapshot)],
   );
   const [job] = await sql.unsafe<{ id: string }>(
     `INSERT INTO creative_jobs(workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,idempotency_key,request_hash,
@@ -93,13 +94,7 @@ async function seedJob(
       workspaceId,
       actorId,
       quote.id,
-      JSON.stringify({
-        operation: "image",
-        modeKey: "ai:image",
-        model: "image-v1",
-        prompt: "A safe test image",
-        options: {},
-      }),
+      JSON.stringify(inputSnapshot),
       `idem-${Math.random().toString(36).slice(2)}`,
       "pending-client-ref",
       input.state ?? "reservation_pending",
@@ -171,7 +166,14 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
   it("reconciles an ambiguous reserve and submit after fresh repository/runner instances, verifies output before capture, then settles by lookup", async () => {
     const { db, sql, repository } = await createDb();
     try {
-      const { jobId } = await seedJob(sql);
+      const brandSnapshot = {
+        schemaVersion: 2,
+        workspaceId,
+        knowledgeRevision: 4,
+        capturedAt: "2026-01-01T00:00:00.000Z",
+        contentHash: "c".repeat(64),
+      };
+      const { jobId } = await seedJob(sql, { brandSnapshot });
       const billing = {
         reserve: vi.fn(async () => ({ status: "unknown" as const })),
         lookup: vi.fn(async ({ idempotencyKey }: { idempotencyKey: string }) =>
@@ -353,9 +355,10 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
         "SELECT result_manifest FROM creative_jobs WHERE id=$1",
         [jobId],
       );
-      expect(manifestRow.result_manifest).toEqual(
-        await materialize.mock.results[0]?.value,
-      );
+      expect(manifestRow.result_manifest).toEqual({
+        ...(await materialize.mock.results[0]?.value),
+        brandSnapshot,
+      });
       expect(materialize).toHaveBeenCalledOnce();
       expect(billing.capture).not.toHaveBeenCalled();
 

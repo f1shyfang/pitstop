@@ -37,20 +37,36 @@ export const brandMediaLinks = pgTable(
       table.workspaceId,
       table.profileId,
       table.productId,
+      table.usage,
       table.ordinal,
     ),
     uniqueIndex("brand_media_links_collection_asset_no_product_uq")
       .on(table.workspaceId, table.profileId, table.usage, table.assetId)
       .where(sql`${table.productId} is null`),
     uniqueIndex("brand_media_links_collection_asset_product_uq")
-      .on(table.workspaceId, table.profileId, table.productId, table.assetId)
+      .on(
+        table.workspaceId,
+        table.profileId,
+        table.productId,
+        table.usage,
+        table.assetId,
+      )
       .where(sql`${table.productId} is not null`),
     uniqueIndex("brand_media_links_collection_order_no_product_uq")
       .on(table.workspaceId, table.profileId, table.usage, table.ordinal)
       .where(sql`${table.productId} is null`),
     uniqueIndex("brand_media_links_collection_order_product_uq")
-      .on(table.workspaceId, table.profileId, table.productId, table.ordinal)
+      .on(
+        table.workspaceId,
+        table.profileId,
+        table.productId,
+        table.usage,
+        table.ordinal,
+      )
       .where(sql`${table.productId} is not null`),
+    uniqueIndex("brand_media_links_product_demo_one_uq")
+      .on(table.workspaceId, table.profileId, table.productId)
+      .where(sql`${table.usage} = 'demo' and ${table.productId} is not null`),
     uniqueIndex("brand_media_links_pronunciation_one_uq")
       .on(table.workspaceId, table.profileId)
       .where(sql`${table.usage} = 'pronunciation'`),
@@ -74,7 +90,7 @@ export const brandMediaLinks = pgTable(
     ),
     check(
       "brand_media_links_collection_valid",
-      sql`(${table.usage} = 'product_image' and ${table.productId} is not null) or (${table.usage} <> 'product_image' and ${table.productId} is null)`,
+      sql`(${table.usage} = 'product_image' and ${table.productId} is not null) or (${table.usage} = 'demo') or (${table.usage} not in ('product_image','demo') and ${table.productId} is null)`,
     ),
     check("brand_media_links_ordinal_check", sql`${table.ordinal} >= 0`),
   ],

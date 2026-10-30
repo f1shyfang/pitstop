@@ -3,6 +3,7 @@ import {
   createMediaService,
   MAX_DEMO_VIDEO_BYTES,
   MAX_IMAGE_BYTES,
+  MAX_LIBRARY_VIDEO_DURATION_MS,
   MAX_VIDEO_BYTES,
   type MediaInspection,
   type MediaUploadRepository,
@@ -275,6 +276,78 @@ describe("media upload verification", () => {
     await expect(
       generic.service.listReady({ workspaceId: "w", cursor: "malformed" }),
     ).rejects.toMatchObject({ code: "invalid_cursor" });
+  });
+
+  it("limits Brand library videos to 180 seconds and preserves composer ten-minute videos", async () => {
+    const libraryOver = setup({
+      context: "library",
+      mime: "video/mp4",
+      bytes: videoBytes,
+      inspection: {
+        kind: "video",
+        mime: "video/mp4",
+        width: 1280,
+        height: 720,
+        durationMs: MAX_LIBRARY_VIDEO_DURATION_MS + 1,
+      },
+    });
+    await expect(
+      libraryOver.service.finalizeUpload({
+        workspaceId: "w",
+        uploadId: "upload1",
+        uploadToken: "write-token",
+        parts: [{ partNumber: 1, etag: "abcdefgh" }],
+      }),
+    ).rejects.toMatchObject({ code: "video_duration" });
+    expect(libraryOver.repository.markReady).not.toHaveBeenCalled();
+
+    const libraryAt = setup({
+      context: "library",
+      mime: "video/mp4",
+      bytes: videoBytes,
+      inspection: {
+        kind: "video",
+        mime: "video/mp4",
+        width: 1280,
+        height: 720,
+        durationMs: MAX_LIBRARY_VIDEO_DURATION_MS,
+      },
+    });
+    await expect(
+      libraryAt.service.finalizeUpload({
+        workspaceId: "w",
+        uploadId: "upload1",
+        uploadToken: "write-token",
+        parts: [{ partNumber: 1, etag: "abcdefgh" }],
+      }),
+    ).resolves.toMatchObject({ status: "ready" });
+    expect(libraryAt.repository.markReady).toHaveBeenCalledWith(
+      expect.objectContaining({ durationMs: MAX_LIBRARY_VIDEO_DURATION_MS }),
+    );
+
+    const composer = setup({
+      context: "composer",
+      mime: "video/mp4",
+      bytes: videoBytes,
+      inspection: {
+        kind: "video",
+        mime: "video/mp4",
+        width: 1280,
+        height: 720,
+        durationMs: 600_000,
+      },
+    });
+    await expect(
+      composer.service.finalizeUpload({
+        workspaceId: "w",
+        uploadId: "upload1",
+        uploadToken: "write-token",
+        parts: [{ partNumber: 1, etag: "abcdefgh" }],
+      }),
+    ).resolves.toMatchObject({ status: "ready" });
+    expect(composer.repository.markReady).toHaveBeenCalledWith(
+      expect.objectContaining({ durationMs: 600_000 }),
+    );
   });
 
   it("keeps demo video limits separate and enforces verified pronunciation audio duration", async () => {

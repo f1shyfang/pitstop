@@ -7,6 +7,7 @@ import {
   type ServiceCapability,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import { createCreativeReadyAssociationAdapter } from "@/modules/brand/infrastructure/creative-ready-association-adapter";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 import type { PlanningBillingPort } from "../application/relay-worker";
 import { toSqlConnection } from "./identity-runtime";
@@ -78,6 +79,7 @@ export function createPlanningRelayRuntime(capability: ServiceCapability): {
   billing: PlanningBillingPort;
   gateway: ReturnType<typeof relayGatewayFromEnvironment>;
 } {
+  const creativeReadiness = createCreativeReadyAssociationAdapter();
   const database: PlanningRelayDatabase = {
     async listCandidates(limit) {
       if (!database.listCandidatesByClass)
@@ -315,7 +317,48 @@ export function createPlanningRelayRuntime(capability: ServiceCapability): {
   };
   return {
     database,
-    authorize: async () => "unavailable",
+    authorize: async (connection, job) => {
+      // withServiceWorkspaceMutation already rechecks and locks the initiating
+      // member's current Identity membership for this exact workspace.
+      if (!job.brandSnapshot) return "allowed";
+      const tx = connection.appTx;
+      if (!tx || job.brandSnapshot.media.completeness !== "complete")
+        return "unavailable";
+      if (job.brandSnapshot.media.assets.length === 0) return "allowed";
+      try {
+        const inspected = await creativeReadiness.inspect(
+          tx,
+          job.workspaceId,
+          job.brandSnapshot.media.assets.map(({ assetId, version }) => ({
+            assetId,
+            version,
+          })),
+        );
+        if (inspected.length !== job.brandSnapshot.media.assets.length)
+          return "unavailable";
+        const byKey = new Map(
+          inspected.map((asset) => [
+            `${asset.assetId}:${asset.version}`,
+            asset,
+          ]),
+        );
+        return job.brandSnapshot.media.assets.every((reference) => {
+          const asset = byKey.get(`${reference.assetId}:${reference.version}`);
+          return (
+            asset?.workspaceId === job.workspaceId &&
+            asset.version === reference.version &&
+            asset.status === "ready" &&
+            asset.mimeType === reference.mimeType &&
+            asset.measuredBytes === reference.measuredBytes &&
+            asset.durationSeconds === reference.durationSeconds
+          );
+        })
+          ? "allowed"
+          : "unavailable";
+      } catch {
+        return "unavailable";
+      }
+    },
     billing: unavailableBilling,
     gateway: relayGatewayFromEnvironment(),
   };

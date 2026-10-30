@@ -5,6 +5,7 @@ describe("Brand error identity across module reloads", () => {
     const previousModule = await import("./errors");
     const validErrors = [
       new previousModule.BrandError("validation", "Invalid input.", 400),
+      new previousModule.BrandError("validation", "Body too large.", 413),
       new previousModule.BrandError("conflict", "Revision changed.", 409),
       new previousModule.BrandError("not_found", "Not found.", 404),
       new previousModule.BrandError("forbidden", "Forbidden.", 403),

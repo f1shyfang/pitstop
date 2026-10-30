@@ -13,7 +13,18 @@ describe("Brand audit action registration lifecycle", () => {
     expect(secondRegistry).toHaveBeenCalledOnce();
     expect(firstRegistry).toHaveBeenCalledWith(
       "brand",
-      expect.objectContaining({ "profile.updated": expect.any(Object) }),
+      expect.objectContaining({
+        "profile.updated": expect.any(Object),
+        "refresh.admission_cleanup": {
+          targetType: "brand_profile",
+          metadata: {
+            reason: {
+              kind: "enum",
+              values: ["authorization_lost", "queue_expired"],
+            },
+          },
+        },
+      }),
     );
   });
 });

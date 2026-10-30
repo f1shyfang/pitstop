@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
+import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { IdentityError } from "@/lib/api/errors";
@@ -62,6 +63,20 @@ async function applyMigration(query: {
     "utf8",
   );
   await query.exec(migration);
+  await query.exec(`
+    ALTER TABLE planning_briefs
+      ADD COLUMN brand_snapshot jsonb,
+      ADD COLUMN brand_snapshot_hash varchar(64),
+      ADD COLUMN brand_knowledge_revision integer;
+    ALTER TABLE planning_requests
+      ADD COLUMN brand_snapshot jsonb,
+      ADD COLUMN brand_snapshot_hash varchar(64),
+      ADD COLUMN brand_knowledge_revision integer;
+    ALTER TABLE planning_request_attempts
+      ADD COLUMN brand_snapshot jsonb,
+      ADD COLUMN brand_snapshot_hash varchar(64),
+      ADD COLUMN brand_knowledge_revision integer;
+  `);
   await query.exec(`CREATE TABLE identity_workspaces (id uuid PRIMARY KEY)`);
   await query.exec(
     `CREATE TABLE planning_test_audit (
@@ -1228,6 +1243,37 @@ describe.skipIf(!testUrl)(
                 return rows as unknown as RelayJobCandidate[];
               });
             },
+            async listSettlementCandidatesDetailed(limit) {
+              return client.begin(async (tx) => {
+                await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
+                const rows = await tx.unsafe(
+                  `SELECT o.request_id AS "requestId",o.workspace_id AS "workspaceId",
+                          r.actor_id AS "initiatorId",r.state AS "requestState",
+                          jsonb_agg(jsonb_build_object(
+                            'id',o.id,'attemptId',o.attempt_id,'reservationId',o.reservation_id,
+                            'action',o.action,'deliveryReference',o.delivery_reference,
+                            'units',o.units,'reason',o.reason,'state',o.state,
+                            'leaseToken',o.lease_token,'leaseExpiresAt',o.lease_expires_at,
+                            'updatedAt',o.updated_at,'createdAt',o.created_at
+                          ) ORDER BY o.updated_at,o.created_at,o.id) AS "dueRows"
+                     FROM planning_billing_settlement_outbox o
+                     JOIN planning_requests r ON r.id=o.request_id AND r.workspace_id=o.workspace_id
+                    WHERE ((o.state='pending' AND o.updated_at<=clock_timestamp()-interval '5 seconds')
+                      OR (o.state='running' AND o.lease_expires_at<=clock_timestamp()
+                          AND o.updated_at<=clock_timestamp()-interval '5 seconds'))
+                    GROUP BY o.request_id,o.workspace_id,r.actor_id,r.state
+                    ORDER BY min(o.updated_at),min(o.created_at),o.request_id,o.workspace_id LIMIT $1`,
+                  [limit],
+                );
+                return rows as unknown as Awaited<
+                  ReturnType<
+                    NonNullable<
+                      PlanningRelayDatabase["listSettlementCandidatesDetailed"]
+                    >
+                  >
+                >;
+              });
+            },
             async withServiceWorkspaceMutation<T>(
               _scope: { workspaceId: string; initiatorUserId: string },
               run: (
@@ -1235,39 +1281,32 @@ describe.skipIf(!testUrl)(
                 appendAudit: RelayAuditAppender,
               ) => Promise<T>,
             ): Promise<T> {
-              const result = await client.begin(async (tx) => {
-                await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
-                const txConnection: PlanningSqlConnection = {
-                  async query<U>(
-                    statement: string,
-                    parameters: readonly unknown[] = [],
-                  ) {
-                    const rows = await tx.unsafe(statement, [
-                      ...parameters,
-                    ] as never[]);
-                    return {
-                      rows: rows as unknown as U[],
-                      rowCount: rows.count,
-                    };
-                  },
-                };
-                const audit = async (event: RelayAuditEvent) => {
-                  events.push(event);
-                  await tx.unsafe(
-                    `INSERT INTO planning_test_audit
+              const result = await drizzlePostgres(client).transaction(
+                async (tx) => {
+                  await tx.execute(
+                    sql.raw(`SET LOCAL search_path TO ${schema}`),
+                  );
+                  const txConnection = createPlanningSqlConnection(
+                    (statement) => tx.execute(statement),
+                  );
+                  const audit = async (event: RelayAuditEvent) => {
+                    events.push(event);
+                    await txConnection.query(
+                      `INSERT INTO planning_test_audit
                        (workspace_id,actor_user_id,target_request_id,state,phase)
                      VALUES ($1,$2,$3,$4,$5)`,
-                    [
-                      event.workspaceId,
-                      event.actorUserId,
-                      event.targetRequestId,
-                      event.state,
-                      event.phase,
-                    ],
-                  );
-                };
-                return run(txConnection, audit) as Promise<T>;
-              });
+                      [
+                        event.workspaceId,
+                        event.actorUserId,
+                        event.targetRequestId,
+                        event.state,
+                        event.phase,
+                      ],
+                    );
+                  };
+                  return run(txConnection, audit) as Promise<T>;
+                },
+              );
               return result as unknown as T;
             },
           };
@@ -1303,6 +1342,12 @@ describe.skipIf(!testUrl)(
               reservationId,
               `${attemptId}:capture`,
             ],
+          );
+          await tx.unsafe(
+            `UPDATE planning_billing_settlement_outbox
+                SET updated_at=clock_timestamp()-interval '6 seconds'
+              WHERE workspace_id=$1 AND request_id=$2`,
+            [workspaceId, requestId],
           );
         });
 

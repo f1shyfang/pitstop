@@ -63,6 +63,32 @@ describe("identity route boundary", () => {
     ).toThrowError(IdentityError);
   });
 
+  it("keeps the 16 KiB JSON default and supports an explicit safe limit", () => {
+    process.env.APP_ORIGIN = "https://slowlane.example";
+    const request = (length: number) =>
+      new Request("https://slowlane.example/api/identity", {
+        method: "POST",
+        headers: {
+          origin: "https://slowlane.example",
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+          "content-length": String(length),
+        },
+      });
+
+    expect(() => guardMutation(request(16_384))).not.toThrow();
+    expect(() => guardMutation(request(16_385))).toThrowError(IdentityError);
+    expect(() =>
+      guardMutation(request(65_536), { maxBytes: 65_536 }),
+    ).not.toThrow();
+    expect(() =>
+      guardMutation(request(65_537), { maxBytes: 65_536 }),
+    ).toThrowError(IdentityError);
+    expect(() => guardMutation(request(1), { maxBytes: 0 })).toThrowError(
+      IdentityError,
+    );
+  });
+
   it("shares origin checks and streams bounded binary mutations", async () => {
     process.env.APP_ORIGIN = "https://slowlane.example";
     const headers = {

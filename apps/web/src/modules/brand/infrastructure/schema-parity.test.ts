@@ -8,8 +8,14 @@ import * as schema from "./schema";
 
 const canonicalMigrationSha256 =
   "0e52dd190976ce63e101268000c44d3a55d92d1a5032f973935028eae57399ea";
+const brandKitMigrationSha256 =
+  "5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825";
 const canonicalMigrationUrl = new URL(
   "../../../../drizzle/0003_brand.sql",
+  import.meta.url,
+);
+const brandKitMigrationUrl = new URL(
+  "../../../../drizzle/0013_brand_demo_refresh_admission.sql",
   import.meta.url,
 );
 const dialect = new PgDialect();
@@ -53,7 +59,7 @@ function indexColumnName(column: object) {
     : "<expression>";
 }
 
-describe("Brand typed metadata against canonical migration 0003", () => {
+describe("Brand typed metadata against canonical 0003 plus additive 0013", () => {
   it("matches the pinned seven-table schema inventory", async () => {
     const migration = await readFile(canonicalMigrationUrl);
     expect(createHash("sha256").update(migration).digest("hex")).toBe(
@@ -334,7 +340,7 @@ describe("Brand typed metadata against canonical migration 0003", () => {
     expect(configs.flatMap((config) => config.primaryKeys)).toHaveLength(0);
   });
 
-  it("models all eight canonical unique constraints, not standalone unique indexes", () => {
+  it("retains the eight 0003 unique constraints and models additive 0013 unique indexes", async () => {
     const uniqueConstraints = tables.flatMap((table) => {
       const config = getTableConfig(table);
       return config.uniqueConstraints.map((constraint) => ({
@@ -404,6 +410,10 @@ describe("Brand typed metadata against canonical migration 0003", () => {
     );
     expect(standaloneIndexes.filter((index) => index.unique)).toEqual([
       {
+        name: "brand_refresh_jobs_one_active_workspace_uq",
+        unique: true,
+      },
+      {
         name: "brand_media_links_collection_asset_no_product_uq",
         unique: true,
       },
@@ -419,11 +429,25 @@ describe("Brand typed metadata against canonical migration 0003", () => {
         name: "brand_media_links_collection_order_product_uq",
         unique: true,
       },
+      {
+        name: "brand_media_links_product_demo_one_uq",
+        unique: true,
+      },
       { name: "brand_media_links_pronunciation_one_uq", unique: true },
     ]);
+    const migration = await readFile(brandKitMigrationUrl, "utf8");
+    expect(createHash("sha256").update(migration).digest("hex")).toBe(
+      brandKitMigrationSha256,
+    );
+    expect(migration).toContain(
+      "CREATE UNIQUE INDEX brand_media_links_product_demo_one_uq",
+    );
+    expect(migration).toContain(
+      "CREATE UNIQUE INDEX brand_refresh_jobs_one_active_workspace_uq",
+    );
   });
 
-  it("retains canonical checks, foreign keys, and all twelve standalone indexes", () => {
+  it("retains canonical checks and foreign keys while matching 0013 index deltas", async () => {
     const checks = tables.flatMap((table) => {
       const config = getTableConfig(table);
       return config.checks.map((constraint) => ({
@@ -490,7 +514,7 @@ describe("Brand typed metadata against canonical migration 0003", () => {
         table: "brand_media_links",
         name: "brand_media_links_collection_valid",
         expression:
-          '("brand_media_links"."usage" = \'product_image\' and "brand_media_links"."product_id" is not null) or ("brand_media_links"."usage" <> \'product_image\' and "brand_media_links"."product_id" is null)',
+          '("brand_media_links"."usage" = \'product_image\' and "brand_media_links"."product_id" is not null) or ("brand_media_links"."usage" = \'demo\') or ("brand_media_links"."usage" not in (\'product_image\',\'demo\') and "brand_media_links"."product_id" is null)',
       },
       {
         table: "brand_media_links",
@@ -661,6 +685,22 @@ describe("Brand typed metadata against canonical migration 0003", () => {
         predicate: null,
       },
       {
+        table: "brand_refresh_jobs",
+        name: "brand_refresh_jobs_workspace_created_idx",
+        columns: ["workspace_id", "created_at"],
+        unique: false,
+        method: "btree",
+        predicate: null,
+      },
+      {
+        table: "brand_refresh_jobs",
+        name: "brand_refresh_jobs_one_active_workspace_uq",
+        columns: ["workspace_id"],
+        unique: true,
+        method: "btree",
+        predicate: "\"brand_refresh_jobs\".\"status\" in ('queued', 'running')",
+      },
+      {
         table: "brand_media_links",
         name: "brand_media_links_workspace_profile_idx",
         columns: ["workspace_id", "profile_id"],
@@ -671,7 +711,13 @@ describe("Brand typed metadata against canonical migration 0003", () => {
       {
         table: "brand_media_links",
         name: "brand_media_links_product_idx",
-        columns: ["workspace_id", "profile_id", "product_id", "ordinal"],
+        columns: [
+          "workspace_id",
+          "profile_id",
+          "product_id",
+          "usage",
+          "ordinal",
+        ],
         unique: false,
         method: "btree",
         predicate: null,
@@ -687,7 +733,13 @@ describe("Brand typed metadata against canonical migration 0003", () => {
       {
         table: "brand_media_links",
         name: "brand_media_links_collection_asset_product_uq",
-        columns: ["workspace_id", "profile_id", "product_id", "asset_id"],
+        columns: [
+          "workspace_id",
+          "profile_id",
+          "product_id",
+          "usage",
+          "asset_id",
+        ],
         unique: true,
         method: "btree",
         predicate: '"brand_media_links"."product_id" is not null',
@@ -703,10 +755,25 @@ describe("Brand typed metadata against canonical migration 0003", () => {
       {
         table: "brand_media_links",
         name: "brand_media_links_collection_order_product_uq",
-        columns: ["workspace_id", "profile_id", "product_id", "ordinal"],
+        columns: [
+          "workspace_id",
+          "profile_id",
+          "product_id",
+          "usage",
+          "ordinal",
+        ],
         unique: true,
         method: "btree",
         predicate: '"brand_media_links"."product_id" is not null',
+      },
+      {
+        table: "brand_media_links",
+        name: "brand_media_links_product_demo_one_uq",
+        columns: ["workspace_id", "profile_id", "product_id"],
+        unique: true,
+        method: "btree",
+        predicate:
+          '"brand_media_links"."usage" = \'demo\' and "brand_media_links"."product_id" is not null',
       },
       {
         table: "brand_media_links",
@@ -717,5 +784,10 @@ describe("Brand typed metadata against canonical migration 0003", () => {
         predicate: '"brand_media_links"."usage" = \'pronunciation\'',
       },
     ]);
+    const migration = await readFile(brandKitMigrationUrl, "utf8");
+    expect(migration).toContain("brand_refresh_jobs_workspace_created_idx");
+    expect(migration).toContain("brand_refresh_jobs_one_active_workspace_uq");
+    expect(migration).toContain("brand_media_links_collection_valid");
+    expect(migration).toContain("active_ordinal > 1");
   });
 });
