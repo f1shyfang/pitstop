@@ -563,37 +563,53 @@ describe("R2 private multipart storage", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("rejects a provider version response instead of minting an R2 reference", async () => {
+  it("omits provider response generation metadata from R2 references", async () => {
     const { storage, send } = setup("r2");
     send.mockResolvedValueOnce({ VersionId: "unexpected" });
-    await expect(
-      storage.putImmutable({ workspaceId, bytes, contentType: "image/png" }),
-    ).rejects.toThrow("cannot use provider object versions");
+    const stored = await storage.putImmutable({
+      workspaceId,
+      bytes,
+      contentType: "image/png",
+    });
+    expect(
+      JSON.parse(
+        Buffer.from(stored.objectVersion, "base64url").toString("utf8"),
+      ),
+    ).not.toHaveProperty("versionId");
   });
 
-  it("does not treat a versioned completion response as recoverable ambiguity", async () => {
+  it("completes R2 uploads when provider responses include generation metadata", async () => {
     const { storage, send } = setup("r2");
     const upload = await session(storage);
     const original = send.getMockImplementation();
     if (!original) throw new Error("Storage mock implementation is missing.");
-    send.mockImplementation(async (command) =>
-      command instanceof CompleteMultipartUploadCommand
-        ? { VersionId: "unexpected" }
-        : original(command),
-    );
-    await expect(
-      storage.sealAndReadForVerification({
-        workspaceId,
-        uploadId,
-        objectKey: upload.objectKey,
-        multipartUploadId: upload.multipartUploadId,
-        uploadToken: upload.uploadToken,
-        parts: [{ partNumber: 1, etag }],
-        maxBytes: 100,
-      }),
-    ).rejects.toThrow("cannot use provider object versions");
+    send.mockImplementation(async (command) => {
+      const result = await original(command);
+      return command instanceof CompleteMultipartUploadCommand ||
+        command instanceof HeadObjectCommand ||
+        command instanceof GetObjectCommand
+        ? { ...result, VersionId: "r2-generation" }
+        : result;
+    });
+    const sealed = await storage.sealAndReadForVerification({
+      workspaceId,
+      uploadId,
+      objectKey: upload.objectKey,
+      multipartUploadId: upload.multipartUploadId,
+      uploadToken: upload.uploadToken,
+      parts: [{ partNumber: 1, etag }],
+      maxBytes: 100,
+    });
+    expect(sealed.bytes).toEqual(bytes);
     expect(
-      send.mock.calls.some(([command]) => command instanceof HeadObjectCommand),
-    ).toBe(false);
+      JSON.parse(
+        Buffer.from(sealed.objectVersion, "base64url").toString("utf8"),
+      ),
+    ).not.toHaveProperty("versionId");
+    expect(
+      send.mock.calls.every(
+        ([command]) => !("VersionId" in (command as { input: object }).input),
+      ),
+    ).toBe(true);
   });
 });

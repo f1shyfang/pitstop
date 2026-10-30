@@ -207,11 +207,12 @@ export function createS3PrivateMediaStorage(
     );
     try {
       const result = await s3.send(command, { abortSignal: controller.signal });
-      if (
-        config.provider === "r2" &&
-        (result as { VersionId?: string }).VersionId
-      )
-        throw new R2VersionError();
+      if (config.provider === "r2") {
+        const object = result as { VersionId?: string };
+        // R2 response generations are not addressable historical versions.
+        // Immutable-key references and subsequent requests omit them entirely.
+        delete object.VersionId;
+      }
       return result as T;
     } finally {
       clearTimeout(timeout);
@@ -755,7 +756,6 @@ export function createS3PrivateMediaStorage(
           }),
         );
       } catch (error) {
-        if (error instanceof R2VersionError) throw error;
         const existing = await headObject(input.objectKey);
         if (
           !existing ||
@@ -872,7 +872,6 @@ export function createS3PrivateMediaStorage(
           }),
         );
       } catch (error) {
-        if (error instanceof R2VersionError) throw error;
         const recovered = await headObject(input.objectKey);
         if (
           !recovered ||
