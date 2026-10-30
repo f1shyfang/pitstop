@@ -294,7 +294,7 @@ const pinnedInputHashes: Record<string, string> = {
   "package.json":
     "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
   "apps/web/package.json":
-    "f2c3a3af03ce6ca5c10b404c478f527e5002b16b2c5d207733eec4f66a9e25d5",
+    "6fddbf24cd6314c8909a9256da18d2dd6afc404e5bae7733fd663d9841284e52",
   "apps/web/src/modules/identity/application/preferences.ts":
     "519cecd304a5db21ffa6178e6471f4885f94b82edbf2afed96181642b5402fea",
   "apps/web/src/modules/identity/application/core.ts":
