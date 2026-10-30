@@ -13,7 +13,7 @@ The comparison baseline is integrated main `1ef214ccd5528e5ced54afcac2a7257774a9
 | Count composition | `f831db854697ee425620e6cff4ff6e485f5e4527` | Intelligence evidence and Intelligence/Planning/Advertising opening collectors |
 | Storage composition | `60043d68732d4edffe3e6519dab4d4e0a52d5491` | Creative storage and Publishing opening collectors |
 
-Only the first two candidates supply source for this proposed package. Count/storage candidates are pinned for later reconciliation; their collector paths are not allocated here. No candidate-wide cherry-pick or replacement of current main is proposed.
+Only twelve application paths from the B1 persistence candidate supply source for this proposed package. Its native test and all test-support/count/storage paths are pinned for later reconciliation and are not allocated here. No candidate-wide cherry-pick or replacement of current main is proposed.
 
 Current main's `apps/web/drizzle/meta/_journal.json` records seven migrations: `0000_create_users`, `0001_sudden_salo`, `0002_wakeful_mongu`, `0003_identity_foundation`, `0004_identity_dataset_bridge`, `0005_chat_history`, and `0006_recovery_domains`. Main's `0002_wakeful_mongu.sql:1` creates the vector extension. Main's existing `src/lib/db/migrations.test.ts` covers the reconciled fresh/rerun and applied-main upgrade histories with the PGlite vector extension.
 
@@ -29,11 +29,11 @@ The existing `pilot-baseline-accounting.test.ts` is the allocated place for cano
 
 ## Exact ownership and dependency closure
 
-All paths below are relative to the repository root. These are proposed ownership lanes, not active source GO. Each lane may edit only its listed paths after allocation; further dependencies return to Root for an explicit amendment. No two lanes own the same path.
+All paths below are relative to the repository root. This is the proposed exact source allocation, not active source GO. A writer may edit only these listed paths after allocation; further dependencies return to Root for an explicit amendment.
 
-### Lane A: thirteen B1 application paths
+### Twelve B1 application paths
 
-Import/reconcile the exact candidate source and make only compatibility corrections needed for the bounded result. Canonical PGlite setup belongs in the existing accounting test; retain the native test's default skip and refusal of inherited database URLs.
+Import/reconcile the exact candidate source and make only compatibility corrections needed for the bounded result. Canonical PGlite setup belongs in the existing accounting test. Do not import the native test.
 
 1. `apps/web/src/modules/billing/application/pilot-baseline-accounting.ts`
 2. `apps/web/src/modules/billing/application/pilot-baseline-accounting.test.ts`
@@ -45,17 +45,16 @@ Import/reconcile the exact candidate source and make only compatibility correcti
 8. `apps/web/src/modules/billing/infrastructure/pilot-runtime.test.ts`
 9. `apps/web/src/modules/billing/infrastructure/pilot-schema.sql`
 10. `apps/web/src/modules/billing/infrastructure/pilot-schema.ts`
-11. `apps/web/src/modules/billing/infrastructure/pilot.postgres.integration.test.ts`
-12. `apps/web/src/modules/billing/presentation/pilot-summary.ts`
-13. `apps/web/src/app/api/billing/workspaces/[workspaceId]/pilot/route.ts`
+11. `apps/web/src/modules/billing/presentation/pilot-summary.ts`
+12. `apps/web/src/app/api/billing/workspaces/[workspaceId]/pilot/route.ts`
 
 The route is the candidate's authenticated GET summary only. No POST, enrollment coordinator, grant-on-read, producer mutation activation or FirstOwner factory is included. Preserve current fixed policy/hash and unrelated accounting exports. Keep default collectors/verifiers empty and owner commit/release unavailable. FirstOwner declarations may remain descriptive types; do not claim they have an implementation.
 
 The candidate imports its own `pilot-schema.ts`; no shared schema export is required by the inspected dependency closure. `apps/web/src/lib/db/schema.ts` is therefore **not allocated**, despite its inclusion in the older proposed B1 plan. If actual reconciliation demonstrates that a specific named reexport is necessary, Root must allocate that exact region separately; no silent schema-union expansion.
 
-### Lane B: seven support dependencies, inert
+### Native test and seven helpers remain outside integration
 
-The native B1 file imports support authority; that module imports catalog support, and the support suite/config has its own finite closure. Carry this closure explicitly rather than hiding unresolved imports or widening compilation exclusions:
+The sole support-helper import is in candidate `apps/web/src/modules/billing/infrastructure/pilot.postgres.integration.test.ts:39`. Excluding that native file leaves the twelve application paths coherent without importing the seven helpers below. Preserve the native test and all helpers in their existing candidate branches; do not integrate, edit or execute them in this package. No stub, compilation exclusion or shared schema export is needed to conceal a dependency.
 
 1. `apps/web/scripts/recovery/mvp-pilot-test-authority.ts`
 2. `apps/web/scripts/recovery/mvp-pilot-test-bootstrap.ts`
@@ -65,25 +64,25 @@ The native B1 file imports support authority; that module imports catalog suppor
 6. `apps/web/scripts/recovery/mvp-pilot-test-native-guard.test.ts`
 7. `apps/web/scripts/recovery/vitest.mvp-pilot-native.config.ts`
 
-This lane imports/reconciles support source for dependency/type closure and preserves denial when authority is absent. **Current-main bootstrap/native authority remains null/unissued.** It must not repin old grants to current main, produce an executable manifest, execute bootstrap/native code, relax profile checks, or turn missing authority into success. Legacy-profile constants are not a claim that current main is accepted. If the existing helper cannot be kept inert without a code change, make the smallest explicit fail-closed compatibility correction within this lane and have that exact diff reviewed.
+These seven helpers total12,368 lines in the reviewed candidate and remain outside this source integration. **Current-main bootstrap/native authority remains null/unissued.** Do not repin old grants to current main, produce an executable manifest, execute bootstrap/native code, or relax profile checks. Legacy-profile constants are not a claim that current main is accepted.
 
 Actual seven-file/vector canonical-profile changes to these helpers are a later reviewed stage, not hidden inside this package. They require newly pinned SQL bytes, extension/control/script provenance, complete Dataset/chat/Identity bridge catalog expectations and a new fixture plan amendment. The original helper plan hashes/source pins remain historical, never transferable execution authority.
 
 ### Root integration/review boundary
 
-Root integrates Lane A before resolving Lane B's dependency/type checks, then reviews the combined exact pin. This document is the only documentation path allocated by the present planning instruction. No source writer owns additional documentation, migration files, journal/snapshots, package/lock/config, Identity/lib/auth/audit/db modules, count/storage collectors, or any of the nine Intelligence caller paths. No new module is implicitly permitted.
+Root integrates and reviews only the twelve-path application package. This document is the only documentation path allocated by the present planning instruction. No source writer owns additional documentation, migration files, journal/snapshots, package/lock/config, Identity/lib/auth/audit/db modules, native tests/helpers, count/storage collectors, or any of the nine Intelligence caller paths. No new module is implicitly permitted.
 
 ## Ordered checks and acceptance criteria for a later source GO
 
 These are proposed checks, not actions run by this plan.
 
-1. Reconcile the thirteen B1 paths against current main without restoring old Identity schemas or SQL adapters. Main's `WorkspaceContext` and caller-owned AppTx remain authoritative. Preserve actual actor-before-workspace enrollment witness ordering and same-AppTx witness consumption.
-2. Carry the seven inert support paths; inspect imports and confirm native tests remain skipped without explicit separate authority. Do not set live database URLs, authority files or native-run environment flags for portable checks.
-3. Update the allocated baseline-accounting test to enumerate the current seven migrations in journal order, load required PGlite vector support and required test-only pilot DDL extensions, and apply the unmodified additive pilot DDL in its ephemeral database. Do not load legacy domain files after `0006_recovery_domains` or alter migration metadata. Assert the Dataset, chat and Identity bridge tables exist, so an accidentally retained legacy fixture cannot pass unnoticed.
-4. Exercise real policy installation and real Actor-first enrollment/witness/Identity grant path in that ephemeral database, with owned synthetic identities and an actual `identity_operations` source row. Verify persisted grant/actor slot/opening/usage accounting and same-request replay. Verify unavailable components remain unavailable and exact lower bounds are preserved. Test wrong-context/witness and rollback failures without substituting success mocks. Keep existing baseline transition arithmetic cases. An in-process synthetic policy installation is test setup only; it grants no persistent/native/production authority.
-5. Preserve default-runtime fail-closed assertions: no read-time enrollment; missing/unbound mutation verifiers cannot create successful owner capacity proofs; `mutationBindingReady` stays false for unbound capacity. Assert the FirstOwner factory is absent rather than claiming injected test ports prove it.
-6. Run the allocated portable accounting/runtime tests and appropriate combined types/build checks after source GO, recording exact source pin, command, pass/fail counts and native skips. Run support portable tests only if separately included in that source GO; they must never dispatch a database/bootstrap/native action. Existing main migration tests remain unchanged and provide the canonical baseline reference. Do not install or mutate dependencies as an incidental test fix.
-7. Independent source review checks the twenty-path combined diff, main Identity/AppTx compatibility, canonical PGlite setup, SQL/model coherence, unavailable arithmetic and inert default/runtime/helper behavior. Unexpected dependency/schema/export changes block this package pending amendment. Source compatibility PASS requires both meaningful canonical grant/accounting coverage and review; a typecheck alone is insufficient.
+1. Reconcile the twelve B1 paths against current main without restoring old Identity schemas or SQL adapters. Main's `WorkspaceContext` and caller-owned AppTx remain authoritative. Preserve actual actor-before-workspace enrollment witness ordering and same-AppTx witness consumption. Confirm no dependency on the excluded native test/helpers; do not set database URLs, authority files or native-run flags for portable checks.
+2. Update the allocated baseline-accounting test to migrate the current seven-file journal using PGlite with explicit vector and pgcrypto extension support, then apply the candidate's unchanged additive pilot DDL in its ephemeral database. Do not load legacy domain files after `0006_recovery_domains` or alter migration metadata. Assert `dataset_workspaces`, `chat_conversations` and `identity_dataset_bindings` exist, so an accidentally retained legacy fixture cannot pass unnoticed.
+3. Add canonical portable tests exercising real `installPilotPolicyInTransaction`, `beginPilotEnrollmentInTransaction`, `requireWorkspaceInTransaction` and grant/repository SQL on the same actual AppTx, with owned synthetic actors/workspaces and an actual `identity_operations` source row. Verify persisted grant, permanent actor slot, opening and usage accounting; actor-slot limits/permanence and same-request replay must not create duplicate grants/slots or reset usage. An in-process policy installation is test setup only; it grants no persistent/native/production authority.
+4. Add canonical portable negative tests for wrong actor/context, copied witness and cross-AppTx witness reuse, plus rollback nonpersistence after a staged grant/accounting failure. Check relevant tables before and after denial/rollback: no surviving grant, actor slot, opening or usage mutation. Do not replace real Identity authorization or witness consumption with success mocks.
+5. Add assertions that unavailable components remain unavailable with exact known used/held lower bounds. Verify default `mutationBindingReady` remains false; authorized reads do not grant or create actor slots; missing/unbound mutation verifiers cannot issue successful owner capacity proofs; and the FirstOwner factory remains absent. No test-injected adapter is evidence of an actual mutation binding.
+6. Existing seven baseline tests and four runtime tests do not already prove all these cases. The five pure arithmetic cases and raw-row DDL guard remain supplemental; neither is canonical grant-path proof. New tests required by items2–5 belong in the two existing allocated test files. Run their focused portable suite and appropriate combined types/build checks after source GO, recording exact source pin, commands and pass/fail counts. Existing main migration tests remain unchanged as the canonical baseline reference. No native/helper tests or dependency changes are included.
+7. Independent source review checks the twelve-path combined diff, main Identity/AppTx compatibility, canonical PGlite setup, unchanged additive SQL/model coherence, unavailable arithmetic and default fail-closed behavior. Unexpected dependency/schema/export changes block this package pending amendment. Source compatibility PASS requires the new meaningful canonical grant/accounting tests and review; a typecheck or historical eleven-test receipt is insufficient.
 
 PGlite cannot establish cross-session row-lock waits, native Postgres constraint behavior, real provider authorization, filesystem/driver guard enforcement or deployment compatibility. Native/helper authority and all included journey acceptance remain OPEN after this package passes.
 
@@ -101,6 +100,6 @@ None is implemented or accepted merely because the candidate exports an interfac
 
 ## Duration and next decision
 
-This document and its source audit are a10–15-minute planning task. The proposed twenty-path source compatibility package is estimated at **45–75 minutes including focused portable checks and independent review**, depending on canonical PGlite/DDL compatibility. This exceeds the user's30-minute reassessment threshold: Root must report/reassess that scope before allocation and pause for a concrete amendment if new dependencies or schema incompatibilities appear. Do not label it a quick factory implementation or let it overlap unfinished essential checks for the current feature.
+This document and its source audit are a10–15-minute planning task. The lean twelve-path source compatibility package is estimated at **35–55 minutes including the new portable negative/replay tests, focused checks and independent review**, depending on canonical PGlite/DDL compatibility. This exceeds the user's30-minute reassessment threshold: Root must report/reassess that scope before allocation and pause for a concrete amendment if new dependencies or schema incompatibilities appear. The excluded native test/helpers and their seven-file/vector profile amendment have no implementation estimate or allocation in this package. Do not label this a quick factory implementation or let it overlap unfinished essential checks for the current feature.
 
 After independent review, Root can allocate this compatibility package alone. A later separately reviewed helper-profile amendment can prepare execution authority; a later separately reassessed factory package can implement FirstOwner. No stage inherits native, grant, provider or quota activation authority from another stage's source PASS.
