@@ -11,10 +11,12 @@ const locallyProvidedSecrets = new Set([
   "PLANNING_CURSOR_SECRET",
 ]);
 
+/** @param {Record<string, string | undefined>} [env] */
 export function isHarnessRequested(env = process.env) {
   return env[USER_FLOWS_E2E_OPT_IN] !== undefined;
 }
 
+/** @param {Record<string, string | undefined>} [env] */
 export function assertHarnessEnvironment(env = process.env) {
   if (env[USER_FLOWS_E2E_OPT_IN] !== USER_FLOWS_E2E_MODE) {
     throw new Error(

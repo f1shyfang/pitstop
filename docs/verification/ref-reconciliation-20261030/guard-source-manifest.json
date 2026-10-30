@@ -1,0 +1,23 @@
+[
+  {
+    "path": "apps/web/test-harness/user-flows-e2e/guard.mjs",
+    "sourceCommit": "ad0dc1aa58bac5050b3f0cde1d0acec1061f7e3d",
+    "sourceBlob": "be3f75a974060dca4552372ce5e9768bba1e9722",
+    "integratedBlob": "7576a88a5bb8c37da03e50495546243a305525a5",
+    "adaptation": "Repository formatting; explicit input dictionary types on guard exports; no runtime change."
+  },
+  {
+    "path": "apps/web/test-harness/user-flows-e2e/guard.test.ts",
+    "sourceCommit": "ad0dc1aa58bac5050b3f0cde1d0acec1061f7e3d",
+    "sourceBlob": "bc69c9a5aea819bca92482a2a1251c2fbaa3065b",
+    "integratedBlob": "19af499ce79d15069324e7f50973185aa14fa2cd",
+    "adaptation": "Repository formatting; explicit input dictionary types on guard exports; no runtime change."
+  },
+  {
+    "path": "apps/web/test-harness/user-flows-e2e/subjects.ts",
+    "sourceCommit": "ad0dc1aa58bac5050b3f0cde1d0acec1061f7e3d",
+    "sourceBlob": "fbacca855e3f4d35bc7f3aa06bba9a39d9db49aa",
+    "integratedBlob": "fbacca855e3f4d35bc7f3aa06bba9a39d9db49aa",
+    "adaptation": "Repository formatting; explicit input dictionary types on guard exports; no runtime change."
+  }
+]
