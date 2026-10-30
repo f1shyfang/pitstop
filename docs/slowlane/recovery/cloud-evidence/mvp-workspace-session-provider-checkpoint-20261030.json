@@ -1,7 +1,7 @@
 {
   "schema": "slowlane-workspace-session-provider-checkpoint/v1",
-  "recordedAtUTC": "2026-10-30T01:11:44.627455+00:00",
-  "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_PASS_REAL_ACCEPTANCE_OPEN",
+  "recordedAtUTC": "2026-10-30T01:14:33.183382+00:00",
+  "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_CI_PASS_REAL_ACCEPTANCE_OPEN",
   "baseline": "1ef214ccd5528e5ced54afcac2a7257774a96ca6",
   "integratedSource": "90cc17ef4256859166e3837a6cf77438d6a18761",
   "authorProvider": "c94b848eb2231b8ecc88c98711fe857e0ceba6f3",
@@ -254,9 +254,26 @@
     "correctedRun": {
       "sourceHead": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
       "runId": 40983441815,
-      "status": "IN_PROGRESS",
-      "conclusion": null,
-      "qualification": "Await final Root-verified CI result; no full-suite PASS is claimed."
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "qualification": "Root verified successful lint/types/tests/build CI at f93. Skipped and TODO cases remain explicit; this does not establish real Clerk/browser, native or provider acceptance.",
+      "jobId": 123828743036,
+      "web": {
+        "passed": 1299,
+        "skipped": 181,
+        "todo": 11,
+        "passedFiles": 206,
+        "skippedFiles": 20
+      },
+      "packagesPassed": 34,
+      "checks": {
+        "lint": "PASS",
+        "types": "PASS",
+        "tests": "PASS",
+        "build": "PASS"
+      },
+      "log": "/workspace/slowlane-private-mvp-20261030/session-provider/github-ci-green-123828743036.log",
+      "sha256": "9001c0e293513e6d341bfe75a40954cd578b13ae6b7be7e59172ec0a2d5b1ea9"
     }
   }
 }

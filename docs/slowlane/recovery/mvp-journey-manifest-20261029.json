@@ -1,6 +1,6 @@
 {
   "schema": "slowlane-mvp-journey-manifest/v1",
-  "recordedAtUTC": "2026-10-30T01:11:44.627455+00:00",
+  "recordedAtUTC": "2026-10-30T01:14:33.183382+00:00",
   "baseline": "7016c7f77472c9b830c508999ad3f687921386ea",
   "currentReviewedSource": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
   "objective": "Every included MVP journey works end to end; a published checkpoint does not complete the goal.",
@@ -202,7 +202,7 @@
       "lint": "PASS",
       "typegen": "PASS",
       "typecheck": "PASS",
-      "build": "PASS_AT_90cc_PRODUCT_CODE_UNCHANGED",
+      "build": "PASS_FULL_CI_AT_F93",
       "realClerkBrowserAcceptance": "OPEN",
       "relayRawTransportAcceptance": "OPEN",
       "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-workspace-session-provider-checkpoint-20261030.json",
@@ -212,8 +212,16 @@
       "correctedFullCI": {
         "runId": 40983441815,
         "sourceHead": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
-        "status": "IN_PROGRESS",
-        "conclusion": null
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS",
+        "jobId": 123828743036,
+        "webPassed": 1299,
+        "webSkipped": 181,
+        "webTodo": 11,
+        "webPassedFiles": 206,
+        "webSkippedFiles": 20,
+        "packagesPassed": 34,
+        "checks": "LINT_TYPES_TESTS_BUILD_PASS"
       }
     }
   },
