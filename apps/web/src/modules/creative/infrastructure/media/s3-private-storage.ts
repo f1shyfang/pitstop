@@ -29,6 +29,7 @@ import type {
   UploadContext,
 } from "../../application/media-service";
 import { MediaValidationError } from "../../application/media-service";
+import { MAX_MEDIA_UPLOAD_TOKEN_LENGTH } from "../../domain/media-upload-policy";
 
 const STORAGE_PREFIX = "creative/private";
 const PART_SIZE = 8 * 1024 * 1024;
@@ -635,7 +636,6 @@ export function createS3PrivateMediaStorage(
             url,
             headers: {
               "Content-Type": "application/octet-stream",
-              "Content-Length": String(contentLength),
             },
           };
         }),
@@ -654,6 +654,8 @@ export function createS3PrivateMediaStorage(
         nonce: randomBytes(32).toString("base64url"),
       };
       const uploadToken = makeToken(claim, config.sessionSecret);
+      if (uploadToken.length > MAX_MEDIA_UPLOAD_TOKEN_LENGTH)
+        throw new Error("Multipart upload token exceeds the session limit.");
       const storageOrigin = new URL(parts[0].url).origin;
       if (parts.some((part) => new URL(part.url).origin !== storageOrigin))
         throw new Error("S3 signer returned multiple storage origins.");

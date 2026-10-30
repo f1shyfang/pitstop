@@ -1,3 +1,4 @@
+import { MAX_MEDIA_UPLOAD_TOKEN_LENGTH } from "../domain/media-upload-policy";
 import type { CreativeWorkspaceApi } from "./workspace-scope";
 
 export type CreativeUploadContext =
@@ -134,7 +135,7 @@ export async function uploadCreativeMedia(
   if (
     typeof session.uploadToken !== "string" ||
     session.uploadToken.length < 32 ||
-    session.uploadToken.length > 1_024 ||
+    session.uploadToken.length > MAX_MEDIA_UPLOAD_TOKEN_LENGTH ||
     configuredStorageOrigin.protocol !== "https:" ||
     configuredStorageOrigin.username !== "" ||
     configuredStorageOrigin.password !== "" ||

@@ -1,0 +1,1 @@
+export const MAX_MEDIA_UPLOAD_TOKEN_LENGTH = 4_096;
