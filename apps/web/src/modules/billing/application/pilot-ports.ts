@@ -10,6 +10,7 @@ import {
   type PilotOwnerCapacityMeter,
   type PilotProducer,
 } from "../domain/pilot-policy";
+import type { PilotEnrollmentLock } from "./pilot-enrollment-lock";
 
 export type PilotGrantState = "active" | "revoked";
 export type PilotReservationState =
@@ -27,10 +28,81 @@ export type PilotProvisioningSummary = Readonly<{
 }>;
 export type { PilotOwnerCapacityMeter };
 
+export const PILOT_CAPACITY_METERS = [
+  "intelligence.competitors",
+  "planning.campaigns",
+  "advertising.campaigns",
+  "publishing.connections",
+  "storage.bytes",
+] as const;
+export type PilotCapacityMeter = (typeof PILOT_CAPACITY_METERS)[number];
+export type PilotCapacityResourceKind =
+  | "competitor"
+  | "planning_campaign"
+  | "advertising_campaign"
+  | "publishing_connection"
+  | "creative_media";
+export type PilotOpeningReason =
+  | "missing_source_binding"
+  | "ambiguous_backing"
+  | "missing_measurement"
+  | "unconfirmed_deletion"
+  | "legacy_quota_mismatch"
+  | "inventory_limit_exceeded"
+  | "reconciliation_required"
+  | "missing_baseline";
+export type PilotOpeningCollectorId =
+  | "intelligence.competitors.v1"
+  | "planning.campaigns.v1"
+  | "advertising.campaigns.v1"
+  | "publishing.connections.v1"
+  | "creative.storage.v1";
+export type PilotOpeningSourceKind =
+  | "intelligence_competitor"
+  | "planning_campaign"
+  | "advertising_campaign"
+  | "publishing_account"
+  | "publishing_oauth_flow"
+  | "creative_media"
+  | "creative_media_effect"
+  | "creative_job";
+export type PilotOwnerDomainOperation =
+  | "intelligence.competitor.create"
+  | "intelligence.competitor.archive"
+  | "intelligence.competitor.restore"
+  | "planning.campaign.create"
+  | "planning.campaign.archive"
+  | "planning.campaign.restore"
+  | "advertising.campaign.create"
+  | "advertising.campaign.archive"
+  | "advertising.campaign.restore";
+
+export type PilotTotals =
+  | Readonly<{
+      state: "verified";
+      used: string;
+      held: string;
+      knownUsedLowerBound: string;
+      knownHeldLowerBound: string;
+    }>
+  | Readonly<{
+      state: "unavailable";
+      used: null;
+      held: null;
+      knownUsedLowerBound: string;
+      knownHeldLowerBound: string;
+      reason: PilotOpeningReason;
+    }>;
+
 export type PilotMeterSnapshot = Readonly<{
   limit: string;
-  used: string;
-  held: string;
+  kind: "lifetime" | "capacity";
+  totals: PilotTotals;
+  openingHeaderId: string | null;
+  openingSequence: string | null;
+  mutationBindingReady: boolean;
+  overLimit: boolean | null;
+  remaining: string | null;
 }>;
 
 /** Read model only. It carries no entitlement or mutation authority by itself. */
@@ -90,10 +162,302 @@ export type PilotSettlementReceipt = Readonly<{
 }>;
 
 export type PilotOwnerCapacityCommand = Readonly<{
-  reservationId: string;
+  allocationId: string;
+  lifecycleGeneration: string;
   resourceId: string;
   expectedResourceVersion: number;
+  domainOperation: PilotOwnerDomainOperation;
+  requestKey: string;
 }>;
+
+export type PilotOwnerCapacityProof = Readonly<{
+  producer: "intelligence" | "planning" | "advertising";
+  meter:
+    | "intelligence.competitors"
+    | "planning.campaigns"
+    | "advertising.campaigns";
+  workspaceId: string;
+  actorId: string;
+  resourceId: string;
+  grantId: string;
+  allocationId: string;
+  lifecycleGeneration: string;
+  reservationId: string | null;
+  openingManifestId: string | null;
+  openingEntryOrdinal: number | null;
+  backing: "opening_capacity" | "pilot_reservation";
+  operationId: string;
+  intentHash: string;
+  domainOperation: PilotOwnerDomainOperation;
+  domainRequestKey: string;
+  domainRequestDigest: string;
+  effect: "create" | "archive" | "restore";
+  previousResourceVersion: number | null;
+  currentResourceVersion: number;
+  activeAfter: boolean;
+  auditId: string;
+  units: "1";
+  evidenceRevision: string;
+  resultHash: string;
+}>;
+
+export interface PilotOwnerCapacityVerifier {
+  readonly producer: PilotOwnerCapacityProof["producer"];
+  readonly meter: PilotOwnerCapacityProof["meter"];
+  verifyCurrentResourceInTransaction(
+    tx: AppTx,
+    current: WorkspaceContext,
+    command: PilotOwnerCapacityCommand,
+  ): Promise<PilotOwnerCapacityProof>;
+}
+
+export type PilotFirstOwnerOperation =
+  | "intelligence.competitor.create"
+  | "intelligence.competitor.archive";
+export type PilotOwnerPreparationInput = Readonly<{
+  domainOperation: PilotFirstOwnerOperation;
+  requestKey: string;
+  canonicalIntent: string;
+}>;
+export type PilotPreparedOwnerCapacity = Readonly<{
+  readonly [pilotPreparedOwnerCapacityBrand]: true;
+}>;
+export type PilotPreparedOwnerCapacityView = Readonly<{
+  domainOperation: PilotFirstOwnerOperation;
+  requestKey: string;
+  requestDigest: string;
+  grantId: string;
+  allocationId: string;
+  lifecycleGeneration: string;
+  resourceId: string;
+  operationId: string;
+  reservationId: string | null;
+  openingManifestId: string | null;
+  openingEntryOrdinal: number | null;
+  backing: "opening_capacity" | "pilot_reservation";
+}>;
+export type PilotOwnerPreparationResult =
+  | Readonly<{ state: "prepared"; prepared: PilotPreparedOwnerCapacity }>
+  | Readonly<{
+      state: "replay";
+      bindingId: string;
+      resourceId: string;
+      currentResourceVersion: number;
+      active: boolean;
+    }>
+  | Readonly<{
+      state: "conflict";
+      reason: "digest_mismatch" | "scrubbed";
+    }>;
+export type PilotIntelligenceCapacityEvidence = Readonly<{
+  resourceId: string;
+  currentResourceVersion: number;
+  active: boolean;
+  domainReceiptId: PilotIntelligenceReceiptLocator;
+}>;
+export type PilotSealedOwnerCapacityProof = Readonly<{
+  readonly [pilotSealedOwnerCapacityProofBrand]: true;
+}>;
+export type PilotOwnerCapacityRegistry = Partial<
+  Readonly<Record<PilotOwnerCapacityMeter, PilotOwnerCapacityVerifier>>
+>;
+
+declare const pilotOpeningPermitBrand: unique symbol;
+declare const pilotOpeningCursorBrand: unique symbol;
+declare const pilotOpeningBackingBrand: unique symbol;
+declare const pilotOpeningCompletionBrand: unique symbol;
+declare const pilotPreparedOwnerCapacityBrand: unique symbol;
+declare const pilotSealedOwnerCapacityProofBrand: unique symbol;
+declare const pilotIntelligenceReceiptLocatorBrand: unique symbol;
+export type PilotOpeningResource = Readonly<{
+  kind: PilotCapacityResourceKind;
+  id: string;
+}>;
+export type PilotOpeningEntry = Readonly<{
+  ordinal: number;
+  sourceKind: PilotOpeningSourceKind;
+  sourceId: string;
+  sourceFingerprint: string;
+  sourceVersion: string;
+  backingHash: string;
+  knownUsedLowerBound: string;
+  knownHeldLowerBound: string;
+  backingProvenance: PilotOpeningBackingProvenance;
+}> &
+  (
+    | Readonly<{
+        classification: "used" | "held" | "released";
+        resource: PilotOpeningResource;
+        quantity: string;
+        knownLowerBound: string;
+      }>
+    | Readonly<{
+        classification: "unresolved";
+        resource: PilotOpeningResource | null;
+        quantity: null;
+        knownLowerBound: string;
+      }>
+  );
+export type PilotOpeningScanPermit = Readonly<{
+  readonly [pilotOpeningPermitBrand]: true;
+  protocol: "mvp-opening-v1";
+  scanRunId: string;
+  workspaceId: string;
+  grantId: string;
+  headerId: string;
+  headerSequence: string;
+  cutoverAt: string;
+  policyHash: string;
+  collectorId: PilotOpeningCollectorId;
+  collectorSourceHash: string;
+  meter: PilotCapacityMeter;
+  pageSize: 200;
+  maximumEntries: 10000;
+}>;
+export type PilotOpeningCursor = string & {
+  readonly [pilotOpeningCursorBrand]: true;
+};
+export type PilotOpeningCursorState = Readonly<{
+  protocol: "mvp-opening-cursor-v1";
+  scanRunId: string;
+  workspaceId: string;
+  grantId: string;
+  headerId: string;
+  meter: PilotCapacityMeter;
+  collectorId: PilotOpeningCollectorId;
+  collectorSourceHash: string;
+  sourceStage: PilotOpeningSourceKind;
+  lastSourceId: string | null;
+  emitted: number;
+}>;
+export type PilotOpeningPage = Readonly<{
+  sourceStage: PilotOpeningSourceKind;
+  sourceExhausted: boolean;
+  entries: readonly PilotOpeningEntry[];
+  nextCursor: PilotOpeningCursor | null;
+}>;
+/** Source-owned, bounded query output. B1 alone adds provenance, cursors and completion seals. */
+export type PilotOpeningSourceObservation = Readonly<{
+  sourceKind: PilotOpeningSourceKind;
+  sourceId: string;
+  sourceFingerprint: string;
+  sourceVersion: string;
+  resource: PilotOpeningResource | null;
+  classification: "used" | "held" | "released" | "unresolved";
+  quantity: string | null;
+  knownUsedLowerBound: string;
+  knownHeldLowerBound: string;
+  domainReceiptId: PilotIntelligenceReceiptLocator | null;
+}>;
+export type PilotOpeningSourcePage = Readonly<{
+  sourceStage: PilotOpeningSourceKind;
+  sourceExhausted: boolean;
+  entries: readonly PilotOpeningSourceObservation[];
+}>;
+export type PilotOpeningStageManifest = Readonly<{
+  sourceKind: PilotOpeningSourceKind;
+  entryCount: number;
+  firstSourceId: string | null;
+  lastSourceId: string | null;
+  exhausted: boolean;
+}>;
+export type PilotOpeningScanCompletion = Readonly<{
+  readonly [pilotOpeningCompletionBrand]: true;
+}>;
+export type PilotOpeningMeterResult = Readonly<{
+  protocol: "mvp-opening-v1";
+  inventoryOnly: true;
+  scanRunId: string;
+  headerId: string;
+  workspaceId: string;
+  grantId: string;
+  meter: PilotCapacityMeter;
+  collectorId: PilotOpeningCollectorId;
+  collectorSourceHash: string;
+  cutoverAt: string;
+  totals: PilotTotals;
+  entries: readonly PilotOpeningEntry[];
+  entryCount: number;
+  entryHash: string;
+  sourceSummaryHash: string;
+  stageManifest: readonly PilotOpeningStageManifest[];
+  scanCompletion: PilotOpeningScanCompletion;
+}>;
+
+export type PilotOpeningBackingProvenance = Readonly<{
+  protocol: "mvp-opening-backing-v1";
+  kind:
+    | "precutover_inventory"
+    | "opening_allocation"
+    | "pilot_allocation"
+    | "unavailable";
+  reason: PilotOpeningReason | null;
+  allocationId: string | null;
+  generation: string | null;
+  reservationId: string | null;
+  reservationOperationId: string | null;
+  reservationLineVersion: string | null;
+  openingHeaderId: string | null;
+  openingEntryOrdinal: string | null;
+  openingAuditId: string | null;
+  currentEffectId: string | null;
+  effectOperationId: string | null;
+  effectAuditId: string | null;
+  requestBindingId: string | null;
+  domainReceiptId: string | null;
+  domainOperationId: string | null;
+  domainAuditId: string | null;
+  resourceVersion: string | null;
+  backingState: "held" | "used" | "released" | null;
+  backingQuantity: string | null;
+}>;
+export type PilotOpeningBackingProbe = Readonly<{
+  sourceKind: PilotOpeningSourceKind;
+  sourceId: string;
+  resource: PilotOpeningResource | null;
+  domainReceiptId: PilotIntelligenceReceiptLocator | null;
+}>;
+export type PilotIntelligenceReceiptReference = Readonly<{
+  workspaceId: string;
+  actorId: string;
+  operation: "competitor.create" | "competitor.archive";
+  key: string;
+}>;
+export type PilotIntelligenceReceiptLocator = string & {
+  readonly [pilotIntelligenceReceiptLocatorBrand]: true;
+};
+export type PilotOpeningBacking = Readonly<{
+  readonly [pilotOpeningBackingBrand]: true;
+  disposition: PilotOpeningBackingProvenance["kind"];
+  provenance: PilotOpeningBackingProvenance;
+}>;
+export interface PilotOpeningBackingReader {
+  readInTransaction(
+    tx: AppTx,
+    permit: PilotOpeningScanPermit,
+    probe: PilotOpeningBackingProbe,
+  ): Promise<PilotOpeningBacking>;
+}
+export interface PilotOpeningCollector {
+  readonly id: PilotOpeningCollectorId;
+  readonly meter: PilotCapacityMeter;
+  /** Static raw-source SHA256 supplied by the trusted server binding composition. */
+  readonly sourceHash: string;
+  readPageInTransaction(
+    tx: AppTx,
+    permit: PilotOpeningScanPermit,
+    stage: PilotOpeningSourceKind,
+    afterSourceId: string | null,
+    limit: 200,
+  ): Promise<PilotOpeningSourcePage>;
+  collectInTransaction(
+    tx: AppTx,
+    permit: PilotOpeningScanPermit,
+  ): Promise<PilotOpeningMeterResult>;
+}
+export type PilotOpeningCollectorRegistry = Readonly<
+  Record<PilotCapacityMeter, PilotOpeningCollector>
+>;
 
 export type PilotOwnerConnectionCommand = Readonly<{
   reservationId: string;
@@ -114,7 +478,8 @@ export type PilotReadSummary = Readonly<{
  * declarations deliberately have no implementation or default-success adapter.
  *
  * Implementations must follow the reviewed acquisition order:
- * actor enrollment lock only for enroll/create -> workspace UUID locks -> grant -> all
+ * explicit same-transaction Actor-first enrollment lock for enroll/create -> workspace UUID
+ * locks -> grant -> all
  * usage rows in stable meter order -> producer job/resource/result rows -> reservation
  * family/line rows -> audit/outbox. Scope discovery may read immutable IDs only and grants
  * no authority. Re-read mutable proof after locks. Provider effects stay outside AppTx.
@@ -127,11 +492,12 @@ export interface PilotPorts {
     context: WorkspaceContext,
   ): Promise<PilotDecision>;
 
-  /** Called by atomic workspace creation or explicit current-owner enrollment only. */
+  /** Called by atomic creation/enrollment after the module-issued Actor-first lock witness. */
   grantPilotWorkspaceInTransaction(
     tx: AppTx,
     owner: WorkspaceContext,
     source: PilotWorkspaceGrantSource,
+    enrollmentLock: PilotEnrollmentLock,
   ): Promise<PilotDecision>;
 
   /**
@@ -191,6 +557,38 @@ export interface PilotPorts {
     tx: AppTx,
     context: WorkspaceContext,
   ): Promise<PilotReadSummary>;
+}
+
+/** Narrow first-owner transaction API; only the Intelligence create/archive path is bound. */
+export interface PilotFirstOwnerCapacityPorts {
+  prepareOwnerCapacityInTransaction(
+    tx: AppTx,
+    current: WorkspaceContext,
+    input: PilotOwnerPreparationInput,
+  ): Promise<PilotOwnerPreparationResult>;
+  inspectPreparedOwnerCapacityInTransaction(
+    tx: AppTx,
+    current: WorkspaceContext,
+    prepared: PilotPreparedOwnerCapacity,
+  ): PilotPreparedOwnerCapacityView;
+  verifyPreparedOwnerCapacityInTransaction(
+    tx: AppTx,
+    current: WorkspaceContext,
+    prepared: PilotPreparedOwnerCapacity,
+    evidence: PilotIntelligenceCapacityEvidence,
+  ): Promise<PilotSealedOwnerCapacityProof>;
+  commitPilotOwnerCapacityInTransaction(
+    tx: AppTx,
+    current: WorkspaceContext,
+    prepared: PilotPreparedOwnerCapacity,
+    proof: PilotSealedOwnerCapacityProof,
+  ): Promise<Readonly<{ state: "captured" }>>;
+  releasePilotOwnerCapacityInTransaction(
+    tx: AppTx,
+    current: WorkspaceContext,
+    prepared: PilotPreparedOwnerCapacity,
+    proof: PilotSealedOwnerCapacityProof,
+  ): Promise<Readonly<{ state: "released" }>>;
 }
 
 /** Contract-level pin to make accidental dependency drift visible to consumers. */
