@@ -1,0 +1,45 @@
+# Campaign planning
+
+Members choose an audience, shape campaign angles, persist a draft, submit an immutable brief and explicitly approve its frozen content.
+
+## Sub-features
+
+- `campaign-entry`: start from Strategy or an audience's planner entry.
+- `campaign-draft`: audience and angles survive reload.
+- `campaign-review`: capture a validated immutable brief with its current Brand reference.
+- `campaign-approval`: approve that exact brief and retain the state after reload.
+- `campaign-calendar`: inspect scheduling through the separate Publishing journey.
+
+## How to get to it (user POV)
+
+- Sidebar `Strategy` → `/strategy`; follow `New campaign` to `/strategy/new` and choose an audience.
+- Open the audience planning route `/strategy/:audienceId/plan`, then `Open planner`.
+- Reopen a saved campaign from Campaign drafts or `/strategy/campaign/:id`.
+- Follow `Calendar` from Strategy to `/strategy/calendar`.
+
+## Driving it with Playwright
+
+Preconditions: real test session, selected UI-created workspace, an active audience for campaign start and five distinct angles for a complete brief. The executable harness creates its audience and five angles through UI controls; no DB seed or setter is needed. Successful review also requires a connected eligible account, complete campaign settings and a current Brand reference. Use the explicit `VERIFY_POPULATED_PRODUCERS=1` launch and `VERIFY_FOCUS=studio,planning,publishing` drive from SKILL.md for the full isolated proof. It supplies only synthetic external-producer prerequisites; campaign/audience/angles/brief/approval remain UI-created. Empty migrations seed none of these.
+
+- **Prepare goal/audience.** On `/strategy`, click `Change`, fill the `Goal` textbox and click `Save goal`. On `/strategy/new`, fill `New audience` and click `Add audience`. Wait for its row before starting a campaign.
+- **List entry.** `await page.goto(baseURL + '/strategy')`; `await page.getByRole('link', {name:'New campaign', exact:true}).click()`; require `/strategy/new` and `Your audiences`. Capture the actual audience choices, then `await page.locator('.info-row').filter({has:page.getByText(audienceName, {exact:true})}).getByRole('button', {name:'Plan for this audience', exact:true}).click()` using the designated audience's observed name. Require `/strategy/campaign/:id` and a real creation response.
+- **Audience entry.** `await page.goto(baseURL + '/strategy/' + audienceId + '/plan')`; `await page.getByRole('button', {name:'Open planner', exact:true}).click()`; require a new persisted campaign route. Record it separately from the list entry.
+- **Angles.** In the planner use `page.getByRole('combobox', {name:'Audience', exact:true})` to choose the designated active audience. Fill `page.getByRole('textbox', {name:'Angle name', exact:true})` and `page.getByRole('textbox', {name:'What it says', exact:true})`; click `page.getByRole('button', {name:'Add angle', exact:true})`. Repeat with distinct angles for the full journey and select them using their rendered labels.
+- **Incomplete draft.** For the explicitly separate incomplete-draft journey, click `page.getByRole('button', {name:'Save incomplete draft at Angles', exact:true})`. Reload and require the saved audience/selected-angle state. Record the read-only `/api/planning/campaigns?workspaceId=<selected UUID>` result and reopen through Campaign drafts.
+- **Complete brief.** After choosing five angles, select `organic`, click `Save and continue`, and check the rendered `Synthetic YouTube channel` account in the populated-producer recipe. Continue, choose `mix` and `three_weekly`, set `Spoken captions`, then continue to `Review your draft`. Save, reload and require those fields to persist.
+- **Review.** Capture the current Brand profile using the read-only API, then click `Submit brief for review`. Record the real POST and its Brand reference, require HTTP 200 and a persisted campaign state of `review` with a real immutable `reviewBriefId`. Require the `Brief submitted for review` heading. No DB write may manufacture that brief or transition.
+- **Approve.** Click `Approve brief`, reload and record campaign detail. Require state `approved`, the same `reviewBriefId`, and `Brief approved`. Reopen it from Strategy's saved campaign link to confirm that entry preserves approved state.
+- **Calendar entry.** Return to `/strategy`, click `page.getByRole('link', {name:'Calendar', exact:true})` and require `/strategy/calendar`. Compare actual scheduled items with the campaign state; an unapproved draft must not become scheduled merely by saving. A successful scheduled-campaign journey requires its own approved-brief/account setup and resulting calendar item.
+
+## Gotchas
+
+- Empty seed has no audience or angles. Report start/full-brief journeys failed/blocked until real UI setup supplies them; don't certify them from an empty calendar screenshot.
+- Incomplete-draft saving is a distinct feature, not a replacement for the five-angle complete-brief journey.
+- Campaign draft creation persists a row; merely opening `/strategy/new` does not prove creation.
+- Approve, schedule, publish and external-account connection actions are separate from a local draft proof. Only exercise the actions required by the authorized feature scope.
+
+- Planning diagnostic GETs require the selected workspace UUID query; omitting it produces 422 even when the UI journey succeeded. Read campaign detail to verify five distinct `angleIds`, `audienceId` and `currentStep` after reload; list summaries omit selected angles.
+- **Brand reference.** Review reads the selected workspace's current Brand profile immediately before POST and sends `{kind: "current", expectedKnowledgeRevision: profile.revision}` under `brandRef`, alongside the newly saved campaign version. Zero is valid for an empty kit. Read failure, mismatched workspace, invalid revision or stale workspace context prevents submission; a 409 knowledge-change conflict is surfaced without silently retrying. The executable harness captures the POST body and compares it with the real profile revision.
+- **Current validation.** The production reference adapters validate active scoped audience/angles, connected organic-account fingerprints, current Brand revision and exact immutable brief context. Changed or missing references must fail the dependent review/approval. A 503 is a dependency failure to investigate, not an expected unimplemented-adapter result. Do not invent a brief ID or write reviewed/approved state into the DB.
+- **Scheduling.** Include `publishing` and `studio` in `VERIFY_FOCUS` with populated producers and follow [Publishing scheduling](publishing-scheduling.md). Scheduling is a separate placement flow; campaign approval alone does not create a placement or job. Calendar navigation alone does not prove scheduled output.
+- A draft can be saved through all five steps without a connected account. Draft saving is distinct from review and approval; an empty-fixture run should expose the missing account precondition rather than count those transitions as passed.

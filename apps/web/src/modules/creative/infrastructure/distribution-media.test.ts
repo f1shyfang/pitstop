@@ -169,8 +169,10 @@ describe("Publishing CreativePort media adapter", () => {
       ),
     ).toBe(true);
     expect(
-      statements.some((statement) =>
-        /FOR SHARE OF v, m, j, q/i.test(statement.sql),
+      statements.some(
+        (statement) =>
+          /FOR SHARE OF c, v, m, j, q/i.test(statement.sql) &&
+          /c.archived_at IS NULL/i.test(statement.sql),
       ),
     ).toBe(true);
     expect(

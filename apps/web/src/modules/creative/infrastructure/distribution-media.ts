@@ -248,12 +248,13 @@ export function createDistributionMediaPort(
              j.input_hash AS job_input_hash, j.execution_state, j.settlement_state,
              j.input_snapshot, j.result_manifest, q.approved_at, q.consumed_by_job_id
         FROM creative_variants v
+        JOIN creative_creatives c ON c.workspace_id=v.workspace_id AND c.id=v.creative_id AND c.archived_at IS NULL
         JOIN creative_media m ON m.workspace_id = v.workspace_id AND m.id = ${mediaId}
         JOIN creative_jobs j ON j.workspace_id = m.workspace_id AND j.id = m.source_job_id
         JOIN creative_quotes q ON q.workspace_id = j.workspace_id AND q.id = j.quote_id
        WHERE v.workspace_id = ${workspaceId} AND v.id = ${creativeVersionId}
          AND m.workspace_id = ${workspaceId}
-       FOR SHARE OF v, m, j, q
+       FOR SHARE OF c, v, m, j, q
     `)) as unknown as Iterable<ProvenanceRow>,
     );
     const proof = row

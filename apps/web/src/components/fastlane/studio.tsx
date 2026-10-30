@@ -12,6 +12,7 @@ import {
 } from "@/modules/creative/client/workspace-client";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
+import { SchedulePlacement } from "@/modules/publishing/client/schedule-placement";
 import { UploadArea } from "./app";
 import { type Format, formats, studioTabs } from "./data";
 import {
@@ -1426,12 +1427,19 @@ function PostDetail({
                 </label>
               )}
               <div className="inline wrap">
-                <Button
-                  disabled
-                  title="Publishing account and placement controls are unavailable in this workspace"
-                >
-                  Schedule post
-                </Button>
+                {selectedVariant ? (
+                  <SchedulePlacement
+                    creativeVersionId={selectedVariant.id}
+                    caption={selectedVariant.annotation?.caption ?? ""}
+                  />
+                ) : (
+                  <Button
+                    disabled
+                    title="Save a creative variant before scheduling"
+                  >
+                    Schedule post
+                  </Button>
+                )}
                 <Button
                   onClick={() => {
                     if (editingScript) {

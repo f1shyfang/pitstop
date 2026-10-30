@@ -37,6 +37,15 @@ export type PlacementSnapshot = Readonly<{
   scheduledAt: string;
   timeZone: string;
   chosenOffset: string;
+  assetVersion?: string;
+  immutableObjectVersion?: string;
+  executionApprovalId?: string;
+  provenanceSourceId?: string;
+  provenanceApprovalDigest?: string;
+  accountSourceVersion?: string;
+  campaignId?: string | null;
+  campaignVersion?: number | null;
+  campaignBriefId?: string | null;
 }>;
 
 export type Capability = Readonly<{

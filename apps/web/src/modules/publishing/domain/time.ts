@@ -77,11 +77,7 @@ export function assertScheduleWindow(
       "VALIDATION_ERROR",
       "Choose a future publishing time.",
     );
-  if (
-    Temporal.Duration.from({
-      seconds: now.until(value).total("seconds"),
-    }).total("days") > 366
-  )
+  if (now.until(value).total("seconds") > 366 * 24 * 60 * 60)
     throw new PublishingError(
       "VALIDATION_ERROR",
       "Publishing can be scheduled up to 366 days ahead.",

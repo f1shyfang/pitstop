@@ -597,7 +597,11 @@ export class PlanningPostgresRepository {
       currentStep: campaign.current_step,
       reviewBriefId: campaign.review_brief_id,
       angleIds: angles.rows.map((item) => item.id),
-      accountRefs: accounts.rows,
+      accountRefs: accounts.rows.map((row) => ({
+        kind: row.kind,
+        id: row.id,
+        sourceVersion: row.source_version,
+      })),
     };
   }
 
@@ -1225,7 +1229,7 @@ export class PlanningPostgresRepository {
       snapshot.format !== campaign.format ||
       snapshot.pace !== campaign.pace ||
       snapshot.spokenCaptions !== campaign.spoken_captions ||
-      snapshot.angles.length !== 5
+      snapshot.angles.length < 5
     )
       throw new PlanningError(
         "INVALID_TRANSITION",
@@ -1345,6 +1349,40 @@ export class PlanningPostgresRepository {
     throw new PlanningError(
       "VERSION_CONFLICT",
       "The earlier review is still being reconciled.",
+      409,
+    );
+  }
+
+  async replayCampaignApproval(input: {
+    workspaceId: string;
+    campaignId: string;
+    actorId: string;
+    expectedVersion: number;
+    briefId: string;
+    idempotencyKey: string;
+  }): Promise<CampaignRow | null> {
+    const operation = `campaign.${input.campaignId}.approve`;
+    const digest = hash({
+      expectedVersion: input.expectedVersion,
+      briefId: input.briefId,
+    });
+    const prior = await this.findIdempotency(
+      input.workspaceId,
+      input.actorId,
+      operation,
+      input.idempotencyKey,
+    );
+    if (!prior) return null;
+    if (prior.input_hash !== digest)
+      throw new PlanningError(
+        "IDEMPOTENCY_CONFLICT",
+        "This approval key was already used for different content.",
+        409,
+      );
+    if (prior.result) return prior.result as CampaignRow;
+    throw new PlanningError(
+      "VERSION_CONFLICT",
+      "The earlier approval is still being reconciled.",
       409,
     );
   }
