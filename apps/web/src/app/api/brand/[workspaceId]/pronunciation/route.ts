@@ -58,11 +58,16 @@ export async function PUT(
             "Pronunciation audio is unavailable until Creative media access is configured.",
             503,
           );
-        return mediaService.setPronunciationAudio(context, {
+        const receipt = await mediaService.setPronunciationAudio(context, {
           expectedRevision: parsed.data.expectedRevision,
           text: parsed.data.text,
           ...parsed.data.audio,
         });
+        return {
+          ...receipt,
+          profile: await service.getProfile(authorizedId, transaction),
+          committedRevision: receipt.revision,
+        };
       }
       if (parsed.data.audio === null) {
         if (!mediaService)
@@ -71,10 +76,15 @@ export async function PUT(
             "Pronunciation audio cannot be detached until Brand media associations are configured.",
             503,
           );
-        return mediaService.clearPronunciationAudio(context, {
+        const receipt = await mediaService.clearPronunciationAudio(context, {
           expectedRevision: parsed.data.expectedRevision,
           text: parsed.data.text,
         });
+        return {
+          ...receipt,
+          profile: await service.getProfile(authorizedId, transaction),
+          committedRevision: receipt.revision,
+        };
       }
       return service.setPronunciation({
         workspaceId: authorizedId,
@@ -142,13 +152,17 @@ export async function POST(
             "Pronunciation audio must be checked by Creative before confirmation.",
             503,
           );
-        const confirmed = await mediaService.confirmPronunciationAudio(
+        const receipt = await mediaService.confirmPronunciationAudio(
           commandContext,
           {
             expectedRevision: parsed.data.expectedRevision,
           },
         );
-        return { ...confirmed, committedRevision: confirmed.revision };
+        return {
+          ...receipt,
+          profile: await service.getProfile(authorizedId, transaction),
+          committedRevision: receipt.revision,
+        };
       }
       return service.confirmPronunciation({ ...commandContext, transaction });
     },

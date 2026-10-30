@@ -1263,6 +1263,7 @@ export function BrandProfileClient(props: ClientProps) {
                   activeWorkspaceKeyRef.current !== submittedWorkspaceKey
                 )
                   return;
+                void state.load();
                 props.notify("Pronunciation confirmed.");
               } catch {}
             }}

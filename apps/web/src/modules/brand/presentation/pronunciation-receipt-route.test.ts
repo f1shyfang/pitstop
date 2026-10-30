@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   appendAudit: vi.fn(async () => {}),
   getProfile: vi.fn(),
   findReceipt: vi.fn(),
+  attachAudio: vi.fn(),
+  clearAudio: vi.fn(),
   confirmText: vi.fn(),
   confirmAudio: vi.fn(),
 }));
@@ -56,6 +58,26 @@ function request(key: string) {
   );
 }
 
+function audioRequest(key: string, audio: unknown) {
+  return new Request(
+    `https://brand.test/api/brand/${workspaceId}/pronunciation`,
+    {
+      method: "PUT",
+      headers: {
+        origin: "https://brand.test",
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify({
+        expectedRevision: 16,
+        text: "Current pronunciation",
+        audio,
+      }),
+    },
+  );
+}
+
 describe("pronunciation confirmation receipt replay route", () => {
   beforeEach(() => {
     process.env.APP_ORIGIN = "https://brand.test";
@@ -72,6 +94,8 @@ describe("pronunciation confirmation receipt replay route", () => {
       );
     mocks.confirmText.mockReset();
     mocks.confirmAudio.mockReset();
+    mocks.attachAudio.mockReset();
+    mocks.clearAudio.mockReset();
     const identity = {
       identityRoute:
         (handler: (incoming: Request) => Promise<unknown>) =>
@@ -112,7 +136,11 @@ describe("pronunciation confirmation receipt replay route", () => {
         getProfile: mocks.getProfile,
         confirmPronunciation: mocks.confirmText,
       },
-      mediaService: { confirmPronunciationAudio: mocks.confirmAudio },
+      mediaService: {
+        setPronunciationAudio: mocks.attachAudio,
+        clearPronunciationAudio: mocks.clearAudio,
+        confirmPronunciationAudio: mocks.confirmAudio,
+      },
     } as unknown as BrandComposition;
   });
 
@@ -147,5 +175,93 @@ describe("pronunciation confirmation receipt replay route", () => {
     expect(mocks.confirmText).not.toHaveBeenCalled();
     expect(mocks.confirmAudio).not.toHaveBeenCalled();
     expect(mocks.appendAudit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "attach",
+      { assetId: "00000000-0000-4000-8000-000000000303" },
+      "setPronunciationAudio",
+    ],
+    ["clear", null, "clearPronunciationAudio"],
+  ] as const)(
+    "hydrates the %s receipt without changing its fields",
+    async (label, audio, method) => {
+      const receipt = {
+        revision: 20,
+        result: {
+          assetId: audio ? "00000000-0000-4000-8000-000000000303" : null,
+        },
+        replayed: false,
+      };
+      const operation =
+        method === "setPronunciationAudio"
+          ? mocks.attachAudio
+          : mocks.clearAudio;
+      operation.mockResolvedValue(receipt);
+      mocks.getProfile.mockResolvedValue({ ...currentProfile, revision: 22 });
+      const { PUT } = await import(
+        "@/app/api/brand/[workspaceId]/pronunciation/route"
+      );
+      const incoming = audioRequest(
+        label === "attach"
+          ? "00000000-0000-4000-8000-000000000306"
+          : "00000000-0000-4000-8000-000000000307",
+        audio,
+      );
+      const response = await PUT(incoming, {
+        params: Promise.resolve({ workspaceId }),
+      });
+      expect(response.status).toBe(200);
+      expect((await response.json()).data).toEqual({
+        ...receipt,
+        profile: { ...currentProfile, revision: 22 },
+        committedRevision: 20,
+      });
+      expect(operation).toHaveBeenCalledWith(
+        expect.objectContaining({ workspaceId, transaction }),
+        expect.any(Object),
+      );
+      expect(mocks.getProfile).toHaveBeenCalledWith(workspaceId, transaction);
+      expect(mocks.appendAudit).toHaveBeenCalledTimes(1);
+      expect(brandAuditAction(incoming)).toBe("pronunciation.updated");
+    },
+  );
+
+  it("hydrates a fresh audio confirmation while retaining its receipt revision", async () => {
+    mocks.findReceipt.mockResolvedValue(null);
+    mocks.getProfile
+      .mockResolvedValueOnce(currentProfile)
+      .mockResolvedValueOnce({ ...currentProfile, revision: 22 });
+    const receipt = {
+      revision: 20,
+      result: { confirmed: true },
+      replayed: false,
+    };
+    mocks.confirmAudio.mockResolvedValue(receipt);
+    const { POST } = await import(
+      "@/app/api/brand/[workspaceId]/pronunciation/route"
+    );
+    const incoming = request("00000000-0000-4000-8000-000000000308");
+    const response = await POST(incoming, {
+      params: Promise.resolve({ workspaceId }),
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toEqual({
+      ...receipt,
+      profile: { ...currentProfile, revision: 22 },
+      committedRevision: 20,
+    });
+    expect(mocks.getProfile).toHaveBeenNthCalledWith(
+      1,
+      workspaceId,
+      transaction,
+    );
+    expect(mocks.getProfile).toHaveBeenNthCalledWith(
+      2,
+      workspaceId,
+      transaction,
+    );
+    expect(mocks.appendAudit).toHaveBeenCalledTimes(1);
   });
 });
