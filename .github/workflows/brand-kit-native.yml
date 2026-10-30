@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - MichaelF/brand-kit-cloud-20261026
+      - MichaelF/brand-kit-native-upgrade-20261030
 
 permissions:
   contents: read
@@ -84,6 +85,13 @@ jobs:
           docker exec "$POSTGRES_CONTAINER_ID"
           psql -U brand_kit_ci -d brand_kit_ci -v ON_ERROR_STOP=1
           -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
+      - name: Canonical native Brand old-to-new migration acceptance
+        env:
+          BRAND_NATIVE_UPGRADE_ACCEPTANCE: "true"
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/brand/infrastructure/brand-kit-migration.postgres.integration.test.ts
+          --no-file-parallelism
       - name: Brand routes, repositories, and native concurrency suite
         run: pnpm --filter @repo/web exec vitest run src/modules/brand --no-file-parallelism
       - name: Creative PostgreSQL barriers, repositories, and SQL bridge
