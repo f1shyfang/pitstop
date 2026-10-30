@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { StrictMode, type ReactNode } from "react";
+import { type ReactNode, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WorkspaceProvider, useWorkspace } from "./workspace-provider";
+import type { BootstrapDto, WorkspaceSummary } from "@/lib/api/contracts";
 import {
   useWorkspace as useCreativeWorkspace,
   useWorkspaceApi as useCreativeWorkspaceApi,
 } from "@/modules/creative/client/workspace-client";
 import { workspaceScopeKey } from "@/modules/creative/client/workspace-scope";
-import type { BootstrapDto, WorkspaceSummary } from "@/lib/api/contracts";
+import { useWorkspace, WorkspaceProvider } from "./workspace-provider";
 
 type ClerkState = {
   isLoaded: boolean;
@@ -115,7 +115,10 @@ async function resolveFetch(index: number, data: unknown, status = 200) {
   await act(async () => pending[index].resolve(jsonResponse(data, status)));
 }
 
-async function resolveBootstrap(index = pending.length - 1, data = bootstrap()) {
+async function resolveBootstrap(
+  index = pending.length - 1,
+  data = bootstrap(),
+) {
   await resolveFetch(index, data);
 }
 
@@ -139,7 +142,9 @@ async function startReplacement(
   view.rerender(tree());
   await waitFor(() =>
     expect(
-      pending.filter((request) => request.url.includes("/api/identity/bootstrap")),
+      pending.filter((request) =>
+        request.url.includes("/api/identity/bootstrap"),
+      ),
     ).toHaveLength(2),
   );
 }
@@ -158,10 +163,12 @@ beforeEach(() => {
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       let resolve!: (response: Response) => void;
       let reject!: (error: unknown) => void;
-      const response = new Promise<Response>((resolvePromise, rejectPromise) => {
-        resolve = resolvePromise;
-        reject = rejectPromise;
-      });
+      const response = new Promise<Response>(
+        (resolvePromise, rejectPromise) => {
+          resolve = resolvePromise;
+          reject = rejectPromise;
+        },
+      );
       pending.push({ url: String(input), init, resolve, reject });
       // Deliberately ignore AbortSignal: these cases model transports that
       // finish despite cancellation and exercise the provider's own fencing.
@@ -205,7 +212,9 @@ describe("WorkspaceProvider session freshness", () => {
     expect(observed!.workspace.preferenceVersion).toBe(3);
     expect(observed!.workspace.selectedWorkspace?.id).toBe("workspace-a");
     expect(Object.keys(observed!.workspace)).not.toContain("sessionId");
-    expect(Object.keys(observed!.workspace.current())).not.toContain("sessionId");
+    expect(Object.keys(observed!.workspace.current())).not.toContain(
+      "sessionId",
+    );
     expect(
       Object.keys(observed!.workspace.current()).some((key) =>
         /epoch|binding|scope/i.test(key),
@@ -241,7 +250,10 @@ describe("WorkspaceProvider session freshness", () => {
       const bGeneration = observed!.workspace.generation;
 
       if (outcome === "success")
-        await resolveBootstrap(0, bootstrap({ nextWorkspaceCursor: "a-cursor" }));
+        await resolveBootstrap(
+          0,
+          bootstrap({ nextWorkspaceCursor: "a-cursor" }),
+        );
       else await resolveFetch(0, { error: "late bootstrap failure" }, 500);
       await act(async () => Promise.resolve());
 
@@ -281,7 +293,10 @@ describe("WorkspaceProvider session freshness", () => {
       const bGeneration = observed!.workspace.generation;
 
       if (outcome === "success")
-        await resolveFetch(stalePage, { items: [workspaceB], nextCursor: "page-three" });
+        await resolveFetch(stalePage, {
+          items: [workspaceB],
+          nextCursor: "page-three",
+        });
       else await resolveFetch(stalePage, { error: "late page failure" }, 500);
       await act(async () => Promise.resolve());
 
@@ -315,12 +330,15 @@ describe("WorkspaceProvider session freshness", () => {
       const bState = observed!.workspace.current();
       const callsBeforeLateSettlement = pending.length;
 
-      if (outcome === "success") await resolveFetch(1, { preferences: { version: 99 } });
+      if (outcome === "success")
+        await resolveFetch(1, { preferences: { version: 99 } });
       else await resolveFetch(1, { error: "late failure" }, 500);
       await selectionRejected;
 
       expect(observed!.workspace.generation).toBe(bGeneration);
-      expect(observed!.workspace.current().selectedWorkspace?.id).toBe("workspace-a");
+      expect(observed!.workspace.current().selectedWorkspace?.id).toBe(
+        "workspace-a",
+      );
       expect(observed!.workspace.current().preferenceVersion).toBe(3);
       expect(bState.status).toBe("ready");
       expect(pending).toHaveLength(callsBeforeLateSettlement);
@@ -419,9 +437,11 @@ describe("WorkspaceProvider session freshness", () => {
     await retained.refresh();
     retained.clear();
     retained.updatePreferenceVersion(80);
-    await expect(retained.selectWorkspace("workspace-b")).rejects.toMatchObject({
-      name: "AbortError",
-    });
+    await expect(retained.selectWorkspace("workspace-b")).rejects.toMatchObject(
+      {
+        name: "AbortError",
+      },
+    );
     expect(pending).toHaveLength(before);
   });
 
