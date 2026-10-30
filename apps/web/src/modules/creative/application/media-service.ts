@@ -967,7 +967,7 @@ export function createMediaService(dependencies: {
                 effectKind: "delete" as const,
                 reservationKey: `creative:upload:${input.uploadId}`,
                 objectKey: stored.objectKey,
-                objectVersion: sealedObjectVersion ?? null,
+                objectVersion: objectVersion ?? null,
                 multipartUploadId: stored.multipartUploadId,
                 commandBindingSha256: await digest(
                   new TextEncoder().encode(
@@ -978,7 +978,7 @@ export function createMediaService(dependencies: {
                       actorId: stored.actorId,
                       reservationKey: `creative:upload:${input.uploadId}`,
                       objectKey: stored.objectKey,
-                      objectVersion: sealedObjectVersion ?? null,
+                      objectVersion: objectVersion ?? null,
                       multipartUploadId: stored.multipartUploadId ?? null,
                     }),
                   ),

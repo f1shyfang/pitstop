@@ -1,3 +1,5 @@
+-- Planning reservation 0005. Root integrates Identity FK targets and journal serially.
+-- Every tenant-owned FK is composite on (workspace_id,id); there are no global lookups.
 CREATE FUNCTION planning_canonical_jsonb(value jsonb) RETURNS text
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT CASE jsonb_typeof(value)

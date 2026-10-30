@@ -1,3 +1,6 @@
+-- Reconciled from 0003_brand.sql; historical fixture kept unchanged.
+-- Reserved Brand migration 0003. The coordinator must serialize the shared
+-- Drizzle journal before integration. Identity owns identity_workspaces(id).
 CREATE TABLE brand_profiles (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL UNIQUE,
@@ -149,6 +152,10 @@ CREATE UNIQUE INDEX brand_media_links_collection_order_product_uq ON brand_media
 
 CREATE UNIQUE INDEX brand_media_links_pronunciation_one_uq ON brand_media_links(workspace_id, profile_id) WHERE usage = 'pronunciation';
 --> statement-breakpoint
+-- Reconciled from 0004_intelligence.sql; historical fixture kept unchanged.
+-- Domain-owned payload only. Root registers the 0004 prefix in the shared journal.
+-- Identity 0002 publishes identity_workspaces(id) and users(id); this payload
+-- binds to those shared authorities and does not recreate either table.
 CREATE TABLE intelligence_workspace_state (
   workspace_id uuid PRIMARY KEY, generation integer NOT NULL DEFAULT 1 CHECK (generation > 0),
   audience_set_version integer NOT NULL DEFAULT 1 CHECK (audience_set_version > 0),
@@ -314,6 +321,9 @@ ALTER TABLE intelligence_receipt_sources ADD CONSTRAINT intelligence_receipt_sou
 
 ALTER TABLE intelligence_invalidation_outbox ADD CONSTRAINT intelligence_outbox_workspace_fk FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id) ON DELETE CASCADE;
 --> statement-breakpoint
+-- Reconciled from 0005_planning.sql; historical fixture kept unchanged.
+-- Planning reservation 0005. Root integrates Identity FK targets and journal serially.
+-- Every tenant-owned FK is composite on (workspace_id,id); there are no global lookups.
 CREATE FUNCTION planning_canonical_jsonb(value jsonb) RETURNS text
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT CASE jsonb_typeof(value)
@@ -564,6 +574,9 @@ CREATE TABLE planning_recommendation_receipts (
   UNIQUE (workspace_id,request_key), FOREIGN KEY (campaign_id,workspace_id) REFERENCES planning_campaigns(id,workspace_id)
 );
 --> statement-breakpoint
+-- Reconciled from 0006_creative.sql; historical fixture kept unchanged.
+-- Creative owns this migration. Shared Drizzle journal/registry integration is
+-- assigned to Identity/root and is intentionally not edited here.
 CREATE TABLE creative_creatives (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,
@@ -991,6 +1004,7 @@ CREATE INDEX creative_outbox_due_idx ON creative_outbox(status, next_attempt_at)
 
 CREATE INDEX creative_outbox_job_idx ON creative_outbox(workspace_id, job_id, kind);
 --> statement-breakpoint
+-- Reconciled from 0007_publishing.sql; historical fixture kept unchanged.
 CREATE TABLE IF NOT EXISTS publishing_accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL REFERENCES identity_workspaces(id) ON DELETE CASCADE,
@@ -1013,6 +1027,9 @@ CREATE INDEX IF NOT EXISTS publishing_accounts_workspace_idx ON publishing_accou
 --> statement-breakpoint
 
 
+-- Generic opaque credential vault shared by Publishing and approved consumers.
+-- subject_ref is an opaque domain-owned binding; it intentionally has no FK to
+-- publishing_accounts so adjacent domains do not depend on social accounts.
 CREATE TABLE IF NOT EXISTS publishing_credential_vault (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL REFERENCES identity_workspaces(id) ON DELETE CASCADE,
@@ -1300,6 +1317,9 @@ CREATE TABLE IF NOT EXISTS publishing_platform_requests (
   UNIQUE (workspace_id,id)
 );
 --> statement-breakpoint
+-- Reconciled from 0008_advertising.sql; historical fixture kept unchanged.
+-- Paid advertising domain. Identity owns workspace/actor identity tables and
+-- shared journal registration; this migration uses their canonical UUID keys.
 CREATE TABLE advertising_connections (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,
@@ -1622,6 +1642,7 @@ CREATE INDEX advertising_audit_events_workspace_created_idx ON advertising_audit
 --> statement-breakpoint
 
 
+-- Keep immutable operational evidence append-only for the application role.
 CREATE FUNCTION advertising_reject_evidence_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'advertising operational evidence is immutable';
@@ -1653,6 +1674,7 @@ ALTER TABLE advertising_operations ADD CONSTRAINT advertising_operations_activat
 
 CREATE UNIQUE INDEX advertising_campaigns_one_activation_operation_uq ON advertising_campaigns (workspace_id, accepted_activation_operation_id) WHERE accepted_activation_operation_id IS NOT NULL;
 --> statement-breakpoint
+-- Reconciled from 0009_performance.sql; historical fixture kept unchanged.
 -- gen_random_uuid() is built into PostgreSQL 13 and later.
 --> statement-breakpoint
 
@@ -1962,6 +1984,8 @@ CREATE TABLE performance_source_import_nonces (
 
 CREATE INDEX performance_source_import_nonces_created_idx ON performance_source_import_nonces(workspace_id,created_at);
 --> statement-breakpoint
+-- Reconciled from 0010_billing.sql; historical fixture kept unchanged.
+-- Slowlane billing migration. No catalog prices, balances, or provider state are seeded.
 CREATE TABLE billing_accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner_actor_id text NOT NULL,
   state varchar(24) NOT NULL DEFAULT 'active', financial_hold boolean NOT NULL DEFAULT false,
@@ -2147,6 +2171,7 @@ CREATE TABLE billing_feedback (
 CREATE INDEX billing_feedback_scope_idx ON billing_feedback(workspace_id,created_at DESC);
 --> statement-breakpoint
 
+-- Reservation records reference the existing billing_occupancy storage_bytes meter.
 CREATE TABLE billing_media_quota_reservations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,
@@ -2257,6 +2282,7 @@ CREATE TABLE billing_referral_commissions (
 --> statement-breakpoint
 
 
+-- Defense in depth: the financial event journal is append-only for application roles.
 CREATE OR REPLACE FUNCTION billing_reject_ledger_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'billing ledger rows are immutable'; END $$;
 --> statement-breakpoint
@@ -2264,6 +2290,7 @@ BEGIN RAISE EXCEPTION 'billing ledger rows are immutable'; END $$;
 CREATE TRIGGER billing_ledger_append_only BEFORE UPDATE OR DELETE ON billing_ledger
 FOR EACH ROW EXECUTE FUNCTION billing_reject_ledger_mutation();
 --> statement-breakpoint
+-- Reconciled from 0011_provisioning.sql; historical fixture kept unchanged.
 CREATE TYPE provisioning_platform AS ENUM ('tiktok', 'instagram');
 --> statement-breakpoint
 
@@ -2495,6 +2522,9 @@ CREATE TABLE provisioning_outbox (
 
 CREATE INDEX provisioning_outbox_pending_idx ON provisioning_outbox (status, next_attempt_at, created_at);
 --> statement-breakpoint
+-- Reconciled from 0012_billing_resource_allocation_workspace_id_unique.sql; historical fixture kept unchanged.
+-- Required by Publishing's tenant-scoped composite reference to an allocation.
+-- The UUID primary key remains unchanged; this adds no cross-tenant reference path.
 ALTER TABLE billing_resource_allocations
   ADD CONSTRAINT billing_resource_allocations_workspace_id_unique
   UNIQUE (workspace_id, id);
