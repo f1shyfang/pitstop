@@ -8,7 +8,7 @@ import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import {
-  createMediaRecoveryRunner,
+  createMediaRecoveryRunner as createScopedMediaRecoveryRunner,
   type MediaRecoveryAction,
   type MediaRecoveryRepository,
 } from "../../application/media-recovery";
@@ -40,6 +40,36 @@ const migrationPath = fileURLToPath(
 const workspaceId = "00000000-0000-4000-8000-000000000101";
 const actorId = "00000000-0000-4000-8000-000000000102";
 const imageBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0]);
+
+function createMediaRecoveryRunner(
+  input: Parameters<typeof createScopedMediaRecoveryRunner>[0] & {
+    quota: MediaQuotaPort;
+  },
+) {
+  const repository = input.repository;
+  return createScopedMediaRecoveryRunner({
+    ...input,
+    repository: {
+      ...repository,
+      lookupQuota: (row) =>
+        repository.authorize(row, "lookup_quota").then(() =>
+          input.quota.lookup({
+            workspaceId: row.workspaceId,
+            reservationId: row.reservationId ?? undefined,
+            reservationKey: row.reservationKey,
+          }),
+        ),
+      commitQuota: (row, bytes) =>
+        repository
+          .authorize(row, "commit_quota")
+          .then(() => input.quota.commit(row.reservationId!, bytes)),
+      releaseQuota: (row) =>
+        repository
+          .authorize(row, "release_quota")
+          .then(() => input.quota.release(row.reservationId!)),
+    },
+  });
+}
 
 async function applyRecoveryMigration(db: PGlite) {
   await db.exec(await readFile(migrationPath, "utf8"));
@@ -117,6 +147,15 @@ function adapters(input: {
 function testRecoveryRepository(tx: MediaSqlTx): MediaRecoveryRepository {
   const upload = createPostgresMediaUploadRepository(tx);
   return {
+    lookupQuota: async () => {
+      throw new Error("Test quota not bound");
+    },
+    commitQuota: async () => {
+      throw new Error("Test quota not bound");
+    },
+    releaseQuota: async () => {
+      throw new Error("Test quota not bound");
+    },
     async listRecoverable(input) {
       const rows = await upload.listRecoverable({ limit: input.limit });
       const claimed: RecoverableMediaUpload[] = [];
@@ -709,7 +748,7 @@ describe("persisted media upload recovery", () => {
     }
   });
 
-  it("holds a revoked creator's cleanup when the persisted object version is missing", async () => {
+  it("holds a revoked creator's cleanup without a definitive provider receipt", async () => {
     const previousToken = process.env.INTERNAL_JOB_TOKEN;
     const previousScopes = process.env.INTERNAL_JOB_SCOPES;
     process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
@@ -800,7 +839,7 @@ describe("persisted media upload recovery", () => {
         cleaned: 0,
         deferred: 1,
       });
-      expect(external.storage.remove).not.toHaveBeenCalled();
+      expect(external.storage.remove).toHaveBeenCalledOnce();
       expect(external.storage.recoverMultipart).not.toHaveBeenCalled();
       expect(external.quota.release).not.toHaveBeenCalled();
       expect(external.quota.commit).not.toHaveBeenCalled();

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { requireServiceWorkspaceInTransaction } from "@/lib/jobs/service";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
 import type { VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
+import type { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import type {
   MediaRecoveryAction,
   MediaRecoveryRepository,
@@ -26,8 +28,82 @@ export function createPostgresMediaRecoveryRepository(
   sql: CreativeSql,
   access: AppMediaRecoverySql,
   terminalReconcile?: MediaQuotaTerminalReconciler,
+  billing?: ReturnType<typeof createBillingConsumerRuntime>,
 ): MediaRecoveryRepository {
   const repository: MediaRecoveryRepository = {
+    lookupQuota(row) {
+      if (!billing) throw new Error("Billing media recovery is unavailable.");
+      return withScope(row, "lookup_quota", (scope) =>
+        access.withEffect(scope, async (tx, bound) => {
+          const found = await billing.mediaQuota.lookupVerifiedRecovery(
+            tx,
+            access.authorize(),
+            scope,
+          );
+          if (found && !row.reservationId) {
+            await bound.unsafe(
+              `UPDATE creative_media SET reservation_id=$3 WHERE workspace_id=$1 AND id=$2 AND reservation_id IS NULL`,
+              [row.workspaceId, row.id, found.id],
+            );
+            scope.reservationId = found.id;
+            row.reservationId = found.id;
+          }
+          return found
+            ? {
+                state: found.state,
+                reservationId: found.id,
+                ...(found.actualBytes === null
+                  ? {}
+                  : { actualBytes: found.actualBytes }),
+              }
+            : { state: "absent" as const };
+        }),
+      );
+    },
+    commitQuota(row, actualBytes) {
+      if (!billing) throw new Error("Billing media recovery is unavailable.");
+      return withScope(row, "commit_quota", (scope) =>
+        access.withEffect(scope, async (tx, _bound, persisted, member) => {
+          if (
+            !member ||
+            !scope.reservationId ||
+            Number(persisted.byte_size) !== actualBytes ||
+            !persisted.storage_version
+          )
+            throw new Error("Verified member upload is unavailable.");
+          await billing.mediaQuota.lookupVerifiedRecovery(
+            tx,
+            access.authorize(),
+            scope,
+          );
+          const context = await requireServiceWorkspaceInTransaction(
+            tx,
+            access.authorize(),
+            { workspaceId: scope.workspaceId, initiatorUserId: scope.actorId },
+            "member",
+          );
+          await billing.mediaQuota.commit(
+            tx,
+            { kind: "service", context },
+            scope.reservationId,
+            actualBytes,
+          );
+        }),
+      );
+    },
+    releaseQuota(row, providerRequestId) {
+      if (!terminalReconcile)
+        throw new Error("Billing terminal reconciliation is unavailable.");
+      return withScope(row, "release_quota", (scope) =>
+        access.reconcileDeleted(
+          scope,
+          undefined,
+          providerRequestId,
+          (tx, facts) => terminalReconcile(tx, facts),
+          "released",
+        ),
+      );
+    },
     async listRecoverable(input) {
       access.authorize();
       const candidates = await createPostgresMediaUploadRepository(
@@ -88,7 +164,11 @@ export function createPostgresMediaRecoveryRepository(
       scope: MediaRecoveryScope & { action: MediaRecoveryAction },
     ) => Promise<T>,
   ) {
-    if (!row.recoveryLeaseToken || !row.recoveryFence)
+    if (
+      !row.recoveryLeaseToken ||
+      !row.recoveryFence ||
+      !row.recoveryLeaseUntil
+    )
       throw new Error("Media recovery row is missing its claim fence.");
     return run({
       workspaceId: row.workspaceId,

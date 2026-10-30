@@ -254,6 +254,7 @@ export interface MediaUploadRepository {
   }): Promise<void>;
   getStaging(input: { workspaceId: string; uploadId: string }): Promise<{
     id: string;
+    actorId?: string;
     objectKey: string;
     context: UploadContext;
     declaredBytes: number;
@@ -350,7 +351,7 @@ export interface MediaUploadRepository {
     effectKind: "delete";
     reservationKey: string;
     objectKey: string;
-    objectVersion: string;
+    objectVersion: string | null;
     multipartUploadId?: string;
     commandBindingSha256: string;
     lease: MediaRecoveryLease;
@@ -366,7 +367,7 @@ export interface MediaUploadRepository {
     effectKind: "delete";
     reservationKey: string;
     objectKey: string;
-    objectVersion: string;
+    objectVersion: string | null;
     multipartUploadId?: string;
     commandBindingSha256: string;
     providerRequestId: string;
@@ -955,13 +956,48 @@ export function createMediaService(dependencies: {
           lease,
         });
         try {
-          await dependencies.storage.remove({
+          const deleteIntent = stored.actorId
+            ? {
+                workspaceId: input.workspaceId,
+                actorId: stored.actorId,
+                uploadId: input.uploadId,
+                effectKind: "delete" as const,
+                reservationKey: `creative:upload:${input.uploadId}`,
+                objectKey: stored.objectKey,
+                objectVersion: sealedObjectVersion ?? null,
+                multipartUploadId: stored.multipartUploadId,
+                commandBindingSha256: await digest(
+                  new TextEncoder().encode(
+                    JSON.stringify({
+                      action: "delete",
+                      workspaceId: input.workspaceId,
+                      uploadId: input.uploadId,
+                      actorId: stored.actorId,
+                      reservationKey: `creative:upload:${input.uploadId}`,
+                      objectKey: stored.objectKey,
+                      objectVersion: sealedObjectVersion ?? null,
+                      multipartUploadId: stored.multipartUploadId ?? null,
+                    }),
+                  ),
+                ),
+                lease,
+              }
+            : null;
+          if (deleteIntent)
+            await dependencies.repository.recordEffectIntent(deleteIntent);
+          const removal = await dependencies.storage.remove({
             workspaceId: input.workspaceId,
             objectKey: stored.objectKey,
             objectVersion: sealedObjectVersion,
             multipartUploadId: stored.multipartUploadId,
           });
-          if (stored.reservationId)
+          if (deleteIntent && removal.providerRequestId)
+            await dependencies.repository.recordEffectReceipt({
+              ...deleteIntent,
+              providerRequestId: removal.providerRequestId,
+              outcome: "deleted",
+            });
+          if (stored.reservationId && deleteIntent && removal.providerRequestId)
             await dependencies.quota.release(stored.reservationId);
           const quotaState = await dependencies.quota.lookup({
             workspaceId: input.workspaceId,

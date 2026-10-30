@@ -1,5 +1,6 @@
 import { formats as studioFormats } from "@/components/fastlane/data";
 import { requireServiceCapability } from "@/lib/jobs/service";
+import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import { createAnnotationService } from "../application/annotations";
 import { createCreativeService } from "../application/creative-service";
 import {
@@ -33,8 +34,13 @@ import { createScriptHandlers } from "../presentation/script-handlers";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { createPostgresGenerationAccess } from "./generation-access";
 import { createDecodedMediaProbe } from "./media/decoded-media-probe";
+import {
+  createCreativeMediaQuotaEvidencePort,
+  verifyCreativeMediaRecoveryScope,
+} from "./media/media-quota-evidence";
 import { createCreativeMediaRuntime } from "./media/media-runtime";
 import type { MediaQuotaTerminalReconciler } from "./media/postgres-media-recovery-repository";
+import { createRequestMediaQuota } from "./media/request-media-quota";
 import { createS3PrivateMediaStorageFromEnv } from "./media/s3-private-storage";
 import { createPrivateOutputMaterializer } from "./output-materializer";
 import { postgresAnnotationRepository } from "./postgres-annotation-repository";
@@ -70,7 +76,10 @@ export function createCreativeRuntime(input: {
   materializer: OutputMaterializer;
   authorizeRunner: (request: Request) => Promise<void>;
   mediaAdapters?: {
-    quota?: MediaQuotaPort | null;
+    quotaForRequest?: ((request: Request) => MediaQuotaPort) | null;
+    billing?: ReturnType<
+      typeof import("@/modules/billing/infrastructure/consumer-runtime").createBillingConsumerRuntime
+    >;
     storage?: PrivateObjectStoragePort | null;
     probe?: MediaProbePort | null;
     terminalQuotaReconcile?: MediaQuotaTerminalReconciler;
@@ -161,6 +170,10 @@ export function getCreativeRuntime() {
         return null;
       }
     })();
+    const mediaBilling = createBillingConsumerRuntime({
+      ...createCreativeMediaQuotaEvidencePort(),
+      verifyMediaRecoveryScope: verifyCreativeMediaRecoveryScope,
+    });
     const outputQuota: MediaQuotaPort | null = null;
     const materializer =
       privateStorage && probe && outputQuota
@@ -275,7 +288,22 @@ export function getCreativeRuntime() {
         requireServiceCapability(request, "creative.jobs.run");
         return Promise.resolve();
       },
-      mediaAdapters: { quota: outputQuota, storage: privateStorage, probe },
+      mediaAdapters: {
+        storage: privateStorage,
+        probe,
+        billing: mediaBilling,
+        quotaForRequest: (request) =>
+          createRequestMediaQuota({
+            request,
+            identity: sharedCreativeIdentity,
+            billing: mediaBilling,
+          }),
+        terminalQuotaReconcile: (tx, facts) =>
+          mediaBilling.mediaQuota.reconcileVerifiedUpload(
+            tx as import("@/lib/db").AppTx,
+            facts,
+          ),
+      },
     });
     return activeRuntime;
   } catch {
