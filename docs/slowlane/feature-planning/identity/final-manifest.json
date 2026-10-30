@@ -1,0 +1,112 @@
+{
+  "assignment": "identity planning only",
+  "date": "2026-10-26",
+  "timezone": "Australia/Sydney",
+  "branch": "MichaelF/identity-planning-20261026",
+  "author": "/root",
+  "model_routing": "inherited/default; runtime model not independently introspectable",
+  "source_commits": {
+    "application_main": "61486fb99e470f2a72a39458cdc6be040989d7d4",
+    "old_default_template": "eaae7b4b8094db91cfeb40950d5f0081ae82d206",
+    "recovery_evidence": "a5c241ceba6356bc995dfdf9f15e3477ca0f8390"
+  },
+  "gates": [
+    {
+      "stage": "PRD",
+      "artifact": "prd.md",
+      "sha256": "97880eed78f2fce6ace4f69c87089ba15f21b91b737a9e584cada72fd5888d8a",
+      "reviewer": "/root/identity_prd_review",
+      "rounds": [
+        {
+          "round": 1,
+          "result": "CHANGES_REQUIRED",
+          "findings": 3,
+          "disposition": "confirmed and fixed",
+          "report": "reviews/prd-round-1.md"
+        },
+        {
+          "round": 2,
+          "result": "PASS",
+          "findings": 0,
+          "unresolved": 0,
+          "report": "reviews/prd-round-2.md"
+        }
+      ]
+    },
+    {
+      "stage": "Technical specification",
+      "artifact": "technical-spec.md",
+      "sha256": "1f3cd41bd7e175d54c8c4c509389f66edf2385954fbdb4a441f82744239555cb",
+      "reviewer": "/root/identity_spec_review",
+      "rounds": [
+        {
+          "round": 1,
+          "result": "CHANGES_REQUIRED",
+          "findings": 3,
+          "disposition": "confirmed and fixed",
+          "report": "reviews/spec-round-1.md"
+        },
+        {
+          "round": 2,
+          "result": "PASS",
+          "findings": 0,
+          "unresolved": 0,
+          "report": "reviews/spec-round-2.md"
+        }
+      ]
+    },
+    {
+      "stage": "Implementation plan and final consistency",
+      "artifact": "implementation-plan.md",
+      "sha256": "835d89fa266e150d57a1e304123085ccf6b7a5ec80932514c0abf26d93b38f73",
+      "reviewer": "/root/identity_plan_review",
+      "rounds": [
+        {
+          "round": 1,
+          "result": "CHANGES_REQUIRED",
+          "findings": 3,
+          "disposition": "confirmed and fixed",
+          "report": "reviews/plan-round-1.md"
+        },
+        {
+          "round": 2,
+          "result": "PASS",
+          "findings": 0,
+          "unresolved": 0,
+          "report": "reviews/plan-round-2.md"
+        }
+      ]
+    }
+  ],
+  "final_consistency": "PASS, full independent plan round 2 against all three documents",
+  "implementation_performed": false,
+  "new_runtime_tests_performed": false,
+  "file_sha256": {
+    "README.md": "2321aa21eb81af45212817ea284be62a31de3e4c4b2dbe138457ceb3707389b9",
+    "backlog-evidence.md": "be61bfcd09266a2968eab416c7125d7f1abeaf6cb4b75b7944e6e29a5346c6af",
+    "coverage.md": "4bc25d72ccb9cb6000110334104cf94a72cf8d3fdc5dc18a890b6c18c19d7966",
+    "implementation-plan.md": "835d89fa266e150d57a1e304123085ccf6b7a5ec80932514c0abf26d93b38f73",
+    "prd.md": "97880eed78f2fce6ace4f69c87089ba15f21b91b737a9e584cada72fd5888d8a",
+    "reviews/ledger.md": "f51a15c01553fbc100950b205af8e99fbe7fc6ba7b95f190a3ec668b5d6ddf89",
+    "reviews/plan-dispositions.md": "6d8bb42bd740c5f46e7e092bd9d6f475fe85f710238c76b464eea4ed7b17c89b",
+    "reviews/plan-round-1.md": "78ce50627ce2845f3252bc952a09a1ac491fbf8f7ee373476cfce93e52bbc3f5",
+    "reviews/plan-round-2.md": "53b50e3204021c111e33c9e18887d32e40e3bb72f33dda6a7cf6678819bb9b83",
+    "reviews/prd-dispositions.md": "b794d5fd99ebf62977b8cd04f2941f05b3ad4b1872034257dbe897d507f96a3b",
+    "reviews/prd-round-1.md": "0903bd75b0684e3fc9cf87c87be102e3779b8ddee9dedf5826c7f84d8ab29269",
+    "reviews/prd-round-2.md": "b0c89e62fa5b4a1627033362253ce43768f85348963bea35c470df8ef7e605b0",
+    "reviews/spec-dispositions.md": "644b051778941002474e928e86567c5b73417da8e428f771570eddad39e0f76b",
+    "reviews/spec-round-1.md": "d7cb8ad2b14460e17a26e0d413276c95ed4e67cf70766d61020baca0c94c44fe",
+    "reviews/spec-round-2.md": "9796ed51f2a84cdae79d5692e18ba3f64724152fc69de83fccbad1dbc06ae5a6",
+    "reviews/versions/README.md": "83dd777f1ab3fd0c41565fb2f51eebf26499660d64516e8601f3758cd5af9196",
+    "reviews/versions/coverage-round-1.md": "5b8b6e9cb4de015ff43b074579e1a09cf6cb325de7de381a05222fb097f1a331",
+    "reviews/versions/coverage-round-2.md": "4bc25d72ccb9cb6000110334104cf94a72cf8d3fdc5dc18a890b6c18c19d7966",
+    "reviews/versions/plan-round-1.md": "762afdbfc70ece5f0cd7717f955bee5e78e5294e38edc08642c7feb2ceef9f60",
+    "reviews/versions/plan-round-2.md": "835d89fa266e150d57a1e304123085ccf6b7a5ec80932514c0abf26d93b38f73",
+    "reviews/versions/prd-round-1.md": "33f9575fd8459c22e24548b23b843c2f9f272149e42cc7dadf9ae93c8a39375a",
+    "reviews/versions/prd-round-2.md": "97880eed78f2fce6ace4f69c87089ba15f21b91b737a9e584cada72fd5888d8a",
+    "reviews/versions/spec-round-1.md": "1031db2ceb5febc5d4f1be51939e24ad163871085564db20d2f34381f0202871",
+    "reviews/versions/spec-round-2.md": "1f3cd41bd7e175d54c8c4c509389f66edf2385954fbdb4a441f82744239555cb",
+    "technical-spec.md": "1f3cd41bd7e175d54c8c4c509389f66edf2385954fbdb4a441f82744239555cb"
+  },
+  "note": "Containing Git commit identifies saved package; no self-referential output commit or manifest hash is invented."
+}
