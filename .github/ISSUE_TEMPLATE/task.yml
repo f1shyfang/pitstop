@@ -1,0 +1,48 @@
+name: Implementation task
+description: Define a bounded, verifiable unit of work.
+labels: [needs-triage]
+projects: [f1shyfang/2]
+body:
+  - type: dropdown
+    id: domain
+    attributes:
+      label: Domain
+      options:
+        - Cross-domain / infrastructure
+        - Identity
+        - Brand
+        - Intelligence
+        - Planning
+        - Creative
+        - Publishing
+        - Advertising
+        - Performance
+        - Billing
+        - Provisioning
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome and scope
+      description: Include owned paths and relevant contracts. Coordinate existing ownership first.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification plan
+      description: Meaningful checks, environment, and evidence needed to close this task.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and parent issue
+      description: Link the parent tracker, blocking issues, and documentation.

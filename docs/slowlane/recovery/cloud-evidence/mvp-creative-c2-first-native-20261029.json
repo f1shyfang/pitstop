@@ -1,0 +1,50 @@
+{
+  "schema": "slowlane-creative-c2-native-attempt/v1",
+  "source": "d877b88000411170241992423e2fe78940904a55",
+  "sourceReview": "PASS",
+  "status": "FAILED_AND_HELD",
+  "target": {
+    "database": "slowlane_test_mvp_creative_c2_20261029",
+    "oid": "516104",
+    "owner": "slowlane_test",
+    "serverAddress": "172.17.0.2/32",
+    "serverPort": 5432,
+    "serverVersionNum": 180006,
+    "postmasterStart": "2026-10-29 13:11:29.623371+00"
+  },
+  "execution": {
+    "exitCode": 1,
+    "processSeconds": 13.301,
+    "timedOut": false,
+    "reportedFailed": 13,
+    "actualFirstObservationalFailures": 1,
+    "subsequentHoldRefusals": 12,
+    "portableSkipped": 3,
+    "logSHA256": "f8b1e512d89df39bedcf903caf9c649e91c554e14b8440c0a239a4418cdb4c41",
+    "grantSHA256": "be8949b34692fd87ca88a84582ba54565bfa476bb270b66b4ba67ab61b50d78b"
+  },
+  "failure": "First case could not observe a lock wait within its unchanged8second observation budget.",
+  "independentDiagnosis": "Drizzle changes timestamptz parsing on its postgres-js client to strings; fixture databaseTimePlus only asserted Date through TypeScript. Actual production claim rejected the string and returned null before starting a transaction. Fixture hid early settlement while polling. This does not prove a production lease-fence failure.",
+  "sourceCorrection": {
+    "commit": "711715a9f9b0219538ef57e9e1554eae20e366b2",
+    "sourceReview": "PASS",
+    "scope": "Normalize finite database Date values, ISO-serialize raw timestamp binds, surface early pending results; same production guards/observation budgets.",
+    "portableTests": {
+      "passed": 20,
+      "nativeSkipped": 13
+    },
+    "nativeAcceptance": "OPEN"
+  },
+  "retainedPostState": {
+    "publicRelations": 26,
+    "publicRoutines": 0,
+    "publicTriggers": 0,
+    "otherSessions": 0,
+    "targetPreserved": true,
+    "resetOrReuseAuthorized": false
+  },
+  "sequenceQualification": "First d877 native attempt followed source/pin verification but lacked a fresh Root whole-source type/build receipt. Corrected711 retry requires Root type/build checks before fresh target authority. Original run remains failed.",
+  "nextFixedCandidate": "slowlane_test_mvp_creative_c2_r2_20261029",
+  "nextCandidateAuthority": "Root ratified exact literal after verifying absence. Source711 uses it; creation and execution require separate current target/grant checks.",
+  "completion": "No Creative or MVP acceptance follows from this attempt or its source correction."
+}

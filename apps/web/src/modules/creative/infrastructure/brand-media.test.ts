@@ -7,6 +7,7 @@ vi.mock("server-only", () => ({}));
 import type { AppTx } from "@/lib/db";
 import { workspaceId } from "@/modules/identity/domain/ids";
 import {
+  BRAND_MEDIA_POLICY_VERSION,
   BrandMediaAssociationError,
   type BrandUsage,
   createBrandReadyAssociationPort,
@@ -69,6 +70,10 @@ function transactionWith(rows: Row[] = []) {
 const workspace = workspaceId("workspace-1");
 
 describe("Brand Ready Association adapter", () => {
+  it("publishes a stable Brand media policy version for capability and audit records", () => {
+    expect(BRAND_MEDIA_POLICY_VERSION).toBe("brand-media-v1");
+  });
+
   it("locks in deterministic order and preserves request order through commit callback", async () => {
     const { tx, queries } = transactionWith([
       readyRow("asset-b"),
@@ -177,7 +182,21 @@ describe("Brand Ready Association adapter", () => {
     ["image mime", "logo", { mime: "image/gif" }],
     ["image byte cap", "product_image", { byte_size: 10 * 1024 * 1024 + 1 }],
     ["image dimension cap", "general_photo", { width: 5000, height: 4000 }],
-    ["video duration", "past_ad", { mime: "video/mp4", duration_ms: 600_001 }],
+    [
+      "past-ad video duration",
+      "past_ad",
+      { mime: "video/mp4", duration_ms: 180_001 },
+    ],
+    [
+      "general footage duration",
+      "general_footage",
+      { mime: "video/mp4", duration_ms: 180_001 },
+    ],
+    [
+      "past-ad image byte cap",
+      "past_ad",
+      { mime: "image/jpeg", byte_size: 10 * 1024 * 1024 + 1 },
+    ],
     [
       "video byte cap",
       "general_footage",
@@ -238,6 +257,64 @@ describe("Brand Ready Association adapter", () => {
         ),
       ).rejects.toBeInstanceOf(BrandMediaAssociationError);
       expect(persist).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    {
+      label: "JPEG image",
+      row: {
+        mime: "image/jpeg",
+        byte_size: 10 * 1024 * 1024,
+        width: 1280,
+        height: 720,
+        duration_ms: null,
+      },
+    },
+    {
+      label: "WebP image",
+      row: {
+        mime: "image/webp",
+        byte_size: 10 * 1024 * 1024,
+        width: 1280,
+        height: 720,
+        duration_ms: null,
+      },
+    },
+    {
+      label: "MP4 video at the inclusive duration cap",
+      row: {
+        mime: "video/mp4",
+        byte_size: 50 * 1024 * 1024,
+        width: 1280,
+        height: 720,
+        duration_ms: 180_000,
+      },
+    },
+    {
+      label: "MOV video at the inclusive duration cap",
+      row: {
+        mime: "video/quicktime",
+        byte_size: 50 * 1024 * 1024,
+        width: 1280,
+        height: 720,
+        duration_ms: 180_000,
+      },
+    },
+  ])(
+    "accepts past-ad $label under its measured family policy",
+    async ({ row }) => {
+      const { tx } = transactionWith([readyRow("asset", row)]);
+      const port = createBrandReadyAssociationPort();
+      const persisted = vi.fn(async (assets: unknown[]) => assets);
+      await expect(
+        port.withReadyAssociation(
+          tx,
+          [{ workspaceId: workspace, assetId: "asset", usage: "past_ad" }],
+          persisted,
+        ),
+      ).resolves.toHaveLength(1);
+      expect(persisted).toHaveBeenCalledOnce();
     },
   );
 

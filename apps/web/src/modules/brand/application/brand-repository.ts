@@ -1,10 +1,5 @@
 import type { BrandMediaView } from "../domain/media";
-import type {
-  BrandProfile,
-  Product,
-  ProfilePatch,
-  Promotion,
-} from "../domain/model";
+import type { BrandProfile, Product, Promotion } from "../domain/model";
 
 export type Actor = {
   userId: string;
@@ -40,10 +35,13 @@ export interface BrandRepository {
       idempotencyKey: string;
       expectedRevision: number;
     },
-  ): Promise<boolean>;
-  mutate<T>(
-    command: Mutation<T>,
-  ): Promise<{ profile: BrandProfile; result: T; replayed: boolean }>;
+  ): Promise<{ committedRevision: number } | null>;
+  mutate<T>(command: Mutation<T>): Promise<{
+    profile: BrandProfile;
+    result: T;
+    committedRevision: number;
+    replayed: boolean;
+  }>;
   listProducts(
     workspaceId: string,
     includeArchived?: boolean,

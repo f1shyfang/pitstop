@@ -1,5 +1,5 @@
 "use client";
-import { SignInButton, UserProfile, useClerk } from "@clerk/nextjs";
+import { SignInButton, useClerk } from "@clerk/nextjs";
 import {
   type ReactNode,
   useEffect,
@@ -161,45 +161,36 @@ export function IdentityAccount() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
-    <>
-      <section className="surface section-space">
-        <h2 className="label">Profile and security</h2>
+    <section className="surface section-space">
+      <h2 className="label">Signed-in account</h2>
+      <p>Your signed-in account for this workspace.</p>
+      {status === "loading" ? (
+        <p role="status">Loading account…</p>
+      ) : (
         <p>
-          Your profile, sign-in methods, password, and active sessions are
-          managed by your sign-in account.
+          {actor?.displayName || "Name not set"}
+          {actor?.email ? ` · ${actor.email}` : ""}
         </p>
-        {status === "loading" ? (
-          <p role="status">Loading account…</p>
-        ) : (
-          <p>
-            {actor?.displayName || "Name not set"}
-            {actor?.email ? ` · ${actor.email}` : ""}
-          </p>
-        )}
-        <Button
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError("");
-            try {
-              identity.clear();
-              await clerk.signOut();
-            } catch (cause) {
-              await identity.refresh();
-              setError(messageOf(cause));
-              setBusy(false);
-            }
-          }}
-        >
-          Sign out
-        </Button>
-        {error && <p role="alert">{error}</p>}
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Account controls</h2>
-        <UserProfile routing="hash" />
-      </section>
-    </>
+      )}
+      <Button
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError("");
+          try {
+            identity.clear();
+            await clerk.signOut();
+          } catch (cause) {
+            await identity.refresh();
+            setError(messageOf(cause));
+            setBusy(false);
+          }
+        }}
+      >
+        Sign out
+      </Button>
+      {error && <p role="alert">{error}</p>}
+    </section>
   );
 }
 
@@ -210,46 +201,134 @@ export function IdentityWorkspaces({
 }) {
   const identity = useWorkspace();
   const selectedWorkspaceId = identity.selectedWorkspace?.id ?? null;
+  const actorId = identity.actor?.id ?? null;
+  const scopeKey = JSON.stringify([
+    actorId,
+    identity.generation,
+    selectedWorkspaceId,
+  ]);
   const { request } = useWorkspaceApi();
-  const [editing, setEditing] = useState(false);
+  const [editingScope, setEditingScope] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [version, setVersion] = useState(1);
+  const [detail, setDetail] = useState<{
+    scopeKey: string;
+    name: string;
+    version: number;
+  } | null>(null);
+  const currentDetail = detail?.scopeKey === scopeKey ? detail : null;
+  const [detailReady, setDetailReady] = useState<string | null>(null);
+  const detailsReady =
+    identity.status === "ready" &&
+    detailReady === scopeKey &&
+    currentDetail !== null;
+  const editing = detailsReady && editingScope === scopeKey;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   useEffect(() => {
-    if (!selectedWorkspaceId) return;
-    let live = true;
+    setDetail(null);
+    setDetailReady(null);
+    setEditingScope(null);
+    setBusy(false);
     setError("");
-    request<{ workspace: { name: string }; version: number }>(path(""))
+    if (!selectedWorkspaceId || !actorId || identity.status !== "ready") return;
+    const expectedScope = scopeKey;
+    const getCurrentIdentity = identity.current;
+    const isCurrentScope = () => {
+      const current = getCurrentIdentity();
+      return (
+        current.status === "ready" &&
+        current.actor?.id === actorId &&
+        current.generation === identity.generation &&
+        current.selectedWorkspace?.id === selectedWorkspaceId
+      );
+    };
+    const controller = new AbortController();
+    let live = true;
+    request<{ workspace: { name: string }; version: number }>(path(""), {
+      signal: controller.signal,
+    })
       .then((result) => {
-        if (live) {
-          setName(result.workspace.name);
-          setVersion(result.version);
+        if (!live || !isCurrentScope()) return;
+        if (
+          typeof result.workspace?.name !== "string" ||
+          !Number.isSafeInteger(result.version) ||
+          result.version < 1
+        ) {
+          setError("Workspace details could not be loaded.");
+          return;
         }
+        setDetail({
+          scopeKey: expectedScope,
+          name: result.workspace.name,
+          version: result.version,
+        });
+        setDetailReady(expectedScope);
       })
       .catch((cause) => {
-        if (live) setError(messageOf(cause));
+        if (live && isCurrentScope() && (cause as Error)?.name !== "AbortError")
+          setError(messageOf(cause));
       });
     return () => {
       live = false;
+      controller.abort();
     };
-  }, [selectedWorkspaceId, request]);
+  }, [
+    actorId,
+    identity.current,
+    identity.generation,
+    identity.status,
+    request,
+    scopeKey,
+    selectedWorkspaceId,
+  ]);
   const save = async () => {
-    if (!name.trim()) return;
+    const current = identity.current();
+    if (
+      !currentDetail ||
+      !detailsReady ||
+      editingScope !== scopeKey ||
+      !selectedWorkspaceId ||
+      !actorId ||
+      identity.selectedWorkspace?.role !== "owner" ||
+      current.status !== "ready" ||
+      current.actor?.id !== actorId ||
+      current.generation !== identity.generation ||
+      current.selectedWorkspace?.id !== selectedWorkspaceId ||
+      !name.trim()
+    )
+      return;
     setBusy(true);
     setError("");
     try {
       await request<{ version: number }>(path(""), {
         method: "PATCH",
-        body: JSON.stringify({ name: name.trim(), version }),
+        body: JSON.stringify({
+          name: name.trim(),
+          version: currentDetail.version,
+        }),
       });
+      const afterSave = identity.current();
+      if (
+        afterSave.status !== "ready" ||
+        afterSave.actor?.id !== actorId ||
+        afterSave.generation !== identity.generation ||
+        afterSave.selectedWorkspace?.id !== selectedWorkspaceId
+      )
+        return;
       await identity.refresh();
-      setEditing(false);
+      setEditingScope(null);
       notify("Workspace name saved.");
     } catch (cause) {
-      setError(messageOf(cause));
+      const failedIn = identity.current();
+      if (
+        failedIn.actor?.id === actorId &&
+        failedIn.generation === identity.generation &&
+        failedIn.selectedWorkspace?.id === selectedWorkspaceId &&
+        (cause as Error)?.name !== "AbortError"
+      )
+        setError(messageOf(cause));
     } finally {
       setBusy(false);
     }
@@ -357,7 +436,11 @@ export function IdentityWorkspaces({
         <section className="surface section-space">
           <h2 className="label">Workspace details</h2>
           <InfoRow
-            title={name || identity.selectedWorkspace.name}
+            title={
+              editing
+                ? name
+                : (currentDetail?.name ?? identity.selectedWorkspace.name)
+            }
             description={
               identity.selectedWorkspace.role === "owner"
                 ? "Only the owner can rename this workspace."
@@ -366,9 +449,11 @@ export function IdentityWorkspaces({
           >
             {identity.selectedWorkspace.role === "owner" && (
               <Button
+                disabled={!detailsReady || busy}
                 onClick={() => {
-                  setName(identity.selectedWorkspace?.name ?? "");
-                  setEditing(true);
+                  if (!detailsReady || !currentDetail) return;
+                  setName(currentDetail.name);
+                  setEditingScope(scopeKey);
                 }}
               >
                 Rename
@@ -394,7 +479,7 @@ export function IdentityWorkspaces({
               <Button type="submit" className="dark" disabled={busy}>
                 Save name
               </Button>
-              <Button onClick={() => setEditing(false)}>Cancel</Button>
+              <Button onClick={() => setEditingScope(null)}>Cancel</Button>
             </form>
           )}
         </section>

@@ -37,7 +37,7 @@ const routes: Array<{
   { method: "PATCH", path: /^objective$/u, capability: "planning.edit" },
   {
     method: "GET",
-    path: /^(audiences|angles|campaigns|threads|calendar|review-queue|preferences|relay-policies)$/u,
+    path: /^(accounts|audiences|angles|campaigns|threads|calendar|review-queue|preferences|relay-policies)$/u,
     capability: "planning.read",
   },
   {

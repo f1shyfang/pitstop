@@ -1,7 +1,9 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { describe, expect, it } from "vitest";
 import {
   calendarRange,
   chooseLocalInstant,
+  executionDeadline,
   makeFeedCursor,
   parseFeedCursor,
   possibleLocalInstants,
@@ -42,5 +44,41 @@ describe("publishing timezone and outcome cursor rules", () => {
     const cursor = makeFeedCursor("workspace-1", BigInt(12));
     expect(parseFeedCursor(cursor, "workspace-1")).toBe(BigInt(12));
     expect(() => parseFeedCursor(cursor, "workspace-2")).toThrow();
+  });
+
+  it("sets the execution deadline fifteen elapsed minutes after the scheduled instant", () => {
+    const scheduled = "2026-12-31T23:55:00Z";
+    expect(executionDeadline(scheduled)).toBe("2027-01-01T00:10:00Z");
+    expect(scheduled).toBe("2026-12-31T23:55:00Z");
+    expect(() => executionDeadline("not-an-instant")).toThrow();
+  });
+
+  it("adds fifteen elapsed minutes independently for both Sydney fold choices", () => {
+    const choices = possibleLocalInstants(
+      "2026-04-05T02:15",
+      "Australia/Sydney",
+    );
+    expect(choices).toHaveLength(2);
+    for (const choice of choices) {
+      const scheduled = Temporal.Instant.from(choice.instant);
+      const deadline = Temporal.Instant.from(executionDeadline(choice.instant));
+      expect(deadline.epochNanoseconds - scheduled.epochNanoseconds).toBe(
+        BigInt("900000000000"),
+      );
+      expect(Temporal.Instant.compare(deadline, scheduled)).toBe(1);
+    }
+  });
+
+  it("keeps the elapsed fifteen-minute deadline across Sydney spring-forward", () => {
+    const scheduled = Temporal.Instant.from("2026-10-03T15:55:00Z");
+    const deadline = Temporal.Instant.from(
+      executionDeadline(scheduled.toString()),
+    );
+    expect(deadline.toString()).toBe("2026-10-03T16:10:00Z");
+    expect(deadline.epochNanoseconds - scheduled.epochNanoseconds).toBe(
+      BigInt("900000000000"),
+    );
+    expect(scheduled.toZonedDateTimeISO("Australia/Sydney").hour).toBe(1);
+    expect(deadline.toZonedDateTimeISO("Australia/Sydney").hour).toBe(3);
   });
 });

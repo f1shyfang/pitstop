@@ -1,6 +1,9 @@
 import "server-only";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type { BrandConsumerSnapshotV2 } from "@/modules/brand/domain/consumer-snapshot";
 import { PlanningError } from "../domain/contracts";
 import type { BriefSnapshot } from "../domain/model";
+import type { CurrentBrandKitReference } from "./brand-snapshot";
 
 export type CampaignReviewScope = {
   workspaceId: string;
@@ -8,6 +11,14 @@ export type CampaignReviewScope = {
 };
 
 export interface CampaignReviewRepository {
+  replayCampaignReview(input: {
+    workspaceId: string;
+    campaignId: string;
+    actorId: string;
+    expectedVersion: number;
+    idempotencyKey: string;
+    brandReference: CurrentBrandKitReference;
+  }): Promise<{ campaign: Record<string, unknown>; briefId: string } | null>;
   submitCampaignReview(input: {
     workspaceId: string;
     campaignId: string;
@@ -15,6 +26,8 @@ export interface CampaignReviewRepository {
     expectedVersion: number;
     idempotencyKey: string;
     snapshot: BriefSnapshot;
+    brandSnapshot: BrandConsumerSnapshotV2;
+    brandReference: CurrentBrandKitReference;
   }): Promise<{ campaign: Record<string, unknown>; briefId: string }>;
   approveCampaign(input: {
     workspaceId: string;
@@ -39,6 +52,12 @@ export interface CampaignReviewReferencePort<Tx> {
     campaignId: string,
     briefId: string,
   ): Promise<"allowed" | "denied" | "unavailable">;
+  captureBrandSnapshot(
+    tx: Tx,
+    scope: CampaignReviewScope,
+    reference: CurrentBrandKitReference,
+    authorizedWorkspace: WorkspaceContext,
+  ): Promise<BrandConsumerSnapshotV2>;
 }
 
 export function createCampaignReviewService<Tx>(
@@ -52,7 +71,19 @@ export function createCampaignReviewService<Tx>(
       campaignId: string;
       expectedVersion: number;
       idempotencyKey: string;
+      brandRef: CurrentBrandKitReference;
+      authorizedWorkspace: WorkspaceContext;
     }) {
+      const replay = await input.repository.replayCampaignReview({
+        workspaceId: input.scope.workspaceId,
+        campaignId: input.campaignId,
+        actorId: input.scope.actorId,
+        expectedVersion: input.expectedVersion,
+        idempotencyKey: input.idempotencyKey,
+        brandReference: input.brandRef,
+      });
+      if (replay) return replay;
+
       const snapshot = await references.createVerifiedSnapshot(
         input.tx,
         input.scope,
@@ -64,6 +95,18 @@ export function createCampaignReviewService<Tx>(
           "Current audience, angle, and Publishing account validation is unavailable. The campaign state was not changed.",
           503,
         );
+      const brandSnapshot = await references.captureBrandSnapshot(
+        input.tx,
+        input.scope,
+        input.brandRef,
+        input.authorizedWorkspace,
+      );
+      if (brandSnapshot.workspaceId !== input.scope.workspaceId)
+        throw new PlanningError(
+          "NOT_FOUND",
+          "Brand kit not found in this workspace.",
+          404,
+        );
       return input.repository.submitCampaignReview({
         workspaceId: input.scope.workspaceId,
         campaignId: input.campaignId,
@@ -71,6 +114,8 @@ export function createCampaignReviewService<Tx>(
         expectedVersion: input.expectedVersion,
         idempotencyKey: input.idempotencyKey,
         snapshot,
+        brandSnapshot,
+        brandReference: input.brandRef,
       });
     },
     async approve(input: {

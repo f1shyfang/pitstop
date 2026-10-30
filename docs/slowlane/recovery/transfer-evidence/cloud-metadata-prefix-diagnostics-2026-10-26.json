@@ -1,0 +1,226 @@
+{
+  "admission": "Diagnostic provenance/counts only; inherited0002 field parity FAIL and pull serialization defects independently identified. No reconstructed history, registered execution, metadata or integration admission.",
+  "applicationInputCommit": "5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98",
+  "harnessCommit": "ab6ffa51b9960de98124d1fa72997f611d85edb6",
+  "database": {
+    "name": "slowlane_metadata_prefix_20261026",
+    "oid": "50821",
+    "role": "slowlane_test",
+    "host": "127.0.0.1",
+    "port": 55432
+  },
+  "prefixCatalogs": [
+    {
+      "prefix": 0,
+      "canonicalFile": "0000_create_users.sql",
+      "canonicalSha256": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+      "catalogSha256": "6433249cfa2335f015bbcc28f678bdd025a44fcc99dc3a992b4391be6761d7fc",
+      "tableCountSanityOnly": 1,
+      "columnCountSanityOnly": 4,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 0
+    },
+    {
+      "prefix": 1,
+      "canonicalFile": "0001_sudden_salo.sql",
+      "canonicalSha256": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070",
+      "catalogSha256": "b0ebcaf17571a790c2382ec89d23d9bbf5d4a0fa646edabf4c2be8f4200e09c6",
+      "tableCountSanityOnly": 1,
+      "columnCountSanityOnly": 4,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 0
+    },
+    {
+      "prefix": 2,
+      "canonicalFile": "0002_identity_foundation.sql",
+      "canonicalSha256": "cb52a50fb912b3a27bdbafbb2c1a2e7ff3438acbf251e9297be91228006e7b7e",
+      "catalogSha256": "c34b9ffbf5cad0e4e35e508b0c8e7f126306d560437ffb13d340f967ee393af1",
+      "tableCountSanityOnly": 10,
+      "columnCountSanityOnly": 85,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 1
+    },
+    {
+      "prefix": 3,
+      "canonicalFile": "0003_brand.sql",
+      "canonicalSha256": "0e52dd190976ce63e101268000c44d3a55d92d1a5032f973935028eae57399ea",
+      "catalogSha256": "4fb2e0603efe64f7efb4da373cc25f9cd81e6d29c9ee1dd751a21b837768b338",
+      "tableCountSanityOnly": 17,
+      "columnCountSanityOnly": 151,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 1
+    },
+    {
+      "prefix": 4,
+      "canonicalFile": "0004_intelligence.sql",
+      "canonicalSha256": "8eef9802585a35181994212b443d8600dab73682e273193461eb6e5aafddf87b",
+      "catalogSha256": "2e28ac6ba0b1660ccfa64451430953201ccb532e79ba15d381f0c9b8e8aede25",
+      "tableCountSanityOnly": 31,
+      "columnCountSanityOnly": 289,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 1
+    },
+    {
+      "prefix": 5,
+      "canonicalFile": "0005_planning.sql",
+      "canonicalSha256": "82dafd3a773dd14958eb24aae26a77ea2d84d2995b9533884d4b61e42fbb3330",
+      "catalogSha256": "7eee2da51f9aefe9ca0df35bcfe6eb43eb86ac6ac7a84412df383540cecafad0",
+      "tableCountSanityOnly": 51,
+      "columnCountSanityOnly": 494,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 1
+    },
+    {
+      "prefix": 6,
+      "canonicalFile": "0006_creative.sql",
+      "canonicalSha256": "562c2567c80495fbc30f1d9efdc524bcb0c11c191b8f2b45ce6e6516a4fbb749",
+      "catalogSha256": "be95efebf98666afdeb0742e0e0d7a9c5457b600fc3ec9ca74ecd5be9e8da5ec",
+      "tableCountSanityOnly": 67,
+      "columnCountSanityOnly": 715,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 1
+    },
+    {
+      "prefix": 7,
+      "canonicalFile": "0007_publishing.sql",
+      "canonicalSha256": "563edd02a52003ee51b11684d19d4467d041a9268564fe73775cd111744d06ef",
+      "catalogSha256": "e585cb024a1c7551334b74f984172f4a1fbbf4dc0bd14ce5efaab213f7310b7f",
+      "tableCountSanityOnly": 88,
+      "columnCountSanityOnly": 889,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 2
+    },
+    {
+      "prefix": 8,
+      "canonicalFile": "0008_advertising.sql",
+      "canonicalSha256": "2322a57c46b5374630af7df3dab9190f1961581b0b65436180e479e69d9114f4",
+      "catalogSha256": "4df9c4687eddcca0214a15a29ccc5af0222bd924e1cf5112a9d7df35b28677d1",
+      "tableCountSanityOnly": 100,
+      "columnCountSanityOnly": 1070,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 2
+    },
+    {
+      "prefix": 9,
+      "canonicalFile": "0009_performance.sql",
+      "canonicalSha256": "fd28627e0d25685eb0539aacbb710c74dc213c17c4e39ebf3ce3530bce0b68b3",
+      "catalogSha256": "9975eb1a475e7abf82688013b88ea816919ce319d2cf5b91a00e592c51ac33de",
+      "tableCountSanityOnly": 123,
+      "columnCountSanityOnly": 1321,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 2
+    },
+    {
+      "prefix": 10,
+      "canonicalFile": "0010_billing.sql",
+      "canonicalSha256": "a52acf0071196059101dbe33790f8f296f9aca9677fa8bd0148226b66bbe01ce",
+      "catalogSha256": "94d2ae91b83b7f9b05d0a6f26cae8638bb285fd882dbb42982fa55b19964b771",
+      "tableCountSanityOnly": 149,
+      "columnCountSanityOnly": 1578,
+      "enumCountSanityOnly": 0,
+      "deferredPropertyLedgerEntries": 2
+    },
+    {
+      "prefix": 11,
+      "canonicalFile": "0011_provisioning.sql",
+      "canonicalSha256": "6a0656d3a7eb66df3e1650cc1e4d7875947b2d3beff4c78cdb9943f0027428fe",
+      "catalogSha256": "81f4fd571025bb0dff68ae1c9b4fc755fd90a29af609a6714eb78d7dfd2279a8",
+      "tableCountSanityOnly": 158,
+      "columnCountSanityOnly": 1696,
+      "enumCountSanityOnly": 4,
+      "deferredPropertyLedgerEntries": 2
+    },
+    {
+      "prefix": 12,
+      "canonicalFile": "0012_billing_resource_allocation_workspace_id_unique.sql",
+      "canonicalSha256": "643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de",
+      "catalogSha256": "6ee4ff747f89a596f6840631cc5f01d85537cfbf1d76a62f7aaaf2897040b4f6",
+      "tableCountSanityOnly": 158,
+      "columnCountSanityOnly": 1696,
+      "enumCountSanityOnly": 4,
+      "deferredPropertyLedgerEntries": 2
+    }
+  ],
+  "pullReceiptCount": 13,
+  "fileCount": 105,
+  "pullReceipts": [
+    {
+      "prefix": 0,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "d5f57d9f4b2f9dc4a4283b80780cc6b04e8bf98a9738c7b0cddb310004bf0f06",
+      "outputHashInventorySha256": "3d4dfca09affb17b81df3085e9a2440157262ff7ff37498dcd6c6f7aba4aa5e4"
+    },
+    {
+      "prefix": 1,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "f5470110aae8b0ebf2e7ebf8fe0c98a607b3ccc99bd93459419b270adf64c314",
+      "outputHashInventorySha256": "ea8816afd20861f244baf41001dda25b0f987c7350a24d78bb94f0c8f7400237"
+    },
+    {
+      "prefix": 2,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "67fb098272ade02596454740c8f7f233c8ba8956446bdac1d599f4a401fc2318",
+      "outputHashInventorySha256": "4e4786c38ea7868608be15117e4aa1dd6153b9a4b2a5b93ea8e3117d6c041e36"
+    },
+    {
+      "prefix": 3,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "2eb3bb0bcc6117665883a34b0e853be418dd999f2ddda298991aba2e910ddfab",
+      "outputHashInventorySha256": "ff0f17ccab491dbb200d40bd184fa69c00841f914516e3c5ab6c15b96dfec42e"
+    },
+    {
+      "prefix": 4,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "54d0bd9f106a5997caf36194e178193c70091557be6b5f4acbf60e6d3b2ac946",
+      "outputHashInventorySha256": "ac490ce7f422304977a23a6440ecc16fae57f2d5e93d403de5243130289fc0f9"
+    },
+    {
+      "prefix": 5,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "96998e965a29f86291238554f77ec395d8c4e91d433e56edea10631f150624f3",
+      "outputHashInventorySha256": "e5bb475c8d8759719fbdae7b71bb1809333da89cdc5d6e0b3169f3e434058d9d"
+    },
+    {
+      "prefix": 6,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "effa4ff2bbe1e7dc7bbf7379fe3aea5cd61190ad9d3451b595aa37992f066a5d",
+      "outputHashInventorySha256": "62f378bf697c73b82f05dd1f960614174d6bb7d0558176f3ee3a5dfc0b78b387"
+    },
+    {
+      "prefix": 7,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "6b317e63611bdedaf29d5ea6bcc9b7ef5a4e63b2ab4554c8f4c0fabb45f584be",
+      "outputHashInventorySha256": "80abd5d23ec3679688e11135c330b0e428d124fe384bf3fcf6fd52b342bea313"
+    },
+    {
+      "prefix": 8,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "d11f0ca18c4d2db7ca18c919bf4f3ddc622d715856679fb54559e3458c78bf90",
+      "outputHashInventorySha256": "f26f57968be4b6ab43efb0a9d2cb18e3c23542776cacb50cd53c4ea0744890fd"
+    },
+    {
+      "prefix": 9,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "e1800e53154d006127e5c1d44ff5b4b514e4e3b3f38cb21424355551ca0576b7",
+      "outputHashInventorySha256": "f571d5cde8bfefa6f8ea568aa22e9af0fd0316b0acde3a5ba8a3e72e6c305627"
+    },
+    {
+      "prefix": 10,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "373188315015d3a95ea38255909cc206ec60672f41d285dded99a0377e2f19fd",
+      "outputHashInventorySha256": "7044b5616968d8aefadedbd5dab2b34edee8ae8504ba13f18217deedc470cf26"
+    },
+    {
+      "prefix": 11,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "59e9cd4bab0bf09185dbd3b5269187ffb309e53297f183856e3564da430e9285",
+      "outputHashInventorySha256": "dc424ddf38f764d49c182bf786fd4b40d640e31aa240819188db6516c7e02066"
+    },
+    {
+      "prefix": 12,
+      "status": "passed-output-checks",
+      "commandReceiptSha256": "05d943c619457997065dfa5387603e31e7db3fabb4602053b6635a27bfe01877",
+      "outputHashInventorySha256": "ab6fb67cf3b8af251f566099ca1371617ca401d47aa01fcdf17122e72b18acfc"
+    }
+  ]
+}

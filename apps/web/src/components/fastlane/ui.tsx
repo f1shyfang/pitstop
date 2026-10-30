@@ -401,15 +401,6 @@ export function Modal({
     </div>
   );
 }
-export function Notice() {
-  return (
-    <div className="plan-notice">
-      <strong>Plan ended.</strong>
-      <p>Relay can&apos;t chat or make changes until the plan is restored.</p>
-      <Button href="/settings/billing">Pick a plan</Button>
-    </div>
-  );
-}
 export function PageHeader({
   title,
   description,

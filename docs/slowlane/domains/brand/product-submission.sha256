@@ -1,0 +1,21 @@
+# Product submission code review freeze
+
+Captured 2026-10-26 UTC after the focused implementation and verification.
+The first digest is the pre-edit digest when available; `—` means the file was
+new or was not in the initial baseline set. The second digest is the frozen
+source for independent review.
+
+| File | Pre-edit SHA-256 | Frozen SHA-256 |
+|---|---|---|
+| `apps/web/src/modules/brand/application/product-command.ts` | — | `efd0d62eb8206ce7d4a0876c79edca31f94ed8409370be5dd852083aa77a3f4d` |
+| `apps/web/src/modules/brand/application/brand-service.ts` | `cb4a0697cdc713c020e2f93acbf0990c79642c58dc9d4cb939beafd54f6ba6c7` | `995d0680945f8d0056c8a0d050b7c50057bf66eb7c321fd11e6c54d27f21ad23` |
+| `apps/web/src/modules/brand/application/brand-service.test.ts` | `680c5fd7897feec5da88eb974962f4e1a9400ce4b7c0271dcbc401dc133b42c3` | `a5de28c11c59e6deddcf5a03ca492dc6740bef72ff24c740532eb8a26341389e` |
+| `apps/web/src/modules/brand/application/brand-media-service.ts` | `59bf700205453f1c70946e23ec95eb4649a97cb1f665c92e2b67a434da0c5639` | `2801104f9893fa0f4010096be4888b92fdac2827aa72ee14fb7d535571ee1e0d` |
+| `apps/web/src/modules/brand/application/brand-media-service.test.ts` | `12c5587e5b30ff76f8116c8578057298447fd5916c63fa2fd750800793a6d3e9` | `9cdcfb311daf2ec007c66116f689a355c79374539acd6ea24e8a6846b2a840f7` |
+| `apps/web/src/modules/brand/infrastructure/drizzle-brand-media-repository.ts` | `b1d7b318687aee22b15926a961b8aca84135150cdd3c9a3e935343567c7d87ca` | `21f09218ee787ca9521b96fc883cfc25f7496f77fe6119fc87fa319cae637796` |
+| `apps/web/src/app/api/brand/[workspaceId]/products/route.ts` | `3cc3424bedefcc209a2e845a55cb936782bde83c9dd8c4b0f2aec3f11f20f553` | `69c04b66aff89390fb53d239fcdd16c02b6b2e9406465aad58cf2b7a28ffc9ad` |
+| `apps/web/src/app/api/brand/[workspaceId]/products/[productId]/demo/route.ts` | — | `a09f7631b423641ad43fe866678e2dd8e56a41bb365424f8402aef7bc1bdac24` |
+| `apps/web/src/modules/brand/presentation/brand-route.integration.test.ts` | — | `8e997397d82e9a0c851ac88c1e738734779b1bee51460b8b166de7c9ad92add7` |
+| `apps/web/src/modules/brand/application/brand-consumer-snapshot.test.ts` | — | `1f62035a5ec454b3a616cacaf4608bf98326221d75e8bcd0ce1f8f0ae36f4f38` |
+| `apps/web/src/modules/brand/presentation/audit.ts` | — | `8bfa4fe50d217da0815c8eb68cb35940a16faf4e4afb852acdc71f42dc23ef36` |
+| `apps/web/src/modules/brand/presentation/product-demo-route.test.ts` | — | `263d59df40bd901b386056691686aa100404ebc28b0129398807a48601490bce` |

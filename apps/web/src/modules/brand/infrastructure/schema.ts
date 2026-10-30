@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -215,6 +216,13 @@ export const brandRefreshJobs = pgTable(
       table.profileId,
       table.createdAt,
     ),
+    index("brand_refresh_jobs_workspace_created_idx").on(
+      table.workspaceId,
+      table.createdAt,
+    ),
+    uniqueIndex("brand_refresh_jobs_one_active_workspace_uq")
+      .on(table.workspaceId)
+      .where(sql`${table.status} in ('queued', 'running')`),
     foreignKey({
       name: "brand_refresh_jobs_profile_fk",
       columns: [table.workspaceId, table.profileId],

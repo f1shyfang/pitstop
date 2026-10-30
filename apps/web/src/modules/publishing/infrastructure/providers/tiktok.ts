@@ -126,16 +126,16 @@ export async function tiktokInitialize(
 }
 
 function publicTikTokIds(raw: string): string[] | null {
-  const match = raw.match(
-    /"publicaly_available_post_id"\s*:\s*\[([^\]]*)\]/,
-  );
+  const match = raw.match(/"publicaly_available_post_id"\s*:\s*\[([^\]]*)\]/);
   if (!match) return null;
   const source = match[1]?.trim() ?? "";
   if (!source) return [];
   const ids: string[] = [];
   let remaining = source;
   while (remaining) {
-    const item = remaining.match(/^\s*(?:"([^"\\]{1,128})"|([0-9]{1,20}))\s*(,|$)/);
+    const item = remaining.match(
+      /^\s*(?:"([^"\\]{1,128})"|([0-9]{1,20}))\s*(,|$)/,
+    );
     if (!item) return null;
     const id = item[1] ?? item[2];
     if (!id) return null;

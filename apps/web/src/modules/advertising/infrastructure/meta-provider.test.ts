@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
 import type { ServiceCapability } from "@/lib/jobs/service";
 import type { CampaignSnapshot } from "../domain/advertising";
 import type { ExpectedRemoteHierarchy } from "../domain/provider";
@@ -139,7 +139,8 @@ function hierarchyTransport(
               account_id: "123456",
               campaign_id: "100001",
               status: options.adSetStatus ?? "PAUSED",
-              optimization_goal: options.optimizationGoalChange ?? "LINK_CLICKS",
+              optimization_goal:
+                options.optimizationGoalChange ?? "LINK_CLICKS",
               billing_event: options.billingEventChange ?? "IMPRESSIONS",
               promoted_object: options.promotedObjectChange ?? null,
               start_time: "2030-05-01T00:00:00.000Z",
@@ -164,7 +165,8 @@ function hierarchyTransport(
               account_id: "123456",
               campaign_id: "100001",
               status: options.adSetStatus ?? "PAUSED",
-              optimization_goal: options.optimizationGoalChange ?? "LINK_CLICKS",
+              optimization_goal:
+                options.optimizationGoalChange ?? "LINK_CLICKS",
               billing_event: options.billingEventChange ?? "IMPRESSIONS",
               promoted_object: options.promotedObjectChange ?? null,
               start_time: "2030-05-01T00:00:00.000Z",
@@ -378,7 +380,13 @@ describe("Meta Marketing API adapter", () => {
       expect(init.method).toBe("POST");
       expect(init.body).toBeInstanceOf(FormData);
       expect((init.body as FormData).get("access_token")).toBe("secret-token");
-      return Response.json({ images: { "advertising-00000000-0000-4000-8000-000000000006.jpg": { hash: "aabbccddeeff0011" } } });
+      return Response.json({
+        images: {
+          "advertising-00000000-0000-4000-8000-000000000006.jpg": {
+            hash: "aabbccddeeff0011",
+          },
+        },
+      });
     });
     const reader = { readReadyImage: vi.fn(async () => bytes) };
     const provider = createMetaProvider(
@@ -386,17 +394,35 @@ describe("Meta Marketing API adapter", () => {
       transport,
       reader,
     );
-    const step = provider.buildPausedSteps(creativeSnapshot).find((item) => item.kind === "image_upload")!;
+    const step = provider
+      .buildPausedSteps(creativeSnapshot)
+      .find((item) => item.kind === "image_upload")!;
     const context = {
       workspaceId: snapshot.campaign.workspaceId,
       initiatorUserId: "00000000-0000-4000-8000-000000000007",
       operationId: "00000000-0000-4000-8000-000000000008",
-      serviceCapability: { purpose: "advertising.jobs.run" } as ServiceCapability,
+      serviceCapability: {
+        purpose: "advertising.jobs.run",
+      } as ServiceCapability,
     };
-    const result = await provider.dispatchStep("secret-token", step, new Map(), context);
+    const result = await provider.dispatchStep(
+      "secret-token",
+      step,
+      new Map(),
+      context,
+    );
     expect(transport).toHaveBeenCalledOnce();
-    expect(reader.readReadyImage).toHaveBeenCalledWith(expect.objectContaining({ assetChecksum: checksum, assetVersion: "7", contentType: "image/jpeg" }));
-    expect(result).toEqual({ state: "confirmed", providerId: "aabbccddeeff0011" });
+    expect(reader.readReadyImage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assetChecksum: checksum,
+        assetVersion: "7",
+        contentType: "image/jpeg",
+      }),
+    );
+    expect(result).toEqual({
+      state: "confirmed",
+      providerId: "aabbccddeeff0011",
+    });
   });
 
   it("does not send image bytes when the worker deadline expires during the private read", async () => {
@@ -413,17 +439,35 @@ describe("Meta Marketing API adapter", () => {
     };
     const controller = new AbortController();
     const transport = vi.fn(async () => Response.json({ images: {} }));
-    const reader = { readReadyImage: vi.fn(async () => { controller.abort(); return bytes; }) };
-    const provider = createMetaProvider({ appId: "app-id", appSecret: "app-secret" }, transport, reader);
-    const step = provider.buildPausedSteps(creativeSnapshot).find((item) => item.kind === "image_upload")!;
+    const reader = {
+      readReadyImage: vi.fn(async () => {
+        controller.abort();
+        return bytes;
+      }),
+    };
+    const provider = createMetaProvider(
+      { appId: "app-id", appSecret: "app-secret" },
+      transport,
+      reader,
+    );
+    const step = provider
+      .buildPausedSteps(creativeSnapshot)
+      .find((item) => item.kind === "image_upload")!;
     const context = {
       workspaceId: snapshot.campaign.workspaceId,
       initiatorUserId: "00000000-0000-4000-8000-000000000007",
       operationId: "00000000-0000-4000-8000-000000000008",
-      serviceCapability: { purpose: "advertising.jobs.run" } as ServiceCapability,
+      serviceCapability: {
+        purpose: "advertising.jobs.run",
+      } as ServiceCapability,
       signal: controller.signal,
     };
-    const result = await provider.dispatchStep("secret-token", step, new Map(), context);
+    const result = await provider.dispatchStep(
+      "secret-token",
+      step,
+      new Map(),
+      context,
+    );
     expect(result).toMatchObject({ state: "rejected" });
     expect(transport).not.toHaveBeenCalled();
   });
@@ -752,5 +796,152 @@ describe("Meta Marketing API adapter", () => {
     expect(
       (await provider.preflight(snapshot)).map((issue) => issue.code),
     ).toContain("limits_unverified");
+  });
+
+  it.each([
+    [
+      "daily",
+      "100",
+      { minimumDailyMinor: "100", maximumBudgetMinor: "200" },
+      [],
+    ],
+    [
+      "daily",
+      "200",
+      { minimumDailyMinor: "100", maximumBudgetMinor: "200" },
+      [],
+    ],
+    [
+      "lifetime",
+      "100",
+      { minimumLifetimeMinor: "100", maximumBudgetMinor: "200" },
+      [],
+    ],
+    [
+      "daily",
+      "99",
+      { minimumDailyMinor: "100", maximumBudgetMinor: "200" },
+      ["provider_budget_limit"],
+    ],
+    [
+      "lifetime",
+      "201",
+      { minimumLifetimeMinor: "100", maximumBudgetMinor: "200" },
+      ["provider_budget_limit"],
+    ],
+    [
+      "daily",
+      "100",
+      { minimumDailyMinor: "0", maximumBudgetMinor: "200" },
+      ["limits_unverified"],
+    ],
+    [
+      "daily",
+      "100",
+      { minimumDailyMinor: "201", maximumBudgetMinor: "200" },
+      ["limits_unverified"],
+    ],
+    ["daily", "100", { minimumDailyMinor: "100" }, ["limits_unverified"]],
+    [
+      "daily",
+      "100",
+      { minimumDailyMinor: 100, maximumBudgetMinor: "200" },
+      ["limits_unverified"],
+    ],
+    [
+      "daily",
+      "100",
+      {
+        minimumDailyMinor: "100",
+        maximumBudgetMinor: "200",
+        minimumLifetimeMinor: null,
+      },
+      [],
+    ],
+    [
+      "daily",
+      "999999999999",
+      { minimumDailyMinor: "1", maximumBudgetMinor: "999999999999999999999" },
+      [],
+    ],
+  ] as const)(
+    "preflight checks %s budget %s with exact selected-mode limits",
+    async (budgetMode, amountMinor, limits, expectedCodes) => {
+      const transport = vi.fn(async () => {
+        throw new Error("preflight must not perform HTTP");
+      });
+      const candidate = {
+        ...snapshot,
+        campaign: { ...snapshot.campaign, budgetMode, amountMinor },
+        account: {
+          ...snapshot.account,
+          ...limits,
+        } as CampaignSnapshot["account"],
+      } as CampaignSnapshot;
+      const budgetIssues = (
+        await createMetaProvider(
+          { appId: "offline-app", appSecret: "offline-secret" },
+          transport,
+        ).preflight(candidate)
+      ).filter((item) => item.path === "budget" || item.path === "amountMinor");
+      expect(budgetIssues.map((item) => item.code)).toEqual(expectedCodes);
+      expect(transport).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["", "bad", "1.2", "1e3", "+1", "-1", "0", 1, null, {}, []])(
+    "does not throw or compare malformed amount %s",
+    async (amountMinor) => {
+      const candidate = {
+        ...snapshot,
+        campaign: { ...snapshot.campaign, amountMinor },
+        account: {
+          ...snapshot.account,
+          minimumDailyMinor: "1",
+          maximumBudgetMinor: "100000",
+        },
+      } as unknown as CampaignSnapshot;
+      const budgetIssues = (
+        await createMetaProvider({
+          appId: "offline-app",
+          appSecret: "offline-secret",
+        }).preflight(candidate)
+      ).filter((item) => item.path === "budget" || item.path === "amountMinor");
+      expect(budgetIssues).toHaveLength(1);
+      expect(budgetIssues[0]?.path).toBe("amountMinor");
+    },
+  );
+
+  it("puts only the selected exact minor-unit amount on the paused campaign step", () => {
+    const candidate = {
+      ...snapshot,
+      campaign: {
+        ...snapshot.campaign,
+        budgetMode: "daily" as const,
+        amountMinor: "123456789",
+      },
+      account: {
+        ...snapshot.account,
+        minimumDailyMinor: "1",
+        maximumBudgetMinor: "999999999999",
+      },
+    };
+    const steps = createMetaProvider({
+      appId: "offline-app",
+      appSecret: "offline-secret",
+    }).buildPausedSteps(candidate);
+    expect(steps[0]?.body).toMatchObject({
+      daily_budget: "123456789",
+      status: "PAUSED",
+    });
+    expect(steps[0]?.body).not.toHaveProperty("lifetime_budget");
+    expect(
+      steps
+        .filter((step) => step.kind === "ad_set")
+        .every(
+          (step) =>
+            !("daily_budget" in step.body) && !("lifetime_budget" in step.body),
+        ),
+    ).toBe(true);
   });
 });

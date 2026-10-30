@@ -1,0 +1,210 @@
+{
+  "status": "PASS-bounded-offline-Creative-user-journey",
+  "applicationSource": "9f182ed0c33436b64be7c63c43bf515f96b68a13",
+  "sourceReviews": {
+    "scriptBodyProjection": "e13d05238c8e4668257b814cda0ce03186b66281 PASS",
+    "clientLifecycleAndEditor": "e01baa6feef5825a4d464b864a4d69fe715d4426 PASS",
+    "typingAndNullableSignal": "d93bd17fda5e5cc2e2a5ea50a63b49a0e33e83d2 PASS",
+    "runnerClose": "7c208d24a964e371ef4a957564b6385e930d6e5f PASS",
+    "reviewModel": "GPT-6.1 Sol medium",
+    "implementationModel": "GPT-6 Luna high"
+  },
+  "focusedTests": {
+    "source": "e01baa6feef5825a4d464b864a4d69fe715d4426",
+    "passed": 17,
+    "filesPassed": 3,
+    "subsequentChange": "reviewed mock typing and equivalent null signal normalization only"
+  },
+  "finalProductionChecks": [
+    {
+      "label": "typegen",
+      "sourceHead": "9f182ed0c33436b64be7c63c43bf515f96b68a13",
+      "exitCode": 0,
+      "elapsedMs": 717,
+      "log": "/workspace/slowlane-private-user-flows-20261029/creative-lifecycle-final-integration-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "9f182ed0c33436b64be7c63c43bf515f96b68a13",
+      "exitCode": 0,
+      "elapsedMs": 4977,
+      "log": "/workspace/slowlane-private-user-flows-20261029/creative-lifecycle-final-integration-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "sourceHead": "9f182ed0c33436b64be7c63c43bf515f96b68a13",
+      "exitCode": 0,
+      "elapsedMs": 16697,
+      "log": "/workspace/slowlane-private-user-flows-20261029/creative-lifecycle-final-integration-checks/build.log",
+      "sha256": "72f760f57108304529e87f0599bd7a567f0bc55e36015c25dfd7643993e38cb2"
+    }
+  ],
+  "browser": {
+    "runnerSource": "7c208d24a964e371ef4a957564b6385e930d6e5f",
+    "applicationHarnessSource": "c747633e9ceaed01b306aba69dbcb1866a5aa636",
+    "results": [
+      {
+        "name": "Identity bootstrap",
+        "status": "skipped",
+        "evidence": {}
+      },
+      {
+        "name": "Resume existing owner workspace",
+        "status": "passed",
+        "evidence": {
+          "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+          "role": "owner",
+          "selectedWorkspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642"
+        }
+      },
+      {
+        "name": "Creative draft and library persistence",
+        "status": "passed",
+        "evidence": {
+          "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+          "creativeId": "8bd9d88b-2a40-4c60-a227-cc45ae8460fb",
+          "title": "P0 offline draft 1793232135834",
+          "creativeVersion": 1,
+          "variantIds": [
+            "781b2a7c-339b-48c0-9579-0c77c8dc6211"
+          ],
+          "generationCapabilityUnavailable": true
+        }
+      },
+      {
+        "name": "Creative script revision and exact readback",
+        "status": "passed",
+        "evidence": {
+          "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+          "creativeId": "8bd9d88b-2a40-4c60-a227-cc45ae8460fb",
+          "scriptId": "dfb7fe96-c1a6-4983-bc92-bb7f9b06f7dd",
+          "scriptRevision": 2,
+          "creativeVersionAfterScript": 2
+        }
+      },
+      {
+        "name": "Creative persona create and read persistence",
+        "status": "passed",
+        "evidence": {
+          "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+          "personaId": "a16a46e2-df1f-46fb-88d2-3661af647997",
+          "name": "P0 persona 1793232160113",
+          "trainingRequested": false,
+          "baseMediaAttached": false
+        }
+      }
+    ],
+    "pageErrors": 0,
+    "blockedExternalRequests": 0,
+    "shutdown": [
+      {
+        "kind": "browser-context",
+        "outcome": "settled"
+      },
+      {
+        "kind": "browser-context",
+        "outcome": "settled"
+      },
+      {
+        "kind": "browser-context",
+        "outcome": "settled"
+      },
+      {
+        "kind": "browser-context",
+        "outcome": "settled"
+      },
+      {
+        "kind": "browser",
+        "outcome": "settled"
+      }
+    ]
+  },
+  "databaseProof": {
+    "status": "PASS-bounded-real-UI-script-persistence",
+    "script": {
+      "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+      "creativeId": "8bd9d88b-2a40-4c60-a227-cc45ae8460fb",
+      "scriptId": "dfb7fe96-c1a6-4983-bc92-bb7f9b06f7dd",
+      "scriptRevision": 2,
+      "creativeVersionAfterScript": 2
+    },
+    "typedTextSha256": "10e5a039d5793cdb8c3216a18a8b00642df7280fda5415a87a3cb2b95a6ca545",
+    "databaseIdentity": {
+      "oid": "506874",
+      "current_user": "slowlane_test",
+      "session_user": "slowlane_test",
+      "postmaster": "2026-10-28 23:02:18.473202+00"
+    }
+  },
+  "cleanup": {
+    "identity": {
+      "oid": "506874",
+      "current_user": "slowlane_test",
+      "session_user": "slowlane_test",
+      "postmaster": "2026-10-28 23:02:18.473202+00"
+    },
+    "sessions": [],
+    "server": {
+      "pid": 18076,
+      "exitCode": 0,
+      "signal": null,
+      "elapsedMs": 466115,
+      "logSha256": "9adf7b93d69f8d3add4c1c72016c6a8b451b3ca969e768e60c27555c5bab0bb3",
+      "at": "2026-10-29T00:03:35.580Z"
+    },
+    "portObservation": {
+      "command": [
+        "ss",
+        "-H",
+        "-ltnp",
+        "sport = :3210"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "portFree": true
+    },
+    "noDatabaseDropped": true,
+    "status": "owned-server-stopped-port-free-database-retained",
+    "at": "2026-10-29T00:04:13.764Z"
+  },
+  "artifactHashes": [
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root7/p0-creative-closing-fixed/p0-journeys-1793232095219.json",
+      "sha256": "04e1311c93190de6da0c6dfba8a74df142a84f18f3ba355b1b2268069e02fe1f"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root7/creative-script-independent-db-proof.json",
+      "sha256": "f8f5d704a05de5945519bef367fe68ac50dddb1c7fd3174634b2ff4c2c43edb0"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root7/final-cleanup.json",
+      "sha256": "cb2275a8b3d49c70f6bbb219b5240df0f1519f7f2d746c531d6dd6c947c4ee63"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root7/final-source-attestation.json",
+      "sha256": "ce0802b8ddeb5bcaecf5fadc2817585b12d50a04af2f3830a25c474bc8a68fd5"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/creative-lifecycle-focused-checks/focused.log",
+      "sha256": "7642fe7c974c55232dacec30fafd5b3f0d97f2341a865199894a2b8176c5750b"
+    }
+  ],
+  "priorEvidencePreserved": {
+    "root5": "draft/library passed; script crashed before write",
+    "root6": "cold HOLD and later wrong-text revision preserved",
+    "root7": "cold navigation timeout and later backdrop-close timeout preserved separately"
+  },
+  "billingAcceptance": false,
+  "liveAuthAcceptance": false,
+  "wholeDomainAcceptance": false,
+  "allUserFlowsAccepted": false,
+  "remaining": "broad P1 failures/holds, unbound Planning campaigns/angles, paused native Creative C2, metadata recovery, provider and remaining domain gates",
+  "independentReceiptReview": {
+    "status": "PASS scoped offline Creative journey",
+    "reviewer": "continuation_essential_receipt_review",
+    "model": "GPT-6.1 Sol medium",
+    "verified": "raw report/log hashes, per-case results, retained DB proof, source attestation, final check receipts, cleanup; broader program gates remain open"
+  }
+}

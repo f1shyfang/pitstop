@@ -100,6 +100,15 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
     const status = intent.status;
     const amount = integerString(intent.amount);
     const amountCapturable = integerString(intent.amount_capturable);
+    const amountReceived = integerString(intent.amount_received);
+    const intentCurrency =
+      typeof intent.currency === "string" ? intent.currency.toUpperCase() : "";
+    const currency = intentCurrency || sessionCurrency;
+    const chargeId = id(charge?.id);
+    const chargeAmount = charge ? integerString(charge.amount) : "0";
+    const chargeRefunded = charge ? integerString(charge.amount_refunded) : "0";
+    const chargeCurrency =
+      typeof charge?.currency === "string" ? charge.currency.toUpperCase() : "";
     const latestCharge = charge;
     const cardDetails =
       typeof latestCharge?.payment_method_details === "object" &&
@@ -123,16 +132,31 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
         authorizationExpiresAt &&
         Date.parse(authorizationExpiresAt) > Date.now(),
     );
+    const exactFullCapture = Boolean(
+      session.id === sessionId &&
+        session.payment_intent === paymentIntentId &&
+        intent.id === paymentIntentId &&
+        intent.status === "succeeded" &&
+        amount === binding.amountMinor &&
+        amountReceived === binding.amountMinor &&
+        intentCurrency === binding.currency &&
+        sessionAmount === binding.amountMinor &&
+        sessionCurrency === binding.currency &&
+        typeof chargeId === "string" &&
+        /^ch_[A-Za-z0-9]+$/.test(chargeId) &&
+        chargeAmount === binding.amountMinor &&
+        chargeCurrency === binding.currency &&
+        charge?.captured === true &&
+        charge?.paid === true &&
+        BigInt(chargeRefunded) <= BigInt(binding.amountMinor),
+    );
     return {
       provider: "stripe",
       // Keep the Checkout Session ID in the contract so subsequent lookups can re-fetch authoritative state.
       providerPaymentId: sessionId,
-      currency:
-        typeof intent.currency === "string"
-          ? intent.currency.toUpperCase()
-          : sessionCurrency,
+      currency,
       amountMinor: amount,
-      paidMinor: integerString(intent.amount_received),
+      paidMinor: amountReceived,
       authorizedMinor: status === "requires_capture" ? amountCapturable : "0",
       authorizationExpiresAt,
       authorizationValid,
@@ -143,6 +167,22 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
       canceled: session.status === "expired" || intent.status === "canceled",
       settled: intent.status === "succeeded" || intent.status === "canceled",
       refundReceipts,
+      ...(exactFullCapture
+        ? {
+            fullCapture: {
+              provider: "stripe" as const,
+              checkoutSessionId: sessionId,
+              paymentIntentId,
+              chargeId: chargeId as string,
+              intentStatus: "succeeded" as const,
+              amountMinor: amount,
+              amountReceivedMinor: amountReceived,
+              chargeAmountMinor: chargeAmount,
+              refundedMinor: chargeRefunded,
+              currency: intentCurrency,
+            },
+          }
+        : {}),
     };
   }
 

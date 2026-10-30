@@ -1,0 +1,30 @@
+{
+  "purpose": "bootstrap-root4-additive-integrity-clarification",
+  "runId": "bootstrap-20261026-215630-root4",
+  "sourceCommit": "68ac505a94c89353a88845cae6292901071ecefd",
+  "originalArtifactsModified": false,
+  "artifactIndexSha256": "43b8eef673f327314d530ab5358262b42ae432665e3c4551ea11ab55b4d966d6",
+  "attemptBytesSha256": "6e982a601fda1d30abfd1a8468a979b09aebd1a452a7dca754d68c8ae0346792",
+  "recordedTerminalSemanticSha256": "516ac45a60be4a1f71dc1af1a28394e3cff68610bb66a53768275411c96dc09f",
+  "actualPersistedTerminalSemanticSha256": "cb335d3491775b608e4e5c4713da4ae05f2f6e4552c981541b97e59d260e6f53",
+  "defect": "Artifact list shared by the terminal object and index was mutated after terminal serialization. Recorded terminal semantic hash describes the later in-memory object. Indexed attempt byte hash remains correct.",
+  "independentReceiptVerdict": "HOLD",
+  "verifiedNativeFacts": {
+    "ddlAcknowledgements": 8,
+    "exactP0001Controls": 6,
+    "savepointTriggerAndRowsRestored": true,
+    "outerRollbackAcknowledged": true,
+    "fullIndependentP2AndSupplementalBaselineRestored": true,
+    "discardAcknowledged": true
+  },
+  "fileCounts": {
+    "indexedFiles": 25,
+    "physicalFilesIncludingIndex": 26,
+    "directories": 10
+  },
+  "status": "clarification-draft-pending-independent-review",
+  "metadataAdmission": false,
+  "installerAcceptance": false,
+  "timeoutTrialsExecuted": false,
+  "originalEvidenceClassificationUnchanged": true
+}

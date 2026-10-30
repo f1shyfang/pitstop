@@ -1,0 +1,61 @@
+{
+  "kind": "independently-reviewed-native-terminal-persistence-receipt",
+  "sourceCommit": "6684b11058f54b45e0160b73b3ab8771b257a125",
+  "integrationCommit": "c9d213f",
+  "fixtureSha256": "84c4070b4435147405069979754182ebf96c7dd19bb7e2b0ee7706c904099907",
+  "sourceReview": "PASS",
+  "receiptReview": "PASS",
+  "rootFocusedOfflinePassed": 11,
+  "rootFocusedNativeSkipped": 12,
+  "properNextTypegen": "PASS",
+  "typescript": "PASS",
+  "nativeRun": {
+    "offlinePassed": 11,
+    "nativePassed": 12,
+    "skipped": 0,
+    "filePassed": 1,
+    "durationSeconds": 201.77,
+    "realLeaseCaseDurationsSeconds": [
+      90.107,
+      90.069
+    ],
+    "processExitCode": 0,
+    "grantSha256": "c3e637b9382885b579713111c5ebf97e7539c1e4ae139d63fde5c003fd1e55ad",
+    "nativeLogSha256": "3b5bf55d15cd2bda8fa8fdd5d55f83517f08eb160bfe0082f4a4296c35469589",
+    "postInspectionSha256": "eef220d7fc40e0b6ea17785f8bea7731e2a87d47b8dd17d3eeaa974e5396445d"
+  },
+  "target": {
+    "databaseOid": "406286",
+    "freshEmptyBeforeRun": true,
+    "serverVersionNum": 180006,
+    "rawServerCidr": "172.17.0.2/32",
+    "serverPort": 5432,
+    "postmasterStart": "2026-10-28 07:29:37.219887+00",
+    "conditionalSuccessOnlyTeardown": "database removed after all twelve native successes and acknowledged owned-session cleanup",
+    "independentPostInspection": "name and OID absent; zero sessions",
+    "authorityRevoked": true
+  },
+  "preservedFailedRoot1": {
+    "sourceCommit": "ce5d99c1a1472da016a805b6708b5ba9c8fc7c9d",
+    "status": "HOLD",
+    "offlinePassed": 11,
+    "nativePassed": 11,
+    "nativeFailed": 1,
+    "databaseOid": "401409",
+    "preservedDatabaseName": "slowlane_test_intelligence_terminal_hold_401409_20261028",
+    "retainedPublicRelations": 158,
+    "remainingFixtureGates": 0,
+    "otherSessions": 0,
+    "cause": "rollback fixture omitted seeded competitor target; actual observation FK failed before sentinel",
+    "authorityRevoked": true
+  },
+  "productionFilesChanged": 0,
+  "wholeDomainAccepted": false,
+  "financialUsageEvidenceAccepted": false,
+  "metadataAdoption": false,
+  "limits": [
+    "Synthetic provider inputs and unknown settlement only; no provider sends or financial effects.",
+    "Original failed receipt remains HOLD; its target and artifacts are preserved.",
+    "All ten domains remain unaccepted as complete."
+  ]
+}

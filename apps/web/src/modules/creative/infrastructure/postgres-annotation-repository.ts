@@ -1,4 +1,8 @@
-import { AnnotationConflictError, type AnnotationRecord, type AnnotationRepository } from "../application/annotations";
+import {
+  AnnotationConflictError,
+  type AnnotationRecord,
+  type AnnotationRepository,
+} from "../application/annotations";
 
 type AnnotationRow = {
   revision_id: string;
@@ -36,7 +40,8 @@ export const postgresAnnotationRepository: AnnotationRepository = {
       [principal.workspaceId, variantId],
     );
     if (!head) throw new AnnotationConflictError();
-    if (Number(head.version) !== snapshot.expectedVersion) throw new AnnotationConflictError();
+    if (Number(head.version) !== snapshot.expectedVersion)
+      throw new AnnotationConflictError();
     const revisionNumber = Number(head.revision) + 1;
     const [revision] = await tx.unsafe<{
       id: string;
@@ -46,7 +51,14 @@ export const postgresAnnotationRepository: AnnotationRepository = {
        SELECT $1,$2,$3,$4,$5,$6
         WHERE EXISTS (SELECT 1 FROM creative_variants WHERE workspace_id=$1 AND id=$2 AND lifecycle <> 'archived')
        RETURNING id,created_at`,
-      [principal.workspaceId, variantId, revisionNumber, snapshot.caption, snapshot.feedback, principal.actorId],
+      [
+        principal.workspaceId,
+        variantId,
+        revisionNumber,
+        snapshot.caption,
+        snapshot.feedback,
+        principal.actorId,
+      ],
     );
     if (!revision) throw new AnnotationConflictError();
     const [updated] = await tx.unsafe<{ version: number }>(
@@ -55,7 +67,11 @@ export const postgresAnnotationRepository: AnnotationRepository = {
       [principal.workspaceId, variantId, snapshot.expectedVersion, revision.id],
     );
     if (!updated) throw new AnnotationConflictError();
-    await tx.audit?.({ action: "annotation.revised", targetType: "annotation", targetId: revision.id });
+    await tx.audit?.({
+      action: "annotation.revised",
+      targetType: "annotation",
+      targetId: revision.id,
+    });
     return {
       revisionId: revision.id,
       revision: revisionNumber,

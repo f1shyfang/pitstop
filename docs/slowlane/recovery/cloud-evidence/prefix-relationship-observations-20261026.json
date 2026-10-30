@@ -1,0 +1,55 @@
+{
+  "protocol": 1,
+  "purpose": "slowlane-metadata-prefix-relationship-observation-summary",
+  "runId": "prefixrels-20261026-203309-root1",
+  "sourceCommit": "950e1a258bd05fbfafd27eb3454172d951a858c5",
+  "planSha256": "fe49795bc26c48a900838264b9f7ec08483f51d039dde01066a6ad15150a3739",
+  "nativeTest": {
+    "passed": 1,
+    "failed": 0,
+    "durationSeconds": 13.73
+  },
+  "independentReceiptReview": "PASS",
+  "evidenceStatus": "observed-unreviewed",
+  "artifactIndexSha256": "88b6a4a59bd6f5f6d2790c86f083e8f02cecfa11e493206dd85d442e85939fa1",
+  "indexedFiles": 85,
+  "totalFiles": 86,
+  "prefixOrdinals": [
+    -1,
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+  ],
+  "canonicalFilesAcknowledged": 13,
+  "sqlUnitsAcknowledged": 63,
+  "transactionsAcknowledged": 27,
+  "backendPid": 9340,
+  "originalLedgerAbsentAtEveryPrefix": true,
+  "rawRelationshipSidecars": 14,
+  "target": {
+    "database": "slowlane_metadata_prefix_relationships_20261026",
+    "oid": 366511,
+    "postgresVersion": "18.6",
+    "disposition": "preserve-canonical-prefix-12-no-reset-drop-reuse"
+  },
+  "independentEmptyBaselineMatched": true,
+  "cleanupAcknowledged": true,
+  "grantStatus": "revoked-and-preserved",
+  "originalStageAArtifactFilesUnchanged": 72,
+  "limits": [
+    "Genuine raw observations and direct relationship closure only",
+    "No projection or intent parity approval",
+    "No admissibility or installer admission",
+    "No generation, registered execution, adoption or original Drizzle markers"
+  ]
+}

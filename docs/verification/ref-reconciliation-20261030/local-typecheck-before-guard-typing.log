@@ -1,0 +1,22 @@
+Generating route types...
+✓ Types generated successfully
+test-harness/user-flows-e2e/guard.test.ts(26,31): error TS2345: Argument of type '{}' is not assignable to parameter of type 'ProcessEnv'.
+  Property 'NODE_ENV' is missing in type '{}' but required in type 'ProcessEnv'.
+test-harness/user-flows-e2e/guard.test.ts(27,31): error TS2345: Argument of type '{ SLOWLANE_USER_FLOWS_E2E: string; }' is not assignable to parameter of type 'ProcessEnv'.
+  Property 'NODE_ENV' is missing in type '{ SLOWLANE_USER_FLOWS_E2E: string; }' but required in type 'ProcessEnv'.
+test-harness/user-flows-e2e/guard.test.ts(28,43): error TS2345: Argument of type '{}' is not assignable to parameter of type 'ProcessEnv'.
+  Property 'NODE_ENV' is missing in type '{}' but required in type 'ProcessEnv'.
+test-harness/user-flows-e2e/guard.test.ts(32,37): error TS2345: Argument of type 'Record<string, string | undefined>' is not assignable to parameter of type 'ProcessEnv'.
+  Property 'NODE_ENV' is missing in type 'Record<string, string | undefined>' but required in type 'ProcessEnv'.
+test-harness/user-flows-e2e/guard.test.ts(47,34): error TS2345: Argument of type '{ [x: string]: string | undefined; }' is not assignable to parameter of type 'ProcessEnv'.
+  Property 'NODE_ENV' is missing in type '{ [x: string]: string | undefined; }' but required in type 'ProcessEnv'.
+test-harness/user-flows-e2e/guard.test.ts(58,32): error TS2345: Argument of type '{ PLANNING_CURSOR_SECRET: string; }' is not assignable to parameter of type 'ProcessEnv'.
+  Property 'NODE_ENV' is missing in type '{ PLANNING_CURSOR_SECRET: string; }' but required in type 'ProcessEnv'.
+test-harness/user-flows-e2e/guard.test.ts(72,34): error TS2345: Argument of type '{ PLANNING_CURSOR_SECRET: string; }' is not assignable to parameter of type 'ProcessEnv'.
+  Property 'NODE_ENV' is missing in type '{ PLANNING_CURSOR_SECRET: string; }' but required in type 'ProcessEnv'.
+test-harness/user-flows-e2e/guard.test.ts(85,34): error TS2345: Argument of type '{ PLANNING_CURSOR_SECRET: string; }' is not assignable to parameter of type 'ProcessEnv'.
+  Property 'NODE_ENV' is missing in type '{ PLANNING_CURSOR_SECRET: string; }' but required in type 'ProcessEnv'.
+test-harness/user-flows-e2e/guard.test.ts(108,34): error TS2345: Argument of type '{ [x: string]: string | undefined; }' is not assignable to parameter of type 'ProcessEnv'.
+  Property 'NODE_ENV' is missing in type '{ [x: string]: string | undefined; }' but required in type 'ProcessEnv'.
+test-harness/user-flows-e2e/guard.test.ts(130,32): error TS2345: Argument of type '{ DATABASE_URL: string; PLANNING_CURSOR_SECRET: string; }' is not assignable to parameter of type 'ProcessEnv'.
+  Property 'NODE_ENV' is missing in type '{ DATABASE_URL: string; PLANNING_CURSOR_SECRET: string; }' but required in type 'ProcessEnv'.

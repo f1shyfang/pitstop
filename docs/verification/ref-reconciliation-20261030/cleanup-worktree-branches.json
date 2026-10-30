@@ -1,0 +1,42 @@
+{
+  "remoteDeleted": 7,
+  "localDeleted": 7,
+  "branches": [
+    {
+      "path": "/private/tmp/slowlane-billing-composition-20261026",
+      "branch": "MichaelF/slowlane-billing-composition",
+      "sha": "ef5ab1aec07666e25d1eba94a701e31521093eed"
+    },
+    {
+      "path": "/private/tmp/slowlane-billing-summary-20261026",
+      "branch": "MichaelF/slowlane-billing-summary-20261026",
+      "sha": "9806a6ec5159cc560e691e79a26982a2d1e2b661"
+    },
+    {
+      "path": "/private/tmp/slowlane-identity-repair-20261026",
+      "branch": "MichaelF/slowlane-identity-repair-20261026",
+      "sha": "684ed34e9814579c8f63f56a60e9f59212c2cb19"
+    },
+    {
+      "path": "/private/tmp/slowlane-metadata-prerequisites-20261026",
+      "branch": "MichaelF/slowlane-metadata-prerequisites-20261026",
+      "sha": "0d57457a34d3a45246d989663464a454db44dbd3"
+    },
+    {
+      "path": "/private/tmp/slowlane-workspace-ui-20261026",
+      "branch": "MichaelF/slowlane-workspace-ui-20261026",
+      "sha": "1872ca540cdfa7aa2a1657e2b804f7b024afb166"
+    },
+    {
+      "path": "/private/tmp/slowlane-workspace-request-scope-20261026",
+      "branch": "MichaelF/workspace-request-scope-20261026",
+      "sha": "111a85dd9a738e006ed2cbfc8669b32548a49276"
+    },
+    {
+      "path": "/private/tmp/slowlane-transfer-20261026",
+      "branch": "MichaelF/slowlane-transfer-20261026",
+      "sha": "49c28b535e14049ac63bc78f8ab96661f5a6be15"
+    }
+  ],
+  "verified": true
+}

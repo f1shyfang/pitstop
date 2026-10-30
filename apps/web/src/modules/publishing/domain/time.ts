@@ -89,7 +89,7 @@ export function assertScheduleWindow(
 }
 
 export function executionDeadline(instant: string): string {
-  return Temporal.Instant.from(instant).subtract({ minutes: 15 }).toString();
+  return Temporal.Instant.from(instant).add({ minutes: 15 }).toString();
 }
 
 export function calendarRange(

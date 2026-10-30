@@ -5,6 +5,7 @@ import { BillingError } from "../domain/contracts";
 import { issuePurchaseServiceContext } from "../infrastructure/purchase-service-context";
 import type {
   ProviderPurchaseState,
+  PurchaseBinding,
   PurchaseEvidence,
   PurchasePaymentDependencies,
   PurchasePaymentTx,
@@ -598,5 +599,121 @@ describe("Provisioning purchase payment contracts", () => {
       ),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(fixture.getEvidence()).toBeNull();
+  });
+
+  it("requires enabled Billing capability and explicit full capture proof for terminal reconciliation", async () => {
+    const persisted: PurchaseEvidence = {
+      ...binding,
+      initiatorUserId: "40000000-0000-4000-8000-000000000001",
+      evidenceId: "50000000-0000-4000-8000-000000000001",
+      version: 7,
+      state: "unknown",
+      paidMinor: "0",
+      authorizedMinor: "0",
+      authorizationExpiresAt: null,
+      refundedMinor: "0",
+      provider: "stripe",
+      providerPaymentId: "cs_test_reconcile",
+      observedAt: "2026-10-24T00:00:00.000Z",
+    };
+    let includeProof = true;
+    let retrieveCount = 0;
+    const repository = {
+      transaction: async () => {
+        throw new Error("ordinary context repository path must not be used");
+      },
+      reconcileAdmittedPurchaseCapture: async (input: {
+        observe: (
+          binding: PurchaseBinding,
+          evidence: PurchaseEvidence,
+        ) => Promise<{
+          evidence?: PurchaseEvidence;
+          fullCapture?: NonNullable<ProviderPurchaseState["fullCapture"]>;
+        }>;
+      }) => {
+        const observation = await input.observe(binding, persisted);
+        if (!observation.fullCapture)
+          return {
+            disposition: "retry" as const,
+            observedEvidence: observation.evidence,
+          };
+        return {
+          disposition: "committed_completed" as const,
+          evidence: observation.evidence as PurchaseEvidence,
+        };
+      },
+    };
+    const actions = createPurchasePaymentActions({
+      repository,
+      provider: {
+        createCheckout: async () => ({ url: "", paymentId: null }),
+        retrieve: async () => {
+          retrieveCount += 1;
+          return {
+            provider: "stripe",
+            providerPaymentId: "cs_test_reconcile",
+            currency: "USD",
+            amountMinor: "9900",
+            paidMinor: "9900",
+            authorizedMinor: "0",
+            authorizationExpiresAt: null,
+            authorizationValid: false,
+            refundedMinor: "0",
+            canceled: false,
+            settled: true,
+            ...(includeProof
+              ? {
+                  fullCapture: {
+                    provider: "stripe" as const,
+                    checkoutSessionId: "cs_test_reconcile",
+                    paymentIntentId: "pi_reconcile",
+                    chargeId: "ch_reconcile",
+                    intentStatus: "succeeded" as const,
+                    amountMinor: "9900",
+                    amountReceivedMinor: "9900",
+                    chargeAmountMinor: "9900",
+                    refundedMinor: "0",
+                    currency: "USD",
+                  },
+                }
+              : {}),
+          };
+        },
+        cancel: async () => {},
+        refund: async () => "re_fixture",
+        capture: async () => {},
+      },
+      authorize: async () => {},
+    });
+    const capability = serviceCapabilityForCli("billing.jobs.run");
+    const reconciled = await actions.reconcileAdmittedPurchaseCapture(
+      capability,
+      {
+        outboxId: "60000000-0000-4000-8000-000000000001",
+        leaseToken: "70000000-0000-4000-8000-000000000001",
+      },
+    );
+    expect(reconciled.disposition).toBe("committed_completed");
+    expect(retrieveCount).toBe(1);
+    includeProof = false;
+    const unresolved = await actions.reconcileAdmittedPurchaseCapture(
+      capability,
+      {
+        outboxId: "60000000-0000-4000-8000-000000000001",
+        leaseToken: "70000000-0000-4000-8000-000000000001",
+      },
+    );
+    expect(unresolved.disposition).toBe("retry");
+    expect(retrieveCount).toBe(2);
+    await expect(
+      actions.reconcileAdmittedPurchaseCapture(
+        { purpose: "billing.jobs.run" } as never,
+        {
+          outboxId: "60000000-0000-4000-8000-000000000001",
+          leaseToken: "70000000-0000-4000-8000-000000000001",
+        },
+      ),
+    ).rejects.toThrow();
+    expect(retrieveCount).toBe(2);
   });
 });

@@ -1,0 +1,75 @@
+{
+  "scope": "Local-only inventory captured during transfer construction, before final handoff commit. These HEADs are not all pushed program checkpoints; unrelated worktrees are preserved without being published. Final integration worktree is restored after publication and a separate handoff worktree is added.",
+  "worktrees": [
+    {
+      "worktree": "/Users/mf/dev/fastlane-proj",
+      "HEAD": "f7a73bd5a978c6e0f00c036ced78a2a33a1553a2",
+      "branch": "refs/heads/MichaelF/slowlane-backend"
+    },
+    {
+      "worktree": "/private/tmp/fastlane-github-tracking-20261026",
+      "HEAD": "e04a06e48e40d18568f5e8261976d29a161c16fd",
+      "branch": "refs/heads/MichaelF/github-issues-projects"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-billing-composition-20261026",
+      "HEAD": "ef5ab1aec07666e25d1eba94a701e31521093eed",
+      "branch": "refs/heads/MichaelF/slowlane-billing-composition"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-billing-summary-20261026",
+      "HEAD": "9806a6ec5159cc560e691e79a26982a2d1e2b661",
+      "branch": "refs/heads/MichaelF/slowlane-billing-summary-20261026"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-identity-browser-c5ebf85",
+      "HEAD": "ade6c3012d954614a6efcb35781960f5126c939d",
+      "branch": "refs/heads/MichaelF/slowlane-navigation-assertions-20261026"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-identity-e835c14",
+      "HEAD": "e37185267d56ec5ea71738b4b3f73d17d14860e5",
+      "detached": true
+    },
+    {
+      "worktree": "/private/tmp/slowlane-identity-repair-20261026",
+      "HEAD": "684ed34e9814579c8f63f56a60e9f59212c2cb19",
+      "branch": "refs/heads/MichaelF/slowlane-identity-repair-20261026"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-metadata-prerequisites-20261026",
+      "HEAD": "0d57457a34d3a45246d989663464a454db44dbd3",
+      "branch": "refs/heads/MichaelF/slowlane-metadata-prerequisites-20261026"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-metadata-recovery-20261026",
+      "HEAD": "aedd35a49fa60504a95c69b43190c42dfbadb149",
+      "branch": "refs/heads/MichaelF/slowlane-metadata-recovery-20261026"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-program-integration-20261025",
+      "HEAD": "8a7ffb1490083691cf30dc832d5750bbdfe4a7d0",
+      "branch": "refs/heads/MichaelF/slowlane-transfer-20261026"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-publishing-composition-20261026",
+      "HEAD": "7837a3fa6564d974944233aa1825c928ca7b609a",
+      "branch": "refs/heads/MichaelF/slowlane-publishing-composition"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-test-corrections-20261026",
+      "HEAD": "de6ddba8fc0ec7807ae61d5c21cd1f109f1cb128",
+      "branch": "refs/heads/MichaelF/slowlane-test-corrections"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-workspace-request-scope-20261026",
+      "HEAD": "111a85dd9a738e006ed2cbfc8669b32548a49276",
+      "branch": "refs/heads/MichaelF/workspace-request-scope-20261026"
+    },
+    {
+      "worktree": "/private/tmp/slowlane-workspace-ui-20261026",
+      "HEAD": "1872ca540cdfa7aa2a1657e2b804f7b024afb166",
+      "branch": "refs/heads/MichaelF/slowlane-workspace-ui-20261026"
+    }
+  ]
+}

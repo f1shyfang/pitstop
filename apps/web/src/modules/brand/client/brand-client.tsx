@@ -22,6 +22,8 @@ import {
   isCompletionCurrent,
   mutationRequestOptions,
   preferNewerRevision,
+  refreshAdmissionFailure,
+  remainingRetrySeconds,
 } from "./mutation-request";
 
 export type BrandRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -77,6 +79,19 @@ type ProductPhotoManagerState = {
   saving: boolean;
   error: string;
 };
+type ProductDemoManagerState = {
+  instance: number;
+  productId: string;
+  productName: string;
+  revision: number;
+  file: File | null;
+  selectionInvalid: boolean;
+  asset: ReadyBrandUpload | null;
+  attached: BrandMediaView | null;
+  uploading: boolean;
+  saving: boolean;
+  error: string;
+};
 type RefreshJobView = {
   id: string;
   status:
@@ -92,6 +107,10 @@ type RefreshJobView = {
   errorCode: string | null;
 };
 type RefreshQueued = { jobId: string; replayed: boolean; status: "queued" };
+type RefreshAdmissionNotice =
+  | { key: string; kind: "active_job"; existingJobId: string }
+  | { key: string; kind: "rate_limited"; retryAt: number }
+  | null;
 type CompletionCheck = {
   token: CompletionToken;
   currentInstance: () => number;
@@ -428,7 +447,31 @@ export function BrandProfileClient(props: ClientProps) {
   } | null>(null);
   const [refreshBusyKey, setRefreshBusyKey] = useState("");
   const [refreshPollingKey, setRefreshPollingKey] = useState("");
+  const [refreshAdmissionNotice, setRefreshAdmissionNotice] =
+    useState<RefreshAdmissionNotice>(null);
+  const [refreshCountdownNow, setRefreshCountdownNow] = useState(Date.now());
   activeWorkspaceKeyRef.current = workspaceKey;
+
+  const retryAt =
+    refreshAdmissionNotice?.key === workspaceKey &&
+    refreshAdmissionNotice.kind === "rate_limited"
+      ? refreshAdmissionNotice.retryAt
+      : null;
+  const retrySeconds =
+    retryAt === null ? 0 : remainingRetrySeconds(retryAt, refreshCountdownNow);
+  const existingRefreshJobId =
+    refreshAdmissionNotice?.key === workspaceKey &&
+    refreshAdmissionNotice.kind === "active_job"
+      ? refreshAdmissionNotice.existingJobId
+      : null;
+
+  useEffect(() => {
+    if (retryAt === null || retryAt <= Date.now()) return;
+    const timer = window.setInterval(() => {
+      setRefreshCountdownNow(Date.now());
+    }, 1_000);
+    return () => window.clearInterval(timer);
+  }, [retryAt]);
 
   useEffect(() => {
     if (workspaceScopeRef.current !== workspaceKey) {
@@ -447,6 +490,7 @@ export function BrandProfileClient(props: ClientProps) {
       setRefreshJobRecord(null);
       setSelectedSuggestionRecord(null);
       setRefreshErrorRecord(null);
+      setRefreshAdmissionNotice(null);
       setRefreshBusyKey("");
       setRefreshPollingKey("");
       setEdit("");
@@ -636,7 +680,8 @@ export function BrandProfileClient(props: ClientProps) {
   };
 
   const startRefresh = async () => {
-    if (!profile?.website?.value) return;
+    if (!profile?.website?.value || retrySeconds > 0 || existingRefreshJobId)
+      return;
     refreshAbortRef.current?.abort();
     const instance = refreshInstanceRef.current + 1;
     refreshInstanceRef.current = instance;
@@ -651,6 +696,7 @@ export function BrandProfileClient(props: ClientProps) {
     setRefreshErrorRecord(null);
     setRefreshJobRecord(null);
     setSelectedSuggestionRecord(null);
+    setRefreshAdmissionNotice(null);
     try {
       const queued = await state.command<RefreshQueued>(
         "/api/brand/:workspaceId/refresh",
@@ -675,7 +721,69 @@ export function BrandProfileClient(props: ClientProps) {
       props.notify("Website refresh queued.");
       await pollRefreshJob(queued.jobId, token, controller);
     } catch (caught) {
-      if (isRefreshCurrent(token) && !controller.signal.aborted)
+      if (isRefreshCurrent(token) && !controller.signal.aborted) {
+        const admission = refreshAdmissionFailure(caught);
+        if (admission?.kind === "active_job") {
+          setRefreshAdmissionNotice({
+            key: workspaceKey,
+            kind: "active_job",
+            existingJobId: admission.existingJobId,
+          });
+          setRefreshErrorRecord({
+            key: workspaceKey,
+            message: "A refresh is already active for this workspace.",
+          });
+        } else if (admission?.kind === "rate_limited") {
+          const now = Date.now();
+          setRefreshCountdownNow(now);
+          const retryAt = now + admission.retryAfterSeconds * 1_000;
+          setRefreshAdmissionNotice({
+            key: workspaceKey,
+            kind: "rate_limited",
+            retryAt,
+          });
+          setRefreshErrorRecord({
+            key: workspaceKey,
+            message: "Refresh is temporarily limited for this workspace.",
+          });
+        } else {
+          setRefreshErrorRecord({
+            key: workspaceKey,
+            message: errorMessage(caught),
+          });
+        }
+      }
+    } finally {
+      if (isRefreshCurrent(token)) setRefreshBusyKey("");
+    }
+  };
+
+  const openExistingRefresh = async () => {
+    if (!existingRefreshJobId) return;
+    refreshAbortRef.current?.abort();
+    const instance = refreshInstanceRef.current + 1;
+    refreshInstanceRef.current = instance;
+    const token: CompletionToken = { workspaceKey, instance };
+    const controller = new AbortController();
+    refreshAbortRef.current = controller;
+    setRefreshBusyKey(workspaceKey);
+    setRefreshErrorRecord(null);
+    try {
+      const job = await props.request<RefreshJobView>(
+        `/api/brand/:workspaceId/refresh/${existingRefreshJobId}`,
+        { method: "GET", cache: "no-store", signal: controller.signal },
+      );
+      if (!isRefreshCurrent(token) || controller.signal.aborted) return;
+      const parsed: RefreshJobView = {
+        ...job,
+        suggestions: refreshSuggestions(job.suggestions),
+      };
+      setRefreshJobRecord({ key: workspaceKey, job: parsed });
+      setRefreshAdmissionNotice(null);
+      setSelectedSuggestionRecord({ key: workspaceKey, ids: [] });
+      await pollRefreshJob(parsed.id, token, controller);
+    } catch (caught) {
+      if (!controller.signal.aborted && isRefreshCurrent(token))
         setRefreshErrorRecord({
           key: workspaceKey,
           message: errorMessage(caught),
@@ -1243,11 +1351,19 @@ export function BrandProfileClient(props: ClientProps) {
               !profile.website?.value ||
               state.saving ||
               isRefreshBusy ||
-              isRefreshPolling
+              isRefreshPolling ||
+              retrySeconds > 0 ||
+              !!existingRefreshJobId ||
+              refreshJob?.status === "queued" ||
+              refreshJob?.status === "running"
             }
             onClick={() => void startRefresh()}
           >
-            {isRefreshBusy ? "Starting refresh…" : "Refresh brand profile"}
+            {retrySeconds > 0
+              ? `Refresh available in ${retrySeconds}s`
+              : isRefreshBusy
+                ? "Starting refresh…"
+                : "Refresh brand profile"}
           </Button>
         </InfoRow>
         {!profile.website?.value && (
@@ -1258,6 +1374,21 @@ export function BrandProfileClient(props: ClientProps) {
         {refreshError && (
           <p role="alert" className="field-note">
             {refreshError}
+          </p>
+        )}
+        {existingRefreshJobId && (
+          <div className="inline">
+            <Button
+              disabled={state.saving || isRefreshBusy || isRefreshPolling}
+              onClick={() => void openExistingRefresh()}
+            >
+              {isRefreshBusy ? "Opening refresh…" : "Open existing refresh"}
+            </Button>
+          </div>
+        )}
+        {retrySeconds > 0 && (
+          <p role="status" className="field-note">
+            You can request another refresh in {retrySeconds} seconds.
           </p>
         )}
         {refreshJob && (
@@ -1359,10 +1490,12 @@ export function BrandProfileClient(props: ClientProps) {
               ))}
             {refreshJob.status === "failed" && (
               <Button
-                disabled={state.saving || isRefreshBusy}
+                disabled={state.saving || isRefreshBusy || retrySeconds > 0}
                 onClick={() => void startRefresh()}
               >
-                Try refresh again
+                {retrySeconds > 0
+                  ? `Try refresh again in ${retrySeconds}s`
+                  : "Try refresh again"}
               </Button>
             )}
           </section>
@@ -1560,11 +1693,15 @@ export function BrandProductsClient(props: ClientProps) {
   const [formError, setFormError] = useState("");
   const [selectedPhotoFiles, setSelectedPhotoFiles] = useState<File[]>([]);
   const [readyPhotos, setReadyPhotos] = useState<ReadyBrandUpload[]>([]);
+  const [selectedDemoFile, setSelectedDemoFile] = useState<File | null>(null);
+  const [readyDemo, setReadyDemo] = useState<ReadyBrandUpload | null>(null);
   const [photoUploadProgress, setPhotoUploadProgress] =
     useState<BrandUploadProgress | null>(null);
   const [photoUploadError, setPhotoUploadError] = useState("");
   const [photoManager, setPhotoManager] =
     useState<ProductPhotoManagerState | null>(null);
+  const [productDemoManager, setProductDemoManager] =
+    useState<ProductDemoManagerState | null>(null);
   const workspaceKey = `${props.workspace.id ?? ""}:${props.workspace.generation}`;
   const activeWorkspaceKeyRef = useRef(workspaceKey);
   const workspaceScopeRef = useRef(workspaceKey);
@@ -1574,6 +1711,8 @@ export function BrandProductsClient(props: ClientProps) {
   const photoUploadAbortRef = useRef<AbortController | null>(null);
   const photoManagerInstanceRef = useRef(0);
   const photoManagerAbortRef = useRef<AbortController | null>(null);
+  const productDemoManagerInstanceRef = useRef(0);
+  const productDemoUploadAbortRef = useRef<AbortController | null>(null);
   activeWorkspaceKeyRef.current = workspaceKey;
   useEffect(() => {
     if (workspaceScopeRef.current !== workspaceKey) {
@@ -1582,11 +1721,15 @@ export function BrandProductsClient(props: ClientProps) {
       serviceDraftInstanceRef.current += 1;
       photoUploadInstanceRef.current += 1;
       photoManagerInstanceRef.current += 1;
+      productDemoManagerInstanceRef.current += 1;
       photoUploadAbortRef.current?.abort();
       photoUploadAbortRef.current = null;
       photoManagerAbortRef.current?.abort();
       photoManagerAbortRef.current = null;
+      productDemoUploadAbortRef.current?.abort();
+      productDemoUploadAbortRef.current = null;
       setPhotoManager(null);
+      setProductDemoManager(null);
       setOpen(false);
       setName("");
       setDescription("");
@@ -1595,6 +1738,8 @@ export function BrandProductsClient(props: ClientProps) {
       setFormError("");
       setSelectedPhotoFiles([]);
       setReadyPhotos([]);
+      setSelectedDemoFile(null);
+      setReadyDemo(null);
       setPhotoUploadProgress(null);
       setPhotoUploadError("");
     }
@@ -1605,6 +1750,9 @@ export function BrandProductsClient(props: ClientProps) {
       photoManagerInstanceRef.current += 1;
       photoManagerAbortRef.current?.abort();
       photoManagerAbortRef.current = null;
+      productDemoManagerInstanceRef.current += 1;
+      productDemoUploadAbortRef.current?.abort();
+      productDemoUploadAbortRef.current = null;
     };
   }, [workspaceKey]);
   const profile = state.profile;
@@ -1678,6 +1826,8 @@ export function BrandProductsClient(props: ClientProps) {
     setPrice("");
     setSelectedPhotoFiles([]);
     setReadyPhotos([]);
+    setSelectedDemoFile(null);
+    setReadyDemo(null);
     setPhotoUploadProgress(null);
     setPhotoUploadError("");
     setFormError("");
@@ -1690,8 +1840,39 @@ export function BrandProductsClient(props: ClientProps) {
     setSelectedPhotoFiles(files);
     setReadyPhotos([]);
     setPhotoUploadProgress(null);
+    const totalFiles = files.length + (selectedDemoFile ? 1 : 0);
+    const invalid = files.find(
+      (file) =>
+        !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+        file.size < 1 ||
+        file.size > 10_485_760,
+    );
     setPhotoUploadError(
-      files.length > 50 ? "Choose no more than 50 photos at a time." : "",
+      totalFiles > 20
+        ? "A product can include up to 20 selected files, including its demo. Remove files before choosing more."
+        : invalid
+          ? `${invalid.name}: choose a JPG, PNG, or WebP image no larger than 10 MiB.`
+          : "",
+    );
+  };
+  const handleProductDemo = (file: File | null) => {
+    productFormInstanceRef.current += 1;
+    photoUploadInstanceRef.current += 1;
+    photoUploadAbortRef.current?.abort();
+    photoUploadAbortRef.current = null;
+    setSelectedDemoFile(file);
+    setReadyDemo(null);
+    setPhotoUploadProgress(null);
+    const totalFiles = selectedPhotoFiles.length + (file ? 1 : 0);
+    setPhotoUploadError(
+      totalFiles > 20
+        ? "A product can include up to 20 selected files, including its demo. Remove files before choosing the demo."
+        : file &&
+            (!["video/mp4", "video/quicktime"].includes(file.type) ||
+              file.size < 1 ||
+              file.size > 104_857_600)
+          ? `${file.name}: choose an MP4 or MOV demo video no larger than 100 MiB and 30 seconds.`
+          : "",
     );
   };
   const productPhotoManager =
@@ -1808,6 +1989,121 @@ export function BrandProductsClient(props: ClientProps) {
     });
     void loadProductPhotoCollection(product.id, instance, controller.signal);
   };
+  const openProductDemoManager = (product: Product) => {
+    productDemoUploadAbortRef.current?.abort();
+    productDemoUploadAbortRef.current = null;
+    const instance = productDemoManagerInstanceRef.current + 1;
+    productDemoManagerInstanceRef.current = instance;
+    const attached =
+      state.context?.media.find(
+        (item) => item.usage === "demo" && item.productId === product.id,
+      ) ?? null;
+    setProductDemoManager({
+      instance,
+      productId: product.id,
+      productName: product.name,
+      revision: profile.revision,
+      file: null,
+      selectionInvalid: false,
+      asset: null,
+      attached,
+      uploading: false,
+      saving: false,
+      error: "",
+    });
+    void props
+      .request<BrandMediaPage>(
+        `/api/brand/:workspaceId/media?${new URLSearchParams({
+          usage: "demo",
+          productId: product.id,
+          limit: "24",
+        }).toString()}`,
+        { method: "GET", cache: "no-store" },
+      )
+      .then((page) => {
+        if (
+          activeWorkspaceKeyRef.current !== workspaceKey ||
+          productDemoManagerInstanceRef.current !== instance
+        )
+          return;
+        if (
+          !Array.isArray(page.items) ||
+          page.items.length > 24 ||
+          page.items.some(
+            (item) => item.usage !== "demo" || item.productId !== product.id,
+          )
+        )
+          throw new Error("Creative returned an invalid product demo list.");
+        setProductDemoManager((current) =>
+          current?.instance === instance
+            ? {
+                ...current,
+                attached:
+                  page.items.find(
+                    (item) => item.availability !== "unavailable",
+                  ) ??
+                  page.items[0] ??
+                  null,
+              }
+            : current,
+        );
+      })
+      .catch((caught: unknown) => {
+        if (
+          activeWorkspaceKeyRef.current === workspaceKey &&
+          productDemoManagerInstanceRef.current === instance
+        )
+          setProductDemoManager((current) =>
+            current?.instance === instance
+              ? { ...current, error: errorMessage(caught) }
+              : current,
+          );
+      });
+  };
+  const closeProductDemoManager = () => {
+    productDemoManagerInstanceRef.current += 1;
+    productDemoUploadAbortRef.current?.abort();
+    productDemoUploadAbortRef.current = null;
+    setProductDemoManager(null);
+  };
+  const reloadProductDemoForRebase = async () => {
+    if (!productDemoManager) return;
+    const manager = productDemoManager;
+    setProductDemoManager({ ...manager, saving: true, error: "" });
+    try {
+      await state.reloadForRebase();
+      const currentProfile = await props.request<BrandProfile>(
+        "/api/brand/:workspaceId/profile",
+        { method: "GET", cache: "no-store" },
+      );
+      if (
+        activeWorkspaceKeyRef.current !== workspaceKey ||
+        productDemoManagerInstanceRef.current !== manager.instance
+      )
+        return;
+      state.acceptProfile(currentProfile);
+      setProductDemoManager((current) =>
+        current?.instance === manager.instance
+          ? {
+              ...current,
+              revision: currentProfile.revision,
+              saving: false,
+              error: "",
+            }
+          : current,
+      );
+    } catch (caught) {
+      if (
+        activeWorkspaceKeyRef.current === workspaceKey &&
+        productDemoManagerInstanceRef.current === manager.instance
+      )
+        setProductDemoManager((current) =>
+          current?.instance === manager.instance
+            ? { ...current, saving: false, error: errorMessage(caught) }
+            : current,
+        );
+    }
+  };
   const closeProductPhotoManager = () => {
     photoManagerInstanceRef.current += 1;
     photoManagerAbortRef.current?.abort();
@@ -1915,6 +2211,144 @@ export function BrandProductsClient(props: ClientProps) {
       controller.signal,
     );
   };
+  const saveProductDemo = async () => {
+    if (!productDemoManager || productDemoManager.saving) return;
+    let manager = productDemoManager;
+    let asset = manager.asset;
+    if (manager.file && !asset) {
+      const port = props.mediaUploadPort;
+      const workspaceId = props.workspace.id;
+      if (!port || !workspaceId) {
+        setProductDemoManager({
+          ...manager,
+          error: "Creative uploads are unavailable.",
+        });
+        return;
+      }
+      setProductDemoManager({ ...manager, uploading: true, error: "" });
+      const controller = new AbortController();
+      productDemoUploadAbortRef.current = controller;
+      try {
+        const uploads = await port.uploadFiles({
+          workspaceId,
+          generation: props.workspace.generation,
+          purpose: "product_demo",
+          files: [manager.file],
+          signal: controller.signal,
+        });
+        if (
+          controller.signal.aborted ||
+          activeWorkspaceKeyRef.current !== workspaceKey ||
+          productDemoManagerInstanceRef.current !== manager.instance
+        )
+          return;
+        if (!validReadyUploads(uploads, 1))
+          throw new Error(
+            "Creative has not verified this demo video as ready.",
+          );
+        asset = uploads[0] ?? null;
+        manager = { ...manager, asset };
+        setProductDemoManager(manager);
+      } catch (caught) {
+        if (
+          !controller.signal.aborted &&
+          activeWorkspaceKeyRef.current === workspaceKey &&
+          productDemoManagerInstanceRef.current === manager.instance
+        )
+          setProductDemoManager((current) =>
+            current?.instance === manager.instance
+              ? { ...current, uploading: false, error: errorMessage(caught) }
+              : current,
+          );
+        return;
+      }
+    }
+    if (!asset) {
+      setProductDemoManager({
+        ...manager,
+        error: "Choose a demo video to attach.",
+      });
+      return;
+    }
+    setProductDemoManager({
+      ...manager,
+      asset,
+      uploading: false,
+      saving: true,
+      error: "",
+    });
+    try {
+      const completion = {
+        token: { workspaceKey, instance: manager.instance },
+        currentInstance: () => productDemoManagerInstanceRef.current,
+      };
+      const response = await state.command<MutationResult>(
+        `/api/brand/:workspaceId/products/${manager.productId}/demo`,
+        "PUT",
+        { assetId: asset.assetId, expectedAssetVersion: asset.version },
+        manager.revision,
+        completion,
+      );
+      if (
+        !response ||
+        activeWorkspaceKeyRef.current !== workspaceKey ||
+        productDemoManagerInstanceRef.current !== manager.instance
+      )
+        return;
+      state.acceptProfile(response.profile);
+      setProductDemoManager(null);
+      void state.load();
+      props.notify("Product demo video saved.");
+    } catch (caught) {
+      if (
+        activeWorkspaceKeyRef.current === workspaceKey &&
+        productDemoManagerInstanceRef.current === manager.instance
+      )
+        setProductDemoManager((current) =>
+          current?.instance === manager.instance
+            ? { ...current, saving: false, asset, error: errorMessage(caught) }
+            : current,
+        );
+    }
+  };
+  const detachProductDemo = async () => {
+    if (!productDemoManager?.attached || productDemoManager.saving) return;
+    const manager = productDemoManager;
+    setProductDemoManager({ ...manager, saving: true, error: "" });
+    try {
+      const completion = {
+        token: { workspaceKey, instance: manager.instance },
+        currentInstance: () => productDemoManagerInstanceRef.current,
+      };
+      const response = await state.command<MutationResult>(
+        `/api/brand/:workspaceId/products/${manager.productId}/demo`,
+        "DELETE",
+        {},
+        manager.revision,
+        completion,
+      );
+      if (
+        !response ||
+        activeWorkspaceKeyRef.current !== workspaceKey ||
+        productDemoManagerInstanceRef.current !== manager.instance
+      )
+        return;
+      state.acceptProfile(response.profile);
+      setProductDemoManager(null);
+      void state.load();
+      props.notify("Product demo video detached.");
+    } catch (caught) {
+      if (
+        activeWorkspaceKeyRef.current === workspaceKey &&
+        productDemoManagerInstanceRef.current === manager.instance
+      )
+        setProductDemoManager((current) =>
+          current?.instance === manager.instance
+            ? { ...current, saving: false, error: errorMessage(caught) }
+            : current,
+        );
+    }
+  };
   return (
     <>
       {state.error && (
@@ -1985,6 +2419,8 @@ export function BrandProductsClient(props: ClientProps) {
               setPrice("");
               setSelectedPhotoFiles([]);
               setReadyPhotos([]);
+              setSelectedDemoFile(null);
+              setReadyDemo(null);
               setPhotoUploadProgress(null);
               setPhotoUploadError("");
               productFormInstanceRef.current += 1;
@@ -2018,6 +2454,10 @@ export function BrandProductsClient(props: ClientProps) {
                     item.productId === product.id &&
                     item.isMain,
                 );
+                const demo = context?.media.find(
+                  (item) =>
+                    item.usage === "demo" && item.productId === product.id,
+                );
                 return (
                   <>
                     {image?.availability === "ready" && image.previewUrl ? (
@@ -2049,11 +2489,34 @@ export function BrandProductsClient(props: ClientProps) {
                         access is connected.
                       </span>
                     )}
+                    {demo?.availability === "ready" && demo.previewUrl ? (
+                      <a
+                        href={demo.previewUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View product demo video
+                      </a>
+                    ) : demo ? (
+                      <span className="field-note">
+                        Product demo is {demo.availability}.
+                      </span>
+                    ) : (
+                      <span className="field-note">
+                        No product demo on file.
+                      </span>
+                    )}
                     <Button
                       disabled={!mediaAvailable || state.saving}
                       onClick={() => openProductPhotoManager(product)}
                     >
                       Manage photos
+                    </Button>
+                    <Button
+                      disabled={!props.mediaUploadPort || state.saving}
+                      onClick={() => openProductDemoManager(product)}
+                    >
+                      Manage demo video
                     </Button>
                   </>
                 );
@@ -2096,6 +2559,33 @@ export function BrandProductsClient(props: ClientProps) {
             onSubmit={async (event) => {
               event.preventDefault();
               setFormError("");
+              const totalSelectedFiles =
+                selectedPhotoFiles.length + (selectedDemoFile ? 1 : 0);
+              const invalidPhoto = selectedPhotoFiles.find(
+                (file) =>
+                  !["image/jpeg", "image/png", "image/webp"].includes(
+                    file.type,
+                  ) ||
+                  file.size < 1 ||
+                  file.size > 10_485_760,
+              );
+              const invalidDemo =
+                selectedDemoFile &&
+                (!["video/mp4", "video/quicktime"].includes(
+                  selectedDemoFile.type,
+                ) ||
+                  selectedDemoFile.size < 1 ||
+                  selectedDemoFile.size > 104_857_600);
+              if (totalSelectedFiles > 20 || invalidPhoto || invalidDemo) {
+                setPhotoUploadError(
+                  totalSelectedFiles > 20
+                    ? "A product can include up to 20 selected files, including its demo. Remove files before saving."
+                    : invalidPhoto
+                      ? `${invalidPhoto.name}: choose a JPG, PNG, or WebP image no larger than 10 MiB.`
+                      : `${selectedDemoFile?.name ?? "Demo video"}: choose an MP4 or MOV no larger than 100 MiB and 30 seconds.`,
+                );
+                return;
+              }
               const token: CompletionToken = {
                 workspaceKey,
                 instance: productFormInstanceRef.current,
@@ -2105,6 +2595,7 @@ export function BrandProductsClient(props: ClientProps) {
                 currentInstance: () => productFormInstanceRef.current,
               };
               let photos = readyPhotos;
+              let demo = readyDemo;
               if (
                 selectedPhotoFiles.length > 0 &&
                 photos.length !== selectedPhotoFiles.length
@@ -2177,6 +2668,80 @@ export function BrandProductsClient(props: ClientProps) {
                   return;
                 }
               }
+              if (selectedDemoFile && !demo) {
+                const port = props.mediaUploadPort;
+                const workspaceId = props.workspace.id;
+                if (!port || !workspaceId) {
+                  setPhotoUploadError(
+                    "Creative workspace uploads are not connected.",
+                  );
+                  return;
+                }
+                photoUploadAbortRef.current?.abort();
+                const controller = new AbortController();
+                photoUploadAbortRef.current = controller;
+                const uploadInstance = photoUploadInstanceRef.current + 1;
+                photoUploadInstanceRef.current = uploadInstance;
+                setPhotoUploadError("");
+                setPhotoUploadProgress({
+                  phase: "uploading",
+                  completedFiles: photos.length,
+                  totalFiles: totalSelectedFiles,
+                });
+                try {
+                  const uploads = await port.uploadFiles({
+                    workspaceId,
+                    generation: props.workspace.generation,
+                    purpose: "product_demo",
+                    files: [selectedDemoFile],
+                    signal: controller.signal,
+                    onProgress: (progress) => {
+                      if (
+                        !controller.signal.aborted &&
+                        activeWorkspaceKeyRef.current === workspaceKey &&
+                        photoUploadInstanceRef.current === uploadInstance
+                      )
+                        setPhotoUploadProgress({
+                          ...progress,
+                          completedFiles:
+                            photos.length + progress.completedFiles,
+                          totalFiles: totalSelectedFiles,
+                        });
+                    },
+                  });
+                  if (
+                    controller.signal.aborted ||
+                    activeWorkspaceKeyRef.current !== workspaceKey ||
+                    photoUploadInstanceRef.current !== uploadInstance
+                  )
+                    return;
+                  if (!validReadyUploads(uploads, 1))
+                    throw new Error(
+                      "Creative did not return a ready result for the selected demo video.",
+                    );
+                  demo = uploads[0] ?? null;
+                  setReadyDemo(demo);
+                  setPhotoUploadProgress(null);
+                  if (
+                    !isCompletionCurrent(
+                      token,
+                      activeWorkspaceKeyRef.current,
+                      productFormInstanceRef.current,
+                    )
+                  )
+                    return;
+                } catch (caught) {
+                  if (
+                    !controller.signal.aborted &&
+                    activeWorkspaceKeyRef.current === workspaceKey &&
+                    photoUploadInstanceRef.current === uploadInstance
+                  ) {
+                    setPhotoUploadProgress(null);
+                    setPhotoUploadError(errorMessage(caught));
+                  }
+                  return;
+                }
+              }
               try {
                 const response = await state.mutate(
                   "/api/brand/:workspaceId/products",
@@ -2193,6 +2758,14 @@ export function BrandProductsClient(props: ClientProps) {
                           })),
                         }
                       : {}),
+                    ...(demo
+                      ? {
+                          demo: {
+                            assetId: demo.assetId,
+                            expectedAssetVersion: demo.version,
+                          },
+                        }
+                      : {}),
                   },
                   completion,
                 );
@@ -2206,11 +2779,16 @@ export function BrandProductsClient(props: ClientProps) {
                 )
                   return;
                 const photoCount = photos.length;
+                const hasDemo = !!demo;
                 closeProductForm();
                 void state.load();
                 props.notify(
-                  photoCount
-                    ? `Product saved with ${photoCount} ready photo${photoCount === 1 ? "" : "s"}.`
+                  photoCount || hasDemo
+                    ? `Product saved with ${photoCount} ready photo${photoCount === 1 ? "" : "s"}${
+                        hasDemo
+                          ? `${photoCount ? " and a" : "A"} ready demo video`
+                          : ""
+                      }.`
                     : "Product saved.",
                 );
               } catch (caught) {
@@ -2261,19 +2839,39 @@ export function BrandProductsClient(props: ClientProps) {
               />
             </label>
             {props.mediaUploadPort ? (
-              <label>
-                Product photos
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={(event) => {
-                    const files = Array.from(event.currentTarget.files ?? []);
-                    event.currentTarget.value = "";
-                    handleProductPhotos(files);
-                  }}
-                />
-              </label>
+              <>
+                <label>
+                  Product photos
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    onChange={(event) => {
+                      const files = Array.from(event.currentTarget.files ?? []);
+                      event.currentTarget.value = "";
+                      handleProductPhotos(files);
+                    }}
+                  />
+                </label>
+                <label>
+                  Product demo video (optional)
+                  <input
+                    type="file"
+                    accept="video/mp4,video/quicktime"
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0] ?? null;
+                      event.currentTarget.value = "";
+                      handleProductDemo(file);
+                    }}
+                  />
+                </label>
+                <p className="field-note">
+                  Up to 20 selected files total, including the demo. Photos may
+                  be JPG, PNG, or WebP up to 10 MiB each. A demo may be MP4 or
+                  MOV up to 100 MiB and 30 seconds; Creative checks the actual
+                  file before it can be attached.
+                </p>
+              </>
             ) : (
               <p className="field-note">
                 Photos can be added when Creative’s workspace upload port is
@@ -2306,11 +2904,27 @@ export function BrandProductsClient(props: ClientProps) {
                 them when this product saves.
               </p>
             )}
+            {selectedDemoFile && (
+              <div className="field-note">
+                <p>
+                  Product demo: {selectedDemoFile.name} ·{" "}
+                  {readyDemo ? "ready" : "selected, not attached"}
+                </p>
+                <Button onClick={() => handleProductDemo(null)}>
+                  Remove selected demo
+                </Button>
+              </div>
+            )}
+            {readyDemo && !selectedDemoFile && (
+              <p role="status">
+                Product demo is ready to attach when this product saves.
+              </p>
+            )}
             {photoUploadProgress && (
               <p role="status">
                 {photoUploadProgress.phase === "uploading"
-                  ? `Uploading photos (${photoUploadProgress.completedFiles}/${photoUploadProgress.totalFiles})…`
-                  : "Checking photo readiness…"}
+                  ? `Uploading selected media (${photoUploadProgress.completedFiles}/${photoUploadProgress.totalFiles})…`
+                  : "Checking media readiness…"}
               </p>
             )}
             {photoUploadError && <p role="alert">{photoUploadError}</p>}
@@ -2462,6 +3076,136 @@ export function BrandProductsClient(props: ClientProps) {
               {productPhotoManager.saving
                 ? "Saving order…"
                 : "Save photo order"}
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {productDemoManager && (
+        <Modal
+          title={`Manage demo video: ${productDemoManager.productName}`}
+          onClose={closeProductDemoManager}
+        >
+          <p>
+            Attach one optional MP4 or MOV demo video, up to 100 MiB and 30
+            seconds. Creative verifies the media before Brand attaches it.
+          </p>
+          {productDemoManager.attached ? (
+            <div className="surface field-note">
+              <p>
+                Saved demo availability:{" "}
+                {productDemoManager.attached.availability}.
+              </p>
+              {productDemoManager.attached.availability === "ready" &&
+                productDemoManager.attached.previewUrl && (
+                  <a
+                    href={productDemoManager.attached.previewUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View private demo preview
+                  </a>
+                )}
+              <Button
+                disabled={
+                  productDemoManager.saving || productDemoManager.uploading
+                }
+                onClick={() => void detachProductDemo()}
+              >
+                Detach saved demo
+              </Button>
+            </div>
+          ) : (
+            <p>No demo video is attached to this product.</p>
+          )}
+          <label>
+            {productDemoManager.attached
+              ? "Replace demo video"
+              : "Choose demo video"}
+            <input
+              type="file"
+              accept="video/mp4,video/quicktime"
+              disabled={
+                productDemoManager.saving || productDemoManager.uploading
+              }
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0] ?? null;
+                event.currentTarget.value = "";
+                const invalid =
+                  file &&
+                  (!["video/mp4", "video/quicktime"].includes(file.type) ||
+                    file.size < 1 ||
+                    file.size > 104_857_600);
+                setProductDemoManager((current) =>
+                  current
+                    ? {
+                        ...current,
+                        file,
+                        selectionInvalid: !!invalid,
+                        asset: null,
+                        error: invalid
+                          ? `${file?.name}: choose an MP4 or MOV no larger than 100 MiB and 30 seconds.`
+                          : "",
+                      }
+                    : current,
+                );
+              }}
+            />
+          </label>
+          {productDemoManager.file && (
+            <p role="status">
+              {productDemoManager.file.name} ·{" "}
+              {productDemoManager.asset
+                ? "ready to attach"
+                : "selected, not attached"}
+            </p>
+          )}
+          {productDemoManager.uploading && (
+            <p role="status">
+              Uploading and checking demo video with Creative…
+            </p>
+          )}
+          {productDemoManager.error && (
+            <p role="alert">{productDemoManager.error}</p>
+          )}
+          {productDemoManager.error && state.conflicted && (
+            <div className="field-note">
+              Reload the current version to rebase, then retry the demo change.
+              Your selected file and verified asset will stay here.
+              <Button
+                disabled={productDemoManager.saving || state.loading}
+                onClick={() => void reloadProductDemoForRebase()}
+              >
+                Reload current version
+              </Button>
+            </div>
+          )}
+          <div className="modal-actions">
+            <Button
+              disabled={
+                productDemoManager.saving || productDemoManager.uploading
+              }
+              onClick={closeProductDemoManager}
+            >
+              Close
+            </Button>
+            <Button
+              className="dark"
+              disabled={
+                productDemoManager.saving ||
+                productDemoManager.uploading ||
+                !productDemoManager.file ||
+                productDemoManager.selectionInvalid ||
+                state.conflicted
+              }
+              onClick={() => void saveProductDemo()}
+            >
+              {productDemoManager.saving
+                ? "Saving demo…"
+                : productDemoManager.error && !state.conflicted
+                  ? "Retry upload or attach"
+                  : productDemoManager.attached
+                    ? "Replace demo"
+                    : "Attach demo"}
             </Button>
           </div>
         </Modal>

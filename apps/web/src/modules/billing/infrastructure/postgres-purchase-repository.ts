@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
+import { assertServiceCapability } from "@/lib/jobs/service";
 import type {
   BillingDatabase,
   BillingTransaction,
@@ -24,9 +25,11 @@ type Row = {
   authorized_minor: string | number | bigint;
   authorization_expires_at: Date | string | null;
   refunded_minor: string | number | bigint;
+  pending_refund_minor: string | number | bigint;
   evidence_version: number;
   provider: string | null;
   provider_payment_id: string | null;
+  checkout_session_id?: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -57,11 +60,15 @@ function map(row: Row): PurchaseEvidence {
     observedAt: new Date(row.updated_at).toISOString(),
   };
 }
+function maxMinor(left: bigint, right: bigint): bigint {
+  return left > right ? left : right;
+}
+class CaptureLeaseLostDuringCommit extends Error {}
 
 export function createPostgresPurchasePaymentRepository(
   db: BillingDatabase,
 ): PurchasePaymentRepository {
-  return {
+  const repository: PurchasePaymentRepository = {
     transaction: <T>(
       operationId: string,
       work: (tx: PurchasePaymentTx) => Promise<T>,
@@ -238,5 +245,419 @@ export function createPostgresPurchasePaymentRepository(
         };
         return work(repositoryTx);
       }),
+    reconcileAdmittedPurchaseCapture: async (input) => {
+      assertServiceCapability(input.capability, "billing.jobs.run");
+      const uuid =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (!uuid.test(input.outboxId) || !uuid.test(input.leaseToken))
+        throw new Error("Capture lease is invalid");
+      type Outbox = {
+        id: string;
+        kind: string;
+        effect_key: string;
+        payload: Record<string, unknown>;
+        state: string;
+        lease_token: string | null;
+        lease_until: Date | string | null;
+      };
+      type Effect = {
+        request_id: string;
+        kind: string;
+        amount_minor: string;
+        state: string;
+        initiator_user_id: string;
+        expected_version: number | null;
+        supplier_evidence_id: string | null;
+        supplier_evidence_revision: number | null;
+        supplier_evidence_hash: string | null;
+        provider_effect_id: string | null;
+      };
+      type Selection = {
+        binding: PurchaseBinding;
+        evidence: PurchaseEvidence;
+        requestId: string;
+        expectedVersion: number;
+        supplierEvidenceId: string;
+        supplierEvidenceRevision: number;
+        supplierEvidenceHash: string;
+      };
+      type SelectionResult =
+        | { kind: "lease_lost" }
+        | { kind: "retry"; evidence?: PurchaseEvidence }
+        | { kind: "selected"; selection: Selection };
+      const payloadMatchesIfPresent = (
+        payload: Record<string, unknown>,
+        key: string,
+        authoritative: string,
+      ) => payload[key] === undefined || payload[key] === authoritative;
+      const selected: SelectionResult = await db.transaction(async (rawTx) => {
+        const tx = rawTx as BillingTransaction;
+        const initial = rows<Outbox>(
+          await tx.execute(
+            sql`select id,kind,effect_key,payload,state,lease_token,lease_until
+              from billing_provider_outbox where id=${input.outboxId}
+                and kind='purchase_capture' and state='processing'
+                and lease_token=${input.leaseToken} and lease_until > clock_timestamp()`,
+          ),
+        )[0];
+        if (!initial) return { kind: "lease_lost" as const };
+        const payload = initial.payload;
+        const operationId = payload?.operationId;
+        const requestId = payload?.requestId;
+        if (
+          typeof operationId !== "string" ||
+          !uuid.test(operationId) ||
+          typeof requestId !== "string" ||
+          requestId.length < 1 ||
+          requestId.length > 128
+        )
+          return { kind: "retry" as const };
+        const payment = rows<Row>(
+          await tx.execute(
+            sql`select * from billing_purchase_payments where operation_id=${operationId} for update`,
+          ),
+        )[0];
+        if (!payment) return { kind: "retry" as const };
+        const effect = rows<Effect>(
+          await tx.execute(sql`
+            select request_id,kind,amount_minor::text,state,initiator_user_id,expected_version,
+              supplier_evidence_id,supplier_evidence_revision,supplier_evidence_hash,provider_effect_id
+            from billing_purchase_effects where operation_id=${operationId} and request_id=${requestId} for update`),
+        )[0];
+        const outbox = rows<Outbox>(
+          await tx.execute(
+            sql`select id,kind,effect_key,payload,state,lease_token,lease_until
+              from billing_provider_outbox where id=${input.outboxId}
+                and kind='purchase_capture' and state='processing'
+                and lease_token=${input.leaseToken} and lease_until > clock_timestamp()
+              for update`,
+          ),
+        )[0];
+        if (!outbox) return { kind: "lease_lost" as const };
+        const currentEvidence = map(payment);
+        const proofValid = Boolean(
+          effect &&
+            effect.kind === "capture" &&
+            ["pending", "unknown", "confirmed"].includes(effect.state) &&
+            effect.amount_minor === payment.amount_minor.toString() &&
+            effect.initiator_user_id === payment.initiator_user_id &&
+            Number.isSafeInteger(effect.expected_version) &&
+            (effect.expected_version ?? 0) > 0 &&
+            typeof effect.supplier_evidence_id === "string" &&
+            effect.supplier_evidence_id.length > 0 &&
+            Number.isSafeInteger(effect.supplier_evidence_revision) &&
+            (effect.supplier_evidence_revision ?? 0) > 0 &&
+            typeof effect.supplier_evidence_hash === "string" &&
+            /^[0-9a-f]{64}$/i.test(effect.supplier_evidence_hash) &&
+            payload.expectedVersion === effect.expected_version &&
+            payload.amountMinor === effect.amount_minor &&
+            payload.supplierEvidenceId === effect.supplier_evidence_id &&
+            payload.supplierEvidenceRevision ===
+              effect.supplier_evidence_revision &&
+            payload.supplierEvidenceHash === effect.supplier_evidence_hash &&
+            outbox.effect_key ===
+              `purchase:${operationId}:capture:${requestId}` &&
+            (payment.provider === null || payment.provider === "stripe") &&
+            typeof payment.provider_payment_id === "string" &&
+            /^cs_(test_|live_)[A-Za-z0-9]+$/.test(
+              payment.provider_payment_id,
+            ) &&
+            (!payment.checkout_session_id ||
+              payment.checkout_session_id === payment.provider_payment_id),
+        );
+        if (!proofValid) return { kind: "retry", evidence: currentEvidence };
+        const binding: PurchaseBinding = {
+          operationId,
+          workspaceId: payment.workspace_id,
+          orderId: payment.order_id,
+          amountMinor: String(payment.amount_minor),
+          currency: payment.currency,
+        };
+        if (
+          !payloadMatchesIfPresent(
+            payload,
+            "workspaceId",
+            binding.workspaceId,
+          ) ||
+          !payloadMatchesIfPresent(payload, "orderId", binding.orderId) ||
+          !payloadMatchesIfPresent(
+            payload,
+            "initiatorUserId",
+            payment.initiator_user_id,
+          ) ||
+          !payloadMatchesIfPresent(payload, "currency", binding.currency) ||
+          !payloadMatchesIfPresent(payload, "provider", "stripe") ||
+          !payloadMatchesIfPresent(
+            payload,
+            "providerPaymentId",
+            currentEvidence.providerPaymentId ?? "",
+          )
+        )
+          return { kind: "retry", evidence: currentEvidence };
+        const selection: Selection = {
+          binding,
+          evidence: currentEvidence,
+          requestId,
+          expectedVersion: effect.expected_version as number,
+          supplierEvidenceId: effect.supplier_evidence_id as string,
+          supplierEvidenceRevision: effect.supplier_evidence_revision as number,
+          supplierEvidenceHash: effect.supplier_evidence_hash as string,
+        };
+        return { kind: "selected" as const, selection };
+      });
+      if (selected.kind === "lease_lost") return { disposition: "lease_lost" };
+      if (selected.kind === "retry")
+        return {
+          disposition: "retry",
+          ...(selected.evidence ? { observedEvidence: selected.evidence } : {}),
+        };
+
+      let observation: Awaited<ReturnType<typeof input.observe>>;
+      try {
+        observation = await input.observe(
+          selected.selection.binding,
+          selected.selection.evidence,
+        );
+      } catch {
+        return {
+          disposition: "retry",
+          observedEvidence: selected.selection.evidence,
+        };
+      }
+      const candidate = observation.evidence;
+      const proof = observation.fullCapture;
+      if (
+        !candidate ||
+        !proof ||
+        proof.provider !== "stripe" ||
+        proof.checkoutSessionId !==
+          selected.selection.evidence.providerPaymentId ||
+        !/^pi_[A-Za-z0-9]+$/.test(proof.paymentIntentId) ||
+        !/^ch_[A-Za-z0-9]+$/.test(proof.chargeId) ||
+        proof.intentStatus !== "succeeded" ||
+        proof.amountMinor !== selected.selection.binding.amountMinor ||
+        proof.amountReceivedMinor !== selected.selection.binding.amountMinor ||
+        proof.chargeAmountMinor !== selected.selection.binding.amountMinor ||
+        !/^\d{1,12}$/.test(proof.refundedMinor) ||
+        BigInt(proof.refundedMinor) >
+          BigInt(selected.selection.binding.amountMinor) ||
+        proof.currency !== selected.selection.binding.currency ||
+        candidate.operationId !== selected.selection.binding.operationId ||
+        candidate.workspaceId !== selected.selection.binding.workspaceId ||
+        candidate.orderId !== selected.selection.binding.orderId ||
+        candidate.initiatorUserId !==
+          selected.selection.evidence.initiatorUserId ||
+        candidate.evidenceId !== selected.selection.evidence.evidenceId ||
+        candidate.version !== selected.selection.evidence.version + 1 ||
+        candidate.provider !== "stripe" ||
+        candidate.providerPaymentId !==
+          selected.selection.evidence.providerPaymentId ||
+        candidate.amountMinor !== selected.selection.binding.amountMinor ||
+        candidate.currency !== selected.selection.binding.currency ||
+        candidate.paidMinor !== selected.selection.binding.amountMinor ||
+        !/^\d{1,12}$/.test(candidate.refundedMinor) ||
+        candidate.refundedMinor !== proof.refundedMinor ||
+        !["paid", "partially_refunded", "refunded"].includes(candidate.state)
+      )
+        return {
+          disposition: "retry",
+          ...(candidate ? { observedEvidence: candidate } : {}),
+        };
+
+      assertServiceCapability(input.capability, "billing.jobs.run");
+      try {
+        return await db.transaction(async (rawTx) => {
+          const tx = rawTx as BillingTransaction;
+          const { binding, evidence, requestId } = selected.selection;
+          const payment = rows<Row>(
+            await tx.execute(
+              sql`select * from billing_purchase_payments where operation_id=${binding.operationId} for update`,
+            ),
+          )[0];
+          if (!payment) return { disposition: "retry" as const };
+          const effect = rows<Effect>(
+            await tx.execute(sql`
+            select request_id,kind,amount_minor::text,state,initiator_user_id,expected_version,
+              supplier_evidence_id,supplier_evidence_revision,supplier_evidence_hash,provider_effect_id
+            from billing_purchase_effects where operation_id=${binding.operationId}
+              and request_id=${requestId} for update`),
+          )[0];
+          const outbox = rows<Outbox>(
+            await tx.execute(
+              sql`select id,kind,effect_key,payload,state,lease_token,lease_until
+              from billing_provider_outbox where id=${input.outboxId}
+                and kind='purchase_capture' and state='processing'
+                and lease_token=${input.leaseToken} and lease_until > clock_timestamp()
+              for update`,
+            ),
+          )[0];
+          if (!outbox) return { disposition: "lease_lost" as const };
+          if (
+            effect?.kind !== "capture" ||
+            effect.amount_minor !== binding.amountMinor ||
+            !["pending", "unknown", "confirmed"].includes(effect.state) ||
+            effect.initiator_user_id !== evidence.initiatorUserId ||
+            effect.expected_version !== selected.selection.expectedVersion ||
+            effect.supplier_evidence_id !==
+              selected.selection.supplierEvidenceId ||
+            effect.supplier_evidence_revision !==
+              selected.selection.supplierEvidenceRevision ||
+            effect.supplier_evidence_hash !==
+              selected.selection.supplierEvidenceHash ||
+            outbox?.kind !== "purchase_capture" ||
+            outbox.payload?.operationId !== binding.operationId ||
+            outbox.payload?.requestId !== requestId ||
+            outbox.payload?.expectedVersion !==
+              selected.selection.expectedVersion ||
+            outbox.payload?.amountMinor !== binding.amountMinor ||
+            outbox.payload?.supplierEvidenceId !==
+              selected.selection.supplierEvidenceId ||
+            outbox.payload?.supplierEvidenceRevision !==
+              selected.selection.supplierEvidenceRevision ||
+            outbox.payload?.supplierEvidenceHash !==
+              selected.selection.supplierEvidenceHash ||
+            !payloadMatchesIfPresent(
+              outbox.payload,
+              "workspaceId",
+              binding.workspaceId,
+            ) ||
+            !payloadMatchesIfPresent(
+              outbox.payload,
+              "orderId",
+              binding.orderId,
+            ) ||
+            !payloadMatchesIfPresent(
+              outbox.payload,
+              "initiatorUserId",
+              evidence.initiatorUserId,
+            ) ||
+            !payloadMatchesIfPresent(
+              outbox.payload,
+              "currency",
+              binding.currency,
+            ) ||
+            !payloadMatchesIfPresent(outbox.payload, "provider", "stripe") ||
+            !payloadMatchesIfPresent(
+              outbox.payload,
+              "providerPaymentId",
+              evidence.providerPaymentId ?? "",
+            ) ||
+            outbox?.effect_key !==
+              `purchase:${binding.operationId}:capture:${requestId}` ||
+            payment.workspace_id !== binding.workspaceId ||
+            payment.order_id !== binding.orderId ||
+            String(payment.amount_minor) !== binding.amountMinor ||
+            payment.currency !== binding.currency ||
+            payment.initiator_user_id !== evidence.initiatorUserId ||
+            (payment.provider ?? "stripe") !== evidence.provider ||
+            payment.provider_payment_id !== evidence.providerPaymentId ||
+            (payment.checkout_session_id !== null &&
+              payment.checkout_session_id !== evidence.providerPaymentId)
+          )
+            return {
+              disposition: "retry" as const,
+              observedEvidence: map(payment),
+            };
+          if (payment.evidence_version !== evidence.version)
+            return {
+              disposition: "retry" as const,
+              observedEvidence: map(payment),
+            };
+          assertServiceCapability(input.capability, "billing.jobs.run");
+
+          const paid = BigInt(payment.paid_minor);
+          const refunded = BigInt(payment.refunded_minor);
+          const observedRefunded = BigInt(candidate.refundedMinor);
+          if (
+            effect.state === "confirmed" &&
+            paid === BigInt(binding.amountMinor) &&
+            refunded <= paid &&
+            refunded >= observedRefunded &&
+            ["paid", "partially_refunded", "refunded"].includes(payment.state)
+          ) {
+            const completed = rows<{ id: string }>(
+              await tx.execute(sql`
+            update billing_provider_outbox set state='completed',lease_token=null,lease_until=null
+            where id=${input.outboxId} and kind='purchase_capture' and state='processing'
+              and lease_token=${input.leaseToken} and lease_until > clock_timestamp()
+            returning id`),
+            );
+            if (completed.length !== 1)
+              throw new CaptureLeaseLostDuringCommit();
+            return {
+              disposition: "committed_completed" as const,
+              evidence: map(payment),
+            };
+          }
+          const nextPaid = maxMinor(BigInt(candidate.paidMinor), paid);
+          const nextRefunded = maxMinor(observedRefunded, refunded);
+          const pendingRefund = BigInt(payment.pending_refund_minor);
+          if (
+            nextPaid !== BigInt(binding.amountMinor) ||
+            nextRefunded > nextPaid
+          )
+            return {
+              disposition: "retry" as const,
+              observedEvidence: map(payment),
+            };
+          if (pendingRefund > maxMinor(BigInt(0), nextPaid - nextRefunded))
+            return {
+              disposition: "retry" as const,
+              observedEvidence: map(payment),
+            };
+          const nextState =
+            nextRefunded >= nextPaid
+              ? "refunded"
+              : nextRefunded > BigInt(0)
+                ? "partially_refunded"
+                : "paid";
+          const updated = rows<Row>(
+            await tx.execute(sql`
+          update billing_purchase_payments set state=${nextState},
+            paid_minor=${nextPaid.toString()}, authorized_minor=0,
+            refunded_minor=${nextRefunded.toString()},provider='stripe',
+            evidence_version=evidence_version+1,updated_at=${candidate.observedAt}
+          where operation_id=${binding.operationId} and evidence_version=${evidence.version}
+          returning *`),
+          )[0];
+          if (!updated)
+            return {
+              disposition: "retry" as const,
+              observedEvidence: map(payment),
+            };
+          assertServiceCapability(input.capability, "billing.jobs.run");
+          const confirmedEffect = rows<{ id: string }>(
+            await tx.execute(sql`
+          update billing_purchase_effects set state='confirmed'
+          where operation_id=${binding.operationId} and request_id=${requestId} and kind='capture'
+            and initiator_user_id=${evidence.initiatorUserId}
+            and expected_version=${selected.selection.expectedVersion}
+            and supplier_evidence_id=${selected.selection.supplierEvidenceId}
+            and supplier_evidence_revision=${selected.selection.supplierEvidenceRevision}
+            and supplier_evidence_hash=${selected.selection.supplierEvidenceHash}
+            returning id`),
+          );
+          if (confirmedEffect.length !== 1)
+            throw new Error("Capture effect changed during commit");
+          const completed = rows<{ id: string }>(
+            await tx.execute(sql`
+          update billing_provider_outbox set state='completed',lease_token=null,lease_until=null
+          where id=${input.outboxId} and kind='purchase_capture' and state='processing'
+            and lease_token=${input.leaseToken} and lease_until > clock_timestamp()
+          returning id`),
+          );
+          if (completed.length !== 1) throw new CaptureLeaseLostDuringCommit();
+          return {
+            disposition: "committed_completed" as const,
+            evidence: map(updated),
+          };
+        });
+      } catch (error) {
+        if (error instanceof CaptureLeaseLostDuringCommit)
+          return { disposition: "lease_lost" };
+        throw error;
+      }
+    },
   };
+  return repository;
 }

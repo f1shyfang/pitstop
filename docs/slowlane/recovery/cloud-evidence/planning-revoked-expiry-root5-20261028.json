@@ -1,0 +1,111 @@
+{
+  "status": "accepted-bounded-native-observation",
+  "wholeDomainAccepted": false,
+  "sourceCommit": "d8b308867c495e04cc7aea91ff7e4366896c50b5",
+  "sourceTree": "dbceadec3c0971463fa18f81b76fd324e7df5053",
+  "sourceReview": {
+    "agent": "/root/continuation_planning",
+    "decision": "FULL SOURCE PASS"
+  },
+  "receiptReview": {
+    "agent": "/root/continuation_planning",
+    "decision": "RECEIPT PASS",
+    "repeatedFullInstalledScan": false
+  },
+  "inputs": {
+    "files": {
+      "apps/web/drizzle/0000_create_users.sql": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+      "apps/web/drizzle/0001_sudden_salo.sql": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070",
+      "apps/web/drizzle/0002_identity_foundation.sql": "cb52a50fb912b3a27bdbafbb2c1a2e7ff3438acbf251e9297be91228006e7b7e",
+      "apps/web/drizzle/0003_brand.sql": "0e52dd190976ce63e101268000c44d3a55d92d1a5032f973935028eae57399ea",
+      "apps/web/drizzle/0004_intelligence.sql": "8eef9802585a35181994212b443d8600dab73682e273193461eb6e5aafddf87b",
+      "apps/web/drizzle/0005_planning.sql": "82dafd3a773dd14958eb24aae26a77ea2d84d2995b9533884d4b61e42fbb3330",
+      "apps/web/drizzle/0006_creative.sql": "562c2567c80495fbc30f1d9efdc524bcb0c11c191b8f2b45ce6e6516a4fbb749",
+      "apps/web/drizzle/0007_publishing.sql": "563edd02a52003ee51b11684d19d4467d041a9268564fe73775cd111744d06ef",
+      "apps/web/drizzle/0008_advertising.sql": "2322a57c46b5374630af7df3dab9190f1961581b0b65436180e479e69d9114f4",
+      "apps/web/drizzle/0009_performance.sql": "fd28627e0d25685eb0539aacbb710c74dc213c17c4e39ebf3ce3530bce0b68b3",
+      "apps/web/drizzle/0010_billing.sql": "a52acf0071196059101dbe33790f8f296f9aca9677fa8bd0148226b66bbe01ce",
+      "apps/web/drizzle/0011_provisioning.sql": "6a0656d3a7eb66df3e1650cc1e4d7875947b2d3beff4c78cdb9943f0027428fe",
+      "apps/web/drizzle/0012_billing_resource_allocation_workspace_id_unique.sql": "643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de",
+      "apps/web/package.json": "d42e78212babc789fdf35946161f50d7b68ce971ad56864188b0a27d0b38aeb8",
+      "apps/web/src/lib/api/contracts.ts": "403a86af1867f555bbf862275801e9af55d3e35755bdad29c57dee253af04246",
+      "apps/web/src/lib/api/errors.ts": "302a718d13897c4ed7aac916bd68adfbbbe8bbaa9ba2c071ea23af108c1c777e",
+      "apps/web/src/lib/audit.ts": "39eddfa0568b81f468685fadd519124b7d95c8326ec554c990bfcc4d93c36b3e",
+      "apps/web/src/lib/auth/workspace.ts": "6820bf0c6634e6f56f8c202a71a9114f2f490394f36a2c16e4a40b9d55863771",
+      "apps/web/src/lib/db/index.ts": "61d6c9aa85bf75b527c8590b595ded7fecd82b4753e61b9e8f92379724b0586d",
+      "apps/web/src/lib/db/schema.ts": "9bcd79872ce48ce24a7b5ecd9c47c3d2f5834437bb08d764f06225ad18d3208e",
+      "apps/web/src/lib/jobs/service.ts": "48ff38676b5371da4be6b17682b0b948f93f53d3f315256808c245484250895c",
+      "apps/web/src/modules/identity/application/workspaces.ts": "abbecd73a5ab88534794e3fe17ec4c8bcf77383f6de3ccfd8b965312861afec8",
+      "apps/web/src/modules/identity/domain/ids.ts": "70e0a31b06859bd5d4800372ef6eeb16fce467df9263491c8c75e553c990ac1b",
+      "apps/web/src/modules/planning/application/relay-worker.ts": "d4a1534fd7fbfa7ad55bce4ad2293553c13a4024bae5b5f4975aa69bb2b73960",
+      "apps/web/src/modules/planning/infrastructure/audit-actions.ts": "add1a9c11102ec42c3d56e1ea8a41d7ab060e28d01c9fc23ec471f8b6c0eded6",
+      "apps/web/src/modules/planning/infrastructure/identity-runtime.ts": "5e19f632f305a348d0ea09916b480e2eb843181385c3b44b5a70664813d45f3c",
+      "apps/web/src/modules/planning/infrastructure/planning-sql-connection.ts": "b6324e33113e0acb7888f96dce717901cb6eabff8484f84d18947792d373216c",
+      "apps/web/src/modules/planning/infrastructure/postgres-relay-store.test.ts": "cd3a17ff3d096463d6334d4ef0e4290958a3c9e0932170625c90d37cb001af53",
+      "apps/web/src/modules/planning/infrastructure/postgres-relay-store.ts": "f79dadbc72c72344425c6f4dbb07eb9d83fa55ca1b782a90177ac6ecf600663b",
+      "apps/web/src/modules/planning/infrastructure/relay-gateway.ts": "ac950e667622edaa1f0515fd1ce42ee0ee951e387538b4dc3e41d84233a64521",
+      "apps/web/src/modules/planning/infrastructure/relay-revoked-expiry.postgres.integration.test.ts": "65fd6d753b6c9c5af9301bcec51ee3f00753c500b1d3910cacf768786adf25e3",
+      "apps/web/src/modules/planning/infrastructure/relay-revoked-expiry.ts": "acf0f6885845a858be08686f09e91a93037f7e44f868d1719a6fb8a965983e4d",
+      "apps/web/src/modules/planning/infrastructure/relay-runtime.test.ts": "db336b545880c54c72eb41e94709d6e6d608182cda20ccfdedd230edf5a9b08e",
+      "apps/web/src/modules/planning/infrastructure/relay-runtime.ts": "59725e4738373278c0f76caeeb933be2b653c6689fa820a8feaee92a134f4b05",
+      "apps/web/vitest.config.ts": "4bb20b60aa6e8ee330f9f9f98811248e97ce7be980a7d784c3fb281a2c372ddd",
+      "package.json": "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
+      "pnpm-lock.yaml": "3f7c6d67da7167c530b3a3e769bcd7c54e8ae84b21243bb4e876f5a55a20e3cd",
+      "pnpm-workspace.yaml": "9a0d4d779d3d720f12d3a9ff448fe974b7fba35cffbc9780f4b824c59c49f452"
+    },
+    "installedTreeSha256": "f797c27f23800c0dbd523bdeb8de8dbf3f45ba05eb85f727d6a0c87a83ecb58a",
+    "fileCount": 31009,
+    "visitedCount": 5236
+  },
+  "process": {
+    "sourceCommit": "d8b308867c495e04cc7aea91ff7e4366896c50b5",
+    "grantSha256": "bfba303ab023c0638021d2a0672c063ecd2b5875ce2bb6ff692db404af2039ab",
+    "identity": {
+      "database_oid": "474941",
+      "database_name": "slowlane_test_planning_revoked_expiry_20261027",
+      "database_owner": "slowlane_test",
+      "current_user": "slowlane_test",
+      "session_user": "slowlane_test",
+      "current_schema": "public",
+      "server_address": "172.17.0.2/32",
+      "server_port": 5432,
+      "server_version_num": "180006",
+      "postmaster_start": "2026-10-28 07:29:37.219887+00"
+    },
+    "exitCode": 0,
+    "signal": null,
+    "error": null,
+    "elapsedMs": 23313,
+    "revokedAt": "2026-10-28T13:02:30.364Z",
+    "logSha256": "b1688522b7844a979e88a66deb772026f8f43914a769545e2cf3ce3b04b5ef13"
+  },
+  "nativeResult": {
+    "passed": 13,
+    "skipped": 2,
+    "skipReason": "host benchmark cases not enabled in native run",
+    "nativeMatrices": 1,
+    "nativeMatrixMs": 12904,
+    "vitestDurationMs": 22840,
+    "fixtureWorkCapMs": 25000,
+    "sharedCleanupMs": 20000
+  },
+  "localChecks": {
+    "focusedPassed": 39,
+    "focusedSkipped": 2,
+    "focusedFailed": 1,
+    "failure": "existing PGlite rollback test timed out at unchanged30000ms",
+    "isolatedRenewalPassed": 1,
+    "isolatedNameFilteredSkipped": 11,
+    "isolatedTestMs": 2423,
+    "freshFullSuiteGreen": false,
+    "typegenLog": "/workspace/slowlane-planning-root7-timeout-renewal-typegen-20261028.log",
+    "typecheckLog": "/workspace/slowlane-planning-root7-timeout-renewal-typecheck-20261028.log"
+  },
+  "preservedPriorOid": "460275",
+  "retainedSuccessfulOid": "474941",
+  "limitations": [
+    "No provider calls or financial settlement acceptance",
+    "No live revoked settlement acceptance",
+    "No whole Planning acceptance"
+  ]
+}

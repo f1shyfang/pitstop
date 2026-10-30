@@ -13,6 +13,12 @@ export function ensurePlanningAuditActionsRegistered(): void {
     "campaign.created": { targetType: "campaign", metadata: {} },
     "audience.created": { targetType: "audience", metadata: {} },
     "audience.archived": { targetType: "audience", metadata: {} },
+    "angle.created": { targetType: "angle", metadata: {} },
+    "angle.updated": {
+      targetType: "angle",
+      metadata: { fields: { kind: "fields", values: ["name", "description"] } },
+    },
+    "angle.archived": { targetType: "angle", metadata: {} },
     "campaign.updated": {
       targetType: "campaign",
       metadata: {
@@ -58,7 +64,7 @@ export function ensurePlanningAuditActionsRegistered(): void {
       targetType: "request",
       metadata: { state: { kind: "enum", values: ["pending"] } },
     },
-    "planning.relay_job_changed": {
+    relay_job_changed: {
       targetType: "request",
       metadata: {
         state: {

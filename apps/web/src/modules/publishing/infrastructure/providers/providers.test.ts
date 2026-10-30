@@ -5,9 +5,9 @@ import {
   type ProviderTransport,
 } from "../transport";
 import {
+  instagramCreateReel,
   instagramPublicEvidence,
   instagramPublishReel,
-  instagramCreateReel,
 } from "./instagram";
 import {
   linkedinCreatePublicPost,
@@ -132,8 +132,12 @@ describe("real provider protocol adapters with network-blocking transports", () 
   });
 
   it("accepts YouTube 308 acknowledgements through the fixed-host transport", async () => {
-    const fetcher = vi.fn(async () =>
-      new Response(null, { status: 308, headers: { range: "bytes=0-524287" } }),
+    const fetcher = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 308,
+          headers: { range: "bytes=0-524287" },
+        }),
     );
     const result = await youtubeUploadChunk(
       createProviderTransport(fetcher as typeof fetch),
@@ -324,7 +328,10 @@ describe("real provider protocol adapters with network-blocking transports", () 
     const instagram = await instagramPublicEvidence(
       {
         request: async () =>
-          json({ id: "other-media", permalink: "https://www.instagram.com/p/x/" }),
+          json({
+            id: "other-media",
+            permalink: "https://www.instagram.com/p/x/",
+          }),
       },
       { version: "v99.0", token: "x", mediaId: "requested-media" },
     );
@@ -371,7 +378,10 @@ describe("real provider protocol adapters with network-blocking transports", () 
         tiktokBodies.push(String(request.body));
         return json({
           error: { code: "ok" },
-          data: { publish_id: "p", upload_url: "https://open-upload.tiktokapis.com/u" },
+          data: {
+            publish_id: "p",
+            upload_url: "https://open-upload.tiktokapis.com/u",
+          },
         });
       },
     };
@@ -459,11 +469,12 @@ describe("real provider protocol adapters with network-blocking transports", () 
 
   it("accepts TikTok cumulative acknowledgements for later chunks", async () => {
     const chunks = tiktokUploadChunks(15_000_000);
-    const fetcher = vi.fn(async () =>
-      new Response(null, {
-        status: 206,
-        headers: { "content-range": "bytes 0-9999999/15000000" },
-      }),
+    const fetcher = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 206,
+          headers: { "content-range": "bytes 0-9999999/15000000" },
+        }),
     );
     await expect(
       tiktokUploadChunk(createProviderTransport(fetcher as typeof fetch), {
@@ -495,7 +506,7 @@ describe("real provider protocol adapters with network-blocking transports", () 
           token: "sensitive",
         },
       ),
-    ).rejects.toThrow("Provider transport failed");
+    ).rejects.toBeInstanceOf(ProviderRequestUnknownError);
     try {
       await createProviderTransport(throwingFetcher as typeof fetch).request(
         "youtube",

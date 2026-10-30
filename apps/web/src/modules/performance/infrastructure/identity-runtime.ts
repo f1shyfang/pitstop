@@ -187,7 +187,15 @@ export function createPerformanceWorkspaceRoute(input: {
   return async (request: Request, workspaceId: string): Promise<Response> => {
     const headers = new Headers(request.headers);
     headers.set("x-performance-workspace-id", workspaceId);
-    const scoped = new Request(request, { headers });
+    const method = request.method;
+    const body = method !== "GET" && method !== "HEAD" ? request.body : null;
+    const init: RequestInit & { duplex?: "half" } = {
+      method,
+      headers,
+      signal: request.signal,
+      ...(body ? { body, duplex: "half" } : {}),
+    };
+    const scoped = new Request(request.url, init);
     return routed(scoped);
   };
 }

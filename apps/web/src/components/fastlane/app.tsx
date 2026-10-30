@@ -15,11 +15,6 @@ import {
   useWorkspace,
   type WorkspaceState,
 } from "@/components/providers/workspace-provider";
-import { useWorkspaceApi } from "@/lib/client/api-fetch";
-import {
-  BillingCreditBalance,
-  BillingSidebarLink,
-} from "@/modules/billing/client/BillingSettings";
 import { HomeSummary } from "@/modules/performance/client/HomeSummary";
 import {
   idempotencyKey,
@@ -27,11 +22,13 @@ import {
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
 import { Brand } from "./brand";
+import { ChatThread, RecentChats, Composer as RelayComposer } from "./chat";
+
 import { Extras } from "./extras";
 import { Settings } from "./settings";
 import { Strategy } from "./strategy";
 import { Studio } from "./studio";
-import { Button, Icon, Logo, Modal, Notice, PageHeader, useStored } from "./ui";
+import { Button, Icon, Logo, Modal, PageHeader, useStored } from "./ui";
 
 const toastScope = (state: WorkspaceState) =>
   JSON.stringify([
@@ -42,7 +39,6 @@ const toastScope = (state: WorkspaceState) =>
   ]);
 
 export default function Slowlane() {
-  const { request } = useWorkspaceApi();
   const path = usePathname();
   const clerk = useClerk();
   const identity = useWorkspace();
@@ -203,6 +199,7 @@ export default function Slowlane() {
             ["Studio", "spark", "/studio"],
             ["Radar", "radar", "/radar"],
             ["Analytics", "chart", "/analytics"],
+            ["Datasets", "library", "/datasets"],
           ].map(([label, icon, href]) => (
             <Link
               href={href}
@@ -221,7 +218,6 @@ export default function Slowlane() {
                   • <span className="matrix">1</span>
                 </span>
               )}
-              {label === "Analytics" && <span className="tag">Growth</span>}
             </Link>
           ))}
         </nav>
@@ -236,7 +232,8 @@ export default function Slowlane() {
           </span>
         </Link>
         <div className="recent">
-          <span className="label">Today</span>
+          <span className="label">Recent chats</span>
+          <RecentChats workspace={workspace} />
           <Link href="/home/welcome">
             <span>
               {chatTitle.length > 16
@@ -287,10 +284,8 @@ export default function Slowlane() {
             Brand
           </Link>
           <div className="sidebar-shortcuts">
-            <Button href="/refer">Refer and earn</Button>
             <Button href="/support">Support</Button>
           </div>
-          <BillingSidebarLink request={request} />
           <button
             className="button account-menu"
             type="button"
@@ -305,12 +300,8 @@ export default function Slowlane() {
               <strong>{actorName}</strong>
               <small>{identity.actor?.email ?? ""}</small>
               <small>{workspace}</small>
-              <BillingCreditBalance request={request} />
-              <small>
-                Workspace billing
-                <br />
-                not connected
-              </small>
+              <small>FREE pilot</small>
+              <small>Usage is not available here yet.</small>
             </span>
             <Icon name={menu === "account" ? "down" : "up"} size={15} />
           </button>
@@ -353,14 +344,14 @@ export default function Slowlane() {
           />
         ) : identity.status === "ready" && identity.actor ? (
           <section className="surface section-space">
-            <h1>Create or join a workspace</h1>
+            <h1>Choose a workspace</h1>
             <p>
-              Your account is ready. Create your first workspace or accept an
-              invitation before opening workspace content.
+              Your account is ready. Create a workspace or select one available
+              to your account before opening workspace content.
             </p>
             <div className="modal-actions">
               <Button href="/settings/workspaces">Create a workspace</Button>
-              <Button href="/settings/account">Account and security</Button>
+              <Button href="/settings/account">Account</Button>
             </div>
           </section>
         ) : identity.status === "loading" ? (
@@ -436,12 +427,16 @@ function WorkspaceContent({
   const home = path === "/" || path === "/home";
   const thread = path.startsWith("/home/");
   if (home) return <Home workspace={workspace} dark={dark} setDark={setDark} />;
-  if (thread)
+  if (path.startsWith("/home/planning/"))
     return (
       <Thread
-        threadId={path === "/home/new" ? null : (path.split("/")[2] ?? null)}
+        threadId={
+          path.split("/")[3] === "new" ? null : (path.split("/")[3] ?? null)
+        }
       />
     );
+  if (thread)
+    return <ChatThread id={path.split("/")[2]} workspace={workspace} />;
   if (path.startsWith("/studio")) return <Studio path={path} notify={notify} />;
   if (path.startsWith("/brand")) return <Brand path={path} notify={notify} />;
   if (path.startsWith("/strategy"))
@@ -607,7 +602,11 @@ function Home({
           <p role="status">Recent chats unavailable: {threadsError}</p>
         ) : threads.length ? (
           threads.slice(0, 8).map((item) => (
-            <Link className="info-row" href={`/home/${item.id}`} key={item.id}>
+            <Link
+              className="info-row"
+              href={`/home/planning/${item.id}`}
+              key={item.id}
+            >
               <strong>{item.title}</strong>
               <Icon name="chevron" size={18} />
             </Link>
@@ -617,8 +616,7 @@ function Home({
         )}
       </section>
       <div className="home-composer">
-        <Notice />
-        <Composer />
+        <RelayComposer workspace={workspace} />
       </div>
     </>
   );
@@ -783,7 +781,7 @@ export function Composer({
       setMessage("");
       messageKey.current = idempotencyKey();
       await onAccepted?.();
-      if (!initialThreadId) router.replace(`/home/${target}`);
+      if (!initialThreadId) router.replace(`/home/planning/${target}`);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -1024,7 +1022,9 @@ function Thread({ threadId }: { threadId: string | null }) {
             <Button
               onClick={() => {
                 void navigator.clipboard
-                  ?.writeText(`${window.location.origin}/home/${threadId}`)
+                  ?.writeText(
+                    `${window.location.origin}/home/planning/${threadId}`,
+                  )
                   .then(
                     () => setError("Chat link copied."),
                     () => setError("Unable to copy the protected chat link."),
@@ -1160,7 +1160,6 @@ function Thread({ threadId }: { threadId: string | null }) {
         )}
       </div>
       <div className="home-composer">
-        <Notice />
         <Composer threadId={threadId} onAccepted={load} />
       </div>
       {renameOpen && (

@@ -1,0 +1,5 @@
+PASS: paginated project/issues; reopen Done→Todo; preserve In Progress; closed→Done; add missing issues; skip PR
+PASS: api-error raises ValueError before any project write
+PASS: missing-status raises StopIteration before any project write
+PASS: missing-done raises ValueError before any project write
+PASS: all subprocess calls were intercepted; no real gh process/network/API write was possible

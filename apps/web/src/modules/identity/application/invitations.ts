@@ -1,15 +1,15 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { currentUser } from "@clerk/nextjs/server";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
-import { IdentityError, notFound } from "@/lib/api/errors";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { conflict, IdentityError, notFound } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
 import { type Actor, requireActor } from "@/lib/auth/actor";
 import {
   requireWorkspaceInTransaction,
   withWorkspaceMutation,
 } from "@/lib/auth/workspace";
-import { type AppDb, getDb } from "@/lib/db";
+import { type AppDb, type AppTx, getDb } from "@/lib/db";
 import {
   identityInvitationAttempts,
   identityInvitations,
@@ -21,6 +21,7 @@ import {
 import { decodeCursor, encodeCursor } from "@/modules/identity/domain/cursor";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import { isClerkInvitationConfigured } from "@/modules/identity/infrastructure/clerk-invitation-adapter";
+import { hasVerifiedMemberEmail } from "@/modules/identity/infrastructure/clerk-member-email-reader";
 import {
   createInvitationToken,
   verifyInvitationToken,
@@ -52,17 +53,38 @@ export async function createInvitation(
   actor: Actor,
   rawWorkspaceId: string,
   rawEmail: string,
+  dependencies: {
+    hasVerifiedMemberEmail?: typeof hasVerifiedMemberEmail;
+  } = {},
 ) {
   const email = rawEmail.trim().toLowerCase();
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     throw new IdentityError("VALIDATION_ERROR", "Enter a valid email address.");
-  const id = randomUUID();
-  const token = createInvitationToken(id);
+  const readMemberEmail =
+    dependencies.hasVerifiedMemberEmail ?? hasVerifiedMemberEmail;
+  const initialSnapshot = await withWorkspaceMutation(
+    actor,
+    rawWorkspaceId,
+    "owner",
+    async (tx) => readMemberSnapshot(tx, rawWorkspaceId),
+  );
+  const memberMatch = await readMemberEmail(
+    initialSnapshot.flatMap((entry) =>
+      entry.clerkUserId === null ? [] : [entry.clerkUserId],
+    ),
+    email,
+  );
   return withWorkspaceMutation(
     actor,
     rawWorkspaceId,
     "owner",
     async (tx, ctx) => {
+      const currentSnapshot = await readMemberSnapshot(tx, rawWorkspaceId);
+      if (!sameMemberSnapshot(initialSnapshot, currentSnapshot))
+        throw conflict();
+      if (memberMatch)
+        return { invitation: null, outcome: "already_member" as const };
+
       const now = new Date();
       const [prior] = await tx
         .select()
@@ -82,27 +104,8 @@ export async function createInvitation(
           .update(identityInvitations)
           .set({ status: "expired" })
           .where(eq(identityInvitations.id, prior.id));
-      const [matched] = await tx
-        .select({ userId: users.id })
-        .from(users)
-        .where(
-          and(eq(users.email, email), sql`${users.clerkUserId} is not null`),
-        )
-        .limit(1);
-      if (matched) {
-        const [membership] = await tx
-          .select({ id: identityMemberships.id })
-          .from(identityMemberships)
-          .where(
-            and(
-              eq(identityMemberships.workspaceId, rawWorkspaceId),
-              eq(identityMemberships.userId, matched.userId),
-            ),
-          )
-          .limit(1);
-        if (membership)
-          return { invitation: null, outcome: "already_member" as const };
-      }
+      const id = randomUUID();
+      const token = createInvitationToken(id);
       const createdAt = new Date();
       const expiresAt = new Date(
         createdAt.getTime() + 14 * 24 * 60 * 60 * 1000,
@@ -153,6 +156,48 @@ export async function createInvitation(
       });
       return { invitation: dto(row), outcome: "created" as const };
     },
+  );
+}
+
+type MemberSnapshotEntry = {
+  membershipId: string;
+  userId: string;
+  clerkUserId: string | null;
+};
+
+async function readMemberSnapshot(
+  tx: AppTx,
+  rawWorkspaceId: string,
+): Promise<MemberSnapshotEntry[]> {
+  const rows = await tx
+    .select({
+      membershipId: identityMemberships.id,
+      userId: identityMemberships.userId,
+      clerkUserId: users.clerkUserId,
+    })
+    .from(identityMemberships)
+    .leftJoin(users, eq(users.id, identityMemberships.userId))
+    .where(eq(identityMemberships.workspaceId, rawWorkspaceId))
+    .orderBy(asc(identityMemberships.id));
+  return rows.map((row) => ({
+    membershipId: row.membershipId,
+    userId: row.userId,
+    clerkUserId: row.clerkUserId,
+  }));
+}
+
+function sameMemberSnapshot(
+  left: readonly MemberSnapshotEntry[],
+  right: readonly MemberSnapshotEntry[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every(
+      (entry, index) =>
+        entry.membershipId === right[index]?.membershipId &&
+        entry.userId === right[index]?.userId &&
+        entry.clerkUserId === right[index]?.clerkUserId,
+    )
   );
 }
 export async function listInvitations(

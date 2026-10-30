@@ -1,0 +1,256 @@
+{
+  "schema": "slowlane-planning-campaign-start-acceptance/v1",
+  "recordedAt": "2026-10-29T01:57:54.960052+00:00",
+  "applicationSource": "38317cefe19317cdf26592680692761447154806",
+  "applicationHarnessSource": "cd6f37e9cde256c1a8048001e2ebf09604998f53",
+  "nativeFixtureSource": "b8ae7b85b43db03ba12ba24ec24c840f35c7cd06",
+  "nativeFixtureSha256": "3a6c050117dc4e95b9731b02a3710f8a593dfd13d757a7f9e7d3e0b547de4122",
+  "browserRunnerSource": "716df99af5a80a0ae26ef62c1e8ac6b0db34ae28",
+  "browserRunnerSha256": "1e8f51368e0997291b7187a5c4fcaf3726ab870d9751f0b8e5621e8a2a57664c",
+  "nativeFixtureBytesUnchangedInBrowserRevision": true,
+  "reviews": {
+    "planningAndSource": "GPT-6.1 Sol medium PASS; GPT-6 Luna high implementation on isolated non-overlapping branches. Product383, nativeb8ae and runner716 independently source reviewed.",
+    "artifacts": "Independent GPT-6.1 Sol medium bounded ARTIFACT PASS and final receipt/document consistency PASS: source/grant/log hashes, 54 recorded native checks, rollback equality, six persisted tuples, qualified browser result, central checks and cleanup corroborated."
+  },
+  "reassessment": {
+    "reportedBeforeImplementation": true,
+    "estimateMinutes": [35, 50],
+    "scope": "Only audience-present campaign POST; later wizard steps remain unavailable.",
+    "nextWizardSliceEstimatedMinutes": [45, 70],
+    "nextWizardSlice": "Manual angle create/list plus audience-aware PATCH, snapshot consistency and server step invariants; paused because full review/native/UI proof cannot fit safely in remaining window."
+  },
+  "checks": [
+    {
+      "label": "focused",
+      "sourceHead": "38317cefe19317cdf26592680692761447154806",
+      "exitCode": 0,
+      "elapsedMs": 10073,
+      "log": "/workspace/slowlane-private-user-flows-20261029/campaign-start-final-integration-checks/focused.log",
+      "sha256": "78b1d386a632ecf2785da5b8904ac90ad187c783bc99ba0f6c455f8d4c0ea84a"
+    },
+    {
+      "label": "typegen",
+      "sourceHead": "38317cefe19317cdf26592680692761447154806",
+      "exitCode": 0,
+      "elapsedMs": 687,
+      "log": "/workspace/slowlane-private-user-flows-20261029/campaign-start-final-integration-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "38317cefe19317cdf26592680692761447154806",
+      "exitCode": 0,
+      "elapsedMs": 5005,
+      "log": "/workspace/slowlane-private-user-flows-20261029/campaign-start-final-integration-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "sourceHead": "38317cefe19317cdf26592680692761447154806",
+      "exitCode": 0,
+      "elapsedMs": 9468,
+      "log": "/workspace/slowlane-private-user-flows-20261029/campaign-start-final-integration-checks/build.log",
+      "sha256": "0d078cfa5fd26371daa0aaad61ec5aba121e732193fb2f0bdd28bd4171bfd73e"
+    }
+  ],
+  "focusedRepositoryTestCount": 3,
+  "native": {
+    "status": "pass",
+    "caseCount": 54,
+    "elapsedMs": 8937,
+    "caseNames": [
+      "PostgreSQL target identity",
+      "workspace ownership and membership join",
+      "owner/workspace API identity",
+      "outsider cannot read owner campaign list",
+      "outsider owner-workspace read denial",
+      "outsider cannot create a campaign in owner workspace",
+      "outsider campaign-start mutation denial",
+      "seed primary active audience",
+      "seed primary active audience",
+      "seed primary active audience",
+      "seed foreign active audience",
+      "foreign fixture audience retained in separately owned workspace",
+      "active audience creates persisted snapshot draft",
+      "active audience creates persisted snapshot draft complete row delta",
+      "active audience creates persisted snapshot draft",
+      "uppercase audience UUID is canonicalized",
+      "uppercase audience UUID creates one canonical campaign row tuple",
+      "lowercase retry replays uppercase UUID create",
+      "lowercase replay after uppercase create leaves full families unchanged",
+      "uppercase audience UUID and lowercase same-key replay are canonical",
+      "rename synthetic audience through existing Intelligence route",
+      "same-key replay after audience rename",
+      "replay after rename leaves full families unchanged",
+      "same-key replay after audience rename",
+      "same idempotency key with a different audience conflicts",
+      "different-audience conflict leaves full families unchanged",
+      "different audience with same key does not create or replace campaign",
+      "empty body creates source-supported no-audience draft",
+      "empty body creates source-supported no-audience draft complete row delta",
+      "empty body creates source-supported no-audience draft",
+      "audience body conflicts after empty-body campaign start",
+      "audience retry after empty-body create cannot mutate campaign families",
+      "audience campaign for reverse empty-body conflict",
+      "audience campaign for reverse empty-body conflict complete row delta",
+      "audience campaign for reverse empty-body conflict",
+      "empty body conflicts after audience campaign start",
+      "empty-body retry after audience create cannot mutate campaign families",
+      "malformed audience UUID rejected without writes",
+      "nonexistent audience UUID rejected without writes",
+      "foreign workspace audience is inaccessible through primary workspace",
+      "seed primary active audience",
+      "archive synthetic audience through existing Planning route",
+      "archived audience cannot start a campaign",
+      "campaign create before archive replay",
+      "campaign create before archive replay complete row delta",
+      "campaign create before archive replay",
+      "archive synthetic audience through existing Planning route",
+      "same-key replay after audience archive",
+      "replay after archive leaves full families unchanged",
+      "same-key replay after audience archive",
+      "conditional rollback fault installed",
+      "audit failure rolls back complete campaign/idempotency/audit families",
+      "conditional audit fault returns expected failure",
+      "conditional rollback fault exact cleanup"
+    ],
+    "databaseOid": "506874",
+    "primaryWorkspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+    "foreignWorkspaceId": "d0f7d7e6-ba17-4d9f-94f0-0cbbe3c71c6e",
+    "createdCampaignIds": [
+      "1c4b909f-1b80-4671-b1b6-0f0a362bb356",
+      "4eff24ab-2f04-40e7-b5cf-009e87037574",
+      "58a2d9ba-1027-4f73-992a-2f3a455d10d2",
+      "3ad9ba2d-9477-42fc-8eb9-102c1e658ff3",
+      "2a10eb24-9330-4d80-8cd6-c38a31652fa8"
+    ],
+    "triggerCleanupAcknowledged": true,
+    "cleanup": {
+      "outsiderContext": {
+        "acknowledged": true
+      },
+      "browserContext": {
+        "acknowledged": true
+      },
+      "browser": {
+        "acknowledged": true
+      },
+      "postgresConnection": {
+        "acknowledged": true
+      }
+    },
+    "scope": [
+      "Active current-workspace audience creates actual persisted label/version snapshot.",
+      "Uppercase UUID create and lowercase replay use canonical identity.",
+      "Replay remains exact after audience rename and archive, without another campaign/receipt/audit.",
+      "Different-audience and empty-body key reuse conflicts in both directions; existing empty-create behavior preserved.",
+      "Malformed, missing, foreign and archived audience requests and actual outsider POST reject without family changes.",
+      "Conditional audit fault returns exact FOUNDATION_UNAVAILABLE 503 and complete campaign/idempotency/audit rows compare equal before/after rollback.",
+      "Only exact run-owned temporary trigger/function are removed; independent OID/name inspection confirms absence."
+    ]
+  },
+  "browser": {
+    "overallStatus": "blocked",
+    "reason": "angles_binding_unavailable",
+    "capabilities": [
+      {
+        "name": "campaign start draft",
+        "status": "pass",
+        "evidence": "POST response plus detail readback before and after reload"
+      },
+      {
+        "name": "angle selection",
+        "status": "blocked",
+        "reason": "angles_binding_unavailable"
+      }
+    ],
+    "campaignId": "cc1f43d8-13bb-4fd2-820f-27fa90d33a47",
+    "elapsedMs": 12037,
+    "pageErrors": 0,
+    "blockedExternalRequests": 0,
+    "scope": "Actual UI Plan for this audience, one create POST, exact detail and immutable snapshot readback before/after reload. Exact unavailable angles GET is qualified; no angle or later-step writes.",
+    "cleanup": {
+      "identityContextClose": {
+        "attempted": true,
+        "acknowledged": true
+      },
+      "browserClose": {
+        "attempted": true,
+        "acknowledged": true
+      }
+    }
+  },
+  "independentReadback": {
+    "status": "PASS-bounded-campaign-start-native-and-browser-draft",
+    "verifiedCampaignReceiptAuditTuples": 6,
+    "sourceMatch": true,
+    "ownedFaultObjectsAbsent": true,
+    "otherSessions": 0
+  },
+  "artifacts": [
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/native1/campaign-start-native-3e3da6d2-41db-4a42-bc4f-9de8f9b61327.json",
+      "sha256": "819eb32c3f8ecda273ef2da384ed43cfc1bb170ace3b3627101729dde35da216"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/native1/root-process-result.json",
+      "sha256": "707fbfecd68369f1e30ac0ecb43c42be7da9169ffff2594c68572992292d8a5e"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/native1/root-process.log",
+      "sha256": "4ae611f86d458c2b93ac958cf213fe1ea0581c6b01e6245b4ab1ec98f817c98d"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/native1-grant.json",
+      "sha256": "2df1297fd3ef0d0f75aa51e295485f5113010964953cb745fa41a36e77a8c757"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/campaign-start-ui-final/p1-user-flows-89875f1b-073e-4104-bc42-bcef1ef2498c.json",
+      "sha256": "8f6040abdddffddb4272d7e3f38e15fccec93479f292f8b6cff0dbfee8444909"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/campaign-start-ui-final/root-process-result.json",
+      "sha256": "cc7b4d490a32bdb1a5eefc18536c215769284b97aa9dad3ed676c9c6d2cb1e56"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/campaign-start-ui-final/root-process.log",
+      "sha256": "a2b5a482fa8fdd6c5abf440063125bc16121b22cce53816a44b1ab21b1a6d971"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/campaign-start-ui/p1-user-flows-ff09b8aa-8085-46c2-80e2-ed2365b7889a.json",
+      "sha256": "5e7f6e3a7fc3607bcf9d4d0b14e1ba0a25842d1b1f03c37e49a56743f12e952e"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/independent-campaign-start-db-proof.json",
+      "sha256": "5349e2f0b01394f589f93cbb8a53f1cd855a2086a7daf27f6792378112dbcd13"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/final-cleanup.json",
+      "sha256": "0e11ba8b3e27ab7c00360b03b3056ce07290715fae6d7db5b0bc7e363df54722"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/server-attestation.json",
+      "sha256": "7d461de6dedd538bd419b77bb15752cd56d5702a8d48607fe5885eade1c84be3"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root11/server-process-result.json",
+      "sha256": "d68f4bb8a21e88218edd56ea8dfcae5917f76bd193c0fc901e4f325bdd0d24a3"
+    }
+  ],
+  "preservedObservations": [
+    "Original UI runner failed after successful create/reload because its local fence rejected the normal successful Identity bootstrap POST. Exact allowance was independently reviewed; failed report and persisted draft remain retained.",
+    "Initial production source UUID-case edge was corrected before native execution.",
+    "Source review corrected native expected error contracts before execution; fault response is actual Planning FOUNDATION_UNAVAILABLE 503, and unavailable angles use public PROVIDER_UNAVAILABLE 503.",
+    "Read-only target preflight initially queried a nonexistent membership role column; corrected owner derivation and successful attestation were retained before any fixture writes."
+  ],
+  "limits": [
+    "Only this campaign-create slice is accepted; browser case remains blocked overall.",
+    "All ten domain acceptance gates remain open.",
+    "No campaign PATCH/angle implementation or whole-wizard acceptance.",
+    "Billing and live auth acceptance excluded.",
+    "Only external Clerk is substituted; actual UI, APIs, Identity authorization/AppTx, Intelligence and Planning repositories, audits and retained local PostgreSQL are exercised.",
+    "No hosted/production database configuration, provider research, generation, purchase, OAuth, publication or scheduling.",
+    "Creative C2, metadata/schema admission and remaining whole-domain gates remain unaccepted.",
+    "Three focused embedded repository regressions, full types and production build passed; no fresh whole combined-suite run."
+  ]
+}

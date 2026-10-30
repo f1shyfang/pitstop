@@ -9,7 +9,14 @@ export type ProviderEffect = {
   leaseToken: string;
   attempts: number;
 };
-export type EffectHandler = (effect: ProviderEffect) => Promise<void>;
+export type CaptureDisposition =
+  | { disposition: "committed_completed" }
+  | { disposition: "retry" }
+  | { disposition: "lease_lost" };
+export type EffectHandler = (effect: ProviderEffect) => Promise<
+  // biome-ignore lint/suspicious/noConfusingVoidType: Existing noncapture handlers resolve normally.
+  void | CaptureDisposition
+>;
 function resultRows<T>(value: unknown): T[] {
   return Array.isArray(value)
     ? (value as T[])
@@ -81,8 +88,21 @@ export function createBillingOutboxRunner(
     let retried = 0;
     for (const effect of claimed) {
       try {
-        await handler(effect);
-        if (await finish(effect, "completed")) completed += 1;
+        const result = await handler(effect);
+        if (result?.disposition === "retry") {
+          if (
+            await finish(
+              effect,
+              "retry",
+              Math.min(3600, 15 * 2 ** Math.min(8, effect.attempts - 1)),
+            )
+          )
+            retried += 1;
+        } else if (result?.disposition === "committed_completed") {
+          completed += 1;
+        } else if (result?.disposition !== "lease_lost") {
+          if (await finish(effect, "completed")) completed += 1;
+        }
       } catch {
         if (
           await finish(

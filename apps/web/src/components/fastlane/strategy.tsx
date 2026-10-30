@@ -39,6 +39,106 @@ type Campaign = {
     sourceVersion?: string;
   }>;
 };
+type PlanningAngle = {
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+  active: boolean;
+  provenance?: "manual" | "provider";
+};
+type AngleListScope = {
+  generation: number;
+  workspaceId: string | null;
+  campaignId: string;
+  audienceId: string;
+  epoch: number;
+  mutationRevision: number;
+};
+type BriefSnapshot = {
+  objective: { text: string; version: number };
+  audience: { id: string; label: string; version: number };
+  angles: Array<{
+    id: string;
+    name: string;
+    description: string;
+    provenance: "manual" | "provider";
+  }>;
+  accounts: Array<{
+    kind: "organic" | "paid";
+    id: string;
+    sourceVersion: string;
+  }>;
+  channel: string;
+  format: string;
+  pace: string;
+  spokenCaptions: boolean;
+};
+type PlanningBrief = {
+  id: string;
+  campaignId: string;
+  revision: number;
+  sourceCampaignVersion: number;
+  schemaVersion: number;
+  snapshot: BriefSnapshot;
+  createdAt: string;
+};
+type AngleEditState = {
+  id: string;
+  expectedVersion: number;
+  name: string;
+  description: string;
+  scope: AngleListScope;
+  retry: { payload: string; key: string } | null;
+};
+type AngleArchiveState = {
+  id: string;
+  name: string;
+  expectedVersion: number;
+  scope: AngleListScope;
+  retryKey: string;
+};
+type AnglePageRequest = {
+  cursor: string | null;
+  mode: "replace" | "append" | "refresh";
+};
+
+function mergeAngleRows(
+  first: PlanningAngle[],
+  second: PlanningAngle[],
+): PlanningAngle[] {
+  const seen = new Set<string>();
+  return [...first, ...second].filter((angle) => {
+    if (seen.has(angle.id)) return false;
+    seen.add(angle.id);
+    return true;
+  });
+}
+
+function refreshAngleRows(
+  current: PlanningAngle[],
+  refreshed: PlanningAngle[],
+  cursor: string | null,
+): PlanningAngle[] {
+  const byId = new Map(refreshed.map((angle) => [angle.id, angle]));
+  const currentIds = new Set(current.map((angle) => angle.id));
+  const updatedCurrent = current.map((angle) => byId.get(angle.id) ?? angle);
+  const newRows = refreshed.filter((angle) => !currentIds.has(angle.id));
+  return cursor === null
+    ? mergeAngleRows(refreshed, updatedCurrent)
+    : [...updatedCurrent, ...newRows];
+}
+
+function angleScopeKey(scope: AngleListScope): string {
+  return JSON.stringify([
+    scope.generation,
+    scope.workspaceId,
+    scope.campaignId,
+    scope.audienceId,
+    scope.epoch,
+    scope.mutationRevision,
+  ]);
+}
 
 export function Strategy({
   path,
@@ -48,11 +148,14 @@ export function Strategy({
   notify: (s: string) => void;
 }) {
   const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
+  const { generation, isCurrent } = usePlanningWorkspace();
   const generationRef = useRef(generation);
+  const loadSequenceRef = useRef(0);
+  const audienceWriteEpochRef = useRef(0);
   const router = useRouter();
   const [goal, setGoal] = useState("");
   const [goalVersion, setGoalVersion] = useState<number | null>(null);
+  const [goalReady, setGoalReady] = useState(false);
   const [draftGoal, setDraftGoal] = useState("");
   const [modal, setModal] = useState("");
   const [audiencesList, setAudiencesList] = useState<Audience[]>([]);
@@ -63,7 +166,11 @@ export function Strategy({
   const [goalLoadError, setGoalLoadError] = useState("");
   const [newAudience, setNewAudience] = useState("");
   const load = useCallback(async () => {
+    const requestGeneration = generation;
+    const requestSequence = ++loadSequenceRef.current;
+    const audienceWriteEpochAtStart = audienceWriteEpochRef.current;
     setLoading(true);
+    setGoalReady(false);
     setAudienceLoadError("");
     setCampaignLoadError("");
     setGoalLoadError("");
@@ -74,23 +181,32 @@ export function Strategy({
       planningFetch<{ items: Audience[] }>("/api/planning/audiences"),
       planningFetch<{ items: Campaign[] }>("/api/planning/campaigns"),
     ]);
+    if (
+      !isCurrent(requestGeneration) ||
+      requestSequence !== loadSequenceRef.current
+    )
+      return;
     if (objective.status === "fulfilled") {
       setGoal(objective.value?.text ?? "");
       setGoalVersion(objective.value?.version ?? null);
+      setGoalReady(true);
     } else setGoalLoadError("Workspace goal could not load.");
-    if (audiencePage.status === "fulfilled")
-      setAudiencesList(audiencePage.value.items);
-    else setAudienceLoadError("Audiences are unavailable right now.");
+    if (audienceWriteEpochAtStart === audienceWriteEpochRef.current) {
+      if (audiencePage.status === "fulfilled")
+        setAudiencesList(audiencePage.value.items);
+      else setAudienceLoadError("Audiences are unavailable right now.");
+    }
     if (campaignPage.status === "fulfilled")
       setCampaigns(campaignPage.value.items);
     else setCampaignLoadError("Campaign drafts could not load.");
     setLoading(false);
-  }, [planningFetch]);
+  }, [generation, isCurrent, planningFetch]);
   useEffect(() => {
     if (generationRef.current === generation) return;
     generationRef.current = generation;
     setGoal("");
     setGoalVersion(null);
+    setGoalReady(false);
     setAudiencesList([]);
     setCampaigns([]);
     setAudienceLoadError("");
@@ -100,6 +216,41 @@ export function Strategy({
   useEffect(() => {
     if (path === "/strategy" || path === "/strategy/new") void load();
   }, [path, load]);
+  useEffect(
+    () => () => {
+      loadSequenceRef.current += 1;
+    },
+    [],
+  );
+
+  const addAudience = async () => {
+    if (loading) return;
+    const requestGeneration = generation;
+    try {
+      const audience = await planningFetch<Audience>(
+        "/api/planning/audiences",
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey() },
+          body: JSON.stringify({ label: newAudience }),
+        },
+      );
+      if (!isCurrent(requestGeneration)) return;
+      audienceWriteEpochRef.current += 1;
+      setAudienceLoadError("");
+      setAudiencesList((current) =>
+        current.some((item) => item.id === audience.id)
+          ? current
+          : [...current, audience],
+      );
+      setNewAudience("");
+    } catch (cause) {
+      if (!isCurrent(requestGeneration)) return;
+      notify(
+        cause instanceof Error ? cause.message : "Audience could not be added.",
+      );
+    }
+  };
 
   const startCampaign = async (audienceId?: string) => {
     try {
@@ -161,38 +312,24 @@ export function Strategy({
               ))
           )}
           <form
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault();
-              try {
-                const audience = await planningFetch<Audience>(
-                  "/api/planning/audiences",
-                  {
-                    method: "POST",
-                    headers: { "Idempotency-Key": idempotencyKey() },
-                    body: JSON.stringify({ label: newAudience }),
-                  },
-                );
-                setAudiencesList([...audiencesList, audience]);
-                setNewAudience("");
-              } catch (cause) {
-                notify(
-                  cause instanceof Error
-                    ? cause.message
-                    : "Audience could not be added.",
-                );
-              }
+              void addAudience();
             }}
           >
             <label>
               New audience
               <input
                 value={newAudience}
+                disabled={loading}
                 onChange={(event) => setNewAudience(event.target.value)}
                 required
                 maxLength={120}
               />
             </label>
-            <Button type="submit">Add audience</Button>
+            <Button type="submit" disabled={loading}>
+              Add audience
+            </Button>
           </form>
         </section>
       </>
@@ -207,6 +344,7 @@ export function Strategy({
             <span>Goal</span> {goal || "Add a workspace goal"}{" "}
             <Button
               className="compact"
+              disabled={!goalReady}
               onClick={() => {
                 setDraftGoal(goal);
                 setModal("goal");
@@ -269,7 +407,14 @@ export function Strategy({
               description="Start a draft for one of your active audiences."
             />
           )}
-          {goalLoadError && <p role="status">{goalLoadError}</p>}
+          {goalLoadError && (
+            <p role="status">
+              {goalLoadError}{" "}
+              <Button disabled={loading} onClick={() => void load()}>
+                Retry goal load
+              </Button>
+            </p>
+          )}
         </section>
       )}
       {modal === "goal" && (
@@ -314,7 +459,7 @@ export function Strategy({
                 onChange={(event) => setDraftGoal(event.target.value)}
               />
             </label>
-            <Button type="submit" className="dark">
+            <Button type="submit" className="dark" disabled={!goalReady}>
               Save goal
             </Button>
           </form>
@@ -365,38 +510,24 @@ export function Strategy({
             </div>
           ))}
           <form
-            onSubmit={async (event) => {
+            onSubmit={(event) => {
               event.preventDefault();
-              try {
-                const audience = await planningFetch<Audience>(
-                  "/api/planning/audiences",
-                  {
-                    method: "POST",
-                    headers: { "Idempotency-Key": idempotencyKey() },
-                    body: JSON.stringify({ label: newAudience }),
-                  },
-                );
-                setAudiencesList([...audiencesList, audience]);
-                setNewAudience("");
-              } catch (cause) {
-                notify(
-                  cause instanceof Error
-                    ? cause.message
-                    : "Audience could not be added.",
-                );
-              }
+              void addAudience();
             }}
           >
             <label>
               New audience
               <input
                 value={newAudience}
+                disabled={loading}
                 onChange={(event) => setNewAudience(event.target.value)}
                 required
                 maxLength={120}
               />
             </label>
-            <Button type="submit">Add audience</Button>
+            <Button type="submit" disabled={loading}>
+              Add audience
+            </Button>
           </form>
         </Modal>
       )}
@@ -433,20 +564,45 @@ function Planner({
   notify: (s: string) => void;
 }) {
   const planningFetch = usePlanningFetch();
-  const { generation } = usePlanningWorkspace();
+  const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
   const generationRef = useRef(generation);
+  const angleRequestRevisionRef = useRef(0);
+  const angleInFlightRevisionRef = useRef<number | null>(null);
+  const angleScopeEpochRef = useRef(0);
+  const angleMutationRevisionRef = useRef(0);
+  const pendingAngleIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(false);
+  const angleListScopeRef = useRef<AngleListScope | null>(null);
+  const briefRequestRevisionRef = useRef(0);
   const router = useRouter();
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [audiencesList, setAudiencesList] = useState<Audience[]>([]);
-  const [angles, setAngles] = useState<
-    Array<{
-      id: string;
-      name: string;
-      description: string;
-      version: number;
-      active: boolean;
-    }>
-  >([]);
+  const [angles, setAngles] = useState<PlanningAngle[]>([]);
+  const anglesRef = useRef<PlanningAngle[]>([]);
+  const anglePageCursorByIdRef = useRef(new Map<string, string | null>());
+  const angleVersionConflictIdsRef = useRef(new Set<string>());
+  const [nextAngleCursor, setNextAngleCursor] = useState<string | null>(null);
+  const [anglesLoading, setAnglesLoading] = useState(false);
+  const [loadedAngleScopeKey, setLoadedAngleScopeKey] = useState<string | null>(
+    null,
+  );
+  const [angleLoadError, setAngleLoadError] = useState("");
+  const [failedAngleRequest, setFailedAngleRequest] =
+    useState<AnglePageRequest | null>(null);
+  const [editingAngle, setEditingAngle] = useState<AngleEditState | null>(null);
+  const [archiveAngle, setArchiveAngle] = useState<AngleArchiveState | null>(
+    null,
+  );
+  const [pendingAngleId, setPendingAngleId] = useState<string | null>(null);
+  const [angleMutationError, setAngleMutationError] = useState<{
+    id: string;
+    message: string;
+    conflict: boolean;
+  } | null>(null);
+  const [brief, setBrief] = useState<PlanningBrief | null>(null);
+  const [briefLoadError, setBriefLoadError] = useState("");
+  const [briefLoading, setBriefLoading] = useState(false);
+  anglesRef.current = angles;
   const [accounts, setAccounts] = useState<
     Array<{
       id: string;
@@ -473,6 +629,13 @@ function Planner({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const activeScopeRef = useRef({
+    generation,
+    workspaceId,
+    campaignId,
+    audienceId,
+  });
+  activeScopeRef.current = { generation, workspaceId, campaignId, audienceId };
   const labels = [
     "Angles",
     "Where it runs",
@@ -529,33 +692,304 @@ function Planner({
     }
   }, [campaignId, planningFetch]);
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      briefRequestRevisionRef.current += 1;
+      angleRequestRevisionRef.current += 1;
+    };
+  }, []);
+  const isAngleScopeCurrent = useCallback(
+    (scope: AngleListScope) => {
+      const current = angleListScopeRef.current;
+      return (
+        mountedRef.current &&
+        isCurrent(scope.generation) &&
+        activeScopeRef.current.generation === scope.generation &&
+        activeScopeRef.current.workspaceId === scope.workspaceId &&
+        activeScopeRef.current.campaignId === scope.campaignId &&
+        activeScopeRef.current.audienceId === scope.audienceId &&
+        current?.generation === scope.generation &&
+        current.workspaceId === scope.workspaceId &&
+        current.campaignId === scope.campaignId &&
+        current.audienceId === scope.audienceId &&
+        current.epoch === scope.epoch &&
+        current.mutationRevision === scope.mutationRevision &&
+        angleMutationRevisionRef.current === scope.mutationRevision
+      );
+    },
+    [isCurrent],
+  );
+  const isAngleRequestCurrent = useCallback(
+    (scope: AngleListScope, revision: number) =>
+      isAngleScopeCurrent(scope) &&
+      angleRequestRevisionRef.current === revision,
+    [isAngleScopeCurrent],
+  );
+  const loadAnglePage = useCallback(
+    async (
+      cursor: string | null,
+      mode: "replace" | "append" | "refresh",
+      preserveCursor = false,
+    ) => {
+      if (!audienceId || !workspaceId) return null;
+      const scope: AngleListScope = {
+        generation,
+        workspaceId,
+        campaignId,
+        audienceId,
+        epoch: angleListScopeRef.current?.epoch ?? angleScopeEpochRef.current,
+        mutationRevision:
+          angleListScopeRef.current?.mutationRevision ??
+          angleMutationRevisionRef.current,
+      };
+      if (!isAngleScopeCurrent(scope)) return null;
+      const revision = ++angleRequestRevisionRef.current;
+      angleInFlightRevisionRef.current = revision;
+      setAnglesLoading(true);
+      setAngleLoadError("");
+      setFailedAngleRequest(null);
+      const query = new URLSearchParams({ audienceId });
+      if (cursor !== null) query.set("cursor", cursor);
+      try {
+        const result = await planningFetch<{
+          items: PlanningAngle[];
+          nextCursor: string | null;
+        }>(`/api/planning/angles?${query.toString()}`);
+        if (!isAngleRequestCurrent(scope, revision)) return null;
+        const merged =
+          mode === "append"
+            ? mergeAngleRows(anglesRef.current, result.items)
+            : mode === "refresh"
+              ? refreshAngleRows(anglesRef.current, result.items, cursor)
+              : mergeAngleRows(result.items, []);
+        for (const angle of result.items)
+          anglePageCursorByIdRef.current.set(angle.id, cursor);
+        anglesRef.current = merged;
+        setAngles(merged);
+        // Advance by the server cursor even if this page contains only IDs
+        // already loaded from a post-create refresh or an overlapping page.
+        if (!preserveCursor) setNextAngleCursor(result.nextCursor ?? null);
+        setLoadedAngleScopeKey(angleScopeKey(scope));
+        return result.items;
+      } catch (cause) {
+        if (!isAngleRequestCurrent(scope, revision)) return null;
+        setAngleLoadError(
+          cause instanceof Error ? cause.message : "Angles could not load.",
+        );
+        setFailedAngleRequest({ cursor, mode });
+        return null;
+      } finally {
+        if (isAngleRequestCurrent(scope, revision)) {
+          angleInFlightRevisionRef.current = null;
+          setAnglesLoading(false);
+        }
+      }
+    },
+    [
+      audienceId,
+      campaignId,
+      generation,
+      isAngleRequestCurrent,
+      isAngleScopeCurrent,
+      planningFetch,
+      workspaceId,
+    ],
+  );
+  const invalidateAngleRequests = useCallback(() => {
+    angleRequestRevisionRef.current += 1;
+    angleInFlightRevisionRef.current = null;
+    setAnglesLoading(false);
+  }, []);
+  const loadMoreAngles = () => {
+    if (
+      anglesLoading ||
+      angleInFlightRevisionRef.current !== null ||
+      nextAngleCursor === null
+    )
+      return;
+    void loadAnglePage(nextAngleCursor, "append");
+  };
+  const retryAnglePage = () => {
+    if (anglesLoading || angleInFlightRevisionRef.current !== null) return;
+    if (failedAngleRequest) {
+      void loadAnglePage(failedAngleRequest.cursor, failedAngleRequest.mode);
+      return;
+    }
+    loadMoreAngles();
+  };
+  useEffect(() => {
     if (generationRef.current === generation) return;
     generationRef.current = generation;
     setCampaign(null);
     setAudiencesList([]);
+    anglesRef.current = [];
+    anglePageCursorByIdRef.current.clear();
     setAngles([]);
+    setNextAngleCursor(null);
+    setLoadedAngleScopeKey(null);
+    setAnglesLoading(false);
+    setAngleLoadError("");
+    setFailedAngleRequest(null);
     setAccounts([]);
     setObjective("");
     setError("");
+    angleMutationRevisionRef.current += 1;
+    angleVersionConflictIdsRef.current.clear();
+    setEditingAngle(null);
+    setArchiveAngle(null);
+    setPendingAngleId(null);
+    pendingAngleIdRef.current = null;
+    setAngleMutationError(null);
+    setBrief(null);
+    setBriefLoadError("");
+    setBriefLoading(false);
+    briefRequestRevisionRef.current += 1;
   }, [generation]);
   useEffect(() => {
     void load();
   }, [load]);
   useEffect(() => {
-    if (!audienceId) {
-      setAngles([]);
+    const scope: AngleListScope = {
+      generation,
+      workspaceId,
+      campaignId,
+      audienceId,
+      epoch: ++angleScopeEpochRef.current,
+      mutationRevision: angleMutationRevisionRef.current,
+    };
+    angleListScopeRef.current = scope;
+    invalidateAngleRequests();
+    angleVersionConflictIdsRef.current.clear();
+    anglesRef.current = [];
+    anglePageCursorByIdRef.current.clear();
+    setAngles([]);
+    setNextAngleCursor(null);
+    setLoadedAngleScopeKey(null);
+    setAngleLoadError("");
+    setFailedAngleRequest(null);
+    setEditingAngle(null);
+    setArchiveAngle(null);
+    setPendingAngleId(null);
+    pendingAngleIdRef.current = null;
+    setAngleMutationError(null);
+    if (audienceId) void loadAnglePage(null, "replace");
+    return () => {
+      if (
+        angleListScopeRef.current?.generation === scope.generation &&
+        angleListScopeRef.current.workspaceId === scope.workspaceId &&
+        angleListScopeRef.current.campaignId === scope.campaignId &&
+        angleListScopeRef.current.audienceId === scope.audienceId &&
+        angleListScopeRef.current.epoch === scope.epoch
+      ) {
+        angleListScopeRef.current = null;
+        angleScopeEpochRef.current += 1;
+      }
+      angleRequestRevisionRef.current += 1;
+      angleInFlightRevisionRef.current = null;
+    };
+  }, [
+    audienceId,
+    campaignId,
+    generation,
+    invalidateAngleRequests,
+    loadAnglePage,
+    workspaceId,
+  ]);
+  const fetchBriefSnapshot = useCallback(
+    async (target: Campaign) => {
+      if (!target.reviewBriefId) return;
+      const requestRevision = ++briefRequestRevisionRef.current;
+      const requestedBriefId = target.reviewBriefId;
+      const requestedGeneration = generation;
+      const requestedWorkspaceId = workspaceId;
+      const requestedCampaignId = campaignId;
+      setBrief(null);
+      setBriefLoading(true);
+      setBriefLoadError("");
+      try {
+        const result = await planningFetch<PlanningBrief>(
+          `/api/planning/briefs/${encodeURIComponent(requestedBriefId)}`,
+        );
+        if (
+          !mountedRef.current ||
+          !isCurrent(requestedGeneration) ||
+          activeScopeRef.current.generation !== requestedGeneration ||
+          activeScopeRef.current.workspaceId !== requestedWorkspaceId ||
+          activeScopeRef.current.campaignId !== requestedCampaignId ||
+          briefRequestRevisionRef.current !== requestRevision ||
+          result.id !== requestedBriefId ||
+          result.campaignId !== target.id
+        ) {
+          if (
+            mountedRef.current &&
+            activeScopeRef.current.generation === requestedGeneration &&
+            activeScopeRef.current.workspaceId === requestedWorkspaceId &&
+            activeScopeRef.current.campaignId === requestedCampaignId &&
+            briefRequestRevisionRef.current === requestRevision &&
+            (result.id !== requestedBriefId || result.campaignId !== target.id)
+          )
+            setBriefLoadError(
+              "The saved brief does not match this campaign revision.",
+            );
+          return;
+        }
+        setBrief(result);
+      } catch (cause) {
+        if (
+          !mountedRef.current ||
+          !isCurrent(requestedGeneration) ||
+          activeScopeRef.current.generation !== requestedGeneration ||
+          activeScopeRef.current.workspaceId !== requestedWorkspaceId ||
+          activeScopeRef.current.campaignId !== requestedCampaignId ||
+          briefRequestRevisionRef.current !== requestRevision
+        )
+          return;
+        setBriefLoadError(
+          cause instanceof Error
+            ? cause.message
+            : "The saved brief snapshot could not load.",
+        );
+      } finally {
+        if (
+          mountedRef.current &&
+          isCurrent(requestedGeneration) &&
+          activeScopeRef.current.generation === requestedGeneration &&
+          activeScopeRef.current.workspaceId === requestedWorkspaceId &&
+          activeScopeRef.current.campaignId === requestedCampaignId &&
+          briefRequestRevisionRef.current === requestRevision
+        )
+          setBriefLoading(false);
+      }
+    },
+    [campaignId, generation, isCurrent, planningFetch, workspaceId],
+  );
+  useEffect(() => {
+    const target = campaign;
+    if (
+      !target ||
+      (target.state !== "review" &&
+        target.state !== "approved" &&
+        target.state !== "archived")
+    ) {
+      briefRequestRevisionRef.current += 1;
+      setBrief(null);
+      setBriefLoadError("");
+      setBriefLoading(false);
       return;
     }
-    void planningFetch<{ items: typeof angles }>(
-      `/api/planning/angles?audienceId=${encodeURIComponent(audienceId)}`,
-    ).then(
-      (result) => setAngles(result.items),
-      (cause: unknown) =>
-        setError(
-          cause instanceof Error ? cause.message : "Angles could not load.",
-        ),
-    );
-  }, [audienceId, planningFetch]);
+    if (!target.reviewBriefId) {
+      briefRequestRevisionRef.current += 1;
+      setBrief(null);
+      setBriefLoadError("");
+      setBriefLoading(false);
+      return;
+    }
+    void fetchBriefSnapshot(target);
+    return () => {
+      briefRequestRevisionRef.current += 1;
+    };
+  }, [campaign, fetchBriefSnapshot]);
   useEffect(() => {
     const kinds =
       channel === "both" ? ["organic", "paid"] : channel ? [channel] : [];
@@ -708,7 +1142,414 @@ function Planner({
       </section>
     );
   const audience = audiencesList.find((item) => item.id === audienceId);
-  const selectedAngles = angles.filter((item) => angleIds.includes(item.id));
+  const selectedAngleById = new Map(angles.map((item) => [item.id, item]));
+  const currentAngleScopeKey = angleScopeKey({
+    generation,
+    workspaceId,
+    campaignId,
+    audienceId,
+    epoch: angleScopeEpochRef.current,
+    mutationRevision: angleMutationRevisionRef.current,
+  });
+  const anglePageLoaded = loadedAngleScopeKey === currentAngleScopeKey;
+  const unresolvedAngleStatus = angleLoadError
+    ? "Details need retry"
+    : anglesLoading
+      ? "Loading details"
+      : anglePageLoaded
+        ? nextAngleCursor === null
+          ? "Unavailable"
+          : "Not loaded yet"
+        : "Loading details";
+  const hasUnresolvedStaleAngle =
+    anglePageLoaded &&
+    nextAngleCursor === null &&
+    angleIds.some((id) => !selectedAngleById.has(id));
+  const selectedAngleSummary = (
+    includeDescriptions: boolean,
+    editable = false,
+  ) =>
+    angleIds.length === 0 ? (
+      "Not set"
+    ) : (
+      <ul className="angle-summary-list">
+        {angleIds.map((id, index) => {
+          const angle = selectedAngleById.get(id);
+          return (
+            <li key={id}>
+              {angle ? (
+                includeDescriptions ? (
+                  `${angle.name}: ${angle.description}`
+                ) : (
+                  angle.name
+                )
+              ) : (
+                <>
+                  Selected angle {index + 1}{" "}
+                  <span>({unresolvedAngleStatus})</span>
+                </>
+              )}
+              {editable && (
+                <Button
+                  disabled={pendingAngleId === id}
+                  onClick={() =>
+                    setAngleIds((current) =>
+                      current.filter((selectedId) => selectedId !== id),
+                    )
+                  }
+                >
+                  Remove from this draft
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  const canLoadAngleDetails =
+    Boolean(audienceId) &&
+    (nextAngleCursor !== null || failedAngleRequest !== null);
+  const angleDetailsButton = canLoadAngleDetails ? (
+    <Button disabled={anglesLoading} onClick={retryAnglePage}>
+      {failedAngleRequest ? "Retry angle details" : "Load more angle details"}
+    </Button>
+  ) : null;
+  const angleDetailsError = angleLoadError ? (
+    <p role="alert">{angleLoadError}</p>
+  ) : null;
+  const beginAngleEdit = (angle: PlanningAngle) => {
+    const scope = angleListScopeRef.current;
+    if (
+      !scope ||
+      !angle.active ||
+      pendingAngleIdRef.current ||
+      campaign.state !== "draft"
+    )
+      return;
+    setArchiveAngle(null);
+    setEditingAngle({
+      id: angle.id,
+      expectedVersion: angle.version,
+      name: angle.name,
+      description: angle.description,
+      scope,
+      retry: null,
+    });
+    setAngleMutationError(
+      angleVersionConflictIdsRef.current.has(angle.id)
+        ? {
+            id: angle.id,
+            message:
+              "This angle had a version conflict. Refresh its version before saving changes.",
+            conflict: true,
+          }
+        : null,
+    );
+  };
+  const cancelAngleEdit = () => {
+    if (!editingAngle || pendingAngleIdRef.current === editingAngle.id) return;
+    setEditingAngle(null);
+    setAngleMutationError(null);
+  };
+  const advanceAngleMutationRevision = (scope: AngleListScope) => {
+    const nextRevision = angleMutationRevisionRef.current + 1;
+    angleMutationRevisionRef.current = nextRevision;
+    const current = angleListScopeRef.current;
+    if (
+      current &&
+      current.generation === scope.generation &&
+      current.workspaceId === scope.workspaceId &&
+      current.campaignId === scope.campaignId &&
+      current.audienceId === scope.audienceId &&
+      current.epoch === scope.epoch &&
+      current.mutationRevision === scope.mutationRevision
+    )
+      angleListScopeRef.current = {
+        ...current,
+        mutationRevision: nextRevision,
+      };
+    invalidateAngleRequests();
+  };
+  const saveAngleEdit = async () => {
+    if (
+      !editingAngle ||
+      pendingAngleIdRef.current ||
+      angleVersionConflictIdsRef.current.has(editingAngle.id) ||
+      campaign.state !== "draft" ||
+      !isAngleScopeCurrent(editingAngle.scope)
+    )
+      return;
+    const edit = editingAngle;
+    const payload = JSON.stringify({
+      expectedVersion: edit.expectedVersion,
+      name: edit.name,
+      description: edit.description,
+    });
+    const key =
+      edit.retry?.payload === payload ? edit.retry.key : idempotencyKey();
+    setEditingAngle({ ...edit, retry: { payload, key } });
+    pendingAngleIdRef.current = edit.id;
+    setPendingAngleId(edit.id);
+    setAngleMutationError(null);
+    invalidateAngleRequests();
+    try {
+      const saved = await planningFetch<PlanningAngle>(
+        `/api/planning/angles/${encodeURIComponent(edit.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Idempotency-Key": key },
+          body: payload,
+        },
+      );
+      if (!isAngleScopeCurrent(edit.scope)) return;
+      if (!saved.active || saved.id !== edit.id)
+        throw new Error("The updated angle could not be reconciled.");
+      const updatedRows = anglesRef.current.map((angle) =>
+        angle.id === saved.id ? saved : angle,
+      );
+      angleVersionConflictIdsRef.current.delete(edit.id);
+      anglesRef.current = updatedRows;
+      setAngles(updatedRows);
+      pendingAngleIdRef.current = null;
+      setPendingAngleId(null);
+      advanceAngleMutationRevision(edit.scope);
+      setEditingAngle(null);
+      setAngleMutationError(null);
+      notify("Reusable angle updated.");
+      void loadAnglePage(null, "refresh", true);
+    } catch (cause) {
+      if (!isAngleScopeCurrent(edit.scope)) return;
+      const conflict =
+        typeof cause === "object" &&
+        cause !== null &&
+        "status" in cause &&
+        (cause as { status?: unknown }).status === 409;
+      setAngleMutationError({
+        id: edit.id,
+        message:
+          cause instanceof Error ? cause.message : "Angle could not be saved.",
+        conflict,
+      });
+      if (conflict) angleVersionConflictIdsRef.current.add(edit.id);
+    } finally {
+      if (isAngleScopeCurrent(edit.scope)) {
+        pendingAngleIdRef.current = null;
+        setPendingAngleId(null);
+      }
+    }
+  };
+  const reconcileAngleEdit = async () => {
+    if (
+      !editingAngle ||
+      !angleMutationError?.conflict ||
+      pendingAngleIdRef.current ||
+      !isAngleScopeCurrent(editingAngle.scope)
+    )
+      return;
+    const edit = editingAngle;
+    pendingAngleIdRef.current = edit.id;
+    setPendingAngleId(edit.id);
+    try {
+      const pageCursor = anglePageCursorByIdRef.current.get(edit.id) ?? null;
+      const latestPage = await loadAnglePage(pageCursor, "refresh", true);
+      if (!isAngleScopeCurrent(edit.scope)) return;
+      if (latestPage === null) {
+        setAngleMutationError({
+          id: edit.id,
+          message:
+            "The latest angle version could not load. Retry the refresh before saving.",
+          conflict: true,
+        });
+        return;
+      }
+      const latest = latestPage?.find((angle) => angle.id === edit.id);
+      if (!latest?.active) {
+        setAngleMutationError({
+          id: edit.id,
+          message:
+            "This refreshed page does not contain the angle. That does not confirm it was archived. Your typed changes are preserved; load more angles or retry this page, then refresh the version again.",
+          conflict: true,
+        });
+        return;
+      }
+      setEditingAngle({
+        ...edit,
+        expectedVersion: latest.version,
+        retry: null,
+      });
+      angleVersionConflictIdsRef.current.delete(edit.id);
+      setAngleMutationError({
+        id: edit.id,
+        message:
+          "The latest saved version is loaded. Your typed changes are still here; save to apply them to that version.",
+        conflict: false,
+      });
+    } finally {
+      if (isAngleScopeCurrent(edit.scope)) {
+        pendingAngleIdRef.current = null;
+        setPendingAngleId(null);
+      }
+    }
+  };
+  const beginAngleArchive = (angle: PlanningAngle) => {
+    const scope = angleListScopeRef.current;
+    if (
+      !scope ||
+      !angle.active ||
+      pendingAngleIdRef.current ||
+      campaign.state !== "draft"
+    )
+      return;
+    setEditingAngle(null);
+    setArchiveAngle({
+      id: angle.id,
+      name: angle.name,
+      expectedVersion: angle.version,
+      scope,
+      retryKey: idempotencyKey(),
+    });
+    setAngleMutationError(
+      angleVersionConflictIdsRef.current.has(angle.id)
+        ? {
+            id: angle.id,
+            message:
+              "This angle had a version conflict. Refresh its version before confirming an archive.",
+            conflict: true,
+          }
+        : null,
+    );
+  };
+  const reconcileAngleArchive = async () => {
+    if (
+      !archiveAngle ||
+      angleMutationError?.id !== archiveAngle.id ||
+      !angleMutationError.conflict ||
+      pendingAngleIdRef.current ||
+      !isAngleScopeCurrent(archiveAngle.scope)
+    )
+      return;
+    const archive = archiveAngle;
+    pendingAngleIdRef.current = archive.id;
+    setPendingAngleId(archive.id);
+    try {
+      const pageCursor = anglePageCursorByIdRef.current.get(archive.id) ?? null;
+      const latestPage = await loadAnglePage(pageCursor, "refresh", true);
+      if (!isAngleScopeCurrent(archive.scope)) return;
+      if (latestPage === null) {
+        setAngleMutationError({
+          id: archive.id,
+          message:
+            "The latest angle version could not load. Retry the refresh before confirming the archive.",
+          conflict: true,
+        });
+        return;
+      }
+      const latest = latestPage.find((angle) => angle.id === archive.id);
+      if (!latest?.active) {
+        setAngleMutationError({
+          id: archive.id,
+          message:
+            "This refreshed page does not contain the angle. That does not confirm it was archived. Load more angles or retry this page; the old version cannot be archived again.",
+          conflict: true,
+        });
+        return;
+      }
+      angleVersionConflictIdsRef.current.delete(archive.id);
+      setArchiveAngle({
+        ...archive,
+        expectedVersion: latest.version,
+        retryKey: idempotencyKey(),
+      });
+      setAngleMutationError({
+        id: archive.id,
+        message:
+          "The latest active version is loaded. Confirm archive to submit a new command with that version.",
+        conflict: false,
+      });
+    } finally {
+      if (isAngleScopeCurrent(archive.scope)) {
+        pendingAngleIdRef.current = null;
+        setPendingAngleId(null);
+      }
+    }
+  };
+  const confirmAngleArchive = async () => {
+    if (
+      !archiveAngle ||
+      (angleMutationError?.id === archiveAngle.id &&
+        angleMutationError.conflict) ||
+      pendingAngleIdRef.current ||
+      campaign.state !== "draft" ||
+      !isAngleScopeCurrent(archiveAngle.scope)
+    )
+      return;
+    const archive = archiveAngle;
+    const payload = JSON.stringify({
+      expectedVersion: archive.expectedVersion,
+    });
+    pendingAngleIdRef.current = archive.id;
+    setPendingAngleId(archive.id);
+    setAngleMutationError(null);
+    invalidateAngleRequests();
+    try {
+      const result = await planningFetch<PlanningAngle>(
+        `/api/planning/angles/${encodeURIComponent(archive.id)}/archive`,
+        {
+          method: "POST",
+          headers: { "Idempotency-Key": archive.retryKey },
+          body: payload,
+        },
+      );
+      if (!isAngleScopeCurrent(archive.scope)) return;
+      if (result.id !== archive.id || result.active)
+        throw new Error("The archived angle could not be reconciled.");
+      angleVersionConflictIdsRef.current.delete(archive.id);
+      const remainingRows = anglesRef.current.filter(
+        (angle) => angle.id !== archive.id,
+      );
+      anglePageCursorByIdRef.current.delete(archive.id);
+      anglesRef.current = remainingRows;
+      setAngles(remainingRows);
+      setAngleIds((current) => current.filter((id) => id !== archive.id));
+      pendingAngleIdRef.current = null;
+      setPendingAngleId(null);
+      advanceAngleMutationRevision(archive.scope);
+      setArchiveAngle(null);
+      setAngleMutationError(null);
+      notify(
+        angleIds.includes(archive.id)
+          ? "Reusable angle archived and removed from this draft. Save the campaign draft to persist that selection change."
+          : "Reusable angle archived. Existing campaign selections still require an explicit draft save.",
+      );
+      void loadAnglePage(null, "refresh", true);
+    } catch (cause) {
+      if (!isAngleScopeCurrent(archive.scope)) return;
+      setAngleMutationError({
+        id: archive.id,
+        message:
+          cause instanceof Error
+            ? cause.message
+            : "Angle could not be archived.",
+        conflict:
+          typeof cause === "object" &&
+          cause !== null &&
+          "status" in cause &&
+          (cause as { status?: unknown }).status === 409,
+      });
+      if (
+        typeof cause === "object" &&
+        cause !== null &&
+        "status" in cause &&
+        (cause as { status?: unknown }).status === 409
+      )
+        angleVersionConflictIdsRef.current.add(archive.id);
+    } finally {
+      if (isAngleScopeCurrent(archive.scope)) {
+        pendingAngleIdRef.current = null;
+        setPendingAngleId(null);
+      }
+    }
+  };
   return (
     <>
       <PageHeader
@@ -720,7 +1561,14 @@ function Planner({
       />
       <p className="muted">
         <Link href="/strategy">Strategy</Link> ›{" "}
-        {audience?.label ?? "Choose an audience"}
+        {campaign.state === "draft"
+          ? (audience?.label ?? "Choose an audience")
+          : brief?.id === campaign.reviewBriefId &&
+              brief.campaignId === campaign.id
+            ? brief.snapshot.audience.label
+            : campaign.state === "archived" && !campaign.reviewBriefId
+              ? "Archived draft history"
+              : "Brief revision"}
       </p>
       {error && (
         <div className="inline-notice" role="alert">
@@ -736,24 +1584,92 @@ function Planner({
                 ? "Brief approved"
                 : "Campaign archived"}
           </h2>
-          <p>
-            Approval preserves this brief revision. It does not schedule or
-            publish content.
-          </p>
-          <dl>
-            <dt>Goal</dt>
-            <dd>{campaign.objectiveText}</dd>
-            <dt>Audience</dt>
-            <dd>{audience?.label ?? "Unavailable"}</dd>
-            <dt>Angles</dt>
-            <dd>{selectedAngles.map((item) => item.name).join(", ")}</dd>
-            <dt>Channel</dt>
-            <dd>{campaign.channel}</dd>
-            <dt>Format</dt>
-            <dd>{campaign.format}</dd>
-            <dt>Pace</dt>
-            <dd>{campaign.pace}</dd>
-          </dl>
+          {campaign.reviewBriefId ? (
+            brief?.id === campaign.reviewBriefId &&
+            brief.campaignId === campaign.id ? (
+              <>
+                <p>
+                  Immutable brief revision {brief.revision} from campaign
+                  version {brief.sourceCampaignVersion} (snapshot schema
+                  {brief.schemaVersion}). Approval preserves this content; it
+                  does not schedule or publish anything.
+                </p>
+                <dl>
+                  <dt>Goal</dt>
+                  <dd>
+                    {brief.snapshot.objective.text}{" "}
+                    <small>
+                      Goal version {brief.snapshot.objective.version}
+                    </small>
+                  </dd>
+                  <dt>Audience</dt>
+                  <dd>
+                    {brief.snapshot.audience.label}{" "}
+                    <small>
+                      Audience {brief.snapshot.audience.id}, version{" "}
+                      {brief.snapshot.audience.version}
+                    </small>
+                  </dd>
+                  <dt>Angles</dt>
+                  <dd>
+                    <ol className="angle-summary-list">
+                      {brief.snapshot.angles.map((angle) => (
+                        <li key={angle.id}>
+                          <strong>{angle.name}</strong>
+                          <p>{angle.description}</p>
+                          <small>
+                            Source: {angle.provenance}; ID: {angle.id}
+                          </small>
+                        </li>
+                      ))}
+                    </ol>
+                  </dd>
+                  <dt>Where</dt>
+                  <dd>{brief.snapshot.channel}</dd>
+                  <dt>Accounts</dt>
+                  <dd>
+                    {brief.snapshot.accounts
+                      .map(
+                        (account) =>
+                          `${account.kind}: ${account.id} (version ${account.sourceVersion})`,
+                      )
+                      .join(", ") || "Not set"}
+                  </dd>
+                  <dt>Format</dt>
+                  <dd>{brief.snapshot.format}</dd>
+                  <dt>Pace</dt>
+                  <dd>{brief.snapshot.pace}</dd>
+                  <dt>Spoken captions</dt>
+                  <dd>{brief.snapshot.spokenCaptions ? "On" : "Off"}</dd>
+                </dl>
+              </>
+            ) : briefLoading ? (
+              <p role="status">Loading immutable brief revision…</p>
+            ) : (
+              <>
+                <p role="alert">
+                  {briefLoadError || "The saved brief snapshot is unavailable."}
+                </p>
+                <Button
+                  disabled={briefLoading}
+                  onClick={() => void fetchBriefSnapshot(campaign)}
+                >
+                  Retry brief snapshot
+                </Button>
+              </>
+            )
+          ) : campaign.state === "archived" ? (
+            <p>
+              This draft was archived before a brief revision was saved. Its
+              incomplete draft history remains available, but no immutable brief
+              snapshot exists.
+            </p>
+          ) : (
+            <p role="alert">
+              This campaign does not reference a saved brief revision, so its
+              reviewed content cannot be displayed.
+            </p>
+          )}
           <div className="inline">
             {campaign.state === "review" && (
               <Button onClick={() => void mutateTransition("approve")}>
@@ -786,7 +1702,24 @@ function Planner({
                   <select
                     value={audienceId}
                     onChange={(event) => {
-                      setAudienceId(event.target.value);
+                      const nextAudienceId = event.target.value;
+                      invalidateAngleRequests();
+                      angleListScopeRef.current = {
+                        generation,
+                        workspaceId,
+                        campaignId,
+                        audienceId: nextAudienceId,
+                        epoch: ++angleScopeEpochRef.current,
+                        mutationRevision: angleMutationRevisionRef.current,
+                      };
+                      angleVersionConflictIdsRef.current.clear();
+                      anglesRef.current = [];
+                      anglePageCursorByIdRef.current.clear();
+                      setAngles([]);
+                      setNextAngleCursor(null);
+                      setLoadedAngleScopeKey(null);
+                      setAngleLoadError("");
+                      setAudienceId(nextAudienceId);
                       setAngleIds([]);
                     }}
                   >
@@ -804,18 +1737,54 @@ function Planner({
                   Selected {angleIds.length} of at least 5. Angle descriptions
                   are saved with this audience.
                 </p>
+                {angleIds.length > 0 && (
+                  <section aria-label="Selected angles in this draft">
+                    <h3>Selected angles in this draft</h3>
+                    <ul className="angle-summary-list">
+                      {angleIds.map((id, index) => {
+                        const angle = selectedAngleById.get(id);
+                        return (
+                          <li key={id}>
+                            {angle ? (
+                              <strong>{angle.name}</strong>
+                            ) : (
+                              <>
+                                Selected angle {index + 1} (
+                                {unresolvedAngleStatus})
+                              </>
+                            )}
+                            <Button
+                              disabled={pendingAngleId === id}
+                              onClick={() =>
+                                setAngleIds((current) =>
+                                  current.filter(
+                                    (selectedId) => selectedId !== id,
+                                  ),
+                                )
+                              }
+                            >
+                              Remove from this draft
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                )}
                 {angles.map((angle) => (
                   <div className="info-row" key={angle.id}>
                     <label className="checkbox-row">
                       <input
                         type="checkbox"
-                        disabled={!angle.active}
+                        disabled={!angle.active || pendingAngleId === angle.id}
                         checked={angleIds.includes(angle.id)}
                         onChange={(event) =>
-                          setAngleIds(
+                          setAngleIds((current) =>
                             event.target.checked
-                              ? [...angleIds, angle.id]
-                              : angleIds.filter((id) => id !== angle.id),
+                              ? current.includes(angle.id)
+                                ? current
+                                : [...current, angle.id]
+                              : current.filter((id) => id !== angle.id),
                           )
                         }
                       />
@@ -824,12 +1793,198 @@ function Planner({
                         <small>{angle.description}</small>
                       </span>
                     </label>
+                    {angle.active && (
+                      <div className="inline">
+                        <Button
+                          disabled={
+                            pendingAngleId !== null ||
+                            editingAngle !== null ||
+                            archiveAngle !== null
+                          }
+                          onClick={() => beginAngleEdit(angle)}
+                        >
+                          Edit angle
+                        </Button>
+                        <Button
+                          disabled={
+                            pendingAngleId !== null ||
+                            editingAngle !== null ||
+                            archiveAngle !== null
+                          }
+                          onClick={() => beginAngleArchive(angle)}
+                        >
+                          Archive angle
+                        </Button>
+                      </div>
+                    )}
+                    {editingAngle?.id === angle.id && (
+                      <form
+                        aria-label={`Edit angle ${angle.name}`}
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void saveAngleEdit();
+                        }}
+                      >
+                        <label htmlFor={`angle-name-${angle.id}`}>
+                          Angle name
+                        </label>
+                        <input
+                          id={`angle-name-${angle.id}`}
+                          required
+                          maxLength={120}
+                          value={editingAngle.name}
+                          disabled={pendingAngleId === angle.id}
+                          onChange={(event) =>
+                            setEditingAngle((current) =>
+                              current?.id === angle.id
+                                ? { ...current, name: event.target.value }
+                                : current,
+                            )
+                          }
+                        />
+                        <label htmlFor={`angle-description-${angle.id}`}>
+                          What it says
+                        </label>
+                        <textarea
+                          id={`angle-description-${angle.id}`}
+                          rows={3}
+                          maxLength={2000}
+                          value={editingAngle.description}
+                          disabled={pendingAngleId === angle.id}
+                          onChange={(event) =>
+                            setEditingAngle((current) =>
+                              current?.id === angle.id
+                                ? {
+                                    ...current,
+                                    description: event.target.value,
+                                  }
+                                : current,
+                            )
+                          }
+                        />
+                        {angleMutationError?.id === angle.id && (
+                          <div role="alert">
+                            <p>{angleMutationError.message}</p>
+                            {angleMutationError.conflict && (
+                              <Button
+                                disabled={pendingAngleId === angle.id}
+                                onClick={() => void reconcileAngleEdit()}
+                              >
+                                Refresh angle version
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                        <div className="inline">
+                          <Button
+                            type="submit"
+                            disabled={
+                              pendingAngleId === angle.id ||
+                              (angleMutationError?.id === angle.id &&
+                                angleMutationError.conflict)
+                            }
+                          >
+                            {pendingAngleId === angle.id
+                              ? "Saving angle…"
+                              : "Save angle"}
+                          </Button>
+                          <Button
+                            disabled={pendingAngleId === angle.id}
+                            onClick={cancelAngleEdit}
+                          >
+                            Cancel edit
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                    {archiveAngle?.id === angle.id && (
+                      <fieldset>
+                        <legend>Archive reusable angle?</legend>
+                        <p>
+                          This removes the angle from active reusable choices
+                          and preserves saved brief history. If it is selected
+                          here, it will be removed from this draft locally; save
+                          the campaign draft to persist that selection change.
+                        </p>
+                        {angleMutationError?.id === angle.id && (
+                          <div role="alert">
+                            <p>{angleMutationError.message}</p>
+                            {angleMutationError.conflict && (
+                              <Button
+                                disabled={pendingAngleId === angle.id}
+                                onClick={() => void reconcileAngleArchive()}
+                              >
+                                Refresh angle version
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                        <div className="inline">
+                          <Button
+                            disabled={
+                              pendingAngleId === angle.id ||
+                              (angleMutationError?.id === angle.id &&
+                                angleMutationError.conflict)
+                            }
+                            onClick={() => void confirmAngleArchive()}
+                          >
+                            {pendingAngleId === angle.id
+                              ? "Archiving angle…"
+                              : "Confirm archive"}
+                          </Button>
+                          <Button
+                            disabled={pendingAngleId === angle.id}
+                            onClick={() => {
+                              setArchiveAngle(null);
+                              setAngleMutationError(null);
+                            }}
+                          >
+                            Cancel archive
+                          </Button>
+                        </div>
+                      </fieldset>
+                    )}
                   </div>
                 ))}
+                {angleMutationError &&
+                  !angles.some(
+                    (angle) => angle.id === angleMutationError.id,
+                  ) && <p role="alert">{angleMutationError.message}</p>}
+                {anglesLoading && (
+                  <p role="status">
+                    {nextAngleCursor
+                      ? "Loading more angles…"
+                      : "Loading angles…"}
+                  </p>
+                )}
+                {angleLoadError && <p role="alert">{angleLoadError}</p>}
+                {nextAngleCursor !== null && (
+                  <Button
+                    disabled={anglesLoading || pendingAngleId !== null}
+                    onClick={retryAnglePage}
+                  >
+                    {failedAngleRequest?.mode === "refresh"
+                      ? "Retry angle refresh"
+                      : failedAngleRequest?.mode === "replace"
+                        ? "Retry angle loading"
+                        : "Load more angles"}
+                  </Button>
+                )}
+                {angleLoadError && nextAngleCursor === null && (
+                  <Button
+                    disabled={anglesLoading || pendingAngleId !== null}
+                    onClick={retryAnglePage}
+                  >
+                    Retry angle loading
+                  </Button>
+                )}
                 <form
                   onSubmit={async (event) => {
                     event.preventDefault();
                     if (!audienceId) return;
+                    const requestScope = angleListScopeRef.current;
+                    if (!requestScope || requestScope.audienceId !== audienceId)
+                      return;
                     try {
                       const angle = await planningFetch<{ id: string }>(
                         "/api/planning/angles",
@@ -843,16 +1998,17 @@ function Planner({
                           }),
                         },
                       );
-                      setAngleIds([...angleIds, angle.id]);
+                      if (!isAngleScopeCurrent(requestScope)) return;
+                      setAngleIds((current) =>
+                        current.includes(angle.id)
+                          ? current
+                          : [...current, angle.id],
+                      );
                       setAngleName("");
                       setAngleDescription("");
-                      const result = await planningFetch<{
-                        items: typeof angles;
-                      }>(
-                        `/api/planning/angles?audienceId=${encodeURIComponent(audienceId)}`,
-                      );
-                      setAngles(result.items);
+                      await loadAnglePage(null, "refresh");
                     } catch (cause) {
+                      if (!isAngleScopeCurrent(requestScope)) return;
                       setError(
                         cause instanceof Error
                           ? cause.message
@@ -881,11 +2037,29 @@ function Planner({
                       }
                     />
                   </label>
-                  <Button type="submit" disabled={!audienceId}>
+                  <Button
+                    type="submit"
+                    disabled={!audienceId || pendingAngleId !== null}
+                  >
                     Add angle
                   </Button>
                 </form>
+                {(angleIds.length < 5 || hasUnresolvedStaleAngle) && (
+                  <div>
+                    <p>
+                      Save this incomplete draft at Angles after removing any
+                      selected angles you no longer want to keep.
+                    </p>
+                    <Button
+                      disabled={busy || pendingAngleId !== null}
+                      onClick={() => void save(1)}
+                    >
+                      Save incomplete draft at Angles
+                    </Button>
+                  </div>
+                )}
                 <Button
+                  disabled={!audienceId || pendingAngleId !== null}
                   onClick={async () => {
                     if (!audienceId) return;
                     try {
@@ -1003,11 +2177,7 @@ function Planner({
                   <dt>Audience</dt>
                   <dd>{audience?.label || "Not set"}</dd>
                   <dt>Angles</dt>
-                  <dd>
-                    {selectedAngles
-                      .map((item) => `${item.name}: ${item.description}`)
-                      .join(" · ") || "Not set"}
-                  </dd>
+                  <dd>{selectedAngleSummary(true, true)}</dd>
                   <dt>Where</dt>
                   <dd>{channel || "Not set"}</dd>
                   <dt>Accounts</dt>
@@ -1028,6 +2198,8 @@ function Planner({
                     {captions === null ? "Not set" : captions ? "On" : "Off"}
                   </dd>
                 </dl>
+                {angleDetailsError}
+                {angleDetailsButton}
                 <p>
                   A draft is not approved, scheduled, published, or an ad
                   activation.
@@ -1045,7 +2217,7 @@ function Planner({
             )}
             <div className="modal-actions">
               <Button
-                disabled={step === 1 || busy}
+                disabled={step === 1 || busy || pendingAngleId !== null}
                 onClick={() => void save(step - 1)}
               >
                 Back
@@ -1053,7 +2225,11 @@ function Planner({
               {step < 5 && (
                 <Button
                   className="dark"
-                  disabled={busy || (step === 1 && angleIds.length < 5)}
+                  disabled={
+                    busy ||
+                    pendingAngleId !== null ||
+                    (step === 1 && angleIds.length < 5)
+                  }
                   onClick={() => void save(step + 1)}
                 >
                   Save and continue
@@ -1067,6 +2243,7 @@ function Planner({
                 type="button"
                 className={step === index + 1 ? "active" : ""}
                 key={label}
+                disabled={busy || pendingAngleId !== null}
                 onClick={() => void save(index + 1)}
               >
                 <span>{index + 1}</span>

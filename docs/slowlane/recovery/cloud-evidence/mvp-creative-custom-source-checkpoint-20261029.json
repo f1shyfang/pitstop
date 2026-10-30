@@ -1,0 +1,170 @@
+{
+  "schema": "slowlane-creative-custom-source-checkpoint/v1",
+  "recordedAtUTC": "2026-10-29T20:13:17.506673+00:00",
+  "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_PASS_REAL_ACCEPTANCE_OPEN",
+  "integratedSource": "4bc462deae851a30bf4945e362cc51cd8af13057",
+  "authorSource": "c6a69a01bf775939be70f2906aad9eb7805733c2",
+  "authorTests": "e6ed5cac43ca8f23d504a4770ecdd7bd4df31247",
+  "remoteVerified": true,
+  "sourceReview": {
+    "status": "PASS",
+    "model": "GPT-6.1 Sol medium",
+    "scope": "Six allocated source/test paths; final copy-only delta reviewed separately."
+  },
+  "implementationModel": "GPT-6 Luna high in two isolated branches with nonoverlapping ownership",
+  "behavior": [
+    "Custom ready image or video source draft saves without generation, quote or provider capability dependency",
+    "Immutable saved mode and explicit new-draft reset; bounded exact-reference pagination with retry/exhaustion",
+    "Library reopen requests exact authorized media version; caption and feedback revisions save/reload",
+    "Local actor/workspace/Clerk-session/selection/head/mount/operation fences, aborts and stale-error withholding"
+  ],
+  "pinnedToolchain": "Root direct absolute Node24.22.1; no pnpm/install/dependency mutation",
+  "rootChecks": [
+    {
+      "label": "focused",
+      "sourceHead": "4bc462deae851a30bf4945e362cc51cd8af13057",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "--no-file-parallelism",
+        "--maxWorkers=1",
+        "--testTimeout=15000",
+        "src/modules/creative/presentation/custom-source-draft.test.tsx",
+        "src/modules/creative/presentation/custom-source-preview.test.tsx",
+        "src/components/fastlane/studio.test.tsx",
+        "src/modules/creative/client/workspace-client.test.ts",
+        "src/modules/creative/client/workspace-client.hook.test.tsx",
+        "src/modules/creative/domain/format-input.test.ts"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 10141,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/creative-custom-c6-checks/focused.log",
+      "sha256": "9406eb9d19bed03c1121ed936eb64f058ee05af7809d008f2748cfd67d4800c3"
+    },
+    {
+      "label": "typegen",
+      "sourceHead": "4bc462deae851a30bf4945e362cc51cd8af13057",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "typegen"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 723,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/creative-custom-c6-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "4bc462deae851a30bf4945e362cc51cd8af13057",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/typescript/bin/tsc",
+        "--noEmit"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 8216,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/creative-custom-c6-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "focusedPassed": 61,
+  "focusedFiles": 6,
+  "canonicalBuild": [
+    {
+      "label": "build",
+      "sourceHead": "4bc462deae851a30bf4945e362cc51cd8af13057",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "build"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 19032,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/creative-custom-integrated-build/build.log",
+      "sha256": "51e10df5c9908827f4cf1ce112ddf0a91176419fe25e23af32c39ed6794a3a1b"
+    }
+  ],
+  "historicalAttempts": {
+    "firstComposed": {
+      "source": "fa7d0520bec5a75e0889e39151589ef0669a7517",
+      "focusedPassed": 50,
+      "sourceReview": "BLOCKED",
+      "fullTypes": "FAILED_TWO_TEST_TYPING_ERRORS",
+      "results": [
+        {
+          "label": "focused",
+          "sourceHead": "fa7d0520bec5a75e0889e39151589ef0669a7517",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/vitest/vitest.mjs",
+            "run",
+            "--no-file-parallelism",
+            "--maxWorkers=1",
+            "--testTimeout=15000",
+            "src/modules/creative/presentation/custom-source-draft.test.tsx",
+            "src/modules/creative/presentation/custom-source-preview.test.tsx",
+            "src/components/fastlane/studio.test.tsx",
+            "src/modules/creative/client/workspace-client.test.ts",
+            "src/modules/creative/client/workspace-client.hook.test.tsx",
+            "src/modules/creative/domain/format-input.test.ts"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 12166,
+          "log": "/workspace/slowlane-private-mvp-20261029/root1/creative-custom-af-checks/focused.log",
+          "sha256": "4a59a77612e413cf6705e7e0b1fbf4ba8063bc8cebd6b18b38a5d8d536034245"
+        },
+        {
+          "label": "typegen",
+          "sourceHead": "fa7d0520bec5a75e0889e39151589ef0669a7517",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/next/dist/bin/next",
+            "typegen"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 873,
+          "log": "/workspace/slowlane-private-mvp-20261029/root1/creative-custom-af-checks/typegen.log",
+          "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+        },
+        {
+          "label": "typecheck",
+          "sourceHead": "fa7d0520bec5a75e0889e39151589ef0669a7517",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/typescript/bin/tsc",
+            "--noEmit"
+          ],
+          "exitCode": 2,
+          "elapsedMs": 39427,
+          "log": "/workspace/slowlane-private-mvp-20261029/root1/creative-custom-af-checks/typecheck.log",
+          "sha256": "f582b1477395202a044b92a2da671bb518ef46056384314fba860009766f74fa"
+        }
+      ]
+    },
+    "failingFirstCancellationAndPaging": {
+      "sourcePin": "af030d7fb6389a2b246b1a3ce55250923e1427d6",
+      "qualification": "Author failing-first run:8 failures12 passed on pre-fix source copies; not Root acceptance.",
+      "sha256": "100ed8f101a8cd36d26f569103b6cfc2bdec5f6077d0f72f4dc3ce0821512307",
+      "original": "/tmp/custom-source-test-delta-prefixed-20261029.log"
+    },
+    "failingFirstErrorOwnership": {
+      "sourcePin": "d4834bda69d138dc5d7cefb16ec369adadc6e532",
+      "qualification": "Author failing-first regression:2 failures20 passed, old save error persisted across input edits.",
+      "sha256": "7c7a53c1442a429e6db49e20e3988dd497928b261cad4a1a2b7fb8394c6ff92a",
+      "original": "/tmp/custom-source-error-owner-prefixed-20261029.log"
+    }
+  },
+  "remainingAcceptance": [
+    "Real authenticated browser save/reopen/reload and persisted-state verification",
+    "Real private storage existing-ready-source read and fresh upload/finalize",
+    "Default pilot storage admission and runtime composition",
+    "Alternate uploaded-source approval/distribution provenance; no fabricated generated job or settlement",
+    "All remaining Creative recipe families and persona training",
+    "Other included domain journeys and shared Clerk session-provider repair"
+  ],
+  "qualification": "This is a bounded source-only Custom draft round trip, not full Custom or Creative acceptance. Legacy multi-reference drafts remain explicitly unsupported without truncation. Source pixels are unchanged by caption/feedback annotations. No schema, native grant, provider call, quota activation, purchase, spend or deployment. Commercial Billing and supplier purchasing remain deferred.",
+  "allIncludedJourneysRemainOpen": true,
+  "mvpComplete": false
+}

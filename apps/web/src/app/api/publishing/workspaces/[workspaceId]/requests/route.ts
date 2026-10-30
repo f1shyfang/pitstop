@@ -1,8 +1,10 @@
 import { guardMutation, identityRoute } from "@/lib/api/route";
-import { platformRequestHandler } from "@/modules/publishing/presentation/handlers";
 import { withPublishingErrors } from "@/modules/publishing/presentation/errors";
+import { platformRequestHandler } from "@/modules/publishing/presentation/handlers";
 
-export const POST = identityRoute(withPublishingErrors(async (request) => {
-  guardMutation(request);
-  return platformRequestHandler(request);
-}));
+export const POST = identityRoute(
+  withPublishingErrors(async (request) => {
+    guardMutation(request);
+    return platformRequestHandler(request);
+  }),
+);

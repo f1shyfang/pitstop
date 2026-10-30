@@ -1,7 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, eq, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, lt, or, sql } from "drizzle-orm";
 import { identityMemberships } from "@/lib/db/schema";
 import { conflictError, notFoundError } from "../domain/errors";
+import {
+  classifyRefreshJobCleanup,
+  defaultRefreshAdmissionLimits,
+  evaluateRefreshAdmission,
+  initialRefreshQueueMaxAgeMs,
+  type RefreshAdmissionDecision,
+  type RefreshJobStatus,
+} from "../domain/refresh-admission";
 import type {
   BrandDatabase,
   BrandDbTransaction,
@@ -35,6 +43,33 @@ export type CreateRefreshInput = {
   transaction: object;
 };
 
+export type RefreshCleanupReason = "QUEUE_EXPIRED" | "AUTHORIZATION_LOST";
+export type RefreshEnqueueResult =
+  | {
+      jobId: string;
+      replayed: boolean;
+      decision: { admitted: true };
+      cleanupReasons: RefreshCleanupReason[];
+    }
+  | {
+      jobId: null;
+      replayed: false;
+      decision: Exclude<RefreshAdmissionDecision, { admitted: true }>;
+      cleanupReasons: RefreshCleanupReason[];
+    };
+
+const activeRefreshStatuses = or(
+  eq(brandRefreshJobs.status, "queued"),
+  eq(brandRefreshJobs.status, "running"),
+);
+
+function asDatabaseDate(value: Date): Date {
+  const result = new Date(value);
+  if (!Number.isFinite(result.getTime()))
+    throw new Error("Database clock returned an invalid timestamp.");
+  return result;
+}
+
 function stable(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
@@ -54,9 +89,7 @@ export class BrandRefreshJobs {
     private readonly now = () => new Date(),
   ) {}
 
-  async enqueue(
-    input: CreateRefreshInput,
-  ): Promise<{ jobId: string; replayed: boolean }> {
+  async enqueue(input: CreateRefreshInput): Promise<RefreshEnqueueResult> {
     const tx = input.transaction as BrandDbTransaction;
     const operation = "refresh.create";
     const payloadHash = hashRefreshCommand({
@@ -67,6 +100,19 @@ export class BrandRefreshJobs {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`${input.workspaceId}:${input.actorId}:${input.idempotencyKey}`}, 0))`,
     );
+    const [receiptClock] = await tx
+      .select({ now: sql<Date>`clock_timestamp()` })
+      .from(identityMemberships)
+      .where(
+        and(
+          eq(identityMemberships.workspaceId, input.workspaceId),
+          eq(identityMemberships.userId, input.actorId),
+        ),
+      )
+      .limit(1);
+    if (!receiptClock)
+      throw new Error("Unable to read database clock for authorized member.");
+    const receiptNow = asDatabaseDate(receiptClock.now);
     const [receipt] = await tx
       .select()
       .from(brandCommandReceipts)
@@ -80,7 +126,7 @@ export class BrandRefreshJobs {
       .limit(1);
     if (
       receipt &&
-      receipt.createdAt.getTime() >= this.now().getTime() - 24 * 60 * 60 * 1000
+      receipt.createdAt.getTime() >= receiptNow.getTime() - 24 * 60 * 60 * 1000
     ) {
       if (
         receipt.operation !== operation ||
@@ -90,24 +136,13 @@ export class BrandRefreshJobs {
           "Idempotency key was already used with a different command.",
         );
       const result = receipt.response as { jobId: string };
-      return { jobId: result.jobId, replayed: true };
+      return {
+        jobId: result.jobId,
+        replayed: true,
+        decision: { admitted: true },
+        cleanupReasons: [],
+      };
     }
-    if (receipt)
-      await tx
-        .delete(brandCommandReceipts)
-        .where(eq(brandCommandReceipts.id, receipt.id));
-    await tx
-      .delete(brandCommandReceipts)
-      .where(
-        and(
-          eq(brandCommandReceipts.workspaceId, input.workspaceId),
-          lt(
-            brandCommandReceipts.createdAt,
-            new Date(this.now().getTime() - 24 * 60 * 60 * 1000),
-          ),
-        ),
-      );
-
     await tx
       .insert(brandProfiles)
       .values({ workspaceId: input.workspaceId })
@@ -119,6 +154,13 @@ export class BrandRefreshJobs {
       .for("update")
       .limit(1);
     if (!profile) throw new Error("Brand profile bootstrap failed.");
+    const [databaseClock] = await tx
+      .select({ now: sql<Date>`clock_timestamp()` })
+      .from(brandProfiles)
+      .where(eq(brandProfiles.id, profile.id))
+      .limit(1);
+    if (!databaseClock) throw new Error("Unable to read database clock.");
+    const databaseNow = asDatabaseDate(databaseClock.now);
     if (profile.revision !== input.expectedRevision)
       throw conflictError(
         "Brand profile changed. Reload it before refreshing.",
@@ -126,6 +168,111 @@ export class BrandRefreshJobs {
     const website = profile.website as { value?: unknown } | null;
     if (typeof website?.value !== "string")
       throw conflictError("Save a website before refreshing Brand knowledge.");
+
+    const cleanupReasons: RefreshCleanupReason[] = [];
+    const activeJobs = await tx
+      .select()
+      .from(brandRefreshJobs)
+      .where(
+        and(
+          eq(brandRefreshJobs.workspaceId, input.workspaceId),
+          activeRefreshStatuses,
+        ),
+      )
+      .orderBy(asc(brandRefreshJobs.createdAt), asc(brandRefreshJobs.id))
+      .for("update");
+    for (const job of activeJobs) {
+      const [membership] = await tx
+        .select({ userId: identityMemberships.userId })
+        .from(identityMemberships)
+        .where(
+          and(
+            eq(identityMemberships.workspaceId, input.workspaceId),
+            eq(identityMemberships.userId, job.initiatedBy),
+          ),
+        )
+        .limit(1);
+      const cleanup = classifyRefreshJobCleanup({
+        now: databaseNow,
+        job: {
+          status: job.status as RefreshJobStatus,
+          attemptCount: job.attemptCount,
+          createdAt: job.createdAt,
+        },
+        initiatorIsActiveMember: Boolean(membership),
+      });
+      if (cleanup.action === "retain") continue;
+      const [updated] = await tx
+        .update(brandRefreshJobs)
+        .set({
+          status: "failed",
+          jobRevision: job.jobRevision + 1,
+          claimToken: null,
+          leaseExpiresAt: null,
+          errorCode: cleanup.errorCode,
+          updatedAt: databaseNow,
+        })
+        .where(
+          and(
+            eq(brandRefreshJobs.id, job.id),
+            eq(brandRefreshJobs.workspaceId, input.workspaceId),
+            eq(brandRefreshJobs.status, job.status),
+            eq(brandRefreshJobs.jobRevision, job.jobRevision),
+          ),
+        )
+        .returning({ id: brandRefreshJobs.id });
+      if (!updated)
+        throw conflictError("Refresh job changed while admission was checked.");
+      cleanupReasons.push(cleanup.errorCode);
+    }
+
+    const rollingStart = new Date(
+      databaseNow.getTime() - defaultRefreshAdmissionLimits.rollingWindowMs,
+    );
+    const admissionJobs = await tx
+      .select({
+        id: brandRefreshJobs.id,
+        status: brandRefreshJobs.status,
+        createdAt: brandRefreshJobs.createdAt,
+      })
+      .from(brandRefreshJobs)
+      .where(
+        and(
+          eq(brandRefreshJobs.workspaceId, input.workspaceId),
+          or(
+            gte(brandRefreshJobs.createdAt, rollingStart),
+            activeRefreshStatuses,
+          ),
+        ),
+      );
+    const decision = evaluateRefreshAdmission({
+      now: databaseNow,
+      jobs: admissionJobs.map((job) => ({
+        ...job,
+        status: job.status as RefreshJobStatus,
+      })),
+    });
+    if (!decision.admitted)
+      return {
+        jobId: null,
+        replayed: false,
+        decision,
+        cleanupReasons,
+      };
+
+    const receiptExpiry = new Date(databaseNow.getTime() - 24 * 60 * 60 * 1000);
+    if (receipt)
+      await tx
+        .delete(brandCommandReceipts)
+        .where(eq(brandCommandReceipts.id, receipt.id));
+    await tx
+      .delete(brandCommandReceipts)
+      .where(
+        and(
+          eq(brandCommandReceipts.workspaceId, input.workspaceId),
+          lt(brandCommandReceipts.createdAt, receiptExpiry),
+        ),
+      );
     const jobId = randomUUID();
     await tx.insert(brandRefreshJobs).values({
       id: jobId,
@@ -137,6 +284,8 @@ export class BrandRefreshJobs {
       status: "queued",
       jobRevision: 1,
       attemptCount: 0,
+      createdAt: databaseNow,
+      updatedAt: databaseNow,
     });
     await tx.insert(brandCommandReceipts).values({
       workspaceId: input.workspaceId,
@@ -145,8 +294,14 @@ export class BrandRefreshJobs {
       operation,
       payloadHash,
       response: { jobId },
+      createdAt: databaseNow,
     });
-    return { jobId, replayed: false };
+    return {
+      jobId,
+      replayed: false,
+      decision,
+      cleanupReasons,
+    };
   }
 
   async get(workspaceId: string, jobId: string, transaction?: object) {
@@ -438,6 +593,19 @@ export class BrandRefreshJobs {
     candidate: { id: string; workspaceId: string; initiatorUserId: string },
   ): Promise<{ job: RefreshJobRecord | null; expired: boolean }> {
     const tx = transaction as BrandDbTransaction;
+    const [clock] = await tx
+      .select({ now: sql<Date>`clock_timestamp()` })
+      .from(brandRefreshJobs)
+      .where(
+        and(
+          eq(brandRefreshJobs.id, candidate.id),
+          eq(brandRefreshJobs.workspaceId, candidate.workspaceId),
+          eq(brandRefreshJobs.initiatedBy, candidate.initiatorUserId),
+        ),
+      )
+      .limit(1);
+    if (!clock) return { job: null, expired: false };
+    const databaseNow = asDatabaseDate(clock.now);
     const now = this.now();
     const [exhausted] = await tx
       .update(brandRefreshJobs)
@@ -461,6 +629,28 @@ export class BrandRefreshJobs {
       )
       .returning({ id: brandRefreshJobs.id });
     if (exhausted) return { job: null, expired: true };
+    const [expiredQueue] = await tx
+      .update(brandRefreshJobs)
+      .set({
+        status: "failed",
+        jobRevision: sql`${brandRefreshJobs.jobRevision} + 1`,
+        claimToken: null,
+        leaseExpiresAt: null,
+        errorCode: "QUEUE_EXPIRED",
+        updatedAt: sql`clock_timestamp()`,
+      })
+      .where(
+        and(
+          eq(brandRefreshJobs.id, candidate.id),
+          eq(brandRefreshJobs.workspaceId, candidate.workspaceId),
+          eq(brandRefreshJobs.initiatedBy, candidate.initiatorUserId),
+          eq(brandRefreshJobs.status, "queued"),
+          eq(brandRefreshJobs.attemptCount, 0),
+          sql`${brandRefreshJobs.createdAt} <= clock_timestamp() - (${initialRefreshQueueMaxAgeMs} * interval '1 millisecond')`,
+        ),
+      )
+      .returning({ id: brandRefreshJobs.id });
+    if (expiredQueue) return { job: null, expired: true };
     const [job] = await tx
       .select()
       .from(brandRefreshJobs)
@@ -501,10 +691,45 @@ export class BrandRefreshJobs {
         and(
           eq(brandRefreshJobs.id, job.id),
           eq(brandRefreshJobs.workspaceId, candidate.workspaceId),
+          eq(brandRefreshJobs.jobRevision, job.jobRevision),
+          eq(brandRefreshJobs.status, job.status),
+          eq(brandRefreshJobs.attemptCount, job.attemptCount),
+          or(
+            eq(brandRefreshJobs.status, "running"),
+            gt(brandRefreshJobs.attemptCount, 0),
+            sql`${brandRefreshJobs.createdAt} > clock_timestamp() - (${initialRefreshQueueMaxAgeMs} * interval '1 millisecond')`,
+          ),
         ),
       )
       .returning();
-    return { job: claimed ? this.toRecord(claimed) : null, expired: false };
+    if (claimed) return { job: this.toRecord(claimed), expired: false };
+
+    // Recheck after the locked selection: a fresh queue can cross the age
+    // boundary while waiting for its row lock. The final claim update above
+    // also has the database-time predicate, so an expired row cannot start.
+    const [expiredAfterLock] = await tx
+      .update(brandRefreshJobs)
+      .set({
+        status: "failed",
+        jobRevision: sql`${brandRefreshJobs.jobRevision} + 1`,
+        claimToken: null,
+        leaseExpiresAt: null,
+        errorCode: "QUEUE_EXPIRED",
+        updatedAt: sql`clock_timestamp()`,
+      })
+      .where(
+        and(
+          eq(brandRefreshJobs.id, job.id),
+          eq(brandRefreshJobs.workspaceId, candidate.workspaceId),
+          eq(brandRefreshJobs.initiatedBy, candidate.initiatorUserId),
+          eq(brandRefreshJobs.jobRevision, job.jobRevision),
+          eq(brandRefreshJobs.status, "queued"),
+          eq(brandRefreshJobs.attemptCount, 0),
+          sql`${brandRefreshJobs.createdAt} <= clock_timestamp() - (${initialRefreshQueueMaxAgeMs} * interval '1 millisecond')`,
+        ),
+      )
+      .returning({ id: brandRefreshJobs.id });
+    return { job: null, expired: Boolean(expiredAfterLock) };
   }
 
   async completeInTransaction(

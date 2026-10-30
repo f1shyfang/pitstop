@@ -1,0 +1,49 @@
+name: Feature request
+description: Propose a user-facing capability or improvement.
+labels: [enhancement, needs-triage]
+projects: [f1shyfang/2]
+body:
+  - type: dropdown
+    id: domain
+    attributes:
+      label: Domain
+      options:
+        - Cross-domain / infrastructure
+        - Identity
+        - Brand
+        - Intelligence
+        - Planning
+        - Creative
+        - Publishing
+        - Advertising
+        - Performance
+        - Billing
+        - Provisioning
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and user outcome
+      description: Who needs this and what should they be able to do?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Proposed scope
+      description: Describe the behavior and boundaries; link existing plans where relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable outcomes that establish completion.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and evidence
+      description: Related issues, provider requirements, and verification approach.

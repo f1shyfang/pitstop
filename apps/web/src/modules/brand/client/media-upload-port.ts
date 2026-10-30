@@ -3,7 +3,10 @@
  * must resolve only with workspace-scoped assets that Creative has marked
  * ready; Brand never reads or persists file bytes itself.
  */
-export type BrandMediaPurpose = "product_image" | "pronunciation";
+export type BrandMediaPurpose =
+  | "product_image"
+  | "product_demo"
+  | "pronunciation";
 
 export type ReadyBrandUpload = {
   assetId: string;

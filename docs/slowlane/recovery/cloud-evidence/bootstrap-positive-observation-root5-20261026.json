@@ -1,0 +1,31 @@
+{
+  "classification": "independently-reviewed-bootstrap-observation-summary",
+  "runId": "bootstrap-20261026-221512-root5",
+  "sourceCommit": "53999b6e7b0c30b9d0372d39d00770cec24788cb",
+  "targetDatabaseOid": "371386",
+  "grantSha256": "1feaf7124789ea86979fbbfdb175cbc5902cb483f75198c245f921ef74aab43f",
+  "grantRevoked": true,
+  "native": {
+    "passed": 2,
+    "pureGuardCases": 1,
+    "nativeCases": 1,
+    "durationSeconds": 1.64
+  },
+  "receiptVerdict": "PASS",
+  "indexSha256": "4c5bc8b6c8a4ce695e7a14773dbeba1c95ee51a28b57ca9ce33489032f8b12ac",
+  "terminalSemanticSha256": "49ab27ba713bfb102d760ada3e05f6c3fb1f0d398f6a4d5931b9d5857956d5cd",
+  "files": 26,
+  "indexedFiles": 25,
+  "directories": 10,
+  "ddlAcknowledgements": 8,
+  "expectedP0001Controls": 6,
+  "savepointTriggerAndRowsRestored": true,
+  "outerRollbackAcknowledged": true,
+  "independentBaselineHashesRestored": true,
+  "discardAcknowledged": true,
+  "priorRoot4ReceiptRemains": "HOLD",
+  "metadataAdmission": false,
+  "installerAcceptance": false,
+  "timeoutTrialsCompleted": false,
+  "originalArtifactFlagsUnchanged": true
+}

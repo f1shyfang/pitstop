@@ -45,7 +45,7 @@ describe("requireWorkspaceInTransaction", () => {
   beforeAll(async () => {
     await migrate("0000_create_users.sql");
     await migrate("0001_sudden_salo.sql");
-    await migrate("0002_identity_foundation.sql");
+    await migrate("0003_identity_foundation.sql");
     applicationDb = drizzle(database, { schema }) as unknown as AppDb;
     await database.query(
       "insert into users (id,clerk_user_id,email) values ($1,'user_tx_owner','tx-owner@example.test'),($2,'user_tx_outsider','tx-outsider@example.test')",

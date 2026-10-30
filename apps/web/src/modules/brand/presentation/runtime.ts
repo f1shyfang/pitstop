@@ -25,6 +25,7 @@ import {
 import {
   BrandRefreshJobs,
   DurableBrandExtractionPort,
+  type RefreshEnqueueResult,
 } from "../infrastructure/refresh-jobs";
 import { createSafeWebsiteExtractor } from "../infrastructure/safe-website-extractor";
 import { registerBrandAuditActions } from "./audit";
@@ -41,8 +42,13 @@ export interface BrandIdentityPort {
   identityRoute<T>(
     handler: (request: Request) => Promise<T>,
   ): (request: Request) => Promise<Response>;
-  guardMutation(request: Request): void;
-  toApiError(error: { code: string; message: string; status: number }): Error;
+  guardMutation(request: Request, options?: { maxBytes?: number }): void;
+  toApiError(error: {
+    code: string;
+    message: string;
+    status: number;
+    fields?: Record<string, string>;
+  }): Error;
   withAuthorizedRead<T>(
     request: Request,
     workspaceId: string,
@@ -117,7 +123,7 @@ export interface BrandExtractionPort extends BrandRefreshJobPort {
     expectedRevision: number;
     idempotencyKey: string;
     transaction: object;
-  }): Promise<{ jobId: string; replayed: boolean }>;
+  }): Promise<RefreshEnqueueResult>;
 }
 
 /** Must validate brand.jobs.run service capability and recheck initiator membership. */
@@ -154,8 +160,8 @@ function createIdentityAdapter(): BrandIdentityPort {
   return {
     identityRoute,
     guardMutation,
-    toApiError: ({ code, message, status }) =>
-      new IdentityError(code as ErrorCode, message, status),
+    toApiError: ({ code, message, status, fields }) =>
+      new IdentityError(code as ErrorCode, message, status, fields),
     withAuthorizedRead: async (request, workspaceId, required, run) => {
       const actor = await requireActor();
       return withWorkspaceMutation(
@@ -203,11 +209,14 @@ function createProductionComposition(): BrandComposition {
   const repository = new DrizzleBrandRepository(db);
   const jobs = new BrandRefreshJobs(db);
   const extractor = createSafeWebsiteExtractor();
-  let runnerConfigured = true;
-  try {
-    serviceCapabilityForCli("brand.jobs.run");
-  } catch {
-    runnerConfigured = false;
+  let runnerConfigured =
+    process.env.BRAND_REFRESH_SCHEDULE_CONFIGURED === "true";
+  if (runnerConfigured) {
+    try {
+      serviceCapabilityForCli("brand.jobs.run");
+    } catch {
+      runnerConfigured = false;
+    }
   }
   return {
     identity: createIdentityAdapter(),
@@ -219,9 +228,14 @@ function createProductionComposition(): BrandComposition {
     extraction: runnerConfigured
       ? new DurableBrandExtractionPort(jobs)
       : undefined,
-    refreshRunner: new DurableBrandRefreshRunner(jobs, (website) =>
-      extractor.extract(website),
-    ),
+    // Keep refresh admission unavailable until the authenticated service
+    // capability is configured. This is not evidence that a production
+    // schedule exists; schedule setup is an explicit deployment operation.
+    refreshRunner: runnerConfigured
+      ? new DurableBrandRefreshRunner(jobs, (website) =>
+          extractor.extract(website),
+        )
+      : undefined,
   };
 }
 
@@ -240,6 +254,10 @@ export function resetBrandCompositionForTests(): void {
 }
 
 export function getBrandComposition(): BrandComposition {
+  // The shared audit registry is module-local while this composition survives
+  // hot reloads on globalThis. Re-register against the current module instance
+  // even when the production composition itself is already cached.
+  registerBrandAuditActions();
   const installed = (globalThis as BrandGlobal)[runtimeKey];
   if (installed) return installed;
   try {

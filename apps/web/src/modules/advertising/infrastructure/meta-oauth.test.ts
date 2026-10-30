@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type {
-  MetaOAuthStore,
-  ProviderSecretStore,
-  TrustedOAuthContext,
-} from "./meta-oauth";
+import type { MetaOAuthStore, TrustedOAuthContext } from "./meta-oauth";
 import { callbackPathMatches, createMetaOAuthService } from "./meta-oauth";
 
 const context: TrustedOAuthContext = {
@@ -15,8 +11,7 @@ const context: TrustedOAuthContext = {
 const config = {
   appId: "meta-app-id",
   appSecret: "server-only-app-secret",
-  redirectUri:
-    "https://app.example.com/api/advertising/connections/meta/callback",
+  redirectUri: "https://app.example.com/api/advertising/oauth/meta/callback",
   redirectKey: "meta-callback-v1",
   apiVersion: "v26.0",
   confidentialFlowApproved: true,
@@ -29,49 +24,29 @@ function store(overrides: Partial<MetaOAuthStore> = {}): MetaOAuthStore {
     async consumeState() {
       return true;
     },
-    async completeConnection({ accounts }) {
-      return {
-        connectionId: "00000000-0000-4000-8000-000000000010",
-        accounts: accounts.map(
-          ({ selectionHash, name, currency, timezone }) => ({
-            selectionHash,
-            name,
-            currency,
-            timezone,
-          }),
-        ),
-      };
+    async markFlowStatus() {
+      return true;
+    },
+    async completeConnection() {
+      return { connectionId: "00000000-0000-4000-8000-000000000010" };
     },
     async selectDiscoveredAccount() {
-      return {
-        id: "account-row",
-        name: "Shop",
-        currency: "USD",
-        timezone: "UTC",
-      };
+      return { id: "account", name: "Shop", currency: "USD", timezone: "UTC" };
     },
-    ...overrides,
-  };
-}
-function secrets(
-  overrides: Partial<ProviderSecretStore> = {},
-): ProviderSecretStore {
-  return {
-    async storeMetaUserToken() {
-      return "vault://opaque-ref";
-    },
-    async deleteSecret() {},
     ...overrides,
   };
 }
 
+function stateFrom(url: string) {
+  return new URL(url).searchParams.get("state")!;
+}
+
 describe("Meta confidential-server OAuth", () => {
-  it("requires explicit app, redirect and confidential-flow configuration", () => {
+  it("fails closed without explicit configuration and rejects unsafe redirects", () => {
     expect(
       createMetaOAuthService({
         config: { ...config, confidentialFlowApproved: false },
         store: store(),
-        secrets: secrets(),
       }).availability(),
     ).toMatchObject({ available: false });
     expect(
@@ -82,117 +57,126 @@ describe("Meta confidential-server OAuth", () => {
             "https://app.example.com/callback?next=https://evil.test",
         },
         store: store(),
-        secrets: secrets(),
       }).availability(),
     ).toMatchObject({ available: false });
   });
 
-  it("persists a hashed session-bound state and never places credentials or PKCE fields in the URL", async () => {
+  it("signs a bounded state containing the closed connect intent and never exposes secrets", async () => {
     const createState = vi.fn();
     const oauth = createMetaOAuthService({
       config,
       store: store({ createState }),
-      secrets: secrets(),
       now: () => new Date("2026-10-24T00:00:00Z"),
     });
-    const result = await oauth.start(context);
+    const result = await oauth.start(context, { mode: "connect" });
     const url = new URL(result.redirectUrl);
-    const state = url.searchParams.get("state")!;
-    expect(state).toHaveLength(43);
+    const state = stateFrom(result.redirectUrl);
+    expect(state.length).toBeLessThanOrEqual(512);
+    expect(state).toMatch(/^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/);
     expect(url.origin).toBe("https://www.facebook.com");
     expect(url.pathname).toBe("/v26.0/dialog/oauth");
-    expect(url.searchParams.get("response_type")).toBe("code");
-    expect(url.searchParams.get("redirect_uri")).toBe(config.redirectUri);
     expect(url.searchParams.get("scope")).toBe("ads_read,ads_management");
     expect(url.searchParams.has("client_secret")).toBe(false);
-    expect(url.searchParams.has("code_challenge")).toBe(false);
-    expect(url.searchParams.has("code_verifier")).toBe(false);
     expect(createState).toHaveBeenCalledWith(
       expect.objectContaining({
-        workspaceId: context.workspaceId,
-        actorId: context.userId,
-        initiatingSessionHash: expect.any(String),
         stateHash: expect.not.stringContaining(state),
+        intent: { mode: "connect" },
         flowMode: "confidential_code",
-        redirectUri: config.redirectUri,
-        expiresAt: new Date("2026-10-24T00:10:00Z"),
       }),
     );
-    expect(result).not.toHaveProperty("state");
     expect(result.redirectUrl).not.toContain(config.appSecret!);
   });
 
-  it("validates exact callback path and origin but allows a missing Origin header", () => {
+  it("binds reconnect target and revision to the state MAC and rejects tampering before consume", async () => {
+    const consumeState = vi.fn(async () => true);
+    const oauth = createMetaOAuthService({
+      config,
+      store: store({ consumeState }),
+    });
+    const result = await oauth.start(context, {
+      mode: "reconnect",
+      connectionId: "00000000-0000-4000-8000-000000000010",
+      expectedRevision: 4,
+    });
+    const state = stateFrom(result.redirectUrl);
+    expect(
+      JSON.parse(
+        Buffer.from(state.split(".")[1]!, "base64url").toString("utf8"),
+      ),
+    ).toMatchObject({
+      v: 1,
+      mode: "reconnect",
+      id: "00000000-0000-4000-8000-000000000010",
+      revision: 4,
+    });
+    const altered = `${state.slice(0, -1)}${state.endsWith("A") ? "B" : "A"}`;
+    await expect(
+      oauth.callback({
+        context,
+        requestUrl: `${config.redirectUri}?state=${altered}`,
+        state: altered,
+        code: "x",
+      }),
+    ).resolves.toEqual({ status: "restart_required" });
+    expect(consumeState).not.toHaveBeenCalled();
+  });
+
+  it("validates the exact callback origin and path", () => {
     expect(
       callbackPathMatches(
-        "https://app.example.com/api/advertising/connections/meta/callback?code=x&state=y",
+        `${config.redirectUri}?code=x&state=y`,
         config.redirectUri,
       ),
     ).toBe(true);
     expect(
       callbackPathMatches(
-        "http://app.example.com/api/advertising/connections/meta/callback?state=y",
+        `http://app.example.com/api/advertising/oauth/meta/callback?state=y`,
         config.redirectUri,
       ),
     ).toBe(false);
     expect(
       callbackPathMatches(
-        "https://app.example.com/api/advertising/connections/meta/callback-extra?state=y",
+        `https://app.example.com/api/advertising/oauth/meta/callback-extra?state=y`,
         config.redirectUri,
       ),
     ).toBe(false);
     expect(
       callbackPathMatches(
-        "https://evil.example.com/api/advertising/connections/meta/callback?state=y",
+        `https://evil.example.com/api/advertising/oauth/meta/callback?state=y`,
         config.redirectUri,
       ),
     ).toBe(false);
   });
 
-  it("consumes state bound to actor, workspace and initiating session before handling denied consent", async () => {
+  it("consumes valid provider denial and records only a closed denied status", async () => {
     const consumeState = vi.fn(async () => true);
+    const markFlowStatus = vi.fn(async () => true);
     const oauth = createMetaOAuthService({
       config,
-      store: store({ consumeState }),
-      secrets: secrets(),
+      store: store({ consumeState, markFlowStatus }),
     });
-    const result = await oauth.callback({
-      context,
-      requestUrl: `${config.redirectUri}?error=access_denied&state=${"s".repeat(43)}`,
-      state: "s".repeat(43),
-      providerError: "access_denied",
-    });
-    expect(result).toEqual({ status: "denied" });
-    expect(consumeState).toHaveBeenCalledWith(
+    const state = stateFrom((await oauth.start(context)).redirectUrl);
+    await expect(
+      oauth.callback({
+        context,
+        requestUrl: `${config.redirectUri}?error=access_denied&state=${state}`,
+        state,
+        providerError: "access_denied",
+      }),
+    ).resolves.toEqual({ status: "denied" });
+    expect(consumeState).toHaveBeenCalledTimes(1);
+    expect(markFlowStatus).toHaveBeenCalledWith(
       expect.objectContaining({
-        workspaceId: context.workspaceId,
-        actorId: context.userId,
-        sessionBindingHash: expect.any(String),
-        redirectUri: config.redirectUri,
-        provider: "meta",
+        status: "denied",
+        stateHash: expect.any(String),
       }),
     );
   });
 
-  it("restarts when the atomic state consumer rejects a wrong session, replay or expired state", async () => {
-    const oauth = createMetaOAuthService({
-      config,
-      store: store({ consumeState: async () => false }),
-      secrets: secrets(),
-    });
-    const result = await oauth.callback({
-      context,
-      requestUrl: `${config.redirectUri}?state=${"s".repeat(43)}`,
-      state: "s".repeat(43),
-      code: "code",
-    });
-    expect(result).toEqual({ status: "restart_required" });
-  });
-
-  it("verifies permissions, discovers accounts server-side and returns opaque account selections", async () => {
-    const urls: URL[] = [];
-    const transport = vi.fn(async (url: URL) => {
-      urls.push(url);
+  it("bounds Meta responses, disables redirects, and never returns token or callback parameters", async () => {
+    const calls: Array<{ url: URL; init: RequestInit }> = [];
+    const transport = vi.fn(async (url: URL, init: RequestInit) => {
+      calls.push({ url, init });
       if (url.pathname.endsWith("/oauth/access_token"))
         return Response.json({
           access_token: "private-access-token",
@@ -220,82 +204,78 @@ describe("Meta confidential-server OAuth", () => {
       if (url.pathname.endsWith("/me")) return Response.json({ id: "1001" });
       return new Response("{}", { status: 404 });
     });
-    const storeCalls: { connection?: unknown; select?: unknown } = {};
+    const completeConnection = vi.fn(
+      async (_input: Parameters<MetaOAuthStore["completeConnection"]>[0]) => ({
+        connectionId: "connection",
+      }),
+    );
     const oauth = createMetaOAuthService({
       config,
       transport,
-      store: store({
-        async completeConnection(input) {
-          storeCalls.connection = input;
-          return {
-            connectionId: "connection",
-            accounts: input.accounts.map(
-              ({ selectionHash, name, currency, timezone }) => ({
-                selectionHash,
-                name,
-                currency,
-                timezone,
-              }),
-            ),
-          };
-        },
-        async selectDiscoveredAccount(input) {
-          storeCalls.select = input;
-          return {
-            id: "account",
-            name: "Shop Ads",
-            currency: "USD",
-            timezone: "America/New_York",
-          };
-        },
-      }),
-      secrets: secrets({
-        async storeMetaUserToken(input) {
-          expect(input.token).toBe("private-access-token");
-          return "vault://opaque-ref";
-        },
-      }),
+      store: store({ completeConnection }),
     });
-    const state = "s".repeat(43);
-    const callback = await oauth.callback({
+    const state = stateFrom((await oauth.start(context)).redirectUrl);
+    const result = await oauth.callback({
       context,
       requestUrl: `${config.redirectUri}?code=secret-code&state=${state}`,
       state,
       code: "secret-code",
     });
-    expect(callback.status).toBe("connected");
-    if (callback.status !== "connected") return;
-    expect(callback.accounts).toHaveLength(1);
-    expect(callback.accounts[0]?.selectionId).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(callback.accounts[0]?.selectionId).not.toBe("act_123");
-    expect(JSON.stringify(callback)).not.toContain("private-access-token");
-    expect(JSON.stringify(storeCalls.connection)).not.toContain(
-      "private-access-token",
+    expect(result).toEqual({ status: "connected", connectionId: "connection" });
+    expect(JSON.stringify(result)).not.toContain("private-access-token");
+    expect(JSON.stringify(completeConnection.mock.calls[0]?.[0])).not.toContain(
+      "secret-code",
     );
-    expect(urls[0]?.toString()).toContain(
-      "client_secret=server-only-app-secret",
+    expect(calls).toHaveLength(4);
+    expect(calls.every(({ init }) => init.redirect === "error")).toBe(true);
+    expect(calls.every(({ init }) => init.signal instanceof AbortSignal)).toBe(
+      true,
     );
-    expect(urls[0]?.toString()).toContain("code=secret-code");
-    expect(
-      (await oauth.selectAccount(context, callback.accounts[0]!.selectionId))
-        .id,
-    ).toBe("account");
   });
 
-  it("does not disclose raw callback codes in provider errors", async () => {
+  it("refuses a truncated account page and closes only the exact current flow as failed", async () => {
+    const markFlowStatus = vi.fn(async () => true);
+    const completeConnection = vi.fn(async () => ({
+      connectionId: "must-not-commit",
+    }));
+    const transport = async (url: URL, _init: RequestInit) => {
+      if (url.pathname.endsWith("/oauth/access_token"))
+        return Response.json({ access_token: "synthetic-token" });
+      if (url.pathname.endsWith("/me/permissions"))
+        return Response.json({
+          data: [
+            { permission: "ads_read", status: "granted" },
+            { permission: "ads_management", status: "granted" },
+          ],
+        });
+      if (url.pathname.endsWith("/me/adaccounts"))
+        return Response.json({
+          data: [],
+          paging: { next: "https://graph.facebook.com/unknown" },
+        });
+      if (url.pathname.endsWith("/me")) return Response.json({ id: "1001" });
+      return new Response("{}", { status: 404 });
+    };
     const oauth = createMetaOAuthService({
       config,
-      transport: async () => new Response("{}", { status: 500 }),
-      store: store(),
-      secrets: secrets(),
+      transport,
+      store: store({ markFlowStatus, completeConnection }),
     });
+    const state = stateFrom((await oauth.start(context)).redirectUrl);
     await expect(
       oauth.callback({
         context,
-        requestUrl: `${config.redirectUri}?state=${"s".repeat(43)}&code=very-secret-code`,
-        state: "s".repeat(43),
-        code: "very-secret-code",
+        requestUrl: `${config.redirectUri}?code=provider-code&state=${state}`,
+        state,
+        code: "provider-code",
       }),
-    ).rejects.not.toThrow("very-secret-code");
+    ).rejects.toThrow("Meta connection verification failed");
+    expect(markFlowStatus).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stateHash: expect.any(String),
+        status: "failed",
+      }),
+    );
+    expect(completeConnection).not.toHaveBeenCalled();
   });
 });

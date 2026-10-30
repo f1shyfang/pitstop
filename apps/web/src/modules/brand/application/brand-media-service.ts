@@ -10,20 +10,25 @@ import {
   assertMediaCollection,
   type BrandMediaLink,
   type BrandMediaPage,
+  type BrandMediaUnavailableReason,
   type BrandMediaUsage,
   type BrandMediaView,
   brandMediaUsages,
   classifyMediaSchema,
+  clearProductDemoSchema,
   clearPronunciationAudioSchema,
   confirmPronunciationSchema,
   detachMediaSchema,
   mediaListQuerySchema,
   orderMediaSchema,
+  productDemoSchema,
   pronunciationAudioSchema,
 } from "../domain/media";
+import type { Product } from "../domain/model";
 import { confirmPronunciation, savePronunciation } from "../domain/model";
 import type { DrizzleBrandMediaRepository } from "../infrastructure/drizzle-brand-media-repository";
 import { brandMediaLinks } from "../infrastructure/media-schema";
+import { productSubmissionSchema } from "./product-command";
 
 export type ReadyBrandAsset = {
   workspaceId: string;
@@ -90,6 +95,7 @@ export type MediaActorContext = {
 };
 
 type AttachRequest = { assetId: string; expectedAssetVersion?: string };
+const CREATIVE_INSPECTION_BATCH_SIZE = 50;
 const bulkAttachSchema = z
   .object({
     expectedRevision: z.number().int().nonnegative().safe(),
@@ -120,11 +126,15 @@ const bulkAttachSchema = z
         path: ["productId"],
         message: "Product photos must belong to a product.",
       });
-    if (value.usage !== "product_image" && value.productId)
+    if (
+      value.usage !== "product_image" &&
+      value.usage !== "demo" &&
+      value.productId
+    )
       ctx.addIssue({
         code: "custom",
         path: ["productId"],
-        message: "Only product photos may reference a product.",
+        message: "Only product photos and demos may reference a product.",
       });
     if (
       new Set(value.assets.map((asset) => asset.assetId)).size !==
@@ -135,22 +145,25 @@ const bulkAttachSchema = z
         path: ["assets"],
         message: "The request contains duplicate assets.",
       });
+    if (value.usage === "demo" && value.productId && value.assets.length !== 1)
+      ctx.addIssue({
+        code: "custom",
+        path: ["assets"],
+        message: "A product can have at most one demo video.",
+      });
   });
 
 export class BrandMediaService {
   constructor(
     private readonly repository: DrizzleBrandMediaRepository,
     private readonly ready: BrandReadyAssociationPort | undefined,
+    private readonly now = () => new Date(),
   ) {}
 
   async list(
     context: Pick<MediaActorContext, "transaction" | "workspaceId">,
     filters: unknown = {},
   ): Promise<BrandMediaPage> {
-    if (!this.ready)
-      throw unavailableError(
-        "Media associations are unavailable until Creative media access is configured.",
-      );
     const parsed = mediaListQuerySchema.safeParse(filters);
     if (!parsed.success) throw validationError("Media list query is invalid.");
     const filterKey = {
@@ -197,7 +210,7 @@ export class BrandMediaService {
       ),
     ];
     const mainCollections = new Map<string, BrandMediaLink[]>();
-    if (profileId) {
+    if (profileId && this.ready) {
       for (const productId of productIds) {
         const collectionLimit = await this.getAssociationLimit(
           context.transaction,
@@ -229,11 +242,25 @@ export class BrandMediaService {
         ]),
       ).values(),
     ];
-    const inspections = await this.ready.inspect(
-      context.transaction,
-      context.workspaceId,
-      assetsToInspect,
-    );
+    const inspections: BrandAssetInspection[] = [];
+    if (this.ready) {
+      for (
+        let offset = 0;
+        offset < assetsToInspect.length;
+        offset += CREATIVE_INSPECTION_BATCH_SIZE
+      ) {
+        inspections.push(
+          ...(await this.ready.inspect(
+            context.transaction,
+            context.workspaceId,
+            assetsToInspect.slice(
+              offset,
+              offset + CREATIVE_INSPECTION_BATCH_SIZE,
+            ),
+          )),
+        );
+      }
+    }
     const byKey = new Map(
       inspections.map((item) => [`${item.assetId}:${item.version}`, item]),
     );
@@ -244,11 +271,11 @@ export class BrandMediaService {
         const key = `${link.assetId}:${link.assetVersion}`;
         const inspection = byKey.get(key);
         if (
-          inspection?.workspaceId !== context.workspaceId ||
+          !matchesLinkInspection(inspection, link, context.workspaceId) ||
           inspection.status !== "ready"
         )
           continue;
-        const previewUrl = await this.ready.privatePreview(
+        const previewUrl = await this.ready!.privatePreview(
           context.transaction,
           context.workspaceId,
           link.assetId,
@@ -264,9 +291,14 @@ export class BrandMediaService {
       pageLinks.map(async (link) => {
         const key = `${link.assetId}:${link.assetVersion}`;
         const inspection = byKey.get(key);
-        const ready =
-          inspection?.workspaceId === context.workspaceId &&
-          inspection.status === "ready";
+        const linkInspection = matchesLinkInspection(
+          inspection,
+          link,
+          context.workspaceId,
+        )
+          ? inspection
+          : undefined;
+        const ready = linkInspection?.status === "ready";
         const previewUrl = ready
           ? (previewByKey.get(key) ??
             (await this.ready!.privatePreview(
@@ -277,15 +309,21 @@ export class BrandMediaService {
             )))
           : null;
         const available = Boolean(ready && previewUrl);
+        const unavailableReason = linkInspection
+          ? inspectionUnavailableReason(linkInspection)
+          : null;
         return {
           ...link,
+          assetId: linkInspection ? link.assetId : null,
+          assetVersion: linkInspection ? link.assetVersion : null,
           availability: available
             ? ("ready" as const)
-            : inspection?.status === "pending"
+            : linkInspection?.status === "pending"
               ? ("pending" as const)
-              : inspection?.status === "failed"
+              : linkInspection?.status === "failed"
                 ? ("failed" as const)
                 : ("unavailable" as const),
+          unavailableReason,
           previewUrl: available ? previewUrl : null,
           mimeType: available && inspection ? inspection.mimeType : null,
           measuredBytes:
@@ -397,6 +435,14 @@ export class BrandMediaService {
               throw conflictError(
                 "Media collection exceeds Creative's configured association limit.",
               );
+            if (
+              usage === "demo" &&
+              collectionProduct !== null &&
+              collection.items.length > 0
+            )
+              throw conflictError(
+                "This product already has a demo. Use the product demo replacement command.",
+              );
             if (collection.items.length + authoritative.length > limit)
               throw validationError(
                 `This media collection allows at most ${limit} associations.`,
@@ -425,6 +471,271 @@ export class BrandMediaService {
             return added;
           },
         ),
+    );
+  }
+
+  /** Creates a product and its selected photos/demo under one Brand receipt,
+   * one profile revision increment, and the supplied transaction. */
+  async submitProduct(context: MediaActorContext, payload: unknown) {
+    const parsed = productSubmissionSchema.safeParse(payload);
+    if (!parsed.success)
+      throw validationError("Product submission is invalid.");
+    const { photos = [], demo, expectedRevision, ...details } = parsed.data;
+    if (expectedRevision !== context.expectedRevision)
+      throw validationError(
+        "Expected revision must match the authorized command context.",
+      );
+    const selected = [
+      ...photos.map((asset) => ({ ...asset, usage: "product_image" as const })),
+      ...(demo ? [{ ...demo, usage: "demo" as const }] : []),
+    ];
+    if (selected.length && !this.ready)
+      throw unavailableError(
+        "Product media is unavailable until Creative media access is configured.",
+      );
+
+    return this.mutate(
+      context,
+      "product.submit",
+      parsed.data,
+      async (tx, profileId) => {
+        if (
+          (await this.repository.countActiveProducts(
+            tx,
+            context.workspaceId,
+            profileId,
+          )) >= 24
+        )
+          throw validationError("A maximum of 24 active products is allowed.");
+
+        const now = this.now().toISOString();
+        const product: Product = {
+          id: crypto.randomUUID(),
+          name: details.name,
+          description: details.description,
+          priceDisplay: details.priceDisplay,
+          archivedAt: null,
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const persist = async (authoritative: ReadyBrandAsset[] = []) => {
+          const byId = new Map(
+            authoritative.map((asset) => [asset.assetId, asset]),
+          );
+          if (
+            byId.size !== selected.length ||
+            authoritative.length !== selected.length
+          )
+            throw unavailableError(
+              "Creative returned an incomplete ready-asset response.",
+            );
+          for (const ref of selected) {
+            const asset = byId.get(ref.assetId);
+            if (
+              !asset ||
+              asset.workspaceId !== context.workspaceId ||
+              asset.assetId !== ref.assetId ||
+              asset.status !== "ready" ||
+              asset.usage !== ref.usage ||
+              !asset.version
+            )
+              throw notFoundError();
+          }
+
+          if (photos.length) {
+            const photoLimit = await this.getAssociationLimit(
+              tx,
+              context.workspaceId,
+              "product_image",
+              product.id,
+            );
+            if (photos.length > photoLimit)
+              throw validationError(
+                `This product allows at most ${photoLimit} photo associations.`,
+              );
+          }
+          if (demo)
+            await this.getAssociationLimit(
+              tx,
+              context.workspaceId,
+              "demo",
+              product.id,
+            );
+
+          await this.repository.insertProduct(
+            tx,
+            context.workspaceId,
+            profileId,
+            product,
+          );
+          for (let ordinal = 0; ordinal < photos.length; ordinal += 1) {
+            const photo = byId.get(photos[ordinal]!.assetId)!;
+            await this.repository.insertLink(tx, {
+              workspaceId: context.workspaceId,
+              profileId,
+              assetId: photo.assetId,
+              assetVersion: photo.version,
+              usage: "product_image",
+              productId: product.id,
+              ordinal,
+            });
+          }
+          if (demo) {
+            const asset = byId.get(demo.assetId)!;
+            await this.repository.insertLink(tx, {
+              workspaceId: context.workspaceId,
+              profileId,
+              assetId: asset.assetId,
+              assetVersion: asset.version,
+              usage: "demo",
+              productId: product.id,
+              ordinal: 0,
+            });
+          }
+          return product;
+        };
+
+        if (!selected.length) return persist();
+        const orderedForLocking = [...selected].sort((a, b) =>
+          a.assetId.localeCompare(b.assetId),
+        );
+        return this.ready!.withReadyAssociation(
+          tx,
+          orderedForLocking.map((asset) => ({
+            workspaceId: context.workspaceId,
+            assetId: asset.assetId,
+            usage: asset.usage,
+            expectedVersion: asset.expectedAssetVersion,
+          })),
+          persist,
+        );
+      },
+    );
+  }
+
+  /** Attach or replace a product's sole demo while preserving the link ID. */
+  async setProductDemo(context: MediaActorContext, payload: unknown) {
+    if (!this.ready)
+      throw unavailableError(
+        "Product demos are unavailable until Creative media access is configured.",
+      );
+    const parsed = productDemoSchema.safeParse(payload);
+    if (!parsed.success)
+      throw validationError("Product demo request is invalid.");
+    const { productId, assetId, expectedAssetVersion } = parsed.data;
+    return this.mutate(
+      context,
+      "media.product-demo.set",
+      parsed.data,
+      async (tx, profileId) => {
+        if (
+          !(await this.repository.activeProduct(
+            tx,
+            context.workspaceId,
+            profileId,
+            productId,
+          ))
+        )
+          throw notFoundError();
+
+        return this.ready!.withReadyAssociation(
+          tx,
+          [
+            {
+              workspaceId: context.workspaceId,
+              assetId,
+              usage: "demo",
+              expectedVersion: expectedAssetVersion,
+            },
+          ],
+          async (assets) => {
+            const asset = assets[0];
+            if (
+              assets.length !== 1 ||
+              !asset ||
+              asset.workspaceId !== context.workspaceId ||
+              asset.assetId !== assetId ||
+              asset.usage !== "demo" ||
+              asset.status !== "ready" ||
+              !asset.version
+            )
+              throw notFoundError();
+            const limit = await this.getAssociationLimit(
+              tx,
+              context.workspaceId,
+              "demo",
+              productId,
+            );
+            const collection = await this.repository.listCollectionState(
+              tx,
+              context.workspaceId,
+              profileId,
+              "demo",
+              productId,
+              limit,
+            );
+            if (collection.hasMore || collection.items.length > 1)
+              throw conflictError(
+                "Product demo collection violates its single-demo limit.",
+              );
+            const existing = collection.items[0];
+            return existing
+              ? this.repository.replaceLinkAsset(tx, existing, {
+                  assetId: asset.assetId,
+                  assetVersion: asset.version,
+                })
+              : this.repository.insertLink(tx, {
+                  id: crypto.randomUUID(),
+                  workspaceId: context.workspaceId,
+                  profileId,
+                  assetId: asset.assetId,
+                  assetVersion: asset.version,
+                  usage: "demo",
+                  productId,
+                  ordinal: 0,
+                });
+          },
+        );
+      },
+    );
+  }
+
+  /** Detach the product demo without requiring Creative to be available. */
+  async clearProductDemo(context: MediaActorContext, payload: unknown) {
+    const parsed = clearProductDemoSchema.safeParse(payload);
+    if (!parsed.success)
+      throw validationError("Product demo detach request is invalid.");
+    return this.mutate(
+      context,
+      "media.product-demo.clear",
+      parsed.data,
+      async (tx, profileId) => {
+        if (
+          !(await this.repository.productExists(
+            tx,
+            context.workspaceId,
+            profileId,
+            parsed.data.productId,
+          ))
+        )
+          throw notFoundError();
+        const collection = await this.repository.listCollectionState(
+          tx,
+          context.workspaceId,
+          profileId,
+          "demo",
+          parsed.data.productId,
+          1,
+        );
+        if (collection.hasMore || collection.items.length > 1)
+          throw conflictError(
+            "Product demo collection violates its single-demo limit.",
+          );
+        const existing = collection.items[0];
+        if (existing) await this.repository.deleteLink(tx, existing);
+        return null;
+      },
     );
   }
 
@@ -785,6 +1096,14 @@ export class BrandMediaService {
               throw conflictError(
                 "Media collection exceeds Creative's configured association limit.",
               );
+            if (
+              parsed.data.usage === "demo" &&
+              productId !== null &&
+              targetCollection.items.length > 0
+            )
+              throw conflictError(
+                "This product already has a demo. Use the product demo replacement command.",
+              );
             if (targetCollection.items.length + 1 > targetLimit)
               throw validationError(
                 `This media collection allows at most ${targetLimit} associations.`,
@@ -865,6 +1184,14 @@ export class BrandMediaService {
         if (collection.hasMore)
           throw conflictError(
             "Media collection exceeds Creative's configured ordering limit.",
+          );
+        if (
+          parsed.data.usage === "demo" &&
+          productId !== null &&
+          collection.items.length > 1
+        )
+          throw conflictError(
+            "Product demo collection violates its single-demo limit.",
           );
         if (
           collection.items.length !== parsed.data.linkIds.length ||
@@ -1044,6 +1371,28 @@ function andLink(link: BrandMediaLink) {
 
 function eqId(id: string) {
   return eq(brandMediaLinks.id, id);
+}
+
+function matchesLinkInspection(
+  inspection: BrandAssetInspection | undefined,
+  link: BrandMediaLink,
+  workspaceId: string,
+): inspection is BrandAssetInspection {
+  return Boolean(
+    inspection &&
+      inspection.workspaceId === workspaceId &&
+      inspection.assetId === link.assetId &&
+      inspection.version === link.assetVersion &&
+      inspection.status !== "foreign",
+  );
+}
+
+function inspectionUnavailableReason(
+  inspection: BrandAssetInspection,
+): BrandMediaUnavailableReason | null {
+  if (inspection.status === "revoked") return "revoked";
+  if (inspection.status === "stale") return "version_changed";
+  return null;
 }
 
 type MediaCursor = {

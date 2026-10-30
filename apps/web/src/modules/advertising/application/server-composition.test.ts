@@ -13,7 +13,11 @@ describe("advertising server composition", () => {
       }),
     };
     const provider = {
-      availability: () => ({ status: "unavailable", provider: "meta", reason: "test" }),
+      availability: () => ({
+        status: "unavailable",
+        provider: "meta",
+        reason: "test",
+      }),
     } as unknown as AdvertisingProvider;
     const withMutation = vi.fn();
     const composition = createAdvertisingServerComposition({
@@ -30,7 +34,10 @@ describe("advertising server composition", () => {
       },
       now: () => new Date("2026-01-01T00:00:00.000Z"),
     });
-    const result = await composition.runBatch({ purpose: "advertising.jobs.run" } as never, { limit: 500, budgetMs: 90_000 });
+    const result = await composition.runBatch(
+      { purpose: "advertising.jobs.run" } as never,
+      { limit: 500, budgetMs: 90_000 },
+    );
     expect(observed).toEqual([25]);
     expect(result).toEqual({
       candidates: 0,

@@ -1,0 +1,379 @@
+{
+  "schema": "slowlane-planning-manual-angles-first-step-acceptance/v1",
+  "recordedAt": "2026-10-29T04:34:23.065242+00:00",
+  "applicationSource": "ca4b0907b05139f34bcbbdda426105d9108c1f2c",
+  "applicationHarnessSource": "ad0dc1aa58bac5050b3f0cde1d0acec1061f7e3d",
+  "nativeFixtureSource": "3f26d982bd51b80a0c4ee1ecde46ed2155bfb0dc",
+  "nativeFixtureSha256": "688476e2b8064bc38605504c6b6ef23cb80f3ca41d90051abc9ed8312f9b9afc",
+  "browserRunnerSource": "701153bc1797f3cd7d7a5048c1f43a96d600980e",
+  "browserRunnerSha256": "34f7eaad51ea11c908d79e76fbca97629e48feb7c7916093c409b6c6b0c01ed7",
+  "nativeBytesUnchangedInBrowserRevision": true,
+  "plan": {
+    "publishedCommit": "7c4765838d38d726ef649ee33e439c4126034391",
+    "reportedEstimateMinutes": [55, 75],
+    "checkpointMinutes": 70,
+    "runtimeRefinement": "Root tightened cleanup from 45s to one shared20s before native authority/execution; work180s/controller240s,4audiences/40newangles/8campaign caps unchanged.",
+    "scopeExpansion": "Two isolated harness guard files admit only absent or exactly64 lowercasehex local cursor key, retaining all exact local target/provider-credential guards."
+  },
+  "reviews": {
+    "source": "Independent GPT-6.1 Sol medium PASS for productionca4, guardad0, native3f and runner701; GPT-6 Luna high implementation, no model substitution during transient Sol capacity failures.",
+    "artifacts": "Independent GPT-6.1 Sol medium bounded ARTIFACT PASS and final receipt/document consistency PASS: 15 artifact hashes, central and guard checks, 140 recorded native checks, family equalities, 35 inspected tuples, final browser save/reload, source match and cleanup corroborated."
+  },
+  "checks": [
+    {
+      "label": "focused",
+      "sourceHead": "ca4b0907b05139f34bcbbdda426105d9108c1f2c",
+      "exitCode": 0,
+      "elapsedMs": 9017,
+      "log": "/workspace/slowlane-private-user-flows-20261029/campaign-angles-final-integration-checks/focused.log",
+      "sha256": "95b059a0fa210a9ad783d63249247ac3e986529462da0eef97b54ee0e9b2b551"
+    },
+    {
+      "label": "typegen",
+      "sourceHead": "ca4b0907b05139f34bcbbdda426105d9108c1f2c",
+      "exitCode": 0,
+      "elapsedMs": 617,
+      "log": "/workspace/slowlane-private-user-flows-20261029/campaign-angles-final-integration-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "ca4b0907b05139f34bcbbdda426105d9108c1f2c",
+      "exitCode": 0,
+      "elapsedMs": 10007,
+      "log": "/workspace/slowlane-private-user-flows-20261029/campaign-angles-final-integration-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "sourceHead": "ca4b0907b05139f34bcbbdda426105d9108c1f2c",
+      "exitCode": 0,
+      "elapsedMs": 15857,
+      "log": "/workspace/slowlane-private-user-flows-20261029/campaign-angles-final-integration-checks/build.log",
+      "sha256": "a65fe33d39b69f7ee8b695b99e4ffde52ff24252d386a8a93ca885c0d8bc858c"
+    }
+  ],
+  "focusedRepositoryTestCount": 4,
+  "harnessGuardTests": {
+    "count": 6,
+    "log": "/workspace/slowlane-private-user-flows-20261029/root13/guard-focused.log",
+    "sha256": "894fa853f4833f4f4c6e53ab56fcdcdc8770094cdad0329d5af068bd26926e8f"
+  },
+  "native": {
+    "status": "pass",
+    "recordedCaseCount": 140,
+    "elapsedMs": 24286,
+    "caseNames": [
+      "PostgreSQL target identity",
+      "workspace ownership and membership join",
+      "owner/workspace API identity",
+      "outsider cannot read owner campaign list",
+      "outsider owner-workspace read denial",
+      "outsider cannot create a campaign in owner workspace",
+      "outsider campaign-angles mutation denial",
+      "seed primary active audience",
+      "seed primary active audience",
+      "seed primary active audience",
+      "seed foreign active audience",
+      "create native manual angle 1",
+      "create native manual angle 2",
+      "create native manual angle 3",
+      "create native manual angle 4",
+      "create native manual angle 5",
+      "create native manual angle 6",
+      "create native manual angle 7",
+      "create native manual angle 8",
+      "create native manual angle 9",
+      "create native manual angle 10",
+      "create native manual angle 11",
+      "create native manual angle 12",
+      "create native manual angle 13",
+      "create native manual angle 14",
+      "create native manual angle 15",
+      "create native manual angle 16",
+      "create native manual angle 17",
+      "create native manual angle 18",
+      "create native manual angle 19",
+      "create native manual angle 20",
+      "create native manual angle 21",
+      "create native manual angle 22",
+      "create native manual angle 23",
+      "create native manual angle 24",
+      "create native manual angle 25",
+      "create native manual angle 26",
+      "native angle fixture row cap",
+      "invalid angle page size 0",
+      "invalid angle page size 101",
+      "invalid angle page size nope",
+      "cursor is bound to a different audience",
+      "cursor is bound to a different workspace",
+      "bounded keyset pagination and cursor scope",
+      "same-audience normalized-name conflict",
+      "cross-audience same normalized name allowed",
+      "foreign workspace manual angle seed",
+      "foreign audience is inaccessible in primary workspace",
+      "missing audience angle list denied",
+      "malformed audience angle list rejected",
+      "manual angle input bound rejected",
+      "manual angle input bound rejected",
+      "manual angle input bound rejected",
+      "outsider manual angle mutation denied",
+      "outsider angle mutation leaves complete planning families unchanged",
+      "manual angle create before replay",
+      "same-key angle create replay",
+      "same-key angle replay leaves all families unchanged",
+      "different angle payload with same key conflicts",
+      "different angle payload conflict leaves all families unchanged",
+      "angle replay fixture create",
+      "campaign patch replay fixture create",
+      "campaign patch replay fixture save",
+      "bound campaign patch has canonical receipt hash and one same-transaction audit",
+      "rename synthetic audience through existing Intelligence route",
+      "fresh same-audience omitted-angle save after rename",
+      "fresh same-audience omitted-angle save after rename preserves original snapshot and joins",
+      "angle idempotency replay after audience rename",
+      "angle replay after rename leaves full families unchanged",
+      "campaign patch request-only replay after audience rename",
+      "campaign patch replay after rename leaves full families unchanged",
+      "archive synthetic audience through existing Planning route",
+      "angle idempotency replay after audience archive",
+      "angle replay after archive leaves full families unchanged",
+      "campaign patch request-only replay after audience archive",
+      "campaign patch replay after archive leaves full families unchanged",
+      "fresh campaign patch key cannot resolve archived audience",
+      "fresh-key archived audience denial leaves full families unchanged",
+      "angle receipt replays after rename and archive",
+      "manual angle create rejects malformed audience UUID",
+      "manual angle create rejection for malformed audience UUID leaves all families unchanged",
+      "manual angle create rejects missing audience UUID",
+      "manual angle create rejection for missing audience UUID leaves all families unchanged",
+      "manual angle create rejects foreign workspace audience",
+      "manual angle create rejection for foreign workspace audience leaves all families unchanged",
+      "manual angle create rejects archived audience",
+      "manual angle create rejection for archived audience leaves all families unchanged",
+      "campaign for angle selection invariants",
+      "angle selection campaign creation has one campaign/receipt/audit tuple",
+      "outsider campaign PATCH mutation denied",
+      "outsider campaign PATCH denial leaves complete planning families unchanged",
+      "incomplete first-step draft remains saveable",
+      "owned synthetic angle archived for advanced-step rejection",
+      "advanced step rejects fewer than five angles",
+      "four-angle advanced-step rejection is transactionally unchanged",
+      "invalid advanced-step angle selection rejected",
+      "invalid advanced-step selection leaves complete families unchanged",
+      "invalid advanced-step angle selection rejected",
+      "invalid advanced-step selection leaves complete families unchanged",
+      "invalid advanced-step angle selection rejected",
+      "invalid advanced-step selection leaves complete families unchanged",
+      "invalid advanced-step angle selection rejected",
+      "invalid advanced-step selection leaves complete families unchanged",
+      "invalid advanced-step angle selection rejected",
+      "invalid advanced-step selection leaves complete families unchanged",
+      "invalid advanced-step angle selection rejected",
+      "invalid advanced-step selection leaves complete families unchanged",
+      "five selected angles advance first step",
+      "stale campaign version is rejected",
+      "stale campaign version rejection leaves full families unchanged",
+      "six selected angles are accepted",
+      "same-audience campaign save may omit angleIds",
+      "same-audience omitted-angleIds patch preserves snapshot and ordered joins",
+      "same campaign key with different patch payload conflicts",
+      "different campaign patch payload leaves full families unchanged",
+      "campaign partial-save request replays after later updates",
+      "campaign patch replay after later version changes adds no rows",
+      "workspace objective version changes through Planning route",
+      "campaign request-only replay after objective version change",
+      "objective-version replay leaves all angle/campaign families unchanged",
+      "restore original workspace objective text",
+      "campaign request-only replay survives objective version change",
+      "changing audience with retained angle selection rejected",
+      "invalid audience switch with selections leaves all families unchanged",
+      "changing audience cannot advance at the same time",
+      "invalid audience switch with step advance leaves all families unchanged",
+      "changing audience at first step resets angle selection",
+      "clearing audience at first step clears snapshot and joins",
+      "reattach audience before rollback fault proof",
+      "reattached campaign selects active angles before retention gate",
+      "advanced step rejects an archived angle retained by omitted selection",
+      "retained archived-angle rejection leaves all families unchanged",
+      "campaign can replace the archived retained angle",
+      "archived audience angle list denied",
+      "conditional rollback fault installed",
+      "angle audit failure rolls back all five row families",
+      "angle audit rollback returns expected failure",
+      "campaign update audit failure rolls back all five row families",
+      "campaign update audit rollback returns expected failure",
+      "conditional rollback fault exact cleanup"
+    ],
+    "fixtureCounts": {
+      "audiences": 4,
+      "angles": 30,
+      "campaigns": 2
+    },
+    "createdCampaignIds": [
+      "049099ab-811c-4654-8b26-3d3359010823",
+      "0b05add1-2f9e-42f3-af6d-d92de52667c3"
+    ],
+    "cleanup": {
+      "outsiderContext": {
+        "acknowledged": true
+      },
+      "browserContext": {
+        "acknowledged": true
+      },
+      "browser": {
+        "acknowledged": true
+      },
+      "postgresConnection": {
+        "acknowledged": true
+      }
+    },
+    "faultCleanupAcknowledged": true,
+    "objectiveRestorePending": false,
+    "scope": [
+      "Actual default factory, Identity authorization/AppTx, active Intelligence audience resolution, owned local PostgreSQL.",
+      "Manual provenance, name/description normalization and bounds, authorized duplicate feedback, foreign/missing/archived references and real outsider mutations.",
+      "Default25/max100 audience/workspace-bound pagination, exact descending timestamp/UUID order, opaque cursor replay boundaries.",
+      "At least five active described distinct angles for confirmed steps; step1 partial saves, retained joins, ordered replacement, stale versions, same-audience snapshot preservation, audience reset.",
+      "Request-only canonical receipt replay after audience/objective changes, single audits, key conflicts, legacy compatibility boundaries.",
+      "Actual audit-fault rollback compares complete affected families; exact owned object cleanup and independent catalog absence."
+    ]
+  },
+  "browser": {
+    "status": "pass",
+    "elapsedMs": 11820,
+    "campaignId": "6be9ace5-76e7-4e5a-b74d-a39384f6c214",
+    "campaignVersion": 2,
+    "currentStep": 2,
+    "orderedAngleIds": [
+      "94c42266-0270-4fcf-aaeb-d2ac092aafa2",
+      "1a8fe7f4-fa9b-481b-810e-ea765e0bde14",
+      "60d4217f-820c-45fe-9b00-6a947d5cf091",
+      "bd5116be-143a-43dc-9f52-5b871fd250c6",
+      "225a432a-14f4-42c0-b948-d2fd89fb5045"
+    ],
+    "pageErrorCount": 0,
+    "apiFailureCount": 0,
+    "blockedExternalRequestCount": 0,
+    "cleanup": {
+      "identityContextClose": {
+        "attempted": true,
+        "acknowledged": true
+      },
+      "browserClose": {
+        "attempted": true,
+        "acknowledged": true
+      }
+    },
+    "scope": "Fresh five manual angles created through real UI, exact request/response IDs and descriptions, auto-selection, one first-step PATCH and exact GET/reload at step2. No channel/account/provider action."
+  },
+  "independentReadback": {
+    "status": "PASS-bounded-manual-angles-first-step-persistence",
+    "verifiedAngles": 35,
+    "orderedJoins": [
+      {
+        "angle_id": "94c42266-0270-4fcf-aaeb-d2ac092aafa2",
+        "position": 0
+      },
+      {
+        "angle_id": "1a8fe7f4-fa9b-481b-810e-ea765e0bde14",
+        "position": 1
+      },
+      {
+        "angle_id": "60d4217f-820c-45fe-9b00-6a947d5cf091",
+        "position": 2
+      },
+      {
+        "angle_id": "bd5116be-143a-43dc-9f52-5b871fd250c6",
+        "position": 3
+      },
+      {
+        "angle_id": "225a432a-14f4-42c0-b948-d2fd89fb5045",
+        "position": 4
+      }
+    ],
+    "sourceMatch": true,
+    "ownedFaultObjectsAbsent": true,
+    "otherSessions": 0,
+    "currentObjectiveVersion": 6,
+    "objectiveRestoredThroughApi": true
+  },
+  "artifacts": [
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/native1/campaign-angles-native-53b49e9b-3fca-4a33-963d-1acbb9ec0e2b.json",
+      "sha256": "6ae8f34f7afa274f6dbe5c1b39862a154f369b3d593e78755688c10569f70d69"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/native1/root-process-result.json",
+      "sha256": "45d5400b0e42c2bd6b5a86f8968c0ce7f547958c3552748698d9422644abe137"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/native1/root-process.log",
+      "sha256": "66d0373434f8cf34373d18a72c8f387a6d2aad268c10e23f207b6f26b59bc523"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/native1-grant.json",
+      "sha256": "c2c41a942ac4d69d1577b449a9b2567d84492fa52193cdccff58d96e95a39452"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/campaign-angles-ui-final/p1-user-flows-7b2679ba-28e1-41f4-9a59-fca60f321a82.json",
+      "sha256": "4839b949d8665b98ccfd2476d8d3d428bbab1a1244b0227095484f14ad014c02"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/campaign-angles-ui-final/root-process-result.json",
+      "sha256": "90236a4d44d8199993a4eed0c98cf6d997353a181b81c0d84daebe910063e006"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/campaign-angles-ui-final/root-process.log",
+      "sha256": "c286c24784ec9017239b4d89be25965cc34483033ef7cc094faaf38862b9a0d4"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/campaign-angles-ui/p1-user-flows-8c0df19d-c7d6-419c-937d-0a8e45ac13de.json",
+      "sha256": "fa8fb345e8560af5498f80f06069c14faf0a96f47900f0af89db3896c823db12"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/independent-campaign-angles-db-proof.json",
+      "sha256": "64e5a89d93460ebeb5f289ff628805747751f4021014abf3a135e7738991d6f3"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/final-cleanup.json",
+      "sha256": "ed3aa46aeeeab5be236fd6817fdd384adab1c7552c3d719acfa897888ab82bb1"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/server-attestation.json",
+      "sha256": "afea6bc9b82d64ce972038f132f321646eb264e30c3e12b4953b87c25eb23fc7"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/server-process-result.json",
+      "sha256": "5c2a57988cfc9c1cd2ced4f66e02a56e2779de2a608c49f9cb03fdd9462fd02e"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root13/guard-focused.log",
+      "sha256": "894fa853f4833f4f4c6e53ab56fcdcdc8770094cdad0329d5af068bd26926e8f"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root12/server-process-result.json",
+      "sha256": "488a44dee6bc8c4fb7ed85a394749bd2e4211cafbe8a86b998be83db58a7d466"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root12/next-root12.log",
+      "sha256": "410740692640e37c2d39aa2c172e70f7442289731fb302318047aa7e838d2871"
+    }
+  ],
+  "preservedFailures": [
+    "Initial root12 startup exited1 because the existing harness guard treated the local cursor key as a provider credential. No acceptance-fixture request or test-data write followed that failed startup; strict key-specific guard fix and6tests were independently reviewed.",
+    "Initial browser8c0df19d created a campaign and one angle, then failed a relative nested-label locator. Exact-name wait had passed; runner-only701 fixes relative matching and adds uniqueness. Failed report and data remain retained.",
+    "Superseded unreviewed fixture6bb820e and1f0467c are preserved under new remotely verified recovery tags; they are not accepted or integrated.",
+    "Transient required Sol review capacity failures were retried with the same model. Integration/native execution waited for SOURCE PASS."
+  ],
+  "limits": [
+    "All ten whole-domain acceptance gates remain open.",
+    "Full campaign wizard, account-owner bindings, review/approval and provider actions remain unaccepted.",
+    "Browser acceptance is fresh5 only; the current wizard does not expose pagination controls for older angle pages. API pagination is tested separately.",
+    "Billing and live auth acceptance excluded; only external Clerk substituted in isolated development harness.",
+    "No production/hosted database configuration, schema migration, database reset/drop, provider purchase/research/generation/OAuth/publication/scheduling.",
+    "Creative C2 and metadata/schema admission remain paused/unaccepted.",
+    "Current4repositorytests,6guardtests,140nativechecks and full types/build are scoped; no fresh combined913-suite or broad all-flow pass claimed.",
+    "Earlier goal/version and source-pin receipts remain historical observations; the fixture restored prior objective text through the API and advanced its version to6."
+  ]
+}

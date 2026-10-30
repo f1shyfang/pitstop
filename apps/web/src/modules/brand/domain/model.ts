@@ -130,7 +130,7 @@ export function normalizeRule(text: string): {
     normalizedText: displayText
       .normalize("NFC")
       .replace(/\s+/gu, " ")
-      .toLocaleLowerCase("und"),
+      .toLowerCase(),
   };
 }
 
@@ -150,6 +150,17 @@ export function savePronunciation(
   return {
     text: { value: text.trim(), provenance: { source: "user", actorId } },
     audio,
+    confirmedFingerprint: null,
+    confirmedBy: null,
+    confirmedAt: null,
+  };
+}
+
+export function invalidatePronunciationConfirmation(
+  current: BrandProfile["pronunciation"],
+): BrandProfile["pronunciation"] {
+  return {
+    ...current,
     confirmedFingerprint: null,
     confirmedBy: null,
     confirmedAt: null,

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   conflictError,
   notFoundError,
+  unavailableError,
   validationError,
 } from "../domain/errors";
 import {
@@ -11,6 +12,7 @@ import {
   brandFieldKeys,
   confirmPronunciation,
   fieldLimits,
+  invalidatePronunciationConfirmation,
   isValidCalendarDate,
   normalizeRule,
   type Product,
@@ -19,11 +21,13 @@ import {
   savePronunciation,
   validateWebsite,
 } from "../domain/model";
+import type { BrandMediaService } from "./brand-media-service";
 import type {
   BrandContext,
   BrandRepository,
   CommandContext,
 } from "./brand-repository";
+import { productSubmissionSchema } from "./product-command";
 
 const patchShape = Object.fromEntries(
   brandFieldKeys.map((key) => [
@@ -88,12 +92,12 @@ export class BrandService {
     idempotencyKey: string;
     expectedRevision: number;
     transaction: object;
-  }): Promise<boolean> {
+  }): Promise<{ committedRevision: number } | null> {
     return (
       this.repository.findPronunciationConfirmationReceipt?.(
         input.transaction,
         input,
-      ) ?? Promise.resolve(false)
+      ) ?? Promise.resolve(null)
     );
   }
 
@@ -117,6 +121,7 @@ export class BrandService {
       operation: "profile.patch",
       payload: patch,
       execute: (profile) => {
+        const currentName = profile.fields.name?.value ?? null;
         const fields = { ...profile.fields };
         for (const field of brandFieldKeys)
           if (field in patch) {
@@ -134,13 +139,13 @@ export class BrandService {
           next.serviceDescription = patch.serviceDescription?.trim()
             ? { value: patch.serviceDescription.trim(), provenance }
             : null;
-        if (profile.pronunciation.text && !next.pronunciation.text)
-          next.pronunciation = {
-            ...next.pronunciation,
-            confirmedFingerprint: null,
-            confirmedBy: null,
-            confirmedAt: null,
-          };
+        if (
+          ("name" in patch && currentName !== (fields.name?.value ?? null)) ||
+          (profile.pronunciation.text && !next.pronunciation.text)
+        )
+          next.pronunciation = invalidatePronunciationConfirmation(
+            next.pronunciation,
+          );
         return { profile: next, result: null };
       },
     });
@@ -342,6 +347,59 @@ export class BrandService {
     });
   }
 
+  /** Public product submission entry point. Media associations join the same
+   * command receipt and revision through BrandMediaService's internal writer. */
+  async submitProduct(
+    command: IdempotentCommand & { product: unknown },
+    mediaService?: Pick<BrandMediaService, "submitProduct">,
+  ) {
+    const parsed = productSubmissionSchema.safeParse({
+      ...(command.product as Record<string, unknown>),
+      expectedRevision: command.expectedRevision,
+    });
+    if (!parsed.success)
+      throw validationError("Product name, details, or media are invalid.");
+    const { expectedRevision: _expectedRevision, ...product } = parsed.data;
+    if (!mediaService) {
+      if ((product.photos?.length ?? 0) || product.demo)
+        throw unavailableError(
+          "Product media is unavailable until Creative access is configured.",
+        );
+      return this.createProduct({
+        ...command,
+        product: {
+          name: product.name,
+          description: product.description,
+          priceDisplay: product.priceDisplay,
+        },
+      });
+    }
+    if (!command.transaction)
+      throw unavailableError(
+        "Product submission requires the authorized workspace transaction.",
+      );
+
+    const committed = await mediaService.submitProduct(
+      {
+        workspaceId: command.workspaceId,
+        actorId: command.actorId,
+        idempotencyKey: command.idempotencyKey,
+        expectedRevision: command.expectedRevision,
+        transaction: command.transaction,
+      },
+      parsed.data,
+    );
+    return {
+      profile: await this.repository.getProfile(
+        command.workspaceId,
+        command.transaction,
+      ),
+      result: committed.result,
+      committedRevision: committed.revision,
+      replayed: committed.replayed,
+    };
+  }
+
   archiveProduct(command: IdempotentCommand & { productId: string }) {
     const parsed = z.string().uuid().safeParse(command.productId);
     if (!parsed.success) throw validationError("Invalid product ID.");
@@ -416,6 +474,7 @@ export class BrandService {
         selectedSuggestionIds: selected.data.map((item) => item.id),
       },
       execute: (profile) => {
+        const currentName = profile.fields.name?.value ?? null;
         const fields = { ...profile.fields };
         for (const suggestion of selected.data) {
           const provenance: Provenance = {
@@ -427,8 +486,15 @@ export class BrandService {
           };
           fields[suggestion.field] = { value: suggestion.value, provenance };
         }
+        const nextPronunciation = selected.data.some(
+          (suggestion) =>
+            suggestion.field === "name" &&
+            currentName !== (fields.name?.value ?? null),
+        )
+          ? invalidatePronunciationConfirmation(profile.pronunciation)
+          : profile.pronunciation;
         return {
-          profile: { ...profile, fields },
+          profile: { ...profile, fields, pronunciation: nextPronunciation },
           result: {
             selectedSuggestionIds: selected.data.map((item) => item.id),
           },
