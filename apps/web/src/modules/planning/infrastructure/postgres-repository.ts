@@ -1,6 +1,10 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { canonicalJson, PlanningError } from "../domain/contracts";
+import {
+  canonicalJson,
+  normalizedText,
+  PlanningError,
+} from "../domain/contracts";
 import type {
   BriefSnapshot,
   CampaignChannel,
@@ -65,6 +69,26 @@ type CampaignAccountRef = {
 
 function hash(input: unknown): string {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+}
+
+function isActiveAngleNameConflict(error: unknown): boolean {
+  const seen = new Set<object>();
+  let candidate = error;
+  while (candidate && typeof candidate === "object" && !seen.has(candidate)) {
+    seen.add(candidate);
+    const databaseError = candidate as {
+      code?: unknown;
+      constraint?: unknown;
+      cause?: unknown;
+    };
+    if (
+      databaseError.code === "23505" &&
+      databaseError.constraint === "planning_angles_active_name_unique"
+    )
+      return true;
+    candidate = databaseError.cause;
+  }
+  return false;
 }
 
 export class PlanningPostgresRepository {
@@ -295,6 +319,144 @@ export class PlanningPostgresRepository {
       [input.workspaceId, input.audienceId, input.normalizedName],
     );
     return { angle: null, existingAngleId: existing.rows[0]?.id };
+  }
+
+  async getAngleLifecycleTarget(
+    workspaceId: string,
+    angleId: string,
+  ): Promise<AngleRow | null> {
+    const result = await this.connection.query<AngleRow>(
+      `SELECT id,workspace_id,audience_id,version,name,description,normalized_name,provenance,request_id,archived_at,created_at::text AS created_at,updated_at
+       FROM planning_angles WHERE workspace_id=$1 AND id=$2`,
+      [workspaceId, angleId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async updateAngleLifecycle(input: {
+    workspaceId: string;
+    angleId: string;
+    audienceId: string;
+    expectedVersion: number;
+    name?: string;
+    description?: string;
+  }): Promise<
+    | { kind: "updated"; angle: AngleRow }
+    | {
+        kind: "missing" | "audience_changed" | "archived" | "version_conflict";
+      }
+    | { kind: "duplicate_name"; existingAngleId?: string }
+  > {
+    const current = await this.lockAngleLifecycleTarget(input);
+    const state = this.validateAngleLifecycleTarget(current, input);
+    if (state) return { kind: state };
+
+    const name = input.name;
+    const normalizedName =
+      name === undefined ? undefined : normalizedText(name);
+    const values: unknown[] = [input.workspaceId, input.angleId];
+    const assignments: string[] = [];
+    if (name !== undefined) {
+      values.push(name, normalizedName);
+      assignments.push(
+        `name=$${values.length - 1}`,
+        `normalized_name=$${values.length}`,
+      );
+    }
+    if (input.description !== undefined) {
+      values.push(input.description);
+      assignments.push(`description=$${values.length}`);
+    }
+    values.push(input.expectedVersion, input.audienceId);
+    assignments.push("version=version+1", "updated_at=now()");
+    const versionParameter = values.length - 1;
+    const audienceParameter = values.length;
+    const statement = `UPDATE planning_angles SET ${assignments.join(",")}
+       WHERE workspace_id=$1 AND id=$2 AND audience_id=$${audienceParameter}
+         AND version=$${versionParameter} AND archived_at IS NULL
+       RETURNING id,workspace_id,audience_id,version,name,description,normalized_name,provenance,request_id,archived_at,created_at::text AS created_at,updated_at`;
+
+    await this.connection.query("SAVEPOINT planning_angle_update");
+    try {
+      const updated = await this.connection.query<AngleRow>(statement, values);
+      await this.connection.query("RELEASE SAVEPOINT planning_angle_update");
+      if (updated.rows[0]) return { kind: "updated", angle: updated.rows[0] };
+      return { kind: "version_conflict" };
+    } catch (error) {
+      if (!isActiveAngleNameConflict(error)) throw error;
+      await this.connection.query(
+        "ROLLBACK TO SAVEPOINT planning_angle_update",
+      );
+      await this.connection.query("RELEASE SAVEPOINT planning_angle_update");
+      if (normalizedName === undefined)
+        throw new Error("UNEXPECTED_PLANNING_ANGLE_NAME_CONFLICT");
+      const existing = await this.connection.query<{ id: string }>(
+        `SELECT id FROM planning_angles
+         WHERE workspace_id=$1 AND audience_id=$2 AND normalized_name=$3
+           AND archived_at IS NULL AND id<>$4 LIMIT 1`,
+        [input.workspaceId, input.audienceId, normalizedName, input.angleId],
+      );
+      return { kind: "duplicate_name", existingAngleId: existing.rows[0]?.id };
+    }
+  }
+
+  async archiveAngleLifecycle(input: {
+    workspaceId: string;
+    angleId: string;
+    audienceId: string;
+    expectedVersion: number;
+  }): Promise<
+    | { kind: "archived"; angle: AngleRow }
+    | {
+        kind:
+          | "missing"
+          | "audience_changed"
+          | "already_archived"
+          | "version_conflict";
+      }
+  > {
+    const current = await this.lockAngleLifecycleTarget(input);
+    const state = this.validateAngleLifecycleTarget(current, input);
+    if (state)
+      return { kind: state === "archived" ? "already_archived" : state };
+    const result = await this.connection.query<AngleRow>(
+      `UPDATE planning_angles SET archived_at=now(),version=version+1,updated_at=now()
+       WHERE workspace_id=$1 AND id=$2 AND audience_id=$3 AND version=$4
+         AND archived_at IS NULL
+       RETURNING id,workspace_id,audience_id,version,name,description,normalized_name,provenance,request_id,archived_at,created_at::text AS created_at,updated_at`,
+      [
+        input.workspaceId,
+        input.angleId,
+        input.audienceId,
+        input.expectedVersion,
+      ],
+    );
+    return result.rows[0]
+      ? { kind: "archived", angle: result.rows[0] }
+      : { kind: "version_conflict" };
+  }
+
+  private async lockAngleLifecycleTarget(input: {
+    workspaceId: string;
+    angleId: string;
+  }): Promise<AngleRow | null> {
+    const result = await this.connection.query<AngleRow>(
+      `SELECT id,workspace_id,audience_id,version,name,description,normalized_name,provenance,request_id,archived_at,created_at::text AS created_at,updated_at
+       FROM planning_angles WHERE workspace_id=$1 AND id=$2 FOR UPDATE`,
+      [input.workspaceId, input.angleId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  private validateAngleLifecycleTarget(
+    current: AngleRow | null,
+    input: { audienceId: string; expectedVersion: number },
+  ): "missing" | "audience_changed" | "archived" | "version_conflict" | null {
+    if (!current) return "missing";
+    if (current.audience_id !== input.audienceId) return "audience_changed";
+    if (current.version !== input.expectedVersion) return "version_conflict";
+    if (current.archived_at) return "archived";
+    return null;
   }
 
   async listCampaigns(
