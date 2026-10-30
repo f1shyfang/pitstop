@@ -239,7 +239,7 @@ export function createPostgresMediaUploadRepository(
             checksum_sha256 = $5, width = $6, height = $7, duration_ms = $8,
             version = version + 1, updated_at = now()
           WHERE workspace_id = $1 AND id = $2 AND status = 'validating'
-            AND ($10::uuid IS NULL OR (recovery_lease_token=$10 AND recovery_fence=$11 AND recovery_lease_until>now()))
+            AND ($10::uuid IS NULL OR (recovery_lease_token=$10 AND recovery_fence=$11 AND recovery_lease_until>clock_timestamp()))
           RETURNING id`,
         [
           input.workspaceId,
@@ -265,7 +265,7 @@ export function createPostgresMediaUploadRepository(
             mime = $4, checksum_sha256 = $5, width = $6, height = $7, duration_ms = $8, storage_version = $9,
             updated_at = now()
           WHERE workspace_id = $1 AND id = $2 AND status = 'validating'
-            AND ($10::uuid IS NULL OR (recovery_lease_token=$10 AND recovery_fence=$11 AND recovery_lease_until>now()))
+            AND ($10::uuid IS NULL OR (recovery_lease_token=$10 AND recovery_fence=$11 AND recovery_lease_until>clock_timestamp()))
           RETURNING id`,
         [
           input.workspaceId,
@@ -293,7 +293,7 @@ export function createPostgresMediaUploadRepository(
             storage_version = COALESCE($3, storage_version),
             version = version + 1, updated_at = now()
           WHERE workspace_id = $1 AND id = $2 AND status IN ('staging', 'validating')
-            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>now()))`,
+            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>clock_timestamp()))`,
         [
           input.workspaceId,
           input.uploadId,
@@ -308,7 +308,7 @@ export function createPostgresMediaUploadRepository(
       await sql.unsafe(
         `UPDATE creative_media SET quota_state = $3, updated_at = now()
           WHERE workspace_id = $1 AND id = $2
-            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>now()))`,
+            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>clock_timestamp()))`,
         [
           input.workspaceId,
           input.uploadId,
@@ -323,7 +323,7 @@ export function createPostgresMediaUploadRepository(
       await sql.unsafe(
         `UPDATE creative_media SET upload_state = 'complete', multipart_state = 'aborted', quota_state = $3, updated_at = now()
           WHERE workspace_id = $1 AND id = $2 AND status = 'rejected'
-            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>now()))`,
+            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>clock_timestamp()))`,
         [
           input.workspaceId,
           input.uploadId,
@@ -345,7 +345,7 @@ export function createPostgresMediaUploadRepository(
            outcome,recovery_lease_token,recovery_lease_until,recovery_fence)
          SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,'intent',$10,$11,$12
           WHERE EXISTS (SELECT 1 FROM creative_media WHERE workspace_id=$1 AND id=$2 AND created_by=$3
-            AND recovery_lease_token=$10 AND recovery_fence=$12 AND recovery_lease_until>now())
+            AND recovery_lease_token=$10 AND recovery_fence=$12 AND recovery_lease_until>clock_timestamp())
          ON CONFLICT (workspace_id,media_id,effect_kind) DO UPDATE SET
            recovery_lease_token=EXCLUDED.recovery_lease_token,recovery_lease_until=EXCLUDED.recovery_lease_until,
            recovery_fence=EXCLUDED.recovery_fence,updated_at=now()
@@ -387,9 +387,9 @@ export function createPostgresMediaUploadRepository(
          WHERE e.workspace_id=$1 AND e.media_id=$2 AND e.actor_id=$3 AND e.effect_kind=$4
            AND e.reservation_key=$5 AND e.object_key=$6 AND e.object_version=$7
            AND e.multipart_upload_id IS NOT DISTINCT FROM $8 AND e.command_binding_sha256=$9
-           AND e.recovery_lease_token=$12 AND e.recovery_lease_until=$13::timestamptz AND e.recovery_fence=$14 AND e.recovery_lease_until>now()
+           AND e.recovery_lease_token=$12 AND e.recovery_lease_until=$13::timestamptz AND e.recovery_fence=$14 AND e.recovery_lease_until>clock_timestamp()
            AND m.workspace_id=e.workspace_id AND m.id=e.media_id AND m.created_by=$3
-           AND m.recovery_lease_token=$12 AND m.recovery_lease_until=$13::timestamptz AND m.recovery_fence=$14 AND m.recovery_lease_until>now()
+           AND m.recovery_lease_token=$12 AND m.recovery_lease_until=$13::timestamptz AND m.recovery_fence=$14 AND m.recovery_lease_until>clock_timestamp()
            AND (e.outcome IN ('intent','unknown') OR (e.outcome='deleted' AND e.provider_request_id=$10))
          RETURNING e.id`,
         [

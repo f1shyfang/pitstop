@@ -1,10 +1,23 @@
 "use client";
 
+import { useAuth } from "@clerk/nextjs";
 import type { FormEvent } from "react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 import { formatMinorUnits } from "../domain/advertising";
+import { MetaConnectionPanel } from "./meta-connection-panel";
+
+type AdvertisingAccount = {
+  id: string;
+  connectionId: string;
+  name: string;
+  currency: string;
+  timezone: string;
+  state: string;
+  revision: number;
+  verifiedAt: string;
+};
 
 type Campaign = {
   id: string;
@@ -146,11 +159,57 @@ function localDateTimeToIso(value: string, timeZone: string): string | null {
 export function PaidAdvertisingSettings() {
   const { request } = useWorkspaceApi();
   const workspace = useWorkspace();
+  const auth = useAuth();
+  const accountScopeKey = JSON.stringify({
+    actor: workspace.actor?.id ?? "",
+    workspace: workspace.selectedWorkspace?.id ?? "",
+    generation: workspace.generation,
+    role: workspace.selectedWorkspace?.role ?? "",
+    session: auth.sessionId ?? "",
+    signedIn: Boolean(auth.isLoaded && auth.isSignedIn),
+    ready:
+      workspace.status === "ready" &&
+      Boolean(workspace.actor?.id && workspace.selectedWorkspace?.id) &&
+      Boolean(auth.isLoaded && auth.isSignedIn && auth.sessionId),
+  });
   const requestRef = useRef(request);
   requestRef.current = request;
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [campaignDataScope, setCampaignDataScope] = useState("");
+  const visibleCampaigns =
+    campaignDataScope === accountScopeKey ? campaigns : [];
   const [campaignId, setCampaignId] = useState<string | null>(null);
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
+  const [detailDataScope, setDetailDataScope] = useState("");
+  const [accountChoice, setAccountChoice] = useState("");
+  const [acknowledgeAccountBudgetClear, setAcknowledgeAccountBudgetClear] =
+    useState(false);
+  const [accountResult, setAccountResult] = useState<{
+    scopeKey: string;
+    rows: AdvertisingAccount[];
+  }>({ scopeKey: "", rows: [] });
+  const advertisingAccounts =
+    accountResult.scopeKey === accountScopeKey ? accountResult.rows : [];
+  const accountSaveSequence = useRef(0);
+  const detailReadSequence = useRef(0);
+  const campaignListSequence = useRef(0);
+  const detailReadController = useRef<AbortController | null>(null);
+  const ownedControllers = useRef(new Set<AbortController>());
+  const mounted = useRef(true);
+  const liveAccountScope = useRef(accountScopeKey);
+  const liveCampaignId = useRef(campaignId);
+  const liveDetail = useRef(detail);
+  const liveAccountChoice = useRef(accountChoice);
+  const liveAccountAcknowledgement = useRef(acknowledgeAccountBudgetClear);
+  liveAccountScope.current = accountScopeKey;
+  liveCampaignId.current = campaignId;
+  liveDetail.current = detail;
+  liveAccountChoice.current = accountChoice;
+  liveAccountAcknowledgement.current = acknowledgeAccountBudgetClear;
+  const isOwner =
+    workspace.status === "ready" &&
+    workspace.selectedWorkspace?.role === "owner" &&
+    Boolean(auth.isLoaded && auth.isSignedIn && auth.sessionId);
   const [name, setName] = useState("");
   const [editedName, setEditedName] = useState("");
   const [adSetName, setAdSetName] = useState("");
@@ -171,59 +230,150 @@ export function PaidAdvertisingSettings() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [pending, startTransition] = useTransition();
+  const visibleLoading = campaignDataScope !== accountScopeKey || loading;
+  const [accountSaveUnresolvedState, setAccountSaveUnresolvedState] = useState<{
+    scopeKey: string;
+    campaignId: string;
+  } | null>(null);
+  const accountSaveUnresolved =
+    accountSaveUnresolvedState?.scopeKey === accountScopeKey &&
+    accountSaveUnresolvedState.campaignId === campaignId;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      detailReadSequence.current++;
+      accountSaveSequence.current++;
+      for (const controller of ownedControllers.current) controller.abort();
+      ownedControllers.current.clear();
+      detailReadController.current?.abort();
+    };
+  }, []);
 
   const refresh = async () => {
+    const requestedScope = accountScopeKey;
+    if (!mounted.current || liveAccountScope.current !== requestedScope) return;
+    const sequence = ++campaignListSequence.current;
+    const controller = new AbortController();
+    ownedControllers.current.add(controller);
     setLoading(true);
     try {
       const rows = await requestRef.current<Campaign[]>(
         "/api/advertising/:workspaceId/campaigns",
+        { signal: controller.signal },
       );
+      if (
+        !mounted.current ||
+        liveAccountScope.current !== requestedScope ||
+        campaignListSequence.current !== sequence
+      )
+        return;
       setCampaigns(rows);
+      setCampaignDataScope(requestedScope);
       setMessage("");
     } catch (error) {
+      if (
+        !mounted.current ||
+        liveAccountScope.current !== requestedScope ||
+        campaignListSequence.current !== sequence
+      )
+        return;
       setCampaigns([]);
       setDetail(null);
+      setDetailDataScope("");
+      setCampaignDataScope(requestedScope);
       setMessage(
         error instanceof ApiError
           ? error.message
           : "Campaign drafts could not be loaded.",
       );
     } finally {
-      setLoading(false);
+      ownedControllers.current.delete(controller);
+      controller.abort();
+      if (
+        mounted.current &&
+        liveAccountScope.current === requestedScope &&
+        campaignListSequence.current === sequence
+      )
+        setLoading(false);
     }
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: workspace generation deliberately resets the authorized workspace scope.
   useEffect(() => {
+    detailReadSequence.current++;
+    detailReadController.current?.abort();
+    detailReadController.current = null;
+    accountSaveSequence.current++;
+    for (const controller of ownedControllers.current) controller.abort();
+    ownedControllers.current.clear();
     setCampaigns([]);
+    setCampaignDataScope("");
     setCampaignId(null);
     setDetail(null);
+    setDetailDataScope("");
+    setAccountChoice("");
+    setAcknowledgeAccountBudgetClear(false);
+    setAccountSaveUnresolvedState(null);
     setReadyImages([]);
     setSelectedImageId("");
     void refresh();
+    const assetScope = accountScopeKey;
+    const assetController = new AbortController();
+    ownedControllers.current.add(assetController);
     void requestRef
-      .current<ReadyImage[]>("/api/advertising/:workspaceId/creative-assets")
-      .then(setReadyImages)
-      .catch(() => setReadyImages([]));
+      .current<ReadyImage[]>("/api/advertising/:workspaceId/creative-assets", {
+        signal: assetController.signal,
+      })
+      .then((rows) => {
+        if (mounted.current && liveAccountScope.current === assetScope)
+          setReadyImages(rows);
+      })
+      .catch(() => {
+        if (mounted.current && liveAccountScope.current === assetScope)
+          setReadyImages([]);
+      })
+      .finally(() => {
+        ownedControllers.current.delete(assetController);
+        assetController.abort();
+      });
     // The API helper still verifies actor/workspace generation after each response.
     // Refresh when the provider changes workspace without depending on its object identity.
-  }, [workspace.generation]);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: workspace generation is the stable refresh key.
+    return () => {
+      assetController.abort();
+    };
+  }, [accountScopeKey]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: workspace generation deliberately resets the authorized workspace scope.
   useEffect(() => {
-    let current = true;
+    const requestedScope = accountScopeKey;
+    const campaignKey = campaignId;
+    const sequence = ++detailReadSequence.current;
+    detailReadController.current?.abort();
+    detailReadController.current = null;
     setDetail(null);
-    if (!campaignId)
-      return () => {
-        current = false;
-      };
+    setDetailDataScope("");
+    if (!campaignKey) return;
+    const controller = new AbortController();
+    detailReadController.current = controller;
+    const valid = () =>
+      mounted.current &&
+      liveAccountScope.current === requestedScope &&
+      liveCampaignId.current === campaignKey &&
+      detailReadSequence.current === sequence;
     void requestRef
       .current<CampaignDetail>(
-        `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(campaignId)}`,
+        `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(campaignKey)}`,
+        { signal: controller.signal },
       )
       .then((row) => {
-        if (current) {
+        if (valid() && row.id === campaignKey) {
           setDetail(row);
+          setDetailDataScope(requestedScope);
+          setAccountChoice(row.accountId ?? "");
+          setAcknowledgeAccountBudgetClear(false);
           setEditedName(row.name);
           setAdSetForNewAd(row.adSets.find((set) => !set.archivedAt)?.id ?? "");
           setBudgetAmount(
@@ -249,42 +399,121 @@ export function PaidAdvertisingSettings() {
         }
       })
       .catch((error) => {
-        if (!current) return;
+        if (
+          !valid() ||
+          (error instanceof DOMException && error.name === "AbortError")
+        )
+          return;
         setDetail(null);
+        setDetailDataScope("");
         setMessage(
           error instanceof ApiError
             ? error.message
             : "Campaign details could not be loaded.",
         );
+      })
+      .finally(() => {
+        if (detailReadController.current === controller)
+          detailReadController.current = null;
+        controller.abort();
       });
     return () => {
-      current = false;
+      controller.abort();
     };
-  }, [campaignId, workspace.generation]);
+  }, [campaignId, accountScopeKey]);
 
-  const reloadDetail = async () => {
-    if (!campaignId) return;
-    const row = await requestRef.current<CampaignDetail>(
-      `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(campaignId)}`,
-    );
-    setDetail(row);
-    setEditedName(row.name);
-    setAdSetForNewAd(row.adSets.find((set) => !set.archivedAt)?.id ?? "");
-    setBudgetAmount(
-      row.amountMinor && row.currency
-        ? formatMinorUnits(row.amountMinor, row.account?.minorUnitExponent ?? 2)
-        : "",
-    );
-    setBudgetMode(row.budgetMode ?? "daily");
-    setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
-    const zone =
-      row.displayTimezone ??
-      row.account?.providerTimezone ??
-      Intl.DateTimeFormat().resolvedOptions().timeZone ??
-      "UTC";
-    setTimezone(zone);
-    setStartsAt(row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "");
-    setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
+  const reloadDetail = async (): Promise<boolean> => {
+    const campaignKey = campaignId;
+    const requestedScope = accountScopeKey;
+    if (
+      !campaignKey ||
+      !mounted.current ||
+      liveAccountScope.current !== requestedScope ||
+      liveCampaignId.current !== campaignKey
+    )
+      return false;
+    const priorRevision =
+      liveDetail.current?.id === campaignKey
+        ? liveDetail.current.revision
+        : null;
+    const sequence = ++detailReadSequence.current;
+    detailReadController.current?.abort();
+    const controller = new AbortController();
+    detailReadController.current = controller;
+    const valid = () =>
+      mounted.current &&
+      liveAccountScope.current === requestedScope &&
+      liveCampaignId.current === campaignKey &&
+      detailReadSequence.current === sequence &&
+      (priorRevision === null ||
+        (liveDetail.current?.id === campaignKey &&
+          liveDetail.current.revision === priorRevision));
+    try {
+      const row = await requestRef.current<CampaignDetail>(
+        `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(campaignKey)}`,
+        { signal: controller.signal },
+      );
+      if (!valid() || row.id !== campaignKey) return false;
+      setDetail(row);
+      setDetailDataScope(requestedScope);
+      setAccountChoice(row.accountId ?? "");
+      setAcknowledgeAccountBudgetClear(false);
+      setEditedName(row.name);
+      setAdSetForNewAd(row.adSets.find((set) => !set.archivedAt)?.id ?? "");
+      setBudgetAmount(
+        row.amountMinor && row.currency
+          ? formatMinorUnits(
+              row.amountMinor,
+              row.account?.minorUnitExponent ?? 2,
+            )
+          : "",
+      );
+      setBudgetMode(row.budgetMode ?? "daily");
+      setBudgetCurrency(row.account?.currency ?? row.currency ?? "USD");
+      const zone =
+        row.displayTimezone ??
+        row.account?.providerTimezone ??
+        Intl.DateTimeFormat().resolvedOptions().timeZone ??
+        "UTC";
+      setTimezone(zone);
+      setStartsAt(row.startsAt ? toZonedDateTimeLocal(row.startsAt, zone) : "");
+      setEndsAt(row.endsAt ? toZonedDateTimeLocal(row.endsAt, zone) : "");
+      return true;
+    } finally {
+      if (detailReadController.current === controller)
+        detailReadController.current = null;
+      controller.abort();
+    }
+  };
+
+  const recoverCampaignAccountState = () => {
+    const scopeKey = accountScopeKey;
+    const campaignKey = campaignId;
+    const pendingReload = reloadDetail();
+    const sequence = detailReadSequence.current;
+    const valid = () =>
+      mounted.current &&
+      liveAccountScope.current === scopeKey &&
+      liveCampaignId.current === campaignKey &&
+      detailReadSequence.current === sequence;
+    void pendingReload
+      .then((loaded) => {
+        if (!valid() || !loaded) return;
+        setAccountSaveUnresolvedState((current) =>
+          current?.scopeKey === scopeKey && current.campaignId === campaignKey
+            ? null
+            : current,
+        );
+        setMessage(
+          "Current campaign state reloaded. Review the attachment before saving again.",
+        );
+      })
+      .catch(() => {
+        if (valid())
+          setMessage(
+            "Campaign detail could not be reloaded. Account saving remains blocked.",
+          );
+      });
   };
 
   function createDraft(event: FormEvent<HTMLFormElement>) {
@@ -427,6 +656,157 @@ export function PaidAdvertisingSettings() {
     (image) => image.id === selectedImageId,
   );
 
+  const currentAccount = detail?.accountId
+    ? advertisingAccounts.find((account) => account.id === detail.accountId)
+    : undefined;
+  const nextAccount = accountChoice
+    ? advertisingAccounts.find((account) => account.id === accountChoice)
+    : undefined;
+  const accountChangeNeedsClear = Boolean(
+    detail &&
+      detail.accountId !== (accountChoice || null) &&
+      detail.amountMinor !== null &&
+      (accountChoice === "" ||
+        (nextAccount &&
+          (detail.account?.currency ?? detail.currency) !==
+            nextAccount.currency)),
+  );
+
+  function saveCampaignAccount() {
+    if (
+      !detail ||
+      detail.accountId === (accountChoice || null) ||
+      pending ||
+      accountSaveUnresolved
+    )
+      return;
+    const target = accountChoice
+      ? advertisingAccounts.find((account) => account.id === accountChoice)
+      : null;
+    if (target && target.state !== "connected") return;
+    const scopeKey = accountScopeKey;
+    const campaignKey = detail.id;
+    const expectedRevision = detail.revision;
+    const sequence = ++accountSaveSequence.current;
+    const controller = new AbortController();
+    ownedControllers.current.add(controller);
+    const submittedAccountId = accountChoice || null;
+    const submittedAcknowledgement = acknowledgeAccountBudgetClear;
+    const isCurrent = () =>
+      mounted.current &&
+      accountSaveSequence.current === sequence &&
+      liveAccountScope.current === scopeKey &&
+      liveCampaignId.current === campaignKey &&
+      liveDetail.current?.id === campaignKey &&
+      liveDetail.current.revision === expectedRevision;
+    const path = `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(campaignKey)}`;
+    startTransition(async () => {
+      try {
+        await requestRef.current<Campaign>(path, {
+          method: "PUT",
+          body: JSON.stringify({
+            expectedRevision,
+            campaign: {
+              accountId: submittedAccountId,
+              acknowledgeBudgetClear: submittedAcknowledgement,
+            },
+          }),
+          signal: controller.signal,
+        });
+        if (!isCurrent()) return;
+        const [fresh, rows] = await Promise.all([
+          requestRef.current<CampaignDetail>(path, {
+            signal: controller.signal,
+          }),
+          requestRef.current<Campaign[]>(
+            "/api/advertising/:workspaceId/campaigns",
+            { signal: controller.signal },
+          ),
+        ]);
+        if (!isCurrent()) return;
+        setDetail(fresh);
+        setDetailDataScope(scopeKey);
+        setAccountChoice(fresh.accountId ?? "");
+        setAccountSaveUnresolvedState((current) =>
+          current?.scopeKey === scopeKey && current.campaignId === campaignKey
+            ? null
+            : current,
+        );
+        setAcknowledgeAccountBudgetClear(false);
+        setBudgetAmount(
+          fresh.amountMinor && fresh.currency
+            ? formatMinorUnits(
+                fresh.amountMinor,
+                fresh.account?.minorUnitExponent ?? 2,
+              )
+            : "",
+        );
+        setBudgetMode(fresh.budgetMode ?? "daily");
+        setBudgetCurrency(fresh.account?.currency ?? fresh.currency ?? "USD");
+        setCampaigns(rows);
+        setCampaignDataScope(scopeKey);
+        setMessage("Campaign account attachment saved.");
+      } catch (error) {
+        if (
+          !isCurrent() ||
+          (error instanceof DOMException && error.name === "AbortError")
+        )
+          return;
+        let authoritative: CampaignDetail | null = null;
+        try {
+          const fresh = await requestRef.current<CampaignDetail>(path, {
+            signal: controller.signal,
+          });
+          if (!isCurrent() || fresh.id !== campaignKey) return;
+          authoritative = fresh;
+        } catch {
+          /* Preserve the current form when authoritative refresh is unavailable. */
+        }
+        if (!isCurrent()) return;
+        setAccountSaveUnresolvedState((current) =>
+          authoritative
+            ? current?.scopeKey === scopeKey &&
+              current.campaignId === campaignKey
+              ? null
+              : current
+            : { scopeKey, campaignId: campaignKey },
+        );
+        setMessage(
+          !authoritative
+            ? "The campaign account save is uncertain. Current campaign state could not be reloaded, so another save is blocked until you reload campaign details."
+            : error instanceof ApiError && error.code === "CONFLICT"
+              ? "The campaign changed. Its current revision has been reloaded."
+              : error instanceof ApiError
+                ? error.message
+                : authoritative.accountId === submittedAccountId
+                  ? "The account attachment is saved; current campaign state was reloaded after an uncertain response."
+                  : "The save could not be confirmed. Current campaign state was reloaded; review it before another deliberate save.",
+        );
+        if (authoritative) {
+          setDetail(authoritative);
+          setDetailDataScope(scopeKey);
+          if (!(error instanceof ApiError && error.code === "VALIDATION_ERROR"))
+            setAccountChoice(authoritative.accountId ?? "");
+          setBudgetAmount(
+            authoritative.amountMinor && authoritative.currency
+              ? formatMinorUnits(
+                  authoritative.amountMinor,
+                  authoritative.account?.minorUnitExponent ?? 2,
+                )
+              : "",
+          );
+          setBudgetMode(authoritative.budgetMode ?? "daily");
+          setBudgetCurrency(
+            authoritative.account?.currency ?? authoritative.currency ?? "USD",
+          );
+        }
+      } finally {
+        ownedControllers.current.delete(controller);
+        controller.abort();
+      }
+    });
+  }
+
   function saveBudgetAndSchedule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail) return;
@@ -514,11 +894,12 @@ export function PaidAdvertisingSettings() {
   return (
     <section className="surface section-space">
       <h2>Paid advertising</h2>
-      <p>
-        Meta account connection is unavailable until approved server credentials
-        and the secret store are configured. You can still create offline
-        drafts.
-      </p>
+      <MetaConnectionPanel
+        onAccountsChange={(rows, scopeKey) => {
+          if (mounted.current && scopeKey === accountScopeKey)
+            setAccountResult({ scopeKey, rows });
+        }}
+      />
       <form onSubmit={createDraft}>
         <label htmlFor="advertising-campaign-name">New campaign draft</label>
         <input
@@ -534,11 +915,11 @@ export function PaidAdvertisingSettings() {
       </form>
       {message && <p role="status">{message}</p>}
       <h3>Campaign drafts</h3>
-      {loading ? (
+      {visibleLoading ? (
         <p>Loading drafts…</p>
-      ) : campaigns.length ? (
+      ) : visibleCampaigns.length ? (
         <ul>
-          {campaigns.map((campaign) => (
+          {visibleCampaigns.map((campaign) => (
             <li key={campaign.id}>
               <strong>{campaign.name}</strong> · {campaign.lifecycle} · revision{" "}
               {campaign.revision}
@@ -549,7 +930,7 @@ export function PaidAdvertisingSettings() {
       ) : (
         <p>No campaign drafts yet.</p>
       )}
-      {campaigns.length > 0 && (
+      {visibleCampaigns.length > 0 && (
         <div>
           <label htmlFor="advertising-campaign-select">
             Open campaign draft
@@ -557,10 +938,18 @@ export function PaidAdvertisingSettings() {
           <select
             id="advertising-campaign-select"
             value={campaignId ?? ""}
-            onChange={(event) => setCampaignId(event.target.value || null)}
+            onChange={(event) => {
+              detailReadSequence.current++;
+              detailReadController.current?.abort();
+              detailReadController.current = null;
+              setDetail(null);
+              setDetailDataScope("");
+              setMessage("");
+              setCampaignId(event.target.value || null);
+            }}
           >
             <option value="">Choose a campaign</option>
-            {campaigns.map((campaign) => (
+            {visibleCampaigns.map((campaign) => (
               <option key={campaign.id} value={campaign.id}>
                 {campaign.name}
               </option>
@@ -568,263 +957,382 @@ export function PaidAdvertisingSettings() {
           </select>
         </div>
       )}
-      {detail && (
-        <div className="section-space">
-          <h3>Draft details</h3>
-          <form onSubmit={saveCampaign}>
-            <label htmlFor="advertising-edit-name">Campaign name</label>
-            <input
-              id="advertising-edit-name"
-              maxLength={120}
-              value={editedName}
-              onChange={(event) => setEditedName(event.target.value)}
-            />
-            <button type="submit" disabled={pending || !editedName.trim()}>
-              Save name
-            </button>
-          </form>
-          <p>
-            Revision {detail.revision} ·{" "}
-            {detail.accountId
-              ? "ad account attached"
-              : "no ad account attached"}
-          </p>
-          <form onSubmit={saveBudgetAndSchedule}>
-            <h4>Campaign budget and schedule</h4>
-            <label htmlFor="advertising-budget-mode">Budget mode</label>
-            <select
-              id="advertising-budget-mode"
-              value={budgetMode}
-              onChange={(event) =>
-                setBudgetMode(event.target.value as "daily" | "lifetime")
-              }
-            >
-              <option value="daily">Daily</option>
-              <option value="lifetime">Lifetime</option>
-            </select>
-            <label htmlFor="advertising-budget">Budget amount</label>
-            <input
-              id="advertising-budget"
-              inputMode="decimal"
-              value={budgetAmount}
-              onChange={(event) => setBudgetAmount(event.target.value)}
-              placeholder="Leave blank to remove the budget"
-            />
-            <label htmlFor="advertising-currency">Currency</label>
-            <input
-              id="advertising-currency"
-              maxLength={3}
-              value={detail.account?.currency ?? budgetCurrency}
-              disabled={Boolean(detail.account)}
-              onChange={(event) =>
-                setBudgetCurrency(event.target.value.toUpperCase())
-              }
-            />
-            {detail.account && (
-              <p>
-                Currency is fixed to the verified {detail.account.currency}{" "}
-                account.
-              </p>
-            )}
-            <label htmlFor="advertising-start">Starts at</label>
-            <input
-              id="advertising-start"
-              type="datetime-local"
-              value={startsAt}
-              onChange={(event) => setStartsAt(event.target.value)}
-            />
-            <label htmlFor="advertising-end">Ends at</label>
-            <input
-              id="advertising-end"
-              type="datetime-local"
-              value={endsAt}
-              onChange={(event) => setEndsAt(event.target.value)}
-            />
-            <label htmlFor="advertising-timezone">Display timezone</label>
-            <input
-              id="advertising-timezone"
-              maxLength={128}
-              value={timezone}
-              onChange={(event) => setTimezone(event.target.value)}
-            />
-            {detail.amountMinor !== null && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={acknowledgeBudgetClear}
-                  onChange={(event) =>
-                    setAcknowledgeBudgetClear(event.target.checked)
-                  }
-                />{" "}
-                I understand a currency/account change clears the saved budget.
-              </label>
-            )}
-            <button
-              type="submit"
-              disabled={
-                pending ||
-                (Boolean(detail.accountId) &&
-                  budgetCurrency !==
-                    (detail.account?.currency ?? budgetCurrency))
-              }
-            >
-              Save budget and schedule
-            </button>
-          </form>
-          <form onSubmit={createAdSet}>
-            <label htmlFor="advertising-adset-name">New ad set</label>
-            <input
-              id="advertising-adset-name"
-              maxLength={120}
-              value={adSetName}
-              onChange={(event) => setAdSetName(event.target.value)}
-              placeholder="Ad set name"
-            />
-            <label htmlFor="advertising-country">Country code</label>
-            <input
-              id="advertising-country"
-              maxLength={2}
-              value={country}
-              onChange={(event) => setCountry(event.target.value.toUpperCase())}
-            />
-            <button
-              type="submit"
-              disabled={
-                pending || !adSetName.trim() || !/^[A-Z]{2}$/.test(country)
-              }
-            >
-              Add ad set
-            </button>
-          </form>
-          {detail.adSets.map((set) => (
-            <section key={set.id}>
-              <h4>
-                {set.name}
-                {set.archivedAt ? " · archived" : ""}
-              </h4>
-              {!set.archivedAt && (
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() =>
-                    archiveLocalDraft(
-                      `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets/${encodeURIComponent(set.id)}`,
-                      "ad set",
-                    )
-                  }
-                >
-                  Archive ad set
-                </button>
-              )}
-              <ul>
-                {set.ads.map((ad) => (
-                  <li key={ad.id}>
-                    {ad.name}
-                    {ad.archivedAt
-                      ? " · archived"
-                      : ad.message
-                        ? ` · ${ad.message}`
-                        : " · creative incomplete"}
-                    {!ad.archivedAt && !set.archivedAt && (
-                      <button
-                        type="button"
-                        disabled={pending}
-                        onClick={() =>
-                          archiveLocalDraft(
-                            `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets/${encodeURIComponent(set.id)}/ads/${encodeURIComponent(ad.id)}`,
-                            "ad",
-                          )
-                        }
-                      >
-                        Archive
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          {detail.adSets.some((set) => !set.archivedAt) && (
-            <form onSubmit={createAd}>
-              <label htmlFor="advertising-adset-select">Ad set</label>
-              <select
-                id="advertising-adset-select"
-                value={adSetForNewAd}
-                onChange={(event) => setAdSetForNewAd(event.target.value)}
-              >
-                {detail.adSets
-                  .filter((set) => !set.archivedAt)
-                  .map((set) => (
-                    <option key={set.id} value={set.id}>
-                      {set.name}
-                    </option>
-                  ))}
-              </select>
-              <label htmlFor="advertising-ad-name">New ad</label>
+      {detail &&
+        detail.id === campaignId &&
+        detailDataScope === accountScopeKey &&
+        campaignDataScope === accountScopeKey && (
+          <div className="section-space">
+            <h3>Draft details</h3>
+            <form onSubmit={saveCampaign}>
+              <label htmlFor="advertising-edit-name">Campaign name</label>
               <input
-                id="advertising-ad-name"
+                id="advertising-edit-name"
                 maxLength={120}
-                value={adName}
-                onChange={(event) => setAdName(event.target.value)}
-                placeholder="Ad name"
+                value={editedName}
+                onChange={(event) => setEditedName(event.target.value)}
               />
-              <label htmlFor="advertising-ad-image">Ready image</label>
+              <button type="submit" disabled={pending || !editedName.trim()}>
+                Save name
+              </button>
+            </form>
+            <p>
+              Revision {detail.revision} ·{" "}
+              {detail.accountId
+                ? "ad account attached"
+                : "no ad account attached"}
+            </p>
+            <section aria-labelledby="advertising-account-attachment-heading">
+              <h4 id="advertising-account-attachment-heading">
+                Campaign ad account
+              </h4>
+              {!isOwner && (
+                <p>
+                  Only a current workspace owner can change the campaign
+                  account.
+                </p>
+              )}
+              {detail.accountId && (
+                <p>
+                  Attached account:{" "}
+                  {detail.account?.name ??
+                    currentAccount?.name ??
+                    "Saved account"}{" "}
+                  ·{" "}
+                  {detail.account?.state ??
+                    currentAccount?.state ??
+                    "state unavailable"}
+                  . Saving an account change will not happen automatically.
+                </p>
+              )}
+              <label htmlFor="advertising-account-select">
+                Saved Meta account
+              </label>
               <select
-                id="advertising-ad-image"
-                value={selectedImageId}
-                onChange={(event) => setSelectedImageId(event.target.value)}
+                id="advertising-account-select"
+                value={accountChoice}
+                disabled={!isOwner || pending || accountSaveUnresolved}
+                onChange={(event) => {
+                  setAccountChoice(event.target.value);
+                  setAcknowledgeAccountBudgetClear(false);
+                }}
               >
-                <option value="">Choose an image</option>
-                {readyImages.map((image) => (
-                  <option key={`${image.id}:${image.version}`} value={image.id}>
-                    {image.mimeType} · {image.width ?? "?"}×
-                    {image.height ?? "?"} · {Math.ceil(image.bytes / 1024)} KB
+                <option value="">No account attached</option>
+                {advertisingAccounts.map((account) => (
+                  <option
+                    key={account.id}
+                    value={account.id}
+                    disabled={
+                      account.state !== "connected" &&
+                      account.id !== detail.accountId
+                    }
+                  >
+                    {account.name} · {account.currency} · {account.timezone} ·{" "}
+                    {account.state.replaceAll("_", " ")}
+                    {account.state !== "connected" ? " (unavailable)" : ""}
                   </option>
                 ))}
+                {detail.accountId &&
+                  !advertisingAccounts.some(
+                    (account) => account.id === detail.accountId,
+                  ) && (
+                    <option value={detail.accountId} disabled>
+                      {detail.account?.name ?? "Attached account"} ·{" "}
+                      {detail.account?.currency ?? "currency unavailable"} ·{" "}
+                      {detail.account?.state ?? "unavailable"} (unavailable)
+                    </option>
+                  )}
               </select>
-              {readyImages.length === 0 && (
-                <p>No ready Creative images are available in this workspace.</p>
+              {accountChangeNeedsClear && isOwner && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={acknowledgeAccountBudgetClear}
+                    onChange={(event) =>
+                      setAcknowledgeAccountBudgetClear(event.target.checked)
+                    }
+                  />{" "}
+                  I understand this account or currency change clears the saved
+                  budget.
+                </label>
               )}
-              <label htmlFor="advertising-ad-message">Copy</label>
-              <textarea
-                id="advertising-ad-message"
-                maxLength={10000}
-                value={adMessage}
-                onChange={(event) => setAdMessage(event.target.value)}
-              />
-              <label htmlFor="advertising-ad-url">Destination URL</label>
+              {accountSaveUnresolved && (
+                <div role="alert">
+                  <p>
+                    The last save could not be confirmed because the current
+                    campaign detail did not reload. Further account saves are
+                    blocked until the server state is reloaded.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={recoverCampaignAccountState}
+                  >
+                    Reload campaign details
+                  </button>
+                </div>
+              )}
+              {isOwner && (
+                <button
+                  type="button"
+                  disabled={
+                    pending ||
+                    accountSaveUnresolved ||
+                    detail.accountId === (accountChoice || null) ||
+                    (accountChoice !== "" && !nextAccount) ||
+                    (Boolean(nextAccount) &&
+                      nextAccount?.state !== "connected") ||
+                    (accountChangeNeedsClear && !acknowledgeAccountBudgetClear)
+                  }
+                  onClick={saveCampaignAccount}
+                >
+                  Save account attachment
+                </button>
+              )}
+            </section>
+            <form onSubmit={saveBudgetAndSchedule}>
+              <h4>Campaign budget and schedule</h4>
+              <label htmlFor="advertising-budget-mode">Budget mode</label>
+              <select
+                id="advertising-budget-mode"
+                value={budgetMode}
+                onChange={(event) =>
+                  setBudgetMode(event.target.value as "daily" | "lifetime")
+                }
+              >
+                <option value="daily">Daily</option>
+                <option value="lifetime">Lifetime</option>
+              </select>
+              <label htmlFor="advertising-budget">Budget amount</label>
               <input
-                id="advertising-ad-url"
-                type="url"
-                maxLength={2048}
-                value={destinationUrl}
-                onChange={(event) => setDestinationUrl(event.target.value)}
-                placeholder="https://example.com"
+                id="advertising-budget"
+                inputMode="decimal"
+                value={budgetAmount}
+                onChange={(event) => setBudgetAmount(event.target.value)}
+                placeholder="Leave blank to remove the budget"
+              />
+              <label htmlFor="advertising-currency">Currency</label>
+              <input
+                id="advertising-currency"
+                maxLength={3}
+                value={detail.account?.currency ?? budgetCurrency}
+                disabled={Boolean(detail.account)}
+                onChange={(event) =>
+                  setBudgetCurrency(event.target.value.toUpperCase())
+                }
+              />
+              {detail.account && (
+                <p>
+                  Currency is fixed to the verified {detail.account.currency}{" "}
+                  account.
+                </p>
+              )}
+              <label htmlFor="advertising-start">Starts at</label>
+              <input
+                id="advertising-start"
+                type="datetime-local"
+                value={startsAt}
+                onChange={(event) => setStartsAt(event.target.value)}
+              />
+              <label htmlFor="advertising-end">Ends at</label>
+              <input
+                id="advertising-end"
+                type="datetime-local"
+                value={endsAt}
+                onChange={(event) => setEndsAt(event.target.value)}
+              />
+              <label htmlFor="advertising-timezone">Display timezone</label>
+              <input
+                id="advertising-timezone"
+                maxLength={128}
+                value={timezone}
+                onChange={(event) => setTimezone(event.target.value)}
+              />
+              {detail.amountMinor !== null && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={acknowledgeBudgetClear}
+                    onChange={(event) =>
+                      setAcknowledgeBudgetClear(event.target.checked)
+                    }
+                  />{" "}
+                  I understand a currency/account change clears the saved
+                  budget.
+                </label>
+              )}
+              <button
+                type="submit"
+                disabled={
+                  pending ||
+                  (Boolean(detail.accountId) &&
+                    budgetCurrency !==
+                      (detail.account?.currency ?? budgetCurrency))
+                }
+              >
+                Save budget and schedule
+              </button>
+            </form>
+            <form onSubmit={createAdSet}>
+              <label htmlFor="advertising-adset-name">New ad set</label>
+              <input
+                id="advertising-adset-name"
+                maxLength={120}
+                value={adSetName}
+                onChange={(event) => setAdSetName(event.target.value)}
+                placeholder="Ad set name"
+              />
+              <label htmlFor="advertising-country">Country code</label>
+              <input
+                id="advertising-country"
+                maxLength={2}
+                value={country}
+                onChange={(event) =>
+                  setCountry(event.target.value.toUpperCase())
+                }
               />
               <button
                 type="submit"
-                disabled={pending || !adName.trim() || !selectedImage}
+                disabled={
+                  pending || !adSetName.trim() || !/^[A-Z]{2}$/.test(country)
+                }
               >
-                Save ad draft
+                Add ad set
               </button>
             </form>
-          )}
-          <button
-            type="button"
-            disabled
-            title="Meta image upload, account credentials, and reviewed dispatch services are not bound yet"
-          >
-            Review and launch unavailable
-          </button>
-          <button
-            type="button"
-            disabled
-            title="Activation route is not enabled until reviewed durable dispatch bindings are complete"
-          >
-            Activate unavailable
-          </button>
-        </div>
-      )}
+            {detail.adSets.map((set) => (
+              <section key={set.id}>
+                <h4>
+                  {set.name}
+                  {set.archivedAt ? " · archived" : ""}
+                </h4>
+                {!set.archivedAt && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() =>
+                      archiveLocalDraft(
+                        `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets/${encodeURIComponent(set.id)}`,
+                        "ad set",
+                      )
+                    }
+                  >
+                    Archive ad set
+                  </button>
+                )}
+                <ul>
+                  {set.ads.map((ad) => (
+                    <li key={ad.id}>
+                      {ad.name}
+                      {ad.archivedAt
+                        ? " · archived"
+                        : ad.message
+                          ? ` · ${ad.message}`
+                          : " · creative incomplete"}
+                      {!ad.archivedAt && !set.archivedAt && (
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() =>
+                            archiveLocalDraft(
+                              `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(detail.id)}/ad-sets/${encodeURIComponent(set.id)}/ads/${encodeURIComponent(ad.id)}`,
+                              "ad",
+                            )
+                          }
+                        >
+                          Archive
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+            {detail.adSets.some((set) => !set.archivedAt) && (
+              <form onSubmit={createAd}>
+                <label htmlFor="advertising-adset-select">Ad set</label>
+                <select
+                  id="advertising-adset-select"
+                  value={adSetForNewAd}
+                  onChange={(event) => setAdSetForNewAd(event.target.value)}
+                >
+                  {detail.adSets
+                    .filter((set) => !set.archivedAt)
+                    .map((set) => (
+                      <option key={set.id} value={set.id}>
+                        {set.name}
+                      </option>
+                    ))}
+                </select>
+                <label htmlFor="advertising-ad-name">New ad</label>
+                <input
+                  id="advertising-ad-name"
+                  maxLength={120}
+                  value={adName}
+                  onChange={(event) => setAdName(event.target.value)}
+                  placeholder="Ad name"
+                />
+                <label htmlFor="advertising-ad-image">Ready image</label>
+                <select
+                  id="advertising-ad-image"
+                  value={selectedImageId}
+                  onChange={(event) => setSelectedImageId(event.target.value)}
+                >
+                  <option value="">Choose an image</option>
+                  {readyImages.map((image) => (
+                    <option
+                      key={`${image.id}:${image.version}`}
+                      value={image.id}
+                    >
+                      {image.mimeType} · {image.width ?? "?"}×
+                      {image.height ?? "?"} · {Math.ceil(image.bytes / 1024)} KB
+                    </option>
+                  ))}
+                </select>
+                {readyImages.length === 0 && (
+                  <p>
+                    No ready Creative images are available in this workspace.
+                  </p>
+                )}
+                <label htmlFor="advertising-ad-message">Copy</label>
+                <textarea
+                  id="advertising-ad-message"
+                  maxLength={10000}
+                  value={adMessage}
+                  onChange={(event) => setAdMessage(event.target.value)}
+                />
+                <label htmlFor="advertising-ad-url">Destination URL</label>
+                <input
+                  id="advertising-ad-url"
+                  type="url"
+                  maxLength={2048}
+                  value={destinationUrl}
+                  onChange={(event) => setDestinationUrl(event.target.value)}
+                  placeholder="https://example.com"
+                />
+                <button
+                  type="submit"
+                  disabled={pending || !adName.trim() || !selectedImage}
+                >
+                  Save ad draft
+                </button>
+              </form>
+            )}
+            <button
+              type="button"
+              disabled
+              title="Meta image upload, account credentials, and reviewed dispatch services are not bound yet"
+            >
+              Review and launch unavailable
+            </button>
+            <button
+              type="button"
+              disabled
+              title="Activation route is not enabled until reviewed durable dispatch bindings are complete"
+            >
+              Activate unavailable
+            </button>
+          </div>
+        )}
     </section>
   );
 }

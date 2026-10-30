@@ -610,6 +610,105 @@ describe("persisted media upload recovery", () => {
     }
   });
 
+  it("rolls back an eligible cleanup mutation and audit when the lease expires before the same-AppTx final fence", async () => {
+    const previousToken = process.env.INTERNAL_JOB_TOKEN;
+    const previousScopes = process.env.INTERNAL_JOB_SCOPES;
+    process.env.INTERNAL_JOB_TOKEN =
+      "creative-recovery-final-fence-synthetic-token";
+    process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+    const db = new PGlite();
+    try {
+      await applyProductionRecoverySchema(db);
+      const currentWorkspaceId = randomUUID();
+      const currentActorId = randomUUID();
+      await addWorkspace(db, {
+        workspaceId: currentWorkspaceId,
+        actorId: currentActorId,
+      });
+      const id = randomUUID();
+      await insertRecoveryMedia(db, {
+        id,
+        workspaceId: currentWorkspaceId,
+        actorId: currentActorId,
+        quotaState: "released",
+      });
+      const access = productionRecoveryBindings(db).access;
+      const leaseToken = randomUUID();
+      const leaseUntil = new Date(Date.now() + 60_000);
+      const fence = await access.claim({
+        workspaceId: currentWorkspaceId,
+        uploadId: id,
+        actorId: currentActorId,
+        leaseToken,
+        leaseUntil,
+      });
+      expect(fence).toBe(1);
+      const input = {
+        workspaceId: currentWorkspaceId,
+        actorId: currentActorId,
+        uploadId: id,
+        objectKey: `creative/private/${currentWorkspaceId}/uploads/${id}`,
+        reservationKey: `creative:upload:${id}`,
+        reservationId: null,
+        leaseToken,
+        fence: fence!,
+        action: "finish_cleanup" as const,
+      };
+      const auditCount = async () =>
+        (
+          await db.query<{ count: number }>(
+            "SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2 AND action='creative.media.upload.reject'",
+            [currentWorkspaceId, id],
+          )
+        ).rows[0]!.count;
+      const beforeAudit = await auditCount();
+      const before = await persistedMediaRow(db, currentWorkspaceId, id);
+
+      await expect(
+        access.withEffect(input, async (_appTx, tx) => {
+          await tx.unsafe(
+            `UPDATE creative_media SET upload_state='complete',multipart_state='aborted',recovery_lease_until=clock_timestamp()-interval '1 second'
+            WHERE workspace_id=$1 AND id=$2`,
+            [currentWorkspaceId, id],
+          );
+          return "staged";
+        }),
+      ).rejects.toThrow("lease is stale");
+
+      expect(await auditCount()).toBe(beforeAudit);
+      expect(await persistedMediaRow(db, currentWorkspaceId, id)).toEqual(
+        before,
+      );
+
+      await expect(
+        access.withEffect(input, async (_appTx, tx) => {
+          await tx.unsafe(
+            `UPDATE creative_media SET upload_state='complete',multipart_state='aborted' WHERE workspace_id=$1 AND id=$2`,
+            [currentWorkspaceId, id],
+          );
+          return "committed";
+        }),
+      ).resolves.toBe("committed");
+      expect(await auditCount()).toBe(beforeAudit + 1);
+      const [afterSuccess] = (
+        await db.query<{ upload_state: string; multipart_state: string }>(
+          "SELECT upload_state,multipart_state FROM creative_media WHERE workspace_id=$1 AND id=$2",
+          [currentWorkspaceId, id],
+        )
+      ).rows;
+      expect(afterSuccess).toEqual({
+        upload_state: "complete",
+        multipart_state: "aborted",
+      });
+    } finally {
+      if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+      else process.env.INTERNAL_JOB_TOKEN = previousToken;
+      if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+      else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+      await db.close();
+    }
+  });
+
   it("holds a revoked creator's cleanup when the persisted object version is missing", async () => {
     const previousToken = process.env.INTERNAL_JOB_TOKEN;
     const previousScopes = process.env.INTERNAL_JOB_SCOPES;
@@ -1401,6 +1500,41 @@ describe("persisted media upload recovery", () => {
         [changedEligibilityId],
       );
       expect(changedAfter.rows).toEqual(changedBefore.rows);
+    } finally {
+      if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+      else process.env.INTERNAL_JOB_TOKEN = previousToken;
+      if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+      else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+      await db.close();
+    }
+  });
+
+  it("accepts canonical lexical UUIDs without RFC version or variant bits", async () => {
+    const previousToken = process.env.INTERNAL_JOB_TOKEN;
+    const previousScopes = process.env.INTERNAL_JOB_SCOPES;
+    process.env.INTERNAL_JOB_TOKEN =
+      "creative-recovery-nil-uuid-synthetic-token";
+    process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+    const db = new PGlite();
+    try {
+      await applyProductionRecoverySchema(db);
+      const nil = "00000000-0000-0000-0000-000000000000";
+      await addWorkspace(db, { workspaceId: nil, actorId: nil });
+      await insertRecoveryMedia(db, {
+        id: nil,
+        workspaceId: nil,
+        actorId: nil,
+      });
+      const { access } = productionRecoveryBindings(db);
+      await expect(
+        access.claim({
+          workspaceId: nil,
+          uploadId: nil,
+          actorId: nil,
+          leaseToken: nil,
+          leaseUntil: new Date(Date.now() + 60_000),
+        }),
+      ).resolves.toBe(1);
     } finally {
       if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
       else process.env.INTERNAL_JOB_TOKEN = previousToken;

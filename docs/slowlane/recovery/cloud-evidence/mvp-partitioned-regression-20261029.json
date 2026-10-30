@@ -1,0 +1,118 @@
+{
+  "schema": "slowlane-partitioned-regression/v1",
+  "source": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
+  "status": "COMPLETE_DISCOVERY_WITH_ONE_RETAINED_TIMEOUT",
+  "discoveredFiles": 204,
+  "reportedFiles": 204,
+  "allFilesAccountedFor": true,
+  "aggregateOriginalRuns": {
+    "passed": 1080,
+    "failed": 1,
+    "skipped": 201,
+    "todo": 4
+  },
+  "actorPortable": {
+    "files": 1,
+    "passed": 12,
+    "nativeSkipped": 6,
+    "exitCode": 0,
+    "elapsedMs": 15323,
+    "logSHA256": "1dd5aab23ef1b13445200068297206087b1bdd4bb7da09b90ac0372f132b7f11",
+    "qualification": "Exact pinned Node24.22.1; unchanged22s dependency preflight case passed in12.999307288s. No DB/native authority."
+  },
+  "partitions": [
+    {
+      "label": "advertising",
+      "files": 15,
+      "reportedFiles": 15,
+      "exitCode": 0,
+      "timedOut": false,
+      "elapsedMs": 178636,
+      "summary": {
+        "numPassedTests": 163,
+        "numFailedTests": 0,
+        "numPendingTests": 1,
+        "numTodoTests": 0,
+        "numTotalTests": 164,
+        "success": true
+      },
+      "logSHA256": "fc745ffb0df2d47925e69cf5388a403b27eb9dd07d1665b79d79792f1ba78325",
+      "reportSHA256": "e2d6140c46fedbf5638ca64b118b123d19d3aeb821a329accbb075591eefb389"
+    },
+    {
+      "label": "planning-publishing",
+      "files": 36,
+      "reportedFiles": 36,
+      "exitCode": 1,
+      "timedOut": false,
+      "elapsedMs": 241463,
+      "summary": {
+        "numPassedTests": 196,
+        "numFailedTests": 1,
+        "numPendingTests": 9,
+        "numTodoTests": 4,
+        "numTotalTests": 210,
+        "success": false
+      },
+      "logSHA256": "f183997cdae41eabb819f0aba2e7eebe07b8b49478c61bd4de99462582b086e3",
+      "reportSHA256": "de0248b23d77a59b97587eae64369ab22523a58c9467dd2b378dc73da3afeb4e"
+    },
+    {
+      "label": "creative-billing",
+      "files": 63,
+      "reportedFiles": 63,
+      "exitCode": 0,
+      "timedOut": false,
+      "elapsedMs": 184905,
+      "summary": {
+        "numPassedTests": 278,
+        "numFailedTests": 0,
+        "numPendingTests": 37,
+        "numTodoTests": 0,
+        "numTotalTests": 315,
+        "success": true
+      },
+      "logSHA256": "51e4be7725921dad53d482a788d9be4893abf3680ba1fd6b0eccd55d5a4972e9",
+      "reportSHA256": "7897b6df26b0ddc7ff6dc9dd0398329f1cfd9ca32260cebc6970d76bb1868c50"
+    },
+    {
+      "label": "remaining",
+      "files": 89,
+      "reportedFiles": 89,
+      "exitCode": 0,
+      "timedOut": false,
+      "elapsedMs": 131561,
+      "summary": {
+        "numPassedTests": 431,
+        "numFailedTests": 0,
+        "numPendingTests": 148,
+        "numTodoTests": 0,
+        "numTotalTests": 579,
+        "success": true
+      },
+      "logSHA256": "8ed06e88d7660fa4a7e3a889ab448a59445d1b2d5689d6a50a0b6c2b5dd166d8",
+      "reportSHA256": "9c81134b7105ecbe5e1053a1e71684de41079e519f386bd1935b7e97d5f3c34a"
+    }
+  ],
+  "failure": {
+    "file": "src/modules/planning/infrastructure/postgres-relay-store.test.ts",
+    "case": "rolls back attempt recovery when the request transition fails after its attempt update",
+    "observedError": "Test timed out in15000ms",
+    "reportedDurationMs": 21349.401156
+  },
+  "unchangedIsolatedDiagnostic": {
+    "source": "6e24c273b04a6d6aadc06caf86c4c0c7affdda54",
+    "exitCode": 0,
+    "elapsedMs": 6200,
+    "passed": 1,
+    "otherCasesSkippedByNameFilter": 11,
+    "logSHA256": "b718e40f30d2fd74ae0359b4f9f8799ae72d901e0f06cd4525702ecf020233fd",
+    "resultSHA256": "0f62eddf08c7ee5f94435bd80a727203af74c4cffa2dc7052fcedb5e95ff9f15",
+    "qualification": "Same exact source, unchanged15second case limit; one selected rollback assertion passed in isolation. This neither upgrades the retained partition failure nor conclusively establishes its cause."
+  },
+  "qualification": [
+    "Direct pinned Node/Vitest, whitelist environment without DB/provider/auth variables, maxWorkers1 and serial partitions.",
+    "Skipped native/provider cases and TODOs are not passes; whole MVP and real auth/providers remain open.",
+    "No full-suite green claim follows. Historical earlier failed/incomplete runs remain separately preserved."
+  ]
+}

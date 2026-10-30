@@ -1,5 +1,5 @@
 "use client";
-import { SignInButton, UserProfile, useClerk } from "@clerk/nextjs";
+import { SignInButton, useClerk } from "@clerk/nextjs";
 import {
   type ReactNode,
   useEffect,
@@ -161,45 +161,36 @@ export function IdentityAccount() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
-    <>
-      <section className="surface section-space">
-        <h2 className="label">Profile and security</h2>
+    <section className="surface section-space">
+      <h2 className="label">Signed-in account</h2>
+      <p>Your signed-in account for this workspace.</p>
+      {status === "loading" ? (
+        <p role="status">Loading account…</p>
+      ) : (
         <p>
-          Your profile, sign-in methods, password, and active sessions are
-          managed by your sign-in account.
+          {actor?.displayName || "Name not set"}
+          {actor?.email ? ` · ${actor.email}` : ""}
         </p>
-        {status === "loading" ? (
-          <p role="status">Loading account…</p>
-        ) : (
-          <p>
-            {actor?.displayName || "Name not set"}
-            {actor?.email ? ` · ${actor.email}` : ""}
-          </p>
-        )}
-        <Button
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError("");
-            try {
-              identity.clear();
-              await clerk.signOut();
-            } catch (cause) {
-              await identity.refresh();
-              setError(messageOf(cause));
-              setBusy(false);
-            }
-          }}
-        >
-          Sign out
-        </Button>
-        {error && <p role="alert">{error}</p>}
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Account controls</h2>
-        <UserProfile routing="hash" />
-      </section>
-    </>
+      )}
+      <Button
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError("");
+          try {
+            identity.clear();
+            await clerk.signOut();
+          } catch (cause) {
+            await identity.refresh();
+            setError(messageOf(cause));
+            setBusy(false);
+          }
+        }}
+      >
+        Sign out
+      </Button>
+      {error && <p role="alert">{error}</p>}
+    </section>
   );
 }
 

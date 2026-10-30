@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import type { ApiFailure, ApiSuccess } from "@/lib/api/contracts";
 export class ApiError extends Error {
@@ -64,42 +64,67 @@ export function useWorkspaceApi() {
       requestScope.controllers.clear();
     };
   }, [requestScope]);
+  const currentRequestScope = useRef(requestScope);
+  currentRequestScope.current = requestScope;
   const request = useCallback(
     async <T>(path: string, init: RequestInit = {}): Promise<T> => {
       const actorId = workspace.actor?.id;
       const workspaceId = workspace.selectedWorkspace?.id;
       const generation = workspace.generation;
-      if (workspace.status !== "ready" || !actorId)
-        throw new ApiError("UNAUTHENTICATED", "Sign in to continue.", 401);
+      const capturedStatus = workspace.status;
+      const external = init.signal;
+      const isCurrent = (controller?: AbortController) => {
+        const current = workspace.current();
+        return (
+          !controller?.signal.aborted &&
+          currentRequestScope.current === requestScope &&
+          capturedStatus === "ready" &&
+          current.status === "ready" &&
+          Boolean(actorId) &&
+          Boolean(workspaceId) &&
+          current.actor?.id === actorId &&
+          current.selectedWorkspace?.id === workspaceId &&
+          current.generation === generation
+        );
+      };
+      const throwIfStale = (controller?: AbortController): void => {
+        if (isCurrent(controller)) return;
+        throw abortError(controller?.signal.reason ?? external?.reason);
+      };
+      if (external?.aborted) throw abortError(external.reason);
+      if (!isCurrent()) {
+        const current = workspace.current();
+        const sameSnapshot =
+          current.status === capturedStatus &&
+          current.actor?.id === actorId &&
+          current.selectedWorkspace?.id === workspaceId &&
+          current.generation === generation &&
+          currentRequestScope.current === requestScope;
+        if (sameSnapshot && (capturedStatus !== "ready" || !actorId))
+          throw new ApiError("UNAUTHENTICATED", "Sign in to continue.", 401);
+        if (sameSnapshot && !workspaceId)
+          throw new ApiError("NOT_FOUND", "Choose a workspace first.", 404);
+        throw abortError();
+      }
       if (!workspaceId)
         throw new ApiError("NOT_FOUND", "Choose a workspace first.", 404);
       const controller = new AbortController();
       requestScope.controllers.add(controller);
-      const external = init.signal;
       const abort = () => controller.abort(external?.reason);
-      external?.addEventListener("abort", abort, { once: true });
+      if (external?.aborted) controller.abort(external.reason);
+      else external?.addEventListener("abort", abort, { once: true });
       try {
+        throwIfStale(controller);
         const value = await apiFetch<T>(
           path.replaceAll(":workspaceId", encodeURIComponent(workspaceId)),
           { ...init, signal: controller.signal },
         );
-        const current = workspace.current();
-        if (
-          current.generation !== generation ||
-          current.actor?.id !== actorId ||
-          current.selectedWorkspace?.id !== workspaceId
-        )
-          throw new DOMException("Workspace context changed.", "AbortError");
+        throwIfStale(controller);
         return value;
       } catch (error) {
-        const current = workspace.current();
-        if (
-          current.generation !== generation ||
-          current.actor?.id !== actorId ||
-          current.selectedWorkspace?.id !== workspaceId
-        )
-          throw new DOMException("Workspace context changed.", "AbortError");
+        throwIfStale(controller);
         if (error instanceof ApiError) {
+          const current = workspace.current();
           if (error.status === 401) current.clear();
           else if (error.status === 403 || error.status === 404)
             void current.refresh();
@@ -113,4 +138,12 @@ export function useWorkspaceApi() {
     [requestScope, workspace],
   );
   return { request };
+}
+
+function abortError(reason?: unknown): DOMException {
+  if (reason instanceof DOMException && reason.name === "AbortError")
+    return reason;
+  if (reason instanceof Error && reason.name === "AbortError")
+    return new DOMException(reason.message, "AbortError");
+  return new DOMException("Workspace context changed.", "AbortError");
 }

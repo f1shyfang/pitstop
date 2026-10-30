@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createCredentialVault } from "./secrets";
+import type { AppTx } from "@/lib/db";
+import { createCredentialVault, createDurableCredentialVault } from "./secrets";
 
 const key = new Uint8Array(32).fill(11);
 const keyring = {
@@ -19,6 +20,37 @@ const payload = {
 };
 
 describe("credential vault", () => {
+  it("accepts PostgreSQL-valid UUID credential references independent of RFC version bits", async () => {
+    const tx = {
+      select: () => ({
+        from: () => ({
+          where: () => ({ limit: async () => [] }),
+        }),
+      }),
+    } as unknown as AppTx;
+    const durable = createDurableCredentialVault(keyring);
+    const durableBinding = {
+      workspaceId: "00000000-0000-4000-8000-000000000001",
+      provider: "meta",
+      purpose: "advertising" as const,
+      subjectRef: "meta-user-00000000-0000-4000-8000-000000000001",
+    };
+    const zeroUuid = "00000000-0000-0000-0000-000000000000";
+
+    await expect(
+      durable.load(tx, durableBinding, zeroUuid, {
+        actorUserId: null,
+        actorKind: "system",
+      }),
+    ).resolves.toBeNull();
+    await expect(
+      durable.rotate(tx, durableBinding, zeroUuid, 1, {
+        actorUserId: null,
+        actorKind: "system",
+      }),
+    ).rejects.toMatchObject({ code: "CREDENTIAL_CONFLICT" });
+  });
+
   it("seals credentials with workspace/account/provider AAD and recovers them", async () => {
     const vault = createCredentialVault(keyring);
     const sealed = await vault.seal(binding, payload);

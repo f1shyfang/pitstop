@@ -1,0 +1,57 @@
+{
+  "schema": "slowlane-creative-c2-native-attempt/v1",
+  "source": "711715a9f9b0219538ef57e9e1554eae20e366b2",
+  "tree": "4c258a33f3e03cdde2888c7300a0cc44e89404a7",
+  "status": "FAILED_AND_HELD",
+  "sourceReview": "PASS",
+  "target": {
+    "database": "slowlane_test_mvp_creative_c2_r2_20261029",
+    "oid": "525170",
+    "owner": "slowlane_test",
+    "role": "slowlane_test",
+    "sessionUser": "slowlane_test",
+    "serverAddress": "172.17.0.2/32",
+    "serverPort": 5432,
+    "serverVersionNum": 180006,
+    "postmasterStart": "2026-10-29 13:11:29.623371+00"
+  },
+  "execution": {
+    "exitCode": 1,
+    "timedOut": false,
+    "processSeconds": 5.569,
+    "reportedFailed": 13,
+    "actualFirstWitnessFailures": 1,
+    "subsequentHoldRefusals": 12,
+    "portableSkipped": 3,
+    "logSHA256": "60070b22b08b9aedcc8fe354594bf514e27bc21a39e75d4bcf41cb1ac0fcebbc",
+    "grantSHA256": "4473ae80739a107b1ee1398b1f923179445b5adb4a21394c4ea4d8be2b43acaf"
+  },
+  "rootChecksBeforeNative": {
+    "focused": {
+      "passed": 20,
+      "nativeSkipped": 13,
+      "source": "711715a9f9b0219538ef57e9e1554eae20e366b2"
+    },
+    "typeBuildSource": "94dfccfed880e7eed456291efabed1519964b931",
+    "typegen": "PASS",
+    "typecheck": "PASS",
+    "productionBuild": "PASS",
+    "buildLogSHA256": "8b90182320ceb8892a50ecd8ace44e758ed5f1628c7eb888fd4d6b43e95784ea",
+    "qualification": "Reviewed Creative subtree byte-for-byte identical between author711 and integrated94df; integrated source also retains reviewed pilot/shell changes. Isolated711 Turbopack build failed due external dependency symlinks; that failed receipt remains retained."
+  },
+  "firstCase": "Actual lock wait observed. Exact blocker identity lookup returned no row before expiry/assert-null verification.",
+  "independentDiagnosis": "postgres-js inferred timestamptz parameter OID, serialized exact backend_start text through JavaScript Date, truncating microseconds. Fixture must bind exact text on the wire and cast server-side, including cancellation arrays. No production lease-fence failure established.",
+  "postState": {
+    "publicRelations": 26,
+    "publicRoutines": 0,
+    "publicTriggers": 0,
+    "otherSessions": 0,
+    "extensions": [
+      "plpgsql"
+    ]
+  },
+  "preservation": "Target retained; no reset/reuse or automatic rerun. OriginalOID516104 also retained.",
+  "nextFixedCandidate": "slowlane_test_mvp_creative_c2_r3_20261029",
+  "nextCandidateAuthority": "Root ratified exact literal after absence count0; code review/current target/grant gates remain.",
+  "completion": "Creative and MVP acceptance OPEN."
+}

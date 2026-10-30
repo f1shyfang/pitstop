@@ -39,7 +39,13 @@ const scope = {
   fence: 4,
 };
 
-function fakeSql(input: { currentMember?: boolean; stale?: boolean } = {}) {
+function fakeSql(
+  input: {
+    currentMember?: boolean;
+    stale?: boolean;
+    afterMediaLock?: () => void;
+  } = {},
+) {
   let queryInTransaction = 0;
   let dbTransactions = 0;
   const media = {
@@ -72,11 +78,17 @@ function fakeSql(input: { currentMember?: boolean; stale?: boolean } = {}) {
       const tx = {
         async execute() {
           queryInTransaction += 1;
-          if (queryInTransaction === 2) return input.stale ? [] : [media];
-          if (queryInTransaction === 3)
+          if (queryInTransaction === 1) return [{ id: scope.workspaceId }];
+          if (queryInTransaction === 2) {
+            input.afterMediaLock?.();
+            return [{ id: scope.uploadId }];
+          }
+          if (queryInTransaction === 3) return input.stale ? [] : [media];
+          if (queryInTransaction === 4)
             return input.currentMember === false
               ? []
               : [{ user_id: scope.actorId }];
+          if (queryInTransaction === 5) return [media];
           return [];
         },
       } as unknown as AppTx;
@@ -132,5 +144,33 @@ describe("narrow media recovery capability", () => {
     await expect(
       recovery.authorizeEffect({ ...scope, action: "lookup_quota" }),
     ).rejects.toThrow("lease is stale");
+  });
+
+  it("rejects a caller object key that differs from the durable canonical key", async () => {
+    const recovery = createAppMediaRecoverySql({
+      database: fakeSql().database,
+      authorizeCapability: authorizedCapability,
+    });
+    await expect(
+      recovery.authorizeEffect({
+        ...scope,
+        objectKey: "creative/private/foreign/uploads/other",
+        action: "lookup_quota",
+      }),
+    ).rejects.toThrow("binding changed");
+  });
+
+  it("reasserts service purpose after the media lock wait", async () => {
+    const recovery = createAppMediaRecoverySql({
+      database: fakeSql({
+        afterMediaLock: () => {
+          process.env.INTERNAL_JOB_SCOPES = "";
+        },
+      }).database,
+      authorizeCapability: authorizedCapability,
+    });
+    await expect(
+      recovery.authorizeEffect({ ...scope, action: "lookup_quota" }),
+    ).rejects.toThrow("Service purpose is disabled.");
   });
 });
