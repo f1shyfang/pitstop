@@ -236,7 +236,6 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
         },
       );
 
-      // A fresh runner observes the reserve timeout and records a reconciliation work item.
       await makeRunner({ sql, provider, billing, materialize }).runBatch();
       expect(billing.reserve).toHaveBeenCalledTimes(1);
       expect(submit).not.toHaveBeenCalled();
@@ -247,7 +246,6 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
         reservationId: null,
       });
 
-      // Simulates a worker restart: the new runner finds the persisted reconciliation item.
       await expireJobLease(sql, jobId);
       await makeRunner({
         sql,
@@ -280,7 +278,6 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
         ]),
       );
 
-      // Submit times out after the provider call; the saved submitting state prevents resubmission.
       submit.mockResolvedValueOnce({
         provider: "test",
         status: "unknown",
@@ -319,7 +316,6 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
         [jobId],
       );
 
-      // First lookup stays uncertain, so only GET is retried. No second submit is issued.
       await expireJobLease(sql, jobId);
       await makeRunner({
         sql,
@@ -335,7 +331,6 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
         [jobId],
       );
 
-      // A later GET succeeds. The durable manifest/capture task is written only after verification.
       await expireJobLease(sql, jobId);
       await makeRunner({
         sql,
@@ -362,7 +357,6 @@ describe("generation runner recovery over persisted PostgreSQL state", () => {
       expect(materialize).toHaveBeenCalledOnce();
       expect(billing.capture).not.toHaveBeenCalled();
 
-      // Capture times out; the capture outbox is reconciled by lookup in a newly built runner.
       await expireJobLease(sql, jobId);
       await makeRunner({
         sql,

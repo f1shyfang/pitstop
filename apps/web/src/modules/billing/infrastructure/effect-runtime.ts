@@ -52,10 +52,7 @@ export function createDefaultBillingEffects(db: BillingDatabase) {
   if (!config) return null;
   const stripe = new StripeAdapter(config);
   const purchaseRepository = createPostgresPurchasePaymentRepository(db);
-  // The default actions bind Provisioning's persisted delivery verifier to Billing's active AppTx.
   const purchases = createDefaultPurchasePaymentActions(db);
-  // Checkout effects originate only from already persisted, owner-authorized billing intents.
-  // User checkout initiation has a separate Identity fence in the HTTP composition.
   const internalOnlyAuth = {
     lockAuthorizedBillingScope: async () => {
       throw new BillingError(
@@ -93,8 +90,6 @@ export function createDefaultBillingEffects(db: BillingDatabase) {
     internalOnlyAuth,
     stripe,
   );
-  // `processPaidInvoice` is private to this processor and is reached only after it retrieves the
-  // invoice and subscription from Stripe. The runner never accepts grant economics from JSON.
   const stripeEvents = createStripeSubscriptionEventProcessor(db, stripe, {
     authorizeVerifiedInvoice: async () => {},
   });

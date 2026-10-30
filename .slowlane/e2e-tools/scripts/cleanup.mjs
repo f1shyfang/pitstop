@@ -39,7 +39,6 @@ export default async function cleanup() {
 			try {
 				await clerk.sessions.revokeSession(user.sessionId)
 			} catch {
-				// Deleting the user also revokes every session; continue to the owned user cleanup.
 			}
 		}
 		try {

@@ -46,9 +46,7 @@ export function CalendarClient() {
   let canonicalZone = "UTC";
   try {
     canonicalZone = normalizeCalendarTimeZone(timeZone);
-  } catch {
-    /* select options remain valid */
-  }
+  } catch {}
   const key = [
     actorId,
     workspaceId,
@@ -169,7 +167,6 @@ export function CalendarClient() {
       if (active.current?.key === key) active.current = null;
       busy.current = false;
     };
-    // loadPage intentionally starts once for each complete scope.
   }, [key]);
 
   const visible = snapshot?.key === key ? snapshot : null;

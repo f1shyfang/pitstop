@@ -58,8 +58,6 @@ describe("Creative audit action registration lifecycle", () => {
   });
 
   it("registers with the reloaded shared registry despite retained globals", async () => {
-    // Simulate Next retaining Creative's old process-global registration marker
-    // while resetting the shared audit module and its module-local action map.
     Object.assign(globalThis, { [legacyRegistrationKey]: true });
     await vi.resetModules();
 

@@ -33,7 +33,6 @@ describe.skipIf(!enabled)(
         await sql`CREATE SCHEMA ${sql(schema)}`;
         try {
           await sql`SET search_path TO ${sql(schema)}`;
-          // Test-only stand-ins for Identity 0002 parent tables; never part of 0004.
           await sql.unsafe(
             "CREATE TABLE users(id uuid PRIMARY KEY); CREATE TABLE identity_workspaces(id uuid PRIMARY KEY)",
           );
@@ -626,7 +625,7 @@ describe.skipIf(!enabled)(
             },
             providerPorts: {
               async discover() {
-                return { results: [], verifiedUsageReferences: [] };
+                return { results: [], providerUsage: { kind: "not_reported" } };
               },
             },
           });

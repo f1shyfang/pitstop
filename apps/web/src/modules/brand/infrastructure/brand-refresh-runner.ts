@@ -59,8 +59,6 @@ export class DurableBrandRefreshRunner implements BrandRefreshRunnerPort {
     const result = { claimed: 0, succeeded: 0, failed: 0, fenced: 0 };
     const startedAt = this.now();
 
-    // At most one 15 second extraction fits the bounded internal request budget.
-    // A later scheduler invocation drains the rest of the durable queue.
     const candidates = await this.jobs.candidates(maxJobs);
     for (const candidate of candidates) {
       if (this.now() - startedAt >= BATCH_BUDGET_MS) break;
@@ -92,8 +90,6 @@ export class DurableBrandRefreshRunner implements BrandRefreshRunnerPort {
           },
         );
       } catch {
-        // No provider call or job mutation occurs when the initiator is no
-        // longer authorized. The lease is not acquired and work stays queued.
         result.fenced++;
         continue;
       }
@@ -133,8 +129,6 @@ export class DurableBrandRefreshRunner implements BrandRefreshRunnerPort {
           );
           result[failed ? "failed" : "fenced"]++;
         } catch {
-          // Membership changed while the adapter was running. Leave the lease
-          // to expire; a future authorized runner can safely retry it.
           result.fenced++;
         }
         break;
@@ -164,7 +158,6 @@ export class DurableBrandRefreshRunner implements BrandRefreshRunnerPort {
         );
         result[completed ? "succeeded" : "fenced"]++;
       } catch {
-        // Revocation during extraction prevents result persistence.
         result.fenced++;
       }
       break;

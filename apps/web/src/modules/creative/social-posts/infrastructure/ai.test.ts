@@ -169,7 +169,6 @@ describe("social-post Vercel AI SDK adapter", () => {
       a.ai.validate(context(), "x".repeat(281), "allowed"),
     ).rejects.toMatchObject({ code: "LOCAL_VALIDATION_BLOCKED" });
     expect(a.checker.doGenerateCalls).toHaveLength(0);
-    // Runtime callers cannot bypass the literal type through untrusted JSON.
     await expect(
       a.ai.validate(context(), "Text", "denied" as "allowed"),
     ).rejects.toMatchObject({ code: "PROCESSING_NOT_PERMITTED" });
@@ -188,8 +187,6 @@ describe("social-post Vercel AI SDK adapter", () => {
       platform: "linkedin",
     }));
     const c = confirmedContext(input);
-    // The conservative byte fallback can reject a context which a configured
-    // version-matched tokenizer might fit; rejection is never silent truncation.
     expect(() =>
       validationHeadroom(c, { ...manifest, contextWindow: 6000 }),
     ).toThrow("CONTEXT_TOO_LARGE");

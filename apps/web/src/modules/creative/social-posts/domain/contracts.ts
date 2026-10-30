@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-// Internal contracts for the social-post slice, not exported Identity authority.
-// Parsing these structures validates shape; it NEVER grants source permissions.
 const key = z.string().min(1).max(200);
 const instant = z.iso.datetime();
 export const platformSchema = z.enum(["linkedin", "x"]);

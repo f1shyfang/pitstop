@@ -1,4 +1,3 @@
-// Read-only compatibility for importing chats saved before database persistence.
 import type { UIMessage } from "ai";
 
 export type LegacyChat = {

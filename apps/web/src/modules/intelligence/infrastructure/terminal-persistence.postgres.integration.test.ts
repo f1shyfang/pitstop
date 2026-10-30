@@ -763,9 +763,7 @@ async function verifyRuntimeResolutions(
           version = manifest.version;
           break;
         }
-      } catch {
-        // Continue to the containing package directory.
-      }
+      } catch {}
       const parent = dirname(directory);
       if (parent === directory) break;
       directory = parent;
@@ -2902,9 +2900,7 @@ describe("Intelligence terminal PostgreSQL fixture offline controls", () => {
           } finally {
             try {
               retainedQuery.execute();
-            } catch {
-              // A retained ordinary query must be stopped after HOLD.
-            }
+            } catch {}
             assertCleanupTime("offline private cleanup capability");
             privateCleanupChecks += 1;
           }
@@ -3361,7 +3357,7 @@ nativeSuite(
                   }),
                 },
               ],
-              verifiedUsageReferences: [],
+              providerUsage: { kind: "not_reported" },
             };
           },
         };
@@ -3441,7 +3437,7 @@ nativeSuite(
                     result: providerResult({ outcome, externalId }),
                   },
                 ],
-                verifiedUsageReferences: [],
+                providerUsage: { kind: "not_reported" },
               };
             },
           };
@@ -3604,7 +3600,7 @@ nativeSuite(
             providerPorts: {
               async discover() {
                 discoveries += 1;
-                return { results: [], verifiedUsageReferences: [] };
+                return { results: [], providerUsage: { kind: "not_reported" } };
               },
             },
           },
@@ -3655,8 +3651,6 @@ nativeSuite(
           configRevision: inputFixture.configRevision,
         });
         if (!inputClaim) throw new Error("input_fixture_claim_failed");
-        // This direct version bump is fixture corruption used to exercise the
-        // production terminal guard, not Identity authorization evidence.
         await raw(
           `update intelligence_competitors set version=version+1 where workspace_id=$1 and id=$2`,
           [inputFixture.workspaceId, inputFixture.competitorId],
@@ -3943,7 +3937,7 @@ nativeSuite(
                   result: providerResult({ externalId: `transfer-${f.jobId}` }),
                 },
               ],
-              verifiedUsageReferences: [],
+              providerUsage: { kind: "not_reported" },
             };
           },
         };

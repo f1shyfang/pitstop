@@ -43,6 +43,26 @@ pnpm test
 pnpm build
 ```
 
+## Vercel deployments
+
+The `slowlane` Vercel project deploys `main` to production automatically.
+Automatic feature branch previews are disabled at the project level
+(`previewDeploymentsDisabled: true`) to conserve the build allowance. Opening a
+PR, marking it ready for review, or pushing more commits does not request a preview.
+
+When a PR is ready to merge, create a preview manually:
+
+1. Open the `slowlane` project in Vercel and select **Deployments → Create Deployment**.
+2. Enter the PR's full feature branch name (for example, `MichaelF/my-feature`)
+   or its latest commit SHA, selecting the feature branch configuration if prompted.
+3. Confirm the target is **Preview**, then create the deployment and test its URL.
+4. If the PR changes, manually deploy the new commit when it is ready to test again.
+5. Merge the reviewed PR into `main` to trigger the automatic production deployment.
+
+Use [Vercel's Git-reference deployment workflow](https://vercel.com/docs/git#creating-a-deployment-from-a-git-reference)
+to build the pushed PR code. The preview policy is a live project setting and
+also covers existing branches; no separate staging or preview branch is required.
+
 ## Fastlane replica
 
 Open `/home` (or `/`) after starting the web app. The replica includes Home and chats, Strategy and calendar, campaign planning, Studio's 46 format entries and creation forms, the 24-post Library, Influencers, Radar, Analytics, all Brand tabs, referrals, Support, and Settings.

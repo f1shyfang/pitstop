@@ -472,8 +472,6 @@ export function MetaConnectionPanel({ onAccountsChange }: Props) {
       "",
       `${clean.pathname}${clean.search}${clean.hash}`,
     );
-    // One-time callback hint processing after current workspace context resolves.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope.workspace, scope.ready]);
 
   const mutate = async (

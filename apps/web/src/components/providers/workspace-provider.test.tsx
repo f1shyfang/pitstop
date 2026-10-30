@@ -170,8 +170,6 @@ beforeEach(() => {
         },
       );
       pending.push({ url: String(input), init, resolve, reject });
-      // Deliberately ignore AbortSignal: these cases model transports that
-      // finish despite cancellation and exercise the provider's own fencing.
       return response;
     }),
   );

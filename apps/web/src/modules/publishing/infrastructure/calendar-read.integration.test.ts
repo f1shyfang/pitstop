@@ -207,9 +207,6 @@ beforeEach(async () => {
   );
   for (const key of isolatedEnvironmentKeys) delete process.env[key];
   try {
-    // This is an embedded PGlite adapter, while the GET route, Clerk-to-Actor
-    // lookup, workspace membership transaction, composition and SQL repository
-    // remain the actual application implementations.
     engine = new PGlite();
     for (const path of migrationFiles) {
       const migration = await readFile(path, "utf8");

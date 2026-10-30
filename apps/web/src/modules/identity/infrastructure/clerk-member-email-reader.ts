@@ -84,7 +84,6 @@ export function createBoundedClerkMemberEmailReader(
     const failurePromise = new Promise<never>((_resolve, reject) => {
       rejectFailure = reject;
     });
-    // A timeout/failure races every active worker and is always observed.
     void failurePromise.catch(() => undefined);
 
     const clearTimers = () => {

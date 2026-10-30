@@ -2,7 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import type { FormEvent } from "react";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 import { formatMinorUnits } from "../domain/advertising";
@@ -251,7 +251,7 @@ export function PaidAdvertisingSettings() {
     };
   }, []);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     const requestedScope = accountScopeKey;
     if (!mounted.current || liveAccountScope.current !== requestedScope) return;
     const sequence = ++campaignListSequence.current;
@@ -298,9 +298,8 @@ export function PaidAdvertisingSettings() {
       )
         setLoading(false);
     }
-  };
+  }, [accountScopeKey]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: workspace generation deliberately resets the authorized workspace scope.
   useEffect(() => {
     detailReadSequence.current++;
     detailReadController.current?.abort();
@@ -338,15 +337,11 @@ export function PaidAdvertisingSettings() {
         ownedControllers.current.delete(assetController);
         assetController.abort();
       });
-    // The API helper still verifies actor/workspace generation after each response.
-    // Refresh when the provider changes workspace without depending on its object identity.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: workspace generation is the stable refresh key.
     return () => {
       assetController.abort();
     };
-  }, [accountScopeKey]);
+  }, [accountScopeKey, refresh]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: workspace generation deliberately resets the authorized workspace scope.
   useEffect(() => {
     const requestedScope = accountScopeKey;
     const campaignKey = campaignId;
@@ -759,9 +754,7 @@ export function PaidAdvertisingSettings() {
           });
           if (!isCurrent() || fresh.id !== campaignKey) return;
           authoritative = fresh;
-        } catch {
-          /* Preserve the current form when authoritative refresh is unavailable. */
-        }
+        } catch {}
         if (!isCurrent()) return;
         setAccountSaveUnresolvedState((current) =>
           authoritative

@@ -121,7 +121,6 @@ export async function tiktokInitialize(
       "TikTok initialization response omitted the publish identifier.",
     );
   const uploadUrl = result.data.data.upload_url;
-  if (uploadUrl) new URL(uploadUrl); // Transport enforces allowed provider hosts at transfer time.
   return { publishId: result.data.data.publish_id, uploadUrl, chunks };
 }
 

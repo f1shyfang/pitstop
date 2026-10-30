@@ -156,8 +156,6 @@ export async function uploadCreativeMedia(
     throw new Error("The secure multipart upload session is invalid.");
   }
   const manifest: { partNumber: number; etag: string }[] = [];
-  // Part URLs are pinned to one configured storage origin, which may differ
-  // from the app origin. They are short lived and never receive app cookies.
   const storageOrigin = configuredStorageOrigin.origin;
   for (const part of session.parts) {
     const destination = new URL(part.url);

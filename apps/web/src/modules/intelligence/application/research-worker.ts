@@ -36,7 +36,9 @@ export type ResearchProviderPorts = {
       target?: { id: string; version: number };
     }>;
     /** Usage references returned by provider-side billing/usage reports. */
-    verifiedUsageReferences: string[];
+    providerUsage:
+      | { kind: "reported"; references: string[] }
+      | { kind: "not_reported" };
   }>;
 };
 
@@ -74,13 +76,6 @@ export function createResearchWorker<TEvent extends InvalidationEvent>(input: {
         references.join(",").slice(0, 256),
       );
       return result;
-    },
-
-    /** Persist valid observations while leaving settlement explicitly unknown. */
-    async commitWithUnknownSettlement<T>(commit: () => Promise<T>): Promise<T> {
-      // Unknown settlement is deliberately never inferred as free, settled, or
-      // safe to release. This port performs no Billing operation.
-      return commit();
     },
 
     async reconcileFailure<T>(args: {

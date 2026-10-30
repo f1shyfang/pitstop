@@ -336,8 +336,6 @@ export async function runProvisioningJobBatch(input: {
       await input.store.recordSupplierOutcome(job, result);
       completed += 1;
     } catch {
-      // A throw after the external call is an unknown result; the store schedules authoritative lookup
-      // with the same operation id and leaves stock held until evidence resolves it.
       try {
         await input.store.markUnknown(
           job,

@@ -29,9 +29,6 @@ await mkdir(privateDir, { recursive: true, mode: 0o700 })
 await rm(attestationPath, { force: true })
 await rm(invitationKeyPath, { force: true })
 
-// This key exists only for this local E2E runner. It lets the browser journey
-// reconstruct a token for the invitation it just created without exposing a
-// token-returning API or invoking the delivery worker.
 const invitationKeyId = randomBytes(12).toString('hex')
 const invitationKey = randomBytes(32).toString('base64url')
 await writeFile(invitationKeyPath, JSON.stringify({ keyId: invitationKeyId, key: invitationKey }), { mode: 0o600 })
@@ -46,8 +43,6 @@ process.env.HOSTNAME = host
 process.env.PORT = String(port)
 process.env.INVITATION_SIGNING_KEYS = JSON.stringify({ [invitationKeyId]: invitationKey })
 process.env.INVITATION_ACTIVE_KEY_ID = invitationKeyId
-// Prevent inherited .env.local settings from enabling Clerk's notify:true
-// invitation transport during this local-only acceptance journey.
 process.env.INVITATION_DELIVERY = 'disabled'
 process.env.CLERK_WORKSPACE_INVITES_VERIFIED = 'false'
 

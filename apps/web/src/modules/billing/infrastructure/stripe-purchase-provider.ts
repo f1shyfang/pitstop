@@ -152,7 +152,6 @@ export class StripePurchasePaymentProvider implements PurchasePaymentProvider {
     );
     return {
       provider: "stripe",
-      // Keep the Checkout Session ID in the contract so subsequent lookups can re-fetch authoritative state.
       providerPaymentId: sessionId,
       currency,
       amountMinor: amount,

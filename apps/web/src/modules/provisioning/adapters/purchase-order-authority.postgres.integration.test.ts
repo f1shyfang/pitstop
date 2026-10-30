@@ -76,7 +76,6 @@ function rows<T>(result: unknown): T[] {
   throw new Error("PGlite execute result did not expose rows");
 }
 
-/** Normalize PGlite's execute result at the explicit AppTx adapter boundary. */
 function adaptPgliteAppTx(tx: AppTx): AppTx {
   return new Proxy(tx, {
     get(target, property) {
@@ -166,7 +165,6 @@ describe("PGlite bridge for Billing's actual consumer runtime", () => {
 
   beforeAll(async () => {
     vi.stubGlobal("fetch", outbound);
-    // PGlite bridge schema keeps this embedded fixture compact; native PostgreSQL uses the unchanged canonical migrations below.
     await client.exec(`
 			create table identity_workspaces (id uuid primary key, owner_user_id uuid not null);
 			create table identity_memberships (id uuid primary key, workspace_id uuid not null, user_id uuid not null);
@@ -484,7 +482,6 @@ describe("PGlite bridge for Billing's actual consumer runtime", () => {
   });
 });
 
-/* Root-gated native source: never reads DATABASE_URL or provider credentials. */
 const nativeUrl = process.env.SLOWLANE_PURCHASE_ORDER_AUTHORITY_DATABASE_URL;
 const nativeOid =
   process.env.SLOWLANE_PURCHASE_ORDER_AUTHORITY_EXPECTED_DATABASE_OID;
@@ -737,9 +734,6 @@ describe.skipIf(!nativeUrl || !nativeOid || !nativeOptIn)(
             `Canonical fixture migration changed: ${migrationFile}`,
           );
         let migration = canonicalMigration;
-        // 0002 explicitly qualifies its Identity FK targets with "public".
-        // After checking the original file hash, remap only that schema qualifier
-        // so the unchanged migration definitions apply inside the owned test schema.
         if (migrationFile === "0002_identity_foundation.sql")
           migration = migration.replaceAll('"public".', `"${testSchema}".`);
         for (const statement of migration

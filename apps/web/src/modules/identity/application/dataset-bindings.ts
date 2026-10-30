@@ -38,7 +38,6 @@ async function datasetScope(
     .where(eq(users.id, actor.userId));
   if (!mapped?.clerkId || mapped.clerkId !== actor.clerkUserId)
     throw notFound();
-  // Dataset's membership/permission commands also lock this workspace first.
   await tx.execute(
     sql`select id from dataset_workspaces where id=${datasetWorkspaceId} for update`,
   );
@@ -84,8 +83,6 @@ export async function bindDatasetWorkspaceWithDb(
       .select()
       .from(bindings)
       .where(eq(bindings.workspaceId, scope.workspaceId));
-    // Stable global order for a rebind: Identity workspace, sorted old/new
-    // Dataset workspaces. All competing bindings lock the same Dataset row.
     const targets = [
       ...new Set(
         [old?.datasetWorkspaceId, input.datasetWorkspaceId].filter(
@@ -97,8 +94,6 @@ export async function bindDatasetWorkspaceWithDb(
       await tx.execute(
         sql`select id from dataset_workspaces where id=${target} for update`,
       );
-    // Revocation is always allowed to the Identity owner. Granting/rebinding
-    // still requires administrator authority in the destination Dataset scope.
     const revoking =
       !!old &&
       !input.enabled &&
@@ -163,8 +158,6 @@ export const bindDatasetWorkspace = (
   input: z.infer<typeof bindDatasetSchema>,
 ) => bindDatasetWorkspaceWithDb(getDb(), actor, workspace, input);
 
-// The caller supplies the real Identity AppTx and holds it for subsequent reads.
-// Never translate workspace names, IDs or caller roles into authority.
 export async function resolveDatasetBindingInTransaction(
   tx: AppTx,
   actor: Actor,

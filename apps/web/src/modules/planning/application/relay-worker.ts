@@ -350,8 +350,6 @@ export async function runRelayBatch(input: {
       throw error;
     }
     if (!reservationRecorded) {
-      // A failed fence means no dispatch occurred. The reservation remains auditable and
-      // is released through the durable settlement outbox below.
       try {
         await input.store.queueSettlement(job, {
           action: "release",
@@ -583,8 +581,6 @@ export async function runRelayBatch(input: {
         throw error;
       }
       if (authorization !== "allowed") {
-        // Keep ambiguous work blocked until current authority returns; changing it
-        // to a retryable denied/unavailable state could duplicate a charged call.
         if (job.providerOperationId) {
           try {
             await input.store.scheduleReconcile(

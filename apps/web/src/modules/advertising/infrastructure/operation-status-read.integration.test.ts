@@ -404,10 +404,6 @@ beforeEach(async () => {
   allQueries = [];
   try {
     for (const key of providerEnvironmentKeys) delete process.env[key];
-    // PGlite is only the embedded database adapter. The route, Actor lookup,
-    // Identity owner transaction, status handler and SQL repository are real.
-    // Directly seeded rows represent persisted history; they do not prove
-    // review preflight, Creative readiness, Billing admission, or provider work.
     client = new PGlite();
     for (const file of migrationFiles)
       await client.exec(await readMigration(file));
@@ -703,8 +699,6 @@ describe("authenticated Advertising persisted operation status GET", () => {
       ),
     );
     expect((await responseData(queryOverride)).data?.id).toBe(local.id);
-    // Invoke the exported GET handler directly with a body-bearing Request;
-    // the production path selector remains the pathname alone.
     const bodyOverride = await withOutboundBlocked(() =>
       operationStatusRoute(
         new Request(
@@ -757,8 +751,6 @@ describe("authenticated Advertising persisted operation status GET", () => {
   });
 
   it("re-authorizes owner policy, transfer and foreign membership through actual Identity", async () => {
-    // The existing Identity audit writer requires RFC-profile UUID bits; the
-    // PostgreSQL-only UUID selector case is covered independently above.
     const operation = await seedOperation({
       id: "35000000-0000-4000-8000-000000000001",
       workspaceId: workspaceB,

@@ -767,8 +767,6 @@ function Planner({
           anglePageCursorByIdRef.current.set(angle.id, cursor);
         anglesRef.current = merged;
         setAngles(merged);
-        // Advance by the server cursor even if this page contains only IDs
-        // already loaded from a post-create refresh or an overlapping page.
         if (!preserveCursor) setNextAngleCursor(result.nextCursor ?? null);
         setLoadedAngleScopeKey(angleScopeKey(scope));
         return result.items;

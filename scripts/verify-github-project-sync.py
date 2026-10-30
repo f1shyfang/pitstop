@@ -71,7 +71,6 @@ class GhMock:
             assert "--paginate" in args and "--slurp" in args, "project scan must paginate and slurp"
             if self.case == "api-error":
                 return self.result([{"errors": [{"message": "mock GraphQL failure"}]}])
-            # Simulate the two JSON response pages produced by gh --paginate --slurp.
             return self.result([
                 {"data": {"node": {"items": {"nodes": [
                     project_item("ITEM-1", 1, "Done"),
@@ -84,7 +83,6 @@ class GhMock:
 
         if args[:2] == ["api", f"repos/{REPO}/issues?state=all&per_page=100"]:
             assert "--paginate" in args and "--slurp" in args, "issue scan must paginate and slurp"
-            # Two issue response pages and a PR that must never be added.
             return self.result([
                 [issue(1, "open"), issue(2, "open"), issue(3, "closed"), issue(90, pull=True)],
                 [issue(4, "closed"), issue(5, "open")],
