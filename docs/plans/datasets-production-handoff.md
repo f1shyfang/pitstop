@@ -4,11 +4,11 @@
 
 This is the task-specific handoff for enabling and verifying datasets in deployed Slowlane. It is independent of the historical ten-domain backend program described in `docs/slowlane/handoff.md`; that older document is not the current deployment or test status for this task. Do not resume its obsolete worker orchestration.
 
-**Current state:** the production deployment is READY, the continuous Heroku worker is running, and the real production backend pipeline passed. **The signed-in browser journey has NOT been verified.** The next agent must test the signed-in interface, fix any demonstrated defects, deploy authorized fixes, and repeat the affected browser checks.
+**Current state: VERIFIED — production signed-in datasets flow passed on 30 October 2026 (Australia/Sydney).** Browser verification covered registration, permissions, actual video upload, continuous-worker extraction/classification, review approval, hybrid search, authenticated evidence, video playback/seeking, JSONL download and reload persistence. No application code changes or deployment were needed.
 
-**Exact first action:** discover the currently available browser/computer-use tool, read its current instructions, and attempt to open the authenticated production app at <https://slowlane.michaelfeng.me/datasets>. Prefer the existing signed-in app session for `moni.fangs873@gmail.com`. Do not assume browser bindings from this chat exist in the next chat. If browser access works, proceed directly with the checklist below. Do not repeat infrastructure setup or ask permission to use the credentials already installed.
+**Resume pointer:** no browser verification work remains for the tested synthetic happy path. See section 5 for concrete evidence and limits. Preserve the production worker, storage and credentials; do not repeat provisioning or create another token. Re-derive live deployment state before future changes because concurrent chats may deploy other work.
 
-The last browser call in this chat returned the exact error **`Local browser use is disabled in Work settings`**, even after the human reported enabling it. This is the blocking tool state, not an app error. A fresh agent/session may receive the updated access. Do not bypass a tool denial with browser-profile extraction, raw automation, or hidden credentials.
+The earlier browser-tool denial was resolved in the resumed session. The user completed Google sign-in, then browser tests ran through the normal authenticated production UI.
 
 Companion artifacts:
 
@@ -33,7 +33,7 @@ When browser control became unavailable, the human created the token and was tol
 | Access Key ID | `AWS_ACCESS_KEY_ID` |
 | Secret Access Key | `AWS_SECRET_ACCESS_KEY` |
 
-They replied **“Saved in both. Continue deploying and verify datasets works in production.”** We verified both variable names exist, completed deployment, and exercised the production pipeline with synthetic content. The subsequent request was **“Computer use is enabled now. Test the signed-in datasets flow in production and fix any issues.”** The tool still denied local browser use. The latest request is **“write a handoff for another agent to do”**.
+They replied **“Saved in both. Continue deploying and verify datasets works in production.”** We verified both variable names exist, completed deployment, and exercised the production pipeline with synthetic content. The subsequent request was **“Computer use is enabled now. Test the signed-in datasets flow in production and fix any issues.”** The tool still denied local browser use. The handoff was then resumed: the user completed sign-in and requested **“Continue testing the datasets flow in production and fix any issues.”** After verification, they requested this results update.
 
 Existing authorization covers completing browser tests, routine fixes, and production deployment for this feature. Do not ask again to create/install the already installed scoped token, start the already running worker, or deploy a demonstrated fix. No permission exists to publish Google OAuth publicly or accept new legal terms on the human's behalf.
 
@@ -50,8 +50,8 @@ Existing authorization covers completing browser tests, routine fixes, and produ
 | Vercel feature enable and production release | Done | READY deployment on custom domain below |
 | Production backend pipeline with real R2/Neon/OpenAI | Passed | One synthetic recording, extraction, classification, review, embedding, hybrid search |
 | Evidence frame, byte-range source stream, JSONL export | Passed | Separate one-off verifier exited 0 |
-| Signed-in datasets UI / Vercel authenticated route chain | **Pending** | Browser tool denied access; backend tests are not browser tests |
-| UI defects, if any | Unknown | None established; do not invent a cause |
+| Signed-in datasets UI / Vercel authenticated route chain | **Verified** | Actual signed-in production browser journey passed; section 5 records fixture and export evidence |
+| UI defects in tested path | No unresolved failure | A stream interrupted during concurrent approval recovered on reload; no code fix or release required |
 
 ### Git and implementation commits
 
@@ -72,11 +72,9 @@ Snapshot from `git rev-parse --show-toplevel`, `git branch --show-current`, `git
 
 The handoff adds only this document and two preserved verification source assets. It does not alter runtime behavior. No partially written app fix exists.
 
-### Immediate next three actions
+### Completion and future work
 
-1. Reconnect browser in the new session and open `/datasets` in the existing signed-in production session.
-2. Execute the signed-in checklist in section 8, using the existing synthetic fixture for read/review/search/export checks, then a new synthetic video for the actual UI upload path.
-3. If a defect is reproduced, diagnose at its owning boundary, make a focused fix, run appropriate tests, deploy the current intended source, and repeat the failing journey. Record actual evidence and remaining limitations.
+The requested datasets production browser verification is complete. No application fix, deployment, or pending test remains for the tested synthetic happy path. Section 8 is retained as the original checklist for future regression testing, not an outstanding work queue.
 
 ## 3. Deployment and service inventory
 
@@ -107,7 +105,7 @@ DATASET_EMBEDDING_MODEL=text-embedding-3-small
 DATASET_MAX_AI_CALLS=100
 ```
 
-Server-only `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `OPENAI_API_KEY`, `DATABASE_URL`, and `DATABASE_URL_UNPOOLED` exist. Do not expose/decrypt/print them merely to inspect configuration. Vercel metadata confirmed AWS variables have target `[production]`, type `sensitive`. Credential equivalence between Vercel and Heroku was **not** verified by reading their values; actual authenticated Vercel-to-R2 behavior is part of the remaining browser test.
+Server-only `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `OPENAI_API_KEY`, `DATABASE_URL`, and `DATABASE_URL_UNPOOLED` exist. Do not expose/decrypt/print them merely to inspect configuration. Vercel metadata confirmed AWS variables have target `[production]`, type `sensitive`. Credential equivalence between Vercel and Heroku was **not** verified by reading their values; actual authenticated Vercel-to-R2 behavior subsequently passed through browser upload and evidence/export downloads. Secret values were not read or compared.
 
 Creation call used for this release:
 
@@ -214,25 +212,41 @@ flowchart LR
 
 ## 5. Findings, deliberate limits, and NOT-bugs
 
-### Open verification gap — signed-in UI and Vercel execution
+### Production browser verification — PASSED
 
-Severity is a test gap, not a demonstrated application defect. Real backend tests ran in a Heroku one-off process, instantiated the actual DatasetService, used real database membership checks, and submitted work to the continuous worker. They did **not** traverse the signed-in Vercel HTTP API or React UI. They cannot prove the AWS values manually entered in Vercel match the working Heroku values or that UI state/polling/file selection works. This is exactly why the next task is browser verification.
+Verified on **30 October 2026 (Australia/Sydney)** at `https://slowlane.michaelfeng.me/datasets`, after the user completed Google sign-in for the requested account. The UI offered **Slowlane datasets · administrator**. These checks traversed the React UI and authenticated Vercel routes; they are separate from the earlier Heroku direct-service tests.
 
-### Browser tool blocker
+| Browser check | Observed result |
+| --- | --- |
+| Existing fixture | Keyword search `calmer marketing routine` returned the previously approved Slowlane Demo post; recording showed validate/sample/extract/classify succeeded |
+| New actual UI upload | Selected locally generated fictional MP4 `UI-20261030-A.mp4`, entered its synthetic-content declaration, and registered through the UI |
+| Permission gate | Initial internalReview/externalModel/downstreamUse were unknown and upload was disabled; administrator saved all three as allowed for this synthetic fixture |
+| Private upload and queue | **Upload selected file and queue processing** completed; UI reported background validation queued and displayed processing status |
+| Continuous worker | New Harbor Studio post appeared with complete extracted text, engagement observations and populated creative patterns |
+| Review approval | Approved through the UI with a verification reason; approved state and review history persisted after reload |
+| Search/index | Hybrid query `weekly idea walk` returned the new approved post after reload; keyword retrieval of the original fixture also passed |
+| Evidence frame | Authenticated JPEG displayed the fictional feed; browser image reported complete, 1000 × 720 |
+| Source video | After reload, video metadata reported duration 3 seconds and readyState 4; playback reached currentTime 3 / ended true; native scrubber Home/Right moved playback to 0.03 seconds |
+| JSONL export | Created a fresh export in the UI, waited for ready, downloaded it through the authenticated link and parsed both JSONL records locally |
+| Persistence | Reload recovered the administrator workspace, approved post, creative patterns, review history and searchable result |
 
-Latest actual call: `agent.browsers.list()` through `mcp__node_repl__js` returned `Local browser use is disabled in Work settings`. Human reported enabling access, but this runtime didn't receive it. Do not call this a production bug, and do not repeat the same tool retry indefinitely.
+Concrete production IDs:
 
-The last runtime setup, if the installed plugin is still available, was:
+- Recording: `f03947c3-198e-4134-b42a-a56700f44b1d` (`UI-20261030-A.mp4`).
+- Post: `91ad8aab-fdfa-450f-bf0a-25d09a293ee0`.
+- Approved revision: `0344eb01-5525-4491-b3f9-c59e96fc563c`.
+- JSONL export: `ec76da79-4302-4df4-bb79-bcbda4958bda`.
+- Downloaded file: `/Users/mf/Downloads/dataset-ec76da79-4302-4df4-bb79-bcbda4958bda.jsonl`. Parsed two records; asserted the new marker/post ID plus nonempty evidence, creativePatterns and provenance.
+- Local screenshot: `/tmp/slowlane-ui-verification/approved-review.png` (temporary artifact; shows extracted post and source-video controls).
+- Local generated video: `/tmp/slowlane-ui-verification/UI-20261030-A.mp4` (temporary artifact). Production source/evidence remain private in R2.
 
-```javascript
-var { setupBrowserRuntime } = await import('/Users/mf/.codex/plugins/cache/openai-bundled/browser/26.1023.51421/scripts/browser-client.mjs');
-var agent = await setupBrowserRuntime({ globals: globalThis });
-console.log(await agent.browsers.list());
-```
+**Transient stream interruption:** opening evidence while approval was changing the workspace initially showed a server-error page; source media had not loaded. Vercel CLI logs for the affected request at `2026-10-30T09:08:06.72Z` showed `failed to pipe response`, caused by `Access changed during streaming`. The service deliberately checks the live workspace epoch during streaming. After approval settled, the frame reload completed and a full datasets reload restored working video playback/seeking. No persistent failure was reproduced with the dataset unchanged. No code, configuration, or deployment was changed.
 
-Important correction: setup returns the agent; it did not create a global `agent` automatically. Current session bindings do not transfer. Use current browser tool/skill instructions, not historical runtime internals. Do not inspect browser profiles or authentication databases.
+**Scope and limits:** this verifies one administrator's synthetic happy path with a small 3-second MP4, keyword/hybrid retrieval and JSONL export. It does not establish large-file/MOV behavior, every permission/role or rejection/duplicate path, semantic-only search, CSV download, or concurrent-change stream recovery without reload. Browser network headers/statuses were not captured for the successful media/upload requests; success is supported by visible UI outcomes, completed media and parsed download. Export links can become stale as documented. Historical deployment/worker metadata below was not independently refreshed during this browser pass.
 
-Earlier in the conversation, before this runtime transition, CUA had an authenticated in-app browser session as `moni.fangs873@gmail.com`. Firefox native UI snapshots/screenshots were intermittently stale and inconsistent; avoid old AX indices or coordinate guesses. Cloudflare was requested in Firefox, but that doesn't require the app test to use Firefox. Prefer any authorized existing signed-in app session.
+### Historical browser blocker — resolved
+
+The original handoff recorded `Local browser use is disabled in Work settings`. The resumed session successfully used `mcp__cua_repl` and the in-app browser. Its initial session was signed out; the human completed authentication. Browser handles can become stale between turns; discover current tools and bind the existing tab using current instructions. Do not extract browser profiles, cookies or credentials.
 
 ### Verified NOT-bugs / expected gates
 
@@ -331,7 +345,7 @@ Result: export above, ready, jsonl, 1 item. A mistaken query to `dataset_vectors
 
 OPEN product decisions: none required to begin verification. Ask only for genuinely missing interactive login/MFA if the available browser session has expired; passwords, codes, and passkeys must stay in provider UI.
 
-## 8. Step-by-step remaining browser work
+## 8. Original browser checklist — completed for the scope in section 5
 
 ### A. Establish actual production session
 
@@ -369,7 +383,7 @@ OPEN product decisions: none required to begin verification. Ask only for genuin
 - Read `apps/web/AGENTS.md` and relevant installed Next documentation before modifying Next code.
 - Commit focused fix on a `MichaelF/` branch; do not reset sibling checkouts. Run meaningful focused tests and required quality checks for the actual diff. Deploy to correct production project and verify READY/custom-domain assignment, then repeat failed flow.
 
-Final completion criteria: signed-in page/workspace renders; actual browser upload and permission process succeeds; continuous worker produces a reviewable post; UI approval/search/evidence/export work; reload persists results; no unresolved error in tested path. Report exact tested scope and remaining limitations without substituting backend evidence for UI proof.
+Completion criteria (met for the tested scope in section 5): signed-in page/workspace renders; actual browser upload and permission process succeeds; continuous worker produces a reviewable post; UI approval/search/evidence/export work; reload persists results; no unresolved error in tested path. Report exact tested scope and remaining limitations without substituting backend evidence for UI proof.
 
 ## 9. Cross-cutting environment, tools, and commands
 
@@ -401,7 +415,7 @@ Preserved assets were copied from `/tmp` into the handoff assets directory so th
 1. `pipeline-verification.ts`: generated a 1000x720 fictional X feed using Python OpenCV, encoded a 3s MP4 via FFmpeg, used real service authorization under existing administrator, registered recording, allowed synthetic-only permissions, checked CORS OPTIONS, PUT to presigned R2 URL, completed upload, waited on continuous worker, approved result, waited on embedding, and asserted hybrid search includes the post.
 2. `evidence-export-verification.ts`: waits for the **existing fixture ID**, reads JPEG frame through service streaming, reads source bytes0–127 and asserts128 bytes, queues JSONL export, waits for ready, streams/parses file and asserts post ID.
 
-These scripts use hard-coded `/app/...` imports because they ran in the deployed Heroku worker container. They are **archived verification sources, not regular local tests**. The first creates production rows, grants permissions to its synthetic fixture, consumes billed model calls, and approves that generated fixture. The second references fixed existing IDs. Do not rerun merely to reconfirm already passed backend checks; the remaining test must traverse browser UI. If rerun becomes necessary, update IDs/scope deliberately and preserve evidence.
+These scripts use hard-coded `/app/...` imports because they ran in the deployed Heroku worker container. They are **archived verification sources, not regular local tests**. The first creates production rows, grants permissions to its synthetic fixture, consumes billed model calls, and approves that generated fixture. The second references fixed existing IDs. Do not rerun merely to reconfirm already passed backend checks; the browser journey has now also passed (section 5). If rerun becomes necessary, update IDs/scope deliberately and preserve evidence.
 
 The pipeline verifier calls `process.exit(0)` inside its try block, so its test-level finally cleanup does not execute on success. The one-off dyno disposal removes that ephemeral directory; do not claim successful explicit cleanup by the verifier. This is separate from the application media helper, which cleans its own per-operation temporary files.
 
@@ -428,7 +442,7 @@ No secrets are embedded in the preserved programs. They read runtime-injected co
 
 ## 11. Trap catalog
 
-- Do not claim browser tests passed because direct-service tests passed; this is the central remaining gap.
+- Do not claim browser tests passed because direct-service tests passed; the completed browser evidence is recorded separately in section 5.
 - Do not create another R2 token: human created and installed it, real R2 access passed.
 - Do not try to fix unavailable browser tooling by extracting profiles, cookies, passwords, or raw browser channels.
 - Do not keep using stale native Firefox coordinates/AX IDs when screenshots and page state disagree.
@@ -496,6 +510,6 @@ All line references below are at `edfa4b0fd00b10855505442d470c0c440cdb7229`, unl
 - **Epoch:** dataset workspace change counter used to invalidate stale access/export snapshots.
 - **Luna6:** API model ID `gpt-6-luna`; embeddings are a different model family.
 - **Continuous worker:** Heroku worker.1, must remain running; one-off verifier dynos have completed.
-- **Signed-in verification:** real browser UI → Clerk session → Vercel API → R2/Neon → background worker → displayed result. This is the remaining work.
+- **Signed-in verification:** real browser UI → Clerk session → Vercel API → R2/Neon → background worker → displayed result. This passed for the synthetic happy path in section 5.
 
-No new product design, model selection, hosting decision, token approval, or OAuth publishing decision is needed. No application code fix is half-written. Finish the real UI test, fix concrete issues if found, and report evidence honestly.
+No new product design, model selection, hosting decision, token approval, or OAuth publishing decision is needed. No application code fix is half-written. The real UI test is complete for the scope in section 5; preserve its evidence and report future regressions separately.
