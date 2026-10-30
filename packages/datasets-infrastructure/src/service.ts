@@ -204,7 +204,7 @@ export class DatasetService {
   }
   async workspaces(user: string) {
     return this.db.query(
-      "SELECT w.id,w.name,m.role FROM dataset_workspaces w JOIN dataset_memberships m ON m.workspace_id=w.id WHERE m.user_id=$1 AND m.enabled AND w.enabled ORDER BY w.name,w.id",
+      "SELECT w.id,w.name,m.role,EXISTS(SELECT 1 FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.deleted_at IS NULL AND s.metadata->>'kind'='jsonl-corpus') AS has_corpus FROM dataset_workspaces w JOIN dataset_memberships m ON m.workspace_id=w.id WHERE m.user_id=$1 AND m.enabled AND w.enabled ORDER BY w.name,w.id",
       [user],
     );
   }
@@ -924,6 +924,48 @@ export class DatasetService {
         model: result.model,
         promptVersion: result.promptVersion,
         usage: result.usage,
+      };
+    });
+  }
+  async readAnswer(
+    user: string,
+    workspaceId: string,
+    answer: DatasetAnswer,
+  ): Promise<DatasetAnswer> {
+    return this.scope(user, workspaceId, "consumer", async (db) => {
+      const rows = await db.query(
+        `WITH eligible AS (${generationEligibleSql}) SELECT * FROM eligible WHERE workspace_id=$1 AND id=ANY($2::uuid[])`,
+        [workspaceId, answer.sources.map((s) => s.postId)],
+      );
+      if (
+        answer.sources.some(
+          (source) =>
+            !rows.some(
+              (row) =>
+                row.id === source.postId &&
+                row.revision_id === source.revisionId,
+            ),
+        )
+      )
+        throw new DatasetError(
+          "ANSWER_STALE",
+          409,
+          "The sources for this answer are no longer available.",
+        );
+      return {
+        ...answer,
+        sources: answer.sources.map((source) => {
+          const row = rows.find((row) => row.id === source.postId);
+          if (!row)
+            throw new DatasetError("ANSWER_STALE", 409, "Source unavailable.");
+          const observed = row.observed as Observation;
+          return {
+            ...source,
+            author: observed.author ?? null,
+            body: (observed.body ?? "").slice(0, 4000),
+            truncated: (observed.body?.length ?? 0) > 4000,
+          };
+        }),
       };
     });
   }
