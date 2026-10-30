@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { sql } from "drizzle-orm";
+import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
+import { createPlanningSqlConnection } from "./planning-sql-connection";
 import {
+  type ObservedRelayJobCandidate,
   type PlanningRelayDatabase,
   PostgresRelayJobStore,
   type RelayAuditAppender,
@@ -169,19 +173,11 @@ describe.skipIf(!testUrl)(
         client: typeof first,
         run: (tx: PlanningSqlConnection) => Promise<T>,
       ) =>
-        client.begin(async (tx) => {
-          await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
-          const connection: PlanningSqlConnection = {
-            async query<R>(
-              statement: string,
-              parameters: readonly unknown[] = [],
-            ) {
-              const rows = await tx.unsafe(statement, [
-                ...parameters,
-              ] as never[]);
-              return { rows: rows as unknown as R[], rowCount: rows.count };
-            },
-          };
+        drizzlePostgres(client).transaction(async (tx) => {
+          await tx.execute(sql.raw(`SET LOCAL search_path TO ${schema}`));
+          const connection = createPlanningSqlConnection((statement) =>
+            tx.execute(statement),
+          );
           return run(connection);
         });
       const database: PlanningRelayDatabase = {
@@ -198,6 +194,40 @@ describe.skipIf(!testUrl)(
             return result.rows;
           });
         },
+        async listCandidatesByClass(candidateClass, limit) {
+          const predicate =
+            candidateClass === "pending_dispatch"
+              ? `r.state='pending' AND r.cancel_requested_at IS NULL
+                 AND r.next_attempt_at<=clock_timestamp()`
+              : candidateClass === "expired_execution"
+                ? `r.state='running' AND r.lease_expires_at<=clock_timestamp()
+                   AND r.next_attempt_at<=clock_timestamp()`
+                : `r.state='failed' AND r.error_code='OUTCOME_UNKNOWN'
+                   AND r.provider_operation_id IS NOT NULL
+                   AND r.next_attempt_at<=clock_timestamp()
+                   AND r.cancel_requested_at IS NULL`;
+          return withTransaction(first, async (tx) => {
+            const result = await tx.query<
+              Omit<ObservedRelayJobCandidate, "candidateClass">
+            >(
+              `SELECT r.id AS "requestId",r.workspace_id AS "workspaceId",
+                      r.actor_id AS "initiatorId",r.state,
+                      r.next_attempt_at::text AS "nextAttemptAt",r.attempt,
+                      r.lease_token AS "leaseToken",r.lease_expires_at::text AS "leaseExpiresAt",
+                      r.cancel_requested_at::text AS "cancelRequestedAt",
+                      r.provider_operation_id AS "providerOperationId",
+                      r.updated_at::text AS "updatedAt"
+                 FROM planning_requests r
+                WHERE ${predicate}
+                ORDER BY r.next_attempt_at,r.created_at,r.id LIMIT $1`,
+              [limit],
+            );
+            return result.rows.map((candidate) => ({
+              ...candidate,
+              candidateClass,
+            }));
+          });
+        },
         async listSettlementCandidates() {
           return [];
         },
@@ -211,23 +241,11 @@ describe.skipIf(!testUrl)(
           if (!scope.workspaceId || !scope.initiatorUserId)
             throw new Error("Missing durable job scope.");
           const client = transactionNumber++ % 2 === 0 ? first : second;
-          const result = await client.begin(async (tx) => {
-            await tx.unsafe(`SET LOCAL search_path TO ${schema}`);
-            const connection: PlanningSqlConnection = {
-              async query<R>(
-                statement: string,
-                parameters: readonly unknown[] = [],
-              ) {
-                const rows = await tx.unsafe(statement, [
-                  ...parameters,
-                ] as never[]);
-                return { rows: rows as unknown as R[], rowCount: rows.count };
-              },
-            };
-            return run(connection, async (event) => {
+          const result = await withTransaction(client, (connection) =>
+            run(connection, async (event) => {
               auditEvents.push({ state: event.state, phase: event.phase });
-            });
-          });
+            }),
+          );
           return result as unknown as T;
         },
       };
@@ -346,7 +364,7 @@ describe.skipIf(!testUrl)(
         );
         const store = new PostgresRelayJobStore(database, authorize);
         await expect(store.markDispatchPossible(job)).resolves.toBe(false);
-        await store.claim(1, 120_000);
+        await expect(store.recoverExpired(1)).resolves.toBe(1);
         const recovered = await withTransaction(first, async (tx) => {
           const result = await tx.query<{
             state: string;
@@ -421,7 +439,7 @@ describe.skipIf(!testUrl)(
             )
             .then(() => undefined),
         );
-        await store.claim(1, 120_000);
+        await expect(store.recoverExpired(1)).resolves.toBe(1);
         const unknown = await withTransaction(first, async (tx) => {
           const result = await tx.query<{
             state: string;

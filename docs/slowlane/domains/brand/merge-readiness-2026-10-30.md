@@ -18,11 +18,13 @@ Fresh installation and upgrade from all seven main migrations pass PGlite tests.
 - Creative passes 264 tests. Twenty-two native or external tests are skipped in this local run.
 - Planning's focused capture, review, relay, and repository suite passes 59 tests with one skip.
 - Migration reconciliation passes seven focused tests.
+- Native Planning repository and relay concurrency fixtures pass all 15 tests after adopting the production SQL adapter and current candidate observation contract.
+- The manifest lookup test passes without changing native authority hashes. The actor-provisioning pin-verification control passes when run alone through pnpm.
 - The streamed JSON regression and reload-safe error tests pass seven tests. Validation status 413 now retains the shared API envelope.
 - Type generation and TypeScript checking pass. Biome reports no errors after formatting the generated snapshot.
 - Independent source review found no confirmed correctness, security, data, or billing blocker.
 
-The full local test run is incomplete. It recorded two Identity/auth fixture failures before disk exhaustion interrupted the run. The actor-provisioning fixture requires invocation through pnpm, while the resource-constrained run used the installed Vitest binary. The actor-preferences fixture checks frozen input hashes. The default local build could not resolve dependencies outside its Turbopack root after dependencies were shared to save disk. A webpack build then failed with ENOSPC. Hosted checks must provide the full-suite and default-build result.
+The full local test run is incomplete. It recorded two Identity/auth fixture failures before disk exhaustion interrupted the run. The initial actor-provisioning fixture failure used a direct Vitest invocation without pnpm toolchain metadata. Its unchanged control later passed alone through pnpm. The actor-preferences ordinary lookup test now permits unrelated script additions, while opt-in native authority still checks the original frozen hashes. CI runs one test worker without changing assertions, test selection, or timeout bounds. The default local build could not resolve dependencies outside its Turbopack root after dependencies were shared to save disk. A webpack build then failed with ENOSPC. Hosted checks must provide the full-suite and default-build result.
 
 ## Capability limits
 
