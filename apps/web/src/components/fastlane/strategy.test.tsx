@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Strategy } from "./strategy";
@@ -17,9 +18,12 @@ const {
   setGeneration,
   getWorkspaceId,
   setWorkspaceId,
+  nextIdempotencyKey,
+  resetIdempotencyKey,
 } = vi.hoisted(() => {
   let generation = 1;
   let workspaceId = "workspace-1";
+  let idempotencySequence = 0;
   return {
     planningFetch: vi.fn(),
     isCurrent: (value: number) => value === generation,
@@ -31,11 +35,15 @@ const {
     setWorkspaceId: (value: string) => {
       workspaceId = value;
     },
+    nextIdempotencyKey: () => `intent-${++idempotencySequence}`,
+    resetIdempotencyKey: () => {
+      idempotencySequence = 0;
+    },
   };
 });
 
 vi.mock("@/modules/planning/client/api", () => ({
-  idempotencyKey: () => "goal-intent",
+  idempotencyKey: nextIdempotencyKey,
   usePlanningFetch: () => planningFetch,
   usePlanningWorkspace: () => ({
     generation: getGeneration(),
@@ -119,6 +127,7 @@ describe("Strategy goal version lifecycle", () => {
     planningFetch.mockReset();
     setGeneration(1);
     setWorkspaceId("workspace-1");
+    resetIdempotencyKey();
   });
 
   it("retries a failed objective read before saving with its loaded version", async () => {
@@ -235,6 +244,7 @@ describe("Strategy audience loading and creation", () => {
     planningFetch.mockReset();
     setGeneration(1);
     setWorkspaceId("workspace-1");
+    resetIdempotencyKey();
   });
 
   it("blocks creation during the initial load and retains loaded audiences when adding one", async () => {
@@ -688,6 +698,7 @@ describe("Planner angle pagination", () => {
     planningFetch.mockReset();
     setGeneration(1);
     setWorkspaceId("workspace-1");
+    resetIdempotencyKey();
   });
 
   const audienceA = {
@@ -737,6 +748,12 @@ describe("Planner angle pagination", () => {
     return new URL(path, "http://localhost");
   }
 
+  function hasListItemContaining(value: string) {
+    return screen
+      .getAllByRole("listitem")
+      .some((item) => item.textContent?.includes(value));
+  }
+
   it("shows a direct-to-review preview in saved ID order and loads only on request", async () => {
     const selectedIds = ["older-second", "first", "unavailable-legacy"];
     const angleReads: URL[] = [];
@@ -771,12 +788,12 @@ describe("Planner angle pagination", () => {
     render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
     await screen.findByText("First: First description", { exact: true });
     expect(angleReads).toHaveLength(1);
-    expect(
-      screen.getAllByRole("listitem").map((item) => item.textContent),
-    ).toContain("Selected angle 1 (Not loaded yet)");
-    expect(
-      screen.getAllByRole("listitem").map((item) => item.textContent),
-    ).toContain("Selected angle 3 (Not loaded yet)");
+    expect(hasListItemContaining("Selected angle 1 (Not loaded yet)")).toBe(
+      true,
+    );
+    expect(hasListItemContaining("Selected angle 3 (Not loaded yet)")).toBe(
+      true,
+    );
 
     fireEvent.click(
       screen.getByRole("button", { name: "Load more angle details" }),
@@ -786,8 +803,8 @@ describe("Planner angle pagination", () => {
     const angleSummary = screen.getAllByText("Angles", { exact: true })[0]
       ?.nextElementSibling;
     expect(
-      Array.from(angleSummary?.querySelectorAll("li") ?? []).map(
-        (item) => item.textContent,
+      Array.from(angleSummary?.querySelectorAll("li") ?? []).map((item) =>
+        item.textContent?.replace("Remove from this draft", ""),
       ),
     ).toEqual([
       "Second: Second description",
@@ -848,9 +865,9 @@ describe("Planner angle pagination", () => {
     expect(
       screen.getByText("First: First description", { exact: true }),
     ).toBeTruthy();
-    expect(
-      screen.getAllByRole("listitem").map((item) => item.textContent),
-    ).toContain("Selected angle 2 (Details need retry)");
+    expect(hasListItemContaining("Selected angle 2 (Details need retry)")).toBe(
+      true,
+    );
 
     fireEvent.click(
       screen.getByRole("button", { name: "Retry angle details" }),
@@ -861,7 +878,7 @@ describe("Planner angle pagination", () => {
     expect(angleReads[2]?.searchParams.get("cursor")).toBe("retry+/cursor");
   });
 
-  it("loads angle details from a non-draft campaign summary", async () => {
+  it("does not substitute live angle text when a review campaign has no brief snapshot", async () => {
     const angleReads: URL[] = [];
     planningFetch.mockImplementation((path: string, init?: RequestInit) => {
       if (path === campaignPath)
@@ -894,19 +911,14 @@ describe("Planner angle pagination", () => {
 
     render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
     await screen.findByText("Brief submitted for review");
-    await waitFor(() =>
-      expect(
-        screen.getAllByRole("listitem").map((item) => item.textContent),
-      ).toContain("Selected angle 1 (Not loaded yet)"),
-    );
-    expect(screen.getByText("First", { exact: true })).toBeTruthy();
+    expect(
+      await screen.findByText(/does not reference a saved brief revision/i),
+    ).toBeTruthy();
     expect(angleReads).toHaveLength(1);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Load more angle details" }),
-    );
-    expect(await screen.findByText("Older", { exact: true })).toBeTruthy();
-    expect(angleReads).toHaveLength(2);
-    expect(screen.queryByText("Not set", { exact: true })).toBeNull();
+    expect(screen.queryByText("First", { exact: true })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Load more angle details" }),
+    ).toBeNull();
   });
 
   it("keeps selected IDs outside the loaded page in ordered save payloads", async () => {
@@ -1198,12 +1210,12 @@ describe("Planner angle pagination", () => {
         exact: true,
       }),
     ).toBeNull();
-    expect(
-      screen.getAllByRole("listitem").map((item) => item.textContent),
-    ).toContain("Selected angle 1 (Not loaded yet)");
-    expect(
-      screen.getAllByRole("listitem").map((item) => item.textContent),
-    ).toContain("Selected angle 1 (Not loaded yet)");
+    expect(hasListItemContaining("Selected angle 1 (Not loaded yet)")).toBe(
+      true,
+    );
+    expect(hasListItemContaining("Selected angle 1 (Not loaded yet)")).toBe(
+      true,
+    );
   });
 
   it("invalidates a pending angle read on unmount", async () => {
@@ -1421,5 +1433,774 @@ describe("Planner angle pagination", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save and continue" }));
     await waitFor(() => expect(patchBody).toBeDefined());
     expect(patchBody?.angleIds).toEqual([...selectedIds, fresh.id]);
+  });
+
+  it("keeps angle edit text on errors, reuses the retry key, and changes keys for changed payloads", async () => {
+    const original = angle("edit-angle", "Original");
+    const updated = {
+      ...original,
+      name: "Revised name",
+      description: "Revised description",
+      version: 2,
+    };
+    const editCalls: RequestInit[] = [];
+    const campaignWrites: RequestInit[] = [];
+    let updateAttempt = 0;
+    let currentAngle = original;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath && init?.method === "PATCH") {
+        campaignWrites.push(init);
+        return Promise.resolve(
+          campaign({ ...JSON.parse(String(init.body)), version: 2 }),
+        );
+      }
+      if (path === campaignPath)
+        return Promise.resolve(campaign({ angleIds: [original.id] }));
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({ items: [currentAngle], nextCursor: "older" });
+      if (
+        path === `/api/planning/angles/${original.id}` &&
+        init?.method === "PATCH"
+      ) {
+        editCalls.push(init);
+        updateAttempt += 1;
+        if (updateAttempt < 3)
+          return Promise.reject(new Error("Angle write outcome unknown."));
+        currentAngle = updated;
+        return Promise.resolve(updated);
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Original description", { exact: true });
+    fireEvent.click(screen.getByRole("button", { name: "Edit angle" }));
+    const editForm = screen.getByRole("form", { name: "Edit angle Original" });
+    expect(
+      within(editForm).getByRole("textbox", { name: "Angle name" }),
+    ).toHaveProperty("value", "Original");
+    fireEvent.change(
+      within(editForm).getByRole("textbox", { name: "Angle name" }),
+      {
+        target: { value: "Revised name" },
+      },
+    );
+    fireEvent.change(
+      within(editForm).getByRole("textbox", { name: "What it says" }),
+      {
+        target: { value: "Revised description" },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save angle" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Angle write outcome unknown.",
+    );
+    expect(
+      within(
+        screen.getByRole("form", { name: "Edit angle Original" }),
+      ).getByRole("textbox", { name: "What it says" }),
+    ).toHaveProperty("value", "Revised description");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save angle" }));
+    await waitFor(() => expect(editCalls).toHaveLength(2));
+    const firstRetryHeaders = editCalls[0]?.headers as
+      | Record<string, string>
+      | undefined;
+    const secondRetryHeaders = editCalls[1]?.headers as
+      | Record<string, string>
+      | undefined;
+    expect(editCalls[1]?.headers).toMatchObject({
+      "Idempotency-Key": firstRetryHeaders?.["Idempotency-Key"],
+    });
+    expect(editCalls[0]?.body).toBe(editCalls[1]?.body);
+
+    fireEvent.change(
+      within(
+        screen.getByRole("form", { name: "Edit angle Original" }),
+      ).getByRole("textbox", { name: "What it says" }),
+      { target: { value: "A deliberate new payload" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save angle" }));
+    await screen.findByText("Revised description", { exact: true });
+    expect(editCalls).toHaveLength(3);
+    const changedPayloadHeaders = editCalls[2]?.headers as
+      | Record<string, string>
+      | undefined;
+    expect(changedPayloadHeaders?.["Idempotency-Key"]).not.toBe(
+      secondRetryHeaders?.["Idempotency-Key"],
+    );
+    expect(JSON.parse(String(editCalls[0]?.body))).toMatchObject({
+      expectedVersion: 1,
+      name: "Revised name",
+      description: "Revised description",
+    });
+    expect(campaignWrites).toHaveLength(0);
+  });
+
+  it("requires archive confirmation and explicit incomplete-draft save after removing an unavailable selection", async () => {
+    const active = angle("active-angle", "Active reusable angle");
+    const archiveCalls: RequestInit[] = [];
+    const campaignWrites: RequestInit[] = [];
+    let savedAngleIds: string[] | undefined;
+    let archived = false;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath && init?.method === "PATCH") {
+        campaignWrites.push(init);
+        const body = JSON.parse(String(init.body)) as { angleIds: string[] };
+        savedAngleIds = body.angleIds;
+        return Promise.resolve(
+          campaign({ angleIds: body.angleIds, version: 2 }),
+        );
+      }
+      if (path === campaignPath)
+        return Promise.resolve(
+          campaign({ angleIds: [active.id, "unavailable-angle"] }),
+        );
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({
+          items: archived ? [] : [active],
+          nextCursor: null,
+        });
+      if (
+        path === `/api/planning/angles/${active.id}/archive` &&
+        init?.method === "POST"
+      ) {
+        archiveCalls.push(init);
+        archived = true;
+        return Promise.resolve({ ...active, active: false, version: 2 });
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Active reusable angle description", {
+      exact: true,
+    });
+    expect(
+      screen.getAllByRole("button", { name: "Remove from this draft" }),
+    ).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Archive angle" }));
+    expect(screen.getByText("Archive reusable angle?")).toBeTruthy();
+    expect(archiveCalls).toHaveLength(0);
+    expect(campaignWrites).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm archive" }));
+    await waitFor(() => expect(archiveCalls).toHaveLength(1));
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("button", { name: "Remove from this draft" }),
+      ).toHaveLength(1),
+    );
+    expect(campaignWrites).toHaveLength(0);
+    expect(screen.getByText(/Selected angle 1 \(Unavailable\)/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove from this draft" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save incomplete draft at Angles" }),
+    );
+    await waitFor(() => expect(campaignWrites).toHaveLength(1));
+    expect(savedAngleIds).toEqual([]);
+    expect(JSON.parse(String(campaignWrites[0]?.body))).toMatchObject({
+      currentStep: 1,
+      angleIds: [],
+    });
+  });
+
+  it("renders the exact immutable brief snapshot and rejects a response for another campaign", async () => {
+    const snapshot = {
+      objective: { text: "Reviewed goal", version: 1 },
+      audience: { id: audienceA.id, label: "Reviewed audience", version: 3 },
+      angles: [
+        {
+          id: "snapshot-angle",
+          name: "Reviewed angle",
+          description: "Frozen angle copy",
+          provenance: "manual" as const,
+        },
+      ],
+      accounts: [],
+      channel: "organic",
+      format: "video",
+      pace: "daily",
+      spokenCaptions: true,
+    };
+    const briefReads: string[] = [];
+    let briefResult: Record<string, unknown> = {
+      id: "brief-revision-7",
+      campaignId: "another-campaign",
+      revision: 7,
+      sourceCampaignVersion: 9,
+      schemaVersion: 1,
+      snapshot,
+      createdAt: "2026-10-30T00:00:00Z",
+    };
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(
+          campaign({
+            state: "review",
+            currentStep: 5,
+            reviewBriefId: "brief-revision-7",
+            angleIds: ["live-angle"],
+          }),
+        );
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Live goal", version: 2 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({
+          items: [angle("live-angle", "Live angle")],
+          nextCursor: "later",
+        });
+      if (path === "/api/planning/briefs/brief-revision-7") {
+        briefReads.push(path);
+        return Promise.resolve(briefResult);
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    const view = render(
+      <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+    );
+    await screen.findByRole("alert");
+    expect(briefReads).toEqual(["/api/planning/briefs/brief-revision-7"]);
+    expect(screen.queryByText("Reviewed angle", { exact: true })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Load more angles" }),
+    ).toBeNull();
+
+    briefResult = {
+      id: "brief-revision-7",
+      campaignId: "campaign-1",
+      revision: 7,
+      sourceCampaignVersion: 9,
+      schemaVersion: 1,
+      snapshot,
+      createdAt: "2026-10-30T00:00:00Z",
+    };
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry brief snapshot" }),
+    );
+    expect(
+      await screen.findByText("Frozen angle copy", { exact: true }),
+    ).toBeTruthy();
+    expect(screen.getByText("Reviewed goal", { exact: true })).toBeTruthy();
+    expect(screen.queryByText("Live goal", { exact: true })).toBeNull();
+    expect(screen.queryByText("Live angle", { exact: true })).toBeNull();
+    expect(briefReads).toHaveLength(2);
+    view.unmount();
+  });
+
+  it("keeps archived campaigns without a brief honest about missing snapshots", async () => {
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(
+          campaign({ state: "archived", reviewBriefId: null }),
+        );
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({ items: [], nextCursor: null });
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    expect(
+      await screen.findByText(/archived before a brief revision was saved/i),
+    ).toBeTruthy();
+    expect(planningFetch).not.toHaveBeenCalledWith(
+      "/api/planning/briefs/undefined",
+    );
+  });
+
+  it("ignores an angle edit response that arrives after the workspace generation changes", async () => {
+    const original = angle("late-edit", "Current angle");
+    const mutation = deferred<typeof original>();
+    const notify = vi.fn();
+    let writes = 0;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(campaign({ angleIds: [original.id] }));
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({ items: [original], nextCursor: null });
+      if (
+        path === `/api/planning/angles/${original.id}` &&
+        init?.method === "PATCH"
+      ) {
+        writes += 1;
+        return mutation.promise;
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    const view = render(
+      <Strategy path="/strategy/campaign/campaign-1" notify={notify} />,
+    );
+    await screen.findByText("Current angle description", { exact: true });
+    fireEvent.click(screen.getByRole("button", { name: "Edit angle" }));
+    fireEvent.change(
+      within(
+        screen.getByRole("form", { name: "Edit angle Current angle" }),
+      ).getByRole("textbox", { name: "Angle name" }),
+      {
+        target: { value: "Stale workspace edit" },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save angle" }));
+    await waitFor(() => expect(writes).toBe(1));
+
+    setGeneration(2);
+    view.rerender(
+      <Strategy path="/strategy/campaign/campaign-1" notify={notify} />,
+    );
+    await screen.findByText("Current angle description", { exact: true });
+    await act(async () => {
+      mutation.resolve({
+        ...original,
+        name: "Stale workspace edit",
+        description: "Stale response text",
+        version: 2,
+      });
+      await mutation.promise;
+    });
+
+    expect(
+      screen.queryByText("Stale response text", { exact: true }),
+    ).toBeNull();
+    expect(notify).not.toHaveBeenCalledWith("Reusable angle updated.");
+  });
+
+  it("uses immutable snapshot angles on approved campaigns after live angle changes", async () => {
+    const snapshot = {
+      objective: { text: "Approved goal", version: 1 },
+      audience: { id: audienceA.id, label: "Approved audience", version: 1 },
+      angles: [
+        {
+          id: "historical-angle",
+          name: "Approved angle name",
+          description: "Approved angle description",
+          provenance: "provider" as const,
+        },
+      ],
+      accounts: [],
+      channel: "organic",
+      format: "video",
+      pace: "daily",
+      spokenCaptions: false,
+    };
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(
+          campaign({
+            state: "approved",
+            currentStep: 5,
+            reviewBriefId: "approved-brief",
+            angleIds: ["historical-angle"],
+          }),
+        );
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Changed live goal", version: 2 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({
+          items: [angle("historical-angle", "Live archived angle")],
+          nextCursor: null,
+        });
+      if (path === "/api/planning/briefs/approved-brief")
+        return Promise.resolve({
+          id: "approved-brief",
+          campaignId: "campaign-1",
+          revision: 3,
+          sourceCampaignVersion: 7,
+          schemaVersion: 1,
+          snapshot,
+          createdAt: "2026-10-30T00:00:00Z",
+        });
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    expect(
+      await screen.findByText("Approved angle description", { exact: true }),
+    ).toBeTruthy();
+    expect(screen.getByText("Approved goal", { exact: true })).toBeTruthy();
+    expect(
+      screen.queryByText("Live archived angle", { exact: true }),
+    ).toBeNull();
+    expect(screen.queryByText("Changed live goal", { exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit angle" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Load more angles" }),
+    ).toBeNull();
+  });
+
+  it("requires refresh after an archive conflict, including after cancel and reopen", async () => {
+    const original = angle("archive-conflict", "Archive conflict angle");
+    const refreshed = {
+      ...original,
+      version: 4,
+      description: "Refreshed archive copy",
+    };
+    const archiveCalls: RequestInit[] = [];
+    let archiveAttempt = 0;
+    let archived = false;
+    let angleReads = 0;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(campaign({ angleIds: [original.id] }));
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method) {
+        angleReads += 1;
+        return Promise.resolve({
+          items: archived ? [] : [angleReads === 1 ? original : refreshed],
+          nextCursor: null,
+        });
+      }
+      if (
+        path === `/api/planning/angles/${original.id}/archive` &&
+        init?.method === "POST"
+      ) {
+        archiveCalls.push(init);
+        archiveAttempt += 1;
+        if (archiveAttempt === 1)
+          return Promise.reject(
+            Object.assign(new Error("Angle version changed."), {
+              status: 409,
+            }),
+          );
+        archived = true;
+        return Promise.resolve({ ...refreshed, active: false, version: 5 });
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Archive conflict angle description", {
+      exact: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Archive angle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm archive" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Angle version changed.",
+    );
+    expect(archiveCalls).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel archive" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive angle" }));
+    expect(
+      screen.getByRole("button", { name: "Confirm archive" }),
+    ).toHaveProperty("disabled", true);
+    expect(archiveCalls).toHaveLength(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh angle version" }),
+    );
+    await screen.findByText("Refreshed archive copy", { exact: true });
+    expect(
+      screen.getByRole("button", { name: "Confirm archive" }),
+    ).toHaveProperty("disabled", false);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm archive" }));
+    await waitFor(() => expect(archiveCalls).toHaveLength(2));
+    expect(JSON.parse(String(archiveCalls[0]?.body))).toEqual({
+      expectedVersion: 1,
+    });
+    expect(JSON.parse(String(archiveCalls[1]?.body))).toEqual({
+      expectedVersion: 4,
+    });
+    const firstArchiveHeaders = archiveCalls[0]?.headers as
+      | Record<string, string>
+      | undefined;
+    const rebasedArchiveHeaders = archiveCalls[1]?.headers as
+      | Record<string, string>
+      | undefined;
+    expect(rebasedArchiveHeaders?.["Idempotency-Key"]).not.toBe(
+      firstArchiveHeaders?.["Idempotency-Key"],
+    );
+  });
+
+  it("keeps a stale edit selected and blocks retry when a concurrent page shift hides it", async () => {
+    const first = angle("page-first", "First page angle");
+    const target = angle("page-older", "Older page angle");
+    const angleReads: URL[] = [];
+    const editCalls: RequestInit[] = [];
+    let olderPageReads = 0;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(campaign({ angleIds: [target.id] }));
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method) {
+        const url = readPath(path);
+        angleReads.push(url);
+        if (!url.searchParams.has("cursor"))
+          return Promise.resolve({ items: [first], nextCursor: "older-page" });
+        olderPageReads += 1;
+        if (olderPageReads === 1)
+          return Promise.resolve({ items: [target], nextCursor: "last-page" });
+        return Promise.resolve({ items: [], nextCursor: "last-page" });
+      }
+      if (
+        path === `/api/planning/angles/${target.id}` &&
+        init?.method === "PATCH"
+      ) {
+        editCalls.push(init);
+        return Promise.reject(
+          Object.assign(new Error("Angle changed elsewhere."), {
+            status: 409,
+          }),
+        );
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("First page angle description", { exact: true });
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    await screen.findByText("Older page angle description", { exact: true });
+    const olderEditButton = screen.getAllByRole("button", {
+      name: "Edit angle",
+    })[1];
+    expect(olderEditButton).toBeDefined();
+    if (!olderEditButton)
+      throw new Error("Older angle edit action was not rendered.");
+    fireEvent.click(olderEditButton);
+    const editForm = screen.getByRole("form", {
+      name: "Edit angle Older page angle",
+    });
+    fireEvent.change(
+      within(editForm).getByRole("textbox", { name: "Angle name" }),
+      { target: { value: "Typed edit must remain" } },
+    );
+    fireEvent.click(
+      within(editForm).getByRole("button", { name: "Save angle" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Angle changed elsewhere.",
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh angle version" }),
+    );
+    await screen.findByText(/does not confirm it was archived/i);
+    expect(angleReads.at(-1)?.searchParams.get("cursor")).toBe("older-page");
+    const stillEditing = screen.getByRole("form", {
+      name: "Edit angle Older page angle",
+    });
+    expect(
+      within(stillEditing).getByRole("textbox", { name: "Angle name" }),
+    ).toHaveProperty("value", "Typed edit must remain");
+    expect(
+      screen.getByRole("checkbox", { name: /Older page angle/ }),
+    ).toHaveProperty("checked", true);
+    expect(
+      screen.getByRole("button", { name: "Load more angles" }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      within(stillEditing).getByRole("button", { name: "Save angle" }),
+    );
+    expect(editCalls).toHaveLength(1);
+  });
+
+  it("refreshes a loaded older-page row in place and preserves the next cursor", async () => {
+    const first = angle("ordered-first", "First unchanged");
+    const second = angle("ordered-second", "Second stale");
+    const refreshed = {
+      ...second,
+      name: "Second refreshed",
+      description: "New server description",
+      version: 4,
+    };
+    const edited = {
+      ...refreshed,
+      name: "Second edited",
+      description: "Edited description",
+      version: 5,
+    };
+    const angleReads: URL[] = [];
+    const editCalls: RequestInit[] = [];
+    let secondPageReads = 0;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath) return Promise.resolve(campaign());
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method) {
+        const url = readPath(path);
+        angleReads.push(url);
+        if (!url.searchParams.has("cursor"))
+          return Promise.resolve({ items: [first], nextCursor: "second-page" });
+        if (url.searchParams.get("cursor") === "second-page") {
+          secondPageReads += 1;
+          return Promise.resolve({
+            items: [secondPageReads === 1 ? second : refreshed],
+            nextCursor: "later-page",
+          });
+        }
+        if (url.searchParams.get("cursor") === "later-page")
+          return Promise.resolve({ items: [], nextCursor: null });
+      }
+      if (
+        path === `/api/planning/angles/${second.id}` &&
+        init?.method === "PATCH"
+      ) {
+        editCalls.push(init);
+        if (editCalls.length === 1)
+          return Promise.reject(
+            Object.assign(new Error("Angle changed elsewhere."), {
+              status: 409,
+            }),
+          );
+        return Promise.resolve(edited);
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("First unchanged description", { exact: true });
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    await screen.findByText("Second stale description", { exact: true });
+    const secondEditButton = screen.getAllByRole("button", {
+      name: "Edit angle",
+    })[1];
+    expect(secondEditButton).toBeDefined();
+    if (!secondEditButton)
+      throw new Error("Second angle edit action was not rendered.");
+    fireEvent.click(secondEditButton);
+    const editForm = screen.getByRole("form", {
+      name: "Edit angle Second stale",
+    });
+    fireEvent.change(
+      within(editForm).getByRole("textbox", { name: "Angle name" }),
+      { target: { value: "Second edited" } },
+    );
+    fireEvent.click(
+      within(editForm).getByRole("button", { name: "Save angle" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Angle changed elsewhere.",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh angle version" }),
+    );
+    await waitFor(() => expect(angleReads).toHaveLength(3));
+    expect(angleReads[2]?.searchParams.get("cursor")).toBe("second-page");
+    expect(
+      await screen.findByText("New server description", { exact: true }),
+    ).toBeTruthy();
+    expect(screen.getByText("Second refreshed", { exact: true })).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole("form", { name: "Edit angle Second refreshed" }),
+      ).getByRole("textbox", { name: "Angle name" }),
+    ).toHaveProperty("value", "Second edited");
+
+    fireEvent.click(
+      within(
+        screen.getByRole("form", { name: "Edit angle Second refreshed" }),
+      ).getByRole("button", { name: "Save angle" }),
+    );
+    await screen.findByText("Edited description", { exact: true });
+    expect(JSON.parse(String(editCalls[1]?.body))).toMatchObject({
+      expectedVersion: 4,
+      name: "Second edited",
+    });
+    expect(
+      screen
+        .getAllByRole("button", { name: "Edit angle" })
+        .map(
+          (button) =>
+            button.closest(".info-row")?.querySelector("strong")?.textContent,
+        ),
+    ).toEqual(["First unchanged", "Second edited"]);
+    fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+    await waitFor(() =>
+      expect(angleReads.at(-1)?.searchParams.get("cursor")).toBe("later-page"),
+    );
+  });
+
+  it("does not treat an omitted archive-conflict target on a partial page as archived", async () => {
+    const target = angle("shifted-archive", "Shifted active angle");
+    const angleReads: URL[] = [];
+    const archiveCalls: RequestInit[] = [];
+    let archivedReads = 0;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(campaign({ angleIds: [target.id] }));
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method) {
+        const url = readPath(path);
+        angleReads.push(url);
+        archivedReads += 1;
+        return archivedReads === 1
+          ? Promise.resolve({ items: [target], nextCursor: "shifted-page" })
+          : Promise.resolve({ items: [], nextCursor: "shifted-page" });
+      }
+      if (
+        path === `/api/planning/angles/${target.id}/archive` &&
+        init?.method === "POST"
+      ) {
+        archiveCalls.push(init);
+        return Promise.reject(
+          Object.assign(new Error("Angle version changed."), {
+            status: 409,
+          }),
+        );
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Shifted active angle description", {
+      exact: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Archive angle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm archive" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Angle version changed.",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh angle version" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "does not confirm it was archived",
+    );
+    expect(angleReads).toHaveLength(2);
+    expect(
+      screen.getByRole("checkbox", { name: /Shifted active angle/ }),
+    ).toHaveProperty("checked", true);
+    expect(
+      screen.getByRole("button", { name: "Confirm archive" }),
+    ).toHaveProperty("disabled", true);
+    expect(
+      screen.getByRole("button", { name: "Load more angles" }),
+    ).toBeTruthy();
+    expect(archiveCalls).toHaveLength(1);
   });
 });

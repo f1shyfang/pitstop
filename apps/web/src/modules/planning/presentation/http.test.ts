@@ -121,6 +121,12 @@ describe("Planning angle lifecycle HTTP routes", () => {
       segments: ["angles", "30000000-0000-4000-8000-000000000001"],
     },
     {
+      method: "PATCH",
+      path: "/api/planning/angles/30000000-0000-4000-8000-000000000001?workspaceId=workspace-1",
+      body: { expectedVersion: 3, description: "Description only" },
+      segments: ["angles", "30000000-0000-4000-8000-000000000001"],
+    },
+    {
       method: "POST",
       path: "/api/planning/angles/30000000-0000-4000-8000-000000000001/archive?workspaceId=workspace-1",
       body: { expectedVersion: 3 },

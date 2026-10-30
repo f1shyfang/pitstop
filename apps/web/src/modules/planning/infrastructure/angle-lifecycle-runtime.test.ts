@@ -11,6 +11,12 @@ const runtimeHarness = vi.hoisted(() => ({
   audienceAvailable: true,
   memberAllowed: true,
   failAudit: false,
+  auditCalls: 0,
+  observedBeforeAuditFailure: null as {
+    name: string;
+    version: number;
+    receiptCount: number;
+  } | null,
   auditAppender: null as
     | ((tx: unknown, event: Record<string, unknown>) => Promise<void>)
     | null,
@@ -83,6 +89,8 @@ afterEach(() => {
   runtimeHarness.audienceAvailable = true;
   runtimeHarness.memberAllowed = true;
   runtimeHarness.failAudit = false;
+  runtimeHarness.auditCalls = 0;
+  runtimeHarness.observedBeforeAuditFailure = null;
   runtimeHarness.auditAppender = null;
 });
 
@@ -100,6 +108,7 @@ async function configureRuntime() {
   );
   runtimeHarness.database = drizzle(db);
   runtimeHarness.auditAppender = async (tx, event) => {
+    runtimeHarness.auditCalls += 1;
     const executor = tx as {
       execute(
         statement: Parameters<
@@ -110,6 +119,24 @@ async function configureRuntime() {
     const connection = createPlanningSqlConnection((statement) =>
       executor.execute(statement),
     );
+    if (runtimeHarness.failAudit) {
+      const row = await connection.query<{ name: string; version: number }>(
+        "SELECT name,version FROM planning_angles WHERE id=$1 AND workspace_id=$2",
+        [event.targetId, event.workspaceId],
+      );
+      const receipts = await connection.query<{ count: number }>(
+        "SELECT count(*)::int AS count FROM planning_idempotency WHERE workspace_id=$1 AND actor_id=$2",
+        [event.workspaceId, event.actorUserId],
+      );
+      const current = row.rows[0];
+      runtimeHarness.observedBeforeAuditFailure = current
+        ? {
+            name: current.name,
+            version: current.version,
+            receiptCount: receipts.rows[0]?.count ?? 0,
+          }
+        : null;
+    }
     await connection.query(
       `INSERT INTO test_planning_audit(workspace_id,actor_user_id,action,target_type,target_id,metadata)
        VALUES($1,$2,$3,$4,$5,$6::jsonb)`,
@@ -122,7 +149,10 @@ async function configureRuntime() {
         JSON.stringify(event.metadata),
       ],
     );
-    if (runtimeHarness.failAudit) throw new Error("Synthetic audit failure.");
+    if (runtimeHarness.failAudit)
+      throw Object.assign(new Error("Synthetic audit failure."), {
+        status: 500,
+      });
   };
 
   const { createPlanningIdentityPorts } = await import("./identity-runtime");
@@ -168,6 +198,7 @@ describe("Planning angle lifecycle Identity runtime boundary", () => {
     try {
       await insertAngle(db);
       const editKey = "40000000-0000-4000-8000-000000000041";
+      const laterEditKey = "40000000-0000-4000-8000-000000000046";
       const archiveKey = "40000000-0000-4000-8000-000000000042";
       const editRequest = () =>
         mutationRequest(`angles/${angleId}`, "PATCH", editKey, {
@@ -188,22 +219,44 @@ describe("Planning angle lifecycle Identity runtime boundary", () => {
         },
       });
 
+      const laterEdit = await handler(
+        mutationRequest(`angles/${angleId}`, "PATCH", laterEditKey, {
+          expectedVersion: 2,
+          description: "Updated after the original receipt",
+        }),
+      );
+      expect(laterEdit.status).toBe(200);
+      expect(await laterEdit.json()).toMatchObject({
+        data: { version: 3, description: "Updated after the original receipt" },
+      });
+
       const firstArchive = await handler(
         mutationRequest(`angles/${angleId}/archive`, "POST", archiveKey, {
-          expectedVersion: 2,
+          expectedVersion: 3,
         }),
       );
       expect(firstArchive.status).toBe(200);
       const archivedBody = await firstArchive.json();
       expect(archivedBody).toMatchObject({
-        data: { id: angleId, version: 3, active: false },
+        data: { id: angleId, version: 4, active: false },
+      });
+
+      const freshArchiveKey = "40000000-0000-4000-8000-000000000047";
+      const freshRepeatArchive = await handler(
+        mutationRequest(`angles/${angleId}/archive`, "POST", freshArchiveKey, {
+          expectedVersion: 4,
+        }),
+      );
+      expect(freshRepeatArchive.status).toBe(409);
+      expect(await freshRepeatArchive.json()).toMatchObject({
+        error: { code: "CONFLICT" },
       });
 
       runtimeHarness.audienceAvailable = false;
       const editReplay = await handler(editRequest());
       const archiveReplay = await handler(
         mutationRequest(`angles/${angleId}/archive`, "POST", archiveKey, {
-          expectedVersion: 2,
+          expectedVersion: 3,
         }),
       );
       expect(editReplay.status).toBe(200);
@@ -233,6 +286,10 @@ describe("Planning angle lifecycle Identity runtime boundary", () => {
           metadata: { fields: ["name"] },
         },
         {
+          action: "planning.angle.updated",
+          metadata: { fields: ["description"] },
+        },
+        {
           action: "planning.angle.archived",
           metadata: {},
         },
@@ -244,7 +301,7 @@ describe("Planning angle lifecycle Identity runtime boundary", () => {
             [workspaceId],
           )
         ).rows[0]?.count,
-      ).toBe(2);
+      ).toBe(3);
     } finally {
       await db.close();
     }
@@ -279,6 +336,27 @@ describe("Planning angle lifecycle Identity runtime boundary", () => {
         ),
       );
       expect(foreign.status).toBe(403);
+      const foreignWorkspaceId = "10000000-0000-4000-8000-000000000099";
+      const angleOwnedElsewhere = "30000000-0000-4000-8000-000000000099";
+      await insertAngle(db, angleOwnedElsewhere, foreignWorkspaceId);
+      const foreignAngle = await handler(
+        mutationRequest(
+          `angles/${angleOwnedElsewhere}`,
+          "PATCH",
+          "40000000-0000-4000-8000-000000000048",
+          { expectedVersion: 1, name: "Cross-workspace target" },
+        ),
+      );
+      expect(foreignAngle.status).toBe(404);
+      const missingAngle = await handler(
+        mutationRequest(
+          "angles/30000000-0000-4000-8000-000000000098",
+          "PATCH",
+          "40000000-0000-4000-8000-000000000049",
+          { expectedVersion: 1, name: "Missing target" },
+        ),
+      );
+      expect(missingAngle.status).toBe(404);
       expect(
         (
           await db.query<{ count: number }>(
@@ -298,6 +376,75 @@ describe("Planning angle lifecycle Identity runtime boundary", () => {
     }
   });
 
+  it("rejects stale versions and unknown writable fields without retaining failed receipts", async () => {
+    const { db, handler } = await configureRuntime();
+    try {
+      await insertAngle(db);
+      const stale = await handler(
+        mutationRequest(
+          `angles/${angleId}`,
+          "PATCH",
+          "40000000-0000-4000-8000-000000000050",
+          { expectedVersion: 2, name: "Stale command" },
+        ),
+      );
+      expect(stale.status).toBe(409);
+
+      const forbiddenFields = await handler(
+        mutationRequest(
+          `angles/${angleId}`,
+          "PATCH",
+          "40000000-0000-4000-8000-000000000051",
+          {
+            expectedVersion: 1,
+            name: "Must not accept authority fields",
+            workspaceId: "10000000-0000-4000-8000-000000000099",
+            actorId: "20000000-0000-4000-8000-000000000099",
+          },
+        ),
+      );
+      expect(forbiddenFields.status).toBe(422);
+
+      const missingEditableField = await handler(
+        mutationRequest(
+          `angles/${angleId}`,
+          "PATCH",
+          "40000000-0000-4000-8000-000000000052",
+          { expectedVersion: 1 },
+        ),
+      );
+      expect(missingEditableField.status).toBe(422);
+
+      const unknownArchiveField = await handler(
+        mutationRequest(
+          `angles/${angleId}/archive`,
+          "POST",
+          "40000000-0000-4000-8000-000000000053",
+          { expectedVersion: 1, active: false },
+        ),
+      );
+      expect(unknownArchiveField.status).toBe(422);
+
+      expect(
+        (
+          await db.query<{ count: number }>(
+            "SELECT count(*)::int AS count FROM planning_idempotency",
+          )
+        ).rows[0]?.count,
+      ).toBe(0);
+      expect(
+        (
+          await db.query<{ name: string; version: number }>(
+            "SELECT name,version FROM planning_angles WHERE workspace_id=$1 AND id=$2",
+            [workspaceId, angleId],
+          )
+        ).rows[0],
+      ).toMatchObject({ name: "Original", version: 1 });
+    } finally {
+      await db.close();
+    }
+  });
+
   it("rolls back angle, receipt, and audit rows when audit writing fails", async () => {
     const { db, handler } = await configureRuntime();
     try {
@@ -311,7 +458,13 @@ describe("Planning angle lifecycle Identity runtime boundary", () => {
           { expectedVersion: 1, name: "Must roll back" },
         ),
       );
-      expect(response.status).toBeGreaterThanOrEqual(500);
+      expect(response.status).toBe(500);
+      expect(runtimeHarness.auditCalls).toBe(1);
+      expect(runtimeHarness.observedBeforeAuditFailure).toEqual({
+        name: "Must roll back",
+        version: 2,
+        receiptCount: 1,
+      });
       expect(
         (
           await db.query<{ name: string; version: number }>(
