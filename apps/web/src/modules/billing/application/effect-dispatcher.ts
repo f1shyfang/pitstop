@@ -1,3 +1,4 @@
+import type { ServiceCapability } from "@/lib/jobs/service";
 import { BillingError, type ServiceContext } from "../domain/contracts";
 import type { ProviderEffect } from "./outbox-runner";
 import type {
@@ -29,8 +30,10 @@ export function createBillingEffectHandler(input: {
     binding: Pick<PurchaseBinding, "operationId" | "workspaceId">,
     initiatorUserId: string,
   ): Promise<ServiceContext>;
+  /** Purpose-scoped lookup authority; capture recovery must not mint a member context. */
+  captureCapability?(): ServiceCapability;
 }) {
-  return async (effect: ProviderEffect): Promise<void> => {
+  return async (effect: ProviderEffect) => {
     const payload = effect.payload;
     if (effect.kind === "subscription_checkout_create") {
       await input.subscriptionCheckout.createCheckoutEffect({
@@ -81,8 +84,18 @@ export function createBillingEffectHandler(input: {
       await input.purchases.createPurchaseCheckout(context, binding);
       return;
     }
+    if (effect.kind === "purchase_capture") {
+      if (!input.purchases || !input.captureCapability)
+        return { disposition: "retry" as const };
+      const result = await input.purchases.reconcileAdmittedPurchaseCapture(
+        input.captureCapability(),
+        { outboxId: effect.id, leaseToken: effect.leaseToken },
+      );
+      return result.disposition === "committed_completed"
+        ? { disposition: "committed_completed" as const }
+        : { disposition: result.disposition };
+    }
     if (
-      effect.kind === "purchase_capture" ||
       effect.kind === "purchase_cancel" ||
       effect.kind === "purchase_refund"
     ) {
@@ -123,25 +136,7 @@ export function createBillingEffectHandler(input: {
         binding,
         loaded.effect.initiatorUserId,
       );
-      if (effect.kind === "purchase_capture") {
-        const expectedVersion = loaded.effect.expectedVersion;
-        if (
-          !Number.isSafeInteger(expectedVersion) ||
-          Number(expectedVersion) < 1 ||
-          payload.expectedVersion !== expectedVersion
-        )
-          throw new BillingError(
-            "RECONCILIATION_PENDING",
-            "Capture effect version is invalid",
-            true,
-          );
-        await input.purchases.captureVerifiedPurchase(context, {
-          operationId,
-          requestId,
-          expectedVersion: Number(expectedVersion),
-          supplierEvidenceId: required(payload.supplierEvidenceId),
-        });
-      } else if (effect.kind === "purchase_cancel") {
+      if (effect.kind === "purchase_cancel") {
         if (
           !Number.isSafeInteger(loaded.effect.expectedVersion) ||
           payload.expectedVersion !== loaded.effect.expectedVersion ||

@@ -51,6 +51,18 @@ export async function updateActorPreferences(
         "CONFLICT",
         "Preferences changed. Refresh and try again.",
       );
+    if (input.selectedWorkspaceId === null) {
+      const [membership] = await tx
+        .select({ userId: identityMemberships.userId })
+        .from(identityMemberships)
+        .where(eq(identityMemberships.userId, actor.userId))
+        .limit(1);
+      if (membership)
+        throw new IdentityError(
+          "VALIDATION_ERROR",
+          "Cannot clear the selected workspace while memberships exist.",
+        );
+    }
     if (
       input.selectedWorkspaceId !== undefined &&
       input.selectedWorkspaceId !== null

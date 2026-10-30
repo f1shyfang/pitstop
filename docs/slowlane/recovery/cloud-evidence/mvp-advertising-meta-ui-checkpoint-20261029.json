@@ -1,0 +1,175 @@
+{
+  "schema": "slowlane-advertising-meta-ui-checkpoint/v1",
+  "status": "SOURCE_PORTABLE_TYPE_BUILD_PASS_NATIVE_PROVIDER_BROWSER_OPEN",
+  "authorSource": "70dc78926a27b30e6e29dce32dea0b14dc0ecfab",
+  "integratedSource": "be487357558eff69ca06b36bc7151e72f5016b0e",
+  "frozenServerSource": "5b79e89e734ea63cd5793dcf1d74b891a913b863",
+  "sourceReview": {
+    "status": "PASS",
+    "model": "GPT-6.1 Sol medium",
+    "scope": "Four allocated Advertising presentation/test paths; bounded source review after two blocked revisions."
+  },
+  "authorRemoteVerified": true,
+  "pinnedToolchain": "Node24.22.1 via direct absolute binary; no pnpm/install during Root checks",
+  "isolatedPortableAndTypes": [
+    {
+      "label": "focused",
+      "sourceHead": "70dc78926a27b30e6e29dce32dea0b14dc0ecfab",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "--no-file-parallelism",
+        "--maxWorkers=1",
+        "--testTimeout=15000",
+        "src/modules/advertising/presentation/meta-connection-panel.test.tsx",
+        "src/modules/advertising/presentation/paid-advertising-settings.test.tsx"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 5254,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a2-70-checks/focused.log",
+      "sha256": "b1915f4200ad973088151623fda25ec552013ac921a6d36a6a373e188f98e5bb"
+    },
+    {
+      "label": "typegen",
+      "sourceHead": "70dc78926a27b30e6e29dce32dea0b14dc0ecfab",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "typegen"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 824,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a2-70-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "70dc78926a27b30e6e29dce32dea0b14dc0ecfab",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/typescript/bin/tsc",
+        "--noEmit"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 7327,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a2-70-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "combinedMountChecks": [
+    {
+      "label": "focused",
+      "sourceHead": "be487357558eff69ca06b36bc7151e72f5016b0e",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "--no-file-parallelism",
+        "--maxWorkers=1",
+        "--testTimeout=15000",
+        "src/modules/advertising/infrastructure/meta-oauth.test.ts",
+        "src/modules/advertising/application/meta-connections.test.ts",
+        "src/modules/advertising/infrastructure/meta-connection-runtime.test.ts",
+        "src/modules/advertising/presentation/meta-connection-routes.test.ts",
+        "src/modules/advertising/infrastructure/meta-connections.postgres.integration.test.ts",
+        "src/modules/advertising/presentation/meta-connection-panel.test.tsx",
+        "src/modules/advertising/presentation/paid-advertising-settings.test.tsx",
+        "src/components/fastlane/settings.test.tsx",
+        "src/components/fastlane/app.test.tsx"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 43138,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a1-a2-mount-checks/focused.log",
+      "sha256": "544be1cc5283ee733611ec9108c0ff27f6d78864da24746030bf42c305c4705e"
+    }
+  ],
+  "combinedSummary": {
+    "filesPassed": 9,
+    "passed": 52,
+    "failed": 0,
+    "nativeTODO": 7
+  },
+  "integratedTypeAndInitialBuild": [
+    {
+      "label": "typegen",
+      "sourceHead": "be487357558eff69ca06b36bc7151e72f5016b0e",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "typegen"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 767,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a2-integrated-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "be487357558eff69ca06b36bc7151e72f5016b0e",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/typescript/bin/tsc",
+        "--noEmit"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 40556,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a2-integrated-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "sourceHead": "be487357558eff69ca06b36bc7151e72f5016b0e",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "build"
+      ],
+      "exitCode": 1,
+      "elapsedMs": 12877,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a2-integrated-checks/build.log",
+      "sha256": "688bcd828236e6e856e2ba95f472ab54ff43b9588878ffc51a2884d30ac50622"
+    }
+  ],
+  "restoredLinkBuild": {
+    "sourceHead": "be487357558eff69ca06b36bc7151e72f5016b0e",
+    "argv": [
+      "/workspace/slowlane-toolchain/node_modules/.bin/node",
+      "node_modules/next/dist/bin/next",
+      "build"
+    ],
+    "exitCode": 0,
+    "elapsedMs": 28206,
+    "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a2-build-link-fixed/build.log",
+    "sha256": "6dab740939b0c3fd8ed46d6b75938242a9be28b7d7742e48a0121f463c33504f"
+  },
+  "priorReviewFailures": [
+    {
+      "source": "fbf4e36a9210962cbf6f65f5f15cdc1399be9e22",
+      "sourceReview": "BLOCKED",
+      "portablePassed": 7,
+      "reason": "Stale continuations, filtering, campaign fencing, uncertain-save claims, readiness and redirect policy."
+    },
+    {
+      "source": "a6cd797d77daf80f598d422b3728ea6bd5d9f0ec",
+      "sourceReview": "BLOCKED",
+      "portablePassed": 12,
+      "reason": "Captured old-filter mutation refresh, unrelated pagination reset and cross-campaign unresolved state."
+    }
+  ],
+  "buildRecovery": {
+    "initialBuild": "FAIL retained: @repo/env/server-env could not resolve through a shared link to an isolated worktree.",
+    "restoredCanonicalLink": true,
+    "sameSixEnvPackageFileBytes": true,
+    "evidence": "Private root1/a2-env-link-recovery before/after receipts.",
+    "scope": "One known workspace link restored; this does not attest a complete dependency closure."
+  },
+  "qualifications": [
+    "Root portable children exclude inherited DB/auth/provider configuration. Compile checks use only the explicit owned local test URL.",
+    "The author reported Node24.19 results; Root acceptance uses its independently recorded Node24.22.1 results.",
+    "The four integrated paths byte-match reviewed author source. The combined52 includes22 server,17 UI and13 existing shell/settings checks; seven native cases remain TODO.",
+    "Component tests use synthetic in-memory HTTP/auth boundaries and jsdom; they do not prove real browser navigation, real Clerk/Meta/OAuth, callback ingress redaction or persisted provider acceptance.",
+    "Native fixture draft a21915e is separately SOURCE BLOCKED and not integrated; no native target/grant/run, campaign spend, supplier purchase, pilot activation or deployment occurred.",
+    "All included journeys remain OPEN; this is a bounded source checkpoint."
+  ]
+}

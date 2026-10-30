@@ -2,6 +2,10 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
+import {
+  assertServiceCapability,
+  type ServiceCapability,
+} from "@/lib/jobs/service";
 import type { ServiceContext } from "../domain/contracts";
 import { BillingError } from "../domain/contracts";
 import { isIssuedPurchaseServiceContext } from "../infrastructure/purchase-service-context";
@@ -96,7 +100,36 @@ export interface PurchasePaymentRepository {
     operationId: string,
     work: (tx: PurchasePaymentTx) => Promise<T>,
   ): Promise<T>;
+  /** Optional narrow port: older repository fakes fail closed as retryable work. */
+  reconcileAdmittedPurchaseCapture?(input: {
+    capability: ServiceCapability;
+    outboxId: string;
+    leaseToken: string;
+    observe(
+      binding: PurchaseBinding,
+      evidence: PurchaseEvidence,
+    ): Promise<{
+      evidence?: PurchaseEvidence;
+      fullCapture?: FullCaptureEvidence;
+    }>;
+  }): Promise<CaptureReconciliationResult>;
 }
+export type CaptureReconciliationResult =
+  | { disposition: "lease_lost" }
+  | { disposition: "retry"; observedEvidence?: PurchaseEvidence }
+  | { disposition: "committed_completed"; evidence: PurchaseEvidence };
+export type FullCaptureEvidence = {
+  provider: "stripe";
+  checkoutSessionId: string;
+  paymentIntentId: string;
+  chargeId: string;
+  intentStatus: "succeeded";
+  amountMinor: string;
+  amountReceivedMinor: string;
+  chargeAmountMinor: string;
+  refundedMinor: string;
+  currency: string;
+};
 export interface PurchasePaymentProvider {
   createCheckout(
     binding: PurchaseBinding,
@@ -135,6 +168,8 @@ export type ProviderPurchaseState = {
   canceled: boolean;
   settled: boolean;
   refundReceipts?: Array<{ id: string; amountMinor: string }>;
+  /** Present only when Stripe's linked Session/PaymentIntent proves exact full capture. */
+  fullCapture?: FullCaptureEvidence;
 };
 export interface PurchasePaymentDependencies {
   repository: PurchasePaymentRepository;
@@ -715,6 +750,60 @@ export function createPurchasePaymentActions(
         return next;
       }
       return current ?? { ...evidence, state: "unknown" as const };
+    });
+  }
+
+  async function reconcileAdmittedPurchaseCapture(
+    capability: ServiceCapability,
+    input: { outboxId: string; leaseToken: string },
+  ): Promise<CaptureReconciliationResult> {
+    assertServiceCapability(capability, "billing.jobs.run");
+    if (!uuid.test(input.outboxId) || !uuid.test(input.leaseToken))
+      throw new BillingError("INVALID_INPUT", "Capture lease is invalid");
+    const repositoryPort = deps.repository.reconcileAdmittedPurchaseCapture;
+    if (!repositoryPort) return { disposition: "retry" };
+    const provider = deps.provider;
+    if (!provider) return { disposition: "retry" };
+    return repositoryPort.call(deps.repository, {
+      capability,
+      outboxId: input.outboxId,
+      leaseToken: input.leaseToken,
+      observe: async (binding, selected) => {
+        const observed = await provider.retrieve(binding, selected);
+        const normalized = asEvidence(
+          binding,
+          selected.initiatorUserId,
+          observed,
+          selected.version + 1,
+          now().toISOString(),
+          selected.evidenceId,
+        );
+        const proof = observed.fullCapture;
+        if (
+          proof?.provider !== "stripe" ||
+          proof.checkoutSessionId !== selected.providerPaymentId ||
+          !/^pi_[A-Za-z0-9]+$/.test(proof.paymentIntentId) ||
+          !/^ch_[A-Za-z0-9]+$/.test(proof.chargeId) ||
+          proof.intentStatus !== "succeeded" ||
+          proof.amountMinor !== binding.amountMinor ||
+          proof.amountReceivedMinor !== binding.amountMinor ||
+          proof.chargeAmountMinor !== binding.amountMinor ||
+          proof.refundedMinor !== observed.refundedMinor ||
+          BigInt(proof.refundedMinor) > BigInt(binding.amountMinor) ||
+          proof.currency !== binding.currency ||
+          observed.provider !== "stripe" ||
+          observed.providerPaymentId !== selected.providerPaymentId ||
+          observed.currency !== binding.currency ||
+          observed.amountMinor !== binding.amountMinor ||
+          observed.paidMinor !== binding.amountMinor ||
+          !["paid", "partially_refunded", "refunded"].includes(normalized.state)
+        )
+          return { evidence: normalized };
+        return {
+          evidence: normalized,
+          fullCapture: proof,
+        };
+      },
     });
   }
 
@@ -1310,6 +1399,7 @@ export function createPurchasePaymentActions(
     createPurchaseCheckout,
     reservePurchase: createPurchaseCheckout,
     lookupPurchasePayment,
+    reconcileAdmittedPurchaseCapture,
     captureVerifiedPurchase,
     cancelPurchasePayment,
     refundPurchasePayment,

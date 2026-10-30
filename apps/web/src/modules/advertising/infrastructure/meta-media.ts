@@ -1,8 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { withServiceWorkspaceMutation } from "@/lib/jobs/service";
-import { createCreativeAssetPort } from "@/modules/creative/infrastructure/creative-asset";
 import type { PrivateObjectStoragePort } from "@/modules/creative/application/media-service";
+import { createCreativeAssetPort } from "@/modules/creative/infrastructure/creative-asset";
 import type { MetaReadyImageReader } from "./meta-provider";
 
 const assets = createCreativeAssetPort();
@@ -24,7 +24,8 @@ export function createMetaReadyImageReader(
   return {
     async readReadyImage(input) {
       const signal = input.signal ?? AbortSignal.timeout(15_000);
-      if (signal.aborted) throw new Error("Private Creative read was cancelled.");
+      if (signal.aborted)
+        throw new Error("Private Creative read was cancelled.");
       const manifest = await withServiceWorkspaceMutation(
         input.context.serviceCapability,
         {
@@ -35,36 +36,49 @@ export function createMetaReadyImageReader(
         (tx, ctx) =>
           assets.withReadyAssets(
             tx,
-            [{
-              workspaceId: ctx.workspaceId,
-              assetId: input.assetId,
-              usage: "advertising",
-              expectedVersion: input.assetVersion,
-              constraints: imageConstraints,
-            }],
+            [
+              {
+                workspaceId: ctx.workspaceId,
+                assetId: input.assetId,
+                usage: "advertising",
+                expectedVersion: input.assetVersion,
+                constraints: imageConstraints,
+              },
+            ],
             async ([asset]) => {
-              if (!asset) throw new Error("Reviewed Creative asset is unavailable.");
+              if (!asset)
+                throw new Error("Reviewed Creative asset is unavailable.");
               if (
-                asset.checksumSha256.toLowerCase() !== input.assetChecksum.toLowerCase() ||
+                asset.checksumSha256.toLowerCase() !==
+                  input.assetChecksum.toLowerCase() ||
                 asset.mimeType !== input.contentType ||
                 asset.measuredBytes !== input.byteSize
-              ) throw new Error("Creative asset changed after the launch review.");
+              )
+                throw new Error(
+                  "Creative asset changed after the launch review.",
+                );
               return asset;
             },
           ),
       );
-      if (signal.aborted) throw new Error("Private Creative read was cancelled.");
+      if (signal.aborted)
+        throw new Error("Private Creative read was cancelled.");
       const bytes = await storage.readImmutable({
         workspaceId: input.context.workspaceId,
         objectKey: manifest.objectKey,
         objectVersion: manifest.objectVersion,
         maxBytes: input.byteSize,
       });
-      if (signal.aborted) throw new Error("Private Creative read was cancelled.");
+      if (signal.aborted)
+        throw new Error("Private Creative read was cancelled.");
       if (
         bytes.byteLength !== input.byteSize ||
-        createHash("sha256").update(bytes).digest("hex") !== input.assetChecksum.toLowerCase()
-      ) throw new Error("Private Creative bytes do not match the reviewed image digest.");
+        createHash("sha256").update(bytes).digest("hex") !==
+          input.assetChecksum.toLowerCase()
+      )
+        throw new Error(
+          "Private Creative bytes do not match the reviewed image digest.",
+        );
       return bytes;
     },
   };

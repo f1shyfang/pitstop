@@ -142,8 +142,6 @@ export async function captureBrandSnapshot(
     services.readyAssociation,
   );
 
-  // The Brand aggregate revision is monotone and is updated by media writes.
-  // Re-reading it fences mixed page/profile reads even under READ COMMITTED.
   const after = await services.brand.getProfile(workspaceId, transaction);
   assertWorkspace(after, workspaceId);
   if (

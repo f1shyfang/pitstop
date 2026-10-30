@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { notFound } from "@/lib/api/errors";
 import { readJson } from "@/lib/api/validation";
+import { parsePublishingCalendarQuery } from "../application/calendar";
 import {
   createDraft,
   createPlatformRequest,
@@ -12,6 +13,7 @@ import {
   listOAuthCandidates,
   listPlacements,
   listPolicies,
+  listPublishingCalendar,
   listPublishingFeed,
   savePolicy,
   selectOAuthConnection,
@@ -86,6 +88,14 @@ export async function connectionDisconnectHandler(request: Request) {
 
 export async function accountsHandler(request: Request) {
   return listAccounts(workspaceFrom(request));
+}
+
+export async function calendarHandler(request: Request) {
+  const url = new URL(request.url);
+  const workspaceId = workspaceFrom(request);
+  return listPublishingCalendar(
+    parsePublishingCalendarQuery(url.searchParams, workspaceId),
+  );
 }
 
 export async function feedHandler(request: Request) {

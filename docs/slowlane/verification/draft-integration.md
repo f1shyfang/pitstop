@@ -274,3 +274,21 @@ All checks ran against source merge checkpoint `5a648c7389c9614df5eb9ae0e1a4fbf6
 - `git diff --check` passed; working tree was clean after the build.
 
 This is combined source/unit verification only. Native database cases were skipped; no migration was generated or applied, no database was reset, and no app/browser/provider/payment/storage side effects occurred. Root retains final acceptance and will integrate the separately reviewed browser harness after these checks.
+
+## Reviewed private browser harness adoption (2026-10-26)
+
+Adopted only these seven exact file blobs from reviewed private-harness checkpoint `ade6c3012d954614a6efcb35781960f5126c939d`; all seven were SHA-checked against that commit before staging:
+
+- `.slowlane/e2e-tools/scripts/billing-summary-diagnostics.mjs`
+- `.slowlane/e2e-tools/scripts/billing-summary-diagnostics.test.mjs`
+- `.slowlane/e2e-tools/scripts/clerk-email-code-readiness.mjs`
+- `.slowlane/e2e-tools/scripts/clerk-email-code-readiness.test.mjs`
+- `.slowlane/e2e-tools/scripts/env-loader.test.mjs`
+- `.slowlane/e2e-tools/scripts/env.mjs`
+- `.slowlane/e2e-tools/tests/identity.spec.mjs`
+
+These were committed separately from this report as `51ac4673fe485f9c7a76cd35307f66d0a4feaa81`. No other browser-branch file or docs were copied. No `apps/web` source changed relative to the already verified production checkpoint `5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98`.
+
+Harness-only checks: from `.slowlane/e2e-tools`, ran `node --test scripts/clerk-email-code-readiness.test.mjs scripts/billing-summary-diagnostics.test.mjs scripts/env-loader.test.mjs` with a cleared environment (PATH and HOME only). Result: 11 passed, 0 failed, 0 skipped in 84.53 ms; raw output `/tmp/slowlane-private-harness-adoption-node-tests.log`. `node --check` passed for all seven adopted files; staged `git diff --check` passed. In particular, the env-loader tests verify a wrong physical working directory fails before loading env data or mutating process environment. These unit tests use injected test data; they did not load actual environment files.
+
+Separate upstream evidence retained for context (not rerun by this harness-only adoption): the reviewed five-test signed-in browser run at checkpoint `e883` passed all 5, with zero aggregate errors and only the explicitly expected supplier-unavailable 503; its private harness files matched this seven-file set. The prior combined source suite/build/typecheck remain those recorded at `5a648c7`. This pure private-harness change does not invalidate production-source verification, but does not change any domain/browser acceptance determination. No full suite, build, browser, provider, app, database, or migration operation was run here.

@@ -1,24 +1,48 @@
 import { createHash } from "node:crypto";
 import type {
+  CreateCreative,
+  CreateVariant,
   CreativePrincipal,
   CreativeRecord,
   CreativeRepository,
   CreativeTransaction,
   CreativeVariantRecord,
-  CreateCreative,
-  CreateVariant,
 } from "../domain/contracts";
 import { CreativeNotFoundError } from "../domain/contracts";
 
 export type CreativeSqlTransaction = CreativeTransaction;
-export type CreativeExistingEffect = "worker_read" | "claim_existing_work" | "reserve_result" | "output_quota_result" | "provider_result" | "terminal_failure" | "settlement" | "output_cleanup" | "outbox_complete";
+export type CreativeExistingEffect =
+  | "worker_read"
+  | "claim_existing_work"
+  | "reserve_result"
+  | "output_quota_result"
+  | "provider_result"
+  | "terminal_failure"
+  | "settlement"
+  | "output_cleanup"
+  | "outbox_complete";
 
 /** Worker-side connection seam; user mutations still receive Identity's tx separately. */
 export interface CreativeSql extends CreativeSqlTransaction {
-  begin<T>(callback: (transaction: CreativeSqlTransaction) => Promise<T>): Promise<T>;
-  withServiceWorkspace?<T>(workspaceId: string, actorId: string, callback: (transaction: CreativeSqlTransaction) => Promise<T>): Promise<T>;
-  withExistingEffect?<T>(jobId: string, leaseToken: string, effect: CreativeExistingEffect, callback: (transaction: CreativeSqlTransaction) => Promise<T>): Promise<T>;
-  claimExistingEffectWork?(input: { workId: string; leaseToken: string; leaseUntil: Date }): Promise<boolean>;
+  begin<T>(
+    callback: (transaction: CreativeSqlTransaction) => Promise<T>,
+  ): Promise<T>;
+  withServiceWorkspace?<T>(
+    workspaceId: string,
+    actorId: string,
+    callback: (transaction: CreativeSqlTransaction) => Promise<T>,
+  ): Promise<T>;
+  withExistingEffect?<T>(
+    jobId: string,
+    leaseToken: string,
+    effect: CreativeExistingEffect,
+    callback: (transaction: CreativeSqlTransaction) => Promise<T>,
+  ): Promise<T>;
+  claimExistingEffectWork?(input: {
+    workId: string;
+    leaseToken: string;
+    leaseUntil: Date;
+  }): Promise<boolean>;
 }
 
 function stableJson(value: unknown): string {
@@ -62,13 +86,21 @@ function toCreative(row: CreativeRow): CreativeRecord {
     origin: row.origin,
     version: Number(row.version),
     createdAt: new Date(row.created_at).toISOString(),
-    ...(row.updated_at ? { updatedAt: new Date(row.updated_at).toISOString() } : {}),
-    ...(row.latest_job_id !== undefined ? { latestJob: row.latest_job_id ? {
-      id: row.latest_job_id,
-      executionState: row.latest_execution_state ?? "unknown",
-      settlementState: row.latest_settlement_state ?? "unknown",
-      hasVerifiedOutput: row.latest_has_verified_output === true,
-    } : null } : {}),
+    ...(row.updated_at
+      ? { updatedAt: new Date(row.updated_at).toISOString() }
+      : {}),
+    ...(row.latest_job_id !== undefined
+      ? {
+          latestJob: row.latest_job_id
+            ? {
+                id: row.latest_job_id,
+                executionState: row.latest_execution_state ?? "unknown",
+                settlementState: row.latest_settlement_state ?? "unknown",
+                hasVerifiedOutput: row.latest_has_verified_output === true,
+              }
+            : null,
+        }
+      : {}),
   };
 }
 
@@ -90,20 +122,48 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         `INSERT INTO creative_creatives (workspace_id, created_by, updated_by, title, format_key, mode_key, origin)
          VALUES ($1, $2, $2, $3, $4, $5, $6::jsonb)
          RETURNING id, workspace_id, title, format_key, mode_key, origin, version, created_at`,
-        [principal.workspaceId, principal.actorId, input.title, input.formatKey, input.modeKey, JSON.stringify(input.origin)],
+        [
+          principal.workspaceId,
+          principal.actorId,
+          input.title,
+          input.formatKey,
+          input.modeKey,
+          JSON.stringify(input.origin),
+        ],
       );
-      await tx.audit?.({ action: "created", targetType: "creative", targetId: row.id });
+      await tx.audit?.({
+        action: "created",
+        targetType: "creative",
+        targetId: row.id,
+      });
       return toCreative(row);
     },
 
-    async updateCreativeTitle(tx, principal, creativeId, expectedVersion, title) {
+    async updateCreativeTitle(
+      tx,
+      principal,
+      creativeId,
+      expectedVersion,
+      title,
+    ) {
       const [row] = await tx.unsafe<CreativeRow>(
         `UPDATE creative_creatives SET title=$4,version=version+1,updated_by=$5,updated_at=now()
           WHERE workspace_id=$1 AND id=$2 AND version=$3 AND archived_at IS NULL
           RETURNING id,workspace_id,title,format_key,mode_key,origin,version,created_at`,
-        [principal.workspaceId, creativeId, expectedVersion, title, principal.actorId],
+        [
+          principal.workspaceId,
+          creativeId,
+          expectedVersion,
+          title,
+          principal.actorId,
+        ],
       );
-      if (row) await tx.audit?.({ action: "title_updated", targetType: "creative", targetId: row.id });
+      if (row)
+        await tx.audit?.({
+          action: "title_updated",
+          targetType: "creative",
+          targetId: row.id,
+        });
       return row ? toCreative(row) : null;
     },
 
@@ -139,7 +199,12 @@ export function createPostgresCreativeRepository(): CreativeRepository {
           RETURNING id,workspace_id,title,format_key,mode_key,origin,version,created_at,updated_at`,
         [principal.workspaceId, creativeId, expectedVersion, principal.actorId],
       );
-      if (archived) await tx.audit?.({ action: "archived", targetType: "creative", targetId: creativeId });
+      if (archived)
+        await tx.audit?.({
+          action: "archived",
+          targetType: "creative",
+          targetId: creativeId,
+        });
       return archived ? toCreative(archived) : null;
     },
 
@@ -156,12 +221,24 @@ export function createPostgresCreativeRepository(): CreativeRepository {
             AND ($5::timestamptz IS NULL OR (c.created_at,c.id) < ($5::timestamptz,$6::uuid))
           ORDER BY c.created_at DESC, c.id DESC
           LIMIT $7`,
-        [principal.workspaceId, query.search || null, query.formatKey ?? null, query.kind ?? null, query.cursor?.createdAt ?? null, query.cursor?.id ?? null, query.limit + 1],
+        [
+          principal.workspaceId,
+          query.search || null,
+          query.formatKey ?? null,
+          query.kind ?? null,
+          query.cursor?.createdAt ?? null,
+          query.cursor?.id ?? null,
+          query.limit + 1,
+        ],
       );
       const hasMore = rows.length > query.limit;
       const creatives = rows.slice(0, query.limit).map(toCreative);
       const last = creatives.at(-1);
-      return { creatives, nextCursor: hasMore && last ? { createdAt: last.createdAt, id: last.id } : null };
+      return {
+        creatives,
+        nextCursor:
+          hasMore && last ? { createdAt: last.createdAt, id: last.id } : null,
+      };
     },
 
     async listVariants(tx, principal, creativeId) {
@@ -171,13 +248,31 @@ export function createPostgresCreativeRepository(): CreativeRepository {
       );
       if (!exists) return null;
       const rows = await tx.unsafe<{
-        id:string; creative_id:string; parent_variant_id:string|null; lifecycle:CreativeVariantRecord["lifecycle"];
-        draft_input:Record<string,unknown>; draft_input_hash:string; script_revision_id:string|null; created_at:Date|string;
-        version:number; submitted_input:Record<string,unknown>|null; input_hash:string|null; result_manifest:Record<string,unknown>|null;
-        script_id:string|null; script_revision:number|null; script_language:string|null; script_body:Record<string,unknown>|null;
-        annotation_id:string|null; annotation_revision:number|null; annotation_caption:string|null; annotation_feedback:string|null;
-        annotation_created_at:Date|string|null; head_version:number|null;
-        job_id:string|null; job_execution_state:string|null; job_settlement_state:string|null;
+        id: string;
+        creative_id: string;
+        parent_variant_id: string | null;
+        lifecycle: CreativeVariantRecord["lifecycle"];
+        draft_input: Record<string, unknown>;
+        draft_input_hash: string;
+        script_revision_id: string | null;
+        created_at: Date | string;
+        version: number;
+        submitted_input: Record<string, unknown> | null;
+        input_hash: string | null;
+        result_manifest: Record<string, unknown> | null;
+        script_id: string | null;
+        script_revision: number | null;
+        script_language: string | null;
+        script_body: Record<string, unknown> | null;
+        annotation_id: string | null;
+        annotation_revision: number | null;
+        annotation_caption: string | null;
+        annotation_feedback: string | null;
+        annotation_created_at: Date | string | null;
+        head_version: number | null;
+        job_id: string | null;
+        job_execution_state: string | null;
+        job_settlement_state: string | null;
       }>(
         `SELECT v.id,v.creative_id,v.parent_variant_id,v.lifecycle,v.draft_input,v.draft_input_hash,v.script_revision_id,v.created_at,v.version,v.submitted_input,v.input_hash,v.result_manifest,
                 s.id AS script_id,s.revision AS script_revision,s.language AS script_language,s.body AS script_body,
@@ -197,88 +292,135 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         [principal.workspaceId, creativeId],
       );
       return rows.map((row) => ({
-        id:row.id,creativeId:row.creative_id,parentVariantId:row.parent_variant_id,lifecycle:row.lifecycle,
-        input:row.submitted_input ?? row.draft_input,inputHash:row.submitted_input ? (row.input_hash ?? row.draft_input_hash) : row.draft_input_hash,scriptId:row.script_revision_id,
-        createdAt:new Date(row.created_at).toISOString(),version:Number(row.version),
-        submittedInput:row.submitted_input,
-        script:row.script_id ? {id:row.script_id,revision:Number(row.script_revision),language:row.script_language!,body:row.script_body!} : null,
-        annotation:row.annotation_id ? {revisionId:row.annotation_id,revision:Number(row.annotation_revision),caption:row.annotation_caption!,feedback:row.annotation_feedback,headVersion:Number(row.head_version),createdAt:new Date(row.annotation_created_at!).toISOString()} : null,
-        job:row.job_id ? {id:row.job_id,executionState:row.job_execution_state!,settlementState:row.job_settlement_state!} : null,
+        id: row.id,
+        creativeId: row.creative_id,
+        parentVariantId: row.parent_variant_id,
+        lifecycle: row.lifecycle,
+        input: row.submitted_input ?? row.draft_input,
+        inputHash: row.submitted_input
+          ? (row.input_hash ?? row.draft_input_hash)
+          : row.draft_input_hash,
+        scriptId: row.script_revision_id,
+        createdAt: new Date(row.created_at).toISOString(),
+        version: Number(row.version),
+        submittedInput: row.submitted_input,
+        script: row.script_id
+          ? {
+              id: row.script_id,
+              revision: Number(row.script_revision),
+              language: row.script_language!,
+              body: row.script_body!,
+            }
+          : null,
+        annotation: row.annotation_id
+          ? {
+              revisionId: row.annotation_id,
+              revision: Number(row.annotation_revision),
+              caption: row.annotation_caption!,
+              feedback: row.annotation_feedback,
+              headVersion: Number(row.head_version),
+              createdAt: new Date(row.annotation_created_at!).toISOString(),
+            }
+          : null,
+        job: row.job_id
+          ? {
+              id: row.job_id,
+              executionState: row.job_execution_state!,
+              settlementState: row.job_settlement_state!,
+            }
+          : null,
       }));
     },
 
     async createVariant(tx, principal, creativeId, input) {
-        const [parent] = await tx.unsafe<{ id: string }>(
-          `SELECT id FROM creative_creatives
+      const [parent] = await tx.unsafe<{ id: string }>(
+        `SELECT id FROM creative_creatives
             WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
             FOR UPDATE`,
-          [principal.workspaceId, creativeId],
-        );
-        if (!parent) throw new CreativeNotFoundError();
-        if (input.parentVariantId) {
-          const [variant] = await tx.unsafe<{ id: string }>(
-            `SELECT id FROM creative_variants
+        [principal.workspaceId, creativeId],
+      );
+      if (!parent) throw new CreativeNotFoundError();
+      if (input.parentVariantId) {
+        const [variant] = await tx.unsafe<{ id: string }>(
+          `SELECT id FROM creative_variants
               WHERE workspace_id = $1 AND creative_id = $2 AND id = $3
                 AND lifecycle <> 'archived'`,
-            [principal.workspaceId, creativeId, input.parentVariantId],
-          );
-          if (!variant) throw new CreativeNotFoundError();
-        }
-        const draftInput = { ...input.input };
-        delete draftInput.snapshotHash;
-        const draftHash = digest({
-          creativeId,
-          parentVariantId: input.parentVariantId ?? null,
-          draftInput,
-          script: input.script ?? null,
-          language: input.language,
-        });
-        const [variant] = await tx.unsafe<{
-          id: string;
-          created_at: Date | string;
-        }>(
-          `INSERT INTO creative_variants
+          [principal.workspaceId, creativeId, input.parentVariantId],
+        );
+        if (!variant) throw new CreativeNotFoundError();
+      }
+      const draftInput = { ...input.input };
+      delete draftInput.snapshotHash;
+      const draftHash = digest({
+        creativeId,
+        parentVariantId: input.parentVariantId ?? null,
+        draftInput,
+        script: input.script ?? null,
+        language: input.language,
+      });
+      const [variant] = await tx.unsafe<{
+        id: string;
+        created_at: Date | string;
+      }>(
+        `INSERT INTO creative_variants
              (workspace_id, creative_id, parent_variant_id, created_by, draft_input, draft_input_hash)
            VALUES ($1, $2, $3, $4, $5::jsonb, $6)
            RETURNING id, created_at`,
-          [principal.workspaceId, creativeId, input.parentVariantId ?? null, principal.actorId, JSON.stringify(draftInput), draftHash],
-        );
-        let scriptId: string | null = null;
-        if (input.script) {
-          const [script] = await tx.unsafe<{ id: string }>(
-            `INSERT INTO creative_scripts (workspace_id, creative_id, revision, language, body, created_by)
+        [
+          principal.workspaceId,
+          creativeId,
+          input.parentVariantId ?? null,
+          principal.actorId,
+          JSON.stringify(draftInput),
+          draftHash,
+        ],
+      );
+      let scriptId: string | null = null;
+      if (input.script) {
+        const [script] = await tx.unsafe<{ id: string }>(
+          `INSERT INTO creative_scripts (workspace_id, creative_id, revision, language, body, created_by)
              SELECT $1, $2, COALESCE(MAX(revision), 0) + 1, $3, $4::jsonb, $5
                FROM creative_scripts WHERE workspace_id = $1 AND creative_id = $2
              RETURNING id`,
-            [principal.workspaceId, creativeId, input.language, JSON.stringify({ text: input.script }), principal.actorId],
-          );
-          scriptId = script.id;
-          await tx.unsafe(
-            `UPDATE creative_variants SET script_revision_id=$3,version=version+1,updated_at=now()
-              WHERE workspace_id=$1 AND id=$2`,
-            [principal.workspaceId, variant.id, script.id],
-          );
-        }
-        const [annotation] = await tx.unsafe<{ id: string }>(
-          `INSERT INTO creative_annotation_revisions(workspace_id,variant_id,revision,caption,feedback,edited_by)
-           VALUES ($1,$2,1,'',NULL,$3) RETURNING id`,
-          [principal.workspaceId, variant.id, principal.actorId],
+          [
+            principal.workspaceId,
+            creativeId,
+            input.language,
+            JSON.stringify({ text: input.script }),
+            principal.actorId,
+          ],
         );
+        scriptId = script.id;
         await tx.unsafe(
-          `INSERT INTO creative_annotation_heads(workspace_id,variant_id,revision_id) VALUES ($1,$2,$3)`,
-          [principal.workspaceId, variant.id, annotation.id],
+          `UPDATE creative_variants SET script_revision_id=$3,version=version+1,updated_at=now()
+              WHERE workspace_id=$1 AND id=$2`,
+          [principal.workspaceId, variant.id, script.id],
         );
-        await tx.audit?.({ action: "variant.created", targetType: "variant", targetId: variant.id });
-        return {
-          id: variant.id,
-          creativeId,
-          parentVariantId: input.parentVariantId ?? null,
-          lifecycle: "draft" as const,
-          input: draftInput,
-          inputHash: draftHash,
-          scriptId,
-          createdAt: new Date(variant.created_at).toISOString(),
-        } satisfies CreativeVariantRecord;
+      }
+      const [annotation] = await tx.unsafe<{ id: string }>(
+        `INSERT INTO creative_annotation_revisions(workspace_id,variant_id,revision,caption,feedback,edited_by)
+           VALUES ($1,$2,1,'',NULL,$3) RETURNING id`,
+        [principal.workspaceId, variant.id, principal.actorId],
+      );
+      await tx.unsafe(
+        `INSERT INTO creative_annotation_heads(workspace_id,variant_id,revision_id) VALUES ($1,$2,$3)`,
+        [principal.workspaceId, variant.id, annotation.id],
+      );
+      await tx.audit?.({
+        action: "variant.created",
+        targetType: "variant",
+        targetId: variant.id,
+      });
+      return {
+        id: variant.id,
+        creativeId,
+        parentVariantId: input.parentVariantId ?? null,
+        lifecycle: "draft" as const,
+        input: draftInput,
+        inputHash: draftHash,
+        scriptId,
+        createdAt: new Date(variant.created_at).toISOString(),
+      } satisfies CreativeVariantRecord;
     },
   };
 }

@@ -1,4 +1,7 @@
-import { deleteAdSet, putAdSet } from "@/modules/advertising/presentation/routes";
+import {
+  deleteAdSet,
+  putAdSet,
+} from "@/modules/advertising/presentation/routes";
 
 export const runtime = "nodejs";
 export const PUT = putAdSet;

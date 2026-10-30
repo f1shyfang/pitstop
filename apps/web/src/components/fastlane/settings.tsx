@@ -1,17 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import {
+  useWorkspace,
+  type WorkspaceState,
+} from "@/components/providers/workspace-provider";
 import { PaidAdvertisingSettings } from "@/modules/advertising/presentation/paid-advertising-settings";
-import { ApiEntitlementPanel } from "@/modules/billing/client/ApiEntitlement";
-import { BillingSettings } from "@/modules/billing/client/BillingSettings";
 import {
   IdentityAccount,
-  IdentityActivity,
   IdentityLanguage,
-  IdentityMembers,
   IdentityNotifications,
-  IdentityProfilePreferences,
   IdentityWorkspaces,
 } from "@/modules/identity/client/settings";
 import {
@@ -19,20 +17,49 @@ import {
   usePlanningFetch,
   usePlanningWorkspace,
 } from "@/modules/planning/client/api";
-import { WarmedPanel } from "@/modules/provisioning/client/warmed-panel";
-import { ConnectionsClient } from "@/modules/publishing/client/connections-client";
+import { ExistingAccountSetup } from "@/modules/provisioning/client/existing-account-setup";
 import { InfoRow, ThemeSwitch } from "./app";
 
 import { settingsGroups } from "./data";
-import {
-  Button,
-  Icon,
-  Modal,
-  PageHeader,
-  Pills,
-  Toggle,
-  useStored,
-} from "./ui";
+import { Button, Icon, Modal, PageHeader, Pills, Toggle } from "./ui";
+
+const tourSteps = [
+  {
+    title: "Home",
+    description: "See your workspace overview and recent chats.",
+    href: "/home",
+  },
+  {
+    title: "Strategy",
+    description: "Plan campaigns and review briefs in this workspace.",
+    href: "/strategy",
+  },
+  {
+    title: "Studio",
+    description: "Explore creative tools and their current availability.",
+    href: "/studio",
+  },
+  {
+    title: "Radar",
+    description: "Review public competitor observations and research.",
+    href: "/radar",
+  },
+  {
+    title: "Brand",
+    description: "Review the brand context available in this workspace.",
+    href: "/brand",
+  },
+] as const;
+
+function tourScopeKey(state: WorkspaceState, path: string): string {
+  return JSON.stringify([
+    state.status,
+    state.actor?.id ?? null,
+    state.selectedWorkspace?.id ?? null,
+    state.generation,
+    path,
+  ]);
+}
 
 type Props = {
   path: string;
@@ -42,12 +69,35 @@ type Props = {
 };
 export function Settings(props: Props) {
   const { path, dark, setDark, notify } = props;
+  const workspace = useWorkspace();
+  const activeTourScope = tourScopeKey(workspace.current(), path);
   const slug = path.split("/")[2] || "";
+  const canonicalSlug =
+    slug === "warmed" || slug === "warmed-accounts" ? "account-setup" : slug;
   const title =
-    settingsGroups.flatMap((g) => g.items).find((i) => i[2] === slug)?.[0] ||
-    "Settings";
+    settingsGroups
+      .flatMap((g) => g.items)
+      .find((i) => i[2] === canonicalSlug)?.[0] || "Settings";
   const [modal, setModal] = useState("");
   const [tour, setTour] = useState(0);
+  const [capturedTourScope, setCapturedTourScope] = useState("");
+  const tourOpen = modal === "tour" && capturedTourScope === activeTourScope;
+  useEffect(() => {
+    if (modal === "tour" && !tourOpen) setModal("");
+  }, [modal, tourOpen]);
+  const openTour = () => {
+    const current = workspace.current();
+    if (
+      current.status !== "ready" ||
+      !current.actor ||
+      !current.selectedWorkspace ||
+      tourScopeKey(current, path) !== activeTourScope
+    )
+      return;
+    setTour(0);
+    setCapturedTourScope(activeTourScope);
+    setModal("tour");
+  };
   return (
     <div
       className={`settings-page ${slug === "billing" ? "billing-page" : ""}`}
@@ -83,29 +133,18 @@ export function Settings(props: Props) {
           <section className="surface section-space">
             <InfoRow
               title="Tour of Slowlane"
-              description="A one-minute look at Home, Strategy, Studio, Radar and Brand, led by Relay."
+              description="A short, static guide to five workspace sections."
             >
-              <Button
-                onClick={() => {
-                  setTour(0);
-                  setModal("tour");
-                }}
-              >
-                Replay the tour
-              </Button>
+              <Button onClick={openTour}>Replay the tour</Button>
             </InfoRow>
           </section>
         </>
-      ) : slug === "billing" ? (
-        <Billing />
+      ) : ["billing", "api", "members", "activity"].includes(slug) ? (
+        <DeferredSettings slug={slug} />
       ) : slug === "account" ? (
-        <Account notify={notify} />
+        <Account />
       ) : slug === "workspaces" ? (
         <Workspaces notify={notify} />
-      ) : slug === "members" ? (
-        <Members notify={notify} />
-      ) : slug === "activity" ? (
-        <Activity />
       ) : slug === "post-choices" ? (
         <PostChoices />
       ) : slug === "agent" ? (
@@ -118,34 +157,18 @@ export function Settings(props: Props) {
         <Language />
       ) : slug === "integrations" ? (
         <Integrations path={path} notify={notify} />
-      ) : slug === "api" ? (
-        <Api />
-      ) : slug === "warmed-accounts" ? (
-        <Warmed />
+      ) : canonicalSlug === "account-setup" ? (
+        <AccountSetup notify={notify} />
       ) : null}
-      {modal === "tour" && (
+      {tourOpen && (
         <Modal
           title={`Tour of Slowlane · ${tour + 1} of 5`}
           onClose={() => setModal("")}
         >
-          <h2>{["Home", "Strategy", "Studio", "Radar", "Brand"][tour]}</h2>
-          <p>
-            {
-              [
-                "The one thing that needs you, your pace, and what Relay is doing.",
-                "Plan campaigns for your audience and see what’s coming up in your calendar.",
-                "Pick a format, make a post, and find every piece in your Library.",
-                "See the Meta ads your competitors are running.",
-                "The facts, products and voice Relay uses before making anything.",
-              ][tour]
-            }
-          </p>
+          <h2>{tourSteps[tour].title}</h2>
+          <p>{tourSteps[tour].description}</p>
           <div className="modal-actions">
-            <Button
-              href={["/home", "/strategy", "/studio", "/radar", "/brand"][tour]}
-            >
-              Open page
-            </Button>
+            <Button href={tourSteps[tour].href}>Open page</Button>
             <Button
               className="dark"
               onClick={() => (tour < 4 ? setTour(tour + 1) : setModal(""))}
@@ -572,67 +595,34 @@ function Agent() {
     </section>
   );
 }
-function Account({ notify: _notify }: { notify: (s: string) => void }) {
-  const [attribution, setAttribution] = useStored("attribution", true);
-  const [modal, setModal] = useState("");
+function Account() {
   return (
     <>
       <IdentityAccount />
-      <IdentityProfilePreferences />
-      <section className="surface section-space">
-        <h2 className="label">Privacy</h2>
-        <InfoRow
-          title="Ad attribution"
-          description="Used to connect signups and subscription payments to ads. Turning it off clears saved click data and stops pending ad events. Product analytics stay on, and events already sent cannot be recalled."
-        >
-          <span>{attribution ? "Allowed" : "Off"}</span>
-          <Toggle
-            label="Ad attribution"
-            value={attribution}
-            onChange={setAttribution}
-          />
-        </InfoRow>
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Classic app</h2>
-        <p>
-          The classic app stays open for this workspace until its sunset. The
-          date is not set yet.
-        </p>
-        <Button onClick={() => setModal("Classic app")}>Back to classic</Button>
-      </section>
-      <section className="surface section-space">
-        <h2 className="label">Your account</h2>
-        <InfoRow
-          title="Delete your account"
-          description="Removes you, and every workspace you own. You confirm by typing your email."
-        >
-          <Button className="danger" onClick={() => setModal("Delete account")}>
-            Delete account
-          </Button>
-        </InfoRow>
-      </section>
-      {modal && (
-        <Modal title={modal} onClose={() => setModal("")}>
-          <p>
-            {modal === "Classic app"
-              ? "The classic Slowlane app is a separate application. This replica covers the current interface."
-              : "Account security and session actions require a live authentication service. This local replica does not change your source account."}
-          </p>
-          <Button onClick={() => setModal("")}>Done</Button>
-        </Modal>
-      )}
+      <DeferredSettings slug="account-administration" />
     </>
   );
 }
 function Workspaces({ notify }: { notify: (s: string) => void }) {
   return <IdentityWorkspaces notify={notify} />;
 }
-function Members({ notify }: { notify: (s: string) => void }) {
-  return <IdentityMembers notify={notify} />;
-}
-function Activity() {
-  return <IdentityActivity />;
+function DeferredSettings({ slug }: { slug: string }) {
+  const label =
+    slug === "members"
+      ? "Workspace members"
+      : slug === "activity"
+        ? "Workspace activity"
+        : slug === "account-administration"
+          ? "Account administration"
+          : slug === "api"
+            ? "API access"
+            : "Billing";
+  return (
+    <section className="surface section-space">
+      <h2 className="label">{label}</h2>
+      <p>This feature is unavailable during the pilot.</p>
+    </section>
+  );
 }
 
 function Integrations({
@@ -645,7 +635,7 @@ function Integrations({
   if (path.endsWith("ad-account")) return <PaidAdvertisingSettings />;
   return (
     <>
-      <ConnectionsClient notify={notify} />
+      <ExistingAccountSetup notify={notify} />
       <section className="surface section-space">
         <h2 className="label">Ads</h2>
         <InfoRow
@@ -653,20 +643,13 @@ function Integrations({
           description="Relay runs paid posts from it"
         >
           <Button href="/settings/integrations/ad-account">
-            On paid plans ›
+            Open ad account settings ›
           </Button>
         </InfoRow>
       </section>
     </>
   );
 }
-function Api() {
-  return <ApiEntitlementPanel />;
-}
-function Warmed() {
-  return <WarmedPanel />;
-}
-function Billing() {
-  const { request } = useWorkspaceApi();
-  return <BillingSettings request={request} />;
+function AccountSetup({ notify }: { notify: (s: string) => void }) {
+  return <ExistingAccountSetup notify={notify} />;
 }

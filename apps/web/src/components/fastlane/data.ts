@@ -316,22 +316,11 @@ export const initialPosts: Post[] = postTitles.map((title, id) => ({
 export const settingsGroups = [
   {
     title: "You",
-    items: [
-      ["Account", "Your name, email, sign-in and preferences.", "account"],
-    ],
+    items: [["Account", "Your signed-in account and sign-out.", "account"]],
   },
   {
-    title: "Workspace and plan",
-    items: [
-      ["Workspaces", "Switch, rename or add a workspace.", "workspaces"],
-      ["Members", "Who works in this workspace with you.", "members"],
-      [
-        "Plan and spend",
-        "Your plan, credits, storage and invoices.",
-        "billing",
-      ],
-      ["Activity", "Everything that ran, and who ran it.", "activity"],
-    ],
+    title: "Workspace",
+    items: [["Workspaces", "Switch, rename or add a workspace.", "workspaces"]],
   },
   {
     title: "Relay",
@@ -359,16 +348,15 @@ export const settingsGroups = [
     title: "Connections",
     items: [
       [
-        "Warmed accounts",
-        "TikTok and Instagram accounts we warm up for you.",
-        "warmed-accounts",
+        "Account setup",
+        "Connect social accounts you already own.",
+        "account-setup",
       ],
       [
         "Integrations",
         "Social accounts, ad accounts and your website.",
         "integrations",
       ],
-      ["API", "Keys, and extra content made through the API.", "api"],
     ],
   },
 ];

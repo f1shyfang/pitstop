@@ -748,6 +748,50 @@ await page.evaluate(() => {
         version: 2,
       });
     }
+    const billingSummary = value.match(
+      /^\/api\/billing\/workspaces\/([^/?]+)\/summary$/,
+    );
+    if (billingSummary && method === "GET") {
+      const [, workspaceId] = billingSummary;
+      const identity = window.__identitySnapshot?.();
+      const workspaceIds = window.__identityWorkspaces?.() ?? [];
+      if (
+        identity?.status !== "ready" ||
+        !identity.actorId ||
+        !workspaceIds.includes(workspaceId)
+      )
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: "NOT_FOUND",
+              message: "Resource not found.",
+              requestId: "ui-harness",
+            },
+          }),
+          { status: 404, headers: { "content-type": "application/json" } },
+        );
+      return envelope({
+        availability: {
+          state: "unconfigured",
+          reason: "workspace_billing_unconfigured",
+        },
+        scope: "workspace",
+        plan: null,
+        credits: null,
+        capabilities: [
+          "creative.dispatch",
+          "creative.static",
+          "creative.video",
+          "storage.write",
+          "api.access",
+        ].map((capability) => ({
+          capability,
+          decision: "unavailable",
+          reason: "workspace_billing_unconfigured",
+        })),
+        asOf: new Date().toISOString(),
+      });
+    }
     if (value.startsWith("/api/test/")) {
       const kind = new URLSearchParams(value.split("?")[1] || "").get("kind");
       const status =
@@ -1264,15 +1308,22 @@ await page.waitForFunction(
     window.__identitySnapshot?.().status === "ready" &&
     window.__identitySnapshot?.().actorId === "actor-a",
 );
-await page.evaluate(() => {
+await page.evaluate(async () => {
   window.__workspaceOwner["workspace-a"] = "actor-a";
-  void window.__identityRefresh?.();
+  await window.__identityRefresh?.();
 });
-await page.waitForFunction(
-  () =>
-    window.__identitySnapshot?.().status === "ready" &&
-    window.__identitySnapshot?.().role === "owner",
-);
+await page.waitForFunction(() => {
+  const state = window.__identitySnapshot?.();
+  const workspaces = window.__identityWorkspaces?.() ?? [];
+  return (
+    state?.status === "ready" &&
+    state.actorId === "actor-a" &&
+    state.role === "owner" &&
+    state.workspaceId === "workspace-a" &&
+    workspaces.includes("workspace-a") &&
+    workspaces.includes("workspace-b")
+  );
+});
 await page.screenshot({
   path: path.join(evidenceDirectory, "identity-provider-browser.png"),
   fullPage: true,
@@ -1302,6 +1353,61 @@ await page.screenshot({
 });
 await page.setViewportSize({ width: 1280, height: 850 });
 await page.evaluate(() => window.__identityOpenShell());
+await page.evaluate(() => window.__identityNavigate("/settings/account"));
+await page.getByRole("heading", { name: "Profile and security" }).waitFor();
+await page
+  .getByText("Unavailable. Ad attribution controls are not connected yet.", {
+    exact: true,
+  })
+  .waitFor();
+await page
+  .getByText("The classic app is unavailable from this release.", {
+    exact: true,
+  })
+  .waitFor();
+await page
+  .getByText("Account deletion is unavailable in this release.", {
+    exact: true,
+  })
+  .waitFor();
+assert(
+  (await page.getByRole("switch", { name: "Ad attribution" }).count()) === 0,
+  "Unavailable attribution still exposes an enabled setting.",
+);
+assert(
+  (await page
+    .getByRole("button", { name: "Back to classic", exact: true })
+    .count()) === 0,
+  "Unavailable classic app still exposes an action.",
+);
+assert(
+  (await page
+    .getByRole("button", { name: "Delete account", exact: true })
+    .count()) === 0,
+  "Unavailable account deletion still exposes an action.",
+);
+const accountSettingsCopy = (
+  (await page.locator(".settings-page").textContent()) ?? ""
+).toLowerCase();
+for (const obsoleteClaim of [
+  "clears saved click data",
+  "stops pending ad events",
+  "stays open for this workspace",
+  "until its sunset",
+  "removes you, and every workspace you own",
+  "confirm by typing your email",
+]) {
+  assert(
+    !accountSettingsCopy.includes(obsoleteClaim),
+    `Account settings still contain the obsolete claim: ${obsoleteClaim}`,
+  );
+}
+await page.getByText("Mock Clerk profile settings", { exact: true }).waitFor();
+await page.getByRole("button", { name: "Sign out", exact: true }).waitFor();
+await page.getByLabel("Timezone").waitFor();
+await page.getByLabel("Region").waitFor();
+await page.evaluate(() => window.__identityNavigate("/settings/members"));
+await page.getByRole("heading", { name: "People" }).waitFor();
 if (process.env.WORKSPACE_LAYOUT_REGRESSION === "1") {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(() => {
@@ -1376,7 +1482,72 @@ if (process.env.WORKSPACE_LAYOUT_REGRESSION === "1") {
 }
 await page.evaluate(() => window.__identityNavigate("/settings/members"));
 await page.getByRole("heading", { name: "People" }).waitFor();
+const workspaceSelectorDiagnostics = () =>
+  page.evaluate(() => {
+    const state = window.__identitySnapshot?.();
+    const selector = document.querySelector(".workspace-select");
+    const popover = document.querySelector(".workspace-popover");
+    return {
+      status: state?.status ?? null,
+      actorId: state?.actorId ?? null,
+      workspaceId: state?.workspaceId ?? null,
+      generation: state?.generation ?? null,
+      workspaceIds: window.__identityWorkspaces?.() ?? [],
+      selectorVisible: !!selector && selector.getClientRects().length > 0,
+      selectorDisabled:
+        selector instanceof HTMLButtonElement ? selector.disabled : null,
+      popoverOpen: !!popover,
+      options: popover
+        ? [...popover.querySelectorAll("button")].map((button) => ({
+            name: button.textContent?.trim() ?? "",
+            disabled: button.disabled,
+          }))
+        : [],
+    };
+  });
+await page
+  .waitForFunction(
+    () => {
+      const state = window.__identitySnapshot?.();
+      const selector = document.querySelector(".workspace-select");
+      const workspaces = window.__identityWorkspaces?.() ?? [];
+      return (
+        window.__identityPath === "/settings/members" &&
+        state?.status === "ready" &&
+        state.actorId === "actor-a" &&
+        state.workspaceId === "workspace-a" &&
+        workspaces.includes("workspace-a") &&
+        workspaces.includes("workspace-b") &&
+        selector instanceof HTMLButtonElement &&
+        !selector.disabled
+      );
+    },
+    null,
+    { timeout: 5000 },
+  )
+  .catch(async () => {
+    throw new Error(
+      `Workspace selector prerequisites were not ready: ${JSON.stringify(await workspaceSelectorDiagnostics())}`,
+    );
+  });
 await page.locator(".workspace-select").click();
+await page
+  .waitForFunction(() => !!document.querySelector(".workspace-popover"), null, {
+    timeout: 2000,
+  })
+  .catch(async () => {
+    throw new Error(
+      `Workspace popover did not open: ${JSON.stringify(await workspaceSelectorDiagnostics())}`,
+    );
+  });
+const workspaceMenu = await workspaceSelectorDiagnostics();
+const betaWorkspaceOption = workspaceMenu.options.find(
+  (option) => option.name === "Beta workspace",
+);
+assert(
+  betaWorkspaceOption && !betaWorkspaceOption.disabled,
+  `Beta workspace was not an enabled menu option: ${JSON.stringify(workspaceMenu)}`,
+);
 await page.getByRole("button", { name: "Beta workspace", exact: true }).click();
 await page.waitForFunction(
   () =>

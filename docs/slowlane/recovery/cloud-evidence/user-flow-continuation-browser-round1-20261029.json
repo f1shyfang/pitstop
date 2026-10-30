@@ -1,0 +1,256 @@
+{
+  "scope": "local user journeys with synthetic external Clerk boundary only",
+  "applicationSource": "803ce568f8d6674f99e38268a109e60825ed4d79",
+  "applicationHarnessSource": "67a130ed403041887a441665010d072e3b6f637e",
+  "runners": {
+    "p0Split": "5423942ac0d03f912903299e3385fd5285c1a952",
+    "creativeFinal": "790cd9bc4d3509b42e0a7d532ad2aec7a267c5b9",
+    "p1Broad": "43e56087bd5426ced15c5d2c01a463abe739d5a2"
+  },
+  "observations": [
+    {
+      "run": "p0Split",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root5/p0-split-final/p0-journeys-1793229857485.json",
+      "sha256": "47287aff4c5d8100885e3ef03e5cea834b12294d830fe297d891eff08198e6ed",
+      "cases": [
+        {
+          "name": "Identity bootstrap",
+          "status": "skipped",
+          "reason": "Resume scope runs only selected post-Identity journeys; it does not rerun or replace the original Identity receipt.",
+          "evidence": {}
+        },
+        {
+          "name": "Resume existing owner workspace",
+          "status": "passed",
+          "reason": null,
+          "evidence": {
+            "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+            "role": "owner",
+            "selectedWorkspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642"
+          }
+        },
+        {
+          "name": "Brand profile, rules and revision conflicts",
+          "status": "passed",
+          "reason": null,
+          "evidence": {
+            "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+            "revision": 14,
+            "profileName": "P0 Brand 1793229871452",
+            "ruleRemoved": true,
+            "conflictStatus": 409
+          }
+        },
+        {
+          "name": "Brand product creation and active-product persistence",
+          "status": "passed",
+          "reason": null,
+          "evidence": {
+            "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+            "productId": "3e727ebe-df08-4db0-98fe-f16be9efeba6",
+            "profileRevision": 17,
+            "productPreservedForP1": true,
+            "isolationWorkspaceId": null
+          }
+        },
+        {
+          "name": "Creative draft and library persistence",
+          "status": "failed",
+          "reason": "TimeoutError: locator.waitFor: Timeout 8000ms exceeded. Call log: - waiting for getByText('P0 offline draft 1793229926520', { exact: true }) to be visible",
+          "evidence": {}
+        },
+        {
+          "name": "Creative script revision and exact readback",
+          "status": "blocked",
+          "reason": "Error: The same-run Creative draft ID is unavailable; script revision is blocked.",
+          "evidence": {}
+        },
+        {
+          "name": "Creative persona create and read persistence",
+          "status": "passed",
+          "reason": null,
+          "evidence": {
+            "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+            "personaId": "2809a4a0-fa17-4f43-8dad-62149c98fd80",
+            "name": "P0 persona 1793229956307",
+            "trainingRequested": false,
+            "baseMediaAttached": false
+          }
+        },
+        {
+          "name": "Outsider workspace isolation",
+          "status": "passed",
+          "reason": null,
+          "evidence": {
+            "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+            "status": 404
+          }
+        }
+      ]
+    },
+    {
+      "run": "creativeFinal",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root5/p0-creative-final/p0-journeys-1793230129041.json",
+      "sha256": "ab6be39d547802a18081f5eeb402b3770362e2f500c78439d858b77aeaae7e64",
+      "cases": [
+        {
+          "name": "Identity bootstrap",
+          "status": "skipped",
+          "reason": "Resume scope runs only selected post-Identity journeys; it does not rerun or replace the original Identity receipt.",
+          "evidence": {}
+        },
+        {
+          "name": "Resume existing owner workspace",
+          "status": "passed",
+          "reason": null,
+          "evidence": {
+            "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+            "role": "owner",
+            "selectedWorkspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642"
+          }
+        },
+        {
+          "name": "Creative draft and library persistence",
+          "status": "passed",
+          "reason": null,
+          "evidence": {
+            "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+            "creativeId": "a9086f3a-afe3-4c66-840b-55bca3a5bab8",
+            "title": "P0 offline draft 1793230141422",
+            "creativeVersion": 1,
+            "variantIds": [
+              "5a6c3de8-13b7-40cd-8746-e30e82478f2d"
+            ],
+            "generationCapabilityUnavailable": true
+          }
+        },
+        {
+          "name": "Creative script revision and exact readback",
+          "status": "failed",
+          "reason": "TimeoutError: locator.fill: Timeout 30000ms exceeded. Call log: - waiting for getByRole('textbox', { name: 'New script revision' })",
+          "evidence": {}
+        },
+        {
+          "name": "Creative persona create and read persistence",
+          "status": "passed",
+          "reason": null,
+          "evidence": {
+            "workspaceId": "0cdc2de7-4b44-44b6-8caa-cdd9f7fd7642",
+            "personaId": "8e32f9c2-53f1-4e7e-9a21-4ea2d8914fb1",
+            "name": "P0 persona 1793230200188",
+            "trainingRequested": false,
+            "baseMediaAttached": false
+          }
+        }
+      ]
+    },
+    {
+      "run": "p1Broad",
+      "path": "/workspace/slowlane-private-user-flows-20261029/root5/p1-broad/p1-user-flows-3aa0ef07-0958-46af-88db-0ac5a912f6c6.json",
+      "sha256": "ce59a76f174bccaa193dc1e6c6f8c0898974f73954f53bb4888d57eca8f9fd55",
+      "cases": [
+        {
+          "name": "Planning workspace goal save and readback",
+          "status": "hold",
+          "reason": "flow_resource_close_unacknowledged",
+          "evidence": {}
+        },
+        {
+          "name": "Planning saved post preferences",
+          "status": "hold",
+          "reason": "overall_browser_cleanup_unacknowledged",
+          "evidence": {}
+        },
+        {
+          "name": "Planning audience create and server readback",
+          "status": "failed",
+          "reason": "locator.waitFor: Timeout 6000ms exceeded. Call log: - waiting for getByRole('heading', { name: 'New campaign', exact: true }) to be visible",
+          "evidence": {}
+        },
+        {
+          "name": "Planning manual campaign and angle draft",
+          "status": "failed",
+          "reason": "locator.click: Timeout 6000ms exceeded. Call log: - waiting for locator('.info-row').filter({ hasText: 'P1 audience 3aa0ef0709' }).getByRole('button', { name: 'Plan for this audience', exact: true })",
+          "evidence": {}
+        },
+        {
+          "name": "Intelligence Radar competitor create and readback",
+          "status": "failed",
+          "reason": "locator.click: Timeout 6000ms exceeded. Call log: - waiting for getByRole('heading', { name: /^Competitors(?:\\s+\\d+)?$/ }).locator('..').getByRole('button', { name: 'Add', exact: true })",
+          "evidence": {}
+        },
+        {
+          "name": "Advertising offline campaign, ad set, budget validation, and ad draft capability",
+          "status": "failed",
+          "reason": "locator.waitFor: Timeout 6000ms exceeded. Call log: - waiting for getByRole('listitem').filter({ hasText: 'P1 offline campaign 3aa0ef0709' }) to be visible - waiting for\" [url]\" navigation to finish..",
+          "evidence": {}
+        },
+        {
+          "name": "Publishing platform request, connections, and draft reads",
+          "status": "hold",
+          "reason": "flow_resource_close_unacknowledged",
+          "evidence": {}
+        },
+        {
+          "name": "Performance scoped analytics and filters (read-only)",
+          "status": "blocked",
+          "reason": "billing_entitlement_denied",
+          "evidence": {}
+        },
+        {
+          "name": "Provisioning orders, accounts, and provider availability (read-only)",
+          "status": "unsupported",
+          "reason": null,
+          "evidence": {}
+        },
+        {
+          "name": "Intelligence audience editor",
+          "status": "unsupported",
+          "reason": "no_reachable_app_route_in_reviewed_source",
+          "evidence": {}
+        }
+      ]
+    }
+  ],
+  "independentRetainedDbReadback": {
+    "path": "/workspace/slowlane-private-user-flows-20261029/root5/nonbilling-db-summary-after-creative.json",
+    "sha256": "51fc1051809c53f94a4e216679f323393259583fc93ff248aa670c78e091851f",
+    "verifiedIds": {
+      "activeBrandProduct": "3e727ebe-df08-4db0-98fe-f16be9efeba6",
+      "archivedBrandProduct": "acbf3824-6fb7-442e-a671-1163f1cd0555",
+      "creative": "a9086f3a-afe3-4c66-840b-55bca3a5bab8",
+      "persona": "8e32f9c2-53f1-4e7e-9a21-4ea2d8914fb1",
+      "objectiveVersion2": "2df35d6b-b447-44b6-80ac-65c53ae7c50d"
+    }
+  },
+  "newBlocker": {
+    "path": "apps/web/src/components/fastlane/studio.tsx",
+    "line": 1176,
+    "error": "TypeError: script.trim is not a function",
+    "scope": "opening saved creative script revision editor",
+    "reassessment": "bounded script-body contract repair assigned separately after reporting; no claim of full Creative journey acceptance"
+  },
+  "cleanup": {
+    "identity": {
+      "oid": "506874",
+      "current_user": "slowlane_test",
+      "session_user": "slowlane_test",
+      "postmaster": "2026-10-28 23:02:18.473202+00"
+    },
+    "sessions": [],
+    "server": {
+      "pid": 7318,
+      "exitCode": 0,
+      "signal": null,
+      "elapsedMs": 1120545,
+      "logSha256": "29b37fe5abd3f1681c29196b0d62a3625a1a7faec26a4775411e3eb652fae1dc",
+      "at": "2026-10-28T23:30:49.218Z"
+    },
+    "noDatabaseDropped": true,
+    "status": "owned-server-stopped-database-retained",
+    "at": "2026-10-28T23:31:07.778Z"
+  },
+  "billingAcceptance": false,
+  "liveAuthAcceptance": false,
+  "wholeDomainAcceptance": false
+}

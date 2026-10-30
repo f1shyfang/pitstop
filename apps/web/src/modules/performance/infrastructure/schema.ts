@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -84,7 +85,7 @@ export const performanceConsentJobs = pgTable(
     jobKind: varchar("job_kind", { length: 24 }).notNull(),
     status: varchar("status", { length: 16 }).default("queued").notNull(),
     attempts: integer("attempts").default(0).notNull(),
-    fence: bigint("fence", { mode: "bigint" }).default(BigInt(0)).notNull(),
+    fence: bigint("fence", { mode: "bigint" }).default(sql`0`).notNull(),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -111,7 +112,7 @@ export const performanceRetentionJobs = pgTable(
     runDate: date("run_date").notNull(),
     status: varchar("status", { length: 16 }).default("queued").notNull(),
     attempts: integer("attempts").default(0).notNull(),
-    fence: bigint("fence", { mode: "bigint" }).default(BigInt(0)).notNull(),
+    fence: bigint("fence", { mode: "bigint" }).default(sql`0`).notNull(),
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
       .defaultNow()
@@ -719,7 +720,7 @@ export const performanceAttributionJobs = pgTable(
     sourceEventId: varchar("source_event_id", { length: 200 }).notNull(),
     state: varchar("state", { length: 16 }).default("queued").notNull(),
     attempts: integer("attempts").default(0).notNull(),
-    fence: bigint("fence", { mode: "bigint" }).default(BigInt(0)).notNull(),
+    fence: bigint("fence", { mode: "bigint" }).default(sql`0`).notNull(),
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
       .defaultNow()

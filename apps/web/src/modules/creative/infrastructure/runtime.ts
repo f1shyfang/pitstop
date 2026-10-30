@@ -1,31 +1,49 @@
+import { formats as studioFormats } from "@/components/fastlane/data";
+import { requireServiceCapability } from "@/lib/jobs/service";
+import { createAnnotationService } from "../application/annotations";
 import { createCreativeService } from "../application/creative-service";
-import { createGenerationRunner, createGenerationService, type GenerationRepository, type GenerationAccessPort, type GenerationBillingPort, type GenerationCapabilityPort, type OutputMaterializer } from "../application/generation-jobs";
-import type { CreativeIdentityPort, CreativeRepository } from "../domain/contracts";
-import { createCreativeCollectionHandlers, createCreativeVariantHandler } from "../presentation/creative-handlers";
+import {
+  createGenerationRunner,
+  createGenerationService,
+  type GenerationAccessPort,
+  type GenerationBillingPort,
+  type GenerationCapabilityPort,
+  type GenerationRepository,
+  GenerationUnavailableError,
+  type OutputMaterializer,
+} from "../application/generation-jobs";
+import type {
+  MediaProbePort,
+  MediaQuotaPort,
+  PrivateObjectStoragePort,
+} from "../application/media-service";
+import { createScriptService } from "../application/scripts";
+import type {
+  CreativeIdentityPort,
+  CreativeRepository,
+} from "../domain/contracts";
+import { createAnnotationHandlers } from "../presentation/annotation-handlers";
+import {
+  createCreativeCollectionHandlers,
+  createCreativeVariantHandler,
+} from "../presentation/creative-handlers";
 import { createGenerationHandlers } from "../presentation/generation-handlers";
 import { createCreativeRunnerHandler } from "../presentation/runner-handler";
-import { createAnnotationService } from "../application/annotations";
-import { postgresAnnotationRepository } from "./postgres-annotation-repository";
-import { createAnnotationHandlers } from "../presentation/annotation-handlers";
-import { createScriptService } from "../application/scripts";
-import { postgresScriptRepository } from "./postgres-script-repository";
 import { createScriptHandlers } from "../presentation/script-handlers";
-import type { GenerationProvider } from "./providers/contracts";
 import { createAppCreativeSql } from "./app-creative-sql";
-import { createPostgresCreativeRepository } from "./postgres-creative-repository";
-import { createPostgresGenerationRepository } from "./postgres-generation-repository";
-import { sharedCreativeIdentity } from "./shared-identity";
-import { requireServiceCapability } from "@/lib/jobs/service";
-import { GenerationUnavailableError } from "../application/generation-jobs";
+import { createPostgresGenerationAccess } from "./generation-access";
+import { createDecodedMediaProbe } from "./media/decoded-media-probe";
 import { createCreativeMediaRuntime } from "./media/media-runtime";
 import type { MediaQuotaTerminalReconciler } from "./media/postgres-media-recovery-repository";
-import { createReplicateProviderFromEnv } from "./providers/replicate-provider";
 import { createS3PrivateMediaStorageFromEnv } from "./media/s3-private-storage";
-import { createDecodedMediaProbe } from "./media/decoded-media-probe";
 import { createPrivateOutputMaterializer } from "./output-materializer";
-import { createPostgresGenerationAccess } from "./generation-access";
-import type { MediaProbePort, MediaQuotaPort, PrivateObjectStoragePort } from "../application/media-service";
-import { formats as studioFormats } from "@/components/fastlane/data";
+import { postgresAnnotationRepository } from "./postgres-annotation-repository";
+import { createPostgresCreativeRepository } from "./postgres-creative-repository";
+import { createPostgresGenerationRepository } from "./postgres-generation-repository";
+import { postgresScriptRepository } from "./postgres-script-repository";
+import type { GenerationProvider } from "./providers/contracts";
+import { createReplicateProviderFromEnv } from "./providers/replicate-provider";
+import { sharedCreativeIdentity } from "./shared-identity";
 
 export type CreativeRuntime = {
   collections: ReturnType<typeof createCreativeCollectionHandlers>;
@@ -45,10 +63,18 @@ export function createCreativeRuntime(input: {
   access: GenerationAccessPort;
   capabilities: GenerationCapabilityPort;
   billing: GenerationBillingPort;
-  providerFor: (input: { operation: string; model: string }) => GenerationProvider | null;
+  providerFor: (input: {
+    operation: string;
+    model: string;
+  }) => GenerationProvider | null;
   materializer: OutputMaterializer;
   authorizeRunner: (request: Request) => Promise<void>;
-  mediaAdapters?: { quota?: MediaQuotaPort | null; storage?: PrivateObjectStoragePort | null; probe?: MediaProbePort | null; terminalQuotaReconcile?: MediaQuotaTerminalReconciler };
+  mediaAdapters?: {
+    quota?: MediaQuotaPort | null;
+    storage?: PrivateObjectStoragePort | null;
+    probe?: MediaProbePort | null;
+    terminalQuotaReconcile?: MediaQuotaTerminalReconciler;
+  };
   logError?: (error: unknown) => void;
 }): CreativeRuntime {
   const creativeService = createCreativeService(input.creativeRepository);
@@ -63,20 +89,48 @@ export function createCreativeRuntime(input: {
     repository: input.generationRepository,
     access: input.access,
     billing: input.billing,
-    providerFor: (job) => input.providerFor({
-      operation: job.operation,
-      model: String(job.inputSnapshot.model ?? ""),
-    }),
+    providerFor: (job) =>
+      input.providerFor({
+        operation: job.operation,
+        model: String(job.inputSnapshot.model ?? ""),
+      }),
     materializer: input.materializer,
   });
   return {
-    collections: createCreativeCollectionHandlers({ identity: input.identity, service: creativeService, logError: input.logError }),
-    variants: createCreativeVariantHandler({ identity: input.identity, service: creativeService, logError: input.logError }),
-    generation: createGenerationHandlers({ identity: input.identity, service: generationService, logError: input.logError }),
-    annotations: createAnnotationHandlers({ identity: input.identity, service: createAnnotationService(postgresAnnotationRepository), logError: input.logError }),
-    scripts: createScriptHandlers({ identity: input.identity, service: createScriptService(postgresScriptRepository), logError: input.logError }),
-    runner: createCreativeRunnerHandler({ authorize: input.authorizeRunner, runner, logError: input.logError }),
-    media: createCreativeMediaRuntime(input.identity, createAppCreativeSql(), { ...input.mediaAdapters, logError: input.logError }),
+    collections: createCreativeCollectionHandlers({
+      identity: input.identity,
+      service: creativeService,
+      logError: input.logError,
+    }),
+    variants: createCreativeVariantHandler({
+      identity: input.identity,
+      service: creativeService,
+      logError: input.logError,
+    }),
+    generation: createGenerationHandlers({
+      identity: input.identity,
+      service: generationService,
+      logError: input.logError,
+    }),
+    annotations: createAnnotationHandlers({
+      identity: input.identity,
+      service: createAnnotationService(postgresAnnotationRepository),
+      logError: input.logError,
+    }),
+    scripts: createScriptHandlers({
+      identity: input.identity,
+      service: createScriptService(postgresScriptRepository),
+      logError: input.logError,
+    }),
+    runner: createCreativeRunnerHandler({
+      authorize: input.authorizeRunner,
+      runner,
+      logError: input.logError,
+    }),
+    media: createCreativeMediaRuntime(input.identity, createAppCreativeSql(), {
+      ...input.mediaAdapters,
+      logError: input.logError,
+    }),
   };
 }
 
@@ -94,15 +148,42 @@ export function getCreativeRuntime() {
     const sql = createAppCreativeSql();
     const replicate = createReplicateProviderFromEnv();
     const privateStorage = (() => {
-      try { return createS3PrivateMediaStorageFromEnv(); } catch { return null; }
+      try {
+        return createS3PrivateMediaStorageFromEnv();
+      } catch {
+        return null;
+      }
     })();
-    const probe = (() => { try { return createDecodedMediaProbe(); } catch { return null; } })();
+    const probe = (() => {
+      try {
+        return createDecodedMediaProbe();
+      } catch {
+        return null;
+      }
+    })();
     const outputQuota: MediaQuotaPort | null = null;
-    const materializer = privateStorage && probe && outputQuota
-      ? createPrivateOutputMaterializer({ storage: privateStorage, probe, quota: outputQuota })
-      : { async verifyAndStore() { throw new GenerationUnavailableError("Private output storage is not configured."); } };
+    const materializer =
+      privateStorage && probe && outputQuota
+        ? createPrivateOutputMaterializer({
+            storage: privateStorage,
+            probe,
+            quota: outputQuota,
+          })
+        : {
+            async verifyAndStore() {
+              throw new GenerationUnavailableError(
+                "Private output storage is not configured.",
+              );
+            },
+          };
     const providerFor = (input: { operation: string; model: string }) => {
-      const supported = replicate.capabilities().some((capability) => capability.model === input.model && capability.operation === input.operation);
+      const supported = replicate
+        .capabilities()
+        .some(
+          (capability) =>
+            capability.model === input.model &&
+            capability.operation === input.operation,
+        );
       return supported && privateStorage ? replicate : null;
     };
     activeRuntime = createCreativeRuntime({
@@ -112,30 +193,81 @@ export function getCreativeRuntime() {
       access: createPostgresGenerationAccess(sql),
       capabilities: {
         async resolve(input) {
-          const operation = input.operation === "persona_base" ? "image" : input.operation;
-          const providerAvailable = replicate.capabilities().some((capability) => capability.operation === operation && capability.model === input.model);
-          const version = operation === "image" ? process.env.CREATIVE_REPLICATE_IMAGE_VERSION ?? "unconfigured" : process.env.CREATIVE_REPLICATE_VIDEO_VERSION ?? "unconfigured";
-          return { enabled: false, version, reason: !providerAvailable ? "No configured provider supports this model." : !privateStorage || !probe ? "Private output storage and validation are not configured." : "Billing, source authorization, and generated-output quota are not configured." };
+          const operation =
+            input.operation === "persona_base" ? "image" : input.operation;
+          const providerAvailable = replicate
+            .capabilities()
+            .some(
+              (capability) =>
+                capability.operation === operation &&
+                capability.model === input.model,
+            );
+          const version =
+            operation === "image"
+              ? (process.env.CREATIVE_REPLICATE_IMAGE_VERSION ?? "unconfigured")
+              : (process.env.CREATIVE_REPLICATE_VIDEO_VERSION ??
+                "unconfigured");
+          return {
+            enabled: false,
+            version,
+            reason: !providerAvailable
+              ? "No configured provider supports this model."
+              : !privateStorage || !probe
+                ? "Private output storage and validation are not configured."
+                : "Billing, source authorization, and generated-output quota are not configured.",
+          };
         },
         async list() {
-          const models = replicate.capabilities().map((capability) => ({ id: capability.model, label: capability.model, operation: capability.operation }));
+          const models = replicate.capabilities().map((capability) => ({
+            id: capability.model,
+            label: capability.model,
+            operation: capability.operation,
+          }));
           return studioFormats.flatMap((format) => {
             const formatKey = format.slug.split("?")[0];
-            const modeKeys = formatKey === "ai" ? ["ai:image", "ai:video"] : formatKey === "slideshow" ? ["slideshow"] : ["video"];
+            const modeKeys =
+              formatKey === "ai"
+                ? ["ai:image", "ai:video"]
+                : formatKey === "slideshow"
+                  ? ["slideshow"]
+                  : ["video"];
             return modeKeys.map((modeKey) => {
               const operation = modeKey === "ai:image" ? "image" : "video";
-              const supportedModels = models.filter((model) => model.operation === operation);
-              return { formatKey, modeKey, available: false, reason: !supportedModels.length ? "No generation provider is configured for this operation." : !privateStorage || !probe ? "Private output storage and validation are not configured." : "Billing, source authorization, and generated-output quota are not configured.", models: supportedModels, options: [] };
+              const supportedModels = models.filter(
+                (model) => model.operation === operation,
+              );
+              return {
+                formatKey,
+                modeKey,
+                available: false,
+                reason: !supportedModels.length
+                  ? "No generation provider is configured for this operation."
+                  : !privateStorage || !probe
+                    ? "Private output storage and validation are not configured."
+                    : "Billing, source authorization, and generated-output quota are not configured.",
+                models: supportedModels,
+                options: [],
+              };
             });
           });
         },
       },
       billing: {
-        async quote() { throw new GenerationUnavailableError("Billing is not configured."); },
-        async reserve() { return { status: "unknown" }; },
-        async capture() { return "unknown"; },
-        async release() { return "unknown"; },
-        async lookup() { return { status: "unknown" }; },
+        async quote() {
+          throw new GenerationUnavailableError("Billing is not configured.");
+        },
+        async reserve() {
+          return { status: "unknown" };
+        },
+        async capture() {
+          return "unknown";
+        },
+        async release() {
+          return "unknown";
+        },
+        async lookup() {
+          return { status: "unknown" };
+        },
       },
       providerFor,
       materializer,
@@ -153,7 +285,13 @@ export function getCreativeRuntime() {
 
 export function creativeUnavailableResponse() {
   return Response.json(
-    { error: { code: "PROVIDER_UNAVAILABLE", message: "Creative workspace services are not configured.", requestId: crypto.randomUUID() } },
-    { status: 503, headers: { "Cache-Control": "no-store", "Vary": "Cookie" } },
+    {
+      error: {
+        code: "PROVIDER_UNAVAILABLE",
+        message: "Creative workspace services are not configured.",
+        requestId: crypto.randomUUID(),
+      },
+    },
+    { status: 503, headers: { "Cache-Control": "no-store", Vary: "Cookie" } },
   );
 }

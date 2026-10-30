@@ -90,7 +90,7 @@ const native = describe.skipIf(!connectionString)(
       await runMigration(await read("0000_create_users.sql"));
       await runMigration(await read("0001_sudden_salo.sql"));
       await db`insert into users (id,email) values (${firstLegacy},'legacy@example.test')`;
-      let migration = await read("0002_identity_foundation.sql");
+      let migration = await read("0003_identity_foundation.sql");
       migration = migration.replaceAll('"public".', `"${schema}".`);
       await runMigration(migration);
       await db`insert into users (id,email) values (${secondLegacy},'legacy@example.test')`;

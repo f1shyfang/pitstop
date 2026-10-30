@@ -3,7 +3,10 @@ import { and, eq } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import type { AppTx } from "@/lib/db";
 import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
-import { advertisingAccounts, advertisingConnections } from "../infrastructure/schema";
+import {
+  advertisingAccounts,
+  advertisingConnections,
+} from "../infrastructure/schema";
 
 export type AdvertisingMetricSecretPort = {
   read(input: {
@@ -74,7 +77,10 @@ export function createPerformanceConnectionLookup(
         .innerJoin(
           advertisingConnections,
           and(
-            eq(advertisingConnections.workspaceId, advertisingAccounts.workspaceId),
+            eq(
+              advertisingConnections.workspaceId,
+              advertisingAccounts.workspaceId,
+            ),
             eq(advertisingConnections.id, advertisingAccounts.connectionId),
           ),
         )

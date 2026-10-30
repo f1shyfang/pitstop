@@ -79,20 +79,25 @@ function ConnectedCompetitors({
     null,
   );
   const [archiveKey, setArchiveKey] = useState<string | null>(null);
+  const reloadSequence = useRef(0);
   const reload = useCallback(async () => {
+    const sequence = ++reloadSequence.current;
     setLoading(true);
     try {
-      setItems(await request<Competitor[]>(competitorsPath));
+      const result = await request<Competitor[]>(competitorsPath);
+      if (sequence !== reloadSequence.current) return;
+      setItems(result);
       setError("");
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
+      if (sequence !== reloadSequence.current) return;
       setError(
         cause instanceof Error
           ? cause.message
           : "Competitors could not be loaded.",
       );
     } finally {
-      setLoading(false);
+      if (sequence === reloadSequence.current) setLoading(false);
     }
   }, [request]);
   useEffect(() => {
@@ -105,6 +110,13 @@ function ConnectedCompetitors({
     setSite("");
     setMetaPageId("");
     void reload();
+    return () => {
+      reloadSequence.current++;
+    };
+  }, [reload]);
+  useEffect(() => {
+    window.addEventListener(competitorChangedEvent, reload);
+    return () => window.removeEventListener(competitorChangedEvent, reload);
   }, [reload]);
   const close = () => {
     setOpen(false);
@@ -117,8 +129,10 @@ function ConnectedCompetitors({
   };
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (busy || loading) return;
     setBusy(true);
     setError("");
+    const mutationSequence = ++reloadSequence.current;
     try {
       const body = JSON.stringify({
         name,
@@ -146,6 +160,7 @@ function ConnectedCompetitors({
       notify(selected ? "Competitor saved" : "Competitor added");
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
+      if (mutationSequence === reloadSequence.current) setLoading(false);
       setError(
         cause instanceof Error
           ? cause.message
@@ -156,9 +171,10 @@ function ConnectedCompetitors({
     }
   };
   const archive = async () => {
-    if (!selected) return;
+    if (!selected || busy || loading) return;
     setBusy(true);
     setError("");
+    const mutationSequence = ++reloadSequence.current;
     try {
       const requestKey = archiveKey ?? key();
       setArchiveKey(requestKey);
@@ -172,6 +188,7 @@ function ConnectedCompetitors({
       notify("Competitor removed");
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
+      if (mutationSequence === reloadSequence.current) setLoading(false);
       setError(
         cause instanceof Error
           ? cause.message
@@ -187,7 +204,7 @@ function ConnectedCompetitors({
         <h2>
           Competitors <span className="tag">{items.length}</span>
         </h2>
-        <Button onClick={() => setOpen(true)}>
+        <Button disabled={loading || busy} onClick={() => setOpen(true)}>
           <Icon name="plus" size={16} /> Add
         </Button>
       </div>
@@ -199,6 +216,7 @@ function ConnectedCompetitors({
           {items.map((item) => (
             <button
               className="competitor-row"
+              disabled={loading || busy}
               key={item.id}
               type="button"
               onClick={() => {
@@ -238,7 +256,9 @@ function ConnectedCompetitors({
                 required
                 maxLength={160}
                 value={name}
-                disabled={busy || Boolean(pending) || Boolean(archiveKey)}
+                disabled={
+                  busy || loading || Boolean(pending) || Boolean(archiveKey)
+                }
                 onChange={(event) => setName(event.target.value)}
               />
             </label>
@@ -247,7 +267,9 @@ function ConnectedCompetitors({
               <input
                 maxLength={2048}
                 value={site}
-                disabled={busy || Boolean(pending) || Boolean(archiveKey)}
+                disabled={
+                  busy || loading || Boolean(pending) || Boolean(archiveKey)
+                }
                 onChange={(event) => setSite(event.target.value)}
                 placeholder="example.com"
               />
@@ -259,7 +281,9 @@ function ConnectedCompetitors({
                 pattern="[0-9]{1,32}"
                 maxLength={32}
                 value={metaPageId}
-                disabled={busy || Boolean(pending) || Boolean(archiveKey)}
+                disabled={
+                  busy || loading || Boolean(pending) || Boolean(archiveKey)
+                }
                 onChange={(event) => setMetaPageId(event.target.value)}
                 placeholder="Optional, for Ad Library lookup"
               />
@@ -269,7 +293,7 @@ function ConnectedCompetitors({
               {selected && (
                 <Button
                   className="danger"
-                  disabled={busy || Boolean(pending)}
+                  disabled={busy || loading || Boolean(pending)}
                   onClick={() => void archive()}
                 >
                   {archiveKey ? "Retry remove" : "Remove"}
@@ -281,7 +305,7 @@ function ConnectedCompetitors({
               <Button
                 className="dark"
                 type="submit"
-                disabled={busy || Boolean(archiveKey)}
+                disabled={busy || loading || Boolean(archiveKey)}
               >
                 {busy
                   ? "Saving…"

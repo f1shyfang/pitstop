@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useWorkspace as useIdentityWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi as useIdentityWorkspaceApi } from "@/lib/client/api-fetch";
 import type {
@@ -43,40 +43,125 @@ export function useWorkspace(): IdentityWorkspaceSnapshot {
 export function useWorkspaceApi(): CreativeWorkspaceApi {
   const api = useIdentityWorkspaceApi();
   const workspace = useIdentityWorkspace();
-  const actorId = workspace.actor?.id;
-  const workspaceId = workspace.selectedWorkspace?.id;
+  const actorId = workspace.actor?.id ?? null;
+  const workspaceId = workspace.selectedWorkspace?.id ?? null;
   const generation = workspace.generation;
-  const scope = `${workspace.status}:${actorId ?? "none"}:${workspaceId ?? "none"}:${generation}`;
-  const uploadScope = useRef<
+  const status = workspace.status;
+  const scope = JSON.stringify([status, actorId, workspaceId, generation]);
+  const latestIdentity = useRef({
+    request: api.request,
+    current: workspace.current,
+    status,
+    actorId,
+    workspaceId,
+    generation,
+  });
+  latestIdentity.current = {
+    request: api.request,
+    current: workspace.current,
+    status,
+    actorId,
+    workspaceId,
+    generation,
+  };
+
+  const controllerRef = useRef<
     { scope: string; controller: AbortController } | undefined
   >(undefined);
-  if (!uploadScope.current || uploadScope.current.scope !== scope) {
-    uploadScope.current?.controller.abort();
-    uploadScope.current = { scope, controller: new AbortController() };
+  if (!controllerRef.current || controllerRef.current.scope !== scope) {
+    controllerRef.current?.controller.abort();
+    controllerRef.current = { scope, controller: new AbortController() };
   }
-  const controller = uploadScope.current.controller;
-  useEffect(() => () => controller.abort(), [controller]);
+  const scopedControllerSlot = controllerRef.current;
+  useLayoutEffect(() => {
+    // React Strict Mode replays effects without discarding this hook instance.
+    // Give that same-scope API a fresh controller for the replayed setup.
+    if (scopedControllerSlot.controller.signal.aborted) {
+      scopedControllerSlot.controller = new AbortController();
+    }
+    return () => scopedControllerSlot.controller.abort();
+  }, [scopedControllerSlot]);
 
-  const isCurrent = () => {
-    const current = workspace.current();
-    return (
-      current.status === "ready" &&
-      current.actor?.id === actorId &&
-      current.selectedWorkspace?.id === workspaceId &&
-      current.generation === generation
-    );
-  };
-  return {
-    isCurrent,
-    signal: controller.signal,
-    request: <T,>(path: string, init?: RequestInit) => {
-      if (!isCurrent()) {
-        throw new DOMException("Workspace context changed.", "AbortError");
+  const creativeApi = useMemo<CreativeWorkspaceApi>(() => {
+    const capturedScope = { status, actorId, workspaceId, generation };
+    const isCurrent = () => {
+      if (
+        scopedControllerSlot.controller.signal.aborted ||
+        capturedScope.status !== "ready" ||
+        !capturedScope.actorId ||
+        !capturedScope.workspaceId
+      ) {
+        return false;
       }
-      return api.request<T>(path, {
-        ...init,
-        signal: init?.signal ?? controller.signal,
-      });
+      const latest = latestIdentity.current;
+      if (
+        latest.status !== capturedScope.status ||
+        latest.actorId !== capturedScope.actorId ||
+        latest.workspaceId !== capturedScope.workspaceId ||
+        latest.generation !== capturedScope.generation
+      ) {
+        return false;
+      }
+      const current = latest.current();
+      return (
+        current.status === "ready" &&
+        current.actor?.id === capturedScope.actorId &&
+        current.selectedWorkspace?.id === capturedScope.workspaceId &&
+        current.generation === capturedScope.generation
+      );
+    };
+
+    return {
+      get signal() {
+        return scopedControllerSlot.controller.signal;
+      },
+      isCurrent,
+      async request<T>(path: string, init?: RequestInit): Promise<T> {
+        if (!isCurrent()) {
+          throw new DOMException("Workspace context changed.", "AbortError");
+        }
+        const linked = linkAbortSignals(
+          scopedControllerSlot.controller.signal,
+          init?.signal ?? undefined,
+        );
+        try {
+          return await latestIdentity.current.request<T>(path, {
+            ...init,
+            signal: linked.signal,
+          });
+        } finally {
+          linked.dispose();
+        }
+      },
+    };
+  }, [status, actorId, workspaceId, generation, scopedControllerSlot]);
+
+  return creativeApi;
+}
+
+function linkAbortSignals(
+  scopeSignal: AbortSignal,
+  externalSignal?: AbortSignal,
+): { signal: AbortSignal; dispose: () => void } {
+  const controller = new AbortController();
+  const signals = externalSignal
+    ? [scopeSignal, externalSignal]
+    : [scopeSignal];
+  const abort = (signal: AbortSignal) => () => controller.abort(signal.reason);
+  const listeners = signals.map((signal) => ({
+    signal,
+    listener: abort(signal),
+  }));
+  for (const { signal, listener } of listeners) {
+    if (signal.aborted) controller.abort(signal.reason);
+    else signal.addEventListener("abort", listener, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    dispose() {
+      for (const { signal, listener } of listeners) {
+        signal.removeEventListener("abort", listener);
+      }
     },
   };
 }

@@ -63,20 +63,26 @@ export const identityMemberships = pgTable(
     ),
   ],
 );
-export const identityPreferences = pgTable("identity_preferences", {
-  userId: uuid("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  selectedWorkspaceId: uuid("selected_workspace_id").references(
-    () => identityWorkspaces.id,
-    { onDelete: "set null" },
-  ),
-  timezone: varchar("timezone", { length: 64 }).default("UTC").notNull(),
-  region: char("region", { length: 2 }),
-  version: integer("version").default(1).notNull(),
-  createdAt: created(),
-  updatedAt: updated(),
-});
+export const identityPreferences = pgTable(
+  "identity_preferences",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    selectedWorkspaceId: uuid("selected_workspace_id").references(
+      () => identityWorkspaces.id,
+      { onDelete: "set null" },
+    ),
+    timezone: varchar("timezone", { length: 64 }).default("UTC").notNull(),
+    region: char("region", { length: 2 }),
+    version: integer("version").default(1).notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    check("identity_preferences_version_positive", sql`${t.version} >= 1`),
+  ],
+);
 export const identityWorkspacePreferences = pgTable(
   "identity_workspace_preferences",
   {
@@ -118,6 +124,14 @@ export const identityMemberPreferences = pgTable(
       t.userId,
     ),
     index("identity_member_preferences_user_idx").on(t.userId),
+    foreignKey({
+      columns: [t.workspaceId, t.userId],
+      foreignColumns: [
+        identityMemberships.workspaceId,
+        identityMemberships.userId,
+      ],
+      name: "identity_member_preferences_membership_fk",
+    }).onDelete("cascade"),
   ],
 );
 export const identityInvitations = pgTable(
@@ -147,6 +161,18 @@ export const identityInvitations = pgTable(
   },
   (t) => [
     unique("identity_invitations_workspace_id_unique").on(t.workspaceId, t.id),
+    check(
+      "identity_invitations_status_check",
+      sql`${t.status} IN ('pending','accepted','revoked','expired')`,
+    ),
+    check(
+      "identity_invitations_delivery_status_check",
+      sql`${t.deliveryStatus} IN ('queued','accepted','failed','unknown','unavailable')`,
+    ),
+    check(
+      "identity_invitations_attempt_sequence_nonnegative",
+      sql`${t.attemptSequence} >= 0`,
+    ),
     index("identity_invitations_workspace_created_idx").on(
       t.workspaceId,
       t.createdAt,
@@ -189,6 +215,14 @@ export const identityInvitationAttempts = pgTable(
     updatedAt: updated(),
   },
   (t) => [
+    check(
+      "identity_invitation_attempt_status_check",
+      sql`${t.status} IN ('queued','started','accepted','failed','unknown','cancelled')`,
+    ),
+    check(
+      "identity_invitation_attempt_sequence_positive",
+      sql`${t.sequence} >= 1`,
+    ),
     foreignKey({
       columns: [t.workspaceId, t.invitationId],
       foreignColumns: [identityInvitations.workspaceId, identityInvitations.id],
@@ -224,6 +258,10 @@ export const identityAuditEvents = pgTable(
       t.workspaceId,
       t.createdAt,
       t.id,
+    ),
+    check(
+      "identity_audit_actor_kind_check",
+      sql`${t.actorKind} IN ('user','system')`,
     ),
   ],
 );

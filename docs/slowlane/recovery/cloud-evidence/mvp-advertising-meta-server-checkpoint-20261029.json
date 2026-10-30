@@ -1,0 +1,120 @@
+{
+  "schema": "slowlane-advertising-meta-server-checkpoint/v1",
+  "status": "SOURCE_PORTABLE_TYPE_BUILD_PASS_NATIVE_PROVIDER_BROWSER_OPEN",
+  "authorSource": "b35ad92e207982910633c8898999526c051d1788",
+  "integratedSource": "5b79e89e734ea63cd5793dcf1d74b891a913b863",
+  "authorRemoteVerified": true,
+  "sourceReview": {
+    "model": "GPT-6.1 Sol medium",
+    "status": "PASS",
+    "scope": "17 Advertising server and test paths; final SQL-rendering regression correction independently reviewed."
+  },
+  "portableSummary": {
+    "filesPassed": 5,
+    "passed": 22,
+    "failed": 0,
+    "nativeTODO": 7
+  },
+  "portableAndQATypes": [
+    {
+      "label": "focused",
+      "sourceHead": "176d84d4fb1027a37845d25a0cd692cfb313113d",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "--no-file-parallelism",
+        "--maxWorkers=1",
+        "--testTimeout=15000",
+        "src/modules/advertising/infrastructure/meta-oauth.test.ts",
+        "src/modules/advertising/application/meta-connections.test.ts",
+        "src/modules/advertising/infrastructure/meta-connection-runtime.test.ts",
+        "src/modules/advertising/presentation/meta-connection-routes.test.ts",
+        "src/modules/advertising/infrastructure/meta-connections.postgres.integration.test.ts"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 19685,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-server-b35-checks/focused.log",
+      "sha256": "79c97acf666c4ded8dcce039d7777827fe8b2c83fcd4f46561cb58c4ff1021d6"
+    },
+    {
+      "label": "typegen",
+      "sourceHead": "176d84d4fb1027a37845d25a0cd692cfb313113d",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "typegen"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 667,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-server-b35-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "176d84d4fb1027a37845d25a0cd692cfb313113d",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/typescript/bin/tsc",
+        "--noEmit"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 6838,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-server-b35-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "integratedChecks": [
+    {
+      "label": "typegen",
+      "sourceHead": "5b79e89e734ea63cd5793dcf1d74b891a913b863",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "typegen"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 1381,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a1-integrated-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "5b79e89e734ea63cd5793dcf1d74b891a913b863",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/typescript/bin/tsc",
+        "--noEmit"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 69641,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a1-integrated-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "sourceHead": "5b79e89e734ea63cd5793dcf1d74b891a913b863",
+      "argv": [
+        "/workspace/slowlane-toolchain/node_modules/.bin/node",
+        "node_modules/next/dist/bin/next",
+        "build"
+      ],
+      "exitCode": 0,
+      "elapsedMs": 57369,
+      "log": "/workspace/slowlane-private-mvp-20261029/root1/advertising-a1-integrated-checks/build.log",
+      "sha256": "58e226aec0e0c4838e06cf473ae629cd598dec7b34165fa5fb52f5ef6308fd97"
+    }
+  ],
+  "priorFailuresRetained": {
+    "advertising-server-36-precheck": "TypeScript six errors before source fixes.",
+    "advertising-server-966-checks": "Portable21 PASS7TODO; Root omitted compile-only URL for Next type generation; environment typing also failed.",
+    "advertising-server-final-checks": "Portable21 PASS1FAIL7TODO due regression SQL inspection; corrected by b35. Typegen and TypeScript passed."
+  },
+  "qualifications": [
+    "Portable integration cases use actual PGlite store/Identity/vault paths; no native PostgreSQL or real Clerk/Meta acceptance.",
+    "Integrated Advertising server subtree byte-equals reviewed author source. Publishing credential error import already integrated separately.",
+    "Portable child environment excludes database/provider/auth credentials. Compile checks use only an explicit owned local test URL; no inherited production database configuration.",
+    "Seven native TODOs, actual provider approval/configuration/keyring/callback ingress redaction, real OAuth/browser behavior and A2 UI remain OPEN.",
+    "API is frozen at integratedSource for the separately allocated four-path A2 UI package. No campaign spend, supplier purchasing, deployment, pilot grant or runtime activation occurred."
+  ]
+}

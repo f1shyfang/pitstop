@@ -1,0 +1,72 @@
+[
+  {
+    "check": "combined-vitest",
+    "checkpoint": "5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98",
+    "result": "542 passed; 76 skipped; 0 failed; 126 files passed / 17 skipped; 88.06 seconds",
+    "limits": "All native opt-in skips remain skips.",
+    "original_local_log": "/tmp/slowlane-reviewed-recovery-metadata-vitest.log",
+    "log_present_at_transfer": true,
+    "sha256": "1d8d5be39add30e0eb69d00be56d5ecd5d03de19c2de685b05c6e84d1c6f1b4b",
+    "raw_log_committed": false
+  },
+  {
+    "check": "typecheck",
+    "checkpoint": "5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98",
+    "result": "PASS",
+    "limits": "Explicit local DB URLs; no provider credentials.",
+    "original_local_log": "/tmp/slowlane-reviewed-recovery-metadata-typecheck.log",
+    "log_present_at_transfer": true,
+    "sha256": "99d7c2179cdd316467c51f37901025a0753453664d741214ba56fc631fa6c0bc",
+    "raw_log_committed": false
+  },
+  {
+    "check": "production-build",
+    "checkpoint": "5a648c7389c9614df5eb9ae0e1a4fbf6899c0a98",
+    "result": "PASS; 34 static pages",
+    "limits": "No provider/payment/Clerk credentials; build is not provider acceptance.",
+    "original_local_log": "/tmp/slowlane-reviewed-recovery-metadata-build.log",
+    "log_present_at_transfer": true,
+    "sha256": "7fda3fc1ffdd2a573a261335569086abc25d66f6f41256494ccd90aa4093f00f",
+    "raw_log_committed": false
+  },
+  {
+    "check": "billing-native",
+    "checkpoint": "9806a6ec5159cc560e691e79a26982a2d1e2b661",
+    "result": "7 passed; 0 failed",
+    "limits": "Actual route/default factory/Actor/database/locks/audit; external Clerk session boundary mocked.",
+    "original_local_log": "/tmp/slowlane-billing-summary-followup2-native.log",
+    "log_present_at_transfer": true,
+    "sha256": "6ddd57c30ac61d1677cf0be7ea89adfc9e76a6484c5c79d93166606e291baab2",
+    "raw_log_committed": false
+  },
+  {
+    "check": "identity-native",
+    "checkpoint": "684ed34e9814579c8f63f56a60e9f59212c2cb19",
+    "result": "12 passed; 0 skipped",
+    "limits": "Reviewed production helper parent95d; exact native-test pin684.",
+    "original_local_log": "/tmp/slowlane-identity-95d1a2b-native.log",
+    "log_present_at_transfer": true,
+    "sha256": "040d88dc237fbc0093f4ca10d46154703a5bccfcd6f6d19bae713f8afda56b24",
+    "raw_log_committed": false
+  },
+  {
+    "check": "real-clerk-ui",
+    "checkpoint": "e8831bb1b4f7ad083fff259030b2d4f7b4e64cc6",
+    "result": "5 passed; 0 failed",
+    "limits": "App source equals5a/report5da; harness exacta25. All14 pages plus authorization/membership journeys; no paid/provider/order action. Private log NOT copied.",
+    "original_local_log": "/tmp/slowlane-identity-browser-c5ebf85/.slowlane/e2e-tools/.private/full-playwright-e8831bb-20261026.log",
+    "log_present_at_transfer": true,
+    "sha256": "0fae67179f3fb787d837f1d00c5fffb65fa435903d82b5b8bcb23253b2ddbec2",
+    "raw_log_committed": false
+  },
+  {
+    "check": "harness-pure",
+    "checkpoint": "51ac4673fe485f9c7a76cd35307f66d0a4feaa81",
+    "result": "11 passed; 0 failed/skipped",
+    "limits": "Includes fake-data cwd guard tests. No actual env files/auth/network.",
+    "original_local_log": "/tmp/slowlane-private-harness-adoption-node-tests.log",
+    "log_present_at_transfer": true,
+    "sha256": "58c8845628bf33a013288dea3fca70916f86c0aeb43af634d68b137cc57ecbb8",
+    "raw_log_committed": false
+  }
+]

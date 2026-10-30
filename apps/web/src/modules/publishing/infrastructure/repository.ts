@@ -1,20 +1,23 @@
 import "server-only";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
+import type { PublishingCalendarQuery } from "../application/calendar";
+import { PublishingError } from "../domain/errors";
 import {
   publishingAccounts,
+  publishingCredentialVault,
+  publishingEvidenceInbox,
   publishingFeedEvents,
   publishingFeedHeads,
-  publishingCredentialVault,
+  publishingJobs,
+  publishingOAuthFlows,
   publishingOperationCurrent,
   publishingOperationHeaders,
   publishingOperationObservations,
+  publishingPlacementSnapshots,
   publishingPlacements,
   publishingPlatformRequests,
   publishingPolicies,
-  publishingOAuthFlows,
-  publishingJobs,
-  publishingEvidenceInbox,
 } from "./schema";
 
 export class PublishingRepository {
@@ -41,7 +44,55 @@ export class PublishingRepository {
       .leftJoin(
         publishingCredentialVault,
         and(
-          eq(publishingCredentialVault.workspaceId, publishingAccounts.workspaceId),
+          eq(
+            publishingCredentialVault.workspaceId,
+            publishingAccounts.workspaceId,
+          ),
+          eq(publishingCredentialVault.id, publishingAccounts.credentialId),
+          eq(publishingCredentialVault.provider, publishingAccounts.provider),
+          eq(publishingCredentialVault.purpose, "publishing"),
+          sql`${publishingCredentialVault.subjectRef} = ${publishingAccounts.id}::text`,
+        ),
+      )
+      .where(eq(publishingAccounts.workspaceId, this.workspaceId))
+      .orderBy(publishingAccounts.provider, publishingAccounts.displayName);
+  }
+
+  async listPlanningAccountOptions() {
+    return this.tx
+      .select({
+        id: publishingAccounts.id,
+        provider: publishingAccounts.provider,
+        displayName: publishingAccounts.displayName,
+        handle: publishingAccounts.handle,
+        status: publishingAccounts.status,
+        grantedScopes: publishingAccounts.grantedScopes,
+        modeCapabilities: publishingAccounts.modeCapabilities,
+        accountUpdatedAt: sql<string>`to_char(${publishingAccounts.updatedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        accountCredentialId: publishingAccounts.credentialId,
+        credentialVaultId: publishingCredentialVault.id,
+        credentialProvider: publishingCredentialVault.provider,
+        credentialPurpose: publishingCredentialVault.purpose,
+        credentialSubjectRef: publishingCredentialVault.subjectRef,
+        credentialKeyId: publishingCredentialVault.keyId,
+        credentialRevision: publishingCredentialVault.revision,
+        credentialExpiresAt: publishingCredentialVault.expiresAt,
+        credentialExpiresAtExact: sql<
+          string | null
+        >`to_char(${publishingCredentialVault.expiresAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        credentialRevokedAt: publishingCredentialVault.revokedAt,
+        credentialRevokedAtExact: sql<
+          string | null
+        >`to_char(${publishingCredentialVault.revokedAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      })
+      .from(publishingAccounts)
+      .leftJoin(
+        publishingCredentialVault,
+        and(
+          eq(
+            publishingCredentialVault.workspaceId,
+            publishingAccounts.workspaceId,
+          ),
           eq(publishingCredentialVault.id, publishingAccounts.credentialId),
           eq(publishingCredentialVault.provider, publishingAccounts.provider),
           eq(publishingCredentialVault.purpose, "publishing"),
@@ -63,6 +114,76 @@ export class PublishingRepository {
       .from(publishingPlacements)
       .where(eq(publishingPlacements.workspaceId, this.workspaceId))
       .orderBy(desc(publishingPlacements.updatedAt));
+  }
+
+  async listCalendar(input: PublishingCalendarQuery) {
+    const conditions = [
+      eq(publishingPlacements.workspaceId, this.workspaceId),
+      eq(publishingPlacementSnapshots.workspaceId, this.workspaceId),
+      eq(publishingPlacementSnapshots.placementId, publishingPlacements.id),
+      eq(
+        publishingPlacementSnapshots.revision,
+        publishingPlacements.currentRevision,
+      ),
+      sql`${publishingPlacementSnapshots.scheduledAt} >= ${input.from}::timestamptz`,
+      sql`${publishingPlacementSnapshots.scheduledAt} < ${input.to}::timestamptz`,
+    ];
+    if (input.cursor) {
+      conditions.push(sql`(
+        ${publishingPlacementSnapshots.scheduledAt} > ${input.cursor.scheduledAt}::timestamptz
+        OR (
+          ${publishingPlacementSnapshots.scheduledAt} = ${input.cursor.scheduledAt}::timestamptz
+          AND ${publishingPlacements.id} > ${input.cursor.placementId}::uuid
+        )
+      )`);
+    }
+    const rows = await this.tx
+      .select({
+        placementId: publishingPlacements.id,
+        revision: publishingPlacements.currentRevision,
+        state: publishingPlacements.state,
+        reason: publishingPlacements.reason,
+        scheduledAt: sql<string | null>`CASE
+          WHEN isfinite(${publishingPlacementSnapshots.scheduledAt})
+            AND ${publishingPlacementSnapshots.scheduledAt} >= TIMESTAMPTZ '0001-01-01 00:00:00+00'
+            AND ${publishingPlacementSnapshots.scheduledAt} < TIMESTAMPTZ '10000-01-01 00:00:00+00'
+          THEN to_char(
+            ${publishingPlacementSnapshots.scheduledAt} AT TIME ZONE 'UTC',
+            'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+          )
+          ELSE NULL
+        END`,
+        sourceTimeZone: publishingPlacementSnapshots.timeZone,
+        chosenOffset: publishingPlacementSnapshots.chosenOffset,
+      })
+      .from(publishingPlacements)
+      .innerJoin(
+        publishingPlacementSnapshots,
+        and(
+          eq(
+            publishingPlacementSnapshots.workspaceId,
+            publishingPlacements.workspaceId,
+          ),
+          eq(publishingPlacementSnapshots.placementId, publishingPlacements.id),
+          eq(
+            publishingPlacementSnapshots.revision,
+            publishingPlacements.currentRevision,
+          ),
+        ),
+      )
+      .where(and(...conditions))
+      .orderBy(
+        asc(publishingPlacementSnapshots.scheduledAt),
+        asc(publishingPlacements.id),
+      )
+      .limit(input.limit + 1);
+    if (rows.some((row) => row.scheduledAt === null)) {
+      throw new PublishingError(
+        "CONFLICT",
+        "A calendar timestamp cannot be represented safely.",
+      );
+    }
+    return rows;
   }
 
   async bindRemoteOperation(input: {
@@ -133,7 +254,10 @@ export class PublishingRepository {
         .where(
           and(
             eq(publishingOperationObservations.workspaceId, this.workspaceId),
-            eq(publishingOperationObservations.operationKey, input.operationKey),
+            eq(
+              publishingOperationObservations.operationKey,
+              input.operationKey,
+            ),
             eq(
               publishingOperationObservations.observationDigest,
               input.observationDigest,
@@ -230,7 +354,12 @@ export class PublishingRepository {
       )
       .orderBy(publishingFeedEvents.sequence)
       .limit(input.limit);
-    return { resyncRequired: false as const, watermark, events, snapshot: null };
+    return {
+      resyncRequired: false as const,
+      watermark,
+      events,
+      snapshot: null,
+    };
   }
 
   async pruneFeed(input: { beforeSequence: bigint }) {
@@ -252,7 +381,11 @@ export class PublishingRepository {
       );
     await this.tx
       .insert(publishingFeedHeads)
-      .values({ workspaceId: this.workspaceId, nextSequence: BigInt(1), oldestSequence: safeBefore })
+      .values({
+        workspaceId: this.workspaceId,
+        nextSequence: BigInt(1),
+        oldestSequence: safeBefore,
+      })
       .onConflictDoUpdate({
         target: publishingFeedHeads.workspaceId,
         set: { oldestSequence: safeBefore },
@@ -526,7 +659,11 @@ export class PublishingRepository {
   }
 
   /** Commit this marker before making any provider request. */
-  async markJobEffectStarted(input: { jobId: string; fence: number; now: Date }) {
+  async markJobEffectStarted(input: {
+    jobId: string;
+    fence: number;
+    now: Date;
+  }) {
     const [job] = await this.tx
       .update(publishingJobs)
       .set({ effectStartedAt: input.now })
@@ -544,6 +681,7 @@ export class PublishingRepository {
     return Boolean(job);
   }
 
+  /** Finish only after locking this exact job and checking its live lease. */
   async finishJob(input: {
     jobId: string;
     fence: number;
@@ -551,6 +689,19 @@ export class PublishingRepository {
     reason: string | null;
     notBefore?: Date;
   }) {
+    const [locked] = await this.tx
+      .select({ id: publishingJobs.id })
+      .from(publishingJobs)
+      .where(
+        and(
+          eq(publishingJobs.workspaceId, this.workspaceId),
+          eq(publishingJobs.id, input.jobId),
+        ),
+      )
+      .for("update")
+      .limit(1);
+    if (!locked) return false;
+
     const [job] = await this.tx
       .update(publishingJobs)
       .set({
@@ -565,6 +716,7 @@ export class PublishingRepository {
           eq(publishingJobs.id, input.jobId),
           eq(publishingJobs.fence, input.fence),
           eq(publishingJobs.status, "leased"),
+          sql`${publishingJobs.leaseUntil} > clock_timestamp()`,
         ),
       )
       .returning({ id: publishingJobs.id });

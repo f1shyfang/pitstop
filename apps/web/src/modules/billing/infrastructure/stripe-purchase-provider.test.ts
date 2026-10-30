@@ -36,7 +36,11 @@ function provider(amountCapturable: number) {
       status: "requires_capture",
       latest_charge: {
         id: "ch_testpurchase",
+        amount: 9900,
         amount_refunded: 0,
+        currency: "usd",
+        captured: false,
+        paid: true,
         refunds: { data: [] },
         payment_method_details: {
           card: { capture_before: Math.floor(Date.now() / 1000) + 86_400 },
@@ -112,7 +116,12 @@ describe("Stripe manual purchase authorization", () => {
         currency: "usd",
         status: "requires_capture",
         latest_charge: {
+          id: "ch_testpurchase",
+          amount: 9900,
           amount_refunded: 0,
+          currency: "usd",
+          captured: false,
+          paid: true,
           refunds: { data: [] },
           payment_method_details: {
             card: { capture_before: Math.floor(Date.now() / 1000) - 10 },
@@ -135,5 +144,149 @@ describe("Stripe manual purchase authorization", () => {
         url.endsWith("/checkout/sessions/cs_test_purchase/expire"),
       ),
     ).toBe(false);
+  });
+
+  it("emits terminal proof only for the exact linked full PaymentIntent capture", async () => {
+    const stripe = new StripeAdapter(config, async (url) => {
+      if (url.includes("/checkout/sessions/"))
+        return Response.json({
+          id: "cs_test_purchase",
+          payment_intent: "pi_testpurchase",
+          amount_total: 9900,
+          currency: "usd",
+          status: "complete",
+          payment_status: "paid",
+        });
+      return Response.json({
+        id: "pi_testpurchase",
+        amount: 9900,
+        amount_capturable: 0,
+        amount_received: 9900,
+        currency: "usd",
+        status: "succeeded",
+        latest_charge: {
+          id: "ch_testpurchase",
+          amount: 9900,
+          amount_refunded: 2500,
+          currency: "usd",
+          captured: true,
+          paid: true,
+          refunds: { data: [{ id: "re_testpurchase", amount: 2500 }] },
+        },
+      });
+    });
+    const result = await new StripePurchasePaymentProvider(stripe).retrieve(
+      binding,
+      { providerPaymentId: "cs_test_purchase" } as never,
+    );
+    expect(result.fullCapture).toEqual({
+      provider: "stripe",
+      checkoutSessionId: "cs_test_purchase",
+      paymentIntentId: "pi_testpurchase",
+      chargeId: "ch_testpurchase",
+      intentStatus: "succeeded",
+      amountMinor: "9900",
+      amountReceivedMinor: "9900",
+      chargeAmountMinor: "9900",
+      refundedMinor: "2500",
+      currency: "USD",
+    });
+    expect(result.paidMinor).toBe("9900");
+    expect(result.refundedMinor).toBe("2500");
+  });
+
+  it.each([
+    ["session only", { payment_intent: null }],
+    ["mismatched PaymentIntent", { payment_intent: "pi_other" }],
+    ["wrong Session id", { id: "cs_test_other" }],
+  ])(
+    "does not project full capture for %s",
+    async (_label, sessionOverride) => {
+      const stripe = new StripeAdapter(config, async (url) =>
+        url.includes("/checkout/sessions/")
+          ? Response.json({
+              id: "cs_test_purchase",
+              payment_intent: "pi_testpurchase",
+              amount_total: 9900,
+              currency: "usd",
+              status: "complete",
+              payment_status: "paid",
+              ...(sessionOverride as Record<string, unknown>),
+            })
+          : Response.json({
+              id: "pi_testpurchase",
+              amount: 9900,
+              amount_capturable: 0,
+              amount_received: 9900,
+              currency: "usd",
+              status: "succeeded",
+              latest_charge: {
+                id: "ch_testpurchase",
+                amount: 9900,
+                amount_refunded: 0,
+                currency: "usd",
+                captured: true,
+                paid: true,
+              },
+            }),
+      );
+      const result = await new StripePurchasePaymentProvider(stripe).retrieve(
+        binding,
+        { providerPaymentId: "cs_test_purchase" } as never,
+      );
+      expect(result.fullCapture).toBeUndefined();
+    },
+  );
+
+  it("rejects partial capture, wrong amount, wrong currency, and missing charge provenance", async () => {
+    for (const override of [
+      { amount_received: 9800 },
+      { amount: 9800 },
+      { currency: "eur" },
+      { currency: null },
+      { latest_charge: null },
+    ]) {
+      const stripe = new StripeAdapter(config, async (url) =>
+        url.includes("/checkout/sessions/")
+          ? Response.json({
+              id: "cs_test_purchase",
+              payment_intent: "pi_testpurchase",
+              amount_total: 9900,
+              currency: "usd",
+              status: "complete",
+              payment_status: "paid",
+            })
+          : Response.json({
+              id: "pi_testpurchase",
+              amount: 9900,
+              amount_capturable: 0,
+              amount_received: 9900,
+              currency: "usd",
+              status: "succeeded",
+              latest_charge: {
+                id: "ch_testpurchase",
+                amount: 9900,
+                amount_refunded: 0,
+                currency: "usd",
+                captured: true,
+                paid: true,
+              },
+              ...override,
+            }),
+      );
+      if (override.latest_charge === null) {
+        await expect(
+          new StripePurchasePaymentProvider(stripe).retrieve(binding, {
+            providerPaymentId: "cs_test_purchase",
+          } as never),
+        ).rejects.toThrow();
+      } else {
+        const result = await new StripePurchasePaymentProvider(stripe).retrieve(
+          binding,
+          { providerPaymentId: "cs_test_purchase" } as never,
+        );
+        expect(result.fullCapture).toBeUndefined();
+      }
+    }
   });
 });

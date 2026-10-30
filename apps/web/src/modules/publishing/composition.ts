@@ -2,11 +2,19 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { requireActor } from "@/lib/auth/actor";
-import { withWorkspaceMutation } from "@/lib/auth/workspace";
-import { getDb } from "@/lib/db";
+import {
+  requireWorkspaceInTransaction,
+  withWorkspaceMutation,
+} from "@/lib/auth/workspace";
+import { type AppTx, getDb } from "@/lib/db";
+import {
+  encodePublishingCalendarCursor,
+  type PublishingCalendarQuery,
+  projectPublishingCalendarItem,
+} from "./application/calendar";
 import { createOAuthConnectionService } from "./application/oauth-connections";
 import type { BillingPort } from "./application/ports";
-import type { PublishingMode } from "./contracts";
+import type { PublishingCalendarPage, PublishingMode } from "./contracts";
 import { publishingModes } from "./contracts";
 import { PublishingError } from "./domain/errors";
 import { validateDailyLimit } from "./domain/policy";
@@ -269,10 +277,133 @@ export async function listAccounts(workspaceId: string) {
   })();
 }
 
+export async function listPlanningOrganicAccountsInTransaction(
+  tx: AppTx,
+  actor: Awaited<ReturnType<typeof requireActor>>,
+  workspaceId: string,
+): Promise<{
+  available: true;
+  items: Array<{
+    id: string;
+    label: string;
+    connected: boolean;
+    usable: boolean;
+    version: string;
+  }>;
+}> {
+  const context = await requireWorkspaceInTransaction(
+    tx,
+    actor,
+    workspaceId,
+    "member",
+  );
+  const repository = new PublishingRepository(tx, context.workspaceId);
+  const rows = await repository.listPlanningAccountOptions();
+  return {
+    available: true,
+    items: rows.map((account) => {
+      const accountCapabilities = capabilities(
+        account.provider,
+        account.status,
+        account.grantedScopes,
+        account.modeCapabilities as Record<string, unknown>,
+        {
+          keyId: account.credentialKeyId,
+          expiresAt: account.credentialExpiresAt,
+          revokedAt: account.credentialRevokedAt,
+        },
+      );
+      const version = createHash("sha256")
+        .update(
+          stableAccountFingerprint({
+            account: {
+              id: account.id,
+              provider: account.provider,
+              displayName: account.displayName,
+              handle: account.handle,
+              status: account.status,
+              grantedScopes: account.grantedScopes,
+              modeCapabilities: account.modeCapabilities,
+              updatedAt: account.accountUpdatedAt,
+              credentialId: account.accountCredentialId,
+            },
+            credential: {
+              id: account.credentialVaultId,
+              provider: account.credentialProvider,
+              purpose: account.credentialPurpose,
+              subjectRef: account.credentialSubjectRef,
+              keyId: account.credentialKeyId,
+              revision: account.credentialRevision,
+              expiresAt: account.credentialExpiresAtExact,
+              revokedAt: account.credentialRevokedAtExact,
+            },
+            providerConfigured: providerConfigured(account.provider),
+            credentialExpired:
+              account.credentialExpiresAtExact === null ||
+              Date.parse(account.credentialExpiresAtExact) <= Date.now(),
+            capabilities: accountCapabilities,
+          }),
+        )
+        .digest("hex");
+      return {
+        id: account.id,
+        label: account.displayName,
+        connected: account.status === "connected",
+        usable: accountCapabilities.some((capability) => capability.available),
+        version,
+      };
+    }),
+  };
+}
+
+function stableAccountFingerprint(value: unknown): string {
+  const canonicalize = (item: unknown): unknown => {
+    if (Array.isArray(item)) return item.map(canonicalize);
+    if (!item || typeof item !== "object") return item;
+    const object = item as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.keys(object)
+        .sort()
+        .map((key) => [key, canonicalize(object[key])]),
+    );
+  };
+  return JSON.stringify(canonicalize(value));
+}
+
 export async function listPlacements(workspaceId: string) {
   ensurePublishingAuditActionsRegistered();
   return repositoryInWorkspace(workspaceId, async (repository) =>
     repository.listPlacements(),
+  )();
+}
+
+export async function listPublishingCalendar(
+  input: PublishingCalendarQuery,
+): Promise<PublishingCalendarPage> {
+  ensurePublishingAuditActionsRegistered();
+  return repositoryInWorkspace<PublishingCalendarPage>(
+    input.workspaceId,
+    async (repository) => {
+      const rows = await repository.listCalendar(input);
+      const hasMore = rows.length > input.limit;
+      const items = rows
+        .slice(0, input.limit)
+        .map((row) => projectPublishingCalendarItem(row, input.timeZone));
+      const last = items.at(-1);
+      return {
+        workspaceId: input.workspaceId,
+        from: input.from,
+        to: input.to,
+        displayTimeZone: input.timeZone,
+        coverage: {
+          dateBasis: "current_snapshot_scheduled_at",
+          plannedDrafts: "unavailable",
+        },
+        items,
+        nextCursor:
+          hasMore && last ? encodePublishingCalendarCursor(input, last) : null,
+      };
+    },
   )();
 }
 

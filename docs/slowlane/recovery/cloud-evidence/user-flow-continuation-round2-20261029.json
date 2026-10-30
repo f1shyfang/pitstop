@@ -1,0 +1,541 @@
+{
+  "schema": "slowlane-user-flow-continuation-round2/v1",
+  "recordedAt": "2026-10-29T01:21:59.554816+00:00",
+  "applicationSource": "9a9be1ec3abeabf979f2215f03bd41ae70911377",
+  "applicationHarnessSource": "8fa40dcf8e5506e2b9f8e0bf96348a32e43f57ab",
+  "targetedRunnerSource": "88e16445e0644420a8080e325a4c42d7c8441050",
+  "radarRunnerSource": "bbb920c3b592cd71394a642d397e8ce42931f1ab",
+  "database": {
+    "literalLocalOnly": true,
+    "name": "slowlane_test_user_flows_20261029",
+    "oid": "506874",
+    "role": "slowlane_test",
+    "postmaster": "2026-10-28 23:02:18.473202+00",
+    "retained": true
+  },
+  "reviews": {
+    "source": "Independent GPT-6.1 Sol medium PASS for 9a9be1e Strategy two-file source and 88e1644 runner; GPT-6 Luna high implemented.",
+    "preAudienceFixArtifacts": "Independent GPT-6.1 Sol medium PASS for goal, Publishing, Radar, preferences and Advertising substep evidence.",
+    "finalArtifacts": "Independent GPT-6.1 Sol medium PASS: 12 raw reports/process receipts, seven proof artifacts, all four central checks, exact source match, preserved failures and final cleanup corroborated. Bounded local acceptance only."
+  },
+  "checks": [
+    {
+      "label": "focused",
+      "sourceHead": "9a9be1ec3abeabf979f2215f03bd41ae70911377",
+      "exitCode": 0,
+      "elapsedMs": 1976,
+      "log": "/workspace/slowlane-private-user-flows-20261029/audience-readiness-final-integration-checks/focused.log",
+      "sha256": "df3ea4124e5ebcc23ca470b8e93785d4ac582b6f2ffb4c78858f35468cab4c5e"
+    },
+    {
+      "label": "typegen",
+      "sourceHead": "9a9be1ec3abeabf979f2215f03bd41ae70911377",
+      "exitCode": 0,
+      "elapsedMs": 616,
+      "log": "/workspace/slowlane-private-user-flows-20261029/audience-readiness-final-integration-checks/typegen.log",
+      "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "sourceHead": "9a9be1ec3abeabf979f2215f03bd41ae70911377",
+      "exitCode": 0,
+      "elapsedMs": 5349,
+      "log": "/workspace/slowlane-private-user-flows-20261029/audience-readiness-final-integration-checks/typecheck.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "sourceHead": "9a9be1ec3abeabf979f2215f03bd41ae70911377",
+      "exitCode": 0,
+      "elapsedMs": 8423,
+      "log": "/workspace/slowlane-private-user-flows-20261029/audience-readiness-final-integration-checks/build.log",
+      "sha256": "68390947b32ed5124203e98318289b73a15221765e7990ad1c491dfeba6a5e44"
+    }
+  ],
+  "focusedTestCount": 8,
+  "runs": [
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root8/p1-advertising-baseline/p1-user-flows-7930d6d7-2ed5-4706-9ded-31fbeb7c1092.json",
+      "reportSha256": "d536a8be48d63adebbb45d93d0c9dc8e3c32758f844a8ef7b204c11642cce421",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root8/p1-advertising-baseline/root-process-result.json",
+      "processReceiptSha256": "5ae9ba3f8f12f1cddd3cf9b77370a79b6a677ffab200c562900a663900d6fcc4",
+      "scope": "advertising",
+      "runId": "7930d6d7-2ed5-4706-9ded-31fbeb7c1092",
+      "elapsedMs": 39294,
+      "runnerSource": "43e56087bd5426ced15c5d2c01a463abe739d5a2",
+      "applicationHarnessSource": "c747633e9ceaed01b306aba69dbcb1866a5aa636",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Advertising offline campaign, ad set, budget validation, and ad draft capability",
+          "status": "failed",
+          "ids": [
+            {
+              "family": "advertising_campaigns",
+              "id": "2450ce09-9d63-4e47-b10c-b28027ef2d54"
+            },
+            {
+              "family": "advertising_ad_sets",
+              "id": "6935e7b3-a7bb-49c2-99da-355fcb384439"
+            }
+          ],
+          "message": "locator.waitFor: Error: strict mode violation: getByText('P1 offline campaign 7930d6d72e edited', { exact: true }) resolved to 2 elements: 1) <strong>P1 offline campaign 7930d6d72e edited</strong> aka"
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root8/p1-goals-baseline/p1-user-flows-754f342b-559b-4875-b886-bf1d8a01b97a.json",
+      "reportSha256": "abb08c1e550114e0b3d3bfe8245cf98d2604fad1cecf17696a289b10d4295f9f",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root8/p1-goals-baseline/root-process-result.json",
+      "processReceiptSha256": "8e65367c5981ce870e4c8c5914d8f175371f35c6b7718a922429a7632398823b",
+      "scope": "goals",
+      "runId": "754f342b-559b-4875-b886-bf1d8a01b97a",
+      "elapsedMs": 30077,
+      "runnerSource": "43e56087bd5426ced15c5d2c01a463abe739d5a2",
+      "applicationHarnessSource": "c747633e9ceaed01b306aba69dbcb1866a5aa636",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Planning workspace goal save and readback",
+          "status": "pass",
+          "ids": [
+            {
+              "family": "planning_objectives",
+              "id": "2df35d6b-b447-44b6-80ac-65c53ae7c50d"
+            }
+          ]
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root8/p1-publishing-baseline/p1-user-flows-a3aef270-227a-4e9b-a123-319ed28bc607.json",
+      "reportSha256": "8905cae622af20b9a5516e76d2cb08189520d32ce56f844a87931a5b74f013fa",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root8/p1-publishing-baseline/root-process-result.json",
+      "processReceiptSha256": "6228e862d2ec9277cc5ba8dbbd82ab95b108d1e339231a92f6183a588898ffb6",
+      "scope": "publishing",
+      "runId": "a3aef270-227a-4e9b-a123-319ed28bc607",
+      "elapsedMs": 16664,
+      "runnerSource": "43e56087bd5426ced15c5d2c01a463abe739d5a2",
+      "applicationHarnessSource": "c747633e9ceaed01b306aba69dbcb1866a5aa636",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Publishing platform request, connections, and draft reads",
+          "status": "pass",
+          "ids": [
+            {
+              "family": "publishing_platform_requests",
+              "id": "492bdc8f-770b-4e4d-b0c7-d9d6a562eb71"
+            }
+          ]
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root8/p1-radar-drawer/p1-user-flows-6441aa15-31d5-442f-a285-6bec6c1c16ef.json",
+      "reportSha256": "08f5ec54e2c73b96894160a574d4336b3f6d51faa5b37952617b20a96291baad",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root8/p1-radar-drawer/root-process-result.json",
+      "processReceiptSha256": "55df54f4f23affe3a176dcfde4c244f1cebd5abc51bae9a850baf79ccb88d640",
+      "scope": "intelligence",
+      "runId": "6441aa15-31d5-442f-a285-6bec6c1c16ef",
+      "elapsedMs": 13542,
+      "runnerSource": "b81317aafd351aff9c46fa66ac829fed96d2eb5c",
+      "applicationHarnessSource": "c747633e9ceaed01b306aba69dbcb1866a5aa636",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Intelligence Radar competitor create and readback",
+          "status": "failed",
+          "ids": [],
+          "message": "Competitor create returned 503 503 !== 200"
+        },
+        {
+          "name": "Intelligence audience editor",
+          "status": "unsupported",
+          "ids": [],
+          "reason": "no_reachable_app_route_in_reviewed_source"
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root9/p1-advertising/p1-user-flows-46b81dc6-66dd-47e5-8168-c52ec853a7d7.json",
+      "reportSha256": "42c1a081be2ee8d1d4d721e90b3850fdb78e92628db466faaf428c1263ce72e2",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root9/p1-advertising/root-process-result.json",
+      "processReceiptSha256": "38018dd690fd7dfdb38fcb8372146cc5fa57317fa37d089324822935e5b967b8",
+      "scope": "advertising",
+      "runId": "46b81dc6-66dd-47e5-8168-c52ec853a7d7",
+      "elapsedMs": 39856,
+      "runnerSource": "88e16445e0644420a8080e325a4c42d7c8441050",
+      "applicationHarnessSource": "c747633e9ceaed01b306aba69dbcb1866a5aa636",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Advertising offline campaign, ad set, budget validation, and ad draft capability",
+          "status": "unsupported",
+          "ids": [
+            {
+              "family": "advertising_campaigns",
+              "id": "40caa122-5af9-445e-91d7-4a0e32a72fc5"
+            },
+            {
+              "family": "advertising_ad_sets",
+              "id": "2634d86d-a366-4c75-b6c1-c2cac2087d30"
+            }
+          ]
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root9/p1-audiences/p1-user-flows-0d099546-4d14-48b0-96e6-85745215058e.json",
+      "reportSha256": "855e34e2f543dd54c935399ea59ec62d94fe3fb9762f3b5a152ec796a7bfd0fe",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root9/p1-audiences/root-process-result.json",
+      "processReceiptSha256": "615a19a75f487cae55d5d447ada45cb5282027bcebe89d11ab0869a5f681b5a0",
+      "scope": "audiences",
+      "runId": "0d099546-4d14-48b0-96e6-85745215058e",
+      "elapsedMs": 11708,
+      "runnerSource": "88e16445e0644420a8080e325a4c42d7c8441050",
+      "applicationHarnessSource": "c747633e9ceaed01b306aba69dbcb1866a5aa636",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Planning audience create and server readback",
+          "status": "failed",
+          "ids": [],
+          "message": "locator.waitFor: Timeout 6000ms exceeded. Call log: - waiting for locator('.info-row strong').getByText('P1 audience 0d0995464d', { exact: true }) to be visible"
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root9/p1-preferences/p1-user-flows-ca7ee300-9977-41d1-a398-26f8ebc75a0b.json",
+      "reportSha256": "0cd48f9de15ea1607a0be5b2c469368a9279ef3d4cb267b6e200f09304a22c86",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root9/p1-preferences/root-process-result.json",
+      "processReceiptSha256": "4d3e15b16411349e2efef41f768d82e2f9c1288e6ae3e0cd09e9cd724c134920",
+      "scope": "preferences",
+      "runId": "ca7ee300-9977-41d1-a398-26f8ebc75a0b",
+      "elapsedMs": 8507,
+      "runnerSource": "88e16445e0644420a8080e325a4c42d7c8441050",
+      "applicationHarnessSource": "c747633e9ceaed01b306aba69dbcb1866a5aa636",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Planning saved post preferences",
+          "status": "pass",
+          "ids": []
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root9/p1-radar-drawer/p1-user-flows-ac53502b-9d00-412a-b0ef-1424ddcb9623.json",
+      "reportSha256": "6cee1ea2f4d40a6f2f78984456f83b1bee209e3351a5d3e9669e7d33a548515c",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root9/p1-radar-drawer/root-process-result.json",
+      "processReceiptSha256": "2e008a8d8ed89187bf87102153156091ddb58963854c8dc22dd7a8d789a1c318",
+      "scope": "intelligence",
+      "runId": "ac53502b-9d00-412a-b0ef-1424ddcb9623",
+      "elapsedMs": 21806,
+      "runnerSource": "bbb920c3b592cd71394a642d397e8ce42931f1ab",
+      "applicationHarnessSource": "c747633e9ceaed01b306aba69dbcb1866a5aa636",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Intelligence Radar competitor create and readback",
+          "status": "failed",
+          "ids": [],
+          "message": "page.waitForResponse: Timeout 7000ms exceeded while waiting for event \"response\""
+        },
+        {
+          "name": "Intelligence audience editor",
+          "status": "unsupported",
+          "ids": [],
+          "reason": "no_reachable_app_route_in_reviewed_source"
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root9/p1-radar-warm/p1-user-flows-4b1d2d9b-1df5-4b46-9b7c-daab69bde38b.json",
+      "reportSha256": "3a4a616bb45c5602a08a3116e89f701d0a4975db620b61e6cb244b42ad28cff8",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root9/p1-radar-warm/root-process-result.json",
+      "processReceiptSha256": "1beb0084bd434fdafb5451848b0deba759062a5c984f338708611d97d0cbc9b0",
+      "scope": "intelligence",
+      "runId": "4b1d2d9b-1df5-4b46-9b7c-daab69bde38b",
+      "elapsedMs": 11129,
+      "runnerSource": "bbb920c3b592cd71394a642d397e8ce42931f1ab",
+      "applicationHarnessSource": "c747633e9ceaed01b306aba69dbcb1866a5aa636",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Intelligence Radar competitor create and readback",
+          "status": "pass",
+          "ids": [
+            {
+              "family": "intelligence_competitors",
+              "id": "00c7cd46-4154-4107-ae8e-b60ecbd0e81e"
+            }
+          ]
+        },
+        {
+          "name": "Intelligence audience editor",
+          "status": "unsupported",
+          "ids": [],
+          "reason": "no_reachable_app_route_in_reviewed_source"
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root10/p1-audiences/p1-user-flows-21ed765f-d0cb-4428-b1e7-0196d8343476.json",
+      "reportSha256": "6c7841c449124e9af00ebe1f1efaf6fd8b1c8b2d4542cdbe30c3efe01c935cab",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root10/p1-audiences/root-process-result.json",
+      "processReceiptSha256": "e680384e336c0eb0c6fd886cc5bdd976bbb13913ddcb4edbe1af96d732e4091f",
+      "scope": "audiences",
+      "runId": "21ed765f-d0cb-4428-b1e7-0196d8343476",
+      "elapsedMs": 23393,
+      "runnerSource": "88e16445e0644420a8080e325a4c42d7c8441050",
+      "applicationHarnessSource": "8fa40dcf8e5506e2b9f8e0bf96348a32e43f57ab",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Planning audience create and server readback",
+          "status": "failed",
+          "ids": [
+            {
+              "family": "planning_audiences",
+              "id": "4414a284-a188-40d0-b3ce-bbbba76adf93"
+            }
+          ],
+          "message": "locator.waitFor: Timeout 6000ms exceeded. Call log: - waiting for getByRole('heading', { name: 'New campaign', exact: true }) to be visible"
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root10/p1-audiences-warm/p1-user-flows-a96f83e3-e8d5-4905-b018-eff32195ea00.json",
+      "reportSha256": "079ce4de4977fa4b4f3b71b7c6181fef24b7e407055339624e9c854af2b4c1c8",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root10/p1-audiences-warm/root-process-result.json",
+      "processReceiptSha256": "e5654cab943c0d12af5406bbd97801ce19a66a82c3e25b65a0604da233c28f2a",
+      "scope": "audiences",
+      "runId": "a96f83e3-e8d5-4905-b018-eff32195ea00",
+      "elapsedMs": 8850,
+      "runnerSource": "88e16445e0644420a8080e325a4c42d7c8441050",
+      "applicationHarnessSource": "8fa40dcf8e5506e2b9f8e0bf96348a32e43f57ab",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Planning audience create and server readback",
+          "status": "pass",
+          "ids": [
+            {
+              "family": "planning_audiences",
+              "id": "24e641b4-f8e4-49e9-a90e-f76926a6dcfd"
+            }
+          ]
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    },
+    {
+      "report": "/workspace/slowlane-private-user-flows-20261029/root10/p1-goals/p1-user-flows-1394eee9-9e97-43cf-9ebd-f174ea3b3907.json",
+      "reportSha256": "617871226f2843cf4284cd5a0fdc835f586f1403e175698ed282ed1a72ad49c6",
+      "processReceipt": "/workspace/slowlane-private-user-flows-20261029/root10/p1-goals/root-process-result.json",
+      "processReceiptSha256": "afa2257b35d60a8d24620380461d1cc709efd69e9d82e452223a729e61cd7d28",
+      "scope": "goals",
+      "runId": "1394eee9-9e97-43cf-9ebd-f174ea3b3907",
+      "elapsedMs": 13860,
+      "runnerSource": "88e16445e0644420a8080e325a4c42d7c8441050",
+      "applicationHarnessSource": "8fa40dcf8e5506e2b9f8e0bf96348a32e43f57ab",
+      "processExitCode": 0,
+      "cases": [
+        {
+          "name": "Planning workspace goal save and readback",
+          "status": "pass",
+          "ids": [
+            {
+              "family": "planning_objectives",
+              "id": "2df35d6b-b447-44b6-80ac-65c53ae7c50d"
+            }
+          ]
+        }
+      ],
+      "cleanup": {
+        "identityContextClose": {
+          "attempted": true,
+          "acknowledged": true
+        },
+        "browserClose": {
+          "attempted": true,
+          "acknowledged": true
+        }
+      }
+    }
+  ],
+  "proofArtifacts": [
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root8/goal-publishing-independent-db-proof.json",
+      "sha256": "ce421207400bbcfe4a446c08167dff87dd29c76098d25054e49698a0933b46c8",
+      "status": "PASS-bounded-goal-and-platform-request-persistence"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root9/radar-independent-db-proof.json",
+      "sha256": "6baef1f9c364adcf623ccbf2d9fa6f7c55338ee006a2828ea704c4991c5f6496",
+      "status": "PASS-bounded-competitor-create-read-reload"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root9/targeted-independent-db-proof.json",
+      "sha256": "eadc6647c3cb7021cdd20ea08acdecf4d3b7f2f036cd891c837ff9edc6a9a295",
+      "status": "PASS-targeted-preferences-and-advertising-substeps"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root9/audience-readonly-diagnostics.json",
+      "sha256": "0a992385431491b9f245c7b9df51baec18aa0a97cd6b5ac97655e0f9dbe1ff85",
+      "status": "FAIL"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root10/audience-goal-independent-db-proof.json",
+      "sha256": "54181bd720b2aa7bf11a4e40205eb9d1e0cc8fde8adf7b68f834b46d71008c45",
+      "status": "PASS-bounded-audience-and-goal-after-readiness-fix"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root10/old-audience-readonly-visibility.json",
+      "sha256": "390df2306baa280c534e9f788e1b8d3447f01202c42f802e5cf3d72a8d2d7677",
+      "status": "PASS-read-only-persisted-audience-visible"
+    },
+    {
+      "path": "/workspace/slowlane-private-user-flows-20261029/root10/final-cleanup.json",
+      "sha256": "6450673330f69db2e319a6e354ac6719e51b0afa096d8c69db08d49eac55c61e",
+      "status": "owned-server-stopped-port-free-database-retained"
+    }
+  ],
+  "outcomes": {
+    "goal": "pass before fix at version 3; pass again after fix with exact persisted version 4",
+    "publishing": "platform request, scoped connections and draft reads pass; no provider publication",
+    "radar": "competitor create/read/reload passes with actual POST 201 and persisted normalized site/audit",
+    "preferences": "save/read/reload pass; durable response UUID/workspace/value/version 2 corroborated",
+    "audiences": "unchanged runner passes create/read/visible row/reload after reviewed Strategy fix; failed pre-fix row is visible again in separate read-only probe",
+    "advertising": "campaign/ad-set draft substeps, invalid-budget rejection and archive/reload verified; combined case stays unsupported without a ready Creative image"
+  },
+  "preservedFailures": [
+    "Radar missing fixture idempotency key returned 503.",
+    "Cold Radar response was interrupted; no HTTP status was observed by the browser.",
+    "Initial b813 source PASS was withdrawn after inherited 200 assertion was found; final reviewed bbb requires actual 201.",
+    "Pre-fix audience save/GET succeeded but UI showed audience-load error; original raw failure and read-only diagnostic retained.",
+    "First post-fix audience run passed creation and first visibility then timed out on reload heading; unchanged warm run passes.",
+    "Original Advertising final text selector matched both list row and option.",
+    "First targeted DB helper queried the worker audit table; failed v1 preserved, corrected shared-audit query independently reviewed."
+  ],
+  "limits": [
+    "No whole-domain acceptance; all ten remain open.",
+    "Billing and live auth acceptance excluded.",
+    "Only external Clerk is substituted in local harness; UI/API/authz/repositories/Postgres remain real.",
+    "No production or hosted database configuration used.",
+    "No provider research, generation, purchase, OAuth, publication or scheduling acceptance.",
+    "Planning campaign audience/angle binding package, Creative C2 race and metadata admission remain paused/unaccepted.",
+    "Eight focused Strategy tests, type generation, full types and production build pass; whole historical combined suite was not rerun.",
+    "Earlier passing flows remain scoped to their recorded source pins; no fresh broad all-flow pass is claimed."
+  ]
+}

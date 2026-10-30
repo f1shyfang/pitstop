@@ -1,7 +1,7 @@
 import "server-only";
 import { appendAudit, registerAuditActions } from "@/lib/audit";
-import type { AppTx } from "@/lib/db";
 import type { Actor } from "@/lib/auth/actor";
+import type { AppTx } from "@/lib/db";
 import type { WorkspaceId } from "@/modules/identity/domain/ids";
 
 registerAuditActions("advertising", {

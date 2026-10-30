@@ -1,0 +1,81 @@
+{
+  "status": "accepted-bounded-native-observation",
+  "wholeDomainAccepted": false,
+  "sourceCommit": "e6a96618c9da4c25f641250efabaf39e0a49127e",
+  "sourceReview": {
+    "agent": "/root/independent_review_round12",
+    "decision": "FULL SOURCE PASS"
+  },
+  "receiptReview": {
+    "agent": "/root/independent_review_round12",
+    "decision": "RECEIPT PASS",
+    "independentlyCheckedSourceFiles": 44,
+    "independentlyCheckedPackageManifests": 121,
+    "independentReadOnlyDatabaseInspection": true
+  },
+  "productionSha256": "005f21ab21e6f472580073cf94e98eec3e6069afd4a7351912ade5ec3c6b6dbd",
+  "fixtureSha256": "88dd750cd2e10c5be18d02711a8491917292d204e8372ffb32bcf5fecb56a210",
+  "closureSha256": "cdb4868125dc129a81f2dbf45c9a62d3465644dd6fce9d34f34b31c30c78bcdb",
+  "process": {
+    "sourceCommit": "e6a96618c9da4c25f641250efabaf39e0a49127e",
+    "grantSha256": "4c88a38c411df2d12ccb4cbe1468ac8d74bed0ef463d222504ab541d2e7191d3",
+    "identity": {
+      "database_name": "slowlane_test_delivery_verifier_locks_20261026",
+      "database_oid": "489585",
+      "database_owner": "slowlane_test",
+      "current_user": "slowlane_test",
+      "session_user": "slowlane_test",
+      "version_num": 180006,
+      "server_cidr": "172.17.0.2/32",
+      "server_port": 5432,
+      "postmaster_start": "2026-10-28 07:29:37.219887+00"
+    },
+    "exitCode": 0,
+    "signal": null,
+    "error": null,
+    "elapsedMs": 22790
+  },
+  "results": {
+    "passed": 9,
+    "skipped": 0,
+    "nativeMatrices": 1,
+    "nativeMatrixMs": 16499,
+    "vitestDurationMs": 22220,
+    "sourceWorkCapMs": 180000,
+    "sharedCleanupMs": 20000
+  },
+  "rootLocalChecks": {
+    "focusedPassed": 13,
+    "nativeSkipped": 1,
+    "typegenExit": 0,
+    "typecheckExit": 0
+  },
+  "postinspection": {
+    "identity": {
+      "database_name": "slowlane_test_delivery_verifier_locks_20261026",
+      "database_oid": "489585",
+      "owner": "slowlane_test",
+      "current_user": "slowlane_test",
+      "session_user": "slowlane_test",
+      "server_address": "172.17.0.2/32",
+      "server_port": 5432,
+      "postmaster": "2026-10-28 07:29:37.219887+00"
+    },
+    "relations": [],
+    "gates": [],
+    "triggers": [],
+    "sessions": {
+      "others": 0
+    },
+    "status": "retained-successful-target-no-other-sessions",
+    "authorityRevoked": true
+  },
+  "priorFailedTargetPreservedOid": "479818",
+  "unintendedLoadedSourceDifferencesVsMaster": [],
+  "limitations": [
+    "No whole Billing or Provisioning acceptance",
+    "No new initial financial-send authority",
+    "No supplier protocol/finality acceptance",
+    "No schema or shared-contract change"
+  ]
+}

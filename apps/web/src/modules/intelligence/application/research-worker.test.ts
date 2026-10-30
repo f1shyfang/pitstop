@@ -27,6 +27,48 @@ function billingPort(
 }
 
 describe("research worker lifecycle ports", () => {
+  it("commits valid unmetered results without any Billing port", async () => {
+    const worker = createResearchWorker({
+      billing: null,
+      consumers: {
+        async deliver() {
+          throw new Error("not_used");
+        },
+      },
+      providerPorts: {
+        async discover() {
+          return { results: [], verifiedUsageReferences: [] };
+        },
+      },
+    });
+    const committed = await worker.commitWithUnknownSettlement(async () => {
+      return { committed: true, billingState: "unknown" };
+    });
+    expect(committed).toEqual({ committed: true, billingState: "unknown" });
+  });
+
+  it("propagates unknown-branch transaction failure for rollback", async () => {
+    const worker = createResearchWorker({
+      billing: null,
+      consumers: {
+        async deliver() {
+          throw new Error("not_used");
+        },
+      },
+      providerPorts: {
+        async discover() {
+          return { results: [], verifiedUsageReferences: [] };
+        },
+      },
+    });
+    const transactionFailure = new Error("audit_write_failed");
+    await expect(
+      worker.commitWithUnknownSettlement(async () => {
+        throw transactionFailure;
+      }),
+    ).rejects.toBe(transactionFailure);
+  });
+
   it("stages fenced results then captures verified usage in the same transaction", async () => {
     const events: string[] = [];
     const worker = createResearchWorker({

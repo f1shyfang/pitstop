@@ -1,0 +1,69 @@
+# Retained Support, local feedback and tour UI plan — 2026-10-29
+
+PLAN ONLY. This document is the sole new file in the isolated operations worktree. Inspected canonical source `7dc670a42673aafdf53f0bb098fd175f15c37942`, current MVP program/manifest and actual `fastlane/{extras,settings,ui}.tsx`, existing tests and workspace request/provider boundaries. The original application source in this documentation worktree is older; implementation must start at Root's frozen integrated base, preserving reviewed shell/account setup `bb567`/`9e6f`, Identity deferrals and Calendar. Independent Sol medium plan review and Root's explicit exclusive GO precede Luna high source work. No application, test, browser, provider, database, native or external messaging action is performed here.
+
+## Included result and current defects
+
+This bounded package closes the UI implementation for manifest `Support-S01` contact links, `Support-S02` feedback drafts, `Support-S03` changelog/details and `Settings-S06` tour. It does not claim their real browser acceptance or the other nine supplemental leaves. Billing/subscriptions, supplier purchasing and advanced Identity remain deferred; actual sign-in/membership/backend access remain unchanged.
+
+Current `/support` advertises “Discord is fastest. Email lands in the same inbox.” without evidence of either promise. Its contact buttons already point to `https://discord.gg/aaAQ9VzQ6j` and `mailto:hello@usefastlane.ai`; no messaging backend is required to open those actions. Feedback Bug/Idea/Question saves `{kind,text}` using the shared device key `feedbackDrafts`, clears input and shows an accurate local-save toast, but the button says **Send**, no saved draft text can be reopened, and a count alone does not make a draft usable. `useStored` does not expose storage errors, and the key is not actor/workspace scoped. Extras mounts those hooks even on other routes. Changelog's “Read what's new” links to `/home/welcome`, which is a thread route rather than verified release detail. Settings' static five-step tour says it is “led by Relay” although no Relay call occurs.
+
+Keep the actual scope small: honest contact navigation, useful private-in-context device drafts, readable local changelog details and an accessible static tour. Do not invent a support inbox/API, email sender, notifications service, delivery receipt, paid plan, grant or new auth mechanism. Preference saving remains distinct from message delivery.
+
+## Behavior contract
+
+### Contact links
+
+Replace unsupported fastest/shared-inbox claims with “Open our support Discord or draft an email.” Keep the existing exact destinations and label the email action **Draft an email**; show the address as useful copy. A mailto opens the user's mail composer; it does not send a message. Do not add a `fetch`, SMTP call, provider SDK, prefilled feedback body, tracking, auto-open or automatic clipboard action. Keep normal anchor keyboard behavior and the existing Button/Link semantics. If opening a new tab is deliberately used, supply safe rel attributes; no popup is needed. No contact action is a payment/admin action. Actual validity of the public destination belongs to Root's safe browser verification, without posting/joining/sending on the user's behalf.
+
+### Feedback drafts
+
+Add a small `SupportPanel` client component under `components/fastlane/` and mount it only for `/support`. Move Support-only tab/kind/text/draft state out of Extras; remove the unscoped `useStored('feedbackDrafts',...)` import/state so visiting Radar/Analytics/Refer does not read/write support drafts. Leave the legacy unscoped key untouched: do not read, migrate, delete or attribute its contents to the current actor.
+
+The panel uses the real workspace provider. Mount a scoped inner editor only when status is ready with authenticated actor and selected workspace. Its React key includes `[status,actor.id,workspace.id,generation]`; its stable localStorage key includes version + actor UUID + workspace UUID, **not** generation, so reload restores the correct device drafts. Provider/current membership remain authoritative; browser storage never establishes access. Loading, signed-out, error or no-workspace states read no draft storage and give the appropriate existing sign-in/workspace/retry guidance. Scope-fence any shell notification against authoritative `workspace.current()` before notifying; old scope work cannot emit a current success message. On scope change, old text/drafts/editor disappear synchronously rather than waiting for an effect cleanup.
+
+Visible copy: “Save a feedback draft on this device for this account and workspace. Nothing is sent.” Change the submit label to **Save draft**. Saving succeeds only after a successful bounded localStorage write; then update the visible saved list, clear editing text and report “Draft saved on this device. No message sent.” If write fails, retain unsaved kind/text, preserve prior saved list and show a recoverable error; never show saved/sent success. No optimistic success followed by swallowed storage failure.
+
+Use a finite versioned payload containing at most **20 drafts**, each with generated opaque ID, closed kind `Bug|Idea|Question`, text of **1–4,000 trimmed characters** and a valid updated timestamp. Limit the serialized stored envelope to **100 KiB UTF-8** before write/parse. UI shows these limits and refuses an additional new draft at cap while allowing edits/removal. This is a local UI bound, not a change to central pilot quotas. Validate shape/version/count/unique IDs/kind/text/timestamp before rendering; render text normally through React, never HTML. Malformed, oversized or unsupported-version stored data must produce an explicit load error with no false empty/saved state and no overwrite on mount. A deliberate “Reset drafts for this account and workspace” may be offered only after a clear local confirmation, confined to this exact scoped key; do not clear all browser storage.
+
+Show each saved draft's kind, plain text and updated time. **Edit draft** reopens that draft's actual text/kind; Save updates the same ID rather than creating a duplicate. **Cancel edit** preserves the saved draft and clears the editor. **Remove draft** persists removal before updating the list. Do not add bulk export, backend synchronization or notification delivery. Save/read/edit/remove and storage failure/reload make the existing draft workflow usable without a new external service. Drafts remain device-local; another browser/device is not promised synchronization.
+
+### Changelog and details
+
+Keep Feedback/Changelog tabs and a modest static release entry. Replace the thread-route link with an accessible local **Read details** disclosure using native details/summary (or a button with aria-expanded/controlled region). Expansion shows the actual local entry content; no `/home/welcome` thread creation/read, model request, navigation to fabricated content or new changelog API. Retain the existing date/title only as the app's existing static note, not a claim that all listed domains are accepted. Describe workspace sections without claiming currently unbound provider operations work. Back/collapse/tab switch/reload behaves predictably. A static changelog need not persist the expanded state.
+
+### Tour
+
+Keep the existing five sections and real `/home`, `/strategy`, `/studio`, `/radar`, `/brand` links. Replace “led by Relay” with a short static-guide description. Replay starts at step one; Next advances exactly one step; Done/close/Escape close; Replay after closure restarts. Each section's Open page uses its actual destination without triggering generation/publication or marking onboarding complete. Reuse the existing shared Modal for focus/keyboard behavior; no shared modal rewrite.
+
+Capture current actor/workspace/generation/status **and path** when opening the tour. Render it only while that captured scope still matches, so switching workspace/actor, signing out or navigating elsewhere immediately hides it without stale prior state. Do not send a fake tour/Relay completion event, mutate workspace preferences or claim persistent onboarding. Keep theme and all nondeferred Settings behavior untouched, including reviewed Account/Workspaces and existing-account setup aliases.
+
+## Exact ownership and backend dependencies
+
+Root assigns one Luna high writer for these **six** files, after the current shell author is idle/rebased on the frozen reviewed integration base. Root serializes `extras.tsx`/`settings.tsx` with B1/shell/other Settings consumers. Reusing the existing shell writer branch is allowed only after reviewed-base agreement; no second overlapping writer.
+
+| File | Exclusive permitted delta |
+| --- | --- |
+| `apps/web/src/components/fastlane/extras.tsx` | Replace the `/support` branch with SupportPanel; remove only its obsolete feedback/tab/kind/draft state/imports. Preserve Radar/audience scope guards, Analytics, referral deferral and other page logic. |
+| NEW `apps/web/src/components/fastlane/support-panel.tsx` | Scoped real-provider consumer for local Support UI, bounded validated localStorage draft behavior, contact anchors, tabs and inline changelog details. No API/messaging/financial/supplier imports. Private helper functions may remain in this same file; no generic storage framework. |
+| `apps/web/src/components/fastlane/settings.tsx` | Tour-only copy/state/scope/render changes and minimal real workspace-provider import needed for tour fencing. Preserve all other settings routes, pilot/setup copy, preference handlers and b6 controls. |
+| NEW `apps/web/src/components/fastlane/support-panel.test.tsx` | Real component/localStorage/framework-boundary tests for draft persistence/scoping/failures, links/tabs/details and no network effects. |
+| `apps/web/src/components/fastlane/extras.test.tsx` | Preserve Radar/referral tests; add Support delegation and no support-storage reads on non-Support pages. |
+| `apps/web/src/components/fastlane/settings.test.tsx` | Preserve b6/setup tests; add real tour behavior/scope cases with actual Modal/UI rendering where focus/keyboard is under test. Necessary per-test mocks must not turn the modal into null for those cases. |
+
+No backend/core/auth/schema/API/secret/provider/file dependency is introduced. Existing Clerk/workspace provider and access gates remain real and unchanged. Root owns actual browser/Clerk acceptance. No edits to `ui.tsx`, app shell, Billing/pilot ports, Publishing client, support provider route, package/lockfile, storage service or deployment are allowed. A required seventh file returns to Root for a reviewed narrow amendment. Local storage is not server persistence; no native database test is relevant to this package.
+
+## Meaningful checks and acceptance
+
+Use direct preinstalled Node/Vitest/Biome only in a clean environment. No pnpm/install/relink or broad native/full-suite run. Disable repository hooks for future commits with `git -c core.hooksPath=/dev/null commit ...`; check the staged exact allowlist before committing. Root owns generated typegen/types/build after source review. Record exact source and direct commands/results, retain failures and never count a skipped test as a pass.
+
+Required component controls:
+
+1. Correct Discord/mailto href and accessible action labels; no fastest/shared-inbox/delivered assertion. Clicking internal controls never calls fetch, SDK, checkout or supplier action. Anchor behavior is inspected without sending/joining; no external navigation is automatically launched by mounting.
+2. Kind/text → successful Save draft → visible exact text → unmount/remount same actor/workspace → same draft. Edit updates one ID, Cancel preserves saved value, Remove persists once. Empty/overlong text and draft cap disable/reject with honest feedback. Literal markup remains text.
+3. Storage setItem/removeItem denial, quota failure, malformed JSON, wrong version, duplicate IDs, overlarge body and invalid kind/time reject without overwriting existing bytes or reporting success. Unsaved editor content survives recoverable write error. Any reset is explicit and touches only the scoped key.
+4. Actor A/workspace A → B, same workspace/new generation, loading/signout/error and delayed old notification: no prior text/draft exposure; correct scoped reload; authoritative current changes before render cannot create old-scope success. Legacy `feedbackDrafts` stays byte-identical and is never loaded. Same-scope parent rerender does not reload/erase unsaved editor state or duplicate writes.
+5. Tabs and Read details open/collapse actual static content, no request to `/home/welcome`, no thread creation/read or fake release-system success. Save draft is never labeled Send. Current `/support` route uses actual panel; Radar/Analytics/Refer cause no draft storage read/write.
+6. Tour Replay/Next/five links/Done/close/Escape/reopen; actual dialog name/focus and keyboard behavior; path/actor/workspace/generation/status mismatch hides old tour immediately. Existing Identity/setup/deferred-page and Radar tests still pass. Theme behavior is not changed or claimed verified by this package.
+
+Root's later isolated browser smoke opens Support and Settings tour under real sign-in/workspace context, saves/edits/removes one harmless local draft, refreshes and switches actors/workspaces, checks actual contact actions without sending a message, reads inline changelog, and navigates every tour destination. Inspect network to prove no support-delivery/payment/supplier calls or fabricated welcome thread. This is real UI/device behavior evidence only; no notification delivery, shared inbox, provider connection, quota grant or whole-MVP completion follows. Every relevant manifest leaf remains OPEN until exact final-source/browser evidence is independently reviewed.

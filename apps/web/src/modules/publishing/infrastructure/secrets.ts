@@ -45,7 +45,14 @@ const credentialPayloadSchema = z
     accessToken: z.string().min(1).max(16_384),
     refreshToken: z.string().max(16_384).nullable(),
     scopes: z
-      .array(z.string().min(1).max(256).regex(/^[^\u0000-\u001f\u007f]+$/))
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(256)
+          // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject control characters in provider scope strings.
+          .regex(/^[^\u0000-\u001f\u007f]+$/),
+      )
       .max(64)
       .refine((scopes) => new Set(scopes).size === scopes.length),
     expiresAt: z.string().datetime({ offset: true }).nullable(),
@@ -53,6 +60,8 @@ const credentialPayloadSchema = z
   .strict();
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const credentialRefPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const keyIdPattern = /^[A-Za-z0-9._-]{1,64}$/;
 
 export function publishingKeyringFromEnvironment(): KeyringPort | null {
@@ -272,10 +281,7 @@ export function createDurableCredentialVault(
     payload: CredentialPayload,
     keyId: string,
   ): Promise<Buffer> {
-    const sealed = await cryptoVault.seal(
-      { ...binding, keyId },
-      payload,
-    );
+    const sealed = await cryptoVault.seal({ ...binding, keyId }, payload);
     return Buffer.concat([
       Buffer.from(sealed.nonce),
       Buffer.from(sealed.authTag),
@@ -384,7 +390,7 @@ export function createDurableCredentialVault(
       keyId: string;
     } | null> => {
       assertBinding(binding);
-      if (!uuidPattern.test(credentialRef))
+      if (!credentialRefPattern.test(credentialRef))
         throw new CredentialVaultError(
           "CREDENTIAL_INVALID",
           "Credential reference is invalid.",
@@ -560,7 +566,7 @@ function assertCredentialMutation(
   expectedRevision?: number,
 ): void {
   if (
-    !uuidPattern.test(credentialRef) ||
+    !credentialRefPattern.test(credentialRef) ||
     (expectedRevision !== undefined &&
       (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1))
   )

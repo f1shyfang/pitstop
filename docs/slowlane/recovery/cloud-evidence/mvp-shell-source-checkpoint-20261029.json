@@ -1,0 +1,88 @@
+{
+  "schema": "slowlane-mvp-shell-source-checkpoint/v1",
+  "status": "SOURCE_AND_LOCAL_CHECKS_PASS; REAL_BROWSER_PROVIDER_ACCEPTANCE_OPEN",
+  "authorSource": "bb567c81a91fb158482c195f9530d88c22e70722",
+  "integratedApplicationSource": "9e6fbc197c55a09dfe03e2903f676bc713bd7689",
+  "typeBuildSource": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+  "sourceReview": {
+    "reviewer": "/root/mvp_inventory_operations",
+    "model": "GPT-6.1 Sol medium",
+    "verdict": "PASS",
+    "independentFocusedTests": 37
+  },
+  "scope": "Truthful free-pilot shell and existing account setup using real Publishing ConnectionsClient; no purchasing, paid activation or fake usage.",
+  "rootChecks": [
+    {
+      "label": "focused",
+      "source": "9e6fbc197c55a09dfe03e2903f676bc713bd7689",
+      "exitCode": 0,
+      "passed": 76,
+      "files": 7,
+      "logSHA256": "3519e1def5353a56ca33558a19e0ff36c24fabb2ddefeb6a0a9066c98ab99c35"
+    },
+    {
+      "label": "typegen",
+      "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+      "exitCode": 0,
+      "logSHA256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+    },
+    {
+      "label": "typecheck",
+      "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+      "exitCode": 0,
+      "logSHA256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "build",
+      "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+      "exitCode": 0,
+      "logSHA256": "4dee22f0f57e3487739f454405697cb1ed422af986797176c33736d6fbb7ff78"
+    }
+  ],
+  "environment": {
+    "testCredentials": "Excluded by finite child-environment allowlist.",
+    "typeBuildDatabase": "Explicit local owned test database URL shape only, without password; required for env schema validation. No native acceptance or connection success inferred.",
+    "actualHOME": "Preserved",
+    "dependencyInstall": false
+  },
+  "retainedFailedAttempt": {
+    "stage": "typegen",
+    "reason": "Missing DATABASE_URL under credential-free environment; validation failed before type generation.",
+    "logSHA256": "7fb58d4efd92ecb0e3e2d97510646fcc031f5d625bbbe4dd9c0b073ea2a084a6",
+    "qualification": "Original failure retained; subsequent type/build receipt uses explicit owned local test URL and is separately reported."
+  },
+  "combinedSuite": {
+    "status": "FAILED_AND_INCOMPLETE",
+    "source": "3e315a53d65dcd17addef5d2551b5226a2949881",
+    "processCapSeconds": 590,
+    "reportedFiles": 101,
+    "discoveredFiles": 198,
+    "passed": 628,
+    "failed": 1,
+    "skipped": 28,
+    "qualification": "Corrected full parsing supersedes earlier incomplete partial-parser subtotals. Actor case failed after26046ms; failure cause unavailable in truncated run. Remaining97 files unreported; no full-suite PASS."
+  },
+  "remaining": [
+    "Real Clerk browser acceptance",
+    "Real OAuth/account persistence/reload and isolation/error journeys",
+    "Persistent pilot activation and quota/default-runtime acceptance",
+    "Complete regression results",
+    "All other included MVP flow acceptance"
+  ],
+  "actorDiagnostic": {
+    "status": "FAILED",
+    "exitCode": 1,
+    "passed": 11,
+    "failed": 1,
+    "skipped": 6,
+    "processSeconds": 48.789,
+    "error": "Installed dependency closure does not match root authority.",
+    "qualification": "Not a process timeout. Bare-node invocation actual executable/version not independently captured; not pinned-Node evidence.",
+    "logSHA256": "f15de55b237eda52cd6c587854492a03a40a739dcaebb113d695e553524594cc",
+    "timedOut": false,
+    "jsonReportSHA256": "5b3b3cbee4376e61307b1fbe8db89d5aa257fecdb636a91d36098aa62d61faa6",
+    "dependencyEndpointSHA256": "e0c126840466c108298fca1b01d965cece20fc74f90276e3750a8b31bd58902c",
+    "dependencyQualification": "Equal direct-package/env endpoints do not establish absence of transient mutations or full referent closure stability."
+  },
+  "dependencyHookQualification": "Two source/doc commits unexpectedly invoked existing pnpm/lint-staged hooks. Later direct35-package manifests/roots and6env-file comparison unchanged; complete ignored dependency byte closure not established by that comparison. Original checked receipts remain scoped to their original intervals."
+}

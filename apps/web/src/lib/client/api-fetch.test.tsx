@@ -126,6 +126,12 @@ function Parent(props: {
   return <Child {...props} request={request} />;
 }
 
+function CaptureRequest({ capture }: { capture: (request: Request) => void }) {
+  const { request } = useWorkspaceApi();
+  useEffect(() => capture(request), [capture, request]);
+  return null;
+}
+
 beforeEach(() => {
   activeWorkspace = makeWorkspace();
   workspaceContext.current.mockImplementation(() => activeWorkspace);
@@ -194,6 +200,138 @@ describe("workspace API request lifecycle", () => {
       ),
     );
     expect(pending).toHaveLength(1);
+  });
+
+  it.each([
+    ["status", { status: "loading" }],
+    ["actor", { actor: { id: "actor-b" } }],
+    ["workspace", { selectedWorkspace: { id: "workspace-b" } }],
+    ["generation", { generation: 2 }],
+  ] as const)(
+    "rejects a retained old POST callback before fetch after %s changes",
+    async (_label, change) => {
+      mockFetch();
+      let retained: Request | undefined;
+      const capture = (request: Request) => {
+        retained ??= request;
+      };
+      render(<CaptureRequest capture={capture} />);
+      await waitFor(() => expect(retained).toBeTypeOf("function"));
+
+      // Change the authoritative snapshot without rendering first. A retained
+      // callback must still observe the new Identity state before dispatch.
+      activeWorkspace = makeWorkspace(change);
+
+      await expect(
+        retained!("/api/workspaces/:workspaceId/items", {
+          method: "POST",
+          body: JSON.stringify({ action: "write" }),
+        }),
+      ).rejects.toMatchObject({ name: "AbortError" });
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a retained callback after an A-to-B-to-A scope cycle", async () => {
+    mockFetch();
+    let retained: Request | undefined;
+    const capture = (request: Request) => {
+      retained ??= request;
+    };
+    const view = render(<CaptureRequest capture={capture} />);
+    await waitFor(() => expect(retained).toBeTypeOf("function"));
+    activeWorkspace = makeWorkspace({
+      actor: { id: "actor-b" },
+      generation: 2,
+      selectedWorkspace: { id: "workspace-b" },
+    });
+    view.rerender(<CaptureRequest capture={capture} />);
+    activeWorkspace = makeWorkspace();
+    view.rerender(<CaptureRequest capture={capture} />);
+
+    await expect(
+      retained!("/api/workspaces/:workspaceId/items", { method: "POST" }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects a caller signal that was already aborted without fetching", async () => {
+    mockFetch();
+    const controller = new AbortController();
+    controller.abort(new DOMException("Caller cancelled", "AbortError"));
+    const onError = vi.fn();
+    render(
+      <Parent
+        onResult={vi.fn()}
+        onError={onError}
+        init={{ signal: controller.signal }}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "AbortError",
+          message: "Caller cancelled",
+        }),
+      ),
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([200, 401, 403, 404, "network"] as const)(
+    "suppresses an ignored-abort status-only late %s result and its side effects",
+    async (lateStatus) => {
+      const pending = mockFetch({ respectAbort: false });
+      const onResult = vi.fn();
+      const onError = vi.fn();
+      const oldWorkspace = activeWorkspace;
+      const view = render(<Parent onResult={onResult} onError={onError} />);
+      const oldSignal = pending[0].signal;
+
+      activeWorkspace = makeWorkspace({ status: "loading" });
+      view.rerender(<Parent onResult={onResult} onError={onError} />);
+      expect(oldSignal?.aborted).toBe(true);
+      expect(pending).toHaveLength(1);
+
+      await act(async () => {
+        if (lateStatus === "network")
+          pending[0].reject(new Error("Late network failure"));
+        else pending[0].resolve(jsonResponse(null, lateStatus));
+      });
+      await waitFor(() =>
+        expect(onError).toHaveBeenCalledWith(
+          expect.objectContaining({ name: "AbortError" }),
+        ),
+      );
+      expect(onResult).not.toHaveBeenCalled();
+      expect(oldWorkspace.clear).not.toHaveBeenCalled();
+      expect(oldWorkspace.refresh).not.toHaveBeenCalled();
+      expect(activeWorkspace.clear).not.toHaveBeenCalled();
+      expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a replacement request registered when an ignored old request settles", async () => {
+    const pending = mockFetch({ respectAbort: false });
+    const view = render(<Parent onResult={vi.fn()} onError={vi.fn()} />);
+    const oldSignal = pending[0].signal;
+
+    activeWorkspace = makeWorkspace({
+      actor: { id: "actor-b" },
+      generation: 2,
+      selectedWorkspace: { id: "workspace-b" },
+    });
+    view.rerender(<Parent onResult={vi.fn()} onError={vi.fn()} />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    const replacementSignal = pending[1].signal;
+    expect(oldSignal?.aborted).toBe(true);
+    expect(replacementSignal?.aborted).toBe(false);
+
+    await act(async () => pending[0].resolve(jsonResponse("late old result")));
+    expect(replacementSignal?.aborted).toBe(false);
+    view.unmount();
+    expect(replacementSignal?.aborted).toBe(true);
   });
 
   it.each([200, 401, 403])(

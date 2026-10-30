@@ -417,7 +417,23 @@ describe("Planning public consumer adapter with real Brand capture (PGlite)", ()
     expect(runtime.gateway).toBeNull();
     expect(gateway.dispatch).not.toHaveBeenCalled();
     expect(billing.reserve).toHaveBeenCalledOnce();
-    expect(release).toHaveBeenCalledOnce();
+    expect(release).not.toHaveBeenCalled();
+    const queuedRelease = await database.query<{
+      action: string;
+      reason: string;
+      reservation_id: string;
+    }>(
+      `SELECT action,reason,reservation_id FROM planning_billing_settlement_outbox
+        WHERE workspace_id=$1 AND request_id=$2`,
+      [workspaceId, expiringRequestId],
+    );
+    expect(queuedRelease.rows).toEqual([
+      {
+        action: "release",
+        reason: "BRAND_PROMOTION_EXPIRED",
+        reservation_id: "controlled-expiry-reservation",
+      },
+    ]);
     const terminal = await database.query<{
       state: string;
       error_code: string;
@@ -444,7 +460,7 @@ describe("Planning public consumer adapter with real Brand capture (PGlite)", ()
       phase: "confirmed_no_execution",
       safe_evidence: "BRAND_PROMOTION_EXPIRED",
       billing_reservation_id: "controlled-expiry-reservation",
-      settlement_state: "released",
+      settlement_state: "release_pending",
     });
   });
 });

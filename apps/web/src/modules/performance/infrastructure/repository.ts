@@ -1287,11 +1287,11 @@ export async function claimSyncBatch(
     WITH candidates AS (
       SELECT workspace_id,id FROM performance_sync_runs
        WHERE (${workspaceId ?? null}::uuid IS NULL OR workspace_id=${workspaceId ?? null})
-         AND (status='queued' OR (status='running' AND lease_until < now()))
+         AND (status='queued' OR (status='running' AND lease_until < clock_timestamp()))
        ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT ${limit}
     )
     UPDATE performance_sync_runs r SET status='running',attempt=r.attempt+1,lease_fence=r.lease_fence+1,
-      lease_until=now()+(${leaseSeconds} * interval '1 second'),updated_at=now()
+      lease_until=clock_timestamp()+(${leaseSeconds} * interval '1 second'),updated_at=now()
     FROM candidates c WHERE r.id=c.id AND r.workspace_id=c.workspace_id
     RETURNING r.id,r.workspace_id,r.source_id,r.initiator_user_id,r.range_start,r.range_end,r.lease_fence,r.fetch_generation,r.cursor,r.attempt
   `,
@@ -1325,8 +1325,8 @@ export async function listRunnableSyncIds(limit: number) {
     async (sql) => sql`SELECT r.id FROM performance_sync_runs r
     JOIN identity_workspaces w ON w.id=r.workspace_id AND w.owner_user_id::text=r.initiator_user_id
     JOIN identity_memberships m ON m.workspace_id=r.workspace_id AND m.user_id::text=r.initiator_user_id
-    WHERE (r.status='queued' AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= now()))
-       OR (r.status='running' AND r.lease_until < now())
+    WHERE (r.status='queued' AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= clock_timestamp()))
+       OR (r.status='running' AND r.lease_until < clock_timestamp())
     ORDER BY r.created_at,r.id LIMIT ${limit}`,
   );
 }
@@ -1337,19 +1337,20 @@ export async function claimSyncRun(
   leaseSeconds = 60,
 ) {
   return withPerformanceTx(transaction, async (sql) => {
+    await sql`SELECT id FROM performance_sync_runs WHERE id=${runId} FOR UPDATE`;
     const [terminal] =
       await sql`UPDATE performance_sync_runs SET status='failed',
       lease_until=NULL,next_attempt_at=NULL,sanitized_error='retry_limit',updated_at=now()
       WHERE id=${runId} AND attempt >= 5 AND (
-        (status='running' AND lease_until < now()) OR status='queued'
+        (status='running' AND lease_until < clock_timestamp()) OR status='queued'
       )
       RETURNING id,status`;
     if (terminal) return terminal;
     const [row] =
       await sql`UPDATE performance_sync_runs SET status='running',attempt=attempt+1,
-      lease_fence=lease_fence+1,lease_until=now()+(${leaseSeconds} * interval '1 second'),updated_at=now()
-      WHERE id=${runId} AND (status='queued' OR (status='running' AND lease_until < now()))
-        AND attempt < 5 AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+      lease_fence=lease_fence+1,lease_until=clock_timestamp()+(${leaseSeconds} * interval '1 second'),updated_at=now()
+      WHERE id=${runId} AND (status='queued' OR (status='running' AND lease_until < clock_timestamp()))
+        AND attempt < 5 AND (next_attempt_at IS NULL OR next_attempt_at <= clock_timestamp())
       RETURNING id,workspace_id,source_id,initiator_user_id,range_start,range_end,lease_fence,fetch_generation,cursor,attempt`;
     return row ?? null;
   });
@@ -1365,8 +1366,8 @@ export async function listRunnableAttributionJobs(limit: number) {
     ) => sql`SELECT j.id,j.workspace_id,j.initiator_user_id FROM performance_attribution_jobs j
       JOIN identity_workspaces w ON w.id=j.workspace_id AND w.owner_user_id::text=j.initiator_user_id
       JOIN identity_memberships m ON m.workspace_id=j.workspace_id AND m.user_id::text=j.initiator_user_id
-      WHERE (j.state='queued' AND j.attempts < 5 AND j.next_attempt_at <= now())
-        OR (j.state='running' AND j.lease_until < now())
+      WHERE (j.state='queued' AND j.attempts < 5 AND j.next_attempt_at <= clock_timestamp())
+        OR (j.state='running' AND j.lease_until < clock_timestamp())
       ORDER BY j.next_attempt_at,j.id LIMIT ${limit}`,
   );
 }
@@ -1377,11 +1378,12 @@ export async function claimAttributionJob(
   leaseSeconds = 60,
 ) {
   return withPerformanceTx(transaction, async (sql) => {
+    await sql`SELECT id FROM performance_attribution_jobs WHERE id=${id} FOR UPDATE`;
     const [row] =
       await sql`UPDATE performance_attribution_jobs SET state=CASE WHEN attempts >= 4 THEN 'blocked' ELSE 'running' END,
       attempts=attempts+1,fence=fence+1,
-      lease_until=CASE WHEN attempts >= 4 THEN NULL ELSE now()+(${leaseSeconds} * interval '1 second') END
-      WHERE id=${id} AND ((state='queued' AND next_attempt_at <= now()) OR (state='running' AND lease_until < now()))
+      lease_until=CASE WHEN attempts >= 4 THEN NULL ELSE clock_timestamp()+(${leaseSeconds} * interval '1 second') END
+      WHERE id=${id} AND ((state='queued' AND next_attempt_at <= clock_timestamp()) OR (state='running' AND lease_until < clock_timestamp()))
       RETURNING id,workspace_id,initiator_user_id,source_id,source_event_id,fence,attempts,state`;
     return row ?? null;
   });
@@ -1394,16 +1396,17 @@ export async function failAttributionJob(input: {
   attempts: number;
   transaction: unknown;
 }) {
-  const [row] = await withPerformanceTx(
-    input.transaction,
-    (sql) => sql`UPDATE performance_attribution_jobs
+  return withPerformanceTx(input.transaction, async (sql) => {
+    await sql`SELECT id FROM performance_attribution_jobs
+      WHERE workspace_id=${input.workspaceId} AND id=${input.id} FOR UPDATE`;
+    const [row] = await sql`UPDATE performance_attribution_jobs
     SET state=${input.attempts >= 4 ? "blocked" : "queued"},
       next_attempt_at=CASE WHEN ${input.attempts >= 4} THEN next_attempt_at
-        ELSE now() + (LEAST(300,15 * power(2,${input.attempts})) * interval '1 second') END,
+        ELSE clock_timestamp() + (LEAST(300,15 * power(2,${input.attempts})) * interval '1 second') END,
       lease_until=NULL WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND state='running'
-        AND fence=${input.fence} AND lease_until > now() RETURNING state`,
-  );
-  return row?.state ?? "superseded";
+        AND fence=${input.fence} AND lease_until > clock_timestamp() RETURNING state`;
+    return row?.state ?? "superseded";
+  });
 }
 
 export async function completeAttributionJob(input: {
@@ -1413,9 +1416,11 @@ export async function completeAttributionJob(input: {
   transaction: unknown;
 }) {
   return withPerformanceTx(input.transaction, async (sql) => {
+    await sql`SELECT id FROM performance_attribution_jobs
+      WHERE workspace_id=${input.workspaceId} AND id=${input.id} FOR UPDATE`;
     const [job] =
       await sql`SELECT id,source_id,source_event_id,namespace_id,fence FROM performance_attribution_jobs
-      WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND state='running' AND fence=${input.fence} AND lease_until > now() FOR UPDATE`;
+      WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND state='running' AND fence=${input.fence} AND lease_until > clock_timestamp()`;
     if (!job)
       throw new PerformanceError(
         "CONFLICT",
@@ -1529,7 +1534,7 @@ export async function completeAttributionJob(input: {
       ON CONFLICT(workspace_id,source_id,source_event_id) DO UPDATE SET result_id=EXCLUDED.result_id,calculation_version=EXCLUDED.calculation_version,updated_at=now()`;
     const [done] =
       await sql`UPDATE performance_attribution_jobs SET state='done',lease_until=NULL,namespace_id=NULL,token_hash=NULL
-      WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND fence=${input.fence} AND state='running' AND lease_until > now() RETURNING id`;
+      WHERE workspace_id=${input.workspaceId} AND id=${input.id} AND fence=${input.fence} AND state='running' AND lease_until > clock_timestamp() RETURNING id`;
     if (!done)
       throw new PerformanceError(
         "CONFLICT",
@@ -1568,11 +1573,15 @@ export async function runRetentionSweep(input: {
   return withPerformanceTx(input.transaction, async (sql) => {
     await sql`INSERT INTO performance_retention_jobs(workspace_id,initiator_user_id,run_date)
       VALUES(${input.workspaceId},${input.initiatorUserId},current_date) ON CONFLICT(workspace_id,run_date) DO NOTHING`;
+    const [lockedJob] = await sql`SELECT id FROM performance_retention_jobs
+      WHERE workspace_id=${input.workspaceId} AND run_date=current_date FOR UPDATE`;
+    if (!lockedJob)
+      return { state: "not_claimable", expiredClicks: 0, expiredTokens: 0 };
     const [job] =
       await sql`UPDATE performance_retention_jobs SET initiator_user_id=${input.initiatorUserId},
-      status='running',attempts=attempts+1,fence=fence+1,lease_until=now()+interval '60 seconds',updated_at=now()
+      status='running',attempts=attempts+1,fence=fence+1,lease_until=clock_timestamp()+interval '60 seconds',updated_at=now()
       WHERE workspace_id=${input.workspaceId} AND run_date=current_date AND status IN ('queued','running')
-        AND (status='queued' OR lease_until < now()) AND next_attempt_at <= now()
+        AND (status='queued' OR lease_until < clock_timestamp()) AND next_attempt_at <= clock_timestamp()
       RETURNING id,fence`;
     if (!job)
       return { state: "not_claimable", expiredClicks: 0, expiredTokens: 0 };
@@ -1662,11 +1671,14 @@ export async function runRetentionSweep(input: {
     if (staleEpochs.length) {
       const namespaces = staleEpochs.map((row) => String(row.namespace_id));
       const hashes = staleEpochs.map((row) => String(row.token_hash));
-      const pairs = sql`UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])`;
       await sql`DELETE FROM performance_history_coverage c WHERE c.workspace_id=${input.workspaceId}
-        AND (c.namespace_id,c.token_hash) IN (SELECT * FROM ${pairs})`;
+        AND (c.namespace_id,c.token_hash) IN (
+          SELECT * FROM UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])
+        )`;
       await sql`DELETE FROM performance_token_history_epochs e WHERE e.workspace_id=${input.workspaceId}
-        AND (e.namespace_id,e.token_hash) IN (SELECT * FROM ${pairs})`;
+        AND (e.namespace_id,e.token_hash) IN (
+          SELECT * FROM UNNEST(${sql.array(namespaces)}::uuid[],${sql.array(hashes)}::char(64)[])
+        )`;
     }
     const expiredDecisions = await sql`SELECT id FROM performance_decisions
       WHERE workspace_id=${input.workspaceId} AND created_at < now()-interval '374 days'
@@ -1698,19 +1710,30 @@ export async function runRetentionSweep(input: {
       const eventIds = expiredConversions.map((row) =>
         String(row.source_event_id),
       );
-      const pairs = sql`UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])`;
       await sql`DELETE FROM performance_attribution_heads h WHERE h.workspace_id=${input.workspaceId}
-        AND (h.source_id,h.source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (h.source_id,h.source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
       await sql`DELETE FROM performance_attribution_results r WHERE r.workspace_id=${input.workspaceId}
-        AND (r.source_id,r.source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (r.source_id,r.source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
       await sql`DELETE FROM performance_attribution_jobs j WHERE j.workspace_id=${input.workspaceId}
-        AND (j.source_id,j.source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (j.source_id,j.source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
       await sql`DELETE FROM performance_conversion_adjustments a WHERE a.workspace_id=${input.workspaceId}
-        AND (a.source_id,a.conversion_source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (a.source_id,a.conversion_source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
       await sql`DELETE FROM performance_conversion_heads h WHERE h.workspace_id=${input.workspaceId}
-        AND (h.source_id,h.source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (h.source_id,h.source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
       await sql`DELETE FROM performance_conversion_revisions r WHERE r.workspace_id=${input.workspaceId}
-        AND (r.source_id,r.source_event_id) IN (SELECT * FROM ${pairs})`;
+        AND (r.source_id,r.source_event_id) IN (
+          SELECT * FROM UNNEST(${sql.array(sourceIds)}::uuid[],${sql.array(eventIds)}::varchar[])
+        )`;
     }
     const expiredAttributionResults = await sql`WITH stale AS (
         SELECT r.id FROM performance_attribution_results r
@@ -1781,9 +1804,9 @@ export async function runRetentionSweep(input: {
       expiredRetentionJobs.length === 500;
     const [done] =
       await sql`UPDATE performance_retention_jobs SET status=${remaining ? "queued" : "done"},
-      next_attempt_at=CASE WHEN ${remaining} THEN now()+interval '1 second' ELSE next_attempt_at END,
+      next_attempt_at=CASE WHEN ${remaining} THEN clock_timestamp()+interval '1 second' ELSE next_attempt_at END,
       lease_until=NULL,updated_at=now() WHERE workspace_id=${input.workspaceId} AND id=${job.id}
-        AND fence=${job.fence} AND status='running' AND lease_until > now() RETURNING id`;
+        AND fence=${job.fence} AND status='running' AND lease_until > clock_timestamp() RETURNING id`;
     if (!done)
       throw new PerformanceError(
         "CONFLICT",
@@ -1846,16 +1869,19 @@ export async function finishSync(input: {
   sanitizedError?: string;
   transaction?: unknown;
 }) {
-  const rows = await withPerformanceTx(
-    input.transaction,
-    (sql) => sql`UPDATE performance_sync_runs SET
+  const rows = await withPerformanceTx(input.transaction, async (sql) => {
+    await sql`SELECT id FROM performance_sync_runs
+        WHERE workspace_id=${input.workspaceId} AND id=${input.runId}
+          AND status='running' AND lease_fence=${input.fence}
+        FOR UPDATE`;
+    return sql`UPDATE performance_sync_runs SET
       status=CASE WHEN ${input.status}='failed' AND attempt < 5 THEN 'queued' ELSE ${input.status} END,
       next_attempt_at=CASE WHEN ${input.status}='failed' AND attempt < 5
-        THEN now() + (LEAST(300,15 * power(2,attempt)) * interval '1 second') ELSE NULL END,
+        THEN clock_timestamp() + (LEAST(300,15 * power(2,attempt)) * interval '1 second') ELSE NULL END,
       sanitized_error=${input.sanitizedError ?? null},lease_until=NULL,updated_at=now()
-      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND status='running' AND lease_fence=${input.fence} AND lease_until > now()
-    RETURNING id,status`,
-  );
+      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND status='running' AND lease_fence=${input.fence} AND lease_until > clock_timestamp()
+      RETURNING id,status`;
+  });
   if (!rows.length)
     throw new PerformanceError(
       "CONFLICT",
@@ -1876,7 +1902,7 @@ export async function persistProviderPage(input: {
   return withPerformanceTx(input.transaction, async (sql) => {
     const run =
       await sql`SELECT range_start,range_end,cursor,lease_fence,fetch_generation FROM performance_sync_runs
-      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND source_id=${input.sourceId} AND status='running' AND lease_until > now() FOR UPDATE`;
+      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND source_id=${input.sourceId} AND status='running' AND lease_until > clock_timestamp() FOR UPDATE`;
     if (!run.length || Number(run[0].lease_fence) !== input.fence)
       throw new PerformanceError(
         "CONFLICT",
@@ -1884,13 +1910,29 @@ export async function persistProviderPage(input: {
         409,
       );
     const [source] =
-      await sql`SELECT id,fetch_generation,capabilities FROM performance_sources WHERE workspace_id=${input.workspaceId} AND id=${input.sourceId} FOR UPDATE`;
+      await sql`SELECT id,state,fetch_generation,capabilities FROM performance_sources WHERE workspace_id=${input.workspaceId} AND id=${input.sourceId} FOR UPDATE`;
     if (!source)
       throw new PerformanceError("NOT_FOUND", "Source not found", 404);
+    if (source.state !== "active")
+      throw new PerformanceError(
+        "PROVIDER_UNAVAILABLE",
+        "Provider source is not active",
+        503,
+      );
     if (Number(source.fetch_generation) !== Number(run[0].fetch_generation))
       throw new PerformanceError(
         "CONFLICT",
         "A newer provider fetch superseded this result",
+        409,
+      );
+    const [liveLease] = await sql`SELECT id FROM performance_sync_runs
+      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND source_id=${input.sourceId}
+        AND status='running' AND lease_fence=${input.fence} AND fetch_generation=${run[0].fetch_generation}
+        AND lease_until > clock_timestamp()`;
+    if (!liveLease)
+      throw new PerformanceError(
+        "CONFLICT",
+        "Sync lease is expired or superseded",
         409,
       );
     let correction = false;
@@ -1986,8 +2028,8 @@ export async function persistProviderPage(input: {
     }
     if (input.page.cursor) {
       const renewed =
-        await sql`UPDATE performance_sync_runs SET cursor=${sql.json(input.page.cursor)},lease_until=now()+interval '60 seconds',updated_at=now()
-        WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND lease_fence=${input.fence} AND status='running' AND lease_until > now() RETURNING id`;
+        await sql`UPDATE performance_sync_runs SET cursor=${sql.json(input.page.cursor)},lease_until=clock_timestamp()+interval '60 seconds',updated_at=now()
+        WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND lease_fence=${input.fence} AND status='running' AND lease_until > clock_timestamp() RETURNING id`;
       if (!renewed.length)
         throw new PerformanceError(
           "CONFLICT",
@@ -2046,7 +2088,7 @@ export async function persistProviderPage(input: {
     const nextStatus = fullRange && metricComplete ? "succeeded" : "partial";
     const completed =
       await sql`UPDATE performance_sync_runs SET cursor=NULL,status=${nextStatus},lease_until=NULL,updated_at=now()
-      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND lease_fence=${input.fence} AND status='running' AND lease_until > now() RETURNING id`;
+      WHERE workspace_id=${input.workspaceId} AND id=${input.runId} AND lease_fence=${input.fence} AND status='running' AND lease_until > clock_timestamp() RETURNING id`;
     if (!completed.length)
       throw new PerformanceError(
         "CONFLICT",

@@ -13,6 +13,7 @@ export function ensurePlanningAuditActionsRegistered(): void {
     "campaign.created": { targetType: "campaign", metadata: {} },
     "audience.created": { targetType: "audience", metadata: {} },
     "audience.archived": { targetType: "audience", metadata: {} },
+    "angle.created": { targetType: "angle", metadata: {} },
     "campaign.updated": {
       targetType: "campaign",
       metadata: {

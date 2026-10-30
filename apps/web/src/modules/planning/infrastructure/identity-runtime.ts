@@ -36,8 +36,11 @@ const campaignReviewService = createCampaignReviewService<AppTx>({
 });
 
 import {
+  canonicalJson,
   PlanningError,
   requireUuid,
+  validateAngleDescription,
+  validateAngleName,
   validateObjective,
 } from "../domain/contracts";
 import {
@@ -115,6 +118,47 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
         const intelligence = new IntelligenceRepository(async () => {
           throw new Error("The caller owns the shared transaction.");
         });
+        const txExecutor = tx as unknown as AppTxExecutor;
+        const resolveActiveAudience = async (audienceId: string) => {
+          try {
+            await intelligence.lockWorkspace(workspaceId, txExecutor);
+            return (
+              await intelligence.getAudience(
+                txExecutor,
+                workspaceId,
+                audienceId,
+              )
+            ).item;
+          } catch (error) {
+            throw mapIntelligenceError(error);
+          }
+        };
+        if (path === "accounts" && command.method === "GET") {
+          const kind = command.query.get("kind");
+          if (kind !== "organic" && kind !== "paid")
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "kind must be organic or paid.",
+              422,
+              { kind: ["Choose organic or paid."] },
+            );
+          if (kind === "paid")
+            throw new PlanningError(
+              "DEPENDENCY_UNAVAILABLE",
+              "Paid account bindings are not available through Planning.",
+              503,
+            );
+          const { listPlanningOrganicAccountsInTransaction } = await import(
+            "@/modules/publishing/composition"
+          );
+          return {
+            data: await listPlanningOrganicAccountsInTransaction(
+              tx,
+              actor,
+              workspaceId,
+            ),
+          };
+        }
         if (path === "audiences" && command.method === "GET") {
           const page = await intelligence.listAudiences(
             tx as unknown as AppTxExecutor,
@@ -337,6 +381,118 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           );
           return { data: saved };
         }
+        if (path === "angles" && command.method === "GET") {
+          const audienceId = requireUuid(
+            command.query.get("audienceId"),
+            "audienceId",
+          ).toLowerCase();
+          const pageSize = boundedPageSize(command.query.get("pageSize"));
+          const kind = `angles:${audienceId}` as const;
+          const cursor = decodeCursor(
+            command.query.get("cursor"),
+            workspaceId,
+            kind,
+          );
+          await resolveActiveAudience(audienceId);
+          const rows = await repo.listAngles(
+            workspaceId,
+            audienceId,
+            cursor
+              ? { createdAt: String(cursor.createdAt), id: cursor.id }
+              : null,
+            pageSize,
+          );
+          const page = rows.slice(0, pageSize);
+          const last = page.at(-1);
+          const nextCursor =
+            rows.length > pageSize && last
+              ? encodeCursor(
+                  workspaceId,
+                  last.created_at,
+                  last.id,
+                  kind,
+                  60 * 60 * 1000,
+                )
+              : null;
+          return { data: { items: page.map(angleDto), nextCursor } };
+        }
+        if (path === "angles" && command.method === "POST") {
+          assertFields(body, ["audienceId", "name", "description"]);
+          const audienceId = requireUuid(
+            body.audienceId,
+            "audienceId",
+          ).toLowerCase();
+          const { name, normalizedName } = validateAngleName(body.name);
+          const description = validateAngleDescription(body.description);
+          const key = requireKey(command.idempotencyKey);
+          const operation = "angle.create";
+          const inputHash = planningCanonicalInputHash({
+            audienceId,
+            name,
+            description,
+          });
+          const claimed = await claimPlanningMutation(
+            connection,
+            workspaceId,
+            actor.userId,
+            operation,
+            key,
+            inputHash,
+          );
+          if (!claimed) {
+            const replay = await replayPlanningMutation(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+            );
+            return { data: replay };
+          }
+          await resolveActiveAudience(audienceId);
+          const inserted = await repo.insertManualAngle({
+            workspaceId,
+            actorId: actor.userId,
+            audienceId,
+            name,
+            normalizedName,
+            description,
+          });
+          if (!inserted.angle) {
+            if (!inserted.existingAngleId)
+              throw new Error("PLANNING_ANGLE_CONFLICT_LOOKUP_FAILED");
+            throw new PlanningError(
+              "VERSION_CONFLICT",
+              "An angle with this name already exists for the audience.",
+              409,
+              {
+                name: ["Choose a different angle name."],
+                existingAngleId: [inserted.existingAngleId],
+              },
+            );
+          }
+          const result = angleDto(inserted.angle);
+          await recordAudit(
+            tx,
+            context.workspaceId,
+            actor.userId,
+            "angle.created",
+            "angle",
+            inserted.angle.id,
+            {},
+          );
+          await storePlanningMutationResult(
+            connection,
+            workspaceId,
+            actor.userId,
+            operation,
+            key,
+            inputHash,
+            result,
+          );
+          return { data: result };
+        }
         if (path === "campaigns" && command.method === "GET") {
           const pageSize = boundedPageSize(command.query.get("pageSize"));
           const cursor = decodeCursor(
@@ -366,12 +522,92 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
         }
         if (path === "campaigns" && command.method === "POST") {
           assertFields(body, ["audienceId"]);
-          if (body.audienceId)
-            throw new PlanningError(
-              "DEPENDENCY_UNAVAILABLE",
-              "Intelligence audience validation is not bound yet.",
-              503,
+          if (body.audienceId !== undefined && body.audienceId !== null) {
+            const audienceId = requireUuid(
+              body.audienceId,
+              "audienceId",
+            ).toLowerCase();
+            const key = requireKey(command.idempotencyKey);
+            const operation = "campaign.create";
+            const inputHash = planningInputHash({ audienceId });
+            const claimed = await claimPlanningMutation(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
             );
+            if (!claimed) {
+              const replay = await replayPlanningMutation(
+                connection,
+                workspaceId,
+                actor.userId,
+                operation,
+                key,
+                inputHash,
+              );
+              return { data: replay };
+            }
+
+            const txExecutor = tx as unknown as AppTxExecutor;
+            let selectedAudience: Awaited<
+              ReturnType<typeof intelligence.getAudience>
+            >["item"];
+            try {
+              await intelligence.lockWorkspace(workspaceId, txExecutor);
+              selectedAudience = (
+                await intelligence.getAudience(
+                  txExecutor,
+                  workspaceId,
+                  audienceId,
+                )
+              ).item;
+            } catch (error) {
+              if (
+                error instanceof IntelligenceError &&
+                error.code === "not_found"
+              )
+                throw mapIntelligenceError(error);
+              throw error;
+            }
+
+            const started = await repo.createRecommendationDraft({
+              workspaceId,
+              actorId: actor.userId,
+              objectiveText: null,
+              objectiveVersion: null,
+              audienceId: selectedAudience.id,
+              audienceSnapshot: {
+                label: selectedAudience.name,
+                version: selectedAudience.version,
+              },
+              angleIds: [],
+            });
+            const result = await repo.getCampaign(workspaceId, started.id);
+            if (!result)
+              throw new Error("RECOMMENDATION_CAMPAIGN_READBACK_FAILED");
+            const dto = campaignDto(result);
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "campaign.created",
+              "campaign",
+              started.id,
+              {},
+            );
+            await storePlanningMutationResult(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+              dto,
+            );
+            return { data: dto };
+          }
           const result = await repo.createCampaign({
             workspaceId,
             actorId: actor.userId,
@@ -438,12 +674,6 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               : body.audienceId === undefined
                 ? undefined
                 : requireUuid(body.audienceId, "audienceId");
-          if (audienceId)
-            throw new PlanningError(
-              "DEPENDENCY_UNAVAILABLE",
-              "Intelligence audience references are not bound yet. The draft was not changed.",
-              503,
-            );
           const objectiveText =
             body.objectiveText === null
               ? null
@@ -458,7 +688,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             body.accountRefs === undefined
               ? undefined
               : parseAccountRefs(body.accountRefs);
-          if (accountRefs?.length)
+          if (accountRefs?.some((reference) => reference.kind === "paid"))
             throw new PlanningError(
               "DEPENDENCY_UNAVAILABLE",
               "Publishing account verification is not bound yet. The draft was not changed.",
@@ -508,8 +738,31 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               "currentStep must be between 1 and 5.",
               422,
             );
+          const legacyAudiencePatch =
+            audienceId === undefined || audienceId === null;
+          const requestPatch = Object.fromEntries(
+            Object.entries({
+              audienceId:
+                audienceId === undefined
+                  ? undefined
+                  : audienceId?.toLowerCase(),
+              objectiveText,
+              angleIds: angleIds?.map((id) => id.toLowerCase()),
+              accountRefs,
+              channel,
+              format,
+              pace,
+              spokenCaptions: body.spokenCaptions as boolean | null | undefined,
+              currentStep,
+            }).filter(([, value]) => value !== undefined),
+          );
+          const organicAccountsChanged = Boolean(
+            accountRefs?.some((reference) => reference.kind === "organic"),
+          );
           const objective =
-            objectiveText === undefined
+            objectiveText === undefined ||
+            !legacyAudiencePatch ||
+            organicAccountsChanged
               ? null
               : await repo.getObjective(workspaceId);
           const result = await repo.patchCampaign({
@@ -518,6 +771,78 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             actorId: actor.userId,
             idempotencyKey: requireKey(command.idempotencyKey),
             expectedVersion,
+            requestDigest:
+              legacyAudiencePatch && !organicAccountsChanged
+                ? undefined
+                : { expectedVersion, patch: requestPatch },
+            resolveOrganicAccounts: async (references) => {
+              const { listPlanningOrganicAccountsInTransaction } = await import(
+                "@/modules/publishing/composition"
+              );
+              const ownerState = await listPlanningOrganicAccountsInTransaction(
+                tx,
+                actor,
+                workspaceId,
+              );
+              const options = new Map(
+                ownerState.items.map((item) => [item.id.toLowerCase(), item]),
+              );
+              for (const reference of references) {
+                const current = options.get(reference.id);
+                if (!current)
+                  throw new PlanningError(
+                    "INVALID_INPUT",
+                    "An account is no longer available in this workspace.",
+                    422,
+                    {
+                      accountRefs: ["Choose an available connected account."],
+                    },
+                  );
+                if (current.version !== reference.sourceVersion)
+                  throw new PlanningError(
+                    "VERSION_CONFLICT",
+                    "An account changed. Refresh account choices and try again.",
+                    409,
+                  );
+                if (!current.connected || !current.usable)
+                  throw new PlanningError(
+                    "INVALID_INPUT",
+                    "An account is not ready for campaign planning.",
+                    422,
+                    {
+                      accountRefs: [
+                        "Choose a connected account that is ready.",
+                      ],
+                    },
+                  );
+              }
+            },
+            resolveAudience: async (id) => {
+              const item = await resolveActiveAudience(id);
+              return {
+                id: item.id.toLowerCase(),
+                name: item.name,
+                version: item.version,
+              };
+            },
+            resolveObjectiveVersion:
+              legacyAudiencePatch && !organicAccountsChanged
+                ? undefined
+                : organicAccountsChanged && objectiveText === null
+                  ? undefined
+                  : async () =>
+                      (await repo.getObjective(workspaceId))?.version ?? null,
+            onApplied: async (applied) => {
+              await recordAudit(
+                tx,
+                context.workspaceId,
+                actor.userId,
+                "campaign.updated",
+                "campaign",
+                applied.id,
+                { fields: campaignAuditFields(body) },
+              );
+            },
             patch: {
               audienceId,
               objectiveText,
@@ -534,16 +859,6 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               currentStep,
             },
           });
-          const fields = campaignAuditFields(body);
-          await recordAudit(
-            tx,
-            context.workspaceId,
-            actor.userId,
-            "campaign.updated",
-            "campaign",
-            result.id,
-            { fields },
-          );
           return { data: campaignDto(result) };
         }
         if (path.startsWith("campaigns/") && command.method === "POST") {
@@ -1046,6 +1361,10 @@ function planningInputHash(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+function planningCanonicalInputHash(value: unknown): string {
+  return createHash("sha256").update(canonicalJson(value)).digest("hex");
+}
+
 async function claimPlanningMutation(
   connection: PlanningSqlConnection,
   workspaceId: string,
@@ -1250,7 +1569,11 @@ function parseAccountRefs(
       "accountRefs must contain at most 20 references.",
       422,
     );
-  return value.map((entry) => {
+  const references: Array<{
+    kind: "organic" | "paid";
+    id: string;
+    sourceVersion: string;
+  }> = value.map((entry) => {
     if (!entry || typeof entry !== "object" || Array.isArray(entry))
       throw new PlanningError(
         "INVALID_INPUT",
@@ -1263,10 +1586,24 @@ function parseAccountRefs(
       throw new PlanningError("INVALID_INPUT", "Account kind is invalid.", 422);
     return {
       kind: item.kind,
-      id: requireUuid(item.id, "accountId"),
+      id: requireUuid(item.id, "accountId").toLowerCase(),
       sourceVersion: requiredText(item.sourceVersion, 120, "sourceVersion"),
     };
   });
+  const keys = references
+    .filter((item) => item.kind === "organic")
+    .map((item) => `${item.kind}:${item.id}`);
+  if (
+    !references.some((item) => item.kind === "paid") &&
+    new Set(keys).size !== keys.length
+  )
+    throw new PlanningError(
+      "INVALID_INPUT",
+      "accountRefs must not contain duplicate accounts.",
+      422,
+      { accountRefs: ["Remove duplicate account references."] },
+    );
+  return references;
 }
 function enumValue<const T extends readonly string[]>(
   value: unknown,
@@ -1292,7 +1629,17 @@ function decodeCursor(
   value: string | null,
   workspaceId: string,
   kind: "campaigns" | "threads",
-): { createdAt: Date; id: string } | null {
+): { createdAt: Date; id: string } | null;
+function decodeCursor(
+  value: string | null,
+  workspaceId: string,
+  kind: `angles:${string}`,
+): { createdAt: string; id: string } | null;
+function decodeCursor(
+  value: string | null,
+  workspaceId: string,
+  kind: CursorKind,
+): { createdAt: Date | string; id: string } | null {
   if (value === null) return null;
   if (value.length > 1024)
     throw new PlanningError("INVALID_INPUT", "Cursor is invalid.", 422);
@@ -1322,12 +1669,27 @@ function decodeCursor(
     )
       throw new Error("CURSOR");
     const id = requireUuid(parsed.id, "cursor");
-    const createdAt = new Date(parsed.createdAt);
-    if (
-      !Number.isFinite(createdAt.getTime()) ||
-      createdAt.toISOString() !== parsed.createdAt
-    )
-      throw new Error("CURSOR");
+    let createdAt: Date | string;
+    if (kind.startsWith("angles:")) {
+      // Keep PostgreSQL's exact microseconds. Date.toISOString() truncates to
+      // milliseconds and can skip rows sharing a timestamp millisecond.
+      if (
+        !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/u.test(
+          parsed.createdAt,
+        ) ||
+        !Number.isFinite(Date.parse(parsed.createdAt))
+      )
+        throw new Error("CURSOR");
+      createdAt = parsed.createdAt;
+    } else {
+      const date = new Date(parsed.createdAt);
+      if (
+        !Number.isFinite(date.getTime()) ||
+        date.toISOString() !== parsed.createdAt
+      )
+        throw new Error("CURSOR");
+      createdAt = date;
+    }
     return { createdAt, id };
   } catch {
     throw new PlanningError(
@@ -1341,20 +1703,26 @@ function encodeCursor(
   workspaceId: string,
   createdAt: Date | string,
   id: string,
-  kind: "campaigns" | "threads",
+  kind: CursorKind,
+  ttlMs = 24 * 60 * 60 * 1000,
 ): string {
   const payload = Buffer.from(
     JSON.stringify({
       workspaceId,
       kind,
-      createdAt: new Date(createdAt).toISOString(),
+      createdAt: kind.startsWith("angles:")
+        ? createdAt instanceof Date
+          ? createdAt.toISOString()
+          : createdAt
+        : new Date(createdAt).toISOString(),
       id,
-      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      expiresAt: Date.now() + ttlMs,
     }),
     "utf8",
   ).toString("base64url");
   return `${payload}.${signCursor(payload)}`;
 }
+type CursorKind = "campaigns" | "threads" | `angles:${string}`;
 function signCursor(payload: string): string {
   const secret =
     process.env.PLANNING_CURSOR_SECRET ?? process.env.CLERK_SECRET_KEY;
@@ -1383,6 +1751,17 @@ function campaignDto(row: Record<string, unknown>) {
     spokenCaptions: row.spoken_captions ?? null,
     currentStep: row.current_step,
     reviewBriefId: row.review_brief_id ?? null,
+  };
+}
+function angleDto(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    audienceId: row.audience_id,
+    version: row.version,
+    name: row.name,
+    description: row.description,
+    provenance: row.provenance,
+    active: row.archived_at === null,
   };
 }
 function policyDto(
