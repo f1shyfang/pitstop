@@ -268,12 +268,6 @@ export function createPostgresMediaRecoveryRepository(
               fence: scope.fence,
               leaseUntil: recoveryLeaseUntil,
             };
-            await repository.markQuotaState({
-              workspaceId: scope.workspaceId,
-              uploadId: scope.uploadId,
-              state: "deleted",
-              lease,
-            });
             await repository.finishCleanup({
               workspaceId: scope.workspaceId,
               uploadId: scope.uploadId,

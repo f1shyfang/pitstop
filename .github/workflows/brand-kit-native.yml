@@ -129,3 +129,11 @@ jobs:
           pnpm --filter @repo/web exec vitest run
           src/modules/brand/infrastructure/safe-website-extractor.public-acceptance.test.ts
           --no-file-parallelism
+      - name: Report all repository Biome errors
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm --filter @repo/web exec biome check .
+          --diagnostic-level=error --max-diagnostics=100
+      - name: Report TypeScript type errors
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @repo/web typecheck

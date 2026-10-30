@@ -670,7 +670,7 @@ for (const backend of ["pglite", "native"] as const) {
           [`creative:upload:${uploadId}`],
         );
         await exec(
-          "ALTER TABLE identity_audit_events ADD CONSTRAINT media_quota_fail_begin_audit CHECK (action <> 'creative.media.upload.begin')",
+          `ALTER TABLE identity_audit_events ADD CONSTRAINT media_quota_fail_begin_audit CHECK (NOT (action = 'creative.media.upload.begin' AND target_id = '${uploadId}'))`,
         );
         try {
           const response = await createUploadHandlers(fixture.storage).uploads.POST(
@@ -720,7 +720,7 @@ for (const backend of ["pglite", "native"] as const) {
         expect(uploadResponse.status).toBe(201);
         const session = (await uploadResponse.json()).data;
         await exec(
-          "ALTER TABLE identity_audit_events ADD CONSTRAINT media_quota_fail_finalize_audit CHECK (action <> 'creative.media.upload.finalize')",
+          `ALTER TABLE identity_audit_events ADD CONSTRAINT media_quota_fail_finalize_audit CHECK (NOT (action = 'creative.media.upload.finalize' AND target_id = '${session.uploadId}'))`,
         );
         try {
           const response = await handlers.finalize.POST(
@@ -786,7 +786,7 @@ for (const backend of ["pglite", "native"] as const) {
           throw new Error("Recovery fixture lost its persisted quota reservation ID.");
         }
         await exec(
-          `ALTER TABLE identity_audit_events ADD CONSTRAINT fail_recovery_ready_audit CHECK (target_id <> '${row.id}')`,
+          `ALTER TABLE identity_audit_events ADD CONSTRAINT fail_recovery_ready_audit CHECK (NOT (action = 'creative.media.upload.finalize' AND target_id = '${row.id}'))`,
         );
         try {
           await expect(
@@ -1443,6 +1443,12 @@ for (const backend of ["pglite", "native"] as const) {
         });
         await expect(
           repository().reconcileDeleted!(claim, {
+            actualBytes: 11,
+            providerRequestId: "provider-immutable-delete",
+          }),
+        ).rejects.toThrow();
+        await expect(
+          repository().reconcileDeleted!(claim, {
             actualBytes: 10,
             providerRequestId: "different-delete",
           }),
@@ -1613,12 +1619,18 @@ for (const backend of ["pglite", "native"] as const) {
           }
           await blocker;
           await expect(operation).rejects.toThrow(/lease.*stale|stale.*lease/i);
-          if (!row.reservationId) {
-            throw new Error("Native quota fixture lost its reservation ID.");
+          const [persisted] = await db.transaction((tx) =>
+            bound(tx).unsafe<{ reservation_id: string | null }>(
+              "SELECT reservation_id FROM creative_media WHERE id=$1",
+              [row.id],
+            ),
+          );
+          if (!persisted?.reservation_id) {
+            throw new Error("Native quota fixture lost its persisted reservation ID.");
           }
           const lookup = await quota.lookup({
             workspaceId,
-            reservationId: row.reservationId,
+            reservationId: persisted.reservation_id,
             reservationKey: row.reservationKey,
           });
           expect(lookup).toMatchObject({ state: "held" });

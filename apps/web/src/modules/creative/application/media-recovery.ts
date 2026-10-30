@@ -98,20 +98,13 @@ export function createMediaRecoveryRunner(dependencies: {
       await dependencies.repository.withEffect(
         row,
         "finish_cleanup",
-        async (repository) => {
-          await repository.markQuotaState({
+        (repository) =>
+          repository.finishCleanup({
             workspaceId: row.workspaceId,
             uploadId: row.id,
             state: "deleted",
             lease,
-          });
-          await repository.finishCleanup({
-            workspaceId: row.workspaceId,
-            uploadId: row.id,
-            state: "deleted",
-            lease,
-          });
-        },
+          }),
       );
       return "cleaned" as const;
     }
