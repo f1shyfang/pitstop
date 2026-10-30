@@ -33,6 +33,7 @@ import { createCreativeRunnerHandler } from "../presentation/runner-handler";
 import { createScriptHandlers } from "../presentation/script-handlers";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { createPostgresGenerationAccess } from "./generation-access";
+import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createConfiguredMediaProbe } from "./media/configured-media-probe";
 import {
   createCreativeMediaQuotaEvidencePort,
@@ -266,23 +267,7 @@ export function getCreativeRuntime() {
           });
         },
       },
-      billing: {
-        async quote() {
-          throw new GenerationUnavailableError("Billing is not configured.");
-        },
-        async reserve() {
-          return { status: "unknown" };
-        },
-        async capture() {
-          return "unknown";
-        },
-        async release() {
-          return "unknown";
-        },
-        async lookup() {
-          return { status: "unknown" };
-        },
-      },
+      billing: createGenerationBillingAdapter(mediaBilling),
       providerFor,
       materializer,
       authorizeRunner(request) {

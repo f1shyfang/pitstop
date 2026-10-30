@@ -103,6 +103,18 @@ export const generationRequestSchema = z
   })
   .strict();
 
+export function generationBillingInputs(input: {
+  inputHash: string;
+  capabilityVersion: string;
+  operation: string;
+}): Record<string, unknown> {
+  return {
+    inputHash: input.inputHash,
+    capabilityVersion: input.capabilityVersion,
+    operation: input.operation,
+  };
+}
+
 export type GenerationRequest = z.infer<typeof generationRequestSchema>;
 export type ResolvedGeneration = GenerationRequest & {
   canonicalInput: Record<string, unknown>;
@@ -160,6 +172,7 @@ export interface GenerationCapabilityPort {
 
 export interface GenerationBillingPort {
   quote(input: {
+    tx: CreativeTransaction;
     workspaceId: string;
     actorId: string;
     operation: string;
@@ -171,6 +184,19 @@ export interface GenerationBillingPort {
     quoteId: string;
     price: Record<string, unknown>;
     expiresAt: Date;
+  }>;
+  reserveForApproval?(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+    operation: string;
+    inputHash: string;
+    capabilityVersion: string;
+    billingQuoteId: string;
+    idempotencyKey: string;
+  }): Promise<{
+    status: "reserved" | "unknown";
+    reservationId?: string;
   }>;
   reserve(input: {
     workspaceId: string;
@@ -280,11 +306,38 @@ export interface GenerationRepository {
     price: Record<string, unknown>;
     expiresAt: Date;
   }): Promise<{ id: string }>;
+  getQuoteForApproval(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+    quoteId: string;
+    idempotencyKey: string;
+    requestHash: string;
+  }): Promise<{
+    operation: string;
+    snapshot: Record<string, unknown>;
+    inputHash: string;
+    capabilityVersion: string;
+    billingQuoteId: string | null;
+    expiresAt: Date | string;
+    preparation?: {
+      status: string;
+      inputHash: string;
+      capabilityVersion: string;
+      snapshot: Record<string, unknown>;
+    } | null;
+    existingJob?: {
+      id: string;
+      executionState: string;
+      requestHash: string;
+    } | null;
+  } | null>;
   consumeQuoteAndEnqueue(input: {
     tx: CreativeTransaction;
     workspaceId: string;
     actorId: string;
     quoteId: string;
+    billingReservationId: string;
     idempotencyKey: string;
     requestHash: string;
     approvedAt: Date;
@@ -573,6 +626,7 @@ export function createGenerationService(dependencies: {
             inputHash: existing.inputHash,
             capabilityVersion: existing.capabilityVersion,
             preparationId: existing.id,
+            preparationKey: input.idempotencyKey,
             requestHash,
             preparationError: "expired" as const,
           };
@@ -585,6 +639,7 @@ export function createGenerationService(dependencies: {
             inputHash: existing.inputHash,
             capabilityVersion: existing.capabilityVersion,
             preparationId: existing.id,
+            preparationKey: input.idempotencyKey,
             requestHash,
             existingQuote: existing.quote,
           };
@@ -598,6 +653,7 @@ export function createGenerationService(dependencies: {
             inputHash: existing.inputHash,
             capabilityVersion: existing.capabilityVersion,
             preparationId: existing.id,
+            preparationKey: input.idempotencyKey,
             requestHash,
           };
         const capability = await dependencies.capabilities.resolve({
@@ -673,6 +729,7 @@ export function createGenerationService(dependencies: {
             inputHash: persisted.inputHash,
             capabilityVersion: persisted.capabilityVersion,
             preparationId: persisted.id,
+            preparationKey: input.idempotencyKey,
             requestHash,
             preparationError: "expired" as const,
           };
@@ -685,6 +742,7 @@ export function createGenerationService(dependencies: {
             inputHash: persisted.inputHash,
             capabilityVersion: persisted.capabilityVersion,
             preparationId: persisted.id,
+            preparationKey: input.idempotencyKey,
             requestHash,
             existingQuote: persisted.quote,
           };
@@ -696,6 +754,7 @@ export function createGenerationService(dependencies: {
           inputHash: persisted.inputHash,
           capabilityVersion: persisted.capabilityVersion,
           preparationId: persisted.id,
+          preparationKey: input.idempotencyKey,
           requestHash,
         };
       }
@@ -758,21 +817,25 @@ export function createGenerationService(dependencies: {
       };
     },
 
-    async issueQuote(prepared: {
-      workspaceId: string;
-      actorId: string;
-      request: GenerationRequest;
-      snapshot: Record<string, unknown>;
-      inputHash: string;
-      capabilityVersion: string;
-      preparationId?: string;
-      requestHash?: string;
-      existingQuote?: {
-        id: string;
-        price: Record<string, unknown> | null;
-        expiresAt: Date | string;
-      };
-    }) {
+    async issueQuote(
+      prepared: {
+        workspaceId: string;
+        actorId: string;
+        request: GenerationRequest;
+        snapshot: Record<string, unknown>;
+        inputHash: string;
+        capabilityVersion: string;
+        preparationId?: string;
+        preparationKey?: string;
+        requestHash?: string;
+        existingQuote?: {
+          id: string;
+          price: Record<string, unknown> | null;
+          expiresAt: Date | string;
+        };
+      },
+      transaction?: CreativeTransaction,
+    ) {
       if (prepared.existingQuote)
         return {
           prepared,
@@ -787,7 +850,60 @@ export function createGenerationService(dependencies: {
         throw new GenerationConflictError(
           "Brand quote preparation expired; create a new preparation key.",
         );
+      if (!transaction)
+        throw new GenerationUnavailableError(
+          "A current member transaction is required to issue a Billing quote.",
+        );
+      if (prepared.preparationId) {
+        const current = await dependencies.repository.findBrandPreparation?.({
+          tx: transaction,
+          workspaceId: prepared.workspaceId,
+          actorId: prepared.actorId,
+          idempotencyKey: prepared.preparationKey ?? "",
+          requestHash: prepared.requestHash ?? "",
+        });
+        if (
+          !current ||
+          current.id !== prepared.preparationId ||
+          current.inputHash !== prepared.inputHash ||
+          current.capabilityVersion !== prepared.capabilityVersion
+        )
+          throw new GenerationConflictError(
+            "The persisted Brand preparation changed before Billing quote issuance.",
+          );
+        if (current.quote) {
+          if (current.status !== "quoted")
+            throw new GenerationConflictError(
+              "The persisted Brand quote is expired or no longer reusable.",
+            );
+          return {
+            prepared,
+            billingQuote: {
+              quoteId: "",
+              price: current.quote.price ?? {},
+              expiresAt: new Date(current.quote.expiresAt),
+            },
+            existingQuote: current.quote,
+          };
+        }
+        if (current.status !== "prepared")
+          throw new GenerationConflictError(
+            "The persisted Brand preparation changed before Billing quote issuance.",
+          );
+        if (
+          !dependencies.access.revalidateInTransaction ||
+          !(await dependencies.access.revalidateInTransaction({
+            tx: transaction,
+            workspaceId: prepared.workspaceId,
+            snapshot: prepared.snapshot,
+          }))
+        )
+          throw new GenerationConflictError(
+            "Brand references changed before Billing quote issuance.",
+          );
+      }
       const billingQuote = await dependencies.billing.quote({
+        tx: transaction,
         workspaceId: prepared.workspaceId,
         actorId: prepared.actorId,
         operation: prepared.request.operation,
@@ -950,15 +1066,110 @@ export function createGenerationService(dependencies: {
         throw new GenerationUnavailableError(
           "A valid Idempotency-Key is required.",
         );
+      const context = input.tx.workspaceContext;
+      if (
+        !input.tx.appTx ||
+        !context ||
+        context.workspaceId !== input.workspaceId ||
+        context.actor.userId !== input.actorId
+      )
+        throw new GenerationUnavailableError(
+          "Approval requires the current Identity workspace transaction.",
+        );
       const requestHash = hashCreativeInput({
         quoteId: input.quoteId,
         approved: true,
       });
+      const quote = await dependencies.repository.getQuoteForApproval({
+        tx: input.tx,
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+        quoteId: input.quoteId,
+        idempotencyKey: input.idempotencyKey,
+        requestHash,
+      });
+      if (!quote) throw new GenerationConflictError("Quote not found.");
+      if (quote.existingJob) {
+        if (quote.existingJob.requestHash !== requestHash)
+          throw new GenerationConflictError(
+            "Idempotency key was already used for different input.",
+          );
+        return {
+          jobId: quote.existingJob.id,
+          state: quote.existingJob.executionState,
+          reused: true,
+        };
+      }
+      if (new Date(quote.expiresAt) <= now())
+        throw new GenerationConflictError("Quote has expired.");
+      if (!quote.billingQuoteId)
+        throw new GenerationUnavailableError(
+          "The persisted quote has no Billing quote binding.",
+        );
+      const references = quote.snapshot.references;
+      const hasBrandReference = Boolean(
+        references &&
+          typeof references === "object" &&
+          !Array.isArray(references) &&
+          Object.hasOwn(references, "brand"),
+      );
+      if (hasBrandReference && !quote.preparation)
+        throw new GenerationConflictError(
+          "The persisted Brand quote preparation is unavailable.",
+        );
+      if (quote.preparation) {
+        if (
+          quote.preparation.status !== "quoted" ||
+          quote.preparation.inputHash !== quote.inputHash ||
+          quote.preparation.capabilityVersion !== quote.capabilityVersion ||
+          hashCreativeInput(quote.preparation.snapshot) !==
+            hashCreativeInput(quote.snapshot)
+        )
+          throw new GenerationConflictError(
+            "The persisted Brand quote preparation changed.",
+          );
+        if (
+          !dependencies.access.revalidateInTransaction ||
+          !(await dependencies.access.revalidateInTransaction({
+            tx: input.tx,
+            workspaceId: input.workspaceId,
+            snapshot: quote.snapshot,
+          }))
+        )
+          throw new GenerationConflictError(
+            "Brand references changed after the quote was created.",
+          );
+      }
+      if (!dependencies.billing.reserveForApproval)
+        throw new GenerationUnavailableError(
+          "Member-scoped Billing reservation is not configured.",
+        );
+      const reservationKey = `creative:approval:${hashCreativeInput({
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+        quoteId: input.quoteId,
+        idempotencyKey: input.idempotencyKey,
+      })}`;
+      const reservation = await dependencies.billing.reserveForApproval({
+        tx: input.tx,
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+        operation: quote.operation,
+        inputHash: quote.inputHash,
+        capabilityVersion: quote.capabilityVersion,
+        billingQuoteId: quote.billingQuoteId,
+        idempotencyKey: reservationKey,
+      });
+      if (reservation.status !== "reserved" || !reservation.reservationId)
+        throw new GenerationUnavailableError(
+          "Billing reservation could not be confirmed.",
+        );
       return dependencies.repository.consumeQuoteAndEnqueue({
         tx: input.tx,
         workspaceId: input.workspaceId,
         actorId: input.actorId,
         quoteId: input.quoteId,
+        billingReservationId: reservation.reservationId,
         idempotencyKey: input.idempotencyKey,
         requestHash,
         approvedAt: now(),

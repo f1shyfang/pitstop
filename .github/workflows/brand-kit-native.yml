@@ -6,6 +6,8 @@ on:
   push:
     branches:
       - MichaelF/brand-kit-cloud-20261026
+      - MichaelF/brand-kit-media-atomic-20261030
+      - MichaelF/brand-kit-current-20261030
 
 permissions:
   contents: read
@@ -57,6 +59,11 @@ jobs:
       - name: Install locked dependencies
         id: dependencies
         run: pnpm install --frozen-lockfile
+      - name: Check native old-to-new fixture diagnostics
+        run: >-
+          pnpm --filter @repo/web exec biome check
+          src/modules/brand/infrastructure/brand-kit-migration.postgres.integration.test.ts
+          --diagnostic-level=error --max-diagnostics=200
       - name: Scheduled Brand jobs authentication and response limits
         run: node --test ops/brand-jobs/worker.test.mjs
       - name: Set explicit URLs for the disposable PostgreSQL service
@@ -86,6 +93,13 @@ jobs:
           docker exec "$POSTGRES_CONTAINER_ID"
           psql -U brand_kit_ci -d brand_kit_ci -v ON_ERROR_STOP=1
           -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
+      - name: Brand 0013 native legacy-row upgrade (separate from pilot 0014)
+        env:
+          BRAND_NATIVE_UPGRADE_ACCEPTANCE: "true"
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/brand/infrastructure/brand-kit-migration.postgres.integration.test.ts
+          --no-file-parallelism
       - name: Brand routes, repositories, and native concurrency suite
         run: pnpm --filter @repo/web exec vitest run src/modules/brand --no-file-parallelism
       - name: Creative PostgreSQL barriers, repositories, and SQL bridge
@@ -95,6 +109,7 @@ jobs:
           src/modules/creative/infrastructure/creative-asset.postgres.integration.test.ts
           src/modules/creative/infrastructure/creative-postgres.integration.test.ts
           src/modules/creative/infrastructure/creative-sql-bridge.postgres.integration.test.ts
+          src/modules/creative/infrastructure/generation-reservation.postgres.integration.test.ts
           --no-file-parallelism
       - name: Brand media request quota, revoked cleanup, and native lease contention
         timeout-minutes: 3
@@ -126,3 +141,11 @@ jobs:
           pnpm --filter @repo/web exec vitest run
           src/modules/brand/infrastructure/safe-website-extractor.public-acceptance.test.ts
           --no-file-parallelism
+      - name: Report all repository Biome errors
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm --filter @repo/web exec biome check .
+          --diagnostic-level=error --max-diagnostics=100
+      - name: Report TypeScript type errors
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @repo/web typecheck
