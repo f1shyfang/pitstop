@@ -354,6 +354,125 @@ describe("persistent corpus admission and batched indexing", () => {
       post.id,
     ]);
   });
+  it("bounds routing, skips embeddings for exact matches and reuses only current cited revisions", async () => {
+    const old = { ...service.ai };
+    const answer = vi.fn<NonNullable<Intelligence["answer"]>>(
+      async (_question, sources) => ({
+        value: {
+          status: "answered",
+          statements: [
+            {
+              text: "A useful writing pattern",
+              sourceIds: [sources[0].sourceId],
+            },
+          ],
+        },
+        model: "fixture/answer",
+        promptVersion: "v2",
+        usage: { inputTokens: 1, outputTokens: 1 },
+      }),
+    );
+    const embed = vi.fn(async () => ({
+      vector: [1, 0, 0],
+      model: "fixture/embed",
+    }));
+    const planChat = vi.fn(async () => ({
+      intent: "general" as const,
+      response: "Hello",
+      query: "",
+      purpose: "answer" as const,
+      reusePrevious: false,
+    }));
+    Object.assign(service.ai, { answer, embed, planChat });
+    const calls = async () =>
+      Number(
+        (
+          await db.query(
+            "SELECT calls FROM dataset_budget WHERE workspace_id=$1",
+            [workspace],
+          )
+        )[0].calls,
+      );
+    const before = await calls();
+    try {
+      await expect(
+        service.planChat(
+          "outsider",
+          workspace,
+          "{}",
+          new AbortController().signal,
+        ),
+      ).rejects.toBeDefined();
+      expect(planChat).not.toHaveBeenCalled();
+      expect(
+        await service.planChat(
+          actor,
+          workspace,
+          "{}",
+          new AbortController().signal,
+        ),
+      ).toMatchObject({ intent: "general" });
+      expect(await calls()).toBe(before + 1);
+      const first = await service.answer(
+        actor,
+        {
+          workspaceId: workspace,
+          question: "What does Author 0 say?",
+          mode: "hybrid",
+        },
+        undefined,
+        { query: "Author 0", preferKeywords: true },
+      );
+      expect(first.sources[0].author).toBe("Author 0");
+      expect(embed).not.toHaveBeenCalled();
+      expect(await calls()).toBe(before + 2);
+      const references = first.sources.map(({ postId, revisionId }) => ({
+        postId,
+        revisionId,
+      }));
+      await service.answer(
+        actor,
+        {
+          workspaceId: workspace,
+          question: "Turn that into a post",
+          mode: "keyword",
+        },
+        undefined,
+        {
+          references,
+          context: {
+            purpose: "draft",
+            conversation: "Previous writing example",
+          },
+        },
+      );
+      expect(answer.mock.calls.at(-1)?.[3]).toMatchObject({ purpose: "draft" });
+      expect(await calls()).toBe(before + 3);
+      await expect(
+        service.answer(
+          actor,
+          {
+            workspaceId: workspace,
+            question: "Make it shorter",
+            mode: "keyword",
+          },
+          undefined,
+          { references: [{ ...references[0], revisionId: randomUUID() }] },
+        ),
+      ).rejects.toMatchObject({ code: "ANSWER_STALE" });
+      expect(await calls()).toBe(before + 3);
+      await service.answer(
+        actor,
+        { workspaceId: workspace, question: "A new topic", mode: "hybrid" },
+        undefined,
+        { query: "unmatched-orchard-cloud", preferKeywords: true },
+      );
+      expect(embed).toHaveBeenCalledTimes(1);
+      expect(await calls()).toBe(before + 5);
+    } finally {
+      Object.assign(service.ai, old);
+    }
+  });
   it("revocation excludes all imported posts and blocks indexing without provider spend", async () => {
     const before = embedMany.mock.calls.length;
     await service.permissions(actor, sourceId, {

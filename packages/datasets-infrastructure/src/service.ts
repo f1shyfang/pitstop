@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  type AnswerContext,
   type AnswerSource,
   answerDraftSchema,
   answerRequestSchema,
@@ -17,6 +18,7 @@ import {
   permissionSchema,
   permits,
   type Role,
+  relayPlanSchema,
   reviewSchema,
   type Stage,
   searchSchema,
@@ -742,12 +744,61 @@ export class DatasetService {
         "Workspace AI call allowance exhausted.",
       );
   }
+  async planChat(
+    user: string,
+    workspaceId: string,
+    history: string,
+    signal: AbortSignal,
+  ) {
+    if (history.length > 18000)
+      throw new DatasetError(
+        "INVALID_CHAT_CONTEXT",
+        400,
+        "Conversation context is too long.",
+      );
+    await this.scope(user, workspaceId, "consumer", async (db) => {
+      if (!this.ai.planChat)
+        throw new DatasetError(
+          "AI_NOT_CONFIGURED",
+          503,
+          "Configure Relay's answer model.",
+        );
+      signal.throwIfAborted();
+      await this.reserveCall(db, workspaceId);
+    });
+    const plan = relayPlanSchema.parse(
+      await this.ai.planChat?.(history, signal),
+    );
+    signal.throwIfAborted();
+    await this.authorize(this.db, user, workspaceId, "consumer");
+    if (plan.intent === "library" ? !plan.query.trim() : !plan.response.trim())
+      throw new DatasetError(
+        "INVALID_PLAN",
+        502,
+        "Relay could not prepare a response. Please try again.",
+      );
+    return plan;
+  }
   async answer(
     user: string,
     input: unknown,
     signal?: AbortSignal,
+    options: {
+      query?: string;
+      preferKeywords?: boolean;
+      context?: AnswerContext;
+      references?: Array<Pick<AnswerSource, "postId" | "revisionId">>;
+    } = {},
   ): Promise<DatasetAnswer> {
     const data = answerRequestSchema.parse(input);
+    const query = options.query?.slice(0, 500) || data.question;
+    const references = options.references?.slice(0, 5);
+    if ((options.context?.conversation?.length ?? 0) > 6000)
+      throw new DatasetError(
+        "INVALID_CHAT_CONTEXT",
+        400,
+        "Conversation context is too long.",
+      );
     const abort = AbortSignal.any([
       signal ?? new AbortController().signal,
       AbortSignal.timeout(45000),
@@ -767,17 +818,34 @@ export class DatasetService {
       "consumer",
       async (db) => {
         const rows = await db.query(
-          `WITH eligible AS (${generationEligibleSql}) SELECT e.* FROM eligible e
+          `WITH eligible AS (${generationEligibleSql}) SELECT e.*,to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$3) AS keyword_match FROM eligible e
          WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2
-         AND ($4::boolean OR to_tsvector('simple',coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$3))
-         ORDER BY ts_rank(to_tsvector('simple',coalesce(e.observed->>'body','')||' '||e.patterns::text),plainto_tsquery('simple',$3)) DESC,e.id LIMIT 5`,
+         AND ($5::uuid[] IS NULL OR e.id=ANY($5::uuid[]))
+         AND ($4::boolean OR to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$3))
+         ORDER BY keyword_match DESC,ts_rank(to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text),plainto_tsquery('simple',$3)) DESC,e.id LIMIT 5`,
           [
             data.workspaceId,
             data.platform,
-            data.question,
-            data.mode === "hybrid",
+            query,
+            data.mode === "hybrid" || !!references,
+            references?.map((source) => source.postId) ?? null,
           ],
         );
+        if (
+          references?.some(
+            (source) =>
+              !rows.some(
+                (row) =>
+                  row.id === source.postId &&
+                  row.revision_id === source.revisionId,
+              ),
+          )
+        )
+          throw new DatasetError(
+            "ANSWER_STALE",
+            409,
+            "The previous sources changed. Ask for fresh sources.",
+          );
         if (!rows.length) return null;
         if (!this.ai.answer)
           throw new DatasetError(
@@ -795,9 +863,17 @@ export class DatasetService {
       },
     );
     if (!prepared) return empty();
-    let rows = prepared.rows;
-    if (data.mode === "hybrid") {
-      const embedding = await this.ai.embed(data.question, abort);
+    const semantic =
+      data.mode === "hybrid" &&
+      !references &&
+      (!options.preferKeywords ||
+        !prepared.rows.some((row) => row.keyword_match));
+    let rows =
+      options.preferKeywords && !semantic && !references
+        ? prepared.rows.filter((row) => row.keyword_match)
+        : prepared.rows;
+    if (semantic) {
+      const embedding = await this.ai.embed(query, abort);
       if (embedding.model !== this.embeddingModel)
         throw new DatasetError(
           "INVALID_VECTOR",
@@ -809,7 +885,7 @@ export class DatasetService {
           await rankGenerationExamples(db, {
             workspaceId: data.workspaceId,
             platform: data.platform,
-            query: data.question,
+            query,
             vector: embedding.vector,
             embeddingModel: this.embeddingModel,
           })
@@ -852,8 +928,7 @@ export class DatasetService {
         )
           throw stale();
         abort.throwIfAborted();
-        if (data.mode === "hybrid")
-          await this.reserveCall(db, data.workspaceId);
+        if (semantic) await this.reserveCall(db, data.workspaceId);
         return current;
       },
     );
@@ -870,7 +945,12 @@ export class DatasetService {
       };
     });
     abort.throwIfAborted();
-    const result = await this.ai.answer?.(data.question, sources, abort);
+    const result = await this.ai.answer?.(
+      data.question,
+      sources,
+      abort,
+      options.context,
+    );
     abort.throwIfAborted();
     const parsed = answerDraftSchema.safeParse(result?.value);
     if (
@@ -1001,12 +1081,12 @@ export class DatasetService {
         data.filters.hook ?? null,
         data.filters.format ?? null,
       ];
-      const base = `WITH eligible AS (${eligibleSql}) SELECT e.*,ts_rank(to_tsvector('simple',coalesce(e.observed->>'body','')||' '||e.patterns::text),plainto_tsquery('simple',$7)) AS keyword_rank FROM eligible e WHERE e.workspace_id=$1 AND ($2::text IS NULL OR e.observed->>'platform'=$2) AND ($3::text IS NULL OR e.patterns->>'topic'=$3) AND ($4::text IS NULL OR e.patterns->>'audience'=$4) AND ($5::text IS NULL OR e.patterns->>'hook'=$5) AND ($6::text IS NULL OR e.patterns->>'format'=$6)`;
+      const base = `WITH eligible AS (${eligibleSql}) SELECT e.*,ts_rank(to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text),plainto_tsquery('simple',$7)) AS keyword_rank FROM eligible e WHERE e.workspace_id=$1 AND ($2::text IS NULL OR e.observed->>'platform'=$2) AND ($3::text IS NULL OR e.patterns->>'topic'=$3) AND ($4::text IS NULL OR e.patterns->>'audience'=$4) AND ($5::text IS NULL OR e.patterns->>'hook'=$5) AND ($6::text IS NULL OR e.patterns->>'format'=$6)`;
       const keyword =
         data.mode === "semantic"
           ? []
           : await db.query(
-              `${base} AND ($7='' OR to_tsvector('simple',coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$7)) ORDER BY keyword_rank DESC,e.id LIMIT 100`,
+              `${base} AND ($7='' OR to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$7)) ORDER BY keyword_rank DESC,e.id LIMIT 100`,
               [...filterParams, data.query],
             );
       const semantic = vector

@@ -370,3 +370,78 @@ describe("main Relay post library", () => {
     );
   });
 });
+
+describe("automatic library responses", () => {
+  it("accepts an automatically retrieved answer for a question without search keywords", async () => {
+    const reply = {
+      workspaceId: randomUUID(),
+      workspaceName: "X posts",
+      purpose: "draft" as const,
+      answer: {
+        status: "answered" as const,
+        statements: [{ text: "An original draft.", sourceIds: ["S1"] }],
+        sources: [
+          {
+            sourceId: "S1",
+            postId: randomUUID(),
+            revisionId: randomUUID(),
+            platform: "x" as const,
+            author: "Author",
+            body: "Source",
+            truncated: false,
+          },
+        ],
+        model: "small",
+        promptVersion: "v2",
+        usage: null,
+      },
+    };
+    const lib = {
+      answer: vi.fn(),
+      read: vi.fn(async () => reply),
+      respond: vi.fn(async () => ({ kind: "library" as const, reply })),
+    };
+    const response = await createChatHandler(
+      async () => "user-1",
+      repository,
+      lib,
+    )(
+      request({
+        ...input(),
+        message: {
+          ...message,
+          parts: [{ type: "text", text: "Make that a post" }],
+        },
+      }),
+    );
+    expect(await response.text()).toContain("An original draft.");
+    expect(lib.respond).toHaveBeenCalledWith(
+      "user-1",
+      [expect.objectContaining({ role: "user" })],
+      expect.any(AbortSignal),
+    );
+    expect(lib.answer).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
+  });
+  it("publishes the router's general response without making another model call", async () => {
+    const lib = {
+      answer: vi.fn(),
+      read: vi.fn(),
+      respond: vi.fn(async () => ({
+        kind: "general" as const,
+        text: "Hello!",
+      })),
+    };
+    const response = await createChatHandler(
+      async () => "user-1",
+      repository,
+      lib,
+    )(request(input()));
+    expect(await response.text()).toContain('"delta":"Hello!"');
+    expect(generate).not.toHaveBeenCalled();
+    expect(lib.answer).not.toHaveBeenCalled();
+    expect(finish.mock.calls[0][3][1].parts).toEqual([
+      { type: "text", text: "Hello!" },
+    ]);
+  });
+});

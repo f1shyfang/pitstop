@@ -108,7 +108,7 @@ export function createChatHandler(
           400,
           "Ask the post library a question of up to 2,000 characters.",
         );
-      if (question === null && !process.env.OPENAI_API_KEY)
+      if (!library?.respond && question === null && !process.env.OPENAI_API_KEY)
         throw new ChatError(
           503,
           "Chat is not configured yet. Please contact your workspace administrator.",
@@ -116,10 +116,45 @@ export function createChatHandler(
       const token = randomUUID();
       await store.begin(scope, id, version, messages, token);
       try {
-        if (question !== null) {
+        const automatic = await library?.respond?.(
+          userId,
+          messages,
+          request.signal,
+        );
+        if (automatic?.kind === "general") {
+          const assistantId = randomUUID();
+          request.signal.throwIfAborted();
+          await store.finish(scope, id, token, [
+            ...messages,
+            {
+              id: assistantId,
+              role: "assistant",
+              parts: [{ type: "text", text: automatic.text }],
+            },
+          ]);
+          return createUIMessageStreamResponse({
+            stream: createUIMessageStream({
+              execute: ({ writer }) => {
+                writer.write({ type: "start", messageId: assistantId });
+                writer.write({ type: "text-start", id: assistantId });
+                writer.write({
+                  type: "text-delta",
+                  id: assistantId,
+                  delta: automatic.text,
+                });
+                writer.write({ type: "text-end", id: assistantId });
+                writer.write({ type: "finish" });
+              },
+            }),
+          });
+        }
+        if (automatic?.kind === "library" || question !== null) {
           if (!library)
             throw new ChatError(503, "Post library is unavailable.");
-          const reply = await library.answer(userId, question, request.signal);
+          const reply =
+            automatic?.kind === "library"
+              ? automatic.reply
+              : await library.answer(userId, question ?? "", request.signal);
           request.signal.throwIfAborted();
           const assistantId = randomUUID();
           const current = await library.read(userId, reply);
@@ -153,6 +188,11 @@ export function createChatHandler(
             }),
           });
         }
+        if (!process.env.OPENAI_API_KEY)
+          throw new ChatError(
+            503,
+            "Chat is not configured yet. Please contact your workspace administrator.",
+          );
         const result = streamText({
           model: openai(process.env.CHAT_MODEL || "gpt-6.1-sol"),
           instructions:

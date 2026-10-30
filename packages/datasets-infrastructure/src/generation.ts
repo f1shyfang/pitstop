@@ -58,8 +58,8 @@ export async function rankGenerationExamples(
     WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2`;
   const keyword = await tx.query(
     `${base}
-    AND to_tsvector('simple',coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$3)
-    ORDER BY ts_rank(to_tsvector('simple',coalesce(e.observed->>'body','')||' '||e.patterns::text),plainto_tsquery('simple',$3)) DESC,e.id LIMIT 100`,
+    AND to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$3)
+    ORDER BY ts_rank(to_tsvector('simple',coalesce(e.observed->>'author','')||' '||coalesce(e.observed->>'handle','')||' '||coalesce(e.observed->>'body','')||' '||e.patterns::text),plainto_tsquery('simple',$3)) DESC,e.id LIMIT 100`,
     [input.workspaceId, input.platform, input.query],
   );
   const semantic = await tx.query(
