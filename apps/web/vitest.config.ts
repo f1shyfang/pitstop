@@ -15,7 +15,11 @@ export default defineConfig({
     maxWorkers: 4,
     testTimeout: 15_000,
     hookTimeout: 30_000,
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    include: [
+      "src/**/*.test.ts",
+      "src/**/*.test.tsx",
+      "test-harness/**/*.test.ts",
+    ],
     passWithNoTests: true,
   },
 });
