@@ -1,0 +1,42 @@
+{
+  "status": "VERIFIED",
+  "liveModels": true,
+  "database": "isolated PGlite with pgvector",
+  "identity": "fixture user, production handler",
+  "checks": [
+    "real MP4 upload",
+    "ffprobe validation",
+    "OpenCV sampling",
+    "JSONL observation replay into worker ingestion",
+    "existing exported patterns",
+    "unreviewed posts excluded without provider spend",
+    "review approval",
+    "embedding",
+    "keyword and semantic search",
+    "empty answer without spend",
+    "browser search",
+    "browser hybrid question",
+    "cited answer",
+    "source inspection",
+    "desktop/mobile layout"
+  ],
+  "input": {
+    "path": "/Users/mf/dev/fastlane-proj/apps/web/test-harness/artifacts/committed-jsonl/X_posts_only_complete_distinct.jsonl",
+    "sha256": "97bb4a8bea699da3714be1bf35d208e5b5e87d1e2bda932b2d3e53c8f38285a9",
+    "validatedRecords": 233,
+    "records": 2,
+    "selectedIndices": [
+      0,
+      7
+    ],
+    "originalPostIds": [
+      "e35bb0ac-0795-4f11-a9fd-422c8dc39028",
+      "a3f625c3-201a-4dd1-9e76-89605623ef0f"
+    ],
+    "sourceRef": "10bf1d30e634c2ad13881ac3445f6fd60a22f1b0"
+  },
+  "extractionMode": "schema-validated JSONL replay adapter; no vision or classification provider calls",
+  "providerAttempts": 5,
+  "allowanceUnits": 8,
+  "callLimit": 10
+}

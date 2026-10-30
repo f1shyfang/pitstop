@@ -2,7 +2,19 @@ import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import DatasetWorkspace from "@/components/datasets/workspace";
 
-export default async function DatasetPage() {
+export default async function DatasetPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   if (!(await auth()).userId) redirect("/sign-in");
-  return <DatasetWorkspace />;
+  const params = await searchParams;
+  return (
+    <DatasetWorkspace
+      initialView={params.view === "relay" ? "relay" : "search"}
+      preferredWorkspace={
+        typeof params.workspace === "string" ? params.workspace : undefined
+      }
+    />
+  );
 }

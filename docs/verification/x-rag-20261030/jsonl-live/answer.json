@@ -1,0 +1,44 @@
+{
+  "status": "answered",
+  "statements": [
+    {
+      "text": "Slowlane Demo recommends starting small, sharing one useful idea each day, and choosing consistency over noise.",
+      "sourceIds": [
+        "S1"
+      ]
+    },
+    {
+      "text": "Harbor Studio recommends taking a ten-minute idea walk outside on Friday, noticing one detail, and turning it into a story.",
+      "sourceIds": [
+        "S2"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "S1",
+      "postId": "5de3b5ed-89e4-4211-a064-194c82723ba0",
+      "revisionId": "8e310f15-1ecf-445b-9dfd-0a3c4edbd813",
+      "platform": "x",
+      "author": "Slowlane Demo",
+      "body": "Synthetic test post — deployment verification\nBuild a calmer marketing routine.\nStart small. Share one useful idea every day.\nChoose consistency over noise.",
+      "truncated": false
+    },
+    {
+      "sourceId": "S2",
+      "postId": "66125de5-4976-4c65-8fa6-71a0165fdce4",
+      "revisionId": "92b0de90-c807-44c7-b9d2-feca00429f01",
+      "platform": "x",
+      "author": "Harbor Studio",
+      "body": "Synthetic browser test UI-20261030-A\n\nMake room for a weekly idea walk.\n\nStep outside for ten minutes on Friday.\n\nNotice one detail. Turn it into a story.\n\nFresh observations beat another blank page.",
+      "truncated": false
+    }
+  ],
+  "model": "gpt-6-luna",
+  "promptVersion": "relay-grounded-v1",
+  "usage": {
+    "inputTokens": 470,
+    "outputTokens": 81
+  },
+  "requestId": "ccbaa870-1611-4447-8adf-212ac9563be5"
+}

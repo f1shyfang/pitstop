@@ -16,7 +16,8 @@
   "name": "@repo/datasets",
   "exports": {
     ".": "./src/index.ts",
-    "./evaluation": "./src/evaluation.ts"
+    "./evaluation": "./src/evaluation.ts",
+    "./corpus": "./src/corpus.ts"
   },
   "dependencies": {
     "zod": "^4.1.12"

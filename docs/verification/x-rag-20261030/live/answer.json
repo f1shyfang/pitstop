@@ -1,0 +1,29 @@
+{
+  "status": "answered",
+  "statements": [
+    {
+      "text": "Start with a concrete detail, explain what changed, and then show the lesson; avoid vague promises.",
+      "sourceIds": [
+        "S1"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "S1",
+      "postId": "1657ce61-8448-46e4-9f3b-3ebc95b37e4b",
+      "revisionId": "0baf5b4f-45db-45c4-a40c-cbd96770b794",
+      "platform": "x",
+      "author": "Maya Chen",
+      "body": "A strong opening starts with a concrete detail. Tell readers what changed, then show them the lesson. Skip the vague promise.",
+      "truncated": false
+    }
+  ],
+  "model": "gpt-6-luna",
+  "promptVersion": "relay-grounded-v1",
+  "usage": {
+    "inputTokens": 334,
+    "outputTokens": 46
+  },
+  "requestId": "2e7a1bfc-1f2e-405f-ba12-b874520f59b6"
+}

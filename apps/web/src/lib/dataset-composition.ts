@@ -62,6 +62,7 @@ export function datasetService(
       visionId: config.visionModel,
       classificationId: config.classificationModel,
       embeddingId: config.embeddingModel,
+      answerId: config.answerModel,
       enabled: true,
     });
   }

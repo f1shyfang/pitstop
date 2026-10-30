@@ -1,0 +1,22 @@
+{
+  "status": "VERIFIED",
+  "liveModels": true,
+  "database": "isolated PGlite with pgvector",
+  "identity": "fixture user, production handler",
+  "checks": [
+    "real MP4 upload",
+    "ffprobe validation",
+    "OpenCV sampling",
+    "X extraction",
+    "classification",
+    "review approval",
+    "embedding",
+    "browser search",
+    "browser hybrid question",
+    "cited answer",
+    "source inspection",
+    "desktop/mobile layout"
+  ],
+  "aiCalls": 5,
+  "callLimit": 10
+}

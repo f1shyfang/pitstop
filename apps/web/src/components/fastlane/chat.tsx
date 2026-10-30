@@ -101,6 +101,9 @@ function MessageComposer({
             {name}
           </button>
         ))}
+        <Link href="/datasets?view=relay" className="button pill">
+          Post library
+        </Link>
         <span className="keyboard-hint">
           <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new line
         </span>
