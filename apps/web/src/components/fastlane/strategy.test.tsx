@@ -1769,6 +1769,7 @@ describe("Planner angle pagination", () => {
       spokenCaptions: true,
     };
     const briefReads: string[] = [];
+    const firstBrief = deferred<Record<string, unknown>>();
     let briefResult: Record<string, unknown> = {
       id: "brief-revision-7",
       campaignId: "another-campaign",
@@ -1799,7 +1800,9 @@ describe("Planner angle pagination", () => {
         });
       if (path === "/api/planning/briefs/brief-revision-7") {
         briefReads.push(path);
-        return Promise.resolve(briefResult);
+        return briefReads.length === 1
+          ? firstBrief.promise
+          : Promise.resolve(briefResult);
       }
       throw new Error(`Unexpected Planning request: ${path}`);
     });
@@ -1807,7 +1810,17 @@ describe("Planner angle pagination", () => {
     const view = render(
       <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
     );
-    await screen.findByRole("alert");
+    await waitFor(() => expect(briefReads).toHaveLength(1));
+    await screen.findByText("Loading immutable brief revision…", {
+      exact: true,
+    });
+    await act(async () => firstBrief.resolve(briefResult));
+    expect(
+      await screen.findByText(
+        "The saved brief does not match this campaign revision.",
+        { exact: true },
+      ),
+    ).toBeTruthy();
     expect(briefReads).toEqual(["/api/planning/briefs/brief-revision-7"]);
     expect(screen.queryByText("Reviewed angle", { exact: true })).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
