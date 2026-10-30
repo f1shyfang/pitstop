@@ -223,6 +223,32 @@
         "packagesPassed": 34,
         "checks": "LINT_TYPES_TESTS_BUILD_PASS"
       }
+    },
+    "planningP05ManualAngleLifecycle": {
+      "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_PASS_PUBLICATION_CI_PENDING",
+      "qaBaseline": "1a4a5c3097f809e344b3a0e312d08d8abd633f7a",
+      "plan": "docs/slowlane/recovery/planning-p05-manual-angle-lifecycle-plan-20261030.md",
+      "backendSourceReview": "PASS",
+      "uiSourceReview": "PASS",
+      "sqlTestReview": "PASS",
+      "runtimeStrategyFinalTests": "PASS_REQUIRED_PORTABLE_COVERAGE_CLOSED",
+      "composedSourceReview": "PASS",
+      "focusedTypesBuildCI": "FINAL_AMENDMENT_FOCUSED_TYPES_PASS_BUILD_PRODUCT_EQUIVALENT_CI_PENDING",
+      "sourcePublication": "PENDING",
+      "realBrowserAcceptance": "OPEN",
+      "nativeConcurrencyAcceptance": "OPEN",
+      "reviewApprovalCompositionAcceptance": "OPEN",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/planning-p05-manual-angle-lifecycle-checkpoint-20261030.json",
+      "currentComposedSource": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+      "focusedPassed": 48,
+      "focusedFiles": 2,
+      "lint": "PASS",
+      "typegen": "PASS",
+      "typecheck": "PASS",
+      "build": "PASS_AT_679_PRODUCT_BYTES_UNCHANGED_BY_TEST_AMENDMENTS",
+      "priorRootFocusedPassed": 60,
+      "priorRootFocusedFiles": 9,
+      "testCountsQualification": "Separate overlapping runs; do not sum."
     }
   },
   "regressionEvidence": {
@@ -700,7 +726,9 @@
         "row": "P05"
       },
       "acceptanceEvidence": [],
-      "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
+      "sourceCheckpoint": "docs/slowlane/recovery/cloud-evidence/planning-p05-manual-angle-lifecycle-checkpoint-20261030.json",
+      "sourceQualification": "Bounded source/portable/type/build PASS; publication and CI pending. Native concurrency, actual Identity/Intelligence, real browser and review/approval composition acceptance remain OPEN."
     },
     {
       "id": "Planning-P06",
