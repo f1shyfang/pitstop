@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
-import type { Intelligence } from "@repo/datasets";
+import type { DatasetAnswer, Intelligence } from "@repo/datasets";
 import { parseCorpus } from "@repo/datasets/corpus";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { corpusStats, importCorpus, indexCorpus } from "./corpus";
@@ -309,6 +309,50 @@ describe("persistent corpus admission and batched indexing", () => {
     expect(
       embedMany.mock.calls.slice(before).map(([texts]) => texts.length),
     ).toEqual([64, 64, 41]);
+  });
+  it("rehydrates saved citations only for current eligible revisions and members", async () => {
+    const [post] = await db.query(
+      "SELECT p.id,p.current_revision_id FROM dataset_posts p JOIN dataset_revisions r ON r.id=p.current_revision_id WHERE p.workspace_id=$1 AND r.state='approved' LIMIT 1",
+      [workspace],
+    );
+    const answer: DatasetAnswer = {
+      status: "answered",
+      statements: [{ text: "A grounded writing lesson", sourceIds: ["S1"] }],
+      sources: [
+        {
+          sourceId: "S1",
+          postId: String(post.id),
+          revisionId: String(post.current_revision_id),
+          platform: "x",
+          author: null,
+          body: "",
+          truncated: false,
+        },
+      ],
+      model: "fixture",
+      promptVersion: "v1",
+      usage: null,
+    };
+    const hydrated = await service.readAnswer(actor, workspace, answer);
+    expect(hydrated.sources[0].body).toContain("writing lesson");
+    await expect(
+      service.readAnswer("outsider", workspace, answer),
+    ).rejects.toBeDefined();
+    await expect(
+      service.readAnswer(actor, workspace, {
+        ...answer,
+        sources: [{ ...answer.sources[0], revisionId: randomUUID() }],
+      }),
+    ).rejects.toMatchObject({ code: "ANSWER_STALE" });
+    await db.query("UPDATE dataset_posts SET suspended=true WHERE id=$1", [
+      post.id,
+    ]);
+    await expect(
+      service.readAnswer(actor, workspace, answer),
+    ).rejects.toMatchObject({ code: "ANSWER_STALE" });
+    await db.query("UPDATE dataset_posts SET suspended=false WHERE id=$1", [
+      post.id,
+    ]);
   });
   it("revocation excludes all imported posts and blocks indexing without provider spend", async () => {
     const before = embedMany.mock.calls.length;
