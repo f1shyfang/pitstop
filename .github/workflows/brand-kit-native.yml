@@ -132,6 +132,7 @@ jobs:
           pnpm --filter @repo/web exec vitest run
           src/modules/planning/infrastructure/postgres.integration.test.ts
           src/modules/planning/infrastructure/postgres-relay-store.test.ts
+          src/modules/planning/infrastructure/brand-consumer.integration.test.ts
           --no-file-parallelism
       - name: Opt-in actual public website extractor acceptance
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}

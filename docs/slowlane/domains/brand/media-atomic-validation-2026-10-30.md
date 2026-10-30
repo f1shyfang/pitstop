@@ -120,3 +120,36 @@ Typecheck passed on this head. Repository Biome still reports 4 errors, includin
 The current PR source review now includes separate SOURCE PASS results for the public Billing generation quote and member-reservation adapter. Those are source-only approvals; they do not demonstrate complete generation execution. The Creative service settlement/evidence path and a supported public generated-output capacity reservation contract remain unimplemented. In particular, the current public output reservation path does not establish the required capacity hold, and no no-effect provider-dispatch proof has been accepted. The default Creative generation path must remain unavailable until those contracts and tests exist. No provider calls, private media materialization, or generated-output acceptance occurred in this checkpoint.
 
 This checkpoint supersedes the earlier statement that no hosted run exists for the current PR #60 lineage. It does not change the historical outcomes or blob pins above, and it does not establish full BK11 or release acceptance.
+
+
+## Current PR #60 checkpoint at 9b25517
+
+This checkpoint supersedes the 9d6 run above and records PR #60 head `9b25517b38fd7aa750d432640f6b6166e5451a93`. Native PostgreSQL run `41068488430` (job `124106085391`) and CI run `41068488558` (job `124106086179`) both checked out that exact head; both completed with failure.
+
+The native run passed the canonical migration check (1), the Brand suite (188 passed, 2 skipped), and public website extractor acceptance (1). The scheduled Brand jobs authentication/response-limits check also passed. The focused Creative PostgreSQL selection passed 28 tests and failed 4 of 32 in `generation-reservation.postgres.integration.test.ts`. All four fail with Billing's `The approved generation price mapping is invalid` error while issuing the configured action quote. The tests therefore do not establish successful generation quote/reservation, audit rollback, or membership/expiry rejection behavior.
+
+After the Creative step failed, native steps for Brand media request quota/revoked cleanup/lease contention, free-pilot byte quota/enrollment/recovery, and Planning PostgreSQL/relay regressions were skipped. The typecheck step passed. The native Biome step still found one import-order error in `generation-reservation.postgres.integration.test.ts`.
+
+The separate CI run failed during `pnpm lint`. Biome summarized 1 error, 768 warnings, and 35 infos, with diagnostics truncated at the configured cap. Visible warnings include `noNonNullAssertion` in Brand context and media route files, but the logs do not establish that those visible warnings were the fatal diagnostic. CI skipped typecheck, tests, and build. Neither workflow is green.
+
+### Preserve the earlier successful native checkpoint
+
+The earlier native run on `5b2a417ad05b98aa9736e19b988be32d84ade87b` (run `41055545458`, job `124062032286`) remains a distinct historical result. Its migration check, Brand suite (188 passed, 2 skipped), Creative suite (28), media quota suite (33 passed, 3 skipped across backends), free-pilot storage suite (12), Planning suite (15), public extractor (1), and scheduled-job authentication/response-limits step passed. That workflow still failed its static gates: Biome reported 8 errors and TypeScript reported `TS1355`. These successful native counts precede the new generation-reservation integration cases and do not transfer to 9b25517.
+
+### Current acceptance boundaries
+
+- **Scheduled jobs:** the bounded authentication and response-limit check passed. It does not establish the complete scheduled refresh/worker journey.
+- **Browser:** the guarded signed-in Brand journey remains source-reviewed only; no browser run is recorded at 9b25517.
+- **Storage and probing:** this checkpoint contains no real S3/R2 upload, byte-decoding/probe, or authorized private-preview acceptance. The native media-quota and Pilot-storage steps were skipped after the Creative failure.
+- **BK11:** public generation quote and member-reservation adapter source reviews are separate source evidence. The four failing integration cases mean their current quote/reservation flow is not executed successfully here. The Creative service settlement/evidence path and a supported public generated-output capacity-reservation contract remain missing; the default generation/output path remains unavailable, and the pre-preparation/pre-Billing media guard stays in place. The default Planning relay also remains bound to unavailable Billing, as in the pinned BK11 source audit; its PostgreSQL/relay regression step was skipped in this run. No controlled provider no-effect proof, private media materialization, or media-input schema acceptance is recorded.
+
+This checkpoint changes no historical source pins above. It does not establish a green run, full BK11, or full Brand acceptance.
+
+
+## Current PR #64 integration candidate
+
+The current integration candidate is PR #64 head `ced28c29446f641577b5e628ecc5284911c42069`, based on main `1c6bbe18bfd4adf3bd26448393f347cd12ba5399`. Its source integration review passed. Native run `41070448874` (job `124112815262`) completed successfully and explicitly checked out that exact PR head; its event SHA was `974dd6856131747f6e1dff7970d73455ad9af150`. CI run `41070448660` remains in progress, so this is not a full green CI result.
+
+The completed native run passed: canonical migration (1), Brand (193 passed, 2 skipped), Creative (32), media quota (33 passed, 3 skipped across backends), Pilot storage (12), Planning (15), and public website extractor (1). The scheduled Brand jobs authentication/response-limits check, repository Biome check, and TypeScript typecheck also passed. It used disposable PostgreSQL 16.15 and lockfile SHA-256 `5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e`. These are native workflow results, not browser or external storage/provider acceptance.
+
+The existing BK11 gap assessment still applies at this boundary: generation settlement/evidence and a public generated-output capacity contract are not yet complete, and no provider media-input/materialization proof exists. Keep the default generation path unavailable and the media rejection guard in place until those source contracts and their hosted checks are complete. The previous PR #60 run at `9b25517` remains a historical failed checkpoint; its four invalid-price-mapping failures and skipped native steps do not apply to this PR #64 run.
