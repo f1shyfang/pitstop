@@ -21,6 +21,32 @@ The internal dataset workspace is available at `/datasets` (also linked in the S
 5. Install FFmpeg/FFprobe and Python 3.12, then install the pinned `packages/datasets-infrastructure/requirements.txt` in the worker environment. Run media processes under host/container CPU/memory/disk limits; the helper is bounded by 30 minutes, 4K source dimensions and 7200 frames.
 6. Start the existing web app using `pnpm dev` and the separate worker using `pnpm --filter @repo/web dataset:worker`. The worker reads the application's `.env` followed by `.env.local`, uses the direct database connection where supplied, and needs persistent shared storage access. It is a long-lived process, not work executed inside web requests.
 
+## Heroku worker and Cloudflare R2 deployment
+
+The repository includes `Dockerfile.dataset-worker` and `heroku.yml` for a
+worker-only Heroku application on the `container` stack. The image includes
+FFmpeg/FFprobe, Python/OpenCV and the pinned Node/pnpm runtime. Deploy the
+reviewed commit to that application's Heroku Git remote, then scale the
+`worker` process to one dyno. No web process is required.
+
+Set the following independently in Vercel production and the Heroku worker:
+
+- `DATASETS_ENABLED=true`, `DATASET_STORAGE=s3`, and `DATASET_S3_REGION=auto`.
+- `DATASET_S3_BUCKET` and the account's `https://<account-id>.r2.cloudflarestorage.com`
+  endpoint in `DATASET_S3_ENDPOINT`.
+- Bucket-scoped object read/write credentials as `AWS_ACCESS_KEY_ID` and
+  `AWS_SECRET_ACCESS_KEY`. Keep the bucket private and its public development
+  URL disabled. Allow browser PUT requests only from the canonical app origin
+  through bucket CORS, with `Content-Type` and the SDK checksum headers.
+- The same production database and OpenAI project, with the worker using the
+  direct PostgreSQL URL and verified TLS. Configure dataset model IDs and a
+  bounded positive `DATASET_MAX_AI_CALLS` allowance.
+
+Provision the initial dataset administrator with `dataset:bootstrap` before
+testing. Test a synthetic recording through upload, validation and sampling,
+then inspect the job results and stored evidence. Keep external-model permission
+separate from storage permission; do not process real recordings without it.
+
 ## OpenAI API configuration
 
 Keep `OPENAI_API_KEY` in `apps/web/.env.local` or the host secret manager, never chat or committed config. The web app loads `.env.local` automatically; the worker loads `.env` and then `.env.local`. Requests go directly to OpenAI and are billed to the selected OpenAI project.
