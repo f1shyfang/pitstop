@@ -581,6 +581,12 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
                     : {}),
                 },
               );
+            if (changed.kind !== "updated")
+              throw new PlanningError(
+                "VERSION_CONFLICT",
+                "The angle changed. Reload and try again.",
+                409,
+              );
             const result = angleDto(changed.angle);
             await recordAudit(
               tx,
@@ -676,6 +682,12 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
               throw new PlanningError(
                 "INVALID_TRANSITION",
                 "This angle is already archived.",
+                409,
+              );
+            if (archived.kind !== "archived")
+              throw new PlanningError(
+                "VERSION_CONFLICT",
+                "The angle changed. Reload and try again.",
                 409,
               );
             const result = angleDto(archived.angle);
