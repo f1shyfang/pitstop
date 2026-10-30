@@ -1,8 +1,8 @@
 {
   "schema": "slowlane-mvp-journey-manifest/v1",
-  "recordedAtUTC": "2026-10-29T20:20:34.652536+00:00",
+  "recordedAtUTC": "2026-10-30T00:43:53.201118+00:00",
   "baseline": "7016c7f77472c9b830c508999ad3f687921386ea",
-  "currentReviewedSource": "bbba5622218e58436c648d5096a8d7cdd2e28b70",
+  "currentReviewedSource": "90cc17ef4256859166e3837a6cf77438d6a18761",
   "objective": "Every included MVP journey works end to end; a published checkpoint does not complete the goal.",
   "expiredDeadlinesApply": false,
   "scopeAuthority": {
@@ -187,9 +187,25 @@
       "typegen": "PASS",
       "typecheck": "PASS",
       "build": "PASS",
-      "sameUserClerkSessionProviderRepair": "OPEN",
+      "sameUserClerkSessionProviderRepair": "BOUNDED_SOURCE_PASS_REAL_ACCEPTANCE_OPEN",
       "realJourneyAcceptance": "OPEN",
       "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-workspace-api-dispatch-checkpoint-20261029.json"
+    },
+    "workspaceProviderSessionFreshness": {
+      "source": "c94b848eb2231b8ecc88c98711fe857e0ceba6f3",
+      "tests": "0d97b66745aa6dd7848315d79535e68dbeb2a21f",
+      "integratedAt": "90cc17ef4256859166e3837a6cf77438d6a18761",
+      "sourceReview": "PASS",
+      "focusedPassed": 107,
+      "focusedFiles": 10,
+      "providerCases": 13,
+      "lint": "PASS_ZERO_ERRORS_59_TEST_WARNINGS",
+      "typegen": "PASS",
+      "typecheck": "PASS_FORMAT_ONLY_FINAL_TEST_DELTA",
+      "build": "PASS",
+      "realClerkBrowserAcceptance": "OPEN",
+      "relayRawTransportAcceptance": "OPEN",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-workspace-session-provider-checkpoint-20261030.json"
     }
   },
   "regressionEvidence": {
