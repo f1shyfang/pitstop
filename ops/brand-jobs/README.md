@@ -1,6 +1,6 @@
 # Brand job scheduler
 
-This scheduled-only Cloudflare Worker invokes the production Brand refresh runner and Creative media recovery every minute. It has no public trigger. The targets are fixed HTTPS URLs, redirects are rejected, and responses are limited to 16 KiB. Each invocation reports only the runner name, HTTP status and failed-work count.
+This scheduled-only Cloudflare Worker invokes the production Brand refresh runner and Creative media recovery every minute. It has no public trigger. The targets are fixed HTTPS URLs, manual redirect mode rejects every non-2xx response, and responses are limited to 16 KiB. Each invocation reports only the runner name, HTTP status and failed-work count. Failure logs add a fixed error-class category without provider messages or response bodies.
 
 Brand processes at most one job. Media recovery claims one row under a 120-second fenced lease and has a 90-second server budget. The Worker waits up to 25 seconds for Brand and 95 seconds for media independently. It does not retry requests. A failed request or nonzero failed-work count fails the scheduled event.
 
