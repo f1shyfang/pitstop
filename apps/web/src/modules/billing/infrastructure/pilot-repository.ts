@@ -717,11 +717,13 @@ export async function runPilotOpeningScanInTransaction(
           observation.resource !== null &&
           observedUsed + observedHeld > BigInt("0");
         const sourceUsed =
-          observation.classification === "unresolved" && !unresolvedComponentsProven
+          observation.classification === "unresolved" &&
+          !unresolvedComponentsProven
             ? BigInt("0")
             : observedUsed;
         const sourceHeld =
-          observation.classification === "unresolved" && !unresolvedComponentsProven
+          observation.classification === "unresolved" &&
+          !unresolvedComponentsProven
             ? BigInt("0")
             : observedHeld;
         const sourceQuantity =
@@ -2238,15 +2240,16 @@ export async function grantPilotWorkspaceInTransaction(
       if (entry.classification === "released") {
         group.released.push(entry);
       } else {
-        if (group.active)
-          throw new PilotOpeningScanError("ambiguous_backing");
+        if (group.active) throw new PilotOpeningScanError("ambiguous_backing");
         group.active = entry;
       }
       logicalResources.set(key, group);
     }
     const allocationEntries: PilotOpeningEntry[] = [];
     for (const group of logicalResources.values()) {
-      const historicalQuantities = group.released.map((entry) => entry.quantity);
+      const historicalQuantities = group.released.map(
+        (entry) => entry.quantity,
+      );
       if (
         historicalQuantities.some(
           (quantity) => quantity !== historicalQuantities[0],
