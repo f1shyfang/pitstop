@@ -25,7 +25,10 @@
     "sha256": "97bb4a8bea699da3714be1bf35d208e5b5e87d1e2bda932b2d3e53c8f38285a9",
     "validatedRecords": 233,
     "records": 2,
-    "selectedIndices": [0, 7],
+    "selectedIndices": [
+      0,
+      7
+    ],
     "originalPostIds": [
       "e35bb0ac-0795-4f11-a9fd-422c8dc39028",
       "a3f625c3-201a-4dd1-9e76-89605623ef0f"

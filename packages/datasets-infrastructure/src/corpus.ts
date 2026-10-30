@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  type CorpusSummary,
   DatasetError,
   inspiration,
   type Observation,
@@ -86,14 +87,20 @@ export async function importCorpus(
     );
   const validate = async (db: Database) => {
     const [existing] = await db.query(
-      "SELECT deleted_at,metadata FROM dataset_recordings WHERE workspace_id=$1 AND id=$2",
+      "SELECT deleted_at,metadata,sha256,object_key,declaration FROM dataset_recordings WHERE workspace_id=$1 AND id=$2",
       [input.workspaceId, sourceId],
     );
     if (
       existing &&
       (existing.deleted_at ||
         (existing.metadata as Row).sourceSha256 !== hash ||
-        (existing.metadata as Row).kind !== "jsonl-corpus")
+        (existing.metadata as Row).kind !== "jsonl-corpus" ||
+        (existing.metadata as Row).key !== input.key ||
+        (existing.metadata as Row).sourceRef !== input.sourceRef ||
+        (existing.metadata as Row).count !== records.length ||
+        existing.sha256 !== hash ||
+        existing.object_key !== objectKey ||
+        existing.declaration !== input.declaration)
     )
       throw changed();
     const current = await db.query(
@@ -128,6 +135,13 @@ export async function importCorpus(
     "administrator",
     validate,
   );
+  if (
+    exists &&
+    digest(
+      Buffer.from(await service.storage.bytes(objectKey)).toString("utf8"),
+    ) !== hash
+  )
+    throw changed();
   if (!exists) {
     try {
       await service.storage.put(
@@ -257,7 +271,7 @@ export async function corpusStats(
   user: string,
   workspaceId: string,
   sourceId: string,
-) {
+): Promise<CorpusSummary> {
   z.uuid().parse(sourceId);
   z.uuid().parse(workspaceId);
   return service.scope(user, workspaceId, "consumer", async (db) => {
@@ -268,14 +282,23 @@ export async function corpusStats(
     );
     const eligible = await corpusRows(db, workspaceId, sourceId),
       missing = await missingEmbeddings(service, db, eligible);
+    const [budget] = await db.query(
+      "SELECT calls,call_limit FROM dataset_budget WHERE workspace_id=$1",
+      [workspaceId],
+    );
     return {
       sourceId,
-      name: original.filename,
+      name: String(original.filename),
       imported: Number(count.n),
       eligible: eligible.length,
       indexed: eligible.length - missing.length,
       indexingModel: service.embeddingModel,
-      sourceRef: (original.metadata as Row).sourceRef,
+      callsUsed: Number(budget?.calls ?? 0),
+      callLimit: Math.min(
+        Number(budget?.call_limit ?? service.callLimit),
+        service.callLimit,
+      ),
+      sourceRef: String((original.metadata as Row).sourceRef),
     };
   });
 }

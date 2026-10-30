@@ -3,11 +3,15 @@
   "statements": [
     {
       "text": "Slowlane Demo recommends starting small, sharing one useful idea each day, and choosing consistency over noise.",
-      "sourceIds": ["S1"]
+      "sourceIds": [
+        "S1"
+      ]
     },
     {
       "text": "Harbor Studio recommends taking a ten-minute idea walk outside on Friday, noticing one detail, and turning it into a story.",
-      "sourceIds": ["S2"]
+      "sourceIds": [
+        "S2"
+      ]
     }
   ],
   "sources": [
