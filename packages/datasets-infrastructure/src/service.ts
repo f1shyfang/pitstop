@@ -927,6 +927,48 @@ export class DatasetService {
       };
     });
   }
+  async readAnswer(
+    user: string,
+    workspaceId: string,
+    answer: DatasetAnswer,
+  ): Promise<DatasetAnswer> {
+    return this.scope(user, workspaceId, "consumer", async (db) => {
+      const rows = await db.query(
+        `WITH eligible AS (${generationEligibleSql}) SELECT * FROM eligible WHERE workspace_id=$1 AND id=ANY($2::uuid[])`,
+        [workspaceId, answer.sources.map((s) => s.postId)],
+      );
+      if (
+        answer.sources.some(
+          (source) =>
+            !rows.some(
+              (row) =>
+                row.id === source.postId &&
+                row.revision_id === source.revisionId,
+            ),
+        )
+      )
+        throw new DatasetError(
+          "ANSWER_STALE",
+          409,
+          "The sources for this answer are no longer available.",
+        );
+      return {
+        ...answer,
+        sources: answer.sources.map((source) => {
+          const row = rows.find((row) => row.id === source.postId);
+          if (!row)
+            throw new DatasetError("ANSWER_STALE", 409, "Source unavailable.");
+          const observed = row.observed as Observation;
+          return {
+            ...source,
+            author: observed.author ?? null,
+            body: (observed.body ?? "").slice(0, 4000),
+            truncated: (observed.body?.length ?? 0) > 4000,
+          };
+        }),
+      };
+    });
+  }
   async candidates(db: Database, workspace: string, filters: Filters) {
     return db.query(
       `WITH eligible AS (${eligibleSql}) SELECT * FROM eligible WHERE workspace_id=$1 AND ($2::text IS NULL OR observed->>'platform'=$2) AND ($3::text IS NULL OR patterns->>'topic'=$3) AND ($4::text IS NULL OR patterns->>'audience'=$4) AND ($5::text IS NULL OR patterns->>'hook'=$5) AND ($6::text IS NULL OR patterns->>'format'=$6) ORDER BY id LIMIT 10000`,

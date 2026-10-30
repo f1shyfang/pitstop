@@ -34,7 +34,7 @@ export const createChat = (workspace: string, text: string) =>
     body: JSON.stringify({
       workspace,
       id: crypto.randomUUID(),
-      title: text.slice(0, 60),
+      title: text.replace(/^\/posts\s*/i, "").slice(0, 60),
       pending: text,
     }),
   });
