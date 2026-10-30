@@ -21,8 +21,6 @@ The internal dataset workspace is available at `/datasets` (also linked in the S
 5. Install FFmpeg/FFprobe and Python 3.12, then install the pinned `packages/datasets-infrastructure/requirements.txt` in the worker environment. Run media processes under host/container CPU/memory/disk limits; the helper is bounded by 30 minutes, 4K source dimensions and 7200 frames.
 6. Start the existing web app using `pnpm dev` and the separate worker using `pnpm --filter @repo/web dataset:worker`. The worker reads the application's `.env` followed by `.env.local`, uses the direct database connection where supplied, and needs persistent shared storage access. It is a long-lived process, not work executed inside web requests.
 
-## OpenAI API configuration
-
 ## Heroku worker and Cloudflare R2 deployment
 
 The repository includes `Dockerfile.dataset-worker` and `heroku.yml` for a
