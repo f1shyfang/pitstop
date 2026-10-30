@@ -40,10 +40,29 @@ vi.mock("@clerk/nextjs/server", () => ({
 }));
 const nativeUrl = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
 
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  message: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 describe.skipIf(!nativeUrl)(
   "native pilot Creative default binding and real Identity",
   () => {
     const namespace = `creative_pilot_${randomUUID().replaceAll("-", "")}`;
+    const requestApplicationName = `${namespace}_request`;
     let client: ReturnType<typeof postgres>;
     let db: AppDb;
     const oldEnv = {
@@ -64,7 +83,10 @@ describe.skipIf(!nativeUrl)(
         );
       client = postgres(nativeUrl, {
         max: 2,
-        connection: { search_path: `${namespace},public` },
+        connection: {
+          search_path: `${namespace},public`,
+          application_name: requestApplicationName,
+        },
         onnotice: () => {},
       });
       await client.unsafe(`CREATE SCHEMA ${namespace}`);
@@ -139,7 +161,11 @@ describe.skipIf(!nativeUrl)(
         );
         expect(result.meters["storage.bytes"].limit).toBe("1073741824");
       }
-      const request = (path: string, body?: unknown) =>
+      const request = (
+        path: string,
+        body?: unknown,
+        extraHeaders: Record<string, string> = {},
+      ) =>
         new Request(
           `https://pilot.test.invalid/api/workspaces/${id}/creative/${path}`,
           {
@@ -148,6 +174,7 @@ describe.skipIf(!nativeUrl)(
               origin: "https://pilot.test.invalid",
               "sec-fetch-site": "same-origin",
               "content-type": "application/json",
+              ...extraHeaders,
             },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           },
@@ -302,11 +329,16 @@ describe.skipIf(!nativeUrl)(
           throw new Error("unused");
         },
       });
+      const idempotencyKey = randomUUID();
       const begin = await handlers.uploads.POST(
-        scope.request("uploads", {
-          context: "product_image",
-          declaredBytes: 10,
-        }),
+        scope.request(
+          "uploads",
+          {
+            context: "product_image",
+            declaredBytes: 10,
+          },
+          { "Idempotency-Key": idempotencyKey },
+        ),
       );
       expect(begin.status).toBe(201);
       const session = (await begin.json()).data;
@@ -331,6 +363,240 @@ describe.skipIf(!nativeUrl)(
         await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
       ).toEqual([{ used: "10", held: "0" }]);
     });
+    it("preflights the pilot prefix before locking existing upload evidence on same-key replay", async () => {
+      const scope = await workspace();
+      const idempotencyKey = randomUUID();
+      const resumedToken = "native-pilot-upload-token-resumed";
+      const resume = vi.fn(
+        async (
+          input: Parameters<PrivateObjectStoragePort["begin"]>[0] & {
+            objectKey: string;
+            multipartUploadId: string;
+          },
+        ) => ({
+          objectKey: input.objectKey,
+          multipartUploadId: input.multipartUploadId,
+          partSize: 8388608,
+          expectedParts: 1,
+          parts: [
+            {
+              partNumber: 1,
+              url: "https://storage.test.invalid/part",
+              headers: {},
+            },
+          ],
+          storageOrigin: "https://storage.test.invalid",
+          uploadToken: resumedToken,
+          uploadTokenHash: createHash("sha256")
+            .update(resumedToken)
+            .digest("hex"),
+        }),
+      );
+      const uploadStorage = Object.assign(storage(), { resume });
+      const beginStorage = vi.spyOn(uploadStorage, "begin");
+      const handlers = createMediaHandlers({
+        logError(error) {
+          throw error;
+        },
+        identity: sharedCreativeIdentity,
+        quotaForRequest: (request) =>
+          createRequestMediaQuota({
+            request,
+            identity: sharedCreativeIdentity,
+            billing,
+          }),
+        media: { storage: uploadStorage, probe },
+        mediaRepository: createPostgresMediaUploadRepository,
+        setRepository: () => {
+          throw new Error("unused");
+        },
+        personaRepository: () => {
+          throw new Error("unused");
+        },
+      });
+      const firstResponse = await handlers.uploads.POST(
+        scope.request(
+          "uploads",
+          { context: "product_image", declaredBytes: 10 },
+          { "Idempotency-Key": idempotencyKey },
+        ),
+      );
+      expect(firstResponse.status).toBe(201);
+      const firstSession = (await firstResponse.json()).data;
+
+      const observer = postgres(nativeUrl!, {
+        max: 1,
+        connection: {
+          search_path: `${namespace},public`,
+          application_name: `${namespace}_observer`,
+        },
+      });
+      const prefixLocker = postgres(nativeUrl!, {
+        max: 1,
+        connection: {
+          search_path: `${namespace},public`,
+          application_name: `${namespace}_prefix_locker`,
+        },
+      });
+      let releasePrefix!: () => void;
+      let markPrefixAcquired!: () => void;
+      const prefixHeld = new Promise<void>((resolve) => {
+        releasePrefix = resolve;
+      });
+      const prefixAcquired = new Promise<void>((resolve) => {
+        markPrefixAcquired = resolve;
+      });
+      let lockerTransaction: Promise<unknown> | undefined;
+      let retryPromise: Promise<Response> | undefined;
+      try {
+        const [lockerIdentity] = await prefixLocker.unsafe<{ pid: number }[]>(
+          "SELECT pg_backend_pid()::int AS pid",
+        );
+        const lockerPid = lockerIdentity.pid;
+        const activeLockerTransaction = prefixLocker.begin(async (tx) => {
+          const [grant] = await tx.unsafe<{ id: string }[]>(
+            "SELECT id FROM billing_pilot_grants WHERE workspace_id=$1",
+            [scope.id],
+          );
+          if (!grant) throw new Error("The enrolled pilot grant disappeared.");
+          await tx.unsafe(
+            "SELECT id FROM billing_pilot_grants WHERE id=$1 FOR UPDATE",
+            [grant.id],
+          );
+          await tx.unsafe(
+            "SELECT grant_id,meter FROM billing_pilot_usage WHERE grant_id=$1 AND workspace_id=$2 ORDER BY meter FOR UPDATE",
+            [grant.id, scope.id],
+          );
+          markPrefixAcquired();
+          await prefixHeld;
+        });
+        lockerTransaction = activeLockerTransaction;
+        await withTimeout(
+          Promise.race([
+            prefixAcquired,
+            activeLockerTransaction.then(() => {
+              throw new Error(
+                "Native pilot prefix transaction exited before acquiring its lock.",
+              );
+            }),
+          ]),
+          5_000,
+          "Native fixture did not acquire the pilot grant and usage locks.",
+        );
+
+        const activeRetry = handlers.uploads.POST(
+          scope.request(
+            "uploads",
+            { context: "product_image", declaredBytes: 10 },
+            { "Idempotency-Key": idempotencyKey },
+          ),
+        );
+        retryPromise = activeRetry;
+        void activeRetry.catch(() => undefined);
+        const deadline = Date.now() + 5_000;
+        let blockedPid: number | undefined;
+        while (Date.now() < deadline && blockedPid === undefined) {
+          const waiters = await observer.unsafe<
+            { pid: number; query: string; blocking_pids: number[] }[]
+          >(
+            "SELECT pid,query,pg_blocking_pids(pid) AS blocking_pids FROM pg_stat_activity WHERE datname=current_database() AND application_name=$1 AND wait_event_type='Lock'",
+            [requestApplicationName],
+          );
+          const blocked = waiters.find((waiter) =>
+            waiter.blocking_pids.includes(lockerPid),
+          );
+          if (blocked) {
+            expect(blocked.query.toLowerCase()).toContain(
+              "billing_pilot_grants",
+            );
+            blockedPid = blocked.pid;
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        expect(blockedPid).toBeDefined();
+
+        await observer.begin(async (tx) => {
+          await tx`SELECT id FROM creative_media WHERE id=${firstSession.uploadId} FOR UPDATE NOWAIT`;
+        });
+        releasePrefix();
+        await withTimeout(
+          activeLockerTransaction,
+          5_000,
+          "Native pilot prefix lock did not release.",
+        );
+        const resumedResponse = await withTimeout(
+          activeRetry,
+          5_000,
+          "Same-key pilot retry did not resume.",
+        );
+        expect(resumedResponse.status).toBe(200);
+        const resumedSession = (await resumedResponse.json()).data;
+        expect(resumedSession.uploadId).toBe(firstSession.uploadId);
+        expect(resumedSession.uploadToken).toBe(resumedToken);
+        expect(resumedSession.uploadToken).not.toBe(firstSession.uploadToken);
+        expect(beginStorage).toHaveBeenCalledTimes(1);
+        expect(resume).toHaveBeenCalledTimes(1);
+        expect(resume).toHaveBeenCalledWith(
+          expect.objectContaining({
+            objectKey: `creative/private/${scope.id}/uploads/${firstSession.uploadId}`,
+            multipartUploadId: "fixture-multipart",
+          }),
+        );
+        const mediaRows = await client`SELECT id,reservation_id,quota_ledger_family,multipart_upload_id FROM creative_media WHERE workspace_id=${scope.id}`;
+        expect(mediaRows).toMatchObject([
+          {
+            id: firstSession.uploadId,
+            reservation_id: expect.any(String),
+            quota_ledger_family: "pilot",
+            multipart_upload_id: "fixture-multipart",
+          },
+        ]);
+        expect(
+          await client`SELECT id FROM billing_pilot_reservations WHERE workspace_id=${scope.id} AND idempotency_key=${`creative:upload:${firstSession.uploadId}`}`,
+        ).toHaveLength(1);
+        expect(
+          await client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${scope.id} AND meter='storage.bytes'`,
+        ).toEqual([{ used: "0", held: "10" }]);
+        expect(
+          await client`SELECT id FROM identity_audit_events WHERE workspace_id=${scope.id} AND action='creative.media.upload.begin' AND target_id=${firstSession.uploadId}`,
+        ).toHaveLength(1);
+      } finally {
+        releasePrefix();
+        const cleanup = await Promise.allSettled([
+          ...(lockerTransaction
+            ? [
+                withTimeout(
+                  lockerTransaction.catch(() => undefined),
+                  5_000,
+                  "Native pilot prefix locker cleanup timed out.",
+                ),
+              ]
+            : []),
+          ...(retryPromise
+            ? [
+                withTimeout(
+                  retryPromise.catch(() => undefined),
+                  5_000,
+                  "Native pilot retry cleanup timed out.",
+                ),
+              ]
+            : []),
+        ]);
+        try {
+          const failure = cleanup.find(
+            (result) => result.status === "rejected",
+          );
+          if (failure?.status === "rejected") throw failure.reason;
+        } finally {
+          await Promise.allSettled([
+            prefixLocker.end({ timeout: 2 }),
+            observer.end({ timeout: 2 }),
+          ]);
+        }
+      }
+    });
+
     it("does not turn missing commercial authority into a pilot grant or fallback hold", async () => {
       const scope = await workspace(false),
         id = randomUUID();

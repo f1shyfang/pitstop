@@ -130,6 +130,125 @@ describe("Brand Creative upload adapter", () => {
     });
   });
 
+  it("reuses the same intent key across Brand API wrappers after a lost begin response", async () => {
+    const calls: Array<{ path: string; init?: RequestInit }> = [];
+    let beginCount = 0;
+    const request: CreativeWorkspaceApi["request"] = async <T>(
+      path: string,
+      init?: RequestInit,
+    ) => {
+      calls.push({ path, init });
+      if (path.endsWith("/uploads")) {
+        beginCount += 1;
+        if (beginCount === 1) throw new TypeError("lost begin response");
+        return {
+          status: "ready",
+          media: readyMedia({
+            uploadId: "upload-5",
+            context: "product_image",
+            version: 4,
+          }).media,
+        } as T;
+      }
+      throw new Error("Ready replay must not finalize.");
+    };
+    const port = fakeWorkspaceApi(request);
+    const file = new File(["image"], "product.png", { type: "image/png" });
+    const scope = {
+      workspaceId: "workspace-a",
+      generation: 7,
+      purpose: "product_image" as const,
+      files: [file],
+    };
+
+    await expect(
+      port.uploadFiles({ ...scope, signal: new AbortController().signal }),
+    ).rejects.toThrow("UPLOAD_FAILED");
+    await expect(
+      port.uploadFiles({ ...scope, signal: new AbortController().signal }),
+    ).resolves.toEqual([
+      {
+        assetId: "asset-upload-5",
+        version: "4",
+        name: "product.png",
+        mimeType: "image/png",
+      },
+    ]);
+
+    const beginCalls = calls.filter((call) => call.path.endsWith("/uploads"));
+    expect(beginCalls).toHaveLength(2);
+    expect(
+      new Headers(beginCalls[0]?.init?.headers).get("Idempotency-Key"),
+    ).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(
+      new Headers(beginCalls[1]?.init?.headers).get("Idempotency-Key"),
+    ).toBe(new Headers(beginCalls[0]?.init?.headers).get("Idempotency-Key"));
+  });
+
+  it("preserves a failed photo intent while another purpose uploads", async () => {
+    const calls: Array<{ context: string; key: string | null }> = [];
+    let photoBegins = 0;
+    const request: CreativeWorkspaceApi["request"] = async <T>(
+      path: string,
+      init?: RequestInit,
+    ) => {
+      if (!path.endsWith("/uploads"))
+        throw new Error("Ready replays must not finalize.");
+      const body = JSON.parse(String(init?.body)) as { context: string };
+      const key = new Headers(init?.headers).get("Idempotency-Key");
+      calls.push({ context: body.context, key });
+      if (body.context === "product_image" && ++photoBegins === 1)
+        throw new TypeError("photo begin response was lost");
+      const context = body.context;
+      return {
+        status: "ready",
+        media: readyMedia({
+          uploadId: context === "demo_video" ? "video-1" : "photo-1",
+          context,
+          version: 1,
+        }).media,
+      } as T;
+    };
+    const port = fakeWorkspaceApi(request);
+    const photo = new File(["image"], "product.png", { type: "image/png" });
+    const video = new File(["video"], "demo.mp4", { type: "video/mp4" });
+    const signal = () => new AbortController().signal;
+
+    await expect(
+      port.uploadFiles({
+        workspaceId: "workspace-a",
+        generation: 7,
+        purpose: "product_image",
+        files: [photo],
+        signal: signal(),
+      }),
+    ).rejects.toThrow("UPLOAD_FAILED");
+    await expect(
+      port.uploadFiles({
+        workspaceId: "workspace-a",
+        generation: 7,
+        purpose: "product_demo",
+        files: [video],
+        signal: signal(),
+      }),
+    ).resolves.toHaveLength(1);
+    await expect(
+      port.uploadFiles({
+        workspaceId: "workspace-a",
+        generation: 7,
+        purpose: "product_image",
+        files: [photo],
+        signal: signal(),
+      }),
+    ).resolves.toHaveLength(1);
+
+    const photoKeys = calls
+      .filter((call) => call.context === "product_image")
+      .map((call) => call.key);
+    expect(photoKeys).toHaveLength(2);
+    expect(photoKeys[1]).toBe(photoKeys[0]);
+  });
+
   it("uses Creative's demo_video policy for a product demo upload", async () => {
     const requests: Array<{ path: string; init?: RequestInit }> = [];
     const request: CreativeWorkspaceApi["request"] = async <T>(
