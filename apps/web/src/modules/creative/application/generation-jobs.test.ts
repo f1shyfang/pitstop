@@ -4,6 +4,7 @@ import {
   createGenerationRunner,
   createGenerationService,
   GenerationConflictError,
+  type GenerationBillingPort,
   type GenerationJob,
   type GenerationRepository,
   GenerationUnavailableError,
@@ -398,7 +399,6 @@ describe("generation quote snapshot", () => {
     expect(billingQuote).not.toHaveBeenCalled();
   });
 });
-
 describe("Brand context dispatch", () => {
   it("passes the frozen captured Brand context through the real runner provider boundary", async () => {
     const brand = {
@@ -528,7 +528,6 @@ describe("Brand context dispatch", () => {
   });
 });
 
-
 describe("Brand Billing quote retry", () => {
   it("reuses a concurrent finalized quote from the locked persisted preparation", async () => {
     const quote = {
@@ -538,7 +537,10 @@ describe("Brand Billing quote retry", () => {
     };
     const findBrandPreparation = vi.fn(async () => ({
       id: "30000000-0000-4000-8000-000000000098",
-      snapshot: { operation: "image", references: { brand: { schemaVersion: 2 } } },
+      snapshot: {
+        operation: "image",
+        references: { brand: { schemaVersion: 2 } },
+      },
       inputHash: "e".repeat(64),
       capabilityVersion: "cap-v1",
       status: "quoted",
@@ -573,7 +575,10 @@ describe("Brand Billing quote retry", () => {
         annotationRevisionId: undefined,
         brandRef: { id: workspaceId, version: "7" },
       },
-      snapshot: { operation: "image", references: { brand: { schemaVersion: 2 } } },
+      snapshot: {
+        operation: "image",
+        references: { brand: { schemaVersion: 2 } },
+      },
       inputHash: "e".repeat(64),
       capabilityVersion: "cap-v1",
       preparationId: "30000000-0000-4000-8000-000000000098",
@@ -651,16 +656,17 @@ describe("Brand Billing quote retry", () => {
   });
 });
 
-
-function approvalFixture(options: {
-  workspaceId?: string;
-  actorId?: string;
-  quote?: Record<string, unknown>;
-  reserve?: () => Promise<{
-    status: "reserved" | "unknown";
-    reservationId?: string;
-  }>;
-} = {}) {
+function approvalFixture(
+  options: {
+    workspaceId?: string;
+    actorId?: string;
+    quote?: Record<string, unknown>;
+    reserve?: () => Promise<{
+      status: "reserved" | "unknown";
+      reservationId?: string;
+    }>;
+  } = {},
+) {
   const approvedWorkspaceId = options.workspaceId ?? workspaceId;
   const approvedActorId = options.actorId ?? actorId;
   const tx = {
@@ -689,22 +695,26 @@ function approvalFixture(options: {
     ...quote,
     existingJob,
   }));
-  const consumeQuoteAndEnqueue = vi.fn(async (input: { requestHash: string }) => {
-    existingJob = {
-      id: "30000000-0000-4000-8000-000000000099",
-      executionState: "queued",
-      requestHash: input.requestHash,
-    };
-    return {
-      jobId: existingJob.id,
-      state: existingJob.executionState,
-      reused: false,
-    };
-  });
-  const reserveForApproval = vi.fn(
+  const consumeQuoteAndEnqueue = vi.fn(
+    async (input: { requestHash: string }) => {
+      existingJob = {
+        id: "30000000-0000-4000-8000-000000000099",
+        executionState: "queued",
+        requestHash: input.requestHash,
+      };
+      return {
+        jobId: existingJob.id,
+        state: existingJob.executionState,
+        reused: false,
+      };
+    },
+  );
+  const reserveForApproval = vi.fn<
+    NonNullable<GenerationBillingPort["reserveForApproval"]>
+  >(
     options.reserve ??
       (async () => ({
-        status: "reserved",
+        status: "reserved" as const,
         reservationId: "40000000-0000-4000-8000-000000000099",
       })),
   );
@@ -772,7 +782,9 @@ describe("member generation approval and Billing reservation", () => {
         inputHash: "a".repeat(64),
         capabilityVersion: "cap-v1",
         billingQuoteId: fixture.quote.billingQuoteId,
-        idempotencyKey: expect.stringMatching(/^creative:approval:[a-f0-9]{64}$/),
+        idempotencyKey: expect.stringMatching(
+          /^creative:approval:[a-f0-9]{64}$/,
+        ),
       }),
     );
     expect(fixture.consumeQuoteAndEnqueue).toHaveBeenCalledWith(
@@ -804,7 +816,9 @@ describe("member generation approval and Billing reservation", () => {
   });
 
   it("rejects a foreign Identity transaction before loading or reserving a quote", async () => {
-    const fixture = approvalFixture({ actorId: "10000000-0000-4000-8000-000000000099" });
+    const fixture = approvalFixture({
+      actorId: "10000000-0000-4000-8000-000000000099",
+    });
     await expect(
       fixture.useCase.approve({
         tx: fixture.tx,
@@ -872,5 +886,4 @@ describe("member generation approval and Billing reservation", () => {
     ).rejects.toBeInstanceOf(GenerationConflictError);
     expect(fixture.reserveForApproval).not.toHaveBeenCalled();
   });
-
 });

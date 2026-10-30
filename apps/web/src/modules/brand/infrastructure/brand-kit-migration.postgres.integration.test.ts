@@ -174,23 +174,45 @@ nativeUpgradeDescribe("Brand migration upgrade on native PostgreSQL", () => {
       const journal = JSON.parse(
         await readFile(migrationsFolder + "meta/_journal.json", "utf8"),
       ) as Journal;
-      expect(journal.entries.map((entry) => entry.idx)).toEqual([
-        0, 1, 2, 3, 4, 5, 6, 7, 8,
+      const prefixEntries = journal.entries.slice(0, 8);
+      expect(prefixEntries).toHaveLength(8);
+      expect(prefixEntries.map((entry) => entry.idx)).toEqual([
+        0, 1, 2, 3, 4, 5, 6, 7,
       ]);
-      expect(journal.entries.map((entry) => entry.tag)).toEqual([
+      expect(prefixEntries.map((entry) => entry.tag)).toEqual([
         ...expectedPrefix,
         "0013_brand_demo_refresh_admission",
-        "0014_billing_pilot_storage_enrollment",
       ]);
-      expect(journal.entries[7]?.when).toBeGreaterThan(
-        journal.entries[6]?.when ?? 0,
-      );
-      expect(journal.entries[8]?.when).toBeGreaterThan(
-        journal.entries[7]?.when ?? 0,
-      );
+      let previousWhen = 0;
+      for (const entry of prefixEntries) {
+        expect(Number.isSafeInteger(entry.when)).toBe(true);
+        expect(entry.when).toBeGreaterThan(previousWhen);
+        previousWhen = entry.when;
+      }
+
+      const seenTags = new Set(prefixEntries.map((entry) => entry.tag));
+      let previousMigrationNumber = Number(prefixEntries[7]?.tag.slice(0, 4));
+      for (const [offset, entry] of journal.entries.slice(8).entries()) {
+        expect(entry.idx).toBe(offset + 8);
+        expect(entry.tag).toMatch(/^\d{4}_[a-z0-9_]+$/);
+        expect(seenTags.has(entry.tag)).toBe(false);
+        seenTags.add(entry.tag);
+
+        const migrationNumber = Number(entry.tag.slice(0, 4));
+        expect(Number.isSafeInteger(migrationNumber)).toBe(true);
+        expect(migrationNumber).toBeGreaterThan(previousMigrationNumber);
+        previousMigrationNumber = migrationNumber;
+
+        expect(Number.isSafeInteger(entry.when)).toBe(true);
+        expect(entry.when).toBeGreaterThan(previousWhen);
+        previousWhen = entry.when;
+
+        await readFile(migrationsFolder + entry.tag + ".sql", "utf8");
+      }
+
       // This fixture applies the unchanged Brand 0013 migration to rows
       // created from canonical main migrations 0000 through 0006. It does not
-      // claim an old-data upgrade test for the separate pilot-storage 0014.
+      // claim an old-data upgrade test for 0014 or later migrations.
 
       databaseName = "test_brand_upgrade_" + randomUUID().replace(/-/gu, "");
       if (!/^test_brand_upgrade_[0-9a-f]{32}$/.test(databaseName)) {

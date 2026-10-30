@@ -270,9 +270,7 @@ describe("Creative durable preparation with real Brand capture (PGlite)", () => 
       }),
     );
     expect(retry.snapshot).toEqual(old.snapshot);
-    const issued = await runInSnapshot((tx) =>
-      service.issueQuote(retry, tx),
-    );
+    const issued = await runInSnapshot((tx) => service.issueQuote(retry, tx));
     expect(quoteBilling).toHaveBeenCalledTimes(2);
     expect(quoteBilling.mock.calls.map(([call]) => call)).toEqual([
       expect.objectContaining({

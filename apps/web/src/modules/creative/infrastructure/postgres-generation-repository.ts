@@ -367,12 +367,7 @@ export function createPostgresGenerationRepository(
         `SELECT id,execution_state,request_hash FROM creative_jobs
           WHERE workspace_id=$1 AND actor_id=$2 AND quote_id=$3 AND idempotency_key=$4
           FOR UPDATE`,
-        [
-          input.workspaceId,
-          input.actorId,
-          input.quoteId,
-          input.idempotencyKey,
-        ],
+        [input.workspaceId, input.actorId, input.quoteId, input.idempotencyKey],
       );
       if (existingJob)
         return {

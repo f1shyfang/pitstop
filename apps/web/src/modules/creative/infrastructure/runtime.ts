@@ -33,13 +33,13 @@ import { createCreativeRunnerHandler } from "../presentation/runner-handler";
 import { createScriptHandlers } from "../presentation/script-handlers";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { createPostgresGenerationAccess } from "./generation-access";
+import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createConfiguredMediaProbe } from "./media/configured-media-probe";
 import {
   createCreativeMediaQuotaEvidencePort,
   verifyCreativeMediaRecoveryScope,
 } from "./media/media-quota-evidence";
 import { createCreativeMediaRuntime } from "./media/media-runtime";
-import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createCreativeMediaQuotaTerminalReconciler } from "./media/media-storage-quota-facade";
 import type { MediaQuotaTerminalReconciler } from "./media/postgres-media-recovery-repository";
 import { createRequestMediaQuota } from "./media/request-media-quota";

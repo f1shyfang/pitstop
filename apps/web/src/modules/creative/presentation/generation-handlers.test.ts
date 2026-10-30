@@ -129,15 +129,21 @@ describe("Brand quote handler", () => {
     const identity: CreativeIdentityPort = {
       guardMutation: vi.fn(),
       withWorkspaceRead: vi.fn(async (_request, run) => {
-        const fresh = { sequence: txs.length + 1 } as unknown as CreativeTransaction;
+        const fresh = {
+          sequence: txs.length + 1,
+        } as unknown as CreativeTransaction;
         txs.push(fresh);
         return run(principal, fresh);
       }),
       withWorkspaceMutation: vi.fn(async (_request, _required, run) =>
-        run(principal, { sequence: txs.length + 1 } as unknown as CreativeTransaction),
+        run(principal, {
+          sequence: txs.length + 1,
+        } as unknown as CreativeTransaction),
       ),
       withWorkspaceSnapshot: vi.fn(async (_request, run) => {
-        const fresh = { sequence: txs.length + 1 } as unknown as CreativeTransaction;
+        const fresh = {
+          sequence: txs.length + 1,
+        } as unknown as CreativeTransaction;
         txs.push(fresh);
         return run(principal, fresh);
       }),
@@ -146,7 +152,10 @@ describe("Brand quote handler", () => {
       workspaceId,
       actorId,
       request: requestBody,
-      snapshot: { operation: "image", references: { brand: { schemaVersion: 2 } } },
+      snapshot: {
+        operation: "image",
+        references: { brand: { schemaVersion: 2 } },
+      },
       inputHash: "c".repeat(64),
       capabilityVersion: "cap-v2",
       preparationId: "70000000-0000-4000-8000-000000000002",
@@ -160,15 +169,17 @@ describe("Brand quote handler", () => {
         settlementState: "released",
       })),
       prepareQuote: vi.fn(async () => prepared),
-      issueQuote: vi.fn(async (_prepared: typeof prepared, tx: CreativeTransaction) => ({
-        prepared,
-        billingQuote: {
-          quoteId: "bill-retry-1",
-          price: { units: "catalog-configured" },
-          expiresAt: new Date("2027-01-01T00:00:00Z"),
-        },
-        tx,
-      })),
+      issueQuote: vi.fn(
+        async (_prepared: typeof prepared, tx: CreativeTransaction) => ({
+          prepared,
+          billingQuote: {
+            quoteId: "bill-retry-1",
+            price: { units: "catalog-configured" },
+            expiresAt: new Date("2027-01-01T00:00:00Z"),
+          },
+          tx,
+        }),
+      ),
       persistQuote: vi.fn(async () => ({
         quoteId: "80000000-0000-4000-8000-000000000002",
         price: { units: "catalog-configured" },
@@ -192,14 +203,11 @@ describe("Brand quote handler", () => {
         body: JSON.stringify(requestBody),
       },
     );
-    const response = await handler.POSTRetryJob(
-      retryRequest,
-      {
-        params: Promise.resolve({
-          jobId: "70000000-0000-4000-8000-000000000003",
-        }),
-      },
-    );
+    const response = await handler.POSTRetryJob(retryRequest, {
+      params: Promise.resolve({
+        jobId: "70000000-0000-4000-8000-000000000003",
+      }),
+    });
     expect(response.status).toBe(201);
     expect(txs).toHaveLength(3);
     expect(service.issueQuote).toHaveBeenCalledWith(prepared, txs[1]);
@@ -208,5 +216,4 @@ describe("Brand quote handler", () => {
       expect.objectContaining({ prepared }),
     );
   });
-
 });

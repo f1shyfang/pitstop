@@ -4,12 +4,15 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-
-vi.mock("server-only", () => ({}));
-import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
 import type { Actor } from "@/lib/auth/actor";
+import {
+  withWorkspaceMutationInDb,
+  type WorkspaceContext,
+} from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as dbSchema from "@/lib/db/schema";
+import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { createBillingIdentityRuntime } from "@/modules/billing/infrastructure/identity-runtime";
 import { BrandService } from "@/modules/brand/application/brand-service";
 import { DrizzleBrandRepository } from "@/modules/brand/infrastructure/drizzle-brand-repository";
 import { brandMediaLinks } from "@/modules/brand/infrastructure/media-schema";
@@ -24,14 +27,17 @@ import {
   installBrandCompositionForTests,
   resetBrandCompositionForTests,
 } from "@/modules/brand/presentation/runtime";
+import {
+  userId,
+  workspaceId as asWorkspaceId,
+  type WorkspaceId,
+} from "@/modules/identity/domain/ids";
 import { createGenerationService } from "../application/generation-jobs";
 import type { CreativeTransaction } from "../domain/contracts";
+import { creativeSqlStatement } from "./drizzle-sql-bridge";
 import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createPostgresGenerationAccess } from "./generation-access";
 import { createPostgresGenerationRepository } from "./postgres-generation-repository";
-import { creativeSqlStatement } from "./drizzle-sql-bridge";
-import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
-import { createBillingIdentityRuntime } from "@/modules/billing/infrastructure/identity-runtime";
 
 const migrationPaths = [
   "0000_create_users.sql",
@@ -53,12 +59,14 @@ let brandService: BrandService | undefined;
 let schemaCreated = false;
 
 function rows<T>(value: unknown): T[] {
-  return Array.isArray(value) ? (value as T[]) : ((value as { rows?: T[] }).rows ?? []);
+  return Array.isArray(value)
+    ? (value as T[])
+    : ((value as { rows?: T[] }).rows ?? []);
 }
 
 function creativeTransaction(
   tx: AppTx,
-  context: { workspaceId: string; actor: Actor; role: "owner" | "member" },
+  context: WorkspaceContext,
   audit: CreativeTransaction["audit"] = async () => {},
 ): CreativeTransaction {
   return {
@@ -77,28 +85,28 @@ function creativeTransaction(
 
 async function withAuthorizedRepeatableRead<T>(
   principal: Actor,
-  scopedWorkspaceId: string,
+  scopedWorkspaceId: WorkspaceId,
   run: (
     tx: AppTx,
-    context: {
-      workspaceId: string;
-      actor: Actor;
-      role: "owner" | "member";
-    },
+    context: WorkspaceContext,
   ) => Promise<T>,
 ) {
-  if (!appDb) throw new Error("Dedicated test database was not initialized");
+  if (!appDb)
+    throw new Error("Dedicated test database was not initialized");
   // Brand capture requires snapshot isolation; the Identity helper still reads and
   // authorizes the live workspace/member on the same underlying transaction.
   const database = {
     transaction<TInner>(callback: (tx: AppTx) => Promise<TInner>) {
-      return appDb!.transaction(async (rawTx) => {
-        const tx = rawTx as AppTx;
-        await tx.execute(
-          sql.raw("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"),
-        );
-        return callback(tx);
-      }, { isolationLevel: "repeatable read" });
+      return appDb!.transaction(
+        async (rawTx) => {
+          const tx = rawTx as AppTx;
+          await tx.execute(
+            sql.raw("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"),
+          );
+          return callback(tx);
+        },
+        { isolationLevel: "repeatable read" },
+      );
     },
   } as unknown as AppDb;
   return withWorkspaceMutationInDb(
@@ -134,14 +142,23 @@ function safeTestDatabaseUrl(raw: string) {
 describe.skipIf(!enabled)(
   "Creative Billing approval reservation PostgreSQL integration",
   () => {
-    const workspaceId = randomUUID();
+    const workspaceId = asWorkspaceId(randomUUID());
     const actorId = randomUUID();
+    const workspaceOwnerId = randomUUID();
     const foreignActorId = randomUUID();
     const accountId = randomUUID();
     const linkId = randomUUID();
     const catalogVersion = `generation-test-${randomUUID()}`;
-    const actor = { userId: actorId } as Actor;
-    const foreignActor = { userId: foreignActorId } as Actor;
+    const actor = {
+      userId: userId(actorId),
+      clerkUserId: `native-generation-${actorId}`,
+      sessionId: `native-generation-session-${actorId}`,
+    } as Actor;
+    const foreignActor = {
+      userId: userId(foreignActorId),
+      clerkUserId: `native-generation-${foreignActorId}`,
+      sessionId: `native-generation-session-${foreignActorId}`,
+    } as Actor;
     let service: ReturnType<typeof createGenerationService>;
 
     beforeAll(async () => {
@@ -181,31 +198,36 @@ describe.skipIf(!enabled)(
       installBrandCompositionForTests({ service: brandService } as never);
 
       await connection.unsafe(
-        "INSERT INTO users (id,clerk_user_id,email) VALUES ($1,$2,$3),($4,$5,$6)",
+        "INSERT INTO users (id,clerk_user_id,email) VALUES ($1,$2,$3),($4,$5,$6),($7,$8,$9)",
         [
           actorId,
           `generation-${actorId}`,
           `generation-${actorId}@example.test`,
+          workspaceOwnerId,
+          `generation-${workspaceOwnerId}`,
+          `generation-${workspaceOwnerId}@example.test`,
           foreignActorId,
           `generation-${foreignActorId}`,
           `generation-${foreignActorId}@example.test`,
         ],
       );
-      await connection.unsafe(
-        "INSERT INTO identity_workspaces (id,name,owner_user_id) VALUES ($1,'Creative generation test',$2)",
-        [workspaceId, actorId],
-      );
-      await connection.unsafe(
-        "INSERT INTO identity_memberships (workspace_id,user_id) VALUES ($1,$2)",
-        [workspaceId, actorId],
-      );
+      await connection.begin(async (tx) => {
+        await tx.unsafe(
+          "INSERT INTO identity_workspaces (id,name,owner_user_id) VALUES ($1,'Creative generation test',$2)",
+          [workspaceId, workspaceOwnerId],
+        );
+        await tx.unsafe(
+          "INSERT INTO identity_memberships (workspace_id,user_id) VALUES ($1,$2),($1,$3)",
+          [workspaceId, workspaceOwnerId, actorId],
+        );
+      });
       await connection.unsafe(
         "INSERT INTO billing_accounts (id,owner_actor_id) VALUES ($1,$2)",
-        [accountId, actorId],
+        [accountId, workspaceOwnerId],
       );
       await connection.unsafe(
         "INSERT INTO billing_workspace_links (id,account_id,workspace_id,ownership_version,state) VALUES ($1,$2,$3,$4,'active')",
-        [linkId, accountId, workspaceId, actorId],
+        [linkId, accountId, workspaceId, workspaceOwnerId],
       );
       const action = {
         feature: "creative.generate",
@@ -249,13 +271,18 @@ describe.skipIf(!enabled)(
       const identity = createBillingIdentityRuntime({
         database: () => appDb as AppDb,
       });
-      const billing = createBillingConsumerRuntime({ identity: identity.consumer });
+      const billing = createBillingConsumerRuntime({
+        identity: identity.consumer,
+      });
       const repository = createPostgresGenerationRepository({} as never);
       service = createGenerationService({
         repository,
         access: createPostgresGenerationAccess({} as never),
         capabilities: {
-          resolve: async () => ({ enabled: true, version: "generation-test-cap-v1" }),
+          resolve: async () => ({
+            enabled: true,
+            version: "generation-test-cap-v1",
+          }),
         },
         billing: createGenerationBillingAdapter(billing),
       });
@@ -274,7 +301,8 @@ describe.skipIf(!enabled)(
     });
 
     async function createQuote() {
-      if (!appDb) throw new Error("Dedicated test database was not initialized");
+      if (!appDb)
+        throw new Error("Dedicated test database was not initialized");
       return withAuthorizedRepeatableRead(
         actor,
         workspaceId,
@@ -306,8 +334,7 @@ describe.skipIf(!enabled)(
     }
 
     async function createBrandProfile() {
-      if (!brandService)
-        throw new Error("Brand fixture was not initialized");
+      if (!brandService) throw new Error("Brand fixture was not initialized");
       const profile = await withAuthorizedRepeatableRead(
         actor,
         workspaceId,
@@ -380,7 +407,8 @@ describe.skipIf(!enabled)(
       principal: Actor = actor,
       audit: CreativeTransaction["audit"] = async () => {},
     ) {
-      if (!appDb) throw new Error("Dedicated test database was not initialized");
+      if (!appDb)
+        throw new Error("Dedicated test database was not initialized");
       return withAuthorizedRepeatableRead(
         principal,
         workspaceId,
@@ -397,7 +425,8 @@ describe.skipIf(!enabled)(
     }
 
     it("commits a real Brand capture through public Billing and Creative, then safely replays", async () => {
-      if (!connection) throw new Error("Dedicated PostgreSQL test database is unavailable");
+      if (!connection)
+        throw new Error("Dedicated PostgreSQL test database is unavailable");
       const brandRevision = await createBrandProfile();
       const quote = await createBrandQuote(brandRevision);
       const approvalKey = "native-reserve-approval-a";
@@ -436,7 +465,9 @@ describe.skipIf(!enabled)(
         }),
       ]);
       expect(outbox).toEqual([{ kind: "dispatch" }]);
-      expect(lot).toEqual([expect.objectContaining({ available: "93", reserved: "7" })]);
+      expect(lot).toEqual([
+        expect.objectContaining({ available: "93", reserved: "7" }),
+      ]);
 
       const persisted = await connection.unsafe(
         `SELECT q.input_snapshot AS quote_snapshot,q.input_hash AS quote_hash,
@@ -452,7 +483,10 @@ describe.skipIf(!enabled)(
         "SELECT input_snapshot,input_hash FROM creative_jobs WHERE workspace_id=$1 AND quote_id=$2",
         [workspaceId, quote.quoteId],
       );
-      const brandSnapshot = (savedJob[0]?.input_snapshot as Record<string, unknown>)
+      const savedJobRow = savedJob[0];
+      if (!savedJobRow)
+        throw new Error("Approved generation job was not persisted.");
+      const brandSnapshot = (savedJobRow.input_snapshot as Record<string, unknown>)
         .references as Record<string, unknown>;
       const snapshot = brandSnapshot.brand as Record<string, unknown>;
       expect(persisted).toEqual([
@@ -461,11 +495,11 @@ describe.skipIf(!enabled)(
           preparation_hash: quote.inputHash,
           capability_version: "generation-test-cap-v1",
           status: "quoted",
-          quote_snapshot: savedJob[0]?.input_snapshot,
-          preparation_snapshot: savedJob[0]?.input_snapshot,
+          quote_snapshot: savedJobRow.input_snapshot,
+          preparation_snapshot: savedJobRow.input_snapshot,
         }),
       ]);
-      expect(savedJob[0]?.input_hash).toBe(quote.inputHash);
+      expect(savedJobRow.input_hash).toBe(quote.inputHash);
       expect(snapshot).toMatchObject({
         knowledgeRevision: brandRevision,
         facts: {
@@ -485,18 +519,15 @@ describe.skipIf(!enabled)(
       );
       expect(snapshot.contentHash).toMatch(/^[0-9a-f]{64}$/);
 
-      await withAuthorizedRepeatableRead(
-        actor,
-        workspaceId,
-        (tx) =>
-          brandService!.patchProfile({
-            workspaceId,
-            actorId,
-            idempotencyKey: "native-brand-profile-command-002",
-            expectedRevision: brandRevision,
-            transaction: tx,
-            patch: { name: "Acme edited after quote" },
-          }),
+      await withAuthorizedRepeatableRead(actor, workspaceId, (tx) =>
+        brandService!.patchProfile({
+          workspaceId,
+          actorId,
+          idempotencyKey: "native-brand-profile-command-002",
+          expectedRevision: brandRevision,
+          transaction: tx,
+          patch: { name: "Acme edited after quote" },
+        }),
       );
       const currentBrand = await brandService!.getProfile(workspaceId);
       expect(currentBrand.fields.name?.value).toBe("Acme edited after quote");
@@ -510,7 +541,8 @@ describe.skipIf(!enabled)(
     });
 
     it("rolls back Billing reservation, job, dispatch and audit together when the final audit append fails", async () => {
-      if (!connection) throw new Error("Dedicated PostgreSQL test database is unavailable");
+      if (!connection)
+        throw new Error("Dedicated PostgreSQL test database is unavailable");
       const quote = await createQuote();
       await expect(
         approve(quote.quoteId, "native-reserve-approval-b", actor, async (event) => {
@@ -537,11 +569,14 @@ describe.skipIf(!enabled)(
       expect(operations).toEqual([]);
       expect(jobs).toEqual([]);
       expect(outbox).toEqual([]);
-      expect(lot).toEqual([expect.objectContaining({ available: "93", reserved: "7" })]);
+      expect(lot).toEqual([
+        expect.objectContaining({ available: "93", reserved: "7" }),
+      ]);
     });
 
     it("rejects foreign and revoked members before Billing can reserve", async () => {
-      if (!connection) throw new Error("Dedicated PostgreSQL test database is unavailable");
+      if (!connection)
+        throw new Error("Dedicated PostgreSQL test database is unavailable");
       const quote = await createQuote();
       await expect(
         approve(quote.quoteId, "native-reserve-foreign", foreignActor),
@@ -572,7 +607,8 @@ describe.skipIf(!enabled)(
     });
 
     it("rejects an expired Creative quote before public Billing reservation", async () => {
-      if (!connection) throw new Error("Dedicated PostgreSQL test database is unavailable");
+      if (!connection)
+        throw new Error("Dedicated PostgreSQL test database is unavailable");
       const quote = await createQuote();
       await connection.unsafe(
         "UPDATE creative_quotes SET expires_at=now()-interval '1 second' WHERE id=$1",

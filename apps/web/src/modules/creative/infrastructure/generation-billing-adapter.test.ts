@@ -8,12 +8,18 @@ const actorId = "60000000-0000-4000-8000-000000000002";
 
 function fixture() {
   const actor = { userId: actorId } as never;
-  const billingQuote = vi.fn(async () => ({
-    quoteId: "80000000-0000-4000-8000-000000000001",
-    units: "configured-units",
-    catalogVersion: "approved-catalog",
-    expiresAt: "2027-01-01T00:00:00.000Z",
-  }));
+  const billingQuote = vi.fn(
+    async (
+      _tx: unknown,
+      _principal: unknown,
+      _input: { action: string; inputs: Record<string, unknown> },
+    ) => ({
+      quoteId: "80000000-0000-4000-8000-000000000001",
+      units: "configured-units",
+      catalogVersion: "approved-catalog",
+      expiresAt: "2027-01-01T00:00:00.000Z",
+    }),
+  );
   const billingReserve = vi.fn(
     async (
       _tx: unknown,
@@ -109,7 +115,7 @@ describe("generation Billing adapter", () => {
       snapshot: {},
       capabilityVersion: "v2",
     });
-    expect(billingQuote.mock.calls[0][2].action).toBe("creative.video");
+    expect(billingQuote.mock.calls[0]?.[2].action).toBe("creative.video");
     await expect(
       adapter.quote({
         tx,
@@ -167,5 +173,4 @@ describe("generation Billing adapter", () => {
       },
     );
   });
-
 });

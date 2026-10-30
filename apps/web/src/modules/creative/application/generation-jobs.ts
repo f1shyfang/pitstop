@@ -754,7 +754,7 @@ export function createGenerationService(dependencies: {
           inputHash: persisted.inputHash,
           capabilityVersion: persisted.capabilityVersion,
           preparationId: persisted.id,
-            preparationKey: input.idempotencyKey,
+          preparationKey: input.idempotencyKey,
           requestHash,
         };
       }
@@ -817,22 +817,25 @@ export function createGenerationService(dependencies: {
       };
     },
 
-    async issueQuote(prepared: {
-      workspaceId: string;
-      actorId: string;
-      request: GenerationRequest;
-      snapshot: Record<string, unknown>;
-      inputHash: string;
-      capabilityVersion: string;
-      preparationId?: string;
-      preparationKey?: string;
-      requestHash?: string;
-      existingQuote?: {
-        id: string;
-        price: Record<string, unknown> | null;
-        expiresAt: Date | string;
-      };
-    }, transaction?: CreativeTransaction) {
+    async issueQuote(
+      prepared: {
+        workspaceId: string;
+        actorId: string;
+        request: GenerationRequest;
+        snapshot: Record<string, unknown>;
+        inputHash: string;
+        capabilityVersion: string;
+        preparationId?: string;
+        preparationKey?: string;
+        requestHash?: string;
+        existingQuote?: {
+          id: string;
+          price: Record<string, unknown> | null;
+          expiresAt: Date | string;
+        };
+      },
+      transaction?: CreativeTransaction,
+    ) {
       if (prepared.existingQuote)
         return {
           prepared,
@@ -1085,8 +1088,7 @@ export function createGenerationService(dependencies: {
         idempotencyKey: input.idempotencyKey,
         requestHash,
       });
-      if (!quote)
-        throw new GenerationConflictError("Quote not found.");
+      if (!quote) throw new GenerationConflictError("Quote not found.");
       if (quote.existingJob) {
         if (quote.existingJob.requestHash !== requestHash)
           throw new GenerationConflictError(
@@ -1158,10 +1160,7 @@ export function createGenerationService(dependencies: {
         billingQuoteId: quote.billingQuoteId,
         idempotencyKey: reservationKey,
       });
-      if (
-        reservation.status !== "reserved" ||
-        !reservation.reservationId
-      )
+      if (reservation.status !== "reserved" || !reservation.reservationId)
         throw new GenerationUnavailableError(
           "Billing reservation could not be confirmed.",
         );
