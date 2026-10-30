@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a reproducible defect.
+labels: [bug, needs-triage]
+projects: [f1shyfang/2]
+body:
+  - type: dropdown
+    id: domain
+    attributes:
+      label: Domain
+      options:
+        - Cross-domain / infrastructure
+        - Identity
+        - Brand
+        - Intelligence
+        - Planning
+        - Creative
+        - Publishing
+        - Advertising
+        - Performance
+        - Billing
+        - Provisioning
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the affected route or workflow. Remove secrets and personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include setup, actions, and the observed result.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment and revision
+      placeholder: Local or deployed URL, browser, branch or commit
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Sanitized logs, screenshots, failing checks, or related issues.

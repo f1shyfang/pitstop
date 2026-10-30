@@ -1,0 +1,57 @@
+{
+  "assignment": "provisioning planning only",
+  "date": "2026-10-26",
+  "timezone": "Australia/Sydney",
+  "branch": "MichaelF/provisioning-planning-20261026",
+  "source": {
+    "published_ui": "61486fb99e470f2a72a39458cdc6be040989d7d4",
+    "recovery_candidate": "a5c241ceba6356bc995dfdf9f15e3477ca0f8390",
+    "provisioning_handoff": "7c6a424373318162f60be3fa30676ef501e99b85",
+    "billing_composition": "ef5ab1aec07666e25d1eba94a701e31521093eed",
+    "publishing_composition_draft": "7837a3fa6564d974944233aa1825c928ca7b609a"
+  },
+  "gates": {
+    "prd": {
+      "reviewer": "/root/prd_reviewer",
+      "rounds": 2,
+      "initial_findings": 2,
+      "final_unresolved": 0,
+      "result": "PASS"
+    },
+    "technical_spec": {
+      "reviewer": "/root/spec_reviewer",
+      "rounds": 2,
+      "initial_findings": 3,
+      "final_unresolved": 0,
+      "result": "PASS"
+    },
+    "implementation_plan": {
+      "reviewer": "/root/plan_reviewer",
+      "rounds": 1,
+      "initial_findings": 0,
+      "final_unresolved": 0,
+      "result": "PASS",
+      "combined_consistency": "PASS"
+    }
+  },
+  "files_sha256": {
+    "README.md": "2d4fd3dca00906f1581d8caac94cd2afffa6b42a6456abc48e7dca863dadde57",
+    "coverage.md": "f8abce60b24e1772a6175ef2e4be6369e4572bddb784a1eb4ea39a97ff3555da",
+    "implementation-plan.md": "87c5ee79670965769ea191ff2871e9bb1da6d881fbbfe248c1467ce79d928203",
+    "prd.md": "e1223e635ae76f3e4d9929bcbf9e647d98dec9e2dbb0f5ae5edc5b6613ecda7e",
+    "reviews/dispositions.md": "0e91b6e8b589a3d4e870d5a4594727c120f4d6d73a30275c1fd6b1f07cc72778",
+    "reviews/plan-round-1.md": "05a5a3ac9bbd1ffb46ccc7b653ac1f3e3d0c0a59ac05042e11c9892c080188fc",
+    "reviews/prd-round-1.md": "27ddd6ac524acd68c9daaf0294808393115a7ff85b65bba974fe0bea98f38fec",
+    "reviews/prd-round-2.md": "4cf64f6924334c8d60f434198d0dfd3d2f96071889a6b7f99249a21ec49ec4d9",
+    "reviews/spec-round-1.md": "343949d65dde27b5dbb083656c9d0bfae637f2b6eb153d03318cc91046e7bc58",
+    "reviews/spec-round-2.md": "0ec78c75c733a4f86eef3a701cfab67c5fc1b801efe5b0bd0264d465a013c08b",
+    "reviews/versions/plan-round-1.md": "87c5ee79670965769ea191ff2871e9bb1da6d881fbbfe248c1467ce79d928203",
+    "reviews/versions/prd-round-1.md": "71284fa1b8e1c7be2492c1db66b24d2ba37d74fbe9259ff78eb5b5ecd9eaca64",
+    "reviews/versions/prd-round-2.md": "e1223e635ae76f3e4d9929bcbf9e647d98dec9e2dbb0f5ae5edc5b6613ecda7e",
+    "reviews/versions/spec-round-1.md": "7a9010c68f73bf81c006168cef457bda696bccec3f733a133100c6f9ac0d210a",
+    "reviews/versions/spec-round-2.md": "6147b132ae78c25a68d7467c12c32fe1939d9ffc43ad391e0ab5b6321f773013",
+    "technical-spec.md": "6147b132ae78c25a68d7467c12c32fe1939d9ffc43ad391e0ab5b6321f773013"
+  },
+  "implementation_performed": false,
+  "new_runtime_tests_run": false
+}

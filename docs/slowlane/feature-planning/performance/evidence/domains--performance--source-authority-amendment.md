@@ -1,0 +1,13 @@
+# Configured server import authority amendment
+
+Author: domain coordinator GPT-6.1 Sol medium. Narrow independent design review: /root/code_review, fresh explicitly launched GPT-6.1 Sol medium, accepted in principle with the refinements below before implementation. This closes the reviewed owner-cookie source-authority regression; cookie owner status never authenticates imported evidence. Final code review remains separate.
+
+Performance owns configurable source authentication. Internal conversion/touchpoint/adjustment imports use a dedicated service wrapper, never requireActor or cookie fallback. Require Identity's implemented performance.jobs.run capability plus independent source-bound HMAC. Root must explicitly confirm that this purpose covers authenticated internal imports; do not invent another unimplemented Identity purpose or claim scope confirmation already occurred. No public website collection or browser secret.
+
+A server-only configured registry binds source ID to workspace UUID, token namespace, persisted initiator UUID, allowed operations, enabled state and secret. Match the persisted source authority/namespace before mutation; no request field establishes actor, tenant or namespace. Missing/disabled configuration returns unavailable. Source secret never appears in logs, errors, browser responses or database payloads.
+
+Canonical signed data includes source ID, method, exact pathname (reject query), canonical integer timestamp, bounded nonce and SHA-256 of exact raw body. Bound the raw streamed body before MAC/JSON parse. Require a fixed-length MAC and constant-time comparison, bounded clock skew, strict header grammar and rejection of ambiguous duplicate auth/signature fields. Validate shared service capability separately from source signature.
+
+Under withServiceWorkspaceMutation using configured persisted initiator and owner permission, recheck current source, consent generation, analytics entitlement and role. Pass the supplied real AppTx to import, nonce claim and audit. Claim unique source+nonce atomically; identical authenticated signed content returns the recorded result, conflicting content returns409. No check-then-insert race or second database transaction. Restrict operations to the configured allowlist. Reject stale timestamp or revoked authorization before business mutation.
+
+Deterministic tests must cover signature bytes/canonicalization, body limit, source/workspace/namespace binding, absent config, invalid/stale/duplicate headers, operation restrictions, identical replay/conflict, revocation, consent changes and native concurrent nonce claim on actual bound routes. Missing configured source credentials block live import verification; they do not excuse missing owned authority implementation.

@@ -1,0 +1,211 @@
+{
+  "remoteDeleted": [
+    {
+      "ref": "origin/MichaelF/slowlane-provisioning-ordinary-tuple-cloud-20261026",
+      "name": "MichaelF/slowlane-provisioning-ordinary-tuple-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-provisioning-ordinary-tuple-cloud-20261026",
+      "sha": "26ae2a6a04fb66137c2b2566e620af53297b5c7a",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-performance-sync-clock-cloud-20261026",
+      "name": "MichaelF/slowlane-performance-sync-clock-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-performance-sync-clock-cloud-20261026",
+      "sha": "2f5c6ccad659844eb6721052286b77a6be66a1f4",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-creative-c2-native-plan-cloud-20261028",
+      "name": "MichaelF/slowlane-creative-c2-native-plan-cloud-20261028",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-creative-c2-native-plan-cloud-20261028",
+      "sha": "30eb66bdebce99301f8c73572b0b8fa0d021a606",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-advertising-operation-status-cloud-20261026",
+      "name": "MichaelF/slowlane-advertising-operation-status-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-advertising-operation-status-cloud-20261026",
+      "sha": "3d1a01dd5fe7cba4274027254476454614cd06f7",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-creative-output-cleanup-cloud-20261026",
+      "name": "MichaelF/slowlane-creative-output-cleanup-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-creative-output-cleanup-cloud-20261026",
+      "sha": "43750f7d8b12ee081de135cb366a2b2db3e38995",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-performance-source-state-cloud-20261026",
+      "name": "MichaelF/slowlane-performance-source-state-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-performance-source-state-cloud-20261026",
+      "sha": "44835af85939e8c9297b0caa42bb73f72716a813",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-advertising-finish-result-cloud-20261026",
+      "name": "MichaelF/slowlane-advertising-finish-result-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-advertising-finish-result-cloud-20261026",
+      "sha": "55598b4877aa4fa090ccdb64eca19f08c176fb12",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-publishing-transport-cloud-20261026",
+      "name": "MichaelF/slowlane-publishing-transport-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-publishing-transport-cloud-20261026",
+      "sha": "5a8971fb7faf4eb6634513b2954166b564daa144",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-intelligence-terminal-native-cloud-20261026",
+      "name": "MichaelF/slowlane-intelligence-terminal-native-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-intelligence-terminal-native-cloud-20261026",
+      "sha": "6684b11058f54b45e0160b73b3ab8771b257a125",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-publishing-job-finish-cloud-20261026",
+      "name": "MichaelF/slowlane-publishing-job-finish-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-publishing-job-finish-cloud-20261026",
+      "sha": "7c4e9768e36d020486e9e673437e090fdcdc4014",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-identity-actor-provisioning-cloud-20261028",
+      "name": "MichaelF/slowlane-identity-actor-provisioning-cloud-20261028",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-identity-actor-provisioning-cloud-20261028",
+      "sha": "7c5896b8f2c8c4bd091901da9e719bb24c8ab3dd",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-planning-r2-driver-cloud-20261026",
+      "name": "MichaelF/slowlane-planning-r2-driver-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-planning-r2-driver-cloud-20261026",
+      "sha": "92b7b87ce77d20eb2aeae22c46a18869f10a6e6f",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-publishing-calendar-native-plan-cloud-20261028",
+      "name": "MichaelF/slowlane-publishing-calendar-native-plan-cloud-20261028",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-publishing-calendar-native-plan-cloud-20261028",
+      "sha": "98c721557443ee8ea43a4f403718c429fce40a50",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-performance-retention-clock-cloud-20261026",
+      "name": "MichaelF/slowlane-performance-retention-clock-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-performance-retention-clock-cloud-20261026",
+      "sha": "a5b9c1fc487e2b261d94b389bb8393c28e122d93",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-performance-attribution-clock-cloud-20261026",
+      "name": "MichaelF/slowlane-performance-attribution-clock-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-performance-attribution-clock-cloud-20261026",
+      "sha": "a823e2ab7c56722d973922559219718922ee37c5",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-advertising-confirm-parent-cloud-20261026",
+      "name": "MichaelF/slowlane-advertising-confirm-parent-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-advertising-confirm-parent-cloud-20261026",
+      "sha": "c4919a46b340c6d8c2426b3677cb721389f8affe",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-provisioning-capture-projection-cloud-20261026",
+      "name": "MichaelF/slowlane-provisioning-capture-projection-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-provisioning-capture-projection-cloud-20261026",
+      "sha": "cc5468de059b6ed55b49153499cd1d24f16ef816",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-provisioning-order-authority-cloud-20261026",
+      "name": "MichaelF/slowlane-provisioning-order-authority-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-provisioning-order-authority-cloud-20261026",
+      "sha": "d2e98f7bb82282bf44fc08b2ccd82c9c453f4599",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-identity-actor-preferences-cloud-20261026",
+      "name": "MichaelF/slowlane-identity-actor-preferences-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-identity-actor-preferences-cloud-20261026",
+      "sha": "d370de9668c02b73d393ed2376cb2b2a891cb2f0",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-publishing-calendar-read-cloud-20261026",
+      "name": "MichaelF/slowlane-publishing-calendar-read-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-publishing-calendar-read-cloud-20261026",
+      "sha": "d4bd21e5b5afb4dba69cdfd6213537a9d6383ccd",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-creative-provenance-cloud-20261026",
+      "name": "MichaelF/slowlane-creative-provenance-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-creative-provenance-cloud-20261026",
+      "sha": "d7d41bb29bdea3d518db3914bfc35a949db19ca1",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-planning-revoked-expiry-cloud-20261027",
+      "name": "MichaelF/slowlane-planning-revoked-expiry-cloud-20261027",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-planning-revoked-expiry-cloud-20261027",
+      "sha": "d8b308867c495e04cc7aea91ff7e4366896c50b5",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-test-corrections",
+      "name": "MichaelF/slowlane-test-corrections",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-test-corrections",
+      "sha": "de6ddba8fc0ec7807ae61d5c21cd1f109f1cb128",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-performance-next-request-e2e-fix-cloud-20261029",
+      "name": "MichaelF/slowlane-performance-next-request-e2e-fix-cloud-20261029",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-performance-next-request-e2e-fix-cloud-20261029",
+      "sha": "def75cf4ffa55c3807898cacd2757d8ad283013f",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-identity-owner-provenance-cloud-20261026",
+      "name": "MichaelF/slowlane-identity-owner-provenance-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-identity-owner-provenance-cloud-20261026",
+      "sha": "e4fffc65c6ea4c5b06878b39b38f724128d55806",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-billing-delivery-verifier-cloud-20261026",
+      "name": "MichaelF/slowlane-billing-delivery-verifier-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-billing-delivery-verifier-cloud-20261026",
+      "sha": "e6a96618c9da4c25f641250efabaf39e0a49127e",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-creative-cleanup-c2-cloud-20261026",
+      "name": "MichaelF/slowlane-creative-cleanup-c2-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-creative-cleanup-c2-cloud-20261026",
+      "sha": "e77453e243ea425fc76d1c427b6d98f4f7a3a56a",
+      "proof": "blob-absorption.json"
+    },
+    {
+      "ref": "origin/MichaelF/slowlane-intelligence-terminal-unknown-cloud-20261026",
+      "name": "MichaelF/slowlane-intelligence-terminal-unknown-cloud-20261026",
+      "fullRef": "refs/remotes/origin/MichaelF/slowlane-intelligence-terminal-unknown-cloud-20261026",
+      "sha": "e8a999c1df13ec9db32bab6d73f74147761beb16",
+      "proof": "blob-absorption.json"
+    }
+  ],
+  "localDeleted": [
+    {
+      "ref": "MichaelF/slowlane-test-corrections",
+      "name": "MichaelF/slowlane-test-corrections",
+      "fullRef": "refs/heads/MichaelF/slowlane-test-corrections",
+      "sha": "de6ddba8fc0ec7807ae61d5c21cd1f109f1cb128",
+      "proof": "blob-absorption.json"
+    }
+  ],
+  "verified": true,
+  "removedWorktree": "/private/tmp/slowlane-test-corrections-20261026"
+}

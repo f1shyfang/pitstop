@@ -1,0 +1,122 @@
+{
+  "date": "2026-10-26",
+  "author": "/root",
+  "review_scope": "planning documents only",
+  "artifacts": [
+    {
+      "path": "README.md",
+      "sha256": "180b63a034c5f0c0fdaaba0f268c6be5695347a9318b4d703b33e4d8d637566b",
+      "git_blob_sha1": "e118442f74b36cd4bec3d4ce14bd9b6f79d9291b"
+    },
+    {
+      "path": "coverage.md",
+      "sha256": "0936bc734eba63dc35fe552b928de1eced6b9b7432aa5b681418d2c75497f660",
+      "git_blob_sha1": "ba2db8c33a601da4c428ba2e1857b257decc6a4b"
+    },
+    {
+      "path": "evidence.md",
+      "sha256": "63c036e8e87b536849d76bb12414f603ae3a5bf27b91a59dafec1caac45b263b",
+      "git_blob_sha1": "0183041b5b08ae4b90aa9e35f40f18abdaeac4bf"
+    },
+    {
+      "path": "implementation-plan.md",
+      "sha256": "c98a5b17c40c548f2ecb2cff360ba2c871f3816d245f97508e1e9d0c0b828241",
+      "git_blob_sha1": "15e092e153bdc2def80ff6a7d626c0dfa2055b19"
+    },
+    {
+      "path": "prd.md",
+      "sha256": "63954aab54f6fe99c0a6f84514f5d3355f844ec7dc5dbcdf735d9c947bd0f723",
+      "git_blob_sha1": "adf3a084260c819cc48253562fc0c8019e055d0e"
+    },
+    {
+      "path": "reviews/plan-dispositions.md",
+      "sha256": "2be18fa2d6c1b81f9e717315acd927794527679d20082952159a5ebc4445f8cd",
+      "git_blob_sha1": "3a3c1456b704328beee728ce1ee1b1a70fdb02d6"
+    },
+    {
+      "path": "reviews/plan-round-1.md",
+      "sha256": "60a852df9902554a0603e25fd88f90b7b4a85d812903d9d5b825b569408184bc",
+      "git_blob_sha1": "742d77d214da4adcac6120a367e3617eed33abd6"
+    },
+    {
+      "path": "reviews/plan-round-2.md",
+      "sha256": "4045d46f3a1f254cab1722db5a7b925c2b20c584a3e874629e7353e919df92f9",
+      "git_blob_sha1": "2be040633b1837beff712084627730e3a7496af3"
+    },
+    {
+      "path": "reviews/prd-dispositions.md",
+      "sha256": "7340e117fdbad9a882b54d5302a7e2360531ef59a8b3ac1601434797062a998d",
+      "git_blob_sha1": "3e2f2195da6bd17895e4b0978dd781d68fca1e11"
+    },
+    {
+      "path": "reviews/prd-round-1.md",
+      "sha256": "1c862b2f0cdff8b795e759f4068df5ab4af2216a8ac275c0260bb3328c27843a",
+      "git_blob_sha1": "d74448f87fbddcb7c8d5e37ca1fcf900132d7b9e"
+    },
+    {
+      "path": "reviews/prd-round-2.md",
+      "sha256": "60d94da13102617b3843a15d1349736cfc8f491e10f7913c3343a7099ccb6ec1",
+      "git_blob_sha1": "dcb848d9b91b92718ea958fdb5705ee1daa2ffa0"
+    },
+    {
+      "path": "reviews/spec-dispositions.md",
+      "sha256": "825edffd914f7423389998ccd0c9a48d33672d233cbbecc495d3a3920c05041d",
+      "git_blob_sha1": "6a41ce3ec8bf987d5171a35ee1e68f8a521e8736"
+    },
+    {
+      "path": "reviews/spec-round-1.md",
+      "sha256": "cd4b81cea90f25b05caccc6fb3d655ff5a648f45330e0dc4d2b050e455e2734f",
+      "git_blob_sha1": "0bc10958a9a53a3ab208d6b397b110a4335a9a14"
+    },
+    {
+      "path": "reviews/spec-round-2.md",
+      "sha256": "c9c9728b840bedc291e967b423049e3a402704109c550866d479d64119895170",
+      "git_blob_sha1": "3dc674d5ef6261721c2f94ce05bd722e6e805c70"
+    },
+    {
+      "path": "reviews/spec-round-3.md",
+      "sha256": "3754ea289190c88976d307b1ab8d28d956cb72715dbec0db0df8acec4e768221",
+      "git_blob_sha1": "d3aa54b1f57c2712eb7a2f5df601fa214ac87b2a"
+    },
+    {
+      "path": "reviews/versions/plan-round-1.md",
+      "sha256": "44f9e89978eeb714a931839dcfb940c95d5ddcc9459ec1b7d0a4172408642c56",
+      "git_blob_sha1": "38c3544ef8cb2e234de7630c44aa12627e2d857c"
+    },
+    {
+      "path": "reviews/versions/plan-round-2.md",
+      "sha256": "c98a5b17c40c548f2ecb2cff360ba2c871f3816d245f97508e1e9d0c0b828241",
+      "git_blob_sha1": "15e092e153bdc2def80ff6a7d626c0dfa2055b19"
+    },
+    {
+      "path": "reviews/versions/prd-round-1.md",
+      "sha256": "fe34f68149c0e025992d7f9dbc6bbdf9254dc2146cf764f53c73c93f5c673dd8",
+      "git_blob_sha1": "f17e9f733c32f1ded9251476c5d364915f64d896"
+    },
+    {
+      "path": "reviews/versions/prd-round-2.md",
+      "sha256": "63954aab54f6fe99c0a6f84514f5d3355f844ec7dc5dbcdf735d9c947bd0f723",
+      "git_blob_sha1": "adf3a084260c819cc48253562fc0c8019e055d0e"
+    },
+    {
+      "path": "reviews/versions/spec-round-1.md",
+      "sha256": "0f348165360a2f2d27ff33df0fca00ea0fcde973f8852189c87e58a14e91ef4d",
+      "git_blob_sha1": "35bd97aa8dd47e4ac73aef88909a44493219aa5b"
+    },
+    {
+      "path": "reviews/versions/spec-round-2.md",
+      "sha256": "b5804ef59aa4b9736d832f472101f9b88a41f2dc7ba96a6bba3ae7045a251f01",
+      "git_blob_sha1": "80d915f8d205d23cd40bab32cc561a1be896e6cc"
+    },
+    {
+      "path": "reviews/versions/spec-round-3.md",
+      "sha256": "9cd74acd1e658ded96ae9639d1d6c1f6e45a376055544d2b20d2aa65d825d814",
+      "git_blob_sha1": "929cd9f0ae0132195917dc631789a09e8c96228c"
+    },
+    {
+      "path": "technical-spec.md",
+      "sha256": "9cd74acd1e658ded96ae9639d1d6c1f6e45a376055544d2b20d2aa65d825d814",
+      "git_blob_sha1": "929cd9f0ae0132195917dc631789a09e8c96228c"
+    }
+  ]
+}
