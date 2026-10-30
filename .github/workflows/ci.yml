@@ -36,6 +36,7 @@ jobs:
         with:
           node-version: 24.22.1
           cache: pnpm
+      - run: python3 scripts/verify-github-project-sync.py --script-path scripts/sync-github-project.py
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
