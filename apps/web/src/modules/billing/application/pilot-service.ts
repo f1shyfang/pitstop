@@ -1,8 +1,10 @@
 import "server-only";
+import { sql } from "drizzle-orm";
 import type { Actor } from "@/lib/auth/actor";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import type { ServiceCapability } from "@/lib/jobs/service";
+import { PILOT_POLICY_VERSION } from "../domain/pilot-policy";
 import { installPilotPolicyInTransaction as installPolicy } from "../infrastructure/pilot-repository";
 import { createPilotRuntime } from "../infrastructure/pilot-runtime";
 import type { PilotEnrollmentLock } from "./pilot-enrollment-lock";
@@ -118,4 +120,25 @@ export function readPilotUsageInTransaction(
   context: WorkspaceContext,
 ) {
   return pilotService.readPilotUsageInTransaction(tx, context);
+}
+
+export {
+  PILOT_POLICY_HASH,
+  PILOT_POLICY_VERSION,
+} from "../domain/pilot-policy";
+
+export async function readPilotActorSlotsInTransaction(
+  tx: AppTx,
+  actor: Actor,
+): Promise<{ slotsUsed: number; slotsRemaining: number }> {
+  const result = await tx.execute(
+    sql`select count(*)::integer as used from billing_pilot_actor_slots where actor_id=${actor.userId} and policy_version=${PILOT_POLICY_VERSION}`,
+  );
+  const rows = Array.isArray(result)
+    ? result
+    : ((result as { rows?: { used: number }[] }).rows ?? []);
+  const slotsUsed = Number(
+    (rows[0] as { used: number } | undefined)?.used ?? 0,
+  );
+  return { slotsUsed, slotsRemaining: Math.max(0, 2 - slotsUsed) };
 }

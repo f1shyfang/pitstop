@@ -16,6 +16,10 @@ import {
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import { assertServiceCapability } from "@/lib/jobs/service";
+import {
+  PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+  verifyPilotOwnerEnrollmentInTransaction,
+} from "@/modules/identity/application/pilot-enrollment";
 import { workspaceId } from "@/modules/identity/domain/ids";
 import { identityOperations } from "@/modules/identity/infrastructure/schema";
 import {
@@ -51,6 +55,7 @@ import type {
   PilotWorkspaceGrantSource,
 } from "../application/pilot-ports";
 import { PILOT_CAPACITY_METERS } from "../application/pilot-ports";
+import type { BillingPilotStorageQuota } from "../application/pilot-storage-quota";
 import {
   admitPilotHold,
   applyPilotSettlementToUsage,
@@ -1850,6 +1855,7 @@ export async function readPilotDecisionInTransaction(
   tx: AppTx,
   context: WorkspaceContext,
   _ownerCapacity: PilotOwnerCapacityRegistry = {},
+  storageQuota?: BillingPilotStorageQuota,
 ): Promise<PilotDecision> {
   const current = await requireWorkspaceInTransaction(
     tx,
@@ -1866,21 +1872,28 @@ export async function readPilotDecisionInTransaction(
       "PILOT_UNCONFIGURED",
       "Pilot access is not configured for this workspace.",
     );
-  return readDecisionForGrant(tx, grant, _ownerCapacity);
+  return readDecisionForGrant(tx, grant, _ownerCapacity, storageQuota);
 }
 
 export async function readPilotSummaryInTransaction(
   tx: AppTx,
   context: WorkspaceContext,
   ownerCapacity: PilotOwnerCapacityRegistry = {},
+  storageQuota?: BillingPilotStorageQuota,
 ): Promise<PilotReadSummary> {
-  return readPilotDecisionInTransaction(tx, context, ownerCapacity);
+  return readPilotDecisionInTransaction(
+    tx,
+    context,
+    ownerCapacity,
+    storageQuota,
+  );
 }
 
 export async function findPilotSummaryGrantInTransaction(
   tx: AppTx,
   context: WorkspaceContext,
   ownerCapacity: PilotOwnerCapacityRegistry = {},
+  storageQuota?: BillingPilotStorageQuota,
 ): Promise<PilotDecision | null> {
   const current = await requireWorkspaceInTransaction(
     tx,
@@ -1892,7 +1905,9 @@ export async function findPilotSummaryGrantInTransaction(
     throw conflict("Workspace membership changed.");
   await assertInstalledPolicy(tx, false);
   const grant = await findGrant(tx, current.workspaceId);
-  return grant ? readDecisionForGrant(tx, grant, ownerCapacity) : null;
+  return grant
+    ? readDecisionForGrant(tx, grant, ownerCapacity, storageQuota)
+    : null;
 }
 
 export async function grantPilotWorkspaceInTransaction(
@@ -1902,6 +1917,7 @@ export async function grantPilotWorkspaceInTransaction(
   enrollmentLock: PilotEnrollmentLock,
   collectors: Partial<PilotOpeningCollectorRegistry> = {},
   ownerCapacity: PilotOwnerCapacityRegistry = {},
+  storageQuota?: BillingPilotStorageQuota,
 ): Promise<PilotDecision> {
   assertPilotEnrollmentLock(enrollmentLock, tx, owner.actor);
   if (owner.role !== "owner")
@@ -1925,7 +1941,10 @@ export async function grantPilotWorkspaceInTransaction(
       "Pilot grant operation id is invalid.",
     );
   const [sourceOperation] = await tx
-    .select({ resultWorkspaceId: identityOperations.resultWorkspaceId })
+    .select({
+      resultWorkspaceId: identityOperations.resultWorkspaceId,
+      purpose: identityOperations.purpose,
+    })
     .from(identityOperations)
     .where(
       and(
@@ -1938,20 +1957,51 @@ export async function grantPilotWorkspaceInTransaction(
     throw conflict(
       "Pilot grant source operation does not identify this workspace.",
     );
+  const expectedPurpose =
+    source.source === "owner_enrollment"
+      ? "pilot_owner_enrollment"
+      : "workspace_create";
+  if (
+    sourceOperation.purpose !== expectedPurpose ||
+    (source.source === "owner_enrollment" &&
+      !(await verifyPilotOwnerEnrollmentInTransaction(tx, {
+        actorUserId: owner.actor.userId,
+        operationId: source.operationId,
+        workspaceId: current.workspaceId,
+        policyVersion: PILOT_POLICY_VERSION,
+        policyHash: PILOT_POLICY_HASH,
+        disclosureVersion: PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+      })))
+  )
+    throw conflict(
+      "Pilot grant requires its genuine Identity operation purpose and payload.",
+    );
   await assertInstalledPolicy(tx, false);
 
   const existing = await findGrant(tx, current.workspaceId, true);
   if (existing) {
     if (
-      existing.source_operation_id === source.operationId &&
-      existing.source === source.source &&
-      existing.issued_by === owner.actor.userId &&
-      existing.policy_hash === PILOT_POLICY_HASH
+      existing.policy_hash === PILOT_POLICY_HASH &&
+      existing.policy_version === PILOT_POLICY_VERSION
     )
-      return readDecisionForGrant(tx, existing, ownerCapacity);
+      return readDecisionForGrant(tx, existing, ownerCapacity, storageQuota);
     throw conflict("A pilot grant already exists for this workspace.");
   }
 
+  if (!collectors["storage.bytes"])
+    throw conflict("Pilot storage opening collector is required.");
+  const commercial = rows(
+    await tx.execute(
+      sql`SELECT id FROM billing_workspace_links WHERE workspace_id=${current.workspaceId} AND state='active' LIMIT 1`,
+    ),
+  );
+  const legacy = rows(
+    await tx.execute(
+      sql`SELECT id FROM billing_media_quota_reservations WHERE workspace_id=${current.workspaceId} AND state IN ('held','committed') AND NOT EXISTS (SELECT 1 FROM billing_media_quota_deletions d WHERE d.reservation_id=billing_media_quota_reservations.id AND d.workspace_id=billing_media_quota_reservations.workspace_id) LIMIT 1`,
+    ),
+  );
+  if (commercial.length || legacy.length)
+    throw conflict("legacy_quota_mismatch");
   const slots = await tx
     .select({ ordinal: billingPilotActorSlots.slotOrdinal })
     .from(billingPilotActorSlots)
@@ -2074,6 +2124,13 @@ export async function grantPilotWorkspaceInTransaction(
       }),
     );
   }
+  const storageOpening = openingResults.get("storage.bytes");
+  if (!storageOpening || storageOpening.totals.state !== "verified")
+    throw conflict(
+      storageOpening?.totals.state === "unavailable"
+        ? storageOpening.totals.reason
+        : "missing_source_binding",
+    );
   const collectorSourceHash = createHash("sha256")
     .update(
       canonicalJson({
@@ -2325,7 +2382,7 @@ export async function grantPilotWorkspaceInTransaction(
   });
   const grant = await findGrant(tx, current.workspaceId);
   if (!grant) throw new Error("Created pilot grant could not be reloaded");
-  return readDecisionForGrant(tx, grant, ownerCapacity);
+  return readDecisionForGrant(tx, grant, ownerCapacity, storageQuota);
 }
 
 export async function reservePilotActionInTransaction(
@@ -2959,11 +3016,13 @@ export async function readPilotUsageInTransaction(
   tx: AppTx,
   context: WorkspaceContext,
   ownerCapacity: PilotOwnerCapacityRegistry = {},
+  storageQuota?: BillingPilotStorageQuota,
 ): Promise<PilotReadSummary> {
   const decision = await readPilotDecisionInTransaction(
     tx,
     context,
     ownerCapacity,
+    storageQuota,
   );
   return {
     policyVersion: decision.policyVersion,
@@ -2978,6 +3037,7 @@ async function readDecisionForGrant(
   tx: AppTx,
   grant: GrantRow,
   _ownerCapacity: PilotOwnerCapacityRegistry = {},
+  storageQuota?: BillingPilotStorageQuota,
 ): Promise<PilotDecision> {
   if (
     grant.policy_version !== PILOT_POLICY_VERSION ||
@@ -3054,7 +3114,11 @@ async function readDecisionForGrant(
         "PILOT_POLICY_MISMATCH",
         `Pilot totals state for ${meter} is invalid.`,
       );
-    const mutationBindingReady = !isCapacity;
+    const mutationBindingReady =
+      !isCapacity ||
+      (meter === "storage.bytes" &&
+        storageQuota !== undefined &&
+        row.totalsState === "verified");
     const total =
       row.used === null || row.held === null ? null : row.used + row.held;
     const available = total === null ? null : row.limit - total;

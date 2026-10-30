@@ -219,6 +219,9 @@ async function applyProductionRecoverySchema(db: PGlite) {
   ]) {
     await db.exec(await readFile(`drizzle/${migration}`, "utf8"));
   }
+  await db.exec(
+    "ALTER TABLE creative_media ADD COLUMN quota_ledger_family varchar(8); CREATE TABLE billing_pilot_grants(id uuid PRIMARY KEY,workspace_id uuid NOT NULL);",
+  );
 }
 
 async function addWorkspace(

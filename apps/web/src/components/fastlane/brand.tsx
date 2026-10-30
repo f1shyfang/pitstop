@@ -4,8 +4,9 @@ import {
   BrandProductsWorkspace,
   BrandProfileWorkspace,
 } from "@/modules/brand/client/brand-workspace";
+import { PilotStoragePanel } from "@/modules/brand/client/pilot-storage-panel";
 import {
-  useWorkspace,
+  useWorkspace as useCreativeWorkspace,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
 import { CompetitorClient } from "@/modules/intelligence/presentation/client";
@@ -34,10 +35,14 @@ export function Brand({
   path: string;
   notify: (s: string) => void;
 }) {
+  const workspace = useCreativeWorkspace();
   return (
     <>
       <PageHeader title="Brand" />
       <Tabs items={brandTabs} current={path} />
+      {path.startsWith("/brand/competitors") ? null : (
+        <PilotStoragePanel key={workspaceScopeKey(workspace)} />
+      )}
       {path === "/brand" ? (
         <BrandProfileWorkspace notify={notify} />
       ) : path === "/brand/competitors" ? (
@@ -73,7 +78,7 @@ function MediaUpload({
   kind: "demo" | "photos";
   notify: (message: string) => void;
 }) {
-  const workspace = useWorkspace();
+  const workspace = useCreativeWorkspace();
   return (
     <BrandMediaLibrary
       key={`${kind}:${workspaceScopeKey(workspace)}`}

@@ -265,6 +265,10 @@ export const identityAuditEvents = pgTable(
     ),
   ],
 );
+export type IdentityOperationPurpose =
+  | "workspace_create"
+  | "pilot_owner_enrollment";
+
 export const identityOperations = pgTable(
   "identity_operations",
   {
@@ -273,6 +277,10 @@ export const identityOperations = pgTable(
       .notNull()
       .references(() => users.id),
     operationId: uuid("operation_id").notNull(),
+    purpose: varchar("purpose", { length: 32 })
+      .$type<IdentityOperationPurpose>()
+      .notNull()
+      .default("workspace_create"),
     payloadHash: varchar("payload_hash", { length: 64 }).notNull(),
     resultWorkspaceId: uuid("result_workspace_id").references(
       () => identityWorkspaces.id,
@@ -284,6 +292,10 @@ export const identityOperations = pgTable(
     unique("identity_operations_actor_operation_unique").on(
       t.actorUserId,
       t.operationId,
+    ),
+    check(
+      "identity_operations_purpose_check",
+      sql`${t.purpose} IN ('workspace_create','pilot_owner_enrollment')`,
     ),
   ],
 );

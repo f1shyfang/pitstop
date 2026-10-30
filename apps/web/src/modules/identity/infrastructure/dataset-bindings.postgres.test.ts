@@ -80,6 +80,9 @@ describe.skipIf(!connection)(
       await migrate(fk);
       await migrate(await read("0003_identity_foundation.sql"));
       await migrate(await read("0004_identity_dataset_bridge.sql"));
+      await migrate(
+        "ALTER TABLE identity_operations ADD COLUMN purpose varchar(32) NOT NULL DEFAULT 'workspace_create'",
+      );
       db = drizzle(client, { schema });
       for (const actor of [owner, member, outsider])
         await client`insert into users(id,clerk_user_id) values (${actor.userId},${actor.clerkUserId})`;
