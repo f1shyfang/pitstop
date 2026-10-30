@@ -135,8 +135,8 @@ function safeMediaItem(item: BrandMediaView): boolean {
   return (
     item.productId === null &&
     item.usage !== "product_image" &&
-    item.usage !== "pronunciation" &&
-    ALLOWED_LIBRARY_USAGES.has(item.usage as LibraryUsage) &&
+    (item.usage === "pronunciation" ||
+      ALLOWED_LIBRARY_USAGES.has(item.usage as LibraryUsage)) &&
     typeof item.id === "string" &&
     ["ready", "pending", "failed", "unavailable"].includes(item.availability) &&
     (item.assetId === null || typeof item.assetId === "string") &&
@@ -332,8 +332,12 @@ export function BrandMediaLibrary({
               "Brand returned media outside this workspace library.",
             );
           loaded.push(
-            ...pageItems.filter((item) =>
-              kind === "demo" ? item.usage === "demo" : item.usage !== "demo",
+            ...pageItems.filter(
+              (item) =>
+                ALLOWED_LIBRARY_USAGES.has(item.usage as LibraryUsage) &&
+                (kind === "demo"
+                  ? item.usage === "demo"
+                  : item.usage !== "demo"),
             ),
           );
           if (!result.nextCursor) {
