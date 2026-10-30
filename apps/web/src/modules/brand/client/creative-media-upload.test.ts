@@ -177,10 +177,12 @@ describe("Brand Creative upload adapter", () => {
 
     const beginCalls = calls.filter((call) => call.path.endsWith("/uploads"));
     expect(beginCalls).toHaveLength(2);
-    expect(new Headers(beginCalls[0]?.init?.headers).get("Idempotency-Key"))
-      .toMatch(/^[0-9a-f-]{36}$/i);
-    expect(new Headers(beginCalls[1]?.init?.headers).get("Idempotency-Key"))
-      .toBe(new Headers(beginCalls[0]?.init?.headers).get("Idempotency-Key"));
+    expect(
+      new Headers(beginCalls[0]?.init?.headers).get("Idempotency-Key"),
+    ).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(
+      new Headers(beginCalls[1]?.init?.headers).get("Idempotency-Key"),
+    ).toBe(new Headers(beginCalls[0]?.init?.headers).get("Idempotency-Key"));
   });
 
   it("preserves a failed photo intent while another purpose uploads", async () => {

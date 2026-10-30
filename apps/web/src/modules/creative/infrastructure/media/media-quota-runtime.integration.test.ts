@@ -7,7 +7,10 @@ import { drizzle as pgDrizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
-import { requireWorkspaceInTransaction, type WorkspaceContext } from "@/lib/auth/workspace";
+import {
+  requireWorkspaceInTransaction,
+  type WorkspaceContext,
+} from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
@@ -302,8 +305,7 @@ for (const backend of ["pglite", "native"] as const) {
             begin: (run) => db.transaction((tx) => run(bound(tx))),
           },
           scopedAccess,
-          (tx, facts) =>
-            billing.mediaQuota.reconcileVerifiedUpload(tx, facts),
+          (tx, facts) => billing.mediaQuota.reconcileVerifiedUpload(tx, facts),
           billing,
         );
       }
@@ -340,63 +342,73 @@ for (const backend of ["pglite", "native"] as const) {
         );
         return Number(row?.count ?? 0);
       }
-      function controlledStorage(options: {
-        begin?: PrivateObjectStoragePort["begin"];
-        resume?: NonNullable<PrivateObjectStoragePort["resume"]>;
-        bytes?: Uint8Array;
-      } = {}) {
+      function controlledStorage(
+        options: {
+          begin?: PrivateObjectStoragePort["begin"];
+          resume?: NonNullable<PrivateObjectStoragePort["resume"]>;
+          bytes?: Uint8Array;
+        } = {},
+      ) {
         const bytes =
-          options.bytes ?? new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]);
+          options.bytes ??
+          new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]);
         const unused = async (): Promise<never> => {
           throw new Error("unused external storage operation");
         };
         const begin =
           options.begin ??
-          vi.fn(async (input: Parameters<PrivateObjectStoragePort["begin"]>[0]) => {
-            const uploadToken = `session-${input.uploadId}`;
-            return {
-              objectKey: `creative/private/${input.workspaceId}/uploads/${input.uploadId}`,
-              multipartUploadId: `multipart-${input.uploadId}`,
-              partSize: 8_388_608,
-              expectedParts: 1,
-              parts: [
-                {
-                  partNumber: 1,
-                  url: "https://storage.test.invalid/part",
-                  headers: {},
-                },
-              ],
-              storageOrigin: "https://storage.test.invalid",
-              uploadToken,
-              uploadTokenHash: createHash("sha256")
-                .update(uploadToken)
-                .digest("hex"),
-            };
-          });
+          vi.fn(
+            async (input: Parameters<PrivateObjectStoragePort["begin"]>[0]) => {
+              const uploadToken = `session-${input.uploadId}`;
+              return {
+                objectKey: `creative/private/${input.workspaceId}/uploads/${input.uploadId}`,
+                multipartUploadId: `multipart-${input.uploadId}`,
+                partSize: 8_388_608,
+                expectedParts: 1,
+                parts: [
+                  {
+                    partNumber: 1,
+                    url: "https://storage.test.invalid/part",
+                    headers: {},
+                  },
+                ],
+                storageOrigin: "https://storage.test.invalid",
+                uploadToken,
+                uploadTokenHash: createHash("sha256")
+                  .update(uploadToken)
+                  .digest("hex"),
+              };
+            },
+          );
         const resume =
           options.resume ??
           vi.fn(
-            async (input: Parameters<NonNullable<PrivateObjectStoragePort["resume"]>>[0]) => {
-            const uploadToken = `resumed-${input.uploadId}`;
-            return {
-              objectKey: input.objectKey,
-              multipartUploadId: input.multipartUploadId,
-              partSize: input.partSize,
-              expectedParts: input.expectedParts,
-              parts: [
-                {
-                  partNumber: 1,
-                  url: "https://storage.test.invalid/resumed-part",
-                  headers: {},
-                },
-              ],
-              storageOrigin: "https://storage.test.invalid",
-              uploadToken,
-              uploadTokenHash: createHash("sha256")
-                .update(uploadToken)
-                .digest("hex"),
-            };
-          });
+            async (
+              input: Parameters<
+                NonNullable<PrivateObjectStoragePort["resume"]>
+              >[0],
+            ) => {
+              const uploadToken = `resumed-${input.uploadId}`;
+              return {
+                objectKey: input.objectKey,
+                multipartUploadId: input.multipartUploadId,
+                partSize: input.partSize,
+                expectedParts: input.expectedParts,
+                parts: [
+                  {
+                    partNumber: 1,
+                    url: "https://storage.test.invalid/resumed-part",
+                    headers: {},
+                  },
+                ],
+                storageOrigin: "https://storage.test.invalid",
+                uploadToken,
+                uploadTokenHash: createHash("sha256")
+                  .update(uploadToken)
+                  .digest("hex"),
+              };
+            },
+          );
         const sealAndReadForVerification = vi.fn(async () => ({
           bytes,
           objectVersion: "integration-immutable-object",
@@ -673,9 +685,9 @@ for (const backend of ["pglite", "native"] as const) {
           `ALTER TABLE identity_audit_events ADD CONSTRAINT media_quota_fail_begin_audit CHECK (NOT (action = 'creative.media.upload.begin' AND target_id = '${uploadId}'))`,
         );
         try {
-          const response = await createUploadHandlers(fixture.storage).uploads.POST(
-            request,
-          );
+          const response = await createUploadHandlers(
+            fixture.storage,
+          ).uploads.POST(request);
           expect(response.ok).toBe(false);
         } finally {
           await exec(
@@ -713,7 +725,10 @@ for (const backend of ["pglite", "native"] as const) {
             {
               method: "POST",
               headers: { "Idempotency-Key": idempotencyKey },
-              body: JSON.stringify({ context: "product_image", declaredBytes: 10 }),
+              body: JSON.stringify({
+                context: "product_image",
+                declaredBytes: 10,
+              }),
             },
           ),
         );

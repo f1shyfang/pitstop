@@ -79,7 +79,11 @@ function getUploadIntentKey(
   if (typeof createId !== "function")
     throw new Error("Secure upload idempotency keys are unavailable.");
   const key = createId.call(globalThis.crypto);
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key))
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      key,
+    )
+  )
     throw new Error("Secure upload idempotency keys are unavailable.");
   contexts ??= new Map();
   contexts.set(context, { key, owner: api });
@@ -100,7 +104,8 @@ function clearUploadIntentKey(
   const files = uploadIntentKeys.get(scope);
   const contexts = files?.get(file);
   const intent = contexts?.get(context);
-  if (!contexts || !intent || intent.key !== key || intent.owner !== api) return;
+  if (!contexts || !intent || intent.key !== key || intent.owner !== api)
+    return;
   contexts.delete(context);
   if (contexts.size === 0) files?.delete(file);
 }
@@ -179,7 +184,7 @@ export async function uploadCreativeMedia(
     expiresAt: string;
   };
   type BeginUploadResult =
-    | { status: "uploading" } & UploadSession
+    | ({ status: "uploading" } & UploadSession)
     | { status: "ready"; media: CreativeMediaRecord }
     | UploadSession;
   let result: BeginUploadResult;
@@ -249,7 +254,9 @@ export async function uploadCreativeMedia(
     const start = (part.partNumber - 1) * session.partSize;
     const partBytes = Math.min(session.partSize, file.size - start);
     const declaredHeaders =
-      part.headers && typeof part.headers === "object" && !Array.isArray(part.headers)
+      part.headers &&
+        typeof part.headers === "object" &&
+        !Array.isArray(part.headers)
         ? Object.entries(part.headers)
         : [];
     const normalizedNames = declaredHeaders.map(([key]) => key.toLowerCase());
@@ -349,10 +356,16 @@ export async function uploadCreativeMediaWithState(
   let state: CreativeUploadState = { status: "uploading", progress: 0 };
   onState?.(state);
   try {
-    await uploadCreativeMedia(api, file, context, (next) => {
-      state = next;
-      onState?.(next);
-    }, intentScope);
+    await uploadCreativeMedia(
+      api,
+      file,
+      context,
+      (next) => {
+        state = next;
+        onState?.(next);
+      },
+      intentScope,
+    );
     return state;
   } catch (error) {
     const candidate =

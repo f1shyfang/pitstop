@@ -806,17 +806,40 @@ export function createMediaService(dependencies: {
       declaredBytes: number;
       idempotencyKey: string;
     }) {
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.idempotencyKey))
-        throw new MediaValidationError("invalid_idempotency_key", "Upload retry key is invalid.");
+      if (
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          input.idempotencyKey,
+        )
+      )
+        throw new MediaValidationError(
+          "invalid_idempotency_key",
+          "Upload retry key is invalid.",
+        );
       if (
         ![
-          "library", "composer", "custom", "ai_reference", "persona_base",
-          "product_image", "slideshow_member", "demo_video", "pronunciation_audio",
+          "library",
+          "composer",
+          "custom",
+          "ai_reference",
+          "persona_base",
+          "product_image",
+          "slideshow_member",
+          "demo_video",
+          "pronunciation_audio",
         ].includes(input.context)
       )
-        throw new MediaValidationError("invalid_context", "This upload context is not supported.");
-      if (!Number.isSafeInteger(input.declaredBytes) || input.declaredBytes <= 0)
-        throw new MediaValidationError("invalid_size", "Select a non-empty file.");
+        throw new MediaValidationError(
+          "invalid_context",
+          "This upload context is not supported.",
+        );
+      if (
+        !Number.isSafeInteger(input.declaredBytes) ||
+        input.declaredBytes <= 0
+      )
+        throw new MediaValidationError(
+          "invalid_size",
+          "Select a non-empty file.",
+        );
       const maxBytes =
         IMAGE_CONTEXTS.has(input.context) || AUDIO_CONTEXTS.has(input.context)
           ? MAX_IMAGE_BYTES
@@ -824,7 +847,10 @@ export function createMediaService(dependencies: {
             ? MAX_DEMO_VIDEO_BYTES
             : MAX_VIDEO_BYTES;
       if (input.declaredBytes > maxBytes)
-        throw new MediaValidationError("size_limit", "This file exceeds its media type size limit.");
+        throw new MediaValidationError(
+          "size_limit",
+          "This file exceeds its media type size limit.",
+        );
 
       const uploadId = deriveStableMediaUploadId(
         input.workspaceId,

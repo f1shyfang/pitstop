@@ -690,7 +690,9 @@ export function createS3PrivateMediaStorage(
     async resume(input) {
       const objectKey = canonicalUploadKey(input.workspaceId, input.uploadId);
       const expiresAt =
-        input.expiresAt instanceof Date ? input.expiresAt.getTime() : Number.NaN;
+        input.expiresAt instanceof Date
+          ? input.expiresAt.getTime()
+          : Number.NaN;
       const expectedParts = Math.ceil(input.declaredBytes / PART_SIZE);
       if (
         input.objectKey !== objectKey ||

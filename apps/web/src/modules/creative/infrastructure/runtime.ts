@@ -299,10 +299,7 @@ export function getCreativeRuntime() {
             billing: mediaBilling,
           }),
         terminalQuotaReconcile: (tx, facts) =>
-          mediaBilling.mediaQuota.reconcileVerifiedUpload(
-            tx,
-            facts,
-          ),
+          mediaBilling.mediaQuota.reconcileVerifiedUpload(tx, facts),
       },
     });
     return activeRuntime;

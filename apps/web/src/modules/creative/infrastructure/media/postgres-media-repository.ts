@@ -119,8 +119,6 @@ export function createPostgresMediaUploadRepository(
       return rows.length === 1;
     },
 
-
-
     async claimResume(input) {
       const [locked] = await sql.unsafe<{ id: string }>(
         `SELECT id FROM creative_media

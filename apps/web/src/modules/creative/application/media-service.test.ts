@@ -43,7 +43,7 @@ function setup(
   };
   const quota = {
     reserve: vi.fn(async () => ({ id: "reserve1" })),
-    commit: vi.fn(async () => {}),
+    commit: vi.fn(async (_reservationId: string, _actualBytes: number) => {}),
     release: vi.fn(async () => {}),
     lookup: vi.fn(async () => ({
       state: "held" as const,
@@ -116,7 +116,7 @@ function setup(
     markMultipartCreating: vi.fn(async () => {}),
     markUploadStaging: vi.fn(async () => {}),
     createStaging: vi.fn(async () => {}),
-    getStaging: vi.fn(async () => ({
+    getStaging: vi.fn(async (_input: { workspaceId: string; uploadId: string }) => ({
       ...state,
       status: state.status,
       byteSize: state.byteSize,

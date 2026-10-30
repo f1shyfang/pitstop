@@ -104,7 +104,9 @@ export interface AppMediaRecoverySql {
 }
 
 type MediaRecoveryDatabase = {
-  transaction<T>(run: (tx: AppTx & BillingTransaction) => Promise<T>): Promise<T>;
+  transaction<T>(
+    run: (tx: AppTx & BillingTransaction) => Promise<T>,
+  ): Promise<T>;
 };
 type MediaRecoverySqlOptions = {
   database?: MediaRecoveryDatabase;
@@ -457,9 +459,13 @@ export function createAppMediaRecoverySql(
             !Number.isSafeInteger(Number(row.byte_size)) ||
             Number(row.byte_size) !== actualBytes)
         )
-          throw new Error("Confirmed media deletion byte count is unavailable.");
+          throw new Error(
+            "Confirmed media deletion byte count is unavailable.",
+          );
         if (outcome === "released" && actualBytes !== undefined)
-          throw new Error("Released media quota cannot include measured bytes.");
+          throw new Error(
+            "Released media quota cannot include measured bytes.",
+          );
         const [effect] = await bound.unsafe<Record<string, unknown>>(
           `SELECT id FROM creative_media_effects
             WHERE workspace_id=$1 AND media_id=$2 AND effect_kind='delete' FOR UPDATE`,

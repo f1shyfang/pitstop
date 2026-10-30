@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { uploadCreativeMedia, type CreativeMediaRecord } from "./media-upload";
 import type { CreativeWorkspaceApi } from "./workspace-scope";
-import {
-  uploadCreativeMedia,
-  type CreativeMediaRecord,
-} from "./media-upload";
 
 const mediaId = "00000000-0000-4000-8000-000000000101";
 const uploadId = "00000000-0000-4000-8000-000000000102";
@@ -22,7 +19,8 @@ const readyMedia: CreativeMediaRecord = {
 const uploadSession = {
   status: "uploading",
   uploadId,
-  uploadToken: "ephemeral-session-token-that-is-long-enough-for-client-validation",
+  uploadToken:
+    "ephemeral-session-token-that-is-long-enough-for-client-validation",
   storageOrigin: "https://storage.example.test",
   partSize: 8_388_608,
   expectedParts: 1,
@@ -72,9 +70,7 @@ describe("Creative upload idempotency", () => {
       .mockRejectedValueOnce(new TypeError("response was lost"))
       .mockResolvedValueOnce(uploadSession)
       .mockResolvedValueOnce({ media: readyMedia });
-    const api = makeApi(
-      request as unknown as CreativeWorkspaceApi["request"],
-    );
+    const api = makeApi(request as unknown as CreativeWorkspaceApi["request"]);
     const partUpload = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         new Response(null, { status: 200, headers: { etag: '"part-etag"' } }),
@@ -105,7 +101,9 @@ describe("Creative upload idempotency", () => {
     });
     expect(partUpload).toHaveBeenCalledTimes(1);
     const fetchInit = partUpload.mock.calls[0]?.[1];
-    expect((fetchInit?.body as Blob).size).toBe(file.size);
+    if (!fetchInit || !(fetchInit.body instanceof Blob))
+      throw new Error("Expected the request to contain the Blob part.");
+    expect(fetchInit.body.size).toBe(file.size);
     expect(new Headers(fetchInit?.headers).get("content-type")).toBe(
       "application/octet-stream",
     );
@@ -122,11 +120,10 @@ describe("Creative upload idempotency", () => {
       .mockResolvedValueOnce(uploadSession)
       .mockRejectedValueOnce(new TypeError("finalize response was lost"))
       .mockResolvedValueOnce({ status: "ready", media: readyMedia });
-    const api = makeApi(
-      request as unknown as CreativeWorkspaceApi["request"],
-    );
-    const partUpload = vi.fn(async () =>
-      new Response(null, { status: 200, headers: { etag: '"part-etag"' } }),
+    const api = makeApi(request as unknown as CreativeWorkspaceApi["request"]);
+    const partUpload = vi.fn(
+      async () =>
+        new Response(null, { status: 200, headers: { etag: '"part-etag"' } }),
     );
     vi.stubGlobal("fetch", partUpload);
 
@@ -146,8 +143,9 @@ describe("Creative upload idempotency", () => {
       ),
     ).toHaveLength(2);
     expect(
-      request.mock.calls.filter(([path]) =>
-        path.includes("/creative/media/") && path.includes("/finalize"),
+      request.mock.calls.filter(
+        ([path]) =>
+          path.includes("/creative/media/") && path.includes("/finalize"),
       ),
     ).toHaveLength(1);
   });
@@ -184,9 +182,7 @@ describe("Creative upload idempotency", () => {
       .fn()
       .mockResolvedValueOnce({ status: "ready", media: invalidMedia })
       .mockResolvedValueOnce({ status: "ready", media: readyMedia });
-    const api = makeApi(
-      request as unknown as CreativeWorkspaceApi["request"],
-    );
+    const api = makeApi(request as unknown as CreativeWorkspaceApi["request"]);
 
     await expect(uploadCreativeMedia(api, file, "library")).rejects.toThrow(
       "Only verified ready media can be attached.",
@@ -207,7 +203,9 @@ describe("Creative upload idempotency", () => {
       "Content-Length": String(bytes.length),
       "X-Forbidden": "value",
     },
-  ])("rejects mismatched lengths and unexpected signed headers", async (headers) => {
+  ])(
+    "rejects mismatched lengths and unexpected signed headers",
+    async (headers) => {
     const file = makeFile();
     const firstPart = uploadSession.parts[0];
     if (!firstPart) throw new Error("Upload fixture is missing its part.");
@@ -216,9 +214,7 @@ describe("Creative upload idempotency", () => {
       parts: [{ ...firstPart, headers }],
     };
     const request = vi.fn().mockResolvedValue(response);
-    const api = makeApi(
-      request as unknown as CreativeWorkspaceApi["request"],
-    );
+    const api = makeApi(request as unknown as CreativeWorkspaceApi["request"]);
     const partUpload = vi.fn();
     vi.stubGlobal("fetch", partUpload);
 
@@ -246,9 +242,7 @@ describe("Creative upload idempotency", () => {
       .fn()
       .mockResolvedValueOnce(legacyResponse)
       .mockResolvedValueOnce({ media: readyMedia });
-    const api = makeApi(
-      request as unknown as CreativeWorkspaceApi["request"],
-    );
+    const api = makeApi(request as unknown as CreativeWorkspaceApi["request"]);
     const partUpload = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         new Response(null, { status: 200, headers: { etag: '"part-etag"' } }),
@@ -259,7 +253,9 @@ describe("Creative upload idempotency", () => {
       readyMedia,
     );
     const fetchInit = partUpload.mock.calls[0]?.[1];
-    expect((fetchInit?.body as Blob).size).toBe(file.size);
+    if (!fetchInit || !(fetchInit.body instanceof Blob))
+      throw new Error("Expected the request to contain the Blob part.");
+    expect(fetchInit.body.size).toBe(file.size);
     expect(new Headers(fetchInit?.headers).has("content-length")).toBe(false);
   });
 
@@ -269,9 +265,7 @@ describe("Creative upload idempotency", () => {
     const request = vi
       .fn()
       .mockRejectedValue(new TypeError("begin response was lost"));
-    const api = makeApi(
-      request as unknown as CreativeWorkspaceApi["request"],
-    );
+    const api = makeApi(request as unknown as CreativeWorkspaceApi["request"]);
 
     await expect(
       uploadCreativeMedia(api, firstFile, "library"),
@@ -295,7 +289,10 @@ describe("Creative upload idempotency", () => {
     );
     const staleApi = makeApi(
       staleRequest as unknown as CreativeWorkspaceApi["request"],
-      { signal: controller.signal, isCurrent: () => !controller.signal.aborted },
+      {
+        signal: controller.signal,
+        isCurrent: () => !controller.signal.aborted,
+      },
     );
     const pendingUpload = uploadCreativeMedia(staleApi, file, "library");
     await vi.waitFor(() => expect(staleRequest).toHaveBeenCalledTimes(1));
@@ -304,15 +301,17 @@ describe("Creative upload idempotency", () => {
 
     const retryRequest = vi
       .fn()
-      .mockRejectedValueOnce(Object.assign(new Error("intent pending"), { status: 409 }))
+      .mockRejectedValueOnce(
+        Object.assign(new Error("intent pending"), { status: 409 }),
+      )
       .mockResolvedValueOnce({ status: "ready", media: readyMedia });
     const nextApi = makeApi(
       retryRequest as unknown as CreativeWorkspaceApi["request"],
       { isCurrent: () => true },
     );
-    await expect(
-      uploadCreativeMedia(nextApi, file, "library"),
-    ).rejects.toThrow("intent pending");
+    await expect(uploadCreativeMedia(nextApi, file, "library")).rejects.toThrow(
+      "intent pending",
+    );
     await expect(
       uploadCreativeMedia(nextApi, file, "library"),
     ).resolves.toEqual(readyMedia);
@@ -322,8 +321,12 @@ describe("Creative upload idempotency", () => {
     completeBegin?.(uploadSession);
     await expect(pendingUpload).rejects.toMatchObject({ name: "AbortError" });
     expect(idempotencyKey(retryRequest, 1)).toBe(nextKey);
-    expect(retryRequest.mock.calls[0]?.[0]).toContain("/creative/media/uploads");
-    expect(retryRequest.mock.calls[1]?.[0]).toContain("/creative/media/uploads");
+    expect(retryRequest.mock.calls[0]?.[0]).toContain(
+      "/creative/media/uploads",
+    );
+    expect(retryRequest.mock.calls[1]?.[0]).toContain(
+      "/creative/media/uploads",
+    );
   });
 
   it("fences late same-scope wrapper cleanup from its adopted retry key", async () => {

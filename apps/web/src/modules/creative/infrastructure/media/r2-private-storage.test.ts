@@ -110,7 +110,7 @@ describe("R2 multipart session resume", () => {
     const uploadId = "00000000-0000-4000-8000-000000000204";
     const objectKey = storage.uploadKey({ workspaceId, uploadId });
     const resume = storage.resume;
-      const resumed = await resume({
+    const resumed = await resume({
       workspaceId,
       uploadId,
       objectKey,
@@ -128,9 +128,9 @@ describe("R2 multipart session resume", () => {
     expect(resumed.parts).toHaveLength(1);
     expect(resumed.parts[0]?.headers["Content-Length"]).toBe("9");
     expect(new URL(resumed.parts[0]!.url).origin).toBe(endpoint);
-    expect(
-      new URL(resumed.parts[0]!.url).searchParams.get("uploadId"),
-    ).toBe("known-r2-multipart");
+    expect(new URL(resumed.parts[0]!.url).searchParams.get("uploadId")).toBe(
+      "known-r2-multipart",
+    );
     expect(resumed.uploadTokenHash).toMatch(/^[0-9a-f]{64}$/);
   });
 });

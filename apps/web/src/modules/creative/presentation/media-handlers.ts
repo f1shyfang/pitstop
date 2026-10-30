@@ -83,9 +83,9 @@ function mapError(error: unknown, logError?: (error: unknown) => void) {
         : error.code === "upload_unavailable"
           ? 503
           : error.code.includes("in_progress") ||
-        error.code === "not_finalizable" ||
-        error.code === "idempotency_conflict" ||
-        error.code === "upload_session_pending"
+            error.code === "not_finalizable" ||
+            error.code === "idempotency_conflict" ||
+            error.code === "upload_session_pending"
           ? 409
           : 400;
     return httpError(error.code.toUpperCase(), error.message, status);
@@ -124,9 +124,7 @@ function guardMutation(request: Request, identity: CreativeIdentityPort) {
 export function createMediaHandlers(dependencies: {
   identity: CreativeIdentityPort;
   media: Omit<Parameters<typeof createMediaService>[0], "repository" | "quota">;
-  quotaForRequest: (
-    request: Request,
-  ) => MediaQuotaPort & {
+  quotaForRequest: (request: Request) => MediaQuotaPort & {
     inTransaction?: (
       tx: CreativeTransaction,
       principal: CreativePrincipal,
@@ -557,7 +555,11 @@ export function createMediaHandlers(dependencies: {
             return httpError("INVALID_INPUT", "Invalid upload request.", 400);
           const idempotencyKey = request.headers.get("Idempotency-Key") ?? "";
           if (!uuid.safeParse(idempotencyKey).success)
-            return httpError("INVALID_REQUEST", "A valid Idempotency-Key is required.", 400);
+            return httpError(
+              "INVALID_REQUEST",
+              "A valid Idempotency-Key is required.",
+              400,
+            );
           const requestQuota = dependencies.quotaForRequest(request);
           const bindQuota = requestQuota.inTransaction;
           if (!bindQuota)

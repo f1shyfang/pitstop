@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { requireServiceWorkspaceInTransaction } from "@/lib/jobs/service";
 import type { AppTx } from "@/lib/db";
+import { requireServiceWorkspaceInTransaction } from "@/lib/jobs/service";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
 import type { VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
 import type { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
