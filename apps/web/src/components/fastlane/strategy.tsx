@@ -1226,7 +1226,6 @@ function Planner({
       campaign.state !== "draft"
     )
       return;
-    setAngleMutationError(null);
     setArchiveAngle(null);
     setEditingAngle({
       id: angle.id,
@@ -1236,6 +1235,16 @@ function Planner({
       scope,
       retry: null,
     });
+    setAngleMutationError(
+      angleVersionConflictIdsRef.current.has(angle.id)
+        ? {
+            id: angle.id,
+            message:
+              "This angle had a version conflict. Refresh its version before saving changes.",
+            conflict: true,
+          }
+        : null,
+    );
   };
   const cancelAngleEdit = () => {
     if (!editingAngle || pendingAngleIdRef.current === editingAngle.id) return;
@@ -1265,6 +1274,7 @@ function Planner({
     if (
       !editingAngle ||
       pendingAngleIdRef.current ||
+      angleVersionConflictIdsRef.current.has(editingAngle.id) ||
       campaign.state !== "draft" ||
       !isAngleScopeCurrent(editingAngle.scope)
     )
@@ -1320,6 +1330,7 @@ function Planner({
           cause instanceof Error ? cause.message : "Angle could not be saved.",
         conflict,
       });
+      if (conflict) angleVersionConflictIdsRef.current.add(edit.id);
     } finally {
       if (isAngleScopeCurrent(edit.scope)) {
         pendingAngleIdRef.current = null;
@@ -1867,7 +1878,11 @@ function Planner({
                         <div className="inline">
                           <Button
                             type="submit"
-                            disabled={pendingAngleId === angle.id}
+                            disabled={
+                              pendingAngleId === angle.id ||
+                              (angleMutationError?.id === angle.id &&
+                                angleMutationError.conflict)
+                            }
                           >
                             {pendingAngleId === angle.id
                               ? "Saving angle…"
