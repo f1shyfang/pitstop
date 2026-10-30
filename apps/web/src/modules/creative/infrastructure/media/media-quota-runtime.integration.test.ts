@@ -1,4 +1,3 @@
-import { createMediaRecoveryRunner } from "../../application/media-recovery";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
@@ -14,6 +13,7 @@ import * as schema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import { createBillingIdentityRuntime } from "@/modules/billing/infrastructure/identity-runtime";
+import { createMediaRecoveryRunner } from "../../application/media-recovery";
 import type { PrivateObjectStoragePort } from "../../application/media-service";
 import type {
   CreativeIdentityPort,

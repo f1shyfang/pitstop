@@ -17,15 +17,13 @@ const token = "media-recovery-route-fixture-token-01234567890123456789";
 beforeEach(() => {
   vi.stubEnv("INTERNAL_JOB_TOKEN", token);
   vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
-  run
-    .mockReset()
-    .mockResolvedValue({
-      visited: 1,
-      ready: 0,
-      cleaned: 1,
-      deferred: 0,
-      failed: 0,
-    });
+  run.mockReset().mockResolvedValue({
+    visited: 1,
+    ready: 0,
+    cleaned: 1,
+    deferred: 0,
+    failed: 0,
+  });
   getCreativeRuntime
     .mockReset()
     .mockReturnValue({ media: { recovery: { run } } });

@@ -52,15 +52,13 @@ function createMediaRecoveryRunner(
     repository: {
       ...repository,
       lookupQuota: (row) =>
-        repository
-          .authorize(row, "lookup_quota")
-          .then(() =>
-            input.quota.lookup({
-              workspaceId: row.workspaceId,
-              reservationId: row.reservationId ?? undefined,
-              reservationKey: row.reservationKey,
-            }),
-          ),
+        repository.authorize(row, "lookup_quota").then(() =>
+          input.quota.lookup({
+            workspaceId: row.workspaceId,
+            reservationId: row.reservationId ?? undefined,
+            reservationKey: row.reservationKey,
+          }),
+        ),
       commitQuota: (row, bytes) =>
         repository
           .authorize(row, "commit_quota")
