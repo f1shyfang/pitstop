@@ -193,6 +193,20 @@ export function createPostgresCreativeRepository(): CreativeRepository {
         [principal.workspaceId, creativeId],
       );
       if (retained[0]?.retained) return null;
+      const [reviewTable] = await tx.unsafe<{ available: string | null }>(
+        "SELECT to_regclass('public.publishing_review_retentions')::text AS available",
+      );
+      if (reviewTable?.available) {
+        const [reviewHold] = await tx.unsafe<{ retained: boolean }>(
+          `SELECT EXISTS (
+             SELECT 1 FROM publishing_review_retentions r
+             JOIN creative_variants v ON v.workspace_id=r.workspace_id AND v.id=r.creative_version_id
+             WHERE r.workspace_id=$1 AND v.creative_id=$2 AND r.released_at IS NULL AND r.expires_at>clock_timestamp()
+           ) AS retained`,
+          [principal.workspaceId, creativeId],
+        );
+        if (reviewHold?.retained) return null;
+      }
       const [archived] = await tx.unsafe<CreativeRow>(
         `UPDATE creative_creatives SET archived_at=now(),version=version+1,updated_by=$4,updated_at=now()
           WHERE workspace_id=$1 AND id=$2 AND version=$3 AND archived_at IS NULL

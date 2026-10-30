@@ -13,6 +13,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { identityWorkspaces } from "@/modules/identity/infrastructure/schema";
@@ -187,6 +188,16 @@ export const publishingPlacementSnapshots = pgTable(
     timeZone: text("time_zone").notNull(),
     chosenOffset: text("chosen_offset").notNull(),
     snapshotDigest: text("snapshot_digest").notNull(),
+    assetVersion: text("asset_version"),
+    immutableObjectVersion: text("immutable_object_version"),
+    executionApprovalId: uuid("execution_approval_id"),
+    provenanceSourceId: uuid("provenance_source_id"),
+    provenanceApprovalDigest: text("provenance_approval_digest"),
+    accountSourceVersion: text("account_source_version"),
+    campaignId: uuid("campaign_id"),
+    campaignVersion: integer("campaign_version"),
+    campaignBriefId: uuid("campaign_brief_id"),
+    reviewExpiresAt: timestamp("review_expires_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -277,11 +288,20 @@ export const publishingJobs = pgTable(
     fence: bigint("fence", { mode: "number" }).notNull().default(0),
     effectStartedAt: timestamp("effect_started_at", { withTimezone: true }),
     attempts: integer("attempts").notNull().default(0),
+    placementRevision: integer("placement_revision"),
+    snapshotDigest: text("snapshot_digest"),
+    executionDeadline: timestamp("execution_deadline", { withTimezone: true }),
+    requiredRole: text("required_role"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (table) => [
+    uniqueIndex("publishing_jobs_revision_publish_uq")
+      .on(table.workspaceId, table.placementId, table.placementRevision)
+      .where(
+        sql`${table.jobKind} = 'publish' AND ${table.placementRevision} IS NOT NULL`,
+      ),
     foreignKey({
       columns: [table.workspaceId, table.placementId],
       foreignColumns: [
@@ -562,14 +582,54 @@ export const publishingLabelDefaults = pgTable("publishing_label_defaults", {
     .defaultNow(),
 });
 
-export const publishingCommands = pgTable("publishing_commands", {
-  workspaceId: uuid("workspace_id")
-    .notNull()
-    .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
-  commandKey: uuid("command_key").notNull(),
-  commandDigest: text("command_digest").notNull(),
-  response: jsonb("response").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const publishingCommands = pgTable(
+  "publishing_commands",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => identityWorkspaces.id, { onDelete: "cascade" }),
+    commandKey: uuid("command_key").notNull(),
+    commandDigest: text("command_digest").notNull(),
+    response: jsonb("response").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.commandKey] })],
+);
+
+export const publishingReviewRetentions = pgTable(
+  "publishing_review_retentions",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    placementId: uuid("placement_id").notNull(),
+    revision: integer("revision").notNull(),
+    mediaId: uuid("media_id").notNull(),
+    creativeVersionId: uuid("creative_version_id").notNull(),
+    assetVersion: text("asset_version").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    releasedAt: timestamp("released_at", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({
+      name: "publishing_review_retentions_pk",
+      columns: [table.workspaceId, table.placementId, table.revision],
+    }),
+    foreignKey({
+      name: "publishing_review_retention_snapshot_fk",
+      columns: [table.workspaceId, table.placementId, table.revision],
+      foreignColumns: [
+        publishingPlacementSnapshots.workspaceId,
+        publishingPlacementSnapshots.placementId,
+        publishingPlacementSnapshots.revision,
+      ],
+    }),
+    index("publishing_review_retentions_expiry_idx").on(
+      table.workspaceId,
+      table.expiresAt,
+    ),
+    index("publishing_review_retentions_media_idx")
+      .on(table.workspaceId, table.creativeVersionId, table.expiresAt)
+      .where(sql`${table.releasedAt} IS NULL`),
+  ],
+);

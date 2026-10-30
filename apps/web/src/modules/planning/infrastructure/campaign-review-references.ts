@@ -36,6 +36,7 @@ function repository(tx: AppTx) {
 
 export function createPlanningReviewReferences(
   actor: Actor,
+  requiredState: "review" | "approved" = "review",
 ): CampaignReviewReferencePort<AppTx> {
   async function currentContext(
     tx: AppTx,
@@ -163,7 +164,10 @@ export function createPlanningReviewReferences(
     },
     async verifyApproval(tx, scope, campaignId, briefId) {
       const campaign = await campaignIn(tx, scope, campaignId);
-      if (campaign.reviewBriefId !== briefId || campaign.state !== "review")
+      if (
+        campaign.reviewBriefId !== briefId ||
+        campaign.state !== requiredState
+      )
         return "denied";
       const brief = await repository(tx).getBrief(scope.workspaceId, briefId);
       if (

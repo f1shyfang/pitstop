@@ -57,6 +57,13 @@
       "when": 1793284010730,
       "tag": "0013_brand_demo_refresh_admission",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793359175773,
+      "tag": "0008_publishing_scheduling",
+      "breakpoints": true
     }
   ]
 }

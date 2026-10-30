@@ -1,12 +1,12 @@
 # Review, approval and scheduling — Build Plan
 
 Branch: MichaelF/review-approval-scheduling
-Status: Stage 2/3 in_progress
+Status: Stage 3/3 in_progress
 
 ## Stages
 - [x] Stage 1: Production campaign review/approval adapters — done
-- [ ] **Stage 2: Publishing immutable placement review and schedule confirmation — CURRENT**
-- [ ] Stage 3: Studio controls, full isolated browser journey, independent review and fixes
+- [x] Stage 2: Publishing immutable placement review and schedule confirmation — done
+- [ ] **Stage 3: Studio controls, full isolated browser journey, independent review and fixes — CURRENT**
 
 ## Requirements and contract
 
@@ -46,3 +46,5 @@ Prior missing-Brand-reference fix and tests are uncommitted and preserved. Stage
 Independent review identified four valid Stage 2 requirements, adopted before implementation: persist full asset/storage/provenance identity in the immutable snapshot/digest; store explicit review expiry and temporary retention with transaction-safe expiry/promotion; persist placement revision/digest, deadline and required role in each scheduled job; and use durable command-key plus canonical intent digest/result with a unique schedule per placement revision. Repair existing Publishing commands SQL/Drizzle primary-key parity. Add native concurrent confirm/expiry and changed-provenance tests.
 
 Stage 1 complete: production references share the authenticated transaction, validate current organic account fingerprints and frozen context, and approval replays before dependency checks. Fixed account reference DTO casing. PGlite adapter tests 9 passed; focused repository/review group 22 passed; existing UI/Brand group passed after updating the intentional DTO assertion; tsc passed. Independent scoped adversarial review found no concrete issues. Stage 1 has no new UI flow; full successful UI review awaits populated producer fixtures in Stage 3.
+
+Stage 2 complete: same-transaction production account/campaign/Billing/Creative adapters, immutable snapshot identity, fifteen-minute review retention, explicit confirm approval and unique future job with durable command replay. Added migration 0008; fresh and upgrade migration checks pass. Focused scheduling/media/time/migration/dialog group: 40 passed. Native PostgreSQL expiry-versus-confirm and concurrent-confirm cases: 2 passed. Independent backend review clean after fixing archived-parent rejection and refreshing the database clock before commit. Typecheck passes. Stage 3 browser proof currently running against isolated populated external producer fixtures; actual campaign/placement mutations remain UI-only.

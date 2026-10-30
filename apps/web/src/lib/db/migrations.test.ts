@@ -54,7 +54,7 @@ async function applyMainMigrations(database: PGlite) {
 describe("reconciled migration history", () => {
   it("creates every domain from a fresh database and safely reruns", async () => {
     expect(journal.entries.map((entry) => entry.idx)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7,
+      0, 1, 2, 3, 4, 5, 6, 7, 8,
     ]);
     expect(journal.entries.map((entry) => entry.tag)).toEqual([
       "0000_create_users",
@@ -65,6 +65,7 @@ describe("reconciled migration history", () => {
       "0005_chat_history",
       "0006_recovery_domains",
       "0013_brand_demo_refresh_admission",
+      "0008_publishing_scheduling",
     ]);
     expect(journal.entries[7].when).toBeGreaterThan(journal.entries[6].when);
     const database = new PGlite({ extensions: { vector } });
@@ -122,7 +123,7 @@ describe("reconciled migration history", () => {
       const { rows: appliedMigrations } = await database.query(
         "select * from drizzle.__drizzle_migrations",
       );
-      expect(appliedMigrations).toHaveLength(8);
+      expect(appliedMigrations).toHaveLength(journal.entries.length);
       const { rows } = await database.query<{ title: string }>(
         "select title from chat_conversations",
       );

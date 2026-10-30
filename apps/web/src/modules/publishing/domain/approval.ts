@@ -24,6 +24,15 @@ export function canonicalSnapshot(snapshot: PlacementSnapshot): string {
     scheduledAt: new Date(snapshot.scheduledAt).toISOString(),
     timeZone: snapshot.timeZone,
     chosenOffset: snapshot.chosenOffset,
+    assetVersion: snapshot.assetVersion,
+    immutableObjectVersion: snapshot.immutableObjectVersion,
+    executionApprovalId: snapshot.executionApprovalId,
+    provenanceSourceId: snapshot.provenanceSourceId,
+    provenanceApprovalDigest: snapshot.provenanceApprovalDigest,
+    accountSourceVersion: snapshot.accountSourceVersion,
+    campaignId: snapshot.campaignId,
+    campaignVersion: snapshot.campaignVersion,
+    campaignBriefId: snapshot.campaignBriefId,
   });
 }
 
