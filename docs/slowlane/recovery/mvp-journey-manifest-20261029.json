@@ -1,8 +1,8 @@
 {
   "schema": "slowlane-mvp-journey-manifest/v1",
-  "recordedAtUTC": "2026-10-29T20:20:34.652536+00:00",
+  "recordedAtUTC": "2026-10-30T01:14:33.183382+00:00",
   "baseline": "7016c7f77472c9b830c508999ad3f687921386ea",
-  "currentReviewedSource": "bbba5622218e58436c648d5096a8d7cdd2e28b70",
+  "currentReviewedSource": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
   "objective": "Every included MVP journey works end to end; a published checkpoint does not complete the goal.",
   "expiredDeadlinesApply": false,
   "scopeAuthority": {
@@ -187,9 +187,42 @@
       "typegen": "PASS",
       "typecheck": "PASS",
       "build": "PASS",
-      "sameUserClerkSessionProviderRepair": "OPEN",
+      "sameUserClerkSessionProviderRepair": "BOUNDED_SOURCE_PASS_REAL_ACCEPTANCE_OPEN",
       "realJourneyAcceptance": "OPEN",
       "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-workspace-api-dispatch-checkpoint-20261029.json"
+    },
+    "workspaceProviderSessionFreshness": {
+      "source": "c94b848eb2231b8ecc88c98711fe857e0ceba6f3",
+      "tests": "0d97b66745aa6dd7848315d79535e68dbeb2a21f",
+      "integratedAt": "90cc17ef4256859166e3837a6cf77438d6a18761",
+      "sourceReview": "PASS",
+      "focusedPassed": 118,
+      "focusedFiles": 11,
+      "providerCases": 13,
+      "lint": "PASS",
+      "typegen": "PASS",
+      "typecheck": "PASS",
+      "build": "PASS_FULL_CI_AT_F93",
+      "realClerkBrowserAcceptance": "OPEN",
+      "relayRawTransportAcceptance": "OPEN",
+      "receipt": "docs/slowlane/recovery/cloud-evidence/mvp-workspace-session-provider-checkpoint-20261030.json",
+      "fixtureCorrectionAuthor": "f749a6118289328fc5a773e7f1756fc714da8a71",
+      "latestVerifiedAt": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
+      "historicalFullCI": "FAIL_40980894108_1288_PASS_11_FAIL_181_SKIP_11_TODO",
+      "correctedFullCI": {
+        "runId": 40983441815,
+        "sourceHead": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS",
+        "jobId": 123828743036,
+        "webPassed": 1299,
+        "webSkipped": 181,
+        "webTodo": 11,
+        "webPassedFiles": 206,
+        "webSkippedFiles": 20,
+        "packagesPassed": 34,
+        "checks": "LINT_TYPES_TESTS_BUILD_PASS"
+      }
     }
   },
   "regressionEvidence": {

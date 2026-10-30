@@ -1,0 +1,354 @@
+{
+  "schema": "slowlane-pilot-canonical-compatibility-checkpoint/v1",
+  "recordedAtUTC": "2026-10-30T01:27:51.486070+00:00",
+  "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_CI_PASS_REAL_ACCEPTANCE_OPEN",
+  "plan": "docs/slowlane/recovery/mvp-pilot-canonical-compatibility-amendment-plan-20261030.md",
+  "candidate": "88bd16271ad9c386f4223b05296ce254643a9b9a",
+  "authorSource": [
+    "2bf3758f19504088ff5828a898593e94203478ce",
+    "06743ee0f90784d94967996349e485d057ae9f64",
+    "0f786a4c85bff81566a55cb5b2f40139668182fa"
+  ],
+  "authorTests": [
+    "494538cee50c44279c13e9c0ee391826754bfba9",
+    "0d080dfa0bf1e188de4023dd0a6a621457b8c96a"
+  ],
+  "reviewedSource": "e3de6a6751bd29e5a41722a9523f6de00f302da9",
+  "integratedSource": "7eb0eeee488f576dc427e503793fc735c3c38c41",
+  "integratedSourcePathsByteIdentical": true,
+  "sourceReview": {
+    "status": "PASS",
+    "scope": "Independent review of the exact twelve-path combined source and tests at e3de6a6; outcome supplied by Root."
+  },
+  "sourceScope": {
+    "totalPaths": 12,
+    "productionPaths": 10,
+    "testPaths": 2,
+    "paths": [
+      "apps/web/src/app/api/billing/workspaces/[workspaceId]/pilot/route.ts",
+      "apps/web/src/modules/billing/application/pilot-baseline-accounting.test.ts",
+      "apps/web/src/modules/billing/application/pilot-baseline-accounting.ts",
+      "apps/web/src/modules/billing/application/pilot-enrollment-lock.ts",
+      "apps/web/src/modules/billing/application/pilot-ports.ts",
+      "apps/web/src/modules/billing/application/pilot-service.ts",
+      "apps/web/src/modules/billing/infrastructure/pilot-repository.ts",
+      "apps/web/src/modules/billing/infrastructure/pilot-runtime.test.ts",
+      "apps/web/src/modules/billing/infrastructure/pilot-runtime.ts",
+      "apps/web/src/modules/billing/infrastructure/pilot-schema.sql",
+      "apps/web/src/modules/billing/infrastructure/pilot-schema.ts",
+      "apps/web/src/modules/billing/presentation/pilot-summary.ts"
+    ]
+  },
+  "canonicalPortableProfile": {
+    "engine": "Ephemeral in-process PGlite",
+    "journal": "apps/web/drizzle/meta/_journal.json",
+    "journalEntries": 7,
+    "extensions": [
+      "vector",
+      "pgcrypto"
+    ],
+    "canonicalMigrations": [
+      {
+        "path": "apps/web/drizzle/0000_create_users.sql",
+        "sha256": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f"
+      },
+      {
+        "path": "apps/web/drizzle/0001_sudden_salo.sql",
+        "sha256": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070"
+      },
+      {
+        "path": "apps/web/drizzle/0002_wakeful_mongu.sql",
+        "sha256": "69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926"
+      },
+      {
+        "path": "apps/web/drizzle/0003_identity_foundation.sql",
+        "sha256": "d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13"
+      },
+      {
+        "path": "apps/web/drizzle/0004_identity_dataset_bridge.sql",
+        "sha256": "60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1"
+      },
+      {
+        "path": "apps/web/drizzle/0005_chat_history.sql",
+        "sha256": "91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f"
+      },
+      {
+        "path": "apps/web/drizzle/0006_recovery_domains.sql",
+        "sha256": "94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815"
+      }
+    ],
+    "additivePilotDDL": {
+      "path": "apps/web/src/modules/billing/infrastructure/pilot-schema.sql",
+      "sha256": "850d322f6218b8d1fb73313996f5b1e0507da3751e4e0bfefb3633c4c49d7317",
+      "unchangedFromCandidate": true,
+      "application": "Test-only additive DDL after the canonical seven-file chain; no production migration or journal change."
+    },
+    "catalogAssertions": [
+      "dataset_workspaces",
+      "chat_conversations",
+      "identity_dataset_bindings"
+    ]
+  },
+  "boundedCoverage": [
+    "Real enrollment witness and actual Identity authorization plus pilot grant/repository SQL in one caller-owned AppTx; test-only transaction adapter at the PGlite boundary.",
+    "Actual persisted grant and baseline accounting; exact grant replay preserves persisted state and permanent actor slot identity.",
+    "Wrong actor, forged workspace context, revoked owner membership, structurally copied witness and cross-AppTx witness deny; relevant grant, slot, opening and usage state remains unchanged.",
+    "Failure after staged grant, slot and usage writes rolls back without surviving state. Two permanent actor slots succeed once each; a third workspace is denied.",
+    "Unavailable inventory components retain exact known used/held lower bounds; pure arithmetic and raw-row DDL cases are supplemental.",
+    "Authorized summary reads do not create grants or actor slots; default collectors/verifiers remain empty, mutationBindingReady remains false, owner lifecycle proofs cannot succeed, and FirstOwner factory remains absent."
+  ],
+  "rootFinalVerification": {
+    "resultsFile": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/final-checks/results.json",
+    "results": [
+      {
+        "label": "lint",
+        "sourceHead": "e3de6a6751bd29e5a41722a9523f6de00f302da9",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "../../node_modules/@biomejs/biome/bin/biome",
+          "check",
+          "src/modules/billing/application/pilot-baseline-accounting.ts",
+          "src/modules/billing/application/pilot-baseline-accounting.test.ts",
+          "src/modules/billing/application/pilot-enrollment-lock.ts",
+          "src/modules/billing/application/pilot-ports.ts",
+          "src/modules/billing/application/pilot-service.ts",
+          "src/modules/billing/infrastructure/pilot-repository.ts",
+          "src/modules/billing/infrastructure/pilot-runtime.ts",
+          "src/modules/billing/infrastructure/pilot-runtime.test.ts",
+          "src/modules/billing/infrastructure/pilot-schema.ts",
+          "src/modules/billing/presentation/pilot-summary.ts",
+          "src/app/api/billing/workspaces/[workspaceId]/pilot/route.ts",
+          "--reporter=json",
+          "--max-diagnostics=10000"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 324,
+        "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/final-checks/lint.log",
+        "sha256": "13bd9068c1c18da3c8ea26be2a0c1e8ed8325e3e13a699ea47c0e157348b9046"
+      },
+      {
+        "label": "focused",
+        "sourceHead": "e3de6a6751bd29e5a41722a9523f6de00f302da9",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/vitest/vitest.mjs",
+          "run",
+          "--no-file-parallelism",
+          "--maxWorkers=1",
+          "--testTimeout=15000",
+          "src/modules/billing/application/pilot-baseline-accounting.test.ts",
+          "src/modules/billing/infrastructure/pilot-runtime.test.ts",
+          "src/modules/billing/domain/pilot-accounting.test.ts",
+          "src/modules/billing/domain/pilot-policy.test.ts",
+          "src/lib/db/migrations.test.ts",
+          "src/modules/identity/infrastructure/integrated-migrations.test.ts",
+          "src/modules/identity/infrastructure/pglite-migrations.test.ts"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 37674,
+        "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/final-checks/focused.log",
+        "sha256": "d596e19b70d04e869d8a1a1e3160931e044ecc93a92fb688b7de392123c8106e"
+      },
+      {
+        "label": "typegen",
+        "sourceHead": "e3de6a6751bd29e5a41722a9523f6de00f302da9",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/next/dist/bin/next",
+          "typegen"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 921,
+        "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/final-checks/typegen.log",
+        "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+      },
+      {
+        "label": "typecheck",
+        "sourceHead": "e3de6a6751bd29e5a41722a9523f6de00f302da9",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/typescript/bin/tsc",
+          "--noEmit"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 15139,
+        "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/final-checks/typecheck.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "focusedPassed": 46,
+    "focusedFiles": 7
+  },
+  "history": {
+    "priorVerification": {
+      "sourceHead": "cce38e8a989356600e21e1c29322d0eafccd562d",
+      "resultsFile": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/cce-checks/results.json",
+      "results": [
+        {
+          "label": "lint",
+          "sourceHead": "cce38e8a989356600e21e1c29322d0eafccd562d",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "../../node_modules/@biomejs/biome/bin/biome",
+            "check",
+            "src/modules/billing/application/pilot-baseline-accounting.ts",
+            "src/modules/billing/application/pilot-baseline-accounting.test.ts",
+            "src/modules/billing/application/pilot-enrollment-lock.ts",
+            "src/modules/billing/application/pilot-ports.ts",
+            "src/modules/billing/application/pilot-service.ts",
+            "src/modules/billing/infrastructure/pilot-repository.ts",
+            "src/modules/billing/infrastructure/pilot-runtime.ts",
+            "src/modules/billing/infrastructure/pilot-runtime.test.ts",
+            "src/modules/billing/infrastructure/pilot-schema.ts",
+            "src/modules/billing/presentation/pilot-summary.ts",
+            "src/app/api/billing/workspaces/[workspaceId]/pilot/route.ts",
+            "--reporter=json",
+            "--max-diagnostics=10000"
+          ],
+          "exitCode": 1,
+          "elapsedMs": 215,
+          "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/cce-checks/lint.log",
+          "sha256": "457e0ca2f903c5a204e3b67e882e354f570d8806cd924137312e1b5d485834a1"
+        },
+        {
+          "label": "focused",
+          "sourceHead": "cce38e8a989356600e21e1c29322d0eafccd562d",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/vitest/vitest.mjs",
+            "run",
+            "--no-file-parallelism",
+            "--maxWorkers=1",
+            "--testTimeout=15000",
+            "src/modules/billing/application/pilot-baseline-accounting.test.ts",
+            "src/modules/billing/infrastructure/pilot-runtime.test.ts",
+            "src/modules/billing/domain/pilot-accounting.test.ts",
+            "src/modules/billing/domain/pilot-policy.test.ts",
+            "src/lib/db/migrations.test.ts",
+            "src/modules/identity/infrastructure/integrated-migrations.test.ts",
+            "src/modules/identity/infrastructure/pglite-migrations.test.ts"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 37212,
+          "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/cce-checks/focused.log",
+          "sha256": "9926f827d92746532a8de6155931d7ad559ef70efd5efe8f3bcb2baad876a2b0"
+        },
+        {
+          "label": "typegen",
+          "sourceHead": "cce38e8a989356600e21e1c29322d0eafccd562d",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/next/dist/bin/next",
+            "typegen"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 1672,
+          "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/cce-checks/typegen.log",
+          "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+        },
+        {
+          "label": "typecheck",
+          "sourceHead": "cce38e8a989356600e21e1c29322d0eafccd562d",
+          "argv": [
+            "/workspace/slowlane-toolchain/node_modules/.bin/node",
+            "node_modules/typescript/bin/tsc",
+            "--noEmit"
+          ],
+          "exitCode": 0,
+          "elapsedMs": 43393,
+          "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/cce-checks/typecheck.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "focusedPassed": 46,
+      "focusedFiles": 7,
+      "qualification": "Focused suite, type generation and full TypeScript passed; lint failed before the explicit formatting correction. This historical attempt is not an overall green result."
+    },
+    "initialRemotePublication": {
+      "status": "PENDING",
+      "recordedAtUTC": "2026-10-30T01:14:56.450590+00:00",
+      "qualification": "Historical receipt state before Root published and verified the composed refs."
+    }
+  },
+  "canonicalBuild": {
+    "status": "PASS",
+    "sourceHead": "7eb0eeee488f576dc427e503793fc735c3c38c41",
+    "resultsFile": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/integrated-build/results.json",
+    "results": [
+      {
+        "label": "build",
+        "sourceHead": "7eb0eeee488f576dc427e503793fc735c3c38c41",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/next/dist/bin/next",
+          "build"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 65162,
+        "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/integrated-build/build.log",
+        "sha256": "0f125eb085ff80be2a98404936642c66caf98c6fe11982532eca443e4f5e04e7"
+      }
+    ],
+    "qualification": "Integrated production build passes; twelve reviewed source paths are byte-identical to final QA. Later full combined integration CI is recorded separately at its exact documentation/source pin."
+  },
+  "fullCI": {
+    "status": "COMPLETED",
+    "runId": 40984793228,
+    "jobId": 123833172523,
+    "conclusion": "SUCCESS",
+    "checks": {
+      "lint": "PASS",
+      "typecheck": "PASS",
+      "tests": "PASS",
+      "build": "PASS"
+    },
+    "qualification": "Root verified completed combined integration CI at exact 7b66dbb. Skipped and TODO cases remain explicit; partial author branch CI is not acceptance. Native, default mutation binding, real user/provider/browser and journey acceptance remain OPEN.",
+    "sourceHead": "7b66dbb33639b6114f392b6c4d064294bb9e250a",
+    "web": {
+      "passed": 1311,
+      "skipped": 181,
+      "todo": 11,
+      "passedFiles": 208,
+      "skippedFiles": 20
+    },
+    "packagesPassed": 34,
+    "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/github-ci-green-123833172523.log",
+    "sha256": "094ec41eaffa9e0d8b3084affb68e6f8b6d1b043d6c8bd3d073de58735cac765"
+  },
+  "remainingGates": [
+    "Native PostgreSQL concurrency, row-lock waits, constraints and driver behavior remain OPEN.",
+    "Current-main native/bootstrap helper profile and executable fixture authority remain unissued; excluded native test and seven helpers were not imported or executed.",
+    "Actual FirstOwner factory, fixed producer adapters, default mutation binding and caller integration remain OPEN.",
+    "Real user enrollment, provider authorization, storage/browser/persisted-state and every included MVP journey remain OPEN."
+  ],
+  "nativeAuthorityIssued": false,
+  "pilotRuntimeReady": false,
+  "defaultMutationBindingReady": false,
+  "allDomainsAccepted": false,
+  "mvpComplete": false,
+  "qualification": "Portable canonical compatibility and bounded source evidence only. No production DDL application, native target, bootstrap, deployment, quota activation, provider call or grant to a real actor.",
+  "remotePublication": {
+    "status": "REMOTELY_VERIFIED",
+    "sourcePublicationHead": "05cb89c306df1bfc14f0e88ba33df7c3740d030b",
+    "finalDocumentationHead": "7b66dbb33639b6114f392b6c4d064294bb9e250a",
+    "verifiedAtUTC": "2026-10-30T01:16:12.826148+00:00",
+    "evidenceFile": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/publication.json",
+    "evidenceSha256": "7892273b1a94e180cc5c7dd046a30418c8e0f2a848780750cc90db8100598c75",
+    "observedRefs": {
+      "refs/heads/MichaelF/slowlane-cloud-integration-20261026": "05cb89c306df1bfc14f0e88ba33df7c3740d030b",
+      "refs/heads/MichaelF/slowlane-pilot-canonical-qa-20261030": "e3de6a6751bd29e5a41722a9523f6de00f302da9",
+      "refs/heads/MichaelF/slowlane-pilot-canonical-source-20261030": "0f786a4c85bff81566a55cb5b2f40139668182fa",
+      "refs/heads/MichaelF/slowlane-pilot-canonical-tests-20261030": "0d080dfa0bf1e188de4023dd0a6a621457b8c96a",
+      "refs/heads/MichaelF/slowlane-workspace-session-integration-20261030": "05cb89c306df1bfc14f0e88ba33df7c3740d030b",
+      "refs/heads/main": "1ef214ccd5528e5ced54afcac2a7257774a96ca6"
+    },
+    "finalRemoteVerification": "7b66dbb33639b6114f392b6c4d064294bb9e250a\trefs/heads/MichaelF/slowlane-cloud-integration-20261026",
+    "qualification": "Provenance only; tracked source/test inputs are composed only on QA and integration. Isolated author branch CI is not acceptance evidence.",
+    "authoritativeComposition": [
+      "e3de6a6751bd29e5a41722a9523f6de00f302da9",
+      "7eb0eeee488f576dc427e503793fc735c3c38c41",
+      "05cb89c306df1bfc14f0e88ba33df7c3740d030b",
+      "7b66dbb33639b6114f392b6c4d064294bb9e250a"
+    ]
+  }
+}
