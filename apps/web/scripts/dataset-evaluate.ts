@@ -40,5 +40,4 @@ const results = corpus.flatMap((record) =>
     ),
   })),
 );
-// Print scores and identifiers only, never the permissioned body text.
 console.log(JSON.stringify({ schemaVersion: 1, recordings: results }, null, 2));

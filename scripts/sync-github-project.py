@@ -26,7 +26,6 @@ def sync():
         if required not in options:
             raise ValueError(f"Project Status must contain {required!r}")
 
-    # Both issue and project-item pagination are explicit; never truncate a backlog.
     query = """
       query($project: ID!, $endCursor: String) {
         node(id: $project) {

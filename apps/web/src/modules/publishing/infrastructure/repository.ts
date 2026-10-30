@@ -642,7 +642,6 @@ export class PublishingRepository {
         fence: publishingJobs.fence,
       });
     if (job) return job;
-    // A crashed worker with an effect marker must be reconciled, never re-sent.
     await this.tx
       .update(publishingJobs)
       .set({ status: "attention", reason: "effect_requires_reconciliation" })

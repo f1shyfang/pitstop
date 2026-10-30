@@ -218,8 +218,6 @@ describe("workspace API request lifecycle", () => {
       render(<CaptureRequest capture={capture} />);
       await waitFor(() => expect(retained).toBeTypeOf("function"));
 
-      // Change the authoritative snapshot without rendering first. A retained
-      // callback must still observe the new Identity state before dispatch.
       activeWorkspace = makeWorkspace(change);
 
       await expect(

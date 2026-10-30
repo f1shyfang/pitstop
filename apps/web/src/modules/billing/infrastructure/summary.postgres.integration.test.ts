@@ -9,7 +9,6 @@ vi.mock("@clerk/nextjs/server", () => ({
   currentUser: vi.fn(),
 }));
 
-// Historical native fixtures require their own explicit target, separate from CI.
 const connectionString = process.env.BILLING_SUMMARY_TEST_DATABASE_URL;
 const TEST_DATABASE = "slowlane_test_summary_20261026";
 type NativeSummaryData = {

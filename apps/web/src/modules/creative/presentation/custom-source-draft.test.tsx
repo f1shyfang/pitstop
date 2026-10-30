@@ -548,7 +548,6 @@ describe("Custom source draft flow", () => {
       queryFor(path).has("cursor")
         ? { media: [{ ...imageA }, imageB], nextCursor: null }
         : { media: [imageA], nextCursor: "page-2" };
-    // Trigger a fresh first-page query with the test page fixture.
     fireEvent.change(screen.getByLabelText("Find in workspace media"), {
       target: { value: "product" },
     });

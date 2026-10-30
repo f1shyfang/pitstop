@@ -601,8 +601,6 @@ function Library({
       setPreviewError("Select a workspace before previewing media.");
       return;
     }
-    // The same-origin route rechecks the current workspace and exact ready
-    // media version, then redirects to a short-lived private object URL.
     setPreview((current) => ({
       ...current,
       [item.id]: `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(item.id)}/preview?version=${encodeURIComponent(String(item.version))}`,

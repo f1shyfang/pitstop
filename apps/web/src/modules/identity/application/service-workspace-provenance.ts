@@ -45,8 +45,6 @@ export async function requireServiceOwnerProvenanceInTransaction(
     throw new IdentityError("NOT_FOUND", "Resource not found.");
 
   await requireServiceWorkspaceInTransaction(tx, capability, scope, "owner");
-  // Recheck after the locking/authorization query. In particular, a disabled
-  // purpose during a real lock wait must not yield a provenance snapshot.
   assertServiceCapability(capability, capability.purpose);
 
   const [workspace] = await tx
@@ -83,8 +81,6 @@ export async function requireServiceOwnerProvenanceInTransaction(
   if (!Number.isSafeInteger(workspace.version) || workspace.version < 1)
     throw new IdentityError("NOT_FOUND", "Resource not found.");
 
-  // This final assertion is an observation of process configuration. The
-  // existing capability carries no expiry or database-versioned scope epoch.
   assertServiceCapability(capability, capability.purpose);
   return Object.freeze({
     workspaceId: workspace.id as WorkspaceId,

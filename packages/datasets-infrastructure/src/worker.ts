@@ -36,7 +36,6 @@ export class DatasetWorker {
   ) {}
   async claim(): Promise<Job | undefined> {
     return this.service.db.transaction(async (db) => {
-      // Serialize global-cap decisions, then immediately release locks before work.
       await db.query(
         "SELECT id FROM dataset_workspaces ORDER BY id FOR UPDATE",
       );
@@ -333,7 +332,6 @@ export class DatasetWorker {
         await this.publish(job, async () => {});
         return;
       }
-      // Downstream embeddings additionally require every source to permit external processing.
       const [blocked] = await s.db.query(
         "SELECT e.id FROM dataset_evidence e JOIN dataset_recordings r ON r.id=e.recording_id WHERE e.post_id=$1 AND r.permissions->>'externalModel' IS DISTINCT FROM 'allowed' LIMIT 1",
         [p.id],
@@ -429,8 +427,6 @@ export class DatasetWorker {
     occurrenceKey: string,
     model: string,
   ) {
-    // Exact same body/author in a shared source frame is a safe continuation
-    // across adjacent batches. Mere text similarity remains review-only.
     const sameRegion = (
       a: Observation["evidence"][number],
       b: Observation["evidence"][number],
@@ -501,7 +497,6 @@ export class DatasetWorker {
         return;
       }
     }
-    // Never auto-merge fuzzy/short-text matches without shared-frame evidence.
     const id = randomUUID(),
       revision = randomUUID();
     const supplied = new Map(frames.map((f) => [f.id, f]));
@@ -590,6 +585,49 @@ export class DatasetWorker {
     );
     await bump(db, job.workspace_id);
   }
+  private async eraseCanonicalPostsAndAliases(
+    db: Database,
+    workspaceId: string,
+    subjectId: string,
+    recording: boolean,
+  ) {
+    const affected = await db.query(
+      `WITH RECURSIVE affected(id) AS (
+        SELECT id FROM dataset_posts WHERE workspace_id=$1 AND ${recording ? "id IN (SELECT post_id FROM dataset_evidence WHERE recording_id=$2)" : "id=$2"}
+        UNION
+        SELECT p.id FROM dataset_posts p JOIN affected a ON p.canonical_id=a.id WHERE p.workspace_id=$1
+      ) SELECT id FROM affected`,
+      [workspaceId, subjectId],
+    );
+    if (recording)
+      await db.query("DELETE FROM dataset_evidence WHERE recording_id=$1", [
+        subjectId,
+      ]);
+    for (const post of affected) {
+      const postId = String(post.id);
+      await db.query(
+        "DELETE FROM dataset_embeddings WHERE revision_id IN (SELECT id FROM dataset_revisions WHERE post_id=$1)",
+        [postId],
+      );
+      await db.query("DELETE FROM dataset_evidence WHERE post_id=$1", [postId]);
+      await db.query("DELETE FROM dataset_revisions WHERE post_id=$1", [
+        postId,
+      ]);
+      await db.query(
+        "DELETE FROM dataset_duplicates WHERE left_id=$1 OR right_id=$1",
+        [postId],
+      );
+      await db.query(
+        "UPDATE dataset_posts SET current_revision_id=NULL,deleted_at=coalesce(deleted_at,now()) WHERE id=$1",
+        [postId],
+      );
+      await db.query(
+        "UPDATE dataset_decisions SET reason='' WHERE subject_id=$1",
+        [postId],
+      );
+    }
+  }
+
   async cleanup(job: Job) {
     const s = this.service;
     const recording = job.payload.kind === "recordings";
@@ -617,45 +655,12 @@ export class DatasetWorker {
         [job.workspace_id],
       );
       await this.guard(db, job);
-      // Evidence moves to the canonical post on merge. Retained aliases may
-      // form a chain, so erase their revisions with the canonical dependency.
-      const affected = await db.query(
-        `WITH RECURSIVE affected(id) AS (
-          SELECT id FROM dataset_posts WHERE workspace_id=$1 AND ${recording ? "id IN (SELECT post_id FROM dataset_evidence WHERE recording_id=$2)" : "id=$2"}
-          UNION
-          SELECT p.id FROM dataset_posts p JOIN affected a ON p.canonical_id=a.id WHERE p.workspace_id=$1
-        ) SELECT id FROM affected`,
-        [job.workspace_id, row.id],
+      await this.eraseCanonicalPostsAndAliases(
+        db,
+        job.workspace_id,
+        String(row.id),
+        recording,
       );
-      if (recording)
-        await db.query("DELETE FROM dataset_evidence WHERE recording_id=$1", [
-          row.id,
-        ]);
-      for (const p of affected) {
-        // Conservatively erase dependent revisions; remaining recordings may be
-        // re-extracted rather than retaining text whose deleted-source support
-        // cannot be proven field by field.
-        await db.query(
-          "DELETE FROM dataset_embeddings WHERE revision_id IN (SELECT id FROM dataset_revisions WHERE post_id=$1)",
-          [p.id],
-        );
-        await db.query("DELETE FROM dataset_evidence WHERE post_id=$1", [p.id]);
-        await db.query("DELETE FROM dataset_revisions WHERE post_id=$1", [
-          p.id,
-        ]);
-        await db.query(
-          "DELETE FROM dataset_duplicates WHERE left_id=$1 OR right_id=$1",
-          [p.id],
-        );
-        await db.query(
-          "UPDATE dataset_posts SET current_revision_id=NULL,deleted_at=coalesce(deleted_at,now()) WHERE id=$1",
-          [p.id],
-        );
-        await db.query(
-          "UPDATE dataset_decisions SET reason='' WHERE subject_id=$1",
-          [p.id],
-        );
-      }
       await db.query(
         "UPDATE dataset_exports SET object_key=NULL,items='[]'::jsonb,status='stale' WHERE workspace_id=$1",
         [job.workspace_id],

@@ -18,6 +18,7 @@ const schema = z.object({
   visionModel: optionalText,
   classificationModel: optionalText,
   embeddingModel: optionalText,
+  answerModel: optionalText,
   maxAiCalls: z.coerce.number().int().min(0).max(100000).default(0),
 });
 export function datasetConfiguration() {
@@ -32,6 +33,7 @@ export function datasetConfiguration() {
     visionModel: process.env.DATASET_VISION_MODEL,
     classificationModel: process.env.DATASET_CLASSIFICATION_MODEL,
     embeddingModel: process.env.DATASET_EMBEDDING_MODEL,
+    answerModel: process.env.DATASET_ANSWER_MODEL,
     maxAiCalls: process.env.DATASET_MAX_AI_CALLS,
   });
 }

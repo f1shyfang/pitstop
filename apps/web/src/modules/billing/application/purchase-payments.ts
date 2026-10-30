@@ -467,15 +467,11 @@ function asEvidence(
   const paid = BigInt(provider.paidMinor);
   const refunded = BigInt(provider.refundedMinor);
   const reportedAuthorized = BigInt(provider.authorizedMinor);
-  // `authorized_minor` is the amount currently capturable, not a history field. Once the
-  // provider says the authorization is no longer valid/capturable, retain the expiry timestamp
-  // as history but zero the live capacity projection.
   const authorized =
     provider.authorizationValid && !provider.canceled && !provider.settled
       ? reportedAuthorized
       : BigInt(0);
   const expected = BigInt(binding.amountMinor);
-  // Paid requires full amount and exact currency. Inconsistent/partial evidence is never promoted to paid.
   const exact =
     provider.currency.toUpperCase() === binding.currency &&
     provider.amountMinor === binding.amountMinor;
@@ -632,8 +628,6 @@ export function createPurchasePaymentActions(
     );
     if (priorUrl)
       return { checkoutUrl: safeCheckoutUrl(priorUrl), evidence: intent };
-    // The transaction inserted an immutable purchase intent and provider outbox item before any
-    // network request. The provider key is stable across retries, so ambiguous responses recover.
     const remote = await deps.provider.createCheckout(binding);
     const checkoutUrl = safeCheckoutUrl(remote.url);
     const evidence = await deps.repository.transaction(
@@ -674,8 +668,6 @@ export function createPurchasePaymentActions(
   ) {
     if (!uuid.test(operationId))
       throw new BillingError("INVALID_INPUT", "Operation id is invalid");
-    // Verify the service capability before reading financial evidence. In particular, an
-    // authorization failure must never fall through the provider-outage reconciliation path.
     await authorize(context, operationId, context.workspaceId);
     const evidence = await deps.repository.transaction(
       operationId,
@@ -707,7 +699,6 @@ export function createPurchasePaymentActions(
     try {
       observed = await deps.provider.retrieve(evidence, evidence);
     } catch {
-      // Only provider lookup failure is uncertain. Authorization and repository errors propagate.
       return deps.repository.transaction(operationId, async (tx) => {
         const current = await tx.find(operationId);
         if (
@@ -1282,8 +1273,6 @@ export function createPurchasePaymentActions(
     try {
       let observed: ProviderPurchaseState;
       if (selection.replay) {
-        // An earlier request may have reached Stripe even though the local commit did not.
-        // Retrieve this exact immutable payment intent before any retry can issue another capture.
         observed = await deps.provider.retrieve(evidence, evidence);
         const recovered = asEvidence(
           evidence,
@@ -1406,8 +1395,6 @@ export function createPurchasePaymentActions(
   };
 }
 
-// Tests/composition may supply a verifier explicitly. Production exports lazily load the real
-// durable Stripe/Identity composition and remain fail-closed for unavailable authorities.
 let configuredActions: PurchasePaymentActions | null = null;
 export function configurePurchasePaymentActions(
   deps: PurchasePaymentDependencies,

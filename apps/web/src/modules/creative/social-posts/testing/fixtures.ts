@@ -8,7 +8,6 @@ import type {
 } from "../domain/contracts";
 import type { Operation } from "../domain/operations";
 
-// Test-only owner snapshots. No production composition imports this module.
 export const now = Date.parse("2026-10-29T10:00:00Z");
 export const ref = (id: string): Ref => ({
   id,

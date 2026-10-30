@@ -3879,9 +3879,6 @@ const native = describe.skipIf(!connectionString)(
           lease_until: null,
         });
 
-        // Once capture is genuinely admitted, missing origin-unit history must
-        // preserve the financial proof and leave the order on reconciliation
-        // hold. It must never revive supplier work or issue another capture.
         await observerDb`
           delete from provisioning_outbox
           where idempotency_key=${`capture-projection-refund:${unresolvedOperationId}`}

@@ -24,6 +24,7 @@ import {
   type BillingDatabase,
   type BillingTransaction,
   createCreditLedger,
+  createTransactionCreditLedger,
 } from "../application/credit-ledger";
 import { BillingError, type WorkspaceContext } from "../domain/contracts";
 
@@ -94,20 +95,7 @@ export function createResearchBillingAdapter<
   const serviceCapability =
     input.serviceCapability ??
     (() => serviceCapabilityForCli("intelligence.jobs.run"));
-  // This instance is used only for its supplied-transaction reserve method. Calling its public
-  // transaction-opening methods is an explicit programming error.
-  const ledger = createCreditLedger(
-    {
-      transaction: async () => {
-        throw new BillingError(
-          "CONFIGURATION_UNAVAILABLE",
-          "Research billing requires the caller-owned transaction",
-          true,
-        );
-      },
-    } as unknown as BillingDatabase,
-    input.authorization,
-  );
+  const ledger = createTransactionCreditLedger(input.authorization);
 
   async function resolve(
     tx: Tx,
@@ -272,7 +260,6 @@ export function createResearchBillingAdapter<
             "FORBIDDEN",
             "Research settlement proof scope is invalid",
           );
-        // Re-resolve within the ledger's same transaction and service capability boundary.
         const proof = await resolve(settlementTx as Tx, {
           reservationId: live.reservationId,
           usageReference,

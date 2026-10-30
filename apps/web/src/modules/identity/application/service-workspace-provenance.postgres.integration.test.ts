@@ -291,8 +291,6 @@ const native = describe.skipIf(!databaseUrl)(
         )
           throw new Error(`Canonical fixture migration changed: ${name}`);
         let migration = canonical;
-        // Hash the canonical bytes first. Only schema qualification is remapped
-        // to keep every relation inside this test's unique isolated namespace.
         migration = migration.replaceAll('"public".', `"${schemaName}".`);
         migration = migration.replaceAll("public.", `"${schemaName}".`);
         for (const statement of migration
@@ -480,8 +478,6 @@ const native = describe.skipIf(!databaseUrl)(
       });
       await addMember(workspace.id, successor);
 
-      // Pause the existing Identity transfer API after its real workspace lock
-      // is acquired. The independent provenance transaction must block there.
       let locked!: () => void;
       let release!: () => void;
       const lockReady = new Promise<void>((resolve) => (locked = resolve));

@@ -367,8 +367,6 @@ export function applyPilotSettlementRevision(
     delta: {
       committed: deltaOf(before?.committed, next.line.committed),
       released: deltaOf(before?.released, next.line.released),
-      // A null prior revision means the persisted reservation's original hold is already in
-      // global usage. Do not count it as a new hold when applying the first measured result.
       held: signedDelta(
         before?.stillHeld ?? next.line.originallyHeld,
         next.line.stillHeld,

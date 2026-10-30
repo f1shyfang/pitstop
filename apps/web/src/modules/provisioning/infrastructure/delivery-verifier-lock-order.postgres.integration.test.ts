@@ -112,9 +112,7 @@ async function resolveInstalledDependencyManifest(
         version?: string;
       };
       if (manifest.name === dependency && manifest.version) return manifestPath;
-    } catch {
-      /* Check the next physical Node resolution root. */
-    }
+    } catch {}
   }
   throw new Error(
     `Required installed dependency manifest cannot be resolved from ${parentManifestPath}: ${dependency}`,
@@ -949,8 +947,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
     }
 
     function trackDeferredSqlChain(promise: Promise<unknown>): void {
-      // Individual deferred SQL chains report failures to their owning business
-      // task; retain their completion without reclassifying expected query errors.
       ownedTasks.push(
         promise.then(
           () => undefined,
@@ -1006,13 +1002,17 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
       );
     }
 
-    // biome-ignore lint/suspicious/noExplicitAny: postgres-js exposes a generic tagged-query callable.
-    function guardedSql<T extends (...args: any[]) => any>(
+    function guardedSql<T extends object>(
       client: T,
       mode: "work" | "cleanup" = "work",
     ): T {
-      return new Proxy(client, {
-        apply(target, thisArg, args) {
+      if (typeof client !== "function")
+        throw new TypeError(
+          "The SQL guard requires a callable postgres client.",
+        );
+      const callable = client as T & ((...args: unknown[]) => unknown);
+      return new Proxy(callable, {
+        apply(target, thisArg, args: unknown[]) {
           if (mode === "cleanup") allowCleanupSql("tagged query", args);
           else checkWork("postgres tagged-query dispatch");
           return guardDeferred(
@@ -1028,8 +1028,8 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             if (mode === "cleanup") allowCleanupSql(key, args);
             else checkWork(`postgres ${String(key)} dispatch`);
             if (key === "begin" && typeof args[0] === "function") {
-              const callback = args[0] as (tx: T) => unknown;
-              args[0] = (tx: T) => callback(guardedSql(tx, mode));
+              const callback = args[0] as (tx: object) => unknown;
+              args[0] = (tx: object) => callback(guardedSql(tx, mode));
             }
             const result = Reflect.apply(value, target, args);
             return key === "begin" || key === "end"
@@ -1502,9 +1502,7 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               };
               if (manifest.name === packageName && manifest.version)
                 return { manifestPath, manifest };
-            } catch {
-              /* Walk to the owning package root. */
-            }
+            } catch {}
             directory = dirname(directory);
           }
           throw new Error(
@@ -1941,8 +1939,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         );
       };
       try {
-        // Reserve cancellation and bounded original-client closes before waiting
-        // for any transaction or query that may be stuck behind a held lock.
         if (cleanupAdmin && adminIdentity && authority && ownedSessions.size)
           await attemptBounded(
             "exact owned cancellation",
@@ -3614,8 +3610,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               originalInput,
             };
 
-          // This canonical-valid synthetic row is historical fixture setup only:
-          // it creates the current proof without advancing order or unit state.
           const historicalPayload = {
             operationId: candidate.supplierId,
             status: "delivered",
@@ -5504,9 +5498,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
         );
         const collisionOutboxId = randomUUID();
         const collisionIdempotencyKey = `collision-writer:${collisionForeign.input.orderId}:${collisionOutboxId}`;
-        // The real runner claims eligible rows FIFO by created_at. This
-        // schema-valid fixture timestamp prioritizes this new tuple ahead of
-        // still-pending cancellation work without changing or consuming it.
         await observerDb`
         insert into provisioning_outbox
           (id,event_id,workspace_id,order_id,topic,idempotency_key,payload,status,created_at)
@@ -6473,8 +6464,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             paid_minor: "1200",
           });
           expect(successfulC1aPayment?.evidence_version).toBeGreaterThan(1);
-          // The capture-lookup handoff carries the capture effect's request ID;
-          // the projection reader matches that ID against the persisted effect.
           const projectionOperationId = captureRequestId;
           const projectionOutboxId = randomUUID();
           const projectionOutboxKey = `delivery-verifier-projection:${randomUUID()}`;
@@ -6547,8 +6536,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             payment_state: "confirmed",
             recovery_state: "clear",
           });
-          // Fixture-only replay for the two immediate projection-race schedules,
-          // while the capture is paid and no refund or quarantine hold exists.
           const resetProjection = async () => {
             const [orderBeforeReset] = await observerDb<
               { payment_state: string; recovery_state: string }[]
@@ -6627,8 +6614,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               and payload->>'operationId'=${projectionOperationId}
           `;
           };
-          // Replay the lookup after supplier digest quarantine. Requeue only the
-          // handoff/outbox; keep the resulting order hold and Billing evidence.
           const requeueProjectionPreservingHold = async () => {
             const readReplayState = async () => {
               const [state] = await observerDb<
@@ -6679,7 +6664,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
               from provisioning_orders orders
               join billing_purchase_payments payment
                 on payment.order_id=orders.id
-                -- billing_purchase_payments.workspace_id is text in 0010_billing.sql.
                 and payment.workspace_id=orders.workspace_id::text
               join provisioning_events event
                 on event.id=${eventId}::uuid
@@ -7034,9 +7018,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
             cancelCallsBeforePaidCancellation,
           );
 
-          // Synthetic pending-order replay for the refund/verifier lock race;
-          // keep the paid Billing evidence authoritative and verify the prior
-          // projected tuple before applying this fixture-only state setup.
           const [beforeRefundReplayOrder] = await observerDb<
             { payment_state: string; recovery_state: string }[]
           >`
@@ -7218,9 +7199,6 @@ const native = describe.skipIf(!NATIVE_OPT_IN)(
           });
 
           const mainQuarantineOutboxId = randomUUID();
-          // Keep the later real global claimNext focused on this explicitly
-          // constructed quarantine tuple; older pending cancellation work stays
-          // intact and is neither marked complete nor treated as executed.
           await observerDb`
           update provisioning_operations set dispatch_status='unknown',
             lease_owner=null,lease_until=null

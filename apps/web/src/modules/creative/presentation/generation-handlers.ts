@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { formats } from "@/components/fastlane/data";
 import {
-  createGenerationService,
+  type createGenerationService,
   GenerationConflictError,
   GenerationUnavailableError,
   GenerationValidationError,

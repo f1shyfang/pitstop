@@ -25,7 +25,6 @@ export function createPlanningInternalRunHandler(input: {
         requestId,
       );
     try {
-      // Authenticate the purpose-scoped bearer capability before reading controls or touching job storage.
       const capability = await input.authorize(request, "planning.jobs.run");
       if (capability.purpose !== "planning.jobs.run")
         return error(
