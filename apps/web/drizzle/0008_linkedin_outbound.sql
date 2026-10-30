@@ -10,6 +10,8 @@ CREATE TABLE "outbound_acceptances" (
 	"context_id" uuid NOT NULL,
 	"validation_id" uuid NOT NULL,
 	"identity" jsonb NOT NULL,
+	"active" boolean DEFAULT true NOT NULL,
+	"invalidated_at" timestamp with time zone,
 	"acknowledged_warning_ids" jsonb NOT NULL,
 	CONSTRAINT "outbound_acceptances_ws_id" UNIQUE("workspace_id","id")
 );
@@ -23,6 +25,7 @@ CREATE TABLE "outbound_attempts" (
 	"ordinal" integer NOT NULL,
 	"fence" integer NOT NULL,
 	"attempt_key" uuid NOT NULL,
+	"provider_evidence" jsonb,
 	"state" text NOT NULL,
 	"deadline" timestamp with time zone NOT NULL,
 	CONSTRAINT "outbound_attempts_ws_id" UNIQUE("workspace_id","id"),
@@ -178,7 +181,10 @@ CREATE TABLE "outbound_billing_obligations" (
 	"request_id" uuid NOT NULL,
 	"job_id" uuid NOT NULL,
 	"reservation_id" uuid NOT NULL,
-	"quoted_amount" integer NOT NULL,
+	"quote_id" uuid NOT NULL,
+	"provider_evidence_id" uuid,
+	"cleanup_updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"quoted_amount" bigint NOT NULL,
 	"policy_version" text NOT NULL,
 	"action" text NOT NULL,
 	"state" text NOT NULL,
@@ -371,11 +377,10 @@ ALTER TABLE "outbound_validations" ADD CONSTRAINT "outbound_validations_actor_id
 ALTER TABLE "outbound_validations" ADD CONSTRAINT "outbound_validations_workspace_id_draft_id_slot_revision_id_outbound_message_revisions_workspace_id_draft_id_slot_id_fk" FOREIGN KEY ("workspace_id","draft_id","slot","revision_id") REFERENCES "public"."outbound_message_revisions"("workspace_id","draft_id","slot","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "outbound_validations" ADD CONSTRAINT "outbound_validations_workspace_id_prospect_id_draft_id_outbound_draft_sets_workspace_id_prospect_id_id_fk" FOREIGN KEY ("workspace_id","prospect_id","draft_id") REFERENCES "public"."outbound_draft_sets"("workspace_id","prospect_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "outbound_validations" ADD CONSTRAINT "outbound_validations_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk" FOREIGN KEY ("workspace_id","prospect_id","context_id") REFERENCES "public"."outbound_contexts"("workspace_id","prospect_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "outbound_active_acceptance" ON "outbound_acceptances" USING btree ("workspace_id","draft_id","slot") WHERE "outbound_acceptances"."active";--> statement-breakpoint
 CREATE INDEX "outbound_runnable" ON "outbound_jobs" USING btree ("state","available_at");--> statement-breakpoint
 CREATE INDEX "outbound_usage_window" ON "outbound_usage_events" USING btree ("workspace_id","kind","created_at");
 --> statement-breakpoint
--- SQL-only invariants Drizzle does not model. These belong in the eventual
--- additive migration; this candidate is not registered/applied by db:migrate.
 CREATE FUNCTION outbound_draft_identity_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.prospect_id IS DISTINCT FROM OLD.prospect_id OR NEW.mode IS DISTINCT FROM OLD.mode THEN

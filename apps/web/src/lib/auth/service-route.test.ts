@@ -4,6 +4,8 @@ import { isServiceRoute } from "./service-route";
 describe("service-authenticated routes", () => {
   it.each([
     "/api/internal/creative/runner",
+    "/api/internal/creative/outbound/run",
+    "/api/internal/creative/outbound/reconcile",
     "/api/internal/brand/refresh-jobs",
     "/api/internal/jobs/advertising/run",
     "/api/internal/jobs/identity-invitations/run",

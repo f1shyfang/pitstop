@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,9 +13,7 @@ import { contextSchema } from "../domain/schemas";
 import { outboundPersistence } from "./persistence";
 import * as outboundSchema from "./schema";
 
-// No DATABASE_URL fallback. Missing native execution is a blocked Stage2 gate,
-// not replaced by PGlite or a mock pass. An explicitly supplied unsafe URL fails.
-const connectionString = process.env.TEST_DATABASE_URL_UNPOOLED;
+const connectionString = process.env.OUTBOUND_TEST_DATABASE_URL;
 const suite = describe.skipIf(!connectionString);
 const brief: Brief = {
   sender: "Sam, founder",
@@ -51,7 +49,7 @@ suite("outbound candidate on isolated native PostgreSQL (required stage gate)", 
   const migrations = new URL("../../../../../drizzle/", import.meta.url);
   beforeAll(async () => {
     if (!connectionString)
-      throw new Error("TEST_DATABASE_URL_UNPOOLED is required");
+      throw new Error("OUTBOUND_TEST_DATABASE_URL is required");
     const url = new URL(connectionString);
     if (
       !["postgres:", "postgresql:"].includes(url.protocol) ||
@@ -72,41 +70,43 @@ suite("outbound candidate on isolated native PostgreSQL (required stage gate)", 
       prepare: false,
       connect_timeout: 5,
       connection: {
-        search_path: namespace,
+        search_path: `${namespace},public`,
         statement_timeout: 10_000,
         lock_timeout: 5_000,
       },
     } as const;
     client = postgres(connectionString, options);
     secondClient = postgres(connectionString, options);
-    const names = (await readdir(migrations))
-      .filter((name) => /^00(?:0\d|1[0-2])_.+\.sql$/.test(name))
-      .sort();
-    expect(names).toHaveLength(13);
+    const journal = JSON.parse(
+      await readFile(new URL("meta/_journal.json", migrations), "utf8"),
+    ) as { entries: { tag: string }[] };
+    const names = journal.entries
+      .filter((entry) => entry.tag !== "0008_linkedin_outbound")
+      .map((entry) => `${entry.tag}.sql`);
+    expect(names).toContain("0013_brand_demo_refresh_admission.sql");
     for (const name of names)
       await migrate(await readFile(new URL(name, migrations), "utf8"));
-    // Populate the integrated base before the candidate. The candidate must not
-    // reset or replace existing Identity/user/domain state.
-    await client`insert into users (id,clerk_user_id,email) values (${ownerId},'outbound_owner_fixture','owner@outbound.invalid'), (${memberId},'outbound_member_fixture','member@outbound.invalid')`;
-    await client`insert into identity_workspaces (id,name,owner_user_id) values (${workspaceOne},'Outbound one',${ownerId}), (${workspaceTwo},'Outbound two',${memberId})`;
-    await client`insert into identity_memberships (workspace_id,user_id) values (${workspaceOne},${ownerId}), (${workspaceOne},${memberId}), (${workspaceTwo},${memberId})`;
+    await client.begin(async (fixtureTx) => {
+      await fixtureTx`insert into users (id,clerk_user_id,email) values (${ownerId},'outbound_owner_fixture','owner@outbound.invalid'), (${memberId},'outbound_member_fixture','member@outbound.invalid')`;
+      await fixtureTx`insert into identity_workspaces (id,name,owner_user_id) values (${workspaceOne},'Outbound one',${ownerId}), (${workspaceTwo},'Outbound two',${memberId})`;
+      await fixtureTx`insert into identity_memberships (workspace_id,user_id) values (${workspaceOne},${ownerId}), (${workspaceOne},${memberId}), (${workspaceTwo},${memberId})`;
+    });
     await migrate(
-      await readFile(
-        new URL("./schema-candidate.sql", import.meta.url),
-        "utf8",
-      ),
+      await readFile(new URL("0008_linkedin_outbound.sql", migrations), "utf8"),
     );
     const schema = { ...sharedSchema, ...outboundSchema };
     app = drizzle(client, { schema }) as AppDb;
     secondApp = drizzle(secondClient, { schema }) as AppDb;
   }, 60_000);
   async function migrate(source: string) {
-    for (const statement of source
-      .replaceAll('"public".', `"${namespace}".`)
-      .split(/-->\s*statement-breakpoint/g)
-      .map((part) => part.trim())
-      .filter(Boolean))
-      await client.unsafe(statement);
+    await client.begin(async (tx) => {
+      for (const statement of source
+        .replaceAll('"public".', `"${namespace}".`)
+        .split(/-->\s*statement-breakpoint/g)
+        .map((part) => part.trim())
+        .filter(Boolean))
+        await tx.unsafe(statement);
+    });
   }
   afterAll(async () => {
     if (secondClient) await secondClient.end({ timeout: 3 });
@@ -149,7 +149,7 @@ suite("outbound candidate on isolated native PostgreSQL (required stage gate)", 
       facts: [],
       conflicts: [],
     });
-    await client`insert into outbound_contexts (id,workspace_id,actor_id,prospect_id,prospect_revision_id,brief_revision_id,snapshot,digest) values (${contextId},${workspaceOne},${ownerId},${savedProspect.id},${savedProspect.revisionId},${savedBrief.revisionId},${client.json(snapshot)},'test-only-context-digest')`;
+    await client`insert into outbound_contexts (id,workspace_id,actor_id,prospect_id,prospect_revision_id,brief_revision_id,snapshot,digest) values (${contextId},${workspaceOne},${ownerId},${savedProspect.id},${savedProspect.revisionId},${savedBrief.revisionId},${JSON.stringify(snapshot)},'test-only-context-digest')`;
     await client`insert into outbound_draft_sets (id,workspace_id,actor_id,prospect_id,context_id,mode) values (${draftId},${workspaceOne},${ownerId},${savedProspect.id},${contextId},'existing_connection')`;
     return {
       brief: savedBrief,
@@ -223,7 +223,10 @@ suite("outbound candidate on isolated native PostgreSQL (required stage gate)", 
         (tx, scope) => outboundPersistence(tx, scope).readBrief(saved.id),
       ),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await client`delete from identity_memberships where workspace_id=${workspaceOne} and user_id=${ownerId}`;
+    await client.begin(async (fixtureTx) => {
+      await fixtureTx`update identity_workspaces set owner_user_id=${memberId} where id=${workspaceOne}`;
+      await fixtureTx`delete from identity_memberships where workspace_id=${workspaceOne} and user_id=${ownerId}`;
+    });
     await expect(
       transact((repo) => repo.readBrief(saved.id)),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
@@ -233,7 +236,7 @@ suite("outbound candidate on isolated native PostgreSQL (required stage gate)", 
     const first = await graph();
     const second = await graph();
     await expect(
-      client`insert into outbound_contexts (workspace_id,actor_id,prospect_id,prospect_revision_id,brief_revision_id,snapshot,digest) values (${workspaceOne},${ownerId},${second.prospect.id},${first.prospect.revisionId},${first.brief.revisionId},${client.json(first.snapshot)},'mismatch')`,
+      client`insert into outbound_contexts (workspace_id,actor_id,prospect_id,prospect_revision_id,brief_revision_id,snapshot,digest) values (${workspaceOne},${ownerId},${second.prospect.id},${first.prospect.revisionId},${first.brief.revisionId},${JSON.stringify(first.snapshot)},'mismatch')`,
     ).rejects.toMatchObject({ code: "23503" });
     await expect(
       client`insert into outbound_draft_sets (workspace_id,actor_id,prospect_id,context_id,mode) values (${workspaceOne},${ownerId},${second.prospect.id},${first.contextId},'existing_connection')`,
@@ -242,7 +245,7 @@ suite("outbound candidate on isolated native PostgreSQL (required stage gate)", 
       client`insert into outbound_draft_sets (workspace_id,actor_id,prospect_id,context_id,mode) values (${workspaceTwo},${memberId},${first.prospect.id},${first.contextId},'existing_connection')`,
     ).rejects.toMatchObject({ code: "23503" });
     await expect(
-      client`insert into outbound_prospect_revisions (workspace_id,actor_id,prospect_id,snapshot) values (${workspaceTwo},${memberId},${first.prospect.id},${client.json(prospect)})`,
+      client`insert into outbound_prospect_revisions (workspace_id,actor_id,prospect_id,snapshot) values (${workspaceTwo},${memberId},${first.prospect.id},${JSON.stringify(prospect)})`,
     ).rejects.toMatchObject({ code: "23503" });
   });
   it("prevents draft mode/prospect mutation and context adoption without epoch advancement", async () => {
@@ -256,7 +259,7 @@ suite("outbound candidate on isolated native PostgreSQL (required stage gate)", 
     ).rejects.toMatchObject({ code: "23514" });
     const nextContext = randomUUID();
     const snapshot = { ...first.snapshot, id: nextContext };
-    await client`insert into outbound_contexts (id,workspace_id,actor_id,prospect_id,prospect_revision_id,brief_revision_id,snapshot,digest) values (${nextContext},${workspaceOne},${ownerId},${first.prospect.id},${first.prospect.revisionId},${first.brief.revisionId},${client.json(snapshot)},'next')`;
+    await client`insert into outbound_contexts (id,workspace_id,actor_id,prospect_id,prospect_revision_id,brief_revision_id,snapshot,digest) values (${nextContext},${workspaceOne},${ownerId},${first.prospect.id},${first.prospect.revisionId},${first.brief.revisionId},${JSON.stringify(snapshot)},'next')`;
     await expect(
       client`update outbound_draft_sets set context_id=${nextContext} where id=${first.draftId}`,
     ).rejects.toMatchObject({ code: "23514" });
@@ -301,9 +304,9 @@ suite("outbound candidate on isolated native PostgreSQL (required stage gate)", 
     await client`insert into outbound_message_revisions (id,workspace_id,actor_id,draft_id,candidate_id,slot,text,code_point_count,provenance) values (${revisionId},${workspaceOne},${ownerId},${current.draftId},${candidateId},'initial','private saved draft',19,'edited')`;
     await client`insert into outbound_selections (workspace_id,actor_id,draft_id,slot,revision_id) values (${workspaceOne},${ownerId},${current.draftId},'initial',${revisionId})`;
     await client`insert into outbound_jobs (id,workspace_id,actor_id,prospect_id,draft_id,request_id,kind,state,deadline) values (${jobId},${workspaceOne},${ownerId},${current.prospect.id},${current.draftId},${requestId},'generation','settling',now()+interval '120 seconds')`;
-    await client`insert into outbound_staging (workspace_id,actor_id,prospect_id,draft_id,job_id,context_id,payload) values (${workspaceOne},${ownerId},${current.prospect.id},${current.draftId},${jobId},${current.contextId},${client.json({ privateText: "outbound sensitive staging fixture" })})`;
-    await client`insert into outbound_validations (id,workspace_id,actor_id,prospect_id,draft_id,slot,revision_id,context_id,identity_digest,identity,status) values (${validationId},${workspaceOne},${ownerId},${current.prospect.id},${current.draftId},'initial',${revisionId},${current.contextId},${randomUUID()},${client.json({ workspaceId: workspaceOne, draftId: current.draftId, slot: "initial", textRevisionId: revisionId, contextId: current.contextId, contextReviewVersion: 1, precedingRevisionIds: [], validatorVersion: "test-only-unreviewed" })},'pending')`;
-    await client`insert into outbound_billing_obligations (id,workspace_id,actor_id,request_id,job_id,reservation_id,quoted_amount,policy_version,action,state,disposition) values (${obligationId},${workspaceOne},${ownerId},${requestId},${jobId},${randomUUID()},10,'test-only','settle','unknown','pending')`;
+    await client`insert into outbound_staging (workspace_id,actor_id,prospect_id,draft_id,job_id,context_id,payload) values (${workspaceOne},${ownerId},${current.prospect.id},${current.draftId},${jobId},${current.contextId},${JSON.stringify({ privateText: "outbound sensitive staging fixture" })})`;
+    await client`insert into outbound_validations (id,workspace_id,actor_id,prospect_id,draft_id,slot,revision_id,context_id,identity_digest,identity,status) values (${validationId},${workspaceOne},${ownerId},${current.prospect.id},${current.draftId},'initial',${revisionId},${current.contextId},${randomUUID()},${JSON.stringify({ workspaceId: workspaceOne, draftId: current.draftId, slot: "initial", textRevisionId: revisionId, contextId: current.contextId, contextReviewVersion: 1, precedingRevisionIds: [], validatorVersion: "test-only-unreviewed" })},'pending')`;
+    await client`insert into outbound_billing_obligations (id,workspace_id,actor_id,request_id,job_id,reservation_id,quote_id,quoted_amount,policy_version,action,state,disposition) values (${obligationId},${workspaceOne},${ownerId},${requestId},${jobId},${randomUUID()},${randomUUID()},10,'test-only','settle','unknown','pending')`;
     await client`insert into outbound_billing_commands (workspace_id,actor_id,obligation_id,action,action_key,state) values (${workspaceOne},${ownerId},${obligationId},'settle',${`outbound:${requestId}:settle`},'unknown')`;
     await transact((repo) => repo.purgeProspect(current.prospect.id, 1));
     expect(

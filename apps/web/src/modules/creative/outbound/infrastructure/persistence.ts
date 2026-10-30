@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { conflict, IdentityError, notFound } from "@/lib/api/errors";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
@@ -10,6 +10,11 @@ import {
   prospectSchema,
   savedTextSchema,
 } from "../domain/schemas";
+import {
+  decodeOutboundCursor,
+  encodeOutboundCursor,
+  outboundContentRepository,
+} from "./content-repository";
 import {
   outboundBriefRevisions,
   outboundBriefs,
@@ -112,7 +117,6 @@ export function outboundPersistence(tx: AppTx, context: WorkspaceContext) {
       .limit(1);
     if (!revision)
       throw new IdentityError("INTERNAL_ERROR", "Saved brief is unavailable.");
-    // A corrupted database JSON document must not reach a model or client.
     const snapshot = briefSchema.safeParse(revision.snapshot);
     if (!snapshot.success)
       throw new IdentityError("INTERNAL_ERROR", "Saved brief is unavailable.");
@@ -164,9 +168,89 @@ export function outboundPersistence(tx: AppTx, context: WorkspaceContext) {
       snapshot: snapshot.data,
     };
   }
+  const content = outboundContentRepository(tx, context, receipt);
   return {
     readBrief,
     readProspect,
+    async listBriefs(options: { cursor?: string; limit?: number } = {}) {
+      const limit = options.limit ?? 20;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50)
+        throw new IdentityError(
+          "VALIDATION_ERROR",
+          "Brief page size is invalid.",
+        );
+      const cursor = decodeOutboundCursor(options.cursor);
+      const where = cursor
+        ? and(
+            eq(outboundBriefs.workspaceId, workspaceId),
+            or(
+              lt(outboundBriefs.createdAt, cursor.createdAt),
+              and(
+                eq(outboundBriefs.createdAt, cursor.createdAt),
+                lt(outboundBriefs.id, cursor.id),
+              ),
+            ),
+          )
+        : eq(outboundBriefs.workspaceId, workspaceId);
+      const rows = await tx
+        .select({ id: outboundBriefs.id, createdAt: outboundBriefs.createdAt })
+        .from(outboundBriefs)
+        .where(where)
+        .orderBy(desc(outboundBriefs.createdAt), desc(outboundBriefs.id))
+        .limit(limit + 1);
+      const page = rows.slice(0, limit);
+      return {
+        items: await Promise.all(page.map((row) => readBrief(row.id))),
+        nextCursor:
+          rows.length > limit && page.length
+            ? encodeOutboundCursor(
+                page[page.length - 1].createdAt,
+                page[page.length - 1].id,
+              )
+            : null,
+      };
+    },
+    async listProspects(options: { cursor?: string; limit?: number } = {}) {
+      const limit = options.limit ?? 20;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50)
+        throw new IdentityError(
+          "VALIDATION_ERROR",
+          "Prospect page size is invalid.",
+        );
+      const cursor = decodeOutboundCursor(options.cursor);
+      const where = cursor
+        ? and(
+            eq(outboundProspects.workspaceId, workspaceId),
+            or(
+              lt(outboundProspects.createdAt, cursor.createdAt),
+              and(
+                eq(outboundProspects.createdAt, cursor.createdAt),
+                lt(outboundProspects.id, cursor.id),
+              ),
+            ),
+          )
+        : eq(outboundProspects.workspaceId, workspaceId);
+      const rows = await tx
+        .select({
+          id: outboundProspects.id,
+          createdAt: outboundProspects.createdAt,
+        })
+        .from(outboundProspects)
+        .where(where)
+        .orderBy(desc(outboundProspects.createdAt), desc(outboundProspects.id))
+        .limit(limit + 1);
+      const page = rows.slice(0, limit);
+      return {
+        items: await Promise.all(page.map((row) => readProspect(row.id))),
+        nextCursor:
+          rows.length > limit && page.length
+            ? encodeOutboundCursor(
+                page[page.length - 1].createdAt,
+                page[page.length - 1].id,
+              )
+            : null,
+      };
+    },
     async createBrief(requestKey: string, input: Brief) {
       const snapshot = parsed(briefSchema, input);
       const result = await receipt(
@@ -257,8 +341,6 @@ export function outboundPersistence(tx: AppTx, context: WorkspaceContext) {
       await tx
         .insert(outboundDeletionBoundaries)
         .values({ ...scope, resourceId: id, kind: "prospect" });
-      // Preserve only operational IDs/disposition and fence late workers. An
-      // unsettled generation remains settling until real Billing confirms cleanup.
       await tx
         .update(outboundJobs)
         .set({
@@ -275,8 +357,6 @@ export function outboundPersistence(tx: AppTx, context: WorkspaceContext) {
             inArray(outboundJobs.state, ["queued", "running", "settling"]),
           ),
         );
-      // Content-free receipts remain: replay after deletion resolves NOT_FOUND,
-      // never recreates content using the original idempotency key.
       await tx
         .delete(outboundProspects)
         .where(
@@ -287,7 +367,7 @@ export function outboundPersistence(tx: AppTx, context: WorkspaceContext) {
         );
       return { id };
     },
-    // Preserve over-limit text exactly; editorial eligibility is a separate policy.
     parseSavedText: (input: string) => parsed(savedTextSchema, input),
+    ...content,
   };
 }

@@ -60,6 +60,8 @@ export type Context = Readonly<{
   confirmedReviewVersion: number | null;
   facts: readonly Fact[];
   conflicts: readonly Conflict[];
+  /** Semantic reviewer findings are distinct from fact conflicts. */
+  reviewFindings?: readonly Finding[];
   parentContextId?: string;
   resolutions?: readonly Resolution[];
 }>;

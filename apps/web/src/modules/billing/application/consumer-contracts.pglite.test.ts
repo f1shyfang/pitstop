@@ -188,6 +188,79 @@ describe("transactional consumer billing contracts", () => {
     );
   });
 
+  it("fails closed until outbound has an approved price and accepts only content-free quote inputs", async () => {
+    const quoteInput = {
+      action: "creative.outbound_generation" as const,
+      inputs: { mode: "connection_request", operation: "whole_set" },
+    };
+    await expect(
+      db.transaction((tx) =>
+        issueConfiguredActionQuoteInTransaction(
+          tx,
+          authorization,
+          context,
+          quoteInput,
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "CONFIGURATION_UNAVAILABLE" });
+
+    await rawDb.execute(sql`
+      update billing_catalog_versions
+      set snapshot=jsonb_set(
+        jsonb_set(snapshot,'{pricedActions,creative.outbound_generation}',
+        ${JSON.stringify({
+          feature: "generation_outbound",
+          units: "41",
+          inputSchema: {
+            type: "object",
+            properties: {
+              mode: {
+                type: "string",
+                minLength: 1,
+                maxLength: 32,
+                enum: ["connection_request", "existing_connection"],
+              },
+              operation: {
+                type: "string",
+                minLength: 1,
+                maxLength: 16,
+                enum: ["whole_set", "slot"],
+              },
+            },
+            required: ["mode", "operation"],
+            additionalProperties: false,
+          },
+          outputPolicy: { mode: "fixed", outputCount: 1 },
+        })}::jsonb, true),
+        '{features,generation_outbound}','true'::jsonb,true)
+      where version='consumer-contract-approved'
+    `);
+    const quote = await db.transaction((tx) =>
+      issueConfiguredActionQuoteInTransaction(
+        tx,
+        authorization,
+        context,
+        quoteInput,
+      ),
+    );
+    expect(quote).toMatchObject({
+      action: "creative.outbound_generation",
+      units: "41",
+    });
+    await expect(
+      db.transaction((tx) =>
+        issueConfiguredActionQuoteInTransaction(tx, authorization, context, {
+          ...quoteInput,
+          inputs: {
+            ...quoteInput.inputs,
+            requestId: "20000000-0000-4000-8000-000000000099",
+            message: "recipient copy must not enter Billing inputs",
+          },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  });
+
   it("fails closed when the approved catalog has no price for the action", async () => {
     await expect(
       db.transaction((tx) =>

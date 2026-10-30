@@ -76,6 +76,82 @@ export function serviceCapabilityForCli(
     );
   return { purpose, [capabilityTag]: true };
 }
+
+const outboundRecoveryTag: unique symbol = Symbol(
+  "outbound-billing-recovery-capability",
+);
+export type OutboundBillingRecoveryCapability = Readonly<{
+  purpose: "creative.outbound.billing.reconcile";
+  [outboundRecoveryTag]: true;
+}>;
+
+function outboundRecoveryEnabled(): boolean {
+  return scopes().has("creative.outbound.billing.reconcile");
+}
+
+export function assertOutboundBillingRecoveryCapability(
+  capability: OutboundBillingRecoveryCapability,
+): void {
+  if (
+    capability?.[outboundRecoveryTag] !== true ||
+    capability.purpose !== "creative.outbound.billing.reconcile" ||
+    !outboundRecoveryEnabled()
+  )
+    throw new IdentityError(
+      "FORBIDDEN",
+      "Outbound billing recovery is disabled.",
+    );
+}
+
+export function outboundBillingRecoveryCapabilityForCli(): OutboundBillingRecoveryCapability {
+  const token = process.env.INTERNAL_JOB_TOKEN;
+  if (
+    !token ||
+    token.length < 32 ||
+    token.length > 256 ||
+    !/^[\x21-\x7e]+$/.test(token) ||
+    !outboundRecoveryEnabled()
+  )
+    throw new IdentityError(
+      "PROVIDER_UNAVAILABLE",
+      "Outbound billing recovery is not configured.",
+    );
+  return {
+    purpose: "creative.outbound.billing.reconcile",
+    [outboundRecoveryTag]: true,
+  };
+}
+
+export function requireOutboundBillingRecoveryCapability(
+  request: Request,
+): OutboundBillingRecoveryCapability {
+  const token = process.env.INTERNAL_JOB_TOKEN;
+  const authorization = request.headers.get("authorization") ?? "";
+  const match = /^Bearer ([\x21-\x7e]{32,256})$/.exec(authorization);
+  const supplied = match?.[1] ?? "";
+  if (
+    !token ||
+    token.length < 32 ||
+    token.length > 256 ||
+    !/^[\x21-\x7e]+$/.test(token) ||
+    !supplied ||
+    token.length !== supplied.length ||
+    !timingSafeEqual(Buffer.from(token), Buffer.from(supplied))
+  )
+    throw new IdentityError(
+      "UNAUTHENTICATED",
+      "Service authentication required.",
+    );
+  if (!outboundRecoveryEnabled())
+    throw new IdentityError(
+      "FORBIDDEN",
+      "Outbound billing recovery is disabled.",
+    );
+  return {
+    purpose: "creative.outbound.billing.reconcile",
+    [outboundRecoveryTag]: true,
+  };
+}
 export type ServiceWorkspaceContext = Readonly<{
   workspaceId: WorkspaceId;
   initiatorUserId: UserId;

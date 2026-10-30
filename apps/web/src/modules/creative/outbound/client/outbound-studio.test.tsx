@@ -1,0 +1,980 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OutboundStudio } from "./outbound-studio";
+
+const { request, push, replace, router, scope, api } = vi.hoisted(() => {
+  const push = vi.fn();
+  const replace = vi.fn();
+  return {
+    request: vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(),
+    push,
+    replace,
+    router: { push, replace },
+    scope: { value: 1, query: "" },
+    api: {} as {
+      request: (path: string, init?: RequestInit) => Promise<unknown>;
+      isCurrent: () => boolean;
+    },
+  };
+});
+api.request = (path, init) => request(path, init);
+api.isCurrent = () => true;
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(scope.query),
+}));
+vi.mock("@/modules/creative/client/workspace-client", () => ({
+  useWorkspace: () => ({
+    status: "ready",
+    actorId: "actor-1",
+    id: "workspace-1",
+    name: "Workspace",
+    generation: scope.value,
+  }),
+  useWorkspaceApi: () => api,
+}));
+vi.mock("@/components/fastlane/ui", () => ({
+  Button: ({
+    children,
+    disabled,
+    onClick,
+  }: {
+    children: React.ReactNode;
+    disabled?: boolean;
+    onClick?: () => void;
+  }) => (
+    <button type="button" disabled={disabled} onClick={onClick}>
+      {children}
+    </button>
+  ),
+  PageHeader: ({
+    title,
+    children,
+  }: {
+    title: string;
+    children?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {children}
+    </header>
+  ),
+}));
+
+const revision = {
+  id: "revision-1",
+  candidateId: "candidate-1",
+  draftId: "draft-1",
+  slot: "initial" as const,
+  text: "Hello Jordan",
+};
+const context = {
+  id: "context-1",
+  workspaceId: "workspace-1",
+  prospectId: "prospect-1",
+  briefRevisionId: "brief-rev-1",
+  prospectRevisionId: "prospect-rev-1",
+  briefSnapshot: {
+    sender: "Alex",
+    offer: "A product",
+    audience: "Leads",
+    cta: "May I share?",
+    tone: "Warm",
+    language: "en" as const,
+    facts: [],
+  },
+  prospectSnapshot: {
+    name: "Jordan",
+    role: "Engineer",
+    company: "Example",
+    facts: [],
+  },
+  requiredFactIds: [],
+  fieldBindings: {},
+  reviewVersion: 1,
+  reviewerVersion: "validator-v1",
+  status: "clear" as const,
+  confirmedReviewVersion: 1,
+  facts: [],
+  conflicts: [],
+};
+const draft = {
+  id: "draft-1",
+  workspaceId: "workspace-1",
+  prospectId: "prospect-1",
+  mode: "existing_connection" as const,
+  version: 1,
+  contextId: "context-1",
+  contextEpoch: 1,
+  selected: { initial: revision },
+  acceptances: {},
+};
+const history = {
+  items: [
+    {
+      kind: "text_revision",
+      id: revision.id,
+      createdAt: "2026-10-30T00:00:00.000Z",
+      value: { ...revision, provenance: "edited" },
+    },
+  ],
+  nextCursor: null,
+};
+const draftLoad = {
+  draft,
+  context,
+  eligibility: {
+    initial: { eligible: false, reasons: ["Review the selected revision."] },
+  },
+};
+const followUpRevision = {
+  ...revision,
+  id: "revision-follow-up",
+  slot: "follow_up_1" as const,
+  text: "Following up tomorrow",
+};
+const sequenceDraftLoad = {
+  ...draftLoad,
+  draft: {
+    ...draft,
+    mode: "existing_connection" as const,
+    selected: { initial: revision, follow_up_1: followUpRevision },
+  },
+  eligibility: {
+    initial: { eligible: false, reasons: ["Review the selected revision."] },
+    follow_up_1: {
+      eligible: false,
+      reasons: ["Review the selected revision."],
+    },
+  },
+};
+
+beforeEach(() => {
+  request.mockReset();
+  push.mockReset();
+  replace.mockReset();
+  scope.value = 1;
+  scope.query = "";
+  request.mockImplementation(async (path) => {
+    if (path.endsWith("/capabilities"))
+      return {
+        generationEnabled: false,
+        reviewEnabled: false,
+        missing: ["billing"],
+        validatorVersion: "validator-v1",
+      };
+    if (path.endsWith("/briefs?limit=20"))
+      return { items: [], nextCursor: null };
+    if (path.endsWith("/prospects?limit=20"))
+      return { items: [], nextCursor: null };
+    if (path.endsWith("/drafts?limit=20"))
+      return { items: [draft], nextCursor: null };
+    if (path.endsWith("/drafts/draft-1")) return draftLoad;
+    if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+    throw new Error(`Unexpected request ${path}`);
+  });
+});
+afterEach(cleanup);
+
+describe("outbound Studio client", () => {
+  it("keeps generation disabled when the server capability gate is closed", async () => {
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    await screen.findByText(
+      /Generation is disabled until its provider and billing gates are ready/,
+    );
+    expect(
+      screen
+        .getAllByRole("button", { name: "Get step quote" })
+        .every((button) => (button as HTMLButtonElement).disabled),
+    ).toBe(true);
+    expect(
+      screen
+        .getAllByRole("button", { name: "Get full set quote" })
+        .every((button) => (button as HTMLButtonElement).disabled),
+    ).toBe(true);
+    expect(
+      request.mock.calls.some(([path]) =>
+        String(path).includes("generation-quotes"),
+      ),
+    ).toBe(false);
+  });
+
+  it("resumes a URL-addressed context and requires the active validator before confirmation", async () => {
+    scope.query = "contextId=context-1";
+    let reviewed = false;
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [], nextCursor: null };
+      if (
+        path.endsWith("/contexts/context-1/reviews") &&
+        init?.method === "POST"
+      )
+        return { job: { id: "review-job" } };
+      if (path.endsWith("/jobs/review-job"))
+        return { id: "review-job", state: "succeeded" };
+      if (path.endsWith("/contexts/context-1"))
+        return reviewed
+          ? { ...context, confirmedReviewVersion: null }
+          : { ...context, reviewerVersion: "validator-old" };
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound" notify={vi.fn()} />);
+    expect(
+      await screen.findByText(/Review again with the current validator/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Confirm this clear context" }),
+    ).toBeNull();
+    expect(
+      request.mock.calls.some(([path]) =>
+        String(path).endsWith("/contexts/context-1"),
+      ),
+    ).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review with current validator" }),
+    );
+    reviewed = true;
+    expect(
+      await screen.findByRole("button", { name: "Confirm this clear context" }),
+    ).toBeTruthy();
+  });
+
+  it("clears an unavailable context URL pointer without displaying foreign context data", async () => {
+    scope.query = "contextId=foreign-context";
+    request.mockImplementation(async (path) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20") ||
+        path.endsWith("/drafts?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/contexts/foreign-context"))
+        throw Object.assign(new Error("Not found"), { status: 404 });
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound" notify={vi.fn()} />);
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(([path]) =>
+          String(path).endsWith("/contexts/foreign-context"),
+        ),
+      ).toBe(true),
+    );
+    expect(
+      await screen.findByText(
+        "This saved context is unavailable in the current workspace.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Context review · clear")).toBeNull();
+    expect(replace).toHaveBeenCalledWith("/studio/outbound", {
+      scroll: false,
+    });
+  });
+
+  it("shows the server quote and requires a separate generation confirmation", async () => {
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: true,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return draftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (path.endsWith("/generation-quotes") && init?.method === "POST")
+        return {
+          token: "opaque-quote-token",
+          amount: "8",
+          expiresAt: "2030-01-01T00:00:00.000Z",
+        };
+      if (
+        path.endsWith("/drafts/draft-1/generations") &&
+        init?.method === "POST"
+      )
+        return { id: "job-1", state: "queued" };
+      if (path.endsWith("/jobs/job-1"))
+        return { id: "job-1", state: "succeeded", attemptCount: 1, cycle: 1 };
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Get step quote" }))[0],
+    );
+    await screen.findByText(/Quote: 8 credits/);
+    expect(
+      request.mock.calls.some(([path]) =>
+        String(path).endsWith("/generations"),
+      ),
+    ).toBe(false);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Confirm and generate · 8 credits",
+      }),
+    );
+    await screen.findByText(/Work status: succeeded/);
+    expect(
+      request.mock.calls.some(([path]) =>
+        String(path).endsWith("/drafts/draft-1/generations"),
+      ),
+    ).toBe(true);
+  });
+
+  it("preserves unsaved text after a version conflict and warns before navigation", async () => {
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return draftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (path.endsWith("/slots/initial/revisions") && init?.method === "POST")
+        throw Object.assign(new Error("Draft changed. Reload before saving."), {
+          status: 409,
+        });
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    const editor = await screen.findByRole("textbox", {
+      name: /Initial message text/,
+    });
+    fireEvent.change(editor, { target: { value: "My unsaved rewrite" } });
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Save revision" })[0],
+    );
+    await screen.findByRole("alert");
+    expect(
+      (
+        screen.getByRole("textbox", {
+          name: /Initial message text/,
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("My unsaved rewrite");
+    expect(screen.getByText(/still in this editor/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Load current saved version and keep my text",
+      }),
+    );
+    await screen.findByText("Current saved revision");
+    expect(
+      (
+        screen.getByRole("textbox", {
+          name: /Initial message text/,
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("My unsaved rewrite");
+    expect(screen.getAllByText("Hello Jordan").length).toBeGreaterThan(0);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(
+      screen.getByRole("button", { name: "All outbound drafts" }),
+    );
+    expect(confirm).toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("saves one slot without replacing another slot's dirty buffer", async () => {
+    let savedLoad = sequenceDraftLoad;
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [sequenceDraftLoad.draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return savedLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (
+        path.endsWith("/slots/initial/revisions") &&
+        init?.method === "POST"
+      ) {
+        const body = JSON.parse(String(init.body)) as { text: string };
+        savedLoad = {
+          ...sequenceDraftLoad,
+          draft: {
+            ...sequenceDraftLoad.draft,
+            version: 2,
+            selected: {
+              ...sequenceDraftLoad.draft.selected,
+              initial: { ...revision, id: "revision-2", text: body.text },
+            },
+          },
+        };
+        return {};
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    const initial = await screen.findByRole("textbox", {
+      name: /Initial message text/,
+    });
+    const followUp = screen.getByRole("textbox", {
+      name: /Follow up 1 text/,
+    });
+    fireEvent.change(initial, { target: { value: "Edited initial" } });
+    fireEvent.change(followUp, { target: { value: "Unsaved follow-up" } });
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Save revision" })[0],
+    );
+    await screen.findByText("Revision saved.");
+    expect((initial as HTMLTextAreaElement).value).toBe("Edited initial");
+    expect((followUp as HTMLTextAreaElement).value).toBe("Unsaved follow-up");
+  });
+
+  it("keeps newer same-slot typing when a save for the prior text completes", async () => {
+    let resolveSave: (() => void) | undefined;
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [sequenceDraftLoad.draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return sequenceDraftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (path.endsWith("/slots/initial/revisions") && init?.method === "POST")
+        return new Promise((resolve) => {
+          resolveSave = () => resolve({});
+        });
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    const initial = (await screen.findByRole("textbox", {
+      name: /Initial message text/,
+    })) as HTMLTextAreaElement;
+    fireEvent.change(initial, { target: { value: "Submitted copy" } });
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Save revision" })[0],
+    );
+    await vi.waitFor(() => expect(resolveSave).toBeDefined());
+    fireEvent.change(initial, { target: { value: "Newer unsaved copy" } });
+    resolveSave?.();
+    await screen.findByText(/Newer text remains in the editor/);
+    expect(initial.value).toBe("Newer unsaved copy");
+  });
+
+  it("keeps another slot's dirty text when acceptance reloads the draft", async () => {
+    let resolveAcceptance: (() => void) | undefined;
+    const identity = {
+      workspaceId: "workspace-1",
+      draftId: "draft-1",
+      slot: "initial" as const,
+      textRevisionId: revision.id,
+      contextId: "context-1",
+      contextReviewVersion: 1,
+      precedingRevisionIds: [],
+      validatorVersion: "validator-v1",
+    };
+    const validation = {
+      id: "validation-1",
+      identity,
+      status: "pass" as const,
+      findings: [],
+      mappings: [],
+    };
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [sequenceDraftLoad.draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1"))
+        return {
+          ...sequenceDraftLoad,
+          eligibility: {
+            ...sequenceDraftLoad.eligibility,
+            initial: { eligible: true, reasons: [] },
+          },
+        };
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (
+        path.endsWith("/slots/initial/validations") &&
+        init?.method === "POST"
+      )
+        return { result: validation };
+      if (
+        path.endsWith("/slots/initial/acceptances") &&
+        init?.method === "POST"
+      )
+        return new Promise((resolve) => {
+          resolveAcceptance = () => resolve({});
+        });
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    const reviewButtons = await screen.findAllByRole("button", {
+      name: "Review this revision",
+    });
+    fireEvent.click(reviewButtons[0]);
+    const acceptButtons = await screen.findAllByRole("button", {
+      name: "Accept reviewed revision",
+    });
+    await waitFor(() =>
+      expect(
+        acceptButtons.some((button) => !(button as HTMLButtonElement).disabled),
+      ).toBe(true),
+    );
+    const acceptButton = acceptButtons.find(
+      (button) => !(button as HTMLButtonElement).disabled,
+    );
+    if (!acceptButton)
+      throw new Error("No enabled acceptance action appeared.");
+    fireEvent.click(acceptButton);
+    await vi.waitFor(() => expect(resolveAcceptance).toBeDefined());
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /Follow up 1 text/ }),
+      {
+        target: { value: "Unsaved follow-up while acceptance is pending" },
+      },
+    );
+    resolveAcceptance?.();
+    await screen.findByText("Current revision accepted.");
+    expect(
+      (
+        screen.getByRole("textbox", {
+          name: /Follow up 1 text/,
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("Unsaved follow-up while acceptance is pending");
+  });
+
+  it("preserves unrelated dirty text when context adoption reloads a draft", async () => {
+    let resolveAdoption: (() => void) | undefined;
+    const sameProspect = {
+      id: "prospect-1",
+      version: 1,
+      revisionId: "prospect-rev-1",
+      snapshot: context.prospectSnapshot,
+    };
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (path.endsWith("/briefs?limit=20"))
+        return {
+          items: [
+            {
+              id: "brief-2",
+              version: 1,
+              revisionId: "brief-rev-2",
+              snapshot: { sender: "Alex", offer: "New offer" },
+            },
+          ],
+          nextCursor: null,
+        };
+      if (path.endsWith("/prospects?limit=20"))
+        return { items: [sameProspect], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [sequenceDraftLoad.draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return sequenceDraftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (path.endsWith("/contexts") && init?.method === "POST")
+        return {
+          ...context,
+          id: "context-2",
+          confirmedReviewVersion: null,
+        };
+      if (
+        path.endsWith("/contexts/context-2/reviews") &&
+        init?.method === "POST"
+      )
+        return { job: { id: "context-review-job" } };
+      if (path.endsWith("/jobs/context-review-job"))
+        return { id: "context-review-job", state: "succeeded" };
+      if (path.endsWith("/contexts/context-2"))
+        return {
+          ...context,
+          id: "context-2",
+          confirmedReviewVersion: null,
+        };
+      if (
+        path.endsWith("/contexts/context-2/confirmations") &&
+        init?.method === "POST"
+      )
+        return {
+          ...context,
+          id: "context-2",
+          confirmedReviewVersion: 1,
+        };
+      if (path.endsWith("/drafts/draft-1/context") && init?.method === "PATCH")
+        return new Promise((resolve) => {
+          resolveAdoption = () => resolve({});
+        });
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    await screen.findByRole("textbox", { name: /Follow up 1 text/ });
+    await screen.findByRole("option", { name: "New offer" });
+    fireEvent.change(screen.getByLabelText("Saved brief"), {
+      target: { value: "brief-2" },
+    });
+    fireEvent.change(screen.getByLabelText("Same prospect"), {
+      target: { value: "prospect-1" },
+    });
+    const captureButton = screen.getByRole("button", {
+      name: "Capture and review context update",
+    });
+    await waitFor(() =>
+      expect((captureButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(captureButton);
+    const confirmButton = await screen.findByRole("button", {
+      name: "Confirm this clear context",
+    });
+    await waitFor(() =>
+      expect((confirmButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm this clear context" }),
+    );
+    await screen.findByText("Context confirmed.");
+    const adoptButton = await screen.findByRole("button", {
+      name: "Adopt this confirmed context",
+    });
+    await waitFor(() =>
+      expect((adoptButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adopt this confirmed context" }),
+    );
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([path, init]) =>
+            String(path).endsWith("/drafts/draft-1/context") &&
+            init?.method === "PATCH",
+        ),
+      ).toBe(true),
+    );
+    await vi.waitFor(() => expect(resolveAdoption).toBeDefined());
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /Initial message text/ }),
+      {
+        target: { value: "Typed while adoption was pending" },
+      },
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: /Follow up 1 text/ }),
+      {
+        target: { value: "Local follow-up" },
+      },
+    );
+    resolveAdoption?.();
+    await screen.findByText(
+      "Confirmed context adopted. Review the current message chain again.",
+    );
+    expect(
+      (
+        screen.getByRole("textbox", {
+          name: /Initial message text/,
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("Typed while adoption was pending");
+    expect(
+      (
+        screen.getByRole("textbox", {
+          name: /Follow up 1 text/,
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("Local follow-up");
+  });
+
+  it("omits blank optional fact fields when saving a new prospect", async () => {
+    let savedSnapshot: Record<string, unknown> | undefined;
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/prospects") && init?.method === "POST") {
+        savedSnapshot = (
+          JSON.parse(String(init.body)) as { snapshot: Record<string, unknown> }
+        ).snapshot;
+        return {
+          id: "prospect-new",
+          version: 1,
+          revisionId: "prospect-rev-new",
+          snapshot: savedSnapshot,
+        };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound" notify={vi.fn()} />);
+    const saveProspectButton = await screen.findByRole("button", {
+      name: "Save prospect",
+    });
+    await waitFor(() =>
+      expect((saveProspectButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Jordan Lee" },
+    });
+    fireEvent.change(screen.getByLabelText("Role"), {
+      target: { value: "Engineer" },
+    });
+    fireEvent.change(screen.getByLabelText("Company"), {
+      target: { value: "Example" },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Add fact" })[1]);
+    fireEvent.change(screen.getByLabelText("Fact 1 subject"), {
+      target: { value: "Jordan" },
+    });
+    fireEvent.change(screen.getByLabelText("Fact 1 statement"), {
+      target: { value: "Leads the engineering team." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save prospect" }));
+    await screen.findByText("Prospect saved.");
+    expect(savedSnapshot).toBeDefined();
+    expect(savedSnapshot).not.toHaveProperty("profileUrl");
+    const facts = savedSnapshot?.facts as Array<Record<string, unknown>>;
+    expect(facts[0]).not.toHaveProperty("attribute");
+    expect(facts[0]).toMatchObject({
+      subject: "Jordan",
+      text: "Leads the engineering team.",
+    });
+  });
+
+  it("omits profileUrl when clearing a saved prospect's optional link", async () => {
+    const savedProspect = {
+      id: "prospect-saved",
+      version: 3,
+      revisionId: "prospect-rev-3",
+      snapshot: {
+        name: "Jordan Lee",
+        role: "Engineer",
+        company: "Example",
+        profileUrl: "https://example.test/jordan",
+        facts: [],
+      },
+    };
+    let savedSnapshot: Record<string, unknown> | undefined;
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (path.endsWith("/briefs?limit=20"))
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/prospects?limit=20"))
+        return { items: [savedProspect], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [], nextCursor: null };
+      if (
+        path.endsWith("/prospects/prospect-saved") &&
+        init?.method === "PATCH"
+      ) {
+        savedSnapshot = (
+          JSON.parse(String(init.body)) as { snapshot: Record<string, unknown> }
+        ).snapshot;
+        return { ...savedProspect, version: 4, snapshot: savedSnapshot };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound" notify={vi.fn()} />);
+    await screen.findByRole("option", { name: /Jordan Lee/ });
+    fireEvent.change(screen.getByLabelText("Load saved prospect"), {
+      target: { value: savedProspect.id },
+    });
+    fireEvent.change(screen.getByLabelText("Profile link (optional)"), {
+      target: { value: "" },
+    });
+    const saveRevisionButton = screen.getByRole("button", {
+      name: "Save prospect revision",
+    });
+    await waitFor(() =>
+      expect((saveRevisionButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(saveRevisionButton);
+    await screen.findByText("Prospect saved.");
+    expect(savedSnapshot).not.toHaveProperty("profileUrl");
+  });
+});
+
+describe("first advisory acceptance", () => {
+  it("uses local acknowledgements without requiring an already persisted acceptance", async () => {
+    const identity = {
+      workspaceId: "workspace-1",
+      draftId: "draft-1",
+      slot: "initial",
+      textRevisionId: revision.id,
+      contextId: "context-1",
+      contextReviewVersion: 1,
+      precedingRevisionIds: [],
+      validatorVersion: "validator-v1",
+    };
+    const validation = {
+      id: "validation-1",
+      identity,
+      status: "pass",
+      findings: [
+        {
+          id: "sparse",
+          code: "SPARSE",
+          severity: "advisory",
+          message: "Limited recipient context.",
+        },
+      ],
+      mappings: [],
+    };
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (path.endsWith("/drafts/draft-1"))
+        return {
+          ...draftLoad,
+          eligibility: {
+            initial: {
+              eligible: false,
+              canAcceptWithAcknowledgements: true,
+              reasons: ["Acknowledge current warnings."],
+            },
+          },
+        };
+      if (
+        path.endsWith("/slots/initial/validations") &&
+        init?.method === "POST"
+      )
+        return { jobId: "job-1", validationId: "validation-1", cycle: 1 };
+      if (path.endsWith("/jobs/job-1"))
+        return { id: "job-1", state: "succeeded" };
+      if (path.endsWith("/validations/validation-1"))
+        return {
+          id: "validation-1",
+          kind: "validation",
+          status: "pass",
+          identity,
+          result: validation,
+        };
+      if (path.endsWith("/slots/initial/acceptances")) return draft;
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    fireEvent.click(
+      (
+        await screen.findAllByRole("button", { name: "Review this revision" })
+      )[0],
+    );
+    const warning = await screen.findByRole("checkbox", {
+      name: "I acknowledge: Limited recipient context.",
+    });
+    const accept = screen.getAllByRole("button", {
+      name: "Accept reviewed revision",
+    })[0] as HTMLButtonElement;
+    expect(accept.disabled).toBe(true);
+    fireEvent.click(warning);
+    expect(accept.disabled).toBe(false);
+    fireEvent.click(accept);
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(
+          ([path, init]) =>
+            path.endsWith("/slots/initial/acceptances") &&
+            JSON.parse(String(init?.body)).acknowledgedWarningIds.includes(
+              "sparse",
+            ) &&
+            JSON.parse(String(init?.body)).validationId === "validation-1",
+        ),
+      ).toBe(true),
+    );
+  });
+});

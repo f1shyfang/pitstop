@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IdentityError } from "@/lib/api/errors";
 import {
+  assertOutboundBillingRecoveryCapability,
   assertServiceCapability,
+  outboundBillingRecoveryCapabilityForCli,
+  requireOutboundBillingRecoveryCapability,
   requireServiceCapability,
   requireServiceWorkspaceInTransaction,
   serviceCapabilityForCli,
@@ -47,6 +50,29 @@ describe("purpose-scoped service capabilities", () => {
     process.env.INTERNAL_JOB_TOKEN = "short";
     expect(() =>
       requireServiceCapability(request, "identity.jobs.run"),
+    ).toThrowError(IdentityError);
+  });
+  it("issues a recovery-only capability under its own service scope", () => {
+    process.env.INTERNAL_JOB_TOKEN = validToken;
+    process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+    expect(() => outboundBillingRecoveryCapabilityForCli()).toThrowError(
+      IdentityError,
+    );
+    process.env.INTERNAL_JOB_SCOPES =
+      "creative.jobs.run,creative.outbound.billing.reconcile";
+    const request = new Request("https://app.test/internal/reconcile", {
+      headers: { authorization: `Bearer ${validToken}` },
+    });
+    const capability = requireOutboundBillingRecoveryCapability(request);
+    expect(capability.purpose).toBe("creative.outbound.billing.reconcile");
+    expect(() =>
+      assertOutboundBillingRecoveryCapability({
+        purpose: "creative.outbound.billing.reconcile",
+      } as never),
+    ).toThrowError(IdentityError);
+    process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
+    expect(() =>
+      assertOutboundBillingRecoveryCapability(capability),
     ).toThrowError(IdentityError);
   });
   it("locks the workspace first and derives role from current transaction rows", async () => {

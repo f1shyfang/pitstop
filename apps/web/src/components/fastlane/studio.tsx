@@ -10,6 +10,7 @@ import {
   useWorkspaceApi,
   workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
+import { OutboundStudio } from "@/modules/creative/outbound/client/outbound-studio";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
 import { UploadArea } from "./app";
@@ -239,8 +240,11 @@ function StudioWorkspace({
     [api, listFilters],
   );
   useEffect(() => {
+    if (path.startsWith("/studio/outbound")) return;
     void loadCreatives();
-  }, [loadCreatives]);
+  }, [loadCreatives, path]);
+  if (path.startsWith("/studio/outbound"))
+    return <OutboundStudio key={path} path={path} notify={notify} />;
   if (path.startsWith("/studio/create/"))
     return (
       <Builder
@@ -291,6 +295,9 @@ function StudioWorkspace({
             <div className="studio-composer">
               <Link className="button dark" href="/studio/create">
                 Browse configured formats
+              </Link>
+              <Link className="button" href="/studio/outbound">
+                LinkedIn outreach drafts
               </Link>
             </div>
           </section>

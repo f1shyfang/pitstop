@@ -25,6 +25,7 @@ export type ProviderEvidence = Readonly<{
   providerRequestId?: string;
   modelVersion: string;
   settingsVersion: string;
+  safeCode?: string;
 }>;
 export type ProviderFailure = Readonly<{
   kind: "transient" | "unknown" | "terminal" | "conflict";
@@ -90,6 +91,7 @@ export interface SemanticReviewer {
   ): Promise<"pending" | "absent" | "completed" | "unknown">;
 }
 export type GenerationQuote = Readonly<{
+  quoteId: string;
   token: string;
   workspaceId: string;
   mode: Mode;
@@ -103,6 +105,7 @@ export type Obligation = Readonly<{
   id: string;
   generationRequestId: string;
   workspaceId: string;
+  quoteId: string;
   reservationId: string;
   quotedAmount: string;
   policyVersion: string;
@@ -113,10 +116,12 @@ export type Obligation = Readonly<{
 /** Bound to the real Billing authority using the supplied transaction, never a local ledger. */
 export interface BillingPort<Tx> {
   quote(
+    tx: Tx,
     scope: Scope,
     mode: Mode,
     operation: "whole_set" | "slot",
   ): Promise<GenerationQuote>;
+  readQuote(tx: Tx, scope: Scope, token: string): Promise<GenerationQuote>;
   reserve(
     tx: Tx,
     scope: Scope,
@@ -125,18 +130,22 @@ export interface BillingPort<Tx> {
     commandKey: string,
   ): Promise<Obligation>;
   settle(
+    tx: Tx,
     obligation: Obligation,
     commandKey: string,
   ): Promise<"debited" | "unknown">;
   release(
+    tx: Tx,
     obligation: Obligation,
     commandKey: string,
   ): Promise<"released" | "unknown">;
   reverse(
+    tx: Tx,
     obligation: Obligation,
     commandKey: string,
   ): Promise<"reversed" | "unknown">;
   reconcile(
+    tx: Tx,
     obligation: Obligation,
     commandKey: string,
   ): Promise<"reserved" | "debited" | "released" | "reversed" | "unknown">;
@@ -157,6 +166,7 @@ export type DurableJob = Readonly<{
   fence: number;
   leaseToken: string | null;
   deadline: Date;
+  disposition?: string | null;
   providerEvidence?: ProviderEvidence;
 }>;
 export interface JobRepository<Tx> {

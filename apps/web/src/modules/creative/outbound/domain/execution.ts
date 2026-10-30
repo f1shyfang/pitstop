@@ -47,7 +47,6 @@ export function decideAdmission(
 ): AdmissionDecision {
   timestamp(input.now);
   const old = input.existing;
-  // Attach/reuse before rate limits: repeated review never consumes admission.
   if (old?.status === "active")
     return { action: "attach", jobId: old.jobId, cycle: old.cycle };
   if (old?.status === "pass" || old?.status === "block")
@@ -81,7 +80,6 @@ export function decideAdmission(
     waits.push(sorted[recent.length - limits.perMinute] + MINUTE - input.now);
   }
   if (input.heldSlots.length >= limits.active) {
-    // This is only a retry hint, never permission to reclaim expired work.
     waits.push(
       Math.max(
         1,
@@ -163,7 +161,6 @@ export function decideAttempt(
   if (last?.state === "unknown" || last?.state === "dispatched") {
     if (input.now < last.deadline)
       return { action: "wait", until: last.deadline };
-    // Resolve recorded provider evidence first; it may have finished remotely.
     return { action: "reconcile" };
   }
   if (last?.state === "prepared") {
@@ -264,7 +261,6 @@ export function decideObligationRecovery(
   const actionKey = (action: string) =>
     `outbound:${obligation.generationRequestId}:${action}`;
   if (obligation.published) return { action: "retain_published" };
-  // Never race a release/reversal with an unresolved settlement command.
   if (obligation.state === "settle_in_flight")
     return { action: "query_settle", actionKey: actionKey("settle") };
   if (obligation.state === "release_in_flight")

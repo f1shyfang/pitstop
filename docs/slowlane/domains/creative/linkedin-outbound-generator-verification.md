@@ -1,3 +1,15 @@
+# Current completion run — 30 October 2026
+
+PR #26 now targets main. Current implementation adds the canonical outbound migration, durable repositories/admission/worker, real Billing settlement and restricted financial cleanup, strict configured provider adapters, authorized APIs, resumable Studio editing and regression tests. The former canonical-metadata HOLD and unregistered-preview statements below describe the historical foundation checkpoint.
+
+Implementation checks on this run: repository lint passed; web typecheck passed; focused outbound/Billing/Identity suite passed 160 tests across 24 files against isolated PostgreSQL, with one deliberately opt-in real-evaluation test skipped. Those checks are not full release acceptance.
+
+**Do not merge yet.** The complete frozen 180-generation/540-candidate and 120-independent-validation gates, independent scoring, browser acceptance and final CI remain pending. Production generation stays hard-disabled until source acceptance is recorded. No production database migration, deployment or live price configuration occurred.
+
+Current decision trail and acceptance plan: `docs/verification/linkedin-outbound-ready-20261030/`. Private synthetic evaluation artifacts remain outside Git; their eventual sanitized acceptance summary will identify source/version hashes and all failures.
+
+## Historical foundation checkpoint
+
 # LinkedIn outbound implementation evidence
 
 Date: 26 October 2026, Australia/Sydney. This is an implementation checkpoint, not release acceptance.

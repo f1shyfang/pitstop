@@ -13,17 +13,3 @@ export async function withOutboundWorkspace<T>(
   const actor = await requireActor();
   return withWorkspaceMutation(actor, workspaceId, "member", run);
 }
-
-/** Intentionally no system reconciliation implementation here. Existing
- * creative.jobs.run must never be used as a membership-independent bypass. */
-export const outboundGenerationAvailability = Object.freeze({
-  enabled: false,
-  missing: [
-    "canonical_migration_metadata",
-    "native_database_verification",
-    "outbound_billing_binding",
-    "restricted_financial_reconciliation",
-    "configured_semantic_provider",
-    "runner_and_release_evidence",
-  ] as readonly string[],
-});

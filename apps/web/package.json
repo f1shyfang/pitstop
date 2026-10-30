@@ -19,7 +19,8 @@
     "dataset:worker": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/dataset-worker.ts",
     "dataset:bootstrap": "tsx --env-file-if-exists=.env scripts/dataset-bootstrap.ts",
     "dataset:evaluate": "tsx scripts/dataset-evaluate.ts",
-    "dataset:media-smoke": "tsx scripts/dataset-media-smoke.ts"
+    "dataset:media-smoke": "tsx scripts/dataset-media-smoke.ts",
+    "outbound:runner": "node --conditions=react-server --import tsx src/cli/outbound-runner.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1156.0",

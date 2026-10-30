@@ -173,6 +173,56 @@ describe("billing PostgreSQL SQL contracts in PGlite", () => {
       ),
     );
     expect(after[0]).toEqual({ available: "2", reserved: "0", captured: "8" });
+    const recoveryScope = {
+      accountId,
+      workspaceId,
+      actorId,
+      action: "creative.static",
+      units: "8",
+    };
+    const reversed = await rawDb.transaction((tx) =>
+      ledger.reverseCapturedInTransaction(
+        tx,
+        first.operationId,
+        { evidenceId: "outbound-cleanup-1", authority: "persisted_test" },
+        recoveryScope,
+      ),
+    );
+    expect(reversed).toMatchObject({ state: "reversed", replay: false });
+    expect(
+      await rawDb.transaction((tx) =>
+        ledger.reverseCapturedInTransaction(
+          tx,
+          first.operationId,
+          { evidenceId: "outbound-cleanup-1", authority: "persisted_test" },
+          recoveryScope,
+        ),
+      ),
+    ).toMatchObject({ state: "reversed", replay: true });
+    await expect(
+      rawDb.transaction((tx) =>
+        ledger.reverseCapturedInTransaction(
+          tx,
+          first.operationId,
+          { evidenceId: "outbound-cleanup-2", authority: "persisted_test" },
+          { ...recoveryScope, units: "7" },
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const restored = resultRows<{
+      available: string;
+      reserved: string;
+      captured: string;
+    }>(
+      await rawDb.execute(
+        sql`select available::text,reserved::text,captured::text from billing_credit_lots where id=${lotId}`,
+      ),
+    );
+    expect(restored[0]).toEqual({
+      available: "10",
+      reserved: "0",
+      captured: "0",
+    });
   });
 
   it("rejects cross-account allocation rows through composite foreign keys", async () => {

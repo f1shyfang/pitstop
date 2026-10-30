@@ -159,10 +159,6 @@ export function resolveContext(
   for (const [id, fact] of replacements) facts.set(id, fact);
   assertContextBudget([...facts.values()]);
   const remaining = detectStructuredConflicts([...facts.values()]);
-  // A semantic conflict can span different fields. Choosing a metrics fact
-  // does not turn it into a recipient role or offer merely because the facts
-  // appeared in one conflict. Only equivalent structured field assertions can
-  // carry a required-field binding; otherwise it remains explicitly incomplete.
   const fieldTarget = (id: string): string => {
     const targetId = remap.get(id);
     const original = facts.get(id);
@@ -196,6 +192,7 @@ export function resolveContext(
     confirmedReviewVersion: null,
     status: remaining.length ? "blocked" : "pending",
     conflicts: remaining,
+    reviewFindings: [],
   };
   return {
     ...resolved,
@@ -407,13 +404,14 @@ export const canonicalValidationIdentity = (id: ValidationIdentity): string =>
 export const canonicalContextReviewIdentity = (
   context: Context,
   contentDigest: string,
+  activeReviewerVersion: string = context.reviewerVersion,
 ): string =>
   JSON.stringify([
     context.workspaceId,
     context.id,
     contentDigest,
     context.reviewVersion,
-    context.reviewerVersion,
+    activeReviewerVersion,
   ]);
 export function acceptanceEligibility(
   draft: Draft,

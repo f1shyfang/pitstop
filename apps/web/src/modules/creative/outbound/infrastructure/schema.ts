@@ -1,7 +1,7 @@
-/** Candidate additive schema. Deliberately not exported by the canonical aggregator
- * until its existing 0003–0012 metadata gap is resolved by the integration owner. */
 import { sql } from "drizzle-orm";
 import {
+  bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { identityWorkspaces } from "@/modules/identity/infrastructure/schema";
@@ -234,7 +235,6 @@ export const outboundTextRevisions = pgTable(
     ),
   ],
 );
-// Selections are relational rather than unchecked revision IDs in JSON.
 export const outboundSelections = pgTable(
   "outbound_selections",
   {
@@ -339,12 +339,17 @@ export const outboundAcceptances = pgTable(
     contextId: uuid("context_id").notNull(),
     validationId: uuid("validation_id").notNull(),
     identity: jsonb("identity").$type<ValidationIdentity>().notNull(),
+    active: boolean("active").notNull().default(true),
+    invalidatedAt: timestamp("invalidated_at", { withTimezone: true }),
     acknowledgedWarningIds: jsonb("acknowledged_warning_ids")
       .$type<string[]>()
       .notNull(),
   },
   (t) => [
     unique("outbound_acceptances_ws_id").on(t.workspaceId, t.id),
+    uniqueIndex("outbound_active_acceptance")
+      .on(t.workspaceId, t.draftId, t.slot)
+      .where(sql`${t.active}`),
     foreignKey({
       columns: [t.workspaceId, t.prospectId, t.draftId],
       foreignColumns: [
@@ -390,7 +395,6 @@ export const outboundAcceptances = pgTable(
     }).onDelete("cascade"),
   ],
 );
-// Operational rows intentionally carry no prompts, message bodies or findings.
 export const outboundJobs = pgTable(
   "outbound_jobs",
   {
@@ -442,6 +446,12 @@ export const outboundAttempts = pgTable(
     ordinal: integer("ordinal").notNull(),
     fence: integer("fence").notNull(),
     attemptKey: uuid("attempt_key").notNull(),
+    providerEvidence: jsonb("provider_evidence").$type<{
+      requestKey: string;
+      providerRequestId?: string;
+      modelVersion: string;
+      settingsVersion: string;
+    }>(),
     state: text("state").notNull(),
     deadline: timestamp("deadline", { withTimezone: true }).notNull(),
   },
@@ -460,8 +470,6 @@ export const outboundAttempts = pgTable(
     ),
   ],
 );
-// Every content-bearing job payload is deleted with its prospect. Never select
-// this table in ordinary draft/history DTOs, including while settlement waits.
 export const outboundStaging = pgTable(
   "outbound_staging",
   {
@@ -541,8 +549,6 @@ export const outboundUsage = pgTable(
     check("outbound_usage_kind", sql`${t.kind} in ('generation','validation')`),
   ],
 );
-// Independent of deleted content, NOT a credit ledger and NOT a service bypass.
-// Its binding to real Billing/reconciliation remains a release dependency.
 export const outboundObligations = pgTable(
   "outbound_billing_obligations",
   {
@@ -550,7 +556,12 @@ export const outboundObligations = pgTable(
     requestId: uuid("request_id").notNull(),
     jobId: uuid("job_id").notNull(),
     reservationId: uuid("reservation_id").notNull(),
-    quotedAmount: integer("quoted_amount").notNull(),
+    quoteId: uuid("quote_id").notNull(),
+    providerEvidenceId: uuid("provider_evidence_id"),
+    cleanupUpdatedAt: timestamp("cleanup_updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    quotedAmount: bigint("quoted_amount", { mode: "bigint" }).notNull(),
     policyVersion: text("policy_version").notNull(),
     action: text("action").notNull(),
     state: text("state").notNull(),

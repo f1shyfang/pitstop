@@ -170,6 +170,7 @@ export const contextSchema = z
     confirmedReviewVersion: z.number().int().positive().nullable(),
     facts: factsSchema,
     conflicts: z.array(conflictSchema).max(20),
+    reviewFindings: z.array(findingSchema).max(50).optional().default([]),
     parentContextId: z.uuid().optional(),
     resolutions: z.array(resolutionSchema).max(20).optional(),
   })
@@ -236,4 +237,91 @@ export const validationResultSchema = z.strictObject({
       }),
     )
     .max(50),
+});
+export const textRevisionSchema = z.strictObject({
+  id: z.uuid(),
+  candidateId: z.uuid(),
+  draftId: z.uuid(),
+  slot: slotSchema,
+  text: savedTextSchema,
+});
+export const acceptanceSchema = z.strictObject({
+  id: z.uuid(),
+  identity: validationIdentitySchema,
+  validationId: z.uuid(),
+  acknowledgedWarningIds: z.array(bounded(200, true)).max(50),
+});
+export const draftSchema = z.strictObject({
+  id: z.uuid(),
+  workspaceId: z.uuid(),
+  prospectId: z.uuid(),
+  mode: modeSchema,
+  version: z.number().int().positive(),
+  contextId: z.uuid(),
+  contextEpoch: z.number().int().positive(),
+  selected: z.partialRecord(slotSchema, textRevisionSchema),
+  acceptances: z.partialRecord(slotSchema, acceptanceSchema),
+});
+export const contextReviewIdentitySchema = z.strictObject({
+  contextId: z.uuid(),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  reviewerVersion: bounded(200, true),
+});
+export const savedConflictSchema = z.strictObject({
+  id: bounded(200, true),
+  factIds: z.array(z.uuid()).min(2).max(20),
+  reason: bounded(1000, true),
+});
+export const pageCursorSchema = z.strictObject({
+  createdAt: z.iso.datetime(),
+  id: z.uuid(),
+});
+export const providerEvidenceSchema = z.strictObject({
+  requestKey: bounded(200, true),
+  providerRequestId: bounded(200).optional(),
+  modelVersion: bounded(200, true),
+  settingsVersion: bounded(200, true),
+  safeCode: z
+    .string()
+    .regex(/^[A-Z_]{1,80}$/)
+    .optional(),
+});
+export const generationFingerprintSchema = z
+  .strictObject({
+    draftId: z.uuid(),
+    prospectId: z.uuid(),
+    mode: modeSchema,
+    contextId: z.uuid(),
+    contextReviewVersion: z.number().int().positive(),
+    contextEpoch: z.number().int().positive(),
+    generatorVersion: bounded(200, true),
+    slots: z.array(slotSchema).min(1).max(3),
+    targetRevisionIds: z.array(z.uuid().nullable()).min(1).max(3),
+    precedingRevisionIds: z.array(z.uuid()).max(2),
+  })
+  .superRefine((value, ctx) => {
+    if (
+      value.slots.length !== value.targetRevisionIds.length ||
+      new Set(value.slots).size !== value.slots.length
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Generation fingerprint is inconsistent.",
+      });
+  });
+export const generationRequestPayloadSchema = z.strictObject({
+  kind: z.literal("generation_request"),
+  operation: z.enum(["whole_set", "slot"]),
+  promptVersion: bounded(200, true),
+  schemaVersion: bounded(200, true),
+  precedingTexts: z.array(savedTextSchema).max(2),
+});
+export const generationStagingPayloadSchema = z.strictObject({
+  kind: z.literal("generation_staging"),
+  request: generationRequestPayloadSchema,
+  result: z.strictObject({
+    candidates: generationOutputSchema.shape.candidates,
+    conflicts: generationOutputSchema.shape.conflicts,
+    evidence: providerEvidenceSchema,
+  }),
 });

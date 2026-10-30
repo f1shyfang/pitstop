@@ -104,6 +104,9 @@ describe("outbound candidate schema integrity", () => {
           "request_id",
           "job_id",
           "reservation_id",
+          "quote_id",
+          "provider_evidence_id",
+          "cleanup_updated_at",
           "quoted_amount",
           "policy_version",
           "action",
@@ -168,9 +171,12 @@ describe("outbound candidate schema integrity", () => {
       ).toBe(true);
     }
   });
-  it("includes SQL-only immutable identity/epoch and mode-slot backstops without altering canonical migrations", async () => {
+  it("includes SQL-only immutable identity/epoch and mode-slot backstops in the canonical additive migration", async () => {
     const sql = await readFile(
-      new URL("./schema-candidate.sql", import.meta.url),
+      new URL(
+        "../../../../../drizzle/0008_linkedin_outbound.sql",
+        import.meta.url,
+      ),
       "utf8",
     );
     expect(sql).toContain(
