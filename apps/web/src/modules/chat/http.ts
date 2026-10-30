@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { authorizeLibraryHistory, type ChatLibrary } from "./library";
 import { ChatError, historySchema, workspaceSchema } from "./model";
 import type { ChatRepository } from "./repository";
 
@@ -52,6 +53,7 @@ const createSchema = z.object({
 export function createHistoryHandler(deps: {
   user: () => Promise<string | null>;
   repository: () => ChatRepository;
+  library?: ChatLibrary;
 }) {
   return async (request: Request, id?: string) => {
     try {
@@ -65,7 +67,17 @@ export function createHistoryHandler(deps: {
         const saved = await deps
           .repository()
           .create({ userId, workspace }, chat);
-        return Response.json(saved, {
+        const visible = deps.library
+          ? {
+              ...saved,
+              messages: await authorizeLibraryHistory(
+                userId,
+                saved.messages,
+                deps.library,
+              ),
+            }
+          : saved;
+        return Response.json(visible, {
           status: 201,
           headers: { "Cache-Control": "no-store" },
         });
@@ -81,7 +93,18 @@ export function createHistoryHandler(deps: {
         ? await repository.get(scope, id)
         : await repository.list(scope);
       if (!result) throw new ChatError(404, "Chat unavailable.");
-      return Response.json(result, {
+      const visible =
+        id && deps.library
+          ? {
+              ...result,
+              messages: await authorizeLibraryHistory(
+                userId,
+                (result as import("./model").SavedChat).messages,
+                deps.library,
+              ),
+            }
+          : result;
+      return Response.json(visible, {
         headers: { "Cache-Control": "no-store" },
       });
     } catch (error) {
