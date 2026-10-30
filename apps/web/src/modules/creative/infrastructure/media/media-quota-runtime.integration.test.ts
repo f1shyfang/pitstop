@@ -7,19 +7,26 @@ import { drizzle as pgDrizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
-import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import {
+  requireWorkspaceInTransaction,
+  type WorkspaceContext,
+} from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import { createBillingIdentityRuntime } from "@/modules/billing/infrastructure/identity-runtime";
 import { createMediaRecoveryRunner } from "../../application/media-recovery";
-import type { PrivateObjectStoragePort } from "../../application/media-service";
+import {
+  deriveStableMediaUploadId,
+  type PrivateObjectStoragePort,
+} from "../../application/media-service";
 import type {
   CreativeIdentityPort,
   CreativeTransaction,
 } from "../../domain/contracts";
 import { createMediaHandlers } from "../../presentation/media-handlers";
+import { appendCreativeAudit } from "../audit";
 import { creativeSqlRows, creativeSqlStatement } from "../drizzle-sql-bridge";
 import { createAppMediaRecoverySql } from "./app-media-recovery-sql";
 import {
@@ -38,6 +45,7 @@ vi.mock("@/lib/api/route", () => ({ guardMutation: vi.fn() }));
 
 const nativeUrl =
   process.env.TEST_DATABASE_URL_UNPOOLED ?? process.env.TEST_DATABASE_URL;
+const nativeAppName = `media_quota_app_${randomUUID().replaceAll("-", "").slice(0, 20)}`;
 function nativeAllowed() {
   if (!nativeUrl) return false;
   const url = new URL(nativeUrl);
@@ -65,12 +73,32 @@ for (const backend of ["pglite", "native"] as const) {
       let db: AppDb;
       let secondDb: AppDb | undefined;
       let exec: (query: string, values?: unknown[]) => Promise<unknown>;
+      let observe: (query: string, values?: unknown[]) => Promise<unknown>;
       let close: () => Promise<void>;
       let quota: ReturnType<typeof createRequestMediaQuota>;
       let billing: ReturnType<typeof createBillingConsumerRuntime>;
       let access: ReturnType<typeof createAppMediaRecoverySql>;
-      const bound = (tx: AppTx): CreativeTransaction => ({
+      const bound = (
+        tx: AppTx,
+        context?: WorkspaceContext,
+      ): CreativeTransaction => ({
         appTx: tx,
+        ...(context ? { workspaceContext: context } : {}),
+        ...(context
+          ? {
+              audit: (event: {
+                action: string;
+                targetType: string;
+                targetId: string;
+                metadata?: Record<string, unknown>;
+              }) =>
+                appendCreativeAudit(tx, {
+                  ...event,
+                  workspaceId: context.workspaceId,
+                  actorId: context.actor.userId,
+                }),
+            }
+          : {}),
         async unsafe<T extends Record<string, unknown>>(
           query: string,
           values: readonly unknown[] = [],
@@ -104,7 +132,7 @@ for (const backend of ["pglite", "native"] as const) {
                 workspaceId: context.workspaceId,
                 permissions: new Set(["read", "write"]),
               },
-              { ...bound(tx), workspaceContext: context },
+              bound(tx, context),
             );
           }),
       };
@@ -117,6 +145,7 @@ for (const backend of ["pglite", "native"] as const) {
           db = pgliteDrizzle(client, { schema }) as unknown as AppDb;
           exec = (query, values) =>
             values ? client.query(query, values) : client.exec(query);
+          observe = exec;
           close = () => client.close();
         } else {
           const namespace = `media_quota_${randomUUID().replaceAll("-", "")}`;
@@ -124,22 +153,38 @@ for (const backend of ["pglite", "native"] as const) {
           await admin.unsafe(`CREATE SCHEMA ${namespace}`);
           const client = postgres(nativeUrl!, {
             max: 1,
-            connection: { search_path: namespace },
+            connection: {
+              search_path: namespace,
+              application_name: nativeAppName,
+            },
           });
           db = pgDrizzle(client, { schema }) as unknown as AppDb;
           const secondClient = postgres(nativeUrl!, {
             max: 1,
-            connection: { search_path: namespace },
+            connection: {
+              search_path: namespace,
+              application_name: "media_quota_blocker",
+            },
           });
           secondDb = pgDrizzle(secondClient, { schema }) as unknown as AppDb;
+          const observerClient = postgres(nativeUrl!, {
+            max: 1,
+            connection: {
+              search_path: namespace,
+              application_name: "media_quota_observer",
+            },
+          });
           exec = (query, values) =>
             client.unsafe(
               query.replaceAll('"public".', `"${namespace}".`),
               values as never,
             );
+          observe = (query, values) =>
+            observerClient.unsafe(query, values as never);
           close = async () => {
             await client.end();
             await secondClient.end();
+            await observerClient.end();
             await admin.unsafe(`DROP SCHEMA ${namespace} CASCADE`);
             await admin.end();
           };
@@ -260,19 +305,142 @@ for (const backend of ["pglite", "native"] as const) {
             begin: (run) => db.transaction((tx) => run(bound(tx))),
           },
           scopedAccess,
-          (tx, facts) =>
-            billing.mediaQuota.reconcileVerifiedUpload(tx as AppTx, facts),
+          (tx, facts) => billing.mediaQuota.reconcileVerifiedUpload(tx, facts),
           billing,
         );
       }
-      async function claimed(id: string) {
+      function createUploadHandlers(storage: PrivateObjectStoragePort) {
+        return createMediaHandlers({
+          identity,
+          quotaForRequest: (request) =>
+            createRequestMediaQuota({ request, identity, billing }),
+          media: {
+            storage,
+            probe: {
+              async inspect() {
+                return {
+                  kind: "image" as const,
+                  mime: "image/png" as const,
+                  width: 2,
+                  height: 2,
+                };
+              },
+            },
+          },
+          mediaRepository: createPostgresMediaUploadRepository,
+          setRepository: () => {
+            throw new Error("unused");
+          },
+          personaRepository: () => {
+            throw new Error("unused");
+          },
+        });
+      }
+      async function countRows(query: string, values: unknown[] = []) {
+        const [row] = await db.transaction((tx) =>
+          bound(tx).unsafe<{ count: string }>(query, values),
+        );
+        return Number(row?.count ?? 0);
+      }
+      function controlledStorage(
+        options: {
+          begin?: PrivateObjectStoragePort["begin"];
+          resume?: NonNullable<PrivateObjectStoragePort["resume"]>;
+          bytes?: Uint8Array;
+        } = {},
+      ) {
+        const bytes =
+          options.bytes ??
+          new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]);
+        const unused = async (): Promise<never> => {
+          throw new Error("unused external storage operation");
+        };
+        const begin =
+          options.begin ??
+          vi.fn(
+            async (input: Parameters<PrivateObjectStoragePort["begin"]>[0]) => {
+              const uploadToken = `session-${input.uploadId}`;
+              return {
+                objectKey: `creative/private/${input.workspaceId}/uploads/${input.uploadId}`,
+                multipartUploadId: `multipart-${input.uploadId}`,
+                partSize: 8_388_608,
+                expectedParts: 1,
+                parts: [
+                  {
+                    partNumber: 1,
+                    url: "https://storage.test.invalid/part",
+                    headers: {},
+                  },
+                ],
+                storageOrigin: "https://storage.test.invalid",
+                uploadToken,
+                uploadTokenHash: createHash("sha256")
+                  .update(uploadToken)
+                  .digest("hex"),
+              };
+            },
+          );
+        const resume =
+          options.resume ??
+          vi.fn(
+            async (
+              input: Parameters<
+                NonNullable<PrivateObjectStoragePort["resume"]>
+              >[0],
+            ) => {
+              const uploadToken = `resumed-${input.uploadId}`;
+              return {
+                objectKey: input.objectKey,
+                multipartUploadId: input.multipartUploadId,
+                partSize: input.partSize,
+                expectedParts: input.expectedParts,
+                parts: [
+                  {
+                    partNumber: 1,
+                    url: "https://storage.test.invalid/resumed-part",
+                    headers: {},
+                  },
+                ],
+                storageOrigin: "https://storage.test.invalid",
+                uploadToken,
+                uploadTokenHash: createHash("sha256")
+                  .update(uploadToken)
+                  .digest("hex"),
+              };
+            },
+          );
+        const sealAndReadForVerification = vi.fn(async () => ({
+          bytes,
+          objectVersion: "integration-immutable-object",
+        }));
+        const storage: PrivateObjectStoragePort = {
+          issueRead: unused,
+          putImmutable: unused,
+          immutableKey() {
+            throw new Error("unused");
+          },
+          readImmutable: unused,
+          readRange: unused,
+          readRangeImmutable: unused,
+          recoverMultipart: unused,
+          remove: async () => ({ providerRequestId: "fixture-delete" }),
+          uploadKey: ({ workspaceId, uploadId }) =>
+            `creative/private/${workspaceId}/uploads/${uploadId}`,
+          begin,
+          resume,
+          sealAndReadForVerification,
+        };
+        return { storage, begin, resume, sealAndReadForVerification };
+      }
+
+      async function claimed(id: string, leaseMs = 120_000) {
         const uploads = await db.transaction((tx) =>
           createPostgresMediaUploadRepository(bound(tx)).listRecoverable({
             limit: 200,
           }),
         );
         const leaseToken = randomUUID(),
-          leaseUntil = new Date(Date.now() + 120000);
+          leaseUntil = new Date(Date.now() + leaseMs);
         const fence = await access.claim({
           workspaceId,
           actorId,
@@ -319,6 +487,7 @@ for (const backend of ["pglite", "native"] as const) {
       it("composes request handlers through persisted begin and finalize with the real Billing facade", async () => {
         const token = "integration-upload-session";
         const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]);
+        const idempotencyKey = randomUUID();
         let sealedBytes = bytes;
         let cleanupReceipt: string | undefined;
         const unused = async (): Promise<never> => {
@@ -399,6 +568,7 @@ for (const backend of ["pglite", "native"] as const) {
             `https://test.invalid/api/workspaces/${workspaceId}/creative/uploads`,
             {
               method: "POST",
+              headers: { "Idempotency-Key": idempotencyKey },
               body: JSON.stringify({
                 context: "product_image",
                 declaredBytes: bytes.length,
@@ -446,6 +616,7 @@ for (const backend of ["pglite", "native"] as const) {
               `https://test.invalid/api/workspaces/${workspaceId}/creative/uploads`,
               {
                 method: "POST",
+                headers: { "Idempotency-Key": randomUUID() },
                 body: JSON.stringify({
                   context: "product_image",
                   declaredBytes: bytes.length,
@@ -484,6 +655,424 @@ for (const backend of ["pglite", "native"] as const) {
           expect(effect.outcome).toBe(confirmed ? "deleted" : "intent");
         }
       });
+      // Controlled storage and probe exercise transaction behavior only; they do not
+      // establish live object-storage or decoder acceptance.
+      it("rolls back the intent and Billing hold when the real begin audit insert fails", async () => {
+        const idempotencyKey = randomUUID();
+        const uploadId = deriveStableMediaUploadId(
+          workspaceId,
+          actorId,
+          idempotencyKey,
+        );
+        const request = new Request(
+          `https://test.invalid/api/workspaces/${workspaceId}/creative/uploads`,
+          {
+            method: "POST",
+            headers: { "Idempotency-Key": idempotencyKey },
+            body: JSON.stringify({ context: "library", declaredBytes: 10 }),
+          },
+        );
+        const fixture = controlledStorage();
+        const mediaBefore = await countRows(
+          "SELECT count(*)::text AS count FROM creative_media WHERE id=$1",
+          [uploadId],
+        );
+        const quotaBefore = await countRows(
+          "SELECT count(*)::text AS count FROM billing_media_quota_reservations WHERE reservation_key=$1",
+          [`creative:upload:${uploadId}`],
+        );
+        await exec(
+          `ALTER TABLE identity_audit_events ADD CONSTRAINT media_quota_fail_begin_audit CHECK (NOT (action = 'creative.media.upload.begin' AND target_id = '${uploadId}'))`,
+        );
+        try {
+          const response = await createUploadHandlers(
+            fixture.storage,
+          ).uploads.POST(request);
+          expect(response.ok).toBe(false);
+        } finally {
+          await exec(
+            "ALTER TABLE identity_audit_events DROP CONSTRAINT media_quota_fail_begin_audit",
+          );
+        }
+        expect(fixture.begin).not.toHaveBeenCalled();
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM creative_media WHERE id=$1",
+            [uploadId],
+          ),
+        ).toBe(mediaBefore);
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM billing_media_quota_reservations WHERE reservation_key=$1",
+            [`creative:upload:${uploadId}`],
+          ),
+        ).toBe(quotaBefore);
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2 AND action='creative.media.upload.begin'",
+            [workspaceId, uploadId],
+          ),
+        ).toBe(0);
+      });
+
+      it("rolls back Billing commit and ready state when the real finalize audit insert fails", async () => {
+        const idempotencyKey = randomUUID();
+        const fixture = controlledStorage();
+        const handlers = createUploadHandlers(fixture.storage);
+        const uploadResponse = await handlers.uploads.POST(
+          new Request(
+            `https://test.invalid/api/workspaces/${workspaceId}/creative/uploads`,
+            {
+              method: "POST",
+              headers: { "Idempotency-Key": idempotencyKey },
+              body: JSON.stringify({
+                context: "product_image",
+                declaredBytes: 10,
+              }),
+            },
+          ),
+        );
+        expect(uploadResponse.status).toBe(201);
+        const session = (await uploadResponse.json()).data;
+        await exec(
+          `ALTER TABLE identity_audit_events ADD CONSTRAINT media_quota_fail_finalize_audit CHECK (NOT (action = 'creative.media.upload.finalize' AND target_id = '${session.uploadId}'))`,
+        );
+        try {
+          const response = await handlers.finalize.POST(
+            new Request(
+              `https://test.invalid/api/workspaces/${workspaceId}/creative/media/${session.uploadId}/finalize`,
+              {
+                method: "POST",
+                body: JSON.stringify({
+                  uploadToken: session.uploadToken,
+                  parts: [{ partNumber: 1, etag: "fixture-etag-0123456789" }],
+                }),
+              },
+            ),
+            { params: Promise.resolve({ mediaId: session.uploadId }) },
+          );
+          expect(response.ok).toBe(false);
+        } finally {
+          await exec(
+            "ALTER TABLE identity_audit_events DROP CONSTRAINT media_quota_fail_finalize_audit",
+          );
+        }
+        expect(fixture.sealAndReadForVerification).toHaveBeenCalledTimes(1);
+        const [row] = await db.transaction((tx) =>
+          bound(tx).unsafe<{
+            status: string;
+            reservation_id: string | null;
+            quota_state: string;
+          }>(
+            "SELECT status,reservation_id,quota_state FROM creative_media WHERE id=$1",
+            [session.uploadId],
+          ),
+        );
+        expect(row).toBeDefined();
+        expect(row?.status).not.toBe("ready");
+        if (!row?.reservation_id) {
+          throw new Error("Audit rollback lost the persisted quota reservation ID.");
+        }
+        expect(row.quota_state).toBe("reserved");
+        await expect(
+          quota.lookup({
+            workspaceId,
+            reservationId: row.reservation_id,
+            reservationKey: `creative:upload:${session.uploadId}`,
+          }),
+        ).resolves.toMatchObject({ state: "held" });
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2 AND action='creative.media.upload.finalize'",
+            [workspaceId, session.uploadId],
+          ),
+        ).toBe(0);
+      });
+
+      it("rolls back recovery commit and ready state when its required audit fails", async () => {
+        const { row } = await reserve();
+        const checksumSha256 = "b".repeat(64);
+        await exec(
+          "UPDATE creative_media SET status='validating',upload_state='quota_commit_pending',quota_state='commit_pending',multipart_state='complete',byte_size=10,mime='image/png',checksum_sha256=$2,storage_version='audit-recovery-version' WHERE id=$1",
+          [row.id, checksumSha256],
+        );
+        const claim = await claimed(row.id);
+        if (!claim.reservationId) {
+          throw new Error("Recovery fixture lost its persisted quota reservation ID.");
+        }
+        await exec(
+          `ALTER TABLE identity_audit_events ADD CONSTRAINT fail_recovery_ready_audit CHECK (NOT (action = 'creative.media.upload.finalize' AND target_id = '${row.id}'))`,
+        );
+        try {
+          await expect(
+            repository().commitAndMarkReady(claim, {
+              byteSize: 10,
+              mime: "image/png",
+              checksumSha256,
+              width: 2,
+              height: 2,
+              storageVersion: "audit-recovery-version",
+            }),
+          ).rejects.toThrow();
+        } finally {
+          await exec("ALTER TABLE identity_audit_events DROP CONSTRAINT fail_recovery_ready_audit");
+        }
+        await expect(
+          quota.lookup({
+            workspaceId,
+            reservationId: claim.reservationId,
+            reservationKey: row.reservationKey,
+          }),
+        ).resolves.toMatchObject({ state: "held" });
+        const [current] = await db.transaction((tx) =>
+          bound(tx).unsafe<{ status: string; quota_state: string }>(
+            "SELECT status,quota_state FROM creative_media WHERE id=$1",
+            [row.id],
+          ),
+        );
+        expect(current?.status).not.toBe("ready");
+        expect(current?.quota_state).toBe("commit_pending");
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2",
+            [workspaceId, row.id],
+          ),
+        ).toBe(0);
+      });
+      it("rolls back the Billing commit when the finalize lease expires after the quota mutation", async () => {
+        const idempotencyKey = randomUUID();
+        const fixture = controlledStorage();
+        const handlers = createUploadHandlers(fixture.storage);
+        const created = await handlers.uploads.POST(
+          new Request(
+            `https://test.invalid/api/workspaces/${workspaceId}/creative/uploads`,
+            {
+              method: "POST",
+              headers: { "Idempotency-Key": idempotencyKey },
+              body: JSON.stringify({ context: "product_image", declaredBytes: 10 }),
+            },
+          ),
+        );
+        expect(created.status).toBe(201);
+        const session = (await created.json()).data;
+        await exec(`CREATE FUNCTION expire_media_finalize_lease_after_quota_commit()
+          RETURNS trigger LANGUAGE plpgsql AS $mediaquota$
+          BEGIN
+            IF NEW.state = 'committed' AND OLD.state <> 'committed' THEN
+              UPDATE creative_media
+                SET recovery_lease_until = clock_timestamp() - interval '1 second'
+                WHERE workspace_id = NEW.workspace_id AND reservation_id = NEW.id::text;
+            END IF;
+            RETURN NEW;
+          END;
+          $mediaquota$`);
+        await exec(`CREATE TRIGGER expire_media_finalize_lease_after_quota_commit
+          AFTER UPDATE OF state ON billing_media_quota_reservations
+          FOR EACH ROW EXECUTE FUNCTION expire_media_finalize_lease_after_quota_commit()`);
+        try {
+          const response = await handlers.finalize.POST(
+            new Request(
+              `https://test.invalid/api/workspaces/${workspaceId}/creative/media/${session.uploadId}/finalize`,
+              {
+                method: "POST",
+                body: JSON.stringify({
+                  uploadToken: session.uploadToken,
+                  parts: [{ partNumber: 1, etag: "fixture-etag-0123456789" }],
+                }),
+              },
+            ),
+            { params: Promise.resolve({ mediaId: session.uploadId }) },
+          );
+          expect(response.ok).toBe(false);
+        } finally {
+          await exec(
+            "DROP TRIGGER expire_media_finalize_lease_after_quota_commit ON billing_media_quota_reservations",
+          );
+          await exec("DROP FUNCTION expire_media_finalize_lease_after_quota_commit()");
+        }
+        const [row] = await db.transaction((tx) =>
+          bound(tx).unsafe<{ status: string; reservation_id: string | null; quota_state: string }>(
+            "SELECT status,reservation_id,quota_state FROM creative_media WHERE id=$1",
+            [session.uploadId],
+          ),
+        );
+        expect(row?.status).not.toBe("ready");
+        expect(row?.quota_state).toBe("reserved");
+        if (!row?.reservation_id) {
+          throw new Error("Finalize rollback lost its persisted quota reservation ID.");
+        }
+        await expect(
+          quota.lookup({
+            workspaceId,
+            reservationId: row.reservation_id,
+            reservationKey: `creative:upload:${session.uploadId}`,
+          }),
+        ).resolves.toMatchObject({ state: "held" });
+        expect(fixture.sealAndReadForVerification).toHaveBeenCalledTimes(1);
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2 AND action='creative.media.upload.finalize'",
+            [workspaceId, session.uploadId],
+          ),
+        ).toBe(0);
+      });
+      it("replays a UUID upload idempotency key through the same MPU and rejects changed bindings", async () => {
+        const idempotencyKey = randomUUID();
+        const fixture = controlledStorage();
+        const handlers = createUploadHandlers(fixture.storage);
+        const request = (context: string, declaredBytes: number) =>
+          new Request(
+            `https://test.invalid/api/workspaces/${workspaceId}/creative/uploads`,
+            {
+              method: "POST",
+              headers: { "Idempotency-Key": idempotencyKey },
+              body: JSON.stringify({ context, declaredBytes }),
+            },
+          );
+        const firstResponse = await handlers.uploads.POST(
+          request("product_image", 10),
+        );
+        expect(firstResponse.status).toBe(201);
+        const first = (await firstResponse.json()).data;
+        const replayResponse = await handlers.uploads.POST(
+          request("product_image", 10),
+        );
+        expect(replayResponse.status).toBe(200);
+        const replay = (await replayResponse.json()).data;
+        expect(replay.uploadId).toBe(first.uploadId);
+        expect(replay.uploadToken).not.toBe(first.uploadToken);
+        expect(fixture.begin).toHaveBeenCalledTimes(1);
+        expect(fixture.resume).toHaveBeenCalledTimes(1);
+        const [row] = await db.transaction((tx) =>
+          bound(tx).unsafe<{ multipart_upload_id: string | null }>(
+            "SELECT multipart_upload_id FROM creative_media WHERE id=$1",
+            [first.uploadId],
+          ),
+        );
+        expect(row?.multipart_upload_id).toBe(
+          `multipart-${first.uploadId}`,
+        );
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM creative_media WHERE id=$1",
+            [first.uploadId],
+          ),
+        ).toBe(1);
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM billing_media_quota_reservations WHERE reservation_key=$1",
+            [`creative:upload:${first.uploadId}`],
+          ),
+        ).toBe(1);
+        await expect(handlers.uploads.POST(request("library", 10))).resolves.toMatchObject({
+          status: 409,
+        });
+        await expect(handlers.uploads.POST(request("product_image", 11))).resolves.toMatchObject({
+          status: 409,
+        });
+        expect(fixture.begin).toHaveBeenCalledTimes(1);
+        expect(fixture.resume).toHaveBeenCalledTimes(1);
+        const finalized = await handlers.finalize.POST(
+          new Request(
+            `https://test.invalid/api/workspaces/${workspaceId}/creative/media/${first.uploadId}/finalize`,
+            {
+              method: "POST",
+              body: JSON.stringify({
+                uploadToken: replay.uploadToken,
+                parts: [{ partNumber: 1, etag: "fixture-etag-0123456789" }],
+              }),
+            },
+          ),
+          { params: Promise.resolve({ mediaId: first.uploadId }) },
+        );
+        expect(finalized.status).toBe(200);
+        const readyReplay = await handlers.uploads.POST(
+          request("product_image", 10),
+        );
+        expect(readyReplay.status).toBe(200);
+        expect((await readyReplay.json()).data).toMatchObject({
+          status: "ready",
+          media: { id: first.uploadId, status: "ready" },
+        });
+        expect(fixture.begin).toHaveBeenCalledTimes(1);
+        expect(fixture.resume).toHaveBeenCalledTimes(1);
+      });
+
+      it("does not start a second MPU while the first idempotent begin is initializing", async () => {
+        const idempotencyKey = randomUUID();
+        let signalStarted!: () => void;
+        let releaseBegin!: () => void;
+        const beginStarted = new Promise<void>((resolve) => {
+          signalStarted = resolve;
+        });
+        const beginGate = new Promise<void>((resolve) => {
+          releaseBegin = resolve;
+        });
+        const base = controlledStorage();
+        const blockedBegin = vi.fn(
+          async (input: Parameters<PrivateObjectStoragePort["begin"]>[0]) => {
+            const [persisted] = await db.transaction((tx) =>
+              bound(tx).unsafe<{
+                upload_state: string;
+                quota_state: string;
+                reservation_id: string | null;
+              }>(
+                "SELECT upload_state,quota_state,reservation_id FROM creative_media WHERE id=$1",
+                [input.uploadId],
+              ),
+            );
+            expect(persisted).toMatchObject({
+              upload_state: "multipart_creating",
+              quota_state: "reserved",
+            });
+            expect(persisted?.reservation_id).toBeTruthy();
+            signalStarted();
+            await beginGate;
+            return base.begin(input);
+          },
+        );
+        const storage: PrivateObjectStoragePort = {
+          ...base.storage,
+          begin: blockedBegin,
+        };
+        const handlers = createUploadHandlers(storage);
+        const request = () =>
+          new Request(
+            `https://test.invalid/api/workspaces/${workspaceId}/creative/uploads`,
+            {
+              method: "POST",
+              headers: { "Idempotency-Key": idempotencyKey },
+              body: JSON.stringify({ context: "library", declaredBytes: 10 }),
+            },
+          );
+        const firstPromise = handlers.uploads.POST(request());
+        try {
+          await beginStarted;
+          const replay = await handlers.uploads.POST(request());
+          expect(replay.status).toBe(409);
+          expect(blockedBegin).toHaveBeenCalledTimes(1);
+          expect(base.resume).not.toHaveBeenCalled();
+        } finally {
+          releaseBegin();
+        }
+        const first = await firstPromise;
+        expect(first.status).toBe(201);
+        const session = (await first.json()).data;
+        expect(blockedBegin).toHaveBeenCalledTimes(1);
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM creative_media WHERE id=$1",
+            [session.uploadId],
+          ),
+        ).toBe(1);
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM billing_media_quota_reservations WHERE reservation_key=$1",
+            [`creative:upload:${session.uploadId}`],
+          ),
+        ).toBe(1);
+      });
+
       it("denies cross-actor, cross-key, object-key and persisted byte binding substitutions", async () => {
         const { row, reservation } = await reserve();
         const otherActorId = randomUUID();
@@ -725,6 +1314,92 @@ for (const backend of ["pglite", "native"] as const) {
           }),
         ).toMatchObject({ state: "held" });
       });
+      it("rolls back terminal deletion accounting when its required audit fails", async () => {
+        const { row, reservation } = await reserve();
+        const storageVersion = "immutable-delete-audit-version";
+        await exec(
+          "UPDATE creative_media SET status='validating',upload_state='quota_commit_pending',quota_state='commit_pending',byte_size=10,storage_version=$2 WHERE id=$1",
+          [row.id, storageVersion],
+        );
+        await quota.commit(reservation.id, 10);
+        const claim = await claimed(row.id);
+        await repository().withEffect(claim, "mark_cleanup_pending", (repo) =>
+          repo.markCleanupPending({
+            workspaceId,
+            uploadId: row.id,
+            code: "late-materialization",
+            storageVersion,
+          }),
+        );
+        const effect = {
+          workspaceId,
+          actorId,
+          uploadId: row.id,
+          effectKind: "delete" as const,
+          reservationKey: row.reservationKey,
+          objectKey: claim.objectKey,
+          objectVersion: storageVersion,
+          commandBindingSha256: mediaDeleteBindingSha256({
+            workspaceId,
+            actorId,
+            uploadId: row.id,
+            reservationKey: row.reservationKey,
+            objectKey: claim.objectKey,
+            objectVersion: storageVersion,
+          }),
+          lease: {
+            token: claim.recoveryLeaseToken,
+            fence: claim.recoveryFence,
+            leaseUntil: claim.recoveryLeaseUntil,
+          },
+        };
+        await repository().withEffect(claim, "record_delete_intent", (repo) =>
+          repo.recordEffectIntent(effect),
+        );
+        await repository().withEffect(claim, "record_delete_receipt", (repo) =>
+          repo.recordEffectReceipt({
+            ...effect,
+            providerRequestId: "provider-audit-delete",
+            outcome: "deleted",
+          }),
+        );
+        await exec(
+          `ALTER TABLE identity_audit_events ADD CONSTRAINT fail_terminal_delete_audit CHECK (NOT (action = 'creative.media.upload.reject' AND target_id = '${row.id}'))`,
+        );
+        try {
+          await expect(
+            repository().reconcileDeleted!(claim, {
+              actualBytes: 10,
+              providerRequestId: "provider-audit-delete",
+            }),
+          ).rejects.toThrow();
+        } finally {
+          await exec("ALTER TABLE identity_audit_events DROP CONSTRAINT fail_terminal_delete_audit");
+        }
+        expect(await repository().lookupQuota(claim)).toMatchObject({
+          state: "committed",
+          actualBytes: "10",
+        });
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM billing_media_quota_deletions WHERE reservation_id=$1",
+            [reservation.id],
+          ),
+        ).toBe(0);
+        const [current] = await db.transaction((tx) =>
+          bound(tx).unsafe<{ quota_state: string }>(
+            "SELECT quota_state FROM creative_media WHERE id=$1",
+            [row.id],
+          ),
+        );
+        expect(current?.quota_state).not.toBe("deleted");
+        expect(
+          await countRows(
+            "SELECT count(*)::text AS count FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2",
+            [workspaceId, row.id],
+          ),
+        ).toBe(0);
+      });
       it("reconciles committed deletion exactly once and rejects replay against a different receipt", async () => {
         const { row, reservation } = await reserve();
         await exec(
@@ -781,6 +1456,12 @@ for (const backend of ["pglite", "native"] as const) {
           actualBytes: 10,
           providerRequestId: "provider-immutable-delete",
         });
+        await expect(
+          repository().reconcileDeleted!(claim, {
+            actualBytes: 11,
+            providerRequestId: "provider-immutable-delete",
+          }),
+        ).rejects.toThrow();
         await expect(
           repository().reconcileDeleted!(claim, {
             actualBytes: 10,
@@ -858,11 +1539,7 @@ for (const backend of ["pglite", "native"] as const) {
         "rechecks the volatile lease after a real PostgreSQL workspace lock wait",
         async () => {
           const { row } = await reserve();
-          const claim = await claimed(row.id);
-          await exec(
-            "UPDATE creative_media SET recovery_lease_until=clock_timestamp()+interval '200 milliseconds' WHERE id=$1",
-            [row.id],
-          );
+          const claim = await claimed(row.id, 200);
           let acquired!: () => void;
           const ready = new Promise<void>((resolve) => {
             acquired = resolve;
@@ -880,6 +1557,114 @@ for (const backend of ["pglite", "native"] as const) {
           );
           await blocker;
         },
+      );
+      it.skipIf(backend !== "native")(
+        "observes a real workspace lock wait and rolls back final commit after lease expiry",
+        async () => {
+          const { row } = await reserve();
+          const checksumSha256 = "a".repeat(64);
+          await exec(
+            "UPDATE creative_media SET status='validating',upload_state='quota_commit_pending',quota_state='commit_pending',multipart_state='complete',byte_size=10,mime='image/png',checksum_sha256=$2,storage_version='native-expiry-version' WHERE id=$1",
+            [row.id, checksumSha256],
+          );
+          const claim = await claimed(row.id, 1_000);
+
+          let releaseBlocker!: () => void;
+          let signalBlocker!: (pid: number) => void;
+          const blockerReady = new Promise<number>((resolve) => {
+            signalBlocker = resolve;
+          });
+          const blockerGate = new Promise<void>((resolve) => {
+            releaseBlocker = resolve;
+          });
+          const blocker = secondDb!.transaction(async (tx) => {
+            const [backend] = await bound(tx).unsafe<{ pid: number }>(
+              "SELECT pg_backend_pid() AS pid",
+            );
+            await tx.execute(
+              drizzleSql`SELECT id FROM identity_workspaces WHERE id=${workspaceId} FOR UPDATE`,
+            );
+            signalBlocker(Number(backend?.pid));
+            await blockerGate;
+          });
+          const blockerPid = await blockerReady;
+          const recovery = repository();
+          if (!recovery.commitAndMarkReady) {
+            releaseBlocker();
+            await blocker;
+            throw new Error("Atomic media recovery commit is unavailable.");
+          }
+          const operation = recovery.commitAndMarkReady(claim, {
+            byteSize: 10,
+            mime: "image/png",
+            checksumSha256,
+            width: 2,
+            height: 2,
+            storageVersion: "native-expiry-version",
+          });
+
+          let observed = false;
+          const deadline = Date.now() + 10_000;
+          try {
+            while (Date.now() < deadline) {
+              const activityRows = (await observe(
+                "SELECT pid,pg_blocking_pids(pid) AS blockers,wait_event_type FROM pg_stat_activity WHERE datname=current_database() AND application_name=$1",
+                [nativeAppName],
+              )) as Array<{
+                pid: number;
+                blockers: number[];
+                wait_event_type: string | null;
+              }>;
+              if (
+                activityRows.some(
+                  (activity) =>
+                    activity.blockers.map(Number).includes(blockerPid) &&
+                    activity.wait_event_type === "Lock",
+                )
+              ) {
+                observed = true;
+                break;
+              }
+              await new Promise((resolve) => setTimeout(resolve, 25));
+            }
+            expect(observed).toBe(true);
+            await new Promise((resolve) => setTimeout(resolve, 1_100));
+          } finally {
+            releaseBlocker();
+          }
+          await blocker;
+          await expect(operation).rejects.toThrow(/lease.*stale|stale.*lease/i);
+          const [persisted] = await db.transaction((tx) =>
+            bound(tx).unsafe<{ reservation_id: string | null }>(
+              "SELECT reservation_id FROM creative_media WHERE id=$1",
+              [row.id],
+            ),
+          );
+          if (!persisted?.reservation_id) {
+            throw new Error("Native quota fixture lost its persisted reservation ID.");
+          }
+          const lookup = await quota.lookup({
+            workspaceId,
+            reservationId: persisted.reservation_id,
+            reservationKey: row.reservationKey,
+          });
+          expect(lookup).toMatchObject({ state: "held" });
+          const [media] = await db.transaction((tx) =>
+            bound(tx).unsafe<{ status: string; quota_state: string }>(
+              "SELECT status,quota_state FROM creative_media WHERE id=$1",
+              [row.id],
+            ),
+          );
+          expect(media?.status).not.toBe("ready");
+          expect(media?.quota_state).toBe("commit_pending");
+          expect(
+            await countRows(
+              "SELECT count(*)::text AS count FROM identity_audit_events WHERE workspace_id=$1 AND target_id=$2 AND action='creative.media.upload.finalize'",
+              [workspaceId, row.id],
+            ),
+          ).toBe(0);
+        },
+        30_000,
       );
       it.skipIf(backend !== "native")(
         "serializes request and service commits across PostgreSQL sessions without double charging",

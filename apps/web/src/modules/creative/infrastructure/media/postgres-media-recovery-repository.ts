@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { AppTx } from "@/lib/db";
 import { requireServiceWorkspaceInTransaction } from "@/lib/jobs/service";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
 import type { VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
@@ -19,7 +20,7 @@ import type {
 import { createPostgresMediaUploadRepository } from "./postgres-media-repository";
 
 export type MediaQuotaTerminalReconciler = (
-  tx: BillingTransaction,
+  tx: AppTx & BillingTransaction,
   facts: VerifiedUploadFacts,
 ) => Promise<void>;
 
@@ -91,9 +92,85 @@ export function createPostgresMediaRecoveryRepository(
         }),
       );
     },
+    commitAndMarkReady(row, input) {
+      if (!billing) throw new Error("Billing media recovery is unavailable.");
+      const recoveryLeaseUntil = row.recoveryLeaseUntil;
+      if (!recoveryLeaseUntil)
+        throw new Error("Media recovery row is missing its lease deadline.");
+      return withScope(row, "mark_ready", (scope) =>
+        access.withEffect(scope, async (appTx, tx, persisted, member) => {
+          if (
+            !member ||
+            !scope.reservationId ||
+            persisted.status !== "validating" ||
+            persisted.upload_state !== "quota_commit_pending" ||
+            persisted.quota_state !== "commit_pending" ||
+            persisted.reservation_id !== scope.reservationId ||
+            Number(persisted.byte_size) !== input.byteSize ||
+            persisted.mime !== input.mime ||
+            persisted.checksum_sha256 !== input.checksumSha256 ||
+            persisted.storage_version !== input.storageVersion
+          )
+            throw new Error("Verified member upload is unavailable.");
+          const principal = access.authorize();
+          const found = await billing.mediaQuota.lookupVerifiedRecovery(
+            appTx,
+            principal,
+            scope,
+          );
+          if (
+            !found ||
+            found.id !== scope.reservationId ||
+            found.workspaceId !== scope.workspaceId ||
+            found.actorId !== scope.actorId ||
+            found.reservationKey !== scope.reservationKey ||
+            found.uploadId !== scope.reservationKey ||
+            found.requestedBytes !== String(input.byteSize) ||
+            (found.state !== "held" && found.state !== "committed") ||
+            (found.state === "committed" &&
+              found.actualBytes !== String(input.byteSize))
+          )
+            throw new Error("Verified upload quota is unavailable.");
+          const context = await requireServiceWorkspaceInTransaction(
+            appTx,
+            principal,
+            { workspaceId: scope.workspaceId, initiatorUserId: scope.actorId },
+            "member",
+          );
+          if (found.state === "held")
+            await billing.mediaQuota.commit(
+              appTx,
+              { kind: "service", context },
+              scope.reservationId,
+              input.byteSize,
+            );
+          const repository = createPostgresMediaUploadRepository(tx);
+          await repository.markReady({
+            workspaceId: scope.workspaceId,
+            uploadId: scope.uploadId,
+            ...input,
+            lease: {
+              token: scope.leaseToken,
+              fence: scope.fence,
+              leaseUntil: recoveryLeaseUntil,
+            },
+          });
+          if (!tx.audit)
+            throw new Error("Creative media recovery audit is unavailable.");
+          await tx.audit({
+            action: "media.upload.finalize",
+            targetType: "media",
+            targetId: scope.uploadId,
+          });
+        }),
+      );
+    },
     releaseQuota(row, providerRequestId) {
       if (!terminalReconcile)
         throw new Error("Billing terminal reconciliation is unavailable.");
+      const recoveryLeaseUntil = row.recoveryLeaseUntil;
+      if (!recoveryLeaseUntil)
+        throw new Error("Media recovery row is missing its lease deadline.");
       return withScope(row, "release_quota", (scope) =>
         access.reconcileDeleted(
           scope,
@@ -101,6 +178,33 @@ export function createPostgresMediaRecoveryRepository(
           providerRequestId,
           (tx, facts) => terminalReconcile(tx, facts),
           "released",
+          async (_appTx, tx) => {
+            const repository = createPostgresMediaUploadRepository(tx);
+            const lease = {
+              token: scope.leaseToken,
+              fence: scope.fence,
+              leaseUntil: recoveryLeaseUntil,
+            };
+            await repository.markQuotaState({
+              workspaceId: scope.workspaceId,
+              uploadId: scope.uploadId,
+              state: "released",
+              lease,
+            });
+            await repository.finishCleanup({
+              workspaceId: scope.workspaceId,
+              uploadId: scope.uploadId,
+              state: "released",
+              lease,
+            });
+            if (!tx.audit)
+              throw new Error("Creative media cleanup audit is unavailable.");
+            await tx.audit({
+              action: "media.upload.reject",
+              targetType: "media",
+              targetId: scope.uploadId,
+            });
+          },
         ),
       );
     },
@@ -146,15 +250,41 @@ export function createPostgresMediaRecoveryRepository(
     },
   };
   if (terminalReconcile)
-    repository.reconcileDeleted = (row, input) =>
-      withScope(row, "reconcile_deleted", (scope) =>
+    repository.reconcileDeleted = (row, input) => {
+      const recoveryLeaseUntil = row.recoveryLeaseUntil;
+      if (!recoveryLeaseUntil)
+        throw new Error("Media recovery row is missing its lease deadline.");
+      return withScope(row, "reconcile_deleted", (scope) =>
         access.reconcileDeleted(
           scope,
           input.actualBytes,
           input.providerRequestId,
           (tx, facts) => terminalReconcile(tx, facts),
+          "deleted",
+          async (_appTx, tx) => {
+            const repository = createPostgresMediaUploadRepository(tx);
+            const lease = {
+              token: scope.leaseToken,
+              fence: scope.fence,
+              leaseUntil: recoveryLeaseUntil,
+            };
+            await repository.finishCleanup({
+              workspaceId: scope.workspaceId,
+              uploadId: scope.uploadId,
+              state: "deleted",
+              lease,
+            });
+            if (!tx.audit)
+              throw new Error("Creative media cleanup audit is unavailable.");
+            await tx.audit({
+              action: "media.upload.reject",
+              targetType: "media",
+              targetId: scope.uploadId,
+            });
+          },
         ),
       );
+    };
   return repository;
 
   function withScope<T>(
