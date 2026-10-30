@@ -9,6 +9,7 @@ import {
 } from "@repo/datasets";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import DatasetRelay from "./relay";
 import styles from "./workspace.module.css";
 
 type Workspace = { id: string; name: string; role: Role };
@@ -284,6 +285,7 @@ export default function DatasetWorkspace() {
                 ? ["recordings", "review"]
                 : []),
               "search",
+              "relay",
               "exports",
             ].map((t) => (
               <button
@@ -295,11 +297,14 @@ export default function DatasetWorkspace() {
                   setError("");
                 }}
               >
-                {t[0].toUpperCase() + t.slice(1)}
+                {t === "relay" ? "Ask Relay" : t[0].toUpperCase() + t.slice(1)}
               </button>
             ))}
           </nav>
           {busy && <p role="status">Working…</p>}
+          {tab === "relay" && (
+            <DatasetRelay key={workspace} workspaceId={workspace} />
+          )}
           {tab === "recordings" && permits(active.role, "curator") && (
             <div className={styles.grid}>
               <section className={styles.card}>

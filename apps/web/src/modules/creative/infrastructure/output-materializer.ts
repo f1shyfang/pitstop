@@ -214,7 +214,6 @@ export function createPrivateOutputMaterializer(input: {
         });
       }
       for (const { index, value, objectKey, objectVersion } of cleanupIntents) {
-        // Delete every exact object before releasing its shared byte reservation.
         await input.storage.remove({ workspaceId, objectKey, objectVersion });
         await recordIntent(index, { ...value, cleanupState: "complete" });
       }

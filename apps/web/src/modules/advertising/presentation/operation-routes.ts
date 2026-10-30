@@ -287,7 +287,6 @@ export const postAdvertisingReview = identityRoute(async (request) => {
       code: "planning_version_missing",
       message: "The planning reference has no immutable version.",
     });
-  // Billing has not published an advertising launch entitlement. Never create a review without it.
   issues.push({
     path: "billing",
     code: "entitlement_unavailable",

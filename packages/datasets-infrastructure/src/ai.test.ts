@@ -84,4 +84,34 @@ describe("Vercel AI SDK adapter", () => {
       code: "AI_NOT_CONFIGURED",
     });
   });
+  it("runs a one-step grounded agent with structured source citations", async () => {
+    const ai = createIntelligence({
+      ...options,
+      vision: model({ posts: [] }),
+      classification: model(pattern),
+      embedding,
+      answer: model({
+        status: "answered",
+        statements: [{ text: "A concrete opening.", sourceIds: ["S1"] }],
+      }),
+      answerId: "fixture/answer",
+    });
+    const answer = await ai.answer?.("How should I open?", [
+      {
+        sourceId: "S1",
+        postId: "post",
+        revisionId: "revision",
+        platform: "x",
+        author: "Writer",
+        body: "Start with concrete detail.",
+        truncated: false,
+      },
+    ]);
+    expect(answer).toMatchObject({
+      value: { status: "answered", statements: [{ sourceIds: ["S1"] }] },
+      model: "fixture/answer",
+      promptVersion: "relay-grounded-v1",
+      usage: { inputTokens: 10, outputTokens: 20 },
+    });
+  });
 });

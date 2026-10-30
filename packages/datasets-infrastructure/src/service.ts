@@ -1,6 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  type AnswerSource,
+  answerDraftSchema,
+  answerRequestSchema,
   csv,
+  type DatasetAnswer,
   DatasetError,
   diversify,
   type Filters,
@@ -19,6 +23,11 @@ import {
   uploadSchema,
 } from "@repo/datasets";
 import { type Database, eligibleSql, type Row } from "./db";
+import {
+  generationEligibleSql,
+  loadGenerationExamples,
+  rankGenerationExamples,
+} from "./generation";
 import { type ObjectStore, parseRange } from "./storage";
 
 export const manifest = "dataset-v1";
@@ -315,7 +324,6 @@ export class DatasetService {
             422,
             "Stored size differs from the declared upload size.",
           );
-        // Unique finalized key is never returned to the uploader; stale upload URLs cannot overwrite it.
         const key = `${r.workspace_id}/${id}/source-${randomUUID()}`;
         await this.storage.copy(source, key);
         if ((await this.storage.size(key)) !== Number(r.bytes)) {
@@ -412,7 +420,7 @@ export class DatasetService {
     return this.scope(user, p.workspace_id, "curator", async (db) => ({
       ...p,
       evidence: await db.query(
-        "SELECT id,recording_id,frames,metrics,observed_at FROM dataset_evidence WHERE workspace_id=$1 AND post_id=$2",
+        "SELECT e.id,e.recording_id,e.frames,e.metrics,e.observed_at,r.media_type FROM dataset_evidence e JOIN dataset_recordings r ON r.id=e.recording_id AND r.workspace_id=e.workspace_id WHERE e.workspace_id=$1 AND e.post_id=$2",
         [p.workspace_id, id],
       ),
       duplicates: await db.query(
@@ -659,6 +667,12 @@ export class DatasetService {
       );
       if (!fresh || fresh.generation !== expectedGeneration)
         throw new DatasetError("RUN_CONFLICT", 409, "Recording run changed.");
+      if (fresh.media_type === "application/x-ndjson")
+        throw new DatasetError(
+          "CORPUS_SOURCE",
+          409,
+          "Imported corpus sources do not run video-processing stages.",
+        );
       const generation = expectedGeneration + 1;
       await db.query(
         "UPDATE dataset_recordings SET generation=$2,cancelled=$3 WHERE id=$1",
@@ -718,8 +732,8 @@ export class DatasetService {
       [workspace, this.callLimit],
     );
     const rows = await db.query(
-      "UPDATE dataset_budget SET calls=calls+1 WHERE workspace_id=$1 AND calls<call_limit RETURNING calls",
-      [workspace],
+      "UPDATE dataset_budget SET calls=calls+1 WHERE workspace_id=$1 AND calls<LEAST(call_limit,$2) RETURNING calls",
+      [workspace, this.callLimit],
     );
     if (!rows.length)
       throw new DatasetError(
@@ -727,6 +741,191 @@ export class DatasetService {
         429,
         "Workspace AI call allowance exhausted.",
       );
+  }
+  async answer(
+    user: string,
+    input: unknown,
+    signal?: AbortSignal,
+  ): Promise<DatasetAnswer> {
+    const data = answerRequestSchema.parse(input);
+    const abort = AbortSignal.any([
+      signal ?? new AbortController().signal,
+      AbortSignal.timeout(45000),
+    ]);
+    abort.throwIfAborted();
+    const empty = (): DatasetAnswer => ({
+      status: "insufficient_evidence",
+      statements: [],
+      sources: [],
+      model: null,
+      promptVersion: null,
+      usage: null,
+    });
+    const prepared = await this.scope(
+      user,
+      data.workspaceId,
+      "consumer",
+      async (db) => {
+        const rows = await db.query(
+          `WITH eligible AS (${generationEligibleSql}) SELECT e.* FROM eligible e
+         WHERE e.workspace_id=$1 AND e.observed->>'platform'=$2
+         AND ($4::boolean OR to_tsvector('simple',coalesce(e.observed->>'body','')||' '||e.patterns::text) @@ plainto_tsquery('simple',$3))
+         ORDER BY ts_rank(to_tsvector('simple',coalesce(e.observed->>'body','')||' '||e.patterns::text),plainto_tsquery('simple',$3)) DESC,e.id LIMIT 5`,
+          [
+            data.workspaceId,
+            data.platform,
+            data.question,
+            data.mode === "hybrid",
+          ],
+        );
+        if (!rows.length) return null;
+        if (!this.ai.answer)
+          throw new DatasetError(
+            "AI_NOT_CONFIGURED",
+            503,
+            "Configure a dataset answer model to ask Relay.",
+          );
+        abort.throwIfAborted();
+        await this.reserveCall(db, data.workspaceId);
+        const [workspace] = await db.query(
+          "SELECT epoch FROM dataset_workspaces WHERE id=$1",
+          [data.workspaceId],
+        );
+        return { rows, epoch: Number(workspace.epoch) };
+      },
+    );
+    if (!prepared) return empty();
+    let rows = prepared.rows;
+    if (data.mode === "hybrid") {
+      const embedding = await this.ai.embed(data.question, abort);
+      if (embedding.model !== this.embeddingModel)
+        throw new DatasetError(
+          "INVALID_VECTOR",
+          422,
+          "Query embedding model does not match the index.",
+        );
+      rows = await this.scope(user, data.workspaceId, "consumer", async (db) =>
+        (
+          await rankGenerationExamples(db, {
+            workspaceId: data.workspaceId,
+            platform: data.platform,
+            query: data.question,
+            vector: embedding.vector,
+            embeddingModel: this.embeddingModel,
+          })
+        )
+          .slice(0, 5)
+          .map(({ row }) => row),
+      );
+    }
+    if (!rows.length) return empty();
+    const stale = () =>
+      new DatasetError(
+        "ANSWER_STALE",
+        409,
+        "The dataset changed while Relay was answering. Ask again to use the current sources.",
+        true,
+      );
+    const snapshot = await this.scope(
+      user,
+      data.workspaceId,
+      "consumer",
+      async (db) => {
+        const [workspace] = await db.query(
+          "SELECT epoch FROM dataset_workspaces WHERE id=$1",
+          [data.workspaceId],
+        );
+        if (Number(workspace.epoch) !== prepared.epoch) throw stale();
+        const current = await loadGenerationExamples(db, {
+          workspaceId: data.workspaceId,
+          platform: data.platform,
+          postIds: rows.map((row) => String(row.id)),
+        });
+        if (
+          current.length !== rows.length ||
+          rows.some(
+            (row) =>
+              !current.some(
+                (c) => c.id === row.id && c.revision_id === row.revision_id,
+              ),
+          )
+        )
+          throw stale();
+        abort.throwIfAborted();
+        if (data.mode === "hybrid")
+          await this.reserveCall(db, data.workspaceId);
+        return current;
+      },
+    );
+    const sources: AnswerSource[] = rows.map((row, index) => {
+      const observed = row.observed as Observation;
+      return {
+        sourceId: `S${index + 1}`,
+        postId: String(row.id),
+        revisionId: String(row.revision_id),
+        platform: data.platform,
+        author: observed.author ?? null,
+        body: (observed.body ?? "").slice(0, 4000),
+        truncated: (observed.body?.length ?? 0) > 4000,
+      };
+    });
+    abort.throwIfAborted();
+    const result = await this.ai.answer?.(data.question, sources, abort);
+    abort.throwIfAborted();
+    const parsed = answerDraftSchema.safeParse(result?.value);
+    if (
+      !result ||
+      !parsed.success ||
+      (parsed.data.status === "answered") !==
+        parsed.data.statements.length > 0 ||
+      parsed.data.statements.some((statement) =>
+        statement.sourceIds.some(
+          (sourceId) => !sources.some((source) => source.sourceId === sourceId),
+        ),
+      )
+    )
+      throw new DatasetError(
+        "INVALID_ANSWER",
+        502,
+        "Relay returned an answer without valid source citations.",
+      );
+    return this.scope(user, data.workspaceId, "consumer", async (db) => {
+      const [workspace] = await db.query(
+        "SELECT epoch FROM dataset_workspaces WHERE id=$1",
+        [data.workspaceId],
+      );
+      const current = await loadGenerationExamples(db, {
+        workspaceId: data.workspaceId,
+        platform: data.platform,
+        postIds: sources.map((source) => source.postId),
+      });
+      if (
+        Number(workspace.epoch) !== prepared.epoch ||
+        current.length !== snapshot.length ||
+        snapshot.some(
+          (row) =>
+            !current.some(
+              (c) =>
+                c.id === row.id &&
+                c.revision_id === row.revision_id &&
+                JSON.stringify(c.source_permissions) ===
+                  JSON.stringify(row.source_permissions),
+            ),
+        )
+      )
+        throw stale();
+      return {
+        ...parsed.data,
+        sources: sources.filter((source) =>
+          parsed.data.statements.some((statement) =>
+            statement.sourceIds.includes(source.sourceId),
+          ),
+        ),
+        model: result.model,
+        promptVersion: result.promptVersion,
+        usage: result.usage,
+      };
+    });
   }
   async candidates(db: Database, workspace: string, filters: Filters) {
     return db.query(

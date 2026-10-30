@@ -4,7 +4,6 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const TEST_DATABASE = "slowlane_test_capture_20261026";
-// Historical native fixtures require their own explicit target, separate from CI.
 const connectionString = process.env.BILLING_CAPTURE_TEST_DATABASE_URL;
 const appOrigin = "https://billing-capture.test";
 

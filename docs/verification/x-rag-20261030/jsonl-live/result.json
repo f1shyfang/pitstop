@@ -1,0 +1,37 @@
+{
+  "status": "VERIFIED",
+  "liveModels": true,
+  "database": "isolated PGlite with pgvector",
+  "identity": "fixture user, production handler",
+  "checks": [
+    "real MP4 upload",
+    "ffprobe validation",
+    "OpenCV sampling",
+    "JSONL observation replay into worker ingestion",
+    "existing exported patterns",
+    "unreviewed posts excluded without provider spend",
+    "review approval",
+    "embedding",
+    "keyword and semantic search",
+    "empty answer without spend",
+    "browser search",
+    "browser hybrid question",
+    "cited answer",
+    "source inspection",
+    "desktop/mobile layout"
+  ],
+  "input": {
+    "path": "/Users/mf/Downloads/dataset-ec76da79-4302-4df4-bb79-bcbda4958bda.jsonl",
+    "sha256": "8b5e019026c3b9a897c240d8e7064be75290bc5ccbe69a6c959fc8888a0e5471",
+    "records": 2,
+    "originalPostIds": [
+      "4fd661bd-3348-40e8-b7f6-d5ef13255c51",
+      "91ad8aab-fdfa-450f-bf0a-25d09a293ee0"
+    ],
+    "handoffBranch": "MichaelF/datasets-verification-handoff"
+  },
+  "extractionMode": "schema-validated JSONL replay adapter; no vision or classification provider calls",
+  "providerAttempts": 5,
+  "allowanceUnits": 8,
+  "callLimit": 10
+}

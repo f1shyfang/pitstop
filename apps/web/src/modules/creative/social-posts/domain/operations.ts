@@ -35,7 +35,6 @@ export type Operation = {
     | "expired";
   deadline: number;
   lease: string;
-  // Provider and financial reconciliation are deliberately not UI phase fields.
   checks: Record<string, CheckState>;
   admitted: Array<{
     step: string;
@@ -129,8 +128,6 @@ export function admitStep(
     ],
   };
 }
-// Persist the actual adapter outcome under the same lease. This is not Billing
-// delivery verification; an unknown observation never becomes a safe retry.
 export function recordAttemptOutcome(
   o: Operation,
   input: {

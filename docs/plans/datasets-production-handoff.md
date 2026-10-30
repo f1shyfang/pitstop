@@ -6,6 +6,8 @@ This is the task-specific handoff for enabling and verifying datasets in deploye
 
 **Current state: VERIFIED — production signed-in datasets flow passed on 30 October 2026 (Australia/Sydney).** Browser verification covered registration, permissions, actual video upload, continuous-worker extraction/classification, review approval, hybrid search, authenticated evidence, video playback/seeking, JSONL download and reload persistence. No application code changes or deployment were needed.
 
+**Latest verified production SHA:** `e22c0630faefac42b0124c5dc79bd290d397217c` (READY `dpl_3hUrAREETwwiaDFwtE185xj9WHAi`); see the latest-main retest in section 5.
+
 **Resume pointer:** no browser verification work remains for the tested synthetic happy path. See section 5 for concrete evidence and limits. Preserve the production worker, storage and credentials; do not repeat provisioning or create another token. Re-derive live deployment state before future changes because concurrent chats may deploy other work.
 
 The earlier browser-tool denial was resolved in the resumed session. The user completed Google sign-in, then browser tests ran through the normal authenticated production UI.
@@ -211,6 +213,23 @@ flowchart LR
 ```
 
 ## 5. Findings, deliberate limits, and NOT-bugs
+
+### Latest-main browser retest — PASSED (30 October 2026)
+
+The human requested another complete signed-in browser test on latest main. The custom production domain initially resolved to READY deployment `dpl_941bZip1bb7zUNa7DdcmBC2Cdr39`, SHA `da68e441be61b427cb624fe2d1c180f9288e8a5c`. A distinct Cedar Workshop fixture (`UI-20261030-B`) passed browser registration, initially-unknown permission gates, upload, extraction/classification, approval, JPEG, source playback/seeking, reload, keyword/hybrid retrieval and JSONL download. Production advanced during that pass, so a second distinct fixture was run from registration through export after reloading the newly serving build.
+
+**Current verified deployment:** `e22c0630faefac42b0124c5dc79bd290d397217c` (main), READY deployment `dpl_3hUrAREETwwiaDFwtE185xj9WHAi`. The custom domain was checked again after the final download and still resolved to this deployment with `aliasError: null`.
+
+**Complete pass on this build:** existing signed-in administrator workspace; local file chooser; synthetic declaration; registration with all permissions unknown/upload disabled; administrator saves all three allowed uses; actual browser upload and queued validation; continuous-worker extraction and populated creative patterns; review approval; full-page reload; hybrid search returning Maple Lab first; authenticated JPEG complete at 1000 × 720; source video readyState 4/duration 3 seconds, played to ended/currentTime 3, native scrubber Home/Right moved to 0.03 seconds; fresh UI-created JSONL ready/download. Parsed four JSONL records and asserted Maple Lab post/revision IDs plus nonempty evidence, provenance and creativePatterns.
+
+| Fixture | Recording | Approved post | Approved revision | Downloaded JSONL export |
+| --- | --- | --- | --- | --- |
+| Cedar Workshop / UI-20261030-B | `03e3962b-8fbb-44fb-917f-c06626bf24ab` | `145c1bde-f1cc-488c-816b-a9411db104dd` | `399d7de8-9a36-432d-8c31-84bb6944bb9f` | `4fb8d0ab-c5bc-4315-bac7-af8cc6eed16e` (3 records) |
+| Maple Lab / UI-20261030-C | `e47045f2-60d4-4c6f-906d-cd775fe30e99` | `fbd9653b-a6cb-4b5c-aa5f-e1335c09fc01` | `3406a57b-ef54-4fc0-9712-974ca16074d4` | `d7595d37-ef93-4f44-936d-4b60f694f20d` (4 records) |
+
+Local final download: `/Users/mf/Downloads/dataset-d7595d37-ef93-4f44-936d-4b60f694f20d.jsonl`. Local temporary screenshots: `/tmp/slowlane-ui-retest/maple-hybrid.png` and `/tmp/slowlane-ui-retest/maple-export-ready.png`. Synthetic source videos are under `/tmp/slowlane-ui-retest/`; production copies remain private in R2.
+
+**Errors/changes/blockers:** no unresolved failure or blocker; no application code, configuration, credentials or deployment changed by the verifier. The prior approval/stream interruption did not recur when media checks completed before approval. Two recent-window Vercel CLI queries for production HTTP 500 requests returned no logs. Cedar's frame navigation exceeded the browser's initial navigation wait but the same tab subsequently showed a completely loaded image without reload. Reload briefly displayed the empty-workspace message while membership loaded, then recovered the administrator workspace; this was transient loading behavior, not lost membership. This retest does not claim concurrency recovery, large-file/MOV, every role/denial/duplicate path, semantic-only search or CSV coverage.
 
 ### Production browser verification — PASSED
 

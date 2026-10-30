@@ -38,6 +38,10 @@ import { IdentityError } from "@/lib/api/errors";
 import { provisionActor, requireActor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {
+  captureFixtureOutcome,
+  finishFixtureOutcome,
+} from "@/test/fixture-outcome";
 
 type Session = { userId: string | null; sessionId: string | null };
 type ClerkProfile = {
@@ -1779,7 +1783,6 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
           else Reflect.deleteProperty(process.env, "APP_ORIGIN");
         }
       }
-      // The fresh target is retained for the independent root receipt; no broad teardown runs here.
     }, 20_000);
 
     abortNativeWork = () => {
@@ -2191,7 +2194,7 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
       let released = false;
       let gateSucceeded = false;
       let workAcknowledged = false;
-      try {
+      const bodyOutcome = await captureFixtureOutcome(async () => {
         await getAdmin()`select pg_advisory_lock(${gateKey[0]},${gateKey[1]})`;
         gateAcquired = true;
         await ensureBudget();
@@ -2294,7 +2297,8 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
           await getAdmin()`select id,clerk_user_id from users where clerk_user_id=${subject}`,
         ).toEqual([{ id: results[0].userId, clerk_user_id: subject }]);
         gateSucceeded = true;
-      } finally {
+      });
+      const cleanupOutcome = await captureFixtureOutcome(async () => {
         const gateCleanupDeadline = latchNativeCleanupDeadline(
           Date.parse(authority.cleanupDeadline),
           Date.parse(authority.expiresAt),
@@ -2344,28 +2348,39 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
         workAcknowledged =
           (!firstProvision || firstProvision.settled) &&
           (!secondProvision || secondProvision.settled);
+        const cleanupFailures: unknown[] = [];
         if (!workAcknowledged)
-          // biome-ignore lint/correctness/noUnsafeFinally: Cleanup invariant failures must fail this isolated fixture.
-          throw new Error(
-            "Owned provisioning query did not acknowledge completion.",
+          cleanupFailures.push(
+            new Error(
+              "Owned provisioning query did not acknowledge completion.",
+            ),
           );
         if (
           firstProvision?.failure !== undefined ||
           secondProvision?.failure !== undefined
         )
-          // biome-ignore lint/correctness/noUnsafeFinally: Cleanup invariant failures must fail this isolated fixture.
-          throw new Error(
-            "Original provisioning promise rejection was observed; fixture state is preserved.",
+          cleanupFailures.push(
+            new Error(
+              "Original provisioning promise rejection was observed; fixture state is preserved.",
+            ),
           );
-        if (releaseFailure)
-          // biome-ignore lint/correctness/noUnsafeFinally: Cleanup invariant failures must fail this isolated fixture.
-          throw new Error(
-            "Owned advisory gate release failed; fixture state is preserved.",
+        if (releaseFailure) cleanupFailures.push(releaseFailure);
+        const cancellationFailures = cancellations
+          .filter((result) => result.status === "rejected")
+          .map((result) =>
+            result.status === "rejected" ? result.reason : undefined,
           );
-        if (cancellations.some((result) => result.status === "rejected"))
-          // biome-ignore lint/correctness/noUnsafeFinally: Cleanup invariant failures must fail this isolated fixture.
-          throw new Error(
-            "Exact owned-query cancellation could not be acknowledged; fixture state is preserved.",
+        if (cancellationFailures.length > 0)
+          cleanupFailures.push(
+            new AggregateError(
+              cancellationFailures,
+              "Exact owned-query cancellation could not be acknowledged; fixture state is preserved.",
+            ),
+          );
+        if (cleanupFailures.length > 0)
+          throw new AggregateError(
+            cleanupFailures,
+            "Owned provisioning fixture cleanup was incomplete.",
           );
         if (
           gateSucceeded &&
@@ -2387,7 +2402,8 @@ const native = describe.skipIf(envAuthority.kind === "absent")(
             "drop function if exists public.identity_actor_fixture_gate()",
           );
         }
-      }
+      });
+      finishFixtureOutcome(bodyOutcome, cleanupOutcome);
     }, 25_000);
   },
 );

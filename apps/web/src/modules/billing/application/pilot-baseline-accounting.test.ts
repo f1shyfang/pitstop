@@ -287,8 +287,6 @@ describe("pilot capacity backing SQL", () => {
         operation: "competitor.create",
         key: receiptKey,
       });
-      // Test-owned source facts exercise the 25f unresolved-component contract; the reader still
-      // obtains and fingerprints every observed row inside the same transaction.
       await client.exec(`
         INSERT INTO intelligence_competitors(workspace_id,id,name,version)
           VALUES ('${ids.workspace}','${competitorId}','Actual grant source',1);
@@ -501,8 +499,6 @@ describe("pilot capacity backing SQL", () => {
       });
       const afterInitialGrant = await pilotPersistenceSnapshot(client);
 
-      // The default runtime exposes capacity as unavailable/unbound on reads. Reading a
-      // valid grant never installs policy, creates slots, grants access, or edits usage.
       const defaultRuntime = createPilotRuntime();
       let readMeters:
         | Awaited<
@@ -535,8 +531,6 @@ describe("pilot capacity backing SQL", () => {
       ).not.toHaveLength(0);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
-      // Replaying the same Identity operation returns the persisted grant without resetting
-      // its usage, opening, or actor slot.
       await orm.transaction(async (tx) => {
         const appTx = tx as unknown as AppTx;
         await installPilotPolicyInTransaction(appTx);
@@ -575,7 +569,6 @@ describe("pilot capacity backing SQL", () => {
       ).rejects.toThrow(/cannot be changed/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
-      // Even a real owner context cannot be paired with another actor's enrollment witness.
       const wrongActor = {
         userId: ids.intruder,
         clerkUserId: "pilot-intruder",
@@ -605,8 +598,6 @@ describe("pilot capacity backing SQL", () => {
       ).rejects.toThrow(/same-transaction actor lock/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
-      // The actual grant repository rechecks Identity for an owner context forged to
-      // point at a different existing workspace, even with this transaction's owner witness.
       await expect(
         orm.transaction(async (tx) => {
           const appTx = tx as unknown as AppTx;
@@ -634,8 +625,6 @@ describe("pilot capacity backing SQL", () => {
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
-      // A context obtained from Identity goes stale when its membership is removed. The
-      // repository must reauthorize that context before it writes the grant and slot.
       await expect(
         orm.transaction(async (tx) => {
           const appTx = tx as unknown as AppTx;
@@ -669,7 +658,6 @@ describe("pilot capacity backing SQL", () => {
       `);
       expect(restoredMembership.rows[0].count).toBe(1);
 
-      // A structurally copied witness has no WeakMap binding and cannot authorize a grant.
       await expect(
         orm.transaction(async (tx) => {
           const appTx = tx as unknown as AppTx;
@@ -694,7 +682,6 @@ describe("pilot capacity backing SQL", () => {
       ).rejects.toThrow(/same-transaction actor lock/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
-      // A genuine witness is still scoped to the transaction that created it.
       const crossTransactionWitness = await orm.transaction((tx) =>
         beginPilotEnrollmentInTransaction(tx as unknown as AppTx, actor),
       );
@@ -718,8 +705,6 @@ describe("pilot capacity backing SQL", () => {
       ).rejects.toThrow(/same-transaction actor lock/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
-      // Fail during opening collection after the grant, actor slot, and usage were staged. The
-      // transaction boundary must roll all of them back.
       const failingStorageCollector: PilotOpeningCollector = {
         id: "creative.storage.v1",
         meter: "storage.bytes",
@@ -762,7 +747,6 @@ describe("pilot capacity backing SQL", () => {
       ).rejects.toThrow(/forced opening failure/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
-      // The second permanent slot can be consumed once; a third workspace remains ungranted.
       await orm.transaction(async (tx) => {
         const appTx = tx as unknown as AppTx;
         await installPilotPolicyInTransaction(appTx);

@@ -28,7 +28,6 @@ import * as schema from "./schema";
 
 type PgliteResult = { rows: unknown[] };
 
-/** Embedded adapter evidence: normalize PGlite execute results at the AppTx boundary. */
 function appTx(transaction: object): AppTx {
   return new Proxy(transaction, {
     get(target, property, receiver) {
@@ -621,7 +620,6 @@ describe("Advertising locked budget review persistence (embedded PGlite adapter)
           )
         ).rows.length,
       ).toBeGreaterThan(0);
-      // This direct persisted repository harness is below the still-blocked HTTP Billing admission boundary.
     } finally {
       await f.client.close();
     }

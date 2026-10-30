@@ -442,9 +442,7 @@ function collectHttpsUrls(value: unknown): string[] {
       const url = new URL(child);
       if (url.protocol === "https:" && !url.username && !url.password)
         urls.push(url.toString());
-    } catch {
-      // Model output metadata is not an artifact URL.
-    }
+    } catch {}
   }
   return [...new Set(urls)].slice(0, 20);
 }
@@ -473,9 +471,7 @@ function normalizeOrigin(value: string): string[] {
     const url = new URL(value);
     if (url.protocol === "https:" && url.origin === value.replace(/\/$/, ""))
       return [url.origin];
-  } catch {
-    // Invalid origin configuration disables provider capability for this origin.
-  }
+  } catch {}
   return [];
 }
 

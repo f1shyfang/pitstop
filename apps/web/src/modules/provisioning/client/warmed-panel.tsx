@@ -507,9 +507,7 @@ function clearKey(workspace: string, action: string): void {
     const keys = readKeys(storageKey);
     keys.delete(action);
     localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(keys)));
-  } catch {
-    // Storage failure does not change the server operation; volatile keys are cleared as well.
-  }
+  } catch {}
   volatileKeys.delete(`${storageKey}:${action}`);
 }
 

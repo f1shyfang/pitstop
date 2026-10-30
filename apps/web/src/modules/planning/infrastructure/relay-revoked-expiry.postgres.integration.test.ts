@@ -34,14 +34,15 @@ import {
   transferOwnershipWithDb,
 } from "@/modules/identity/application/workspaces";
 import { userId } from "@/modules/identity/domain/ids";
+import {
+  captureFixtureOutcome,
+  finishFixtureOutcome,
+} from "@/test/fixture-outcome";
 import { runRelayBatch } from "../application/relay-worker";
 import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
 import { PostgresRelayJobStore } from "./postgres-relay-store";
 import { createPlanningRelayRuntime } from "./relay-runtime";
 
-// This suite exercises the real Drizzle/AppTx/runtime/store path against a
-// canonical embedded schema. It is synthetic adapter evidence, not native PG,
-// provider, Billing, or production-worker-duration evidence.
 const dbHarness = vi.hoisted(() => ({ database: null as unknown }));
 vi.mock("@/lib/db", () => ({ getDb: () => dbHarness.database }));
 
@@ -1782,7 +1783,7 @@ describe.skipIf(!nativeAuthorizationPresent)(
       const registerOwned = <T>(operation: Promise<T>): Promise<T> => {
         return registerOwnedAcknowledgement(ownedAcknowledgements, operation);
       };
-      try {
+      const bodyOutcome = await captureFixtureOutcome(async () => {
         ddlClient = guardLazyPostgresValue(
           postgres(nativeDatabaseUrl ?? "", {
             max: 1,
@@ -3793,7 +3794,8 @@ describe.skipIf(!nativeAuthorizationPresent)(
         expect(applicationBegin).not.toHaveBeenCalled();
         applicationBegin.mockRestore();
         process.env.INTERNAL_JOB_SCOPES = "planning.jobs.run";
-      } finally {
+      });
+      const cleanupOutcome = await captureFixtureOutcome(async () => {
         const cleanupFailures: string[] = [];
         deadlineGuard.phase = "cleanup";
         deadlineGuard.cleanupDeadline = Math.min(
@@ -3925,11 +3927,11 @@ describe.skipIf(!nativeAuthorizationPresent)(
           }
         }
         if (cleanupFailures.length > 0)
-          // biome-ignore lint/correctness/noUnsafeFinally: Cleanup invariant failures must fail this isolated fixture.
           throw new Error(
             `Native fixture cleanup was incomplete: ${cleanupFailures.join(", ")}.`,
           );
-      }
+      });
+      finishFixtureOutcome(bodyOutcome, cleanupOutcome);
     }, 45_000);
   },
 );

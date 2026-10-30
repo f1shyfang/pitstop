@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { IdentityError } from "@/lib/api/errors";
 
-// Readiness requires the real dual-domain workspace binding. Even a valid
-// binding cannot enable generation without the other owner integrations.
 export function createSocialCapabilities(
   user: () => Promise<string | null>,
   bridge?: (workspaceId: string) => Promise<void>,

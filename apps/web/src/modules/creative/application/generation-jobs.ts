@@ -1144,8 +1144,6 @@ export function createGenerationRunner(dependencies: {
       });
       return;
     }
-    // The database state is authoritative. A stale dispatch/reserve row must
-    // never bypass settlement recovery after a terminal transition.
     if (job.executionState === "output_verified") {
       if (job.settlementState === "captured") return;
       await settleCapture(job, token);
@@ -1364,8 +1362,6 @@ export function createGenerationRunner(dependencies: {
         );
       const request = job.inputSnapshot;
       if (firstSubmission) {
-        // Persist intent before the network call. A crash or timeout afterwards
-        // is reconciled by stable client reference; it is never blindly retried.
         await dependencies.repository.markProvider({
           jobId: job.id,
           leaseToken: token,

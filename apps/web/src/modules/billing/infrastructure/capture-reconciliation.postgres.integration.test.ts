@@ -4,7 +4,6 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const TEST_DATABASE = "slowlane_test_capture_terminal_20261026";
-// Historical native fixtures require their own explicit target, separate from CI.
 const connectionString = process.env.BILLING_CAPTURE_TERMINAL_TEST_DATABASE_URL;
 const appOrigin = "https://billing-capture.test";
 
@@ -249,7 +248,6 @@ describe.skipIf(!connectionString)(
             throw new TypeError("synthetic Stripe capture response loss");
           }
 
-          // Independent NOWAIT probes run inside the external HTTP transport boundary.
           await observer.unsafe(
             "select operation_id from billing_purchase_payments where operation_id=$1 for update nowait",
             [operationId],
@@ -569,7 +567,6 @@ describe.skipIf(!connectionString)(
           [effectKey],
         );
 
-        // Expire Billing authorization and invalidate current Provisioning eligibility.
         await observer.unsafe(
           "update billing_purchase_payments set authorization_expires_at=clock_timestamp()-interval '1 minute' where operation_id=$1",
           [operationId],
@@ -1081,7 +1078,6 @@ describe.skipIf(!connectionString)(
         });
         expect(pendingConflict.effect).toEqual(partialRefund.effect);
 
-        // The owning refund path reduces its reservation before the next observed amount fits.
         await observer.unsafe(
           "update billing_purchase_payments set pending_refund_minor=600 where operation_id=$1",
           [operationId],
@@ -1137,7 +1133,6 @@ describe.skipIf(!connectionString)(
           evidence_version: 9,
         });
 
-        // A stale provider view can complete duplicate work without reducing or rewriting newer evidence.
         remoteRefunded = 0;
         await unlockRetry();
         expect(await runner.runOnce()).toEqual({

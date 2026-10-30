@@ -123,7 +123,6 @@ describe("advertising confirmation handler campaign parent binding", () => {
     });
   });
 
-  // Request actor, transaction/account rows, campaign reader and Creative-ready asset are explicit fixture boundaries; Meta preflight itself is the production implementation.
   it.each([
     [
       "valid server-owned selected limits",

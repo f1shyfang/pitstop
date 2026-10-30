@@ -320,7 +320,6 @@ export class IntelligenceRepository
     const byId = new Map(current.map((r) => [r.id, r]));
     if (canonical.some((r) => r.id && !byId.has(r.id)))
       throw new IntelligenceError("not_found", "audience_not_found");
-    // Temporarily archive all active names under this fence so swaps remain unique-safe.
     await tx.execute(
       sql`UPDATE intelligence_audiences SET archived_at=now() WHERE workspace_id=${workspaceId}::uuid AND archived_at IS NULL`,
     );

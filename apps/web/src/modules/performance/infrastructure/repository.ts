@@ -14,12 +14,49 @@ import {
 } from "../domain/contracts";
 import { cumulativeBoundaryDelta } from "../domain/cumulative";
 import { assertImportTime, parseBigintString } from "../domain/validation";
-import { type PerformanceQuery, withPerformanceTx } from "./database";
+import {
+  type PerformanceQuery,
+  performanceBigInt,
+  performanceDate,
+  performanceString,
+  withPerformanceTx,
+} from "./database";
 import "./audit-registration";
 import type { ProviderPage } from "./provider-adapter";
 
 const hash = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+type ImportBatchResult = {
+  accepted: number;
+  outcomes: Array<{ sourceEventId: string; status: string }>;
+};
+
+function parseImportBatchResult(value: unknown): ImportBatchResult {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("accepted" in value) ||
+    !Number.isSafeInteger(value.accepted) ||
+    !("outcomes" in value) ||
+    !Array.isArray(value.outcomes) ||
+    value.outcomes.some(
+      (outcome) =>
+        typeof outcome !== "object" ||
+        outcome === null ||
+        !("sourceEventId" in outcome) ||
+        typeof outcome.sourceEventId !== "string" ||
+        !("status" in outcome) ||
+        typeof outcome.status !== "string",
+    )
+  )
+    throw new PerformanceError(
+      "UPSTREAM_FAILED",
+      "Stored import result is malformed",
+      500,
+    );
+  return value as ImportBatchResult;
+}
 async function appendImportAudit(
   context: PerformanceActorContext,
   action:
@@ -320,10 +357,12 @@ export async function readAnalytics(
         (row) => hash(row.dimensions) === partition,
       );
       const baselineRows = matchingBoundaries.filter(
-        (row) => new Date(row.interval_end).getTime() === query.from.getTime(),
+        (row) =>
+          performanceDate(row.interval_end).getTime() === query.from.getTime(),
       );
       const endpointRows = matchingBoundaries.filter(
-        (row) => new Date(row.interval_end).getTime() === query.to.getTime(),
+        (row) =>
+          performanceDate(row.interval_end).getTime() === query.to.getTime(),
       );
       const result = cumulativeBoundaryDelta({
         metric: String(sample.metric),
@@ -332,7 +371,7 @@ export async function readAnalytics(
         baseline:
           baselineRows.length === 1
             ? {
-                intervalEnd: new Date(baselineRows[0].interval_end),
+                intervalEnd: performanceDate(baselineRows[0].interval_end),
                 counterEpoch: baselineRows[0].counter_epoch
                   ? String(baselineRows[0].counter_epoch)
                   : null,
@@ -352,7 +391,7 @@ export async function readAnalytics(
         endpoint:
           endpointRows.length === 1
             ? {
-                intervalEnd: new Date(endpointRows[0].interval_end),
+                intervalEnd: performanceDate(endpointRows[0].interval_end),
                 counterEpoch: endpointRows[0].counter_epoch
                   ? String(endpointRows[0].counter_epoch)
                   : null,
@@ -396,10 +435,10 @@ export async function readAnalytics(
           row.source_id === other.source_id &&
           row.definition_version === other.definition_version &&
           JSON.stringify(row.dimensions) === JSON.stringify(other.dimensions) &&
-          new Date(row.interval_start).getTime() <
-            new Date(other.interval_end).getTime() &&
-          new Date(other.interval_start).getTime() <
-            new Date(row.interval_end).getTime(),
+          performanceDate(row.interval_start).getTime() <
+            performanceDate(other.interval_end).getTime() &&
+          performanceDate(other.interval_start).getTime() <
+            performanceDate(row.interval_end).getTime(),
       ),
     );
     const segmentRows = await sql.unsafe(
@@ -426,22 +465,27 @@ export async function readAnalytics(
           sources: [],
         };
       const perSource = supported.map((source) => {
+        const sourceId = performanceString(source.id);
         const sourceMetric = selected.filter(
-          (row) => row.source_id === source.id && row.metric === metric,
+          (row) => row.source_id === sourceId && row.metric === metric,
         );
         const definitions = [
-          ...new Set(sourceMetric.map((row) => row.definition_version)),
+          ...new Set(
+            sourceMetric.map((row) =>
+              performanceString(row.definition_version),
+            ),
+          ),
         ];
         if (definitions.length !== 1)
-          return { sourceId: source.id, state: "partial", verifiedAt: null };
+          return { sourceId, state: "partial", verifiedAt: null };
         const partitioned = sourceMetric.some(
           (row) => JSON.stringify(row.dimensions) !== "{}",
         );
         if (partitioned)
-          return { sourceId: source.id, state: "partial", verifiedAt: null };
+          return { sourceId, state: "partial", verifiedAt: null };
         const sourceSegments = segmentRows.filter(
           (row) =>
-            row.source_id === source.id &&
+            row.source_id === sourceId &&
             row.metric === metric &&
             row.definition_version === definitions[0] &&
             row.dimensions_hash === hash({}),
@@ -449,17 +493,17 @@ export async function readAnalytics(
         const cumulativeSources = new Set(
           rawSelected.some(
             (row) =>
-              row.source_id === source.id &&
+              row.source_id === sourceId &&
               row.metric === metric &&
               row.observation_kind === "cumulative",
           )
-            ? [source.id]
+            ? [sourceId]
             : [],
         );
         const assessed = assessCoverage({
           from: query.from,
           to: query.to,
-          sources: [source.id],
+          sources: [sourceId],
           segments: sourceSegments as never,
           metric,
           cumulativeSources,
@@ -469,7 +513,7 @@ export async function readAnalytics(
         );
         if (cumulativeBoundaryUnavailable && assessed.state === "complete")
           return {
-            sourceId: source.id,
+            sourceId,
             state: "partial",
             verifiedAt: assessed.verifiedAt,
           };
@@ -539,7 +583,7 @@ export async function readAnalytics(
           reason: "unknown_component",
         };
       const value = values.reduce(
-        (sum, row) => sum + BigInt(row.value),
+        (sum, row) => sum + performanceBigInt(row.value),
         BigInt("0"),
       );
       const metricComplete =
@@ -560,10 +604,10 @@ export async function readAnalytics(
           row.source_id === other.source_id &&
           row.definition_version === other.definition_version &&
           JSON.stringify(row.dimensions) === JSON.stringify(other.dimensions) &&
-          new Date(row.interval_start).getTime() <
-            new Date(other.interval_end).getTime() &&
-          new Date(other.interval_start).getTime() <
-            new Date(row.interval_end).getTime(),
+          performanceDate(row.interval_start).getTime() <
+            performanceDate(other.interval_end).getTime() &&
+          performanceDate(other.interval_start).getTime() <
+            performanceDate(row.interval_end).getTime(),
       ),
     );
     const spendComplete =
@@ -602,7 +646,7 @@ export async function readAnalytics(
           row.amount_minor !== null && row.observation_kind === "interval",
       );
       const subtotal = known.reduce(
-        (sum, row) => sum + BigInt(row.amount_minor),
+        (sum, row) => sum + performanceBigInt(row.amount_minor),
         BigInt("0"),
       );
       return {
@@ -617,8 +661,8 @@ export async function readAnalytics(
     });
     const series = selected.map((row) => ({
       metric: row.metric,
-      from: new Date(row.interval_start).toISOString(),
-      to: new Date(row.interval_end).toISOString(),
+      from: performanceDate(row.interval_start).toISOString(),
+      to: performanceDate(row.interval_end).toISOString(),
       value:
         row.observation_kind === "interval" && row.value !== null
           ? String(row.value)
@@ -677,7 +721,7 @@ export async function insertConversionBatch(input: {
   attributionAllowed: boolean;
   items: ConversionImport[];
   idempotencyKey: string;
-}) {
+}): Promise<ImportBatchResult> {
   const requestHash = hash({
     sourceId: input.sourceId,
     namespaceId: input.namespaceId,
@@ -696,7 +740,8 @@ export async function insertConversionBatch(input: {
           "Idempotency key was used with a different payload",
           409,
         );
-      if (existingKey[0].status === "committed") return existingKey[0].result;
+      if (existingKey[0].status === "committed")
+        return parseImportBatchResult(existingKey[0].result);
       throw new PerformanceError(
         "CONFLICT",
         "An operation with this idempotency key is already in progress",
@@ -913,18 +958,18 @@ export async function insertTouchpointBatch(input: {
       if (item.clickedAt.getTime() < now - 8 * 86400000) {
         if (existing) {
           await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash,consent_generation)
-            VALUES(${input.context.workspaceId},${existing.namespace_id},${existing.token_hash},${input.consentGeneration})
+            VALUES(${input.context.workspaceId},${performanceString(existing.namespace_id)},${existing.token_hash},${input.consentGeneration})
             ON CONFLICT(workspace_id,namespace_id,token_hash) DO UPDATE SET epoch=performance_token_history_epochs.epoch+1,updated_at=now()`;
           await sql`UPDATE performance_history_coverage SET complete=false,verified_at=now()
-            WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${existing.namespace_id} AND token_hash=${existing.token_hash}
-              AND interval_start <= ${new Date(existing.clicked_at)} AND interval_end >= ${new Date(existing.clicked_at)}`;
+            WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${performanceString(existing.namespace_id)} AND token_hash=${existing.token_hash}
+              AND interval_start <= ${performanceDate(existing.clicked_at)} AND interval_end >= ${performanceDate(existing.clicked_at)}`;
           await enqueueAffectedAttributions(
             sql,
             input.context.workspaceId,
             input.context.actorId,
-            existing.namespace_id,
-            existing.token_hash,
-            new Date(existing.clicked_at),
+            performanceString(existing.namespace_id),
+            performanceString(existing.token_hash),
+            performanceDate(existing.clicked_at),
           );
           await sql`DELETE FROM performance_touchpoints WHERE workspace_id=${input.context.workspaceId} AND id=${existing.id}`;
         }
@@ -947,21 +992,22 @@ export async function insertTouchpointBatch(input: {
       if (
         existing &&
         (existing.token_hash !== tokenHash ||
-          new Date(existing.clicked_at).getTime() !== item.clickedAt.getTime())
+          performanceDate(existing.clicked_at).getTime() !==
+            item.clickedAt.getTime())
       ) {
         await sql`INSERT INTO performance_token_history_epochs(workspace_id,namespace_id,token_hash,consent_generation)
-          VALUES(${input.context.workspaceId},${existing.namespace_id},${existing.token_hash},${input.consentGeneration})
+          VALUES(${input.context.workspaceId},${performanceString(existing.namespace_id)},${existing.token_hash},${input.consentGeneration})
           ON CONFLICT(workspace_id,namespace_id,token_hash) DO UPDATE SET epoch=performance_token_history_epochs.epoch+1,updated_at=now()`;
         await sql`UPDATE performance_history_coverage SET complete=false,verified_at=now()
-          WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${existing.namespace_id} AND token_hash=${existing.token_hash}
-            AND interval_start <= ${new Date(existing.clicked_at)} AND interval_end >= ${new Date(existing.clicked_at)}`;
+          WHERE workspace_id=${input.context.workspaceId} AND namespace_id=${performanceString(existing.namespace_id)} AND token_hash=${existing.token_hash}
+            AND interval_start <= ${performanceDate(existing.clicked_at)} AND interval_end >= ${performanceDate(existing.clicked_at)}`;
         await enqueueAffectedAttributions(
           sql,
           input.context.workspaceId,
           input.context.actorId,
-          existing.namespace_id,
-          existing.token_hash,
-          new Date(existing.clicked_at),
+          performanceString(existing.namespace_id),
+          performanceString(existing.token_hash),
+          performanceDate(existing.clicked_at),
         );
       }
       if (existing) {
@@ -1002,7 +1048,7 @@ export async function insertTouchpointBatch(input: {
       const effectiveComplete = segment.complete && !preservedPurgedGap;
       const sameEvidence = Boolean(
         priorCoverage &&
-          new Date(priorCoverage.closed_through).getTime() ===
+          performanceDate(priorCoverage.closed_through).getTime() ===
             segment.closedThrough.getTime() &&
           Boolean(priorCoverage.complete) === effectiveComplete &&
           Boolean(priorCoverage.purged_gap) === preservedPurgedGap,
@@ -1093,7 +1139,7 @@ export async function insertAdjustmentBatch(input: {
     reason: "refund" | "correction" | "chargeback";
   }[];
   idempotencyKey: string;
-}) {
+}): Promise<ImportBatchResult> {
   const payloadHash = hash({ sourceId: input.sourceId, items: input.items });
   return withPerformanceTx(input.context.transaction, async (sql) => {
     const operation = "conversions.adjustments.import";
@@ -1109,7 +1155,8 @@ export async function insertAdjustmentBatch(input: {
           "Idempotency key payload changed",
           409,
         );
-      if (oldKey.status === "committed") return oldKey.result;
+      if (oldKey.status === "committed")
+        return parseImportBatchResult(oldKey.result);
       throw new PerformanceError(
         "CONFLICT",
         "Adjustment import is already in progress",
@@ -1437,7 +1484,7 @@ export async function completeAttributionJob(input: {
       await sql`SELECT enabled,generation FROM performance_attribution_consent WHERE workspace_id=${input.workspaceId} FOR UPDATE`;
     const enabled = Boolean(consent?.enabled);
     const generation = Number(consent?.generation ?? 0);
-    const occurredAt = new Date(head.occurred_at);
+    const occurredAt = performanceDate(head.occurred_at);
     const namespaceId = head.token_namespace_id
       ? String(head.token_namespace_id)
       : null;
@@ -1484,9 +1531,9 @@ export async function completeAttributionJob(input: {
         from: start,
         occurredAt,
         segments: coverage.map((row) => ({
-          intervalStart: new Date(row.interval_start),
-          intervalEnd: new Date(row.interval_end),
-          closedThrough: new Date(row.closed_through),
+          intervalStart: performanceDate(row.interval_start),
+          intervalEnd: performanceDate(row.interval_end),
+          closedThrough: performanceDate(row.closed_through),
           complete: Boolean(row.complete),
           purgedGap: Boolean(row.purged_gap),
         })),
@@ -1501,12 +1548,12 @@ export async function completeAttributionJob(input: {
         id: String(row.id),
         namespaceId: String(row.namespace_id),
         tokenHash: String(row.token_hash),
-        clickedAt: new Date(row.clicked_at),
+        clickedAt: performanceDate(row.clicked_at),
       })),
       window: {
         complete: windowComplete,
         closedThrough: coverage.reduce((latest, row) => {
-          const observed = new Date(row.closed_through);
+          const observed = performanceDate(row.closed_through);
           return observed > latest ? observed : latest;
         }, new Date(0)),
         purgedGap: coverage.some((row) => Boolean(row.purged_gap)),
@@ -1602,7 +1649,7 @@ export async function runRetentionSweep(input: {
         input.initiatorUserId,
         String(click.namespace_id),
         String(click.token_hash),
-        new Date(click.clicked_at),
+        performanceDate(click.clicked_at),
       );
       const results =
         await sql`SELECT id,source_id,source_event_id,calculation_version FROM performance_attribution_results
@@ -2010,8 +2057,9 @@ export async function persistProviderPage(input: {
     for (const segment of input.page.coverage) {
       if (
         Date.parse(segment.start) >= Date.parse(segment.end) ||
-        Date.parse(segment.end) <= new Date(run[0].range_start).getTime() ||
-        Date.parse(segment.start) >= new Date(run[0].range_end).getTime()
+        Date.parse(segment.end) <=
+          performanceDate(run[0].range_start).getTime() ||
+        Date.parse(segment.start) >= performanceDate(run[0].range_end).getTime()
       ) {
         throw new PerformanceError(
           "VALIDATION",
@@ -2053,7 +2101,7 @@ export async function persistProviderPage(input: {
       input.page.rangeComplete &&
       input.page.completeThrough !== null &&
       Date.parse(input.page.completeThrough) >=
-        new Date(run[0].range_end).getTime();
+        performanceDate(run[0].range_end).getTime();
     const metricComplete =
       supportedMetrics.length > 0 &&
       supportedMetrics.every((metric) => {
@@ -2062,8 +2110,8 @@ export async function persistProviderPage(input: {
         );
         return (
           assessCoverage({
-            from: new Date(run[0].range_start),
-            to: new Date(run[0].range_end),
+            from: performanceDate(run[0].range_start),
+            to: performanceDate(run[0].range_end),
             sources: [input.sourceId],
             segments: metricSegments as never,
             metric,
@@ -2071,8 +2119,6 @@ export async function persistProviderPage(input: {
         );
       });
     for (const segment of staged) {
-      // A fully verified newer partition is authoritative for its interval. Replace
-      // older coverage only after the whole provider page chain completed.
       if (fullRange && metricComplete && segment.complete) {
         await sql`DELETE FROM performance_coverage_segments WHERE workspace_id=${input.workspaceId}
           AND source_id=${input.sourceId} AND metric=${segment.metric}
@@ -2234,8 +2280,8 @@ export async function computeLearning(
       candidate.definitions.add(`${row.metric}:${row.definition_version}`);
       if (row.value === null) candidate.unknown = true;
       else if (row.metric === "impressions")
-        candidate.impressions += BigInt(row.value);
-      else candidate.engagements += BigInt(row.value);
+        candidate.impressions += performanceBigInt(row.value);
+      else candidate.engagements += performanceBigInt(row.value);
       byCandidate.set(candidateId, candidate);
       const dimensionsHash = hash(dimensions);
       const key = `${row.source_id}|${row.metric}|${row.definition_version}|${dimensionsHash}`;
@@ -2284,10 +2330,10 @@ export async function computeLearning(
           row.source_id === other.source_id &&
           row.definition_version === other.definition_version &&
           hash(row.dimensions) === hash(other.dimensions) &&
-          new Date(row.interval_start).getTime() <
-            new Date(other.interval_end).getTime() &&
-          new Date(other.interval_start).getTime() <
-            new Date(row.interval_end).getTime(),
+          performanceDate(row.interval_start).getTime() <
+            performanceDate(other.interval_end).getTime() &&
+          performanceDate(other.interval_start).getTime() <
+            performanceDate(row.interval_end).getTime(),
       ),
     );
     const candidates = [...byCandidate].map(([id, value]) => ({
@@ -2464,7 +2510,7 @@ export async function transitionDecision(
     }
     if (
       decision.learning_status !== "ready" ||
-      Date.now() - new Date(decision.computed_at).getTime() > 86400000
+      Date.now() - performanceDate(decision.computed_at).getTime() > 86400000
     )
       throw new PerformanceError("CONFLICT", "Learning evidence is stale", 409);
     if (!from || !to || evidenceIds.length === 0)
@@ -2542,9 +2588,6 @@ export async function transitionDecision(
         objectiveText: `Review whether ${winner} merits a test on ${platform}, based on observed ${dimension} performance. This is directional evidence, not causal proof.`,
       },
     };
-    // The immutable decision UUID is the Planning idempotency key. A retried
-    // acceptance therefore replays the same durable receipt instead of
-    // creating a second draft.
     const requestKey = decisionId;
     const command = {
       requestKey,
