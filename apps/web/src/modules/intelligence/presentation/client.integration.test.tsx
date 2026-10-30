@@ -16,7 +16,12 @@ import {
 import { AudienceClient, CompetitorClient, RadarClient } from "./client";
 
 vi.mock("@clerk/nextjs", () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: true, userId: "clerk-user" }),
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    userId: "clerk-user",
+    sessionId: "session-test",
+  }),
 }));
 
 const workspaceRows = [
