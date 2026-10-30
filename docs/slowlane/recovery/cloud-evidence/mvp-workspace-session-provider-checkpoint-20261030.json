@@ -1,6 +1,6 @@
 {
   "schema": "slowlane-workspace-session-provider-checkpoint/v1",
-  "recordedAtUTC": "2026-10-30T00:43:53.201118+00:00",
+  "recordedAtUTC": "2026-10-30T01:11:44.627455+00:00",
   "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_PASS_REAL_ACCEPTANCE_OPEN",
   "baseline": "1ef214ccd5528e5ced54afcac2a7257774a96ca6",
   "integratedSource": "90cc17ef4256859166e3837a6cf77438d6a18761",
@@ -147,5 +147,116 @@
     "No quota/default runtime/schema/native/provider/deployment changes or activation"
   ],
   "mvpComplete": false,
-  "allDomainsAccepted": false
+  "allDomainsAccepted": false,
+  "latestIntegratedSource": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
+  "fixtureCorrection": {
+    "author": "f749a6118289328fc5a773e7f1756fc714da8a71",
+    "integratedAt": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
+    "path": "apps/web/src/modules/intelligence/presentation/client.integration.test.tsx",
+    "reason": "The positive Clerk useAuth fixture omitted sessionId; WorkspaceProvider correctly withheld ready authority. Add a stable nonempty sessionId and explicit signed-out nulls.",
+    "productCodeChanged": false
+  },
+  "correctedFixtureRootVerification": {
+    "sourceHead": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
+    "resultsFile": "/workspace/slowlane-private-mvp-20261030/session-provider/f93-checks/results.json",
+    "results": [
+      {
+        "label": "lint",
+        "sourceHead": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "../../node_modules/@biomejs/biome/bin/biome",
+          "check",
+          "src/components/providers/workspace-provider.tsx",
+          "src/components/providers/workspace-provider.test.tsx",
+          "src/modules/intelligence/presentation/client.integration.test.tsx",
+          "--reporter=json",
+          "--max-diagnostics=10000"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 164,
+        "log": "/workspace/slowlane-private-mvp-20261030/session-provider/f93-checks/lint.log",
+        "sha256": "7db06c29f8af1e16bdf088be91e6a6e1c11caa3fd11fdd7f3abefdf13b5c2bcd"
+      },
+      {
+        "label": "focused",
+        "sourceHead": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/vitest/vitest.mjs",
+          "run",
+          "--no-file-parallelism",
+          "--maxWorkers=1",
+          "--testTimeout=15000",
+          "src/modules/intelligence/presentation/client.integration.test.tsx",
+          "src/components/providers/workspace-provider.test.tsx",
+          "src/components/providers/workspace-fence.test.ts",
+          "src/lib/client/api-fetch.test.tsx",
+          "src/modules/creative/client/workspace-client.test.ts",
+          "src/modules/creative/client/workspace-client.hook.test.tsx",
+          "src/modules/creative/presentation/custom-source-draft.test.tsx",
+          "src/modules/creative/presentation/custom-source-preview.test.tsx",
+          "src/components/fastlane/studio.test.tsx",
+          "src/components/fastlane/app.test.tsx",
+          "src/components/fastlane/settings.test.tsx"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 19773,
+        "log": "/workspace/slowlane-private-mvp-20261030/session-provider/f93-checks/focused.log",
+        "sha256": "406ad1345a58ac80abdfa17281fc0ba7532ae1c8d15a3fd43e802b2cab3dc6cf"
+      },
+      {
+        "label": "typegen",
+        "sourceHead": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/next/dist/bin/next",
+          "typegen"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 617,
+        "log": "/workspace/slowlane-private-mvp-20261030/session-provider/f93-checks/typegen.log",
+        "sha256": "adba4af9194e10e47dda75ff0fd0f8c2b756474896d0eba5612799c527ff372a"
+      },
+      {
+        "label": "typecheck",
+        "sourceHead": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
+        "argv": [
+          "/workspace/slowlane-toolchain/node_modules/.bin/node",
+          "node_modules/typescript/bin/tsc",
+          "--noEmit"
+        ],
+        "exitCode": 0,
+        "elapsedMs": 13406,
+        "log": "/workspace/slowlane-private-mvp-20261030/session-provider/f93-checks/typecheck.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "focusedPassed": 118,
+    "focusedFiles": 11,
+    "qualification": "Exact corrected source passes lint, focused tests, Next type generation and full TypeScript. Canonical production build remains the preserved PASS at 90cc; only test fixture and documentation changed after that product source."
+  },
+  "fullCI": {
+    "historicalFailed": {
+      "sourceHead": "90cc17ef4256859166e3837a6cf77438d6a18761",
+      "runId": 40980894108,
+      "jobId": 123820394585,
+      "status": "COMPLETED",
+      "conclusion": "FAILURE",
+      "passed": 1288,
+      "failed": 11,
+      "skipped": 181,
+      "todo": 11,
+      "failureScope": "All eleven Intelligence client integration tests; positive Clerk mock omitted sessionId.",
+      "log": "/workspace/slowlane-private-mvp-20261030/session-provider/github-ci-failed-123820394585.log",
+      "sha256": "36d28b0ace377bdb41fd2f36433678057030da805d1743ffbda89f0680e540c6"
+    },
+    "correctedRun": {
+      "sourceHead": "f93c216b2b98389765ae54a5d778dbc32cb19ee8",
+      "runId": 40983441815,
+      "status": "IN_PROGRESS",
+      "conclusion": null,
+      "qualification": "Await final Root-verified CI result; no full-suite PASS is claimed."
+    }
+  }
 }
