@@ -1,5 +1,4 @@
 import "server-only";
-import { auth, currentUser } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import { getDb } from "@/lib/db";
@@ -12,6 +11,7 @@ export type Actor = Readonly<{
   readonly __actor: unique symbol;
 }>;
 export async function requireActor(): Promise<Actor> {
+  const { auth } = await import("@clerk/nextjs/server");
   const session = await auth();
   if (!session.userId || !session.sessionId)
     throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");
@@ -28,6 +28,7 @@ export async function requireActor(): Promise<Actor> {
   } as Actor;
 }
 export async function provisionActor(): Promise<Actor> {
+  const { auth, currentUser } = await import("@clerk/nextjs/server");
   const session = await auth();
   if (!session.userId || !session.sessionId)
     throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");
