@@ -376,6 +376,148 @@ describe("Planning angle lifecycle Identity runtime boundary", () => {
     }
   });
 
+  it("normalizes names and enforces Unicode code-point bounds before claiming invalid mutations", async () => {
+    const { db, handler } = await configureRuntime();
+    try {
+      await insertAngle(db);
+
+      const unicodeName = "  Cafe\u0301\t  Plan  ";
+      const normalizedEdit = await handler(
+        mutationRequest(
+          `angles/${angleId}`,
+          "PATCH",
+          "40000000-0000-4000-8000-000000000054",
+          {
+            expectedVersion: 1,
+            name: unicodeName,
+            description: "  Kept text  ",
+          },
+        ),
+      );
+      expect(normalizedEdit.status).toBe(200);
+      expect(await normalizedEdit.json()).toMatchObject({
+        data: {
+          id: angleId,
+          version: 2,
+          name: "Cafe\u0301\t  Plan",
+          description: "Kept text",
+          provenance: "manual",
+          active: true,
+        },
+      });
+      expect(
+        (
+          await db.query<{
+            name: string;
+            normalized_name: string;
+            description: string;
+          }>(
+            "SELECT name,normalized_name,description FROM planning_angles WHERE workspace_id=$1 AND id=$2",
+            [workspaceId, angleId],
+          )
+        ).rows[0],
+      ).toEqual({
+        name: "Cafe\u0301\t  Plan",
+        normalized_name: "café plan",
+        description: "Kept text",
+      });
+
+      const maxName = "🧭".repeat(120);
+      const maxDescription = "🪶".repeat(2000);
+      const boundaryEdit = await handler(
+        mutationRequest(
+          `angles/${angleId}`,
+          "PATCH",
+          "40000000-0000-4000-8000-000000000055",
+          { expectedVersion: 2, name: maxName, description: maxDescription },
+        ),
+      );
+      expect(boundaryEdit.status).toBe(200);
+      expect(await boundaryEdit.json()).toMatchObject({
+        data: {
+          id: angleId,
+          version: 3,
+          name: maxName,
+          description: maxDescription,
+          active: true,
+        },
+      });
+      const acceptedRow = (
+        await db.query<{
+          name: string;
+          normalized_name: string;
+          description: string;
+          version: number;
+        }>(
+          "SELECT name,normalized_name,description,version FROM planning_angles WHERE workspace_id=$1 AND id=$2",
+          [workspaceId, angleId],
+        )
+      ).rows[0];
+      expect(acceptedRow).toEqual({
+        name: maxName,
+        normalized_name: maxName,
+        description: maxDescription,
+        version: 3,
+      });
+
+      const invalidMutations = [
+        {
+          key: "40000000-0000-4000-8000-000000000056",
+          body: { expectedVersion: 3, name: "🧭".repeat(121) },
+        },
+        {
+          key: "40000000-0000-4000-8000-000000000057",
+          body: { expectedVersion: 3, name: 120 },
+        },
+        {
+          key: "40000000-0000-4000-8000-000000000058",
+          body: { expectedVersion: 3, description: "x".repeat(2001) },
+        },
+        {
+          key: "40000000-0000-4000-8000-000000000059",
+          body: { expectedVersion: 3, description: null },
+        },
+      ];
+      for (const { key, body } of invalidMutations) {
+        const invalid = await handler(
+          mutationRequest(`angles/${angleId}`, "PATCH", key, body),
+        );
+        expect(invalid.status).toBe(422);
+        expect(await invalid.json()).toMatchObject({
+          error: { code: "VALIDATION_ERROR" },
+        });
+      }
+
+      expect(
+        (
+          await db.query<{ name: string; version: number }>(
+            "SELECT name,version FROM planning_angles WHERE workspace_id=$1 AND id=$2",
+            [workspaceId, angleId],
+          )
+        ).rows[0],
+      ).toMatchObject({ name: maxName, version: 3 });
+      expect(
+        (
+          await db.query<{ count: number }>(
+            "SELECT count(*)::int AS count FROM planning_idempotency WHERE workspace_id=$1",
+            [workspaceId],
+          )
+        ).rows[0]?.count,
+      ).toBe(2);
+      expect(
+        (
+          await db.query<{ count: number }>(
+            "SELECT count(*)::int AS count FROM test_planning_audit WHERE workspace_id=$1",
+            [workspaceId],
+          )
+        ).rows[0]?.count,
+      ).toBe(2);
+      expect(runtimeHarness.auditCalls).toBe(2);
+    } finally {
+      await db.close();
+    }
+  });
+
   it("rejects stale versions and unknown writable fields without retaining failed receipts", async () => {
     const { db, handler } = await configureRuntime();
     try {
