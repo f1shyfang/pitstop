@@ -1,0 +1,92 @@
+{
+  "date": "2026-10-26 Australia/Sydney",
+  "productCommit": "61486fb99e470f2a72a39458cdc6be040989d7d4",
+  "recoveryCommit": "a5c241ceba6356bc995dfdf9f15e3477ca0f8390",
+  "files": [
+    {
+      "source": "product",
+      "path": "apps/web/AGENTS.md",
+      "sha256": "063098f6cb31bb44c6f8fbea25b3876de7ee1e5f7d00a50dbab506f6415eb7f0"
+    },
+    {
+      "source": "product",
+      "path": "apps/web/PRODUCT.md",
+      "sha256": "77d3da9744dccbf5400cabc3a425de3df9884ef784f313660510cebe9392f357"
+    },
+    {
+      "source": "product",
+      "path": "apps/web/src/components/fastlane/data.ts",
+      "sha256": "de83426c7f6623be8c84f332a3361ace5eaf885d44681307d80704e8cd70d7f9"
+    },
+    {
+      "source": "product",
+      "path": "apps/web/src/components/fastlane/studio.tsx",
+      "sha256": "2d93e32a9b79f1ab854b146b3fdb64dc6cc149c36053e920fb0c689b5b0b13c4"
+    },
+    {
+      "source": "product",
+      "path": "apps/web/src/components/fastlane/settings.tsx",
+      "sha256": "d5aa6551727e8b0b918613d24cb99e9d782335d51f2812c5d2c43026965a3c5e"
+    },
+    {
+      "source": "product",
+      "path": "apps/web/src/components/fastlane/app.tsx",
+      "sha256": "f7d5aafdf5999a07a42c139b30752f560d29a73ff9d2d084d38bbfbb7a370350"
+    },
+    {
+      "source": "product",
+      "path": "apps/web/src/components/fastlane/brand.tsx",
+      "sha256": "37f7acd62181e182d04d372fbf8056d462d9d4dcc5d0901e8b0050bbdaf9f4c6"
+    },
+    {
+      "source": "recovery",
+      "path": "docs/slowlane/domain-brief.md",
+      "sha256": "1e4ea1df99bfdf8a357c8710aad20be9d9b7104cdba2aec04c458dfe8aab97bd"
+    },
+    {
+      "source": "recovery",
+      "path": "docs/slowlane/shared-contracts.md",
+      "sha256": "c8dc8b40753af2fa280218f6111da5fee180f9e85f140eec6d8335b5626fc2cc"
+    },
+    {
+      "source": "recovery",
+      "path": "docs/slowlane/program.md",
+      "sha256": "00d5ffe1600611c00ea58e255b0923a10ef4b16bf887a51978410a9a3ad42e8e"
+    },
+    {
+      "source": "recovery",
+      "path": "docs/slowlane/ui-ownership.md",
+      "sha256": "65e6bcdae99437d471e166b9725ddf2d31bb67fc91d1e5acbbbd5465f6a77952"
+    },
+    {
+      "source": "recovery",
+      "path": "docs/slowlane/recovery/2026-10-26-verified.md",
+      "sha256": "7ba3f8a0106efac12b170e6bac7fd8ab3758e699ff929f8bd93490e3aaddbdb4"
+    },
+    {
+      "source": "recovery",
+      "path": "docs/slowlane/recovery/audit-identity-brand-creative.md",
+      "sha256": "f48dcb6c5b1b2c65cbe8e4b6c726c811ea7db907817c7c5e31c6fa4b32d1fd1c"
+    },
+    {
+      "source": "recovery",
+      "path": "docs/slowlane/recovery/received/creative.md",
+      "sha256": "757f6f2d2b79dbd00e853ec7ac90000564a269a767fe92475de48f1a0522fa1b"
+    },
+    {
+      "source": "recovery",
+      "path": "docs/slowlane/domains/creative/code-review.md",
+      "sha256": "354c28684b249837b76a22049219a9c1d0e07a318f5193360b6f891e893d8e86"
+    },
+    {
+      "source": "recovery",
+      "path": "apps/web/src/modules/creative/infrastructure/runtime.ts",
+      "sha256": "0250db0a7120849c3fe435a82e0476a0f2e6b826a78c45f1ce568f0cbb65e915"
+    },
+    {
+      "source": "recovery",
+      "path": "apps/web/src/modules/creative/domain/format-input.ts",
+      "sha256": "5b194adb0bbc438fc0d9035158ff6940d5d121dfc89e97c5d584d41f65042c0e"
+    }
+  ]
+}
