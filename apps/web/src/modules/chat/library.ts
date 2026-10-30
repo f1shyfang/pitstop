@@ -5,6 +5,7 @@ export type LibraryReply = {
   workspaceId: string;
   workspaceName: string;
   purpose?: "answer" | "draft";
+  reusedSources?: boolean;
   answer: DatasetAnswer;
 };
 export function libraryReply(message: UIMessage): LibraryReply | undefined {

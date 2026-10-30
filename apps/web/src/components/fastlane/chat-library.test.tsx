@@ -88,6 +88,7 @@ describe("main Relay library stream", () => {
               ? {
                   ...reply,
                   purpose: "draft" as const,
+                  reusedSources: true,
                   answer: {
                     ...reply.answer,
                     statements: [
@@ -163,6 +164,9 @@ describe("main Relay library stream", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("An original cloud post draft.");
     expect(screen.getByText(/Draft inspired by posts/)).toBeDefined();
+    expect(
+      screen.getByText("Uses the earlier sources in this conversation."),
+    ).toBeDefined();
     await waitFor(() => expect(saved.messages).toHaveLength(4));
     expect(library.respond).toHaveBeenCalledTimes(2);
     view.unmount();

@@ -106,7 +106,7 @@ describe("automatic contextual library", () => {
     );
     expect(result).toMatchObject({
       kind: "library",
-      reply: { purpose: "draft" },
+      reply: { purpose: "draft", reusedSources: true },
     });
     expect(service.readAnswer).toHaveBeenCalledWith(
       "owner",

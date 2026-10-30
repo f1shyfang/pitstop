@@ -123,6 +123,7 @@ export const chatLibrary: ChatLibrary = {
         workspaceId: String(workspace.id),
         workspaceName: String(workspace.name),
         purpose: plan.purpose,
+        reusedSources: !!reuse,
         answer,
       },
     };

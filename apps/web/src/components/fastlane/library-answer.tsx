@@ -17,6 +17,9 @@ export function LibraryAnswer({
         <strong>{reply.workspaceName}</strong> ·{" "}
         {reply.purpose === "draft" ? "Draft inspired by posts" : "Post library"}
       </p>
+      {reply.reusedSources && (
+        <p>Uses the earlier sources in this conversation.</p>
+      )}
       {answer.status === "insufficient_evidence" ? (
         <p>
           I couldn’t find enough evidence in the approved posts. Try a more
