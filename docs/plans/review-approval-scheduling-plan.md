@@ -1,12 +1,12 @@
 # Review, approval and scheduling — Build Plan
 
 Branch: MichaelF/review-approval-scheduling
-Status: Stage 3/3 in_progress
+Status: complete
 
 ## Stages
 - [x] Stage 1: Production campaign review/approval adapters — done
 - [x] Stage 2: Publishing immutable placement review and schedule confirmation — done
-- [ ] **Stage 3: Studio controls, full isolated browser journey, independent review and fixes — CURRENT**
+- [x] Stage 3: Studio controls, full isolated browser journey, independent review and fixes — done
 
 ## Requirements and contract
 
@@ -24,7 +24,7 @@ Focused domain/adapter/database tests for stale versions, foreign references, ar
 
 ## Current stage detail
 
-Prior missing-Brand-reference fix and tests are uncommitted and preserved. Stage 1 wires the existing `CampaignReviewReferencePort<AppTx>` and checks frozen references without weakening backend validators.
+All stages complete. The missing Brand reference fix, production review/approval adapters, scheduling persistence/API and Studio controls are implemented. Final verification evidence is retained independently of cleaned scratch state; see docs/verification/2026-10-30-review-approval-scheduling.md.
 
 ## Decisions and deviations
 
@@ -48,3 +48,5 @@ Independent review identified four valid Stage 2 requirements, adopted before im
 Stage 1 complete: production references share the authenticated transaction, validate current organic account fingerprints and frozen context, and approval replays before dependency checks. Fixed account reference DTO casing. PGlite adapter tests 9 passed; focused repository/review group 22 passed; existing UI/Brand group passed after updating the intentional DTO assertion; tsc passed. Independent scoped adversarial review found no concrete issues. Stage 1 has no new UI flow; full successful UI review awaits populated producer fixtures in Stage 3.
 
 Stage 2 complete: same-transaction production account/campaign/Billing/Creative adapters, immutable snapshot identity, fifteen-minute review retention, explicit confirm approval and unique future job with durable command replay. Added migration 0008; fresh and upgrade migration checks pass. Focused scheduling/media/time/migration/dialog group: 40 passed. Native PostgreSQL expiry-versus-confirm and concurrent-confirm cases: 2 passed. Independent backend review clean after fixing archived-parent rejection and refreshing the database clock before commit. Typecheck passes. Stage 3 browser proof currently running against isolated populated external producer fixtures; actual campaign/placement mutations remain UI-only.
+
+Stage 3 complete: Studio schedule form and explicit immutable review/approval, fresh-review recovery, network retry keys, nested-modal keyboard fix and post-success action removal. Independent backend and UI reviews clean. Final isolated run passes thirteen authenticated checks plus anonymous navigation; zero browser errors. Current application bytes match the tested copy. Calendar reload and SQL verify one scheduled job/approval/permanent retention. Synthetic external producer boundary fully disclosed; no live social dispatch, generation, purchase or object upload claimed. All owned Clerk identities, Next/PostgreSQL processes and scratch cleaned; evidence remains at /Users/mf/.codex/verification/slowlane/20261030-scheduling-final/. No push, deployment, PR or production DB mutation performed.
