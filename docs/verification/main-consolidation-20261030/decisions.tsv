@@ -12,3 +12,9 @@ ts	phase	decision	why	evidence	result
 2026-10-30T01:35:56.709691+00:00	inventory	42 refs contained; 40 patch-equivalent; 123 still require reconciliation	Preserve historical drafts instead of claiming they are integrated	branches-reconciled.json	open
 2026-10-30T01:35:56.709695+00:00	tests	Full test run has a pin-verification timing failure while build runs	Keep failed result visible and rerun after resource contention stops	tests.log	NOT VERIFIED
 2026-10-30T01:35:56.709699+00:00	review-trail	Independent reviewer flagged missing baseline and inaccessible old CI receipts	Baseline now rerun successfully; old receipts remain unverified locally	baseline-existing-tests.log,review.md	VERIFIED
+2026-10-30T01:38:11.746469+00:00	test-correction	Full test failure was dependency closure mismatch, not a timeout	Build wrote inside dependency tree during the pin scan; prior timing description was premature	tests.log	NOT VERIFIED
+2026-10-30T01:38:11.746475+00:00	build	Production build passed with localhost placeholder database URL	Verify compilation, route generation and prerendering without production writes	build.log	VERIFIED
+2026-10-30T01:38:11.746477+00:00	pin-retry	Original pin verification gate passed alone: 12 tests passed, 6 skipped	Run same gate after build stopped writing dependencies	pin-verification-retry.log	VERIFIED
+2026-10-30T01:38:11.746478+00:00	full-retry	Run full suite again after build finishes	Remove dependency-tree writer without weakening assertions	tests-serial-with-build.log	open
+2026-10-30T01:38:11.746480+00:00	publication	Open consolidation PR with required quality checks	Protected main requires quality and normal PR merge	https://github.com/f1shyfang/fastlane-proj/pull/40	VERIFIED
+2026-10-30T01:38:11.746481+00:00	limits	Leave unfinished draft PRs and historical checkpoint refs intact	Two draft PRs explicitly declare incomplete acceptance; patch inequality is not integration authority	branches-reconciled.json	open
