@@ -818,13 +818,16 @@ export function createMediaHandlers(dependencies: {
           );
           const requestQuota = dependencies.quotaForRequest(request);
           const bindQuota = requestQuota.inTransaction;
-          if (!bindQuota)
-            throw new CreativeUnavailableError();
+          if (!bindQuota) throw new CreativeUnavailableError();
           const mediaService = createMediaService({
             ...dependencies.media,
             quota: requestQuota,
             repository: scopedMediaRepository(request),
-            verifyReady: async ({ workspaceId: expectedWorkspace, uploadId, expected }) =>
+            verifyReady: async ({
+              workspaceId: expectedWorkspace,
+              uploadId,
+              expected,
+            }) =>
               dependencies.identity.withWorkspaceMutation(
                 request,
                 "member",
@@ -883,9 +886,11 @@ export function createMediaHandlers(dependencies: {
                     principal.workspaceId !== workspaceId ||
                     principal.actorId !== stored.actorId
                   )
-                    throw new MediaValidationError("not_found", "Upload not found.");
-                  if (!tx.audit)
-                    throw new CreativeUnavailableError();
+                    throw new MediaValidationError(
+                      "not_found",
+                      "Upload not found.",
+                    );
+                  if (!tx.audit) throw new CreativeUnavailableError();
                   const repository = dependencies.mediaRepository(tx);
                   const quota = await bindQuota(tx, principal);
                   if (!repository.assertCleanupLease)
@@ -910,7 +915,9 @@ export function createMediaHandlers(dependencies: {
                     state.state !== "released" ||
                     state.reservationId !== reservationId
                   )
-                    throw new Error("Media upload quota release was not confirmed.");
+                    throw new Error(
+                      "Media upload quota release was not confirmed.",
+                    );
                   await repository.markQuotaState({
                     workspaceId: principal.workspaceId,
                     uploadId: stored.id,
@@ -939,9 +946,11 @@ export function createMediaHandlers(dependencies: {
                     principal.workspaceId !== workspaceId ||
                     principal.actorId !== verified.stored.actorId
                   )
-                    throw new MediaValidationError("not_found", "Upload not found.");
-                  if (!tx.audit)
-                    throw new CreativeUnavailableError();
+                    throw new MediaValidationError(
+                      "not_found",
+                      "Upload not found.",
+                    );
+                  if (!tx.audit) throw new CreativeUnavailableError();
                   const repository = dependencies.mediaRepository(tx);
                   const quota = await bindQuota(tx, principal);
                   const quotaState = await quota.lookup({
@@ -951,8 +960,10 @@ export function createMediaHandlers(dependencies: {
                   });
                   if (
                     quotaState.state !== "held" &&
-                    !(quotaState.state === "committed" &&
-                      quotaState.actualBytes === String(verified.byteSize))
+                    !(
+                      quotaState.state === "committed" &&
+                      quotaState.actualBytes === String(verified.byteSize)
+                    )
                   )
                     throw new MediaValidationError(
                       "upload_session_pending",

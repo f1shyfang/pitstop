@@ -257,9 +257,9 @@ describe("Creative durable preparation with real Brand capture (PGlite)", () => 
       value: "Acme",
       source: "user",
     });
-    await expect(service.issueQuote(old)).rejects.toThrow(
-      "lost billing response",
-    );
+    await expect(
+      runInSnapshot((tx) => service.issueQuote(old, tx)),
+    ).rejects.toThrow("lost billing response");
     const retry = await runInSnapshot((tx) =>
       service.prepareQuote({
         tx,
@@ -270,7 +270,9 @@ describe("Creative durable preparation with real Brand capture (PGlite)", () => 
       }),
     );
     expect(retry.snapshot).toEqual(old.snapshot);
-    const issued = await service.issueQuote(retry);
+    const issued = await runInSnapshot((tx) =>
+      service.issueQuote(retry, tx),
+    );
     expect(quoteBilling).toHaveBeenCalledTimes(2);
     expect(quoteBilling.mock.calls.map(([call]) => call)).toEqual([
       expect.objectContaining({
@@ -422,7 +424,9 @@ describe("Creative durable preparation with real Brand capture (PGlite)", () => 
         idempotencyKey: "creative-brand-revoke-01",
       }),
     );
-    const issued = await service.issueQuote(prepared);
+    const issued = await runInSnapshot((tx) =>
+      service.issueQuote(prepared, tx),
+    );
     const before = await database.query<{ count: number }>(
       "SELECT count(*)::int AS count FROM creative_quotes WHERE workspace_id=$1",
       [workspaceId],

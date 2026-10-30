@@ -1,14 +1,17 @@
 import "server-only";
 import { sql as drizzleSql } from "drizzle-orm";
 import { type AppTx, getDb } from "@/lib/db";
-import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
 import {
   assertServiceCapability,
   type ServiceCapability,
   serviceCapabilityForCli,
 } from "@/lib/jobs/service";
+import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
-import type { VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
+import type {
+  MediaQuotaReservation,
+  VerifiedUploadFacts,
+} from "@/modules/billing/application/media-quota";
 import type { MediaRecoveryAction } from "../../application/media-recovery";
 import type { RecoverableMediaUpload } from "../../application/media-service";
 import type { CreativeTransaction } from "../../domain/contracts";
@@ -231,7 +234,10 @@ export function createAppMediaRecoverySql(
     tx: AppTx,
     input: MediaRecoveryScope,
     serviceCapability: ServiceCapability,
-  ) {
+  ): Promise<{
+    family: "legacy" | "pilot" | null;
+    allocation: MediaQuotaReservation | null;
+  }> {
     const bound = bind(tx, {
       workspaceId: input.workspaceId,
       actorId: input.actorId,
@@ -247,7 +253,7 @@ export function createAppMediaRecoverySql(
     if (!row.quota_ledger_family) {
       if (row.reservation_id)
         throw new Error("Media ledger family is unresolved.");
-      return { family: null as const, allocation: null };
+      return { family: null, allocation: null };
     }
     if (row.quota_ledger_family === "legacy")
       return { family: "legacy" as const, allocation: null };
@@ -439,7 +445,9 @@ export function createAppMediaRecoverySql(
       const serviceCapability = capability();
       return db.transaction(async (tx) => {
         await lockWorkspace(tx, input.workspaceId, serviceCapability);
-        if (["lookup_quota", "commit_quota", "mark_ready"].includes(input.action))
+        if (
+          ["lookup_quota", "commit_quota", "mark_ready"].includes(input.action)
+        )
           await preflightQuotaFamily(tx, input, serviceCapability);
         const { bound, row, member } = await check(
           tx,
@@ -572,10 +580,7 @@ export function createAppMediaRecoverySql(
           outcome,
           ...(outcome === "deleted" ? { actualBytes } : {}),
         };
-        if (
-          terminalReplay &&
-          (!quotaBinding.family || !row.reservation_id)
-        )
+        if (terminalReplay && (!quotaBinding.family || !row.reservation_id))
           throw new Error("Completed media quota binding is unavailable.");
         if (
           terminalReplay &&

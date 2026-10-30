@@ -39,6 +39,7 @@ import {
   verifyCreativeMediaRecoveryScope,
 } from "./media/media-quota-evidence";
 import { createCreativeMediaRuntime } from "./media/media-runtime";
+import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createCreativeMediaQuotaTerminalReconciler } from "./media/media-storage-quota-facade";
 import type { MediaQuotaTerminalReconciler } from "./media/postgres-media-recovery-repository";
 import { createRequestMediaQuota } from "./media/request-media-quota";
@@ -266,23 +267,7 @@ export function getCreativeRuntime() {
           });
         },
       },
-      billing: {
-        async quote() {
-          throw new GenerationUnavailableError("Billing is not configured.");
-        },
-        async reserve() {
-          return { status: "unknown" };
-        },
-        async capture() {
-          return "unknown";
-        },
-        async release() {
-          return "unknown";
-        },
-        async lookup() {
-          return { status: "unknown" };
-        },
-      },
+      billing: createGenerationBillingAdapter(mediaBilling),
       providerFor,
       materializer,
       authorizeRunner(request) {

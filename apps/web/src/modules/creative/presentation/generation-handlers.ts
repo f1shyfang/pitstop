@@ -136,7 +136,28 @@ export function createGenerationHandlers(dependencies: {
           );
         let issued: Awaited<ReturnType<typeof dependencies.service.issueQuote>>;
         try {
-          issued = await dependencies.service.issueQuote(prepared);
+          const issueInWorkspace = (
+            principal: CreativePrincipal,
+            tx: CreativeTransaction,
+          ) => {
+            if (
+              principal.workspaceId !== prepared.workspaceId ||
+              principal.actorId !== prepared.actorId
+            )
+              throw new GenerationConflictError(
+                "Workspace authorization changed while preparing the quote.",
+              );
+            return dependencies.service.issueQuote(prepared, tx);
+          };
+          issued = parsed.data.brandRef
+            ? await dependencies.identity.withWorkspaceSnapshot!(
+                request,
+                issueInWorkspace,
+              )
+            : await dependencies.identity.withWorkspaceRead(
+                request,
+                issueInWorkspace,
+              );
         } catch (error) {
           const definitiveFailure = Boolean(
             error &&
@@ -385,7 +406,28 @@ export function createGenerationHandlers(dependencies: {
           );
         let issued: Awaited<ReturnType<typeof dependencies.service.issueQuote>>;
         try {
-          issued = await dependencies.service.issueQuote(prepared);
+          const issueInWorkspace = (
+            principal: CreativePrincipal,
+            tx: CreativeTransaction,
+          ) => {
+            if (
+              principal.workspaceId !== prepared.workspaceId ||
+              principal.actorId !== prepared.actorId
+            )
+              throw new GenerationConflictError(
+                "Workspace authorization changed while preparing the retry quote.",
+              );
+            return dependencies.service.issueQuote(prepared, tx);
+          };
+          issued = parsed.data.brandRef
+            ? await dependencies.identity.withWorkspaceSnapshot!(
+                request,
+                issueInWorkspace,
+              )
+            : await dependencies.identity.withWorkspaceRead(
+                request,
+                issueInWorkspace,
+              );
         } catch (error) {
           const definitiveFailure = Boolean(
             error &&

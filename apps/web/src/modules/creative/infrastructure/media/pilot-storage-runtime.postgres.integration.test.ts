@@ -448,6 +448,10 @@ describe.skipIf(!nativeUrl)(
       });
       let lockerTransaction: Promise<unknown> | undefined;
       let retryPromise: Promise<Response> | undefined;
+      let scenarioFailure: unknown;
+      let cleanupFailure: unknown;
+      let scenarioFailed = false;
+      let cleanupFailed = false;
       try {
         const [lockerIdentity] = await prefixLocker.unsafe<{ pid: number }[]>(
           "SELECT pg_backend_pid()::int AS pid",
@@ -543,7 +547,8 @@ describe.skipIf(!nativeUrl)(
             multipartUploadId: "fixture-multipart",
           }),
         );
-        const mediaRows = await client`SELECT id,reservation_id,quota_ledger_family,multipart_upload_id FROM creative_media WHERE workspace_id=${scope.id}`;
+        const mediaRows =
+          await client`SELECT id,reservation_id,quota_ledger_family,multipart_upload_id FROM creative_media WHERE workspace_id=${scope.id}`;
         expect(mediaRows).toMatchObject([
           {
             id: firstSession.uploadId,
@@ -561,40 +566,70 @@ describe.skipIf(!nativeUrl)(
         expect(
           await client`SELECT id FROM identity_audit_events WHERE workspace_id=${scope.id} AND action='creative.media.upload.begin' AND target_id=${firstSession.uploadId}`,
         ).toHaveLength(1);
+      } catch (error: unknown) {
+        scenarioFailure = error;
+        scenarioFailed = true;
       } finally {
         releasePrefix();
-        const cleanup = await Promise.allSettled([
-          ...(lockerTransaction
-            ? [
-                withTimeout(
-                  lockerTransaction.catch(() => undefined),
-                  5_000,
-                  "Native pilot prefix locker cleanup timed out.",
-                ),
-              ]
-            : []),
-          ...(retryPromise
-            ? [
-                withTimeout(
-                  retryPromise.catch(() => undefined),
-                  5_000,
-                  "Native pilot retry cleanup timed out.",
-                ),
-              ]
-            : []),
-        ]);
         try {
+          const cleanup = await Promise.allSettled([
+            ...(lockerTransaction
+              ? [
+                  withTimeout(
+                    lockerTransaction.catch(() => undefined),
+                    5_000,
+                    "Native pilot prefix locker cleanup timed out.",
+                  ),
+                ]
+              : []),
+            ...(retryPromise
+              ? [
+                  withTimeout(
+                    retryPromise.catch(() => undefined),
+                    5_000,
+                    "Native pilot retry cleanup timed out.",
+                  ),
+                ]
+              : []),
+          ]);
           const failure = cleanup.find(
             (result) => result.status === "rejected",
           );
-          if (failure?.status === "rejected") throw failure.reason;
-        } finally {
-          await Promise.allSettled([
+          if (failure?.status === "rejected") {
+            cleanupFailure = failure.reason;
+            cleanupFailed = true;
+          }
+        } catch (error: unknown) {
+          cleanupFailure = error;
+          cleanupFailed = true;
+        }
+        try {
+          const closed = await Promise.allSettled([
             prefixLocker.end({ timeout: 2 }),
             observer.end({ timeout: 2 }),
           ]);
+          const closeFailure = closed.find(
+            (result) => result.status === "rejected",
+          );
+          if (!cleanupFailed && closeFailure?.status === "rejected") {
+            cleanupFailure = closeFailure.reason;
+            cleanupFailed = true;
+          }
+        } catch (error: unknown) {
+          if (!cleanupFailed) {
+            cleanupFailure = error;
+            cleanupFailed = true;
+          }
         }
       }
+      if (scenarioFailed && cleanupFailed) {
+        throw new AggregateError(
+          [scenarioFailure, cleanupFailure],
+          "Native pilot replay failed and cleanup also failed.",
+        );
+      }
+      if (scenarioFailed) throw scenarioFailure;
+      if (cleanupFailed) throw cleanupFailure;
     });
 
     it("does not turn missing commercial authority into a pilot grant or fallback hold", async () => {

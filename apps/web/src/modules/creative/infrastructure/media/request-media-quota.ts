@@ -1,11 +1,11 @@
 import "server-only";
 import { IdentityError } from "@/lib/api/errors";
 import type { AppTx } from "@/lib/db";
-import type { MediaQuotaReservation } from "@/modules/billing/application/media-quota";
 import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
-import { hasPilotStorageAuthorityInTransaction } from "@/modules/billing/infrastructure/pilot-storage-quota";
+import type { MediaQuotaReservation } from "@/modules/billing/application/media-quota";
 import { BillingError } from "@/modules/billing/domain/contracts";
 import type { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { hasPilotStorageAuthorityInTransaction } from "@/modules/billing/infrastructure/pilot-storage-quota";
 import type { MediaQuotaPort } from "../../application/media-service";
 import {
   CreativeAuthorizationError,
@@ -229,7 +229,11 @@ export function createRequestMediaQuota(input: {
           if (row.route === "pilot") throw new CreativeUnavailableError();
           bind(
             row,
-            await input.billing.mediaQuota.lookup(appTx, principal(context), id),
+            await input.billing.mediaQuota.lookup(
+              appTx,
+              principal(context),
+              id,
+            ),
           );
           // Interactive cleanup must also have a durable provider receipt. Recovery can
           // release after revocation through its independently verified terminal path.
@@ -351,8 +355,7 @@ export function createRequestMediaQuota(input: {
         row &&
         (row.quota_ledger_family === "legacy"
           ? pilotAuthority
-          : row.reservation_id !== null ||
-            row.quota_ledger_family !== null)
+          : row.reservation_id !== null || row.quota_ledger_family !== null)
       )
         throw new CreativeAuthorizationError();
     }

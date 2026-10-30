@@ -527,3 +527,126 @@ describe("Brand context dispatch", () => {
     ).toEqual(brand);
   });
 });
+
+
+describe("Brand Billing quote retry", () => {
+  it("reuses a concurrent finalized quote from the locked persisted preparation", async () => {
+    const quote = {
+      id: "30000000-0000-4000-8000-000000000099",
+      price: { units: "configured" },
+      expiresAt: "2027-01-01T00:00:00.000Z",
+    };
+    const findBrandPreparation = vi.fn(async () => ({
+      id: "30000000-0000-4000-8000-000000000098",
+      snapshot: { operation: "image", references: { brand: { schemaVersion: 2 } } },
+      inputHash: "e".repeat(64),
+      capabilityVersion: "cap-v1",
+      status: "quoted",
+      quote,
+    }));
+    const billingQuote = vi.fn();
+    const revalidateInTransaction = vi.fn();
+    const useCase = createGenerationService({
+      repository: { findBrandPreparation } as unknown as GenerationRepository,
+      access: {
+        resolveAndAuthorize: vi.fn(),
+        revalidateInTransaction,
+        revalidateBeforeDispatch: vi.fn(async () => true),
+      },
+      capabilities: {
+        resolve: vi.fn(async () => ({ enabled: true, version: "cap-v1" })),
+      },
+      billing: {
+        quote: billingQuote,
+        reserve: vi.fn(),
+        capture: vi.fn(),
+        release: vi.fn(),
+        lookup: vi.fn(),
+      },
+    });
+    const prepared = {
+      workspaceId,
+      actorId,
+      request: {
+        ...request,
+        variantId: undefined,
+        annotationRevisionId: undefined,
+        brandRef: { id: workspaceId, version: "7" },
+      },
+      snapshot: { operation: "image", references: { brand: { schemaVersion: 2 } } },
+      inputHash: "e".repeat(64),
+      capabilityVersion: "cap-v1",
+      preparationId: "30000000-0000-4000-8000-000000000098",
+      preparationKey: "brand-concurrent-quote-001",
+      requestHash: "f".repeat(64),
+    };
+    const issued = await useCase.issueQuote(
+      prepared,
+      {} as CreativeTransaction,
+    );
+    expect(issued.existingQuote).toEqual(quote);
+    expect(findBrandPreparation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: "brand-concurrent-quote-001",
+        requestHash: "f".repeat(64),
+      }),
+    );
+    expect(billingQuote).not.toHaveBeenCalled();
+  });
+
+  it("rejects an expired preparation even when its old quote row remains attached", async () => {
+    const findBrandPreparation = vi.fn(async () => ({
+      id: "30000000-0000-4000-8000-000000000098",
+      snapshot: { operation: "image" },
+      inputHash: "e".repeat(64),
+      capabilityVersion: "cap-v1",
+      status: "expired",
+      quote: {
+        id: "30000000-0000-4000-8000-000000000099",
+        price: { units: "configured" },
+        expiresAt: "2026-01-01T00:00:00.000Z",
+      },
+    }));
+    const billingQuote = vi.fn();
+    const useCase = createGenerationService({
+      repository: { findBrandPreparation } as unknown as GenerationRepository,
+      access: {
+        resolveAndAuthorize: vi.fn(),
+        revalidateInTransaction: vi.fn(async () => true),
+        revalidateBeforeDispatch: vi.fn(async () => true),
+      },
+      capabilities: {
+        resolve: vi.fn(async () => ({ enabled: true, version: "cap-v1" })),
+      },
+      billing: {
+        quote: billingQuote,
+        reserve: vi.fn(),
+        capture: vi.fn(),
+        release: vi.fn(),
+        lookup: vi.fn(),
+      },
+    });
+    await expect(
+      useCase.issueQuote(
+        {
+          workspaceId,
+          actorId,
+          request: {
+            ...request,
+            variantId: undefined,
+            annotationRevisionId: undefined,
+            brandRef: { id: workspaceId, version: "7" },
+          },
+          snapshot: { operation: "image" },
+          inputHash: "e".repeat(64),
+          capabilityVersion: "cap-v1",
+          preparationId: "30000000-0000-4000-8000-000000000098",
+          preparationKey: "brand-expired-quote-001",
+          requestHash: "f".repeat(64),
+        },
+        {} as CreativeTransaction,
+      ),
+    ).rejects.toBeInstanceOf(GenerationConflictError);
+    expect(billingQuote).not.toHaveBeenCalled();
+  });
+});

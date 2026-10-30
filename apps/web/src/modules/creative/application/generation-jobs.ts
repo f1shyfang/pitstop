@@ -160,6 +160,7 @@ export interface GenerationCapabilityPort {
 
 export interface GenerationBillingPort {
   quote(input: {
+    tx: CreativeTransaction;
     workspaceId: string;
     actorId: string;
     operation: string;
@@ -573,6 +574,7 @@ export function createGenerationService(dependencies: {
             inputHash: existing.inputHash,
             capabilityVersion: existing.capabilityVersion,
             preparationId: existing.id,
+            preparationKey: input.idempotencyKey,
             requestHash,
             preparationError: "expired" as const,
           };
@@ -585,6 +587,7 @@ export function createGenerationService(dependencies: {
             inputHash: existing.inputHash,
             capabilityVersion: existing.capabilityVersion,
             preparationId: existing.id,
+            preparationKey: input.idempotencyKey,
             requestHash,
             existingQuote: existing.quote,
           };
@@ -598,6 +601,7 @@ export function createGenerationService(dependencies: {
             inputHash: existing.inputHash,
             capabilityVersion: existing.capabilityVersion,
             preparationId: existing.id,
+            preparationKey: input.idempotencyKey,
             requestHash,
           };
         const capability = await dependencies.capabilities.resolve({
@@ -673,6 +677,7 @@ export function createGenerationService(dependencies: {
             inputHash: persisted.inputHash,
             capabilityVersion: persisted.capabilityVersion,
             preparationId: persisted.id,
+            preparationKey: input.idempotencyKey,
             requestHash,
             preparationError: "expired" as const,
           };
@@ -685,6 +690,7 @@ export function createGenerationService(dependencies: {
             inputHash: persisted.inputHash,
             capabilityVersion: persisted.capabilityVersion,
             preparationId: persisted.id,
+            preparationKey: input.idempotencyKey,
             requestHash,
             existingQuote: persisted.quote,
           };
@@ -696,6 +702,7 @@ export function createGenerationService(dependencies: {
           inputHash: persisted.inputHash,
           capabilityVersion: persisted.capabilityVersion,
           preparationId: persisted.id,
+            preparationKey: input.idempotencyKey,
           requestHash,
         };
       }
@@ -766,13 +773,14 @@ export function createGenerationService(dependencies: {
       inputHash: string;
       capabilityVersion: string;
       preparationId?: string;
+      preparationKey?: string;
       requestHash?: string;
       existingQuote?: {
         id: string;
         price: Record<string, unknown> | null;
         expiresAt: Date | string;
       };
-    }) {
+    }, transaction?: CreativeTransaction) {
       if (prepared.existingQuote)
         return {
           prepared,
@@ -787,7 +795,60 @@ export function createGenerationService(dependencies: {
         throw new GenerationConflictError(
           "Brand quote preparation expired; create a new preparation key.",
         );
+      if (!transaction)
+        throw new GenerationUnavailableError(
+          "A current member transaction is required to issue a Billing quote.",
+        );
+      if (prepared.preparationId) {
+        const current = await dependencies.repository.findBrandPreparation?.({
+          tx: transaction,
+          workspaceId: prepared.workspaceId,
+          actorId: prepared.actorId,
+          idempotencyKey: prepared.preparationKey ?? "",
+          requestHash: prepared.requestHash ?? "",
+        });
+        if (
+          !current ||
+          current.id !== prepared.preparationId ||
+          current.inputHash !== prepared.inputHash ||
+          current.capabilityVersion !== prepared.capabilityVersion
+        )
+          throw new GenerationConflictError(
+            "The persisted Brand preparation changed before Billing quote issuance.",
+          );
+        if (current.quote) {
+          if (current.status !== "quoted")
+            throw new GenerationConflictError(
+              "The persisted Brand quote is expired or no longer reusable.",
+            );
+          return {
+            prepared,
+            billingQuote: {
+              quoteId: "",
+              price: current.quote.price ?? {},
+              expiresAt: new Date(current.quote.expiresAt),
+            },
+            existingQuote: current.quote,
+          };
+        }
+        if (current.status !== "prepared")
+          throw new GenerationConflictError(
+            "The persisted Brand preparation changed before Billing quote issuance.",
+          );
+        if (
+          !dependencies.access.revalidateInTransaction ||
+          !(await dependencies.access.revalidateInTransaction({
+            tx: transaction,
+            workspaceId: prepared.workspaceId,
+            snapshot: prepared.snapshot,
+          }))
+        )
+          throw new GenerationConflictError(
+            "Brand references changed before Billing quote issuance.",
+          );
+      }
       const billingQuote = await dependencies.billing.quote({
+        tx: transaction,
         workspaceId: prepared.workspaceId,
         actorId: prepared.actorId,
         operation: prepared.request.operation,
