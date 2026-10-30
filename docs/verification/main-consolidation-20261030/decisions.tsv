@@ -1,0 +1,14 @@
+ts	phase	decision	why	evidence	result
+2026-10-30T01:32:45.507809+00:00	frame	Preserve original dirty checkout in place	Use isolated worktree to avoid losing uncommitted files	/Users/mf/dev/fastlane-proj	VERIFIED
+2026-10-30T01:32:45.507904+00:00	inventory	Capture 205 refs before consolidation	Ancestry alone does not prove missing source	/private/tmp/fastlane-consolidation-audit-20261030/branches-before.json	VERIFIED
+2026-10-30T01:32:45.507906+00:00	review	Independent GPT-6 Luna high review found no source blockers	Check frozen source before merging	7b66dbb,541f240	VERIFIED
+2026-10-30T01:32:45.507908+00:00	setup	Skip LFS video downloads and reuse existing dependencies	Checkout stalled and disk ran low	/private/tmp/fastlane-main-consolidation-20261030	VERIFIED
+2026-10-30T01:32:45.507909+00:00	concurrency	Observe dashboard PR merged by another session	Avoid repeating an external merge	https://github.com/f1shyfang/fastlane-proj/pull/39	VERIFIED
+2026-10-30T01:35:56.709107+00:00	setup-correction	Dependency reuse did not work; restored separate installations	Supersedes setup row claim that reuse was verified	install.log,restore-shared-dependencies.log	VERIFIED
+2026-10-30T01:35:56.709666+00:00	baseline	Passed 57 existing tests before merge	Check old behavior before integrating new source	baseline-final-tests.log,baseline-existing-tests.log	VERIFIED
+2026-10-30T01:35:56.709674+00:00	merge	Merged frozen integration 641ef5f into current main b0e3836	Preserve both reviewed units and full integration ancestry	7bd6214	VERIFIED
+2026-10-30T01:35:56.709682+00:00	regression	Passed 93 focused tests in 11 files after merge	Verify combined session, pilot, intelligence and dashboard behavior	integration-focused-tests.log	VERIFIED
+2026-10-30T01:35:56.709687+00:00	checks	Lint and repository typecheck passed	Check all workspace packages	lint.log,typecheck.log	VERIFIED
+2026-10-30T01:35:56.709691+00:00	inventory	42 refs contained; 40 patch-equivalent; 123 still require reconciliation	Preserve historical drafts instead of claiming they are integrated	branches-reconciled.json	open
+2026-10-30T01:35:56.709695+00:00	tests	Full test run has a pin-verification timing failure while build runs	Keep failed result visible and rerun after resource contention stops	tests.log	NOT VERIFIED
+2026-10-30T01:35:56.709699+00:00	review-trail	Independent reviewer flagged missing baseline and inaccessible old CI receipts	Baseline now rerun successfully; old receipts remain unverified locally	baseline-existing-tests.log,review.md	VERIFIED
