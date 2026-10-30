@@ -1,16 +1,16 @@
 import "server-only";
 import { sql as drizzleSql } from "drizzle-orm";
 import { type AppTx, getDb } from "@/lib/db";
+import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
 import {
   assertServiceCapability,
   type ServiceCapability,
   serviceCapabilityForCli,
 } from "@/lib/jobs/service";
-import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
 import type { VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
-import { hasPilotStorageAuthorityInTransaction } from "@/modules/billing/infrastructure/pilot-storage-quota";
 import type { MediaRecoveryAction } from "../../application/media-recovery";
+import type { RecoverableMediaUpload } from "../../application/media-service";
 import type { CreativeTransaction } from "../../domain/contracts";
 import { appendCreativeAudit } from "../audit";
 import { creativeSqlStatement } from "../drizzle-sql-bridge";
@@ -92,15 +92,22 @@ export interface AppMediaRecoverySql {
     actualBytes: number | undefined,
     providerRequestId: string,
     reconcile: (
-      tx: BillingTransaction,
+      tx: AppTx & BillingTransaction,
       facts: VerifiedUploadFacts,
     ) => Promise<void>,
     outcome?: "deleted" | "released",
+    finalize?: (
+      appTx: AppTx,
+      tx: CreativeTransaction,
+      facts: VerifiedUploadFacts,
+    ) => Promise<void>,
   ): Promise<void>;
 }
 
 type MediaRecoveryDatabase = {
-  transaction<T>(run: (tx: AppTx) => Promise<T>): Promise<T>;
+  transaction<T>(
+    run: (tx: AppTx & BillingTransaction) => Promise<T>,
+  ): Promise<T>;
 };
 type MediaRecoverySqlOptions = {
   database?: MediaRecoveryDatabase;
@@ -220,10 +227,47 @@ export function createAppMediaRecoverySql(
     return { bound, row };
   }
 
+  async function preflightQuotaFamily(
+    tx: AppTx,
+    input: MediaRecoveryScope,
+    serviceCapability: ServiceCapability,
+  ) {
+    const bound = bind(tx, {
+      workspaceId: input.workspaceId,
+      actorId: input.actorId,
+    });
+    const [row] = await bound.unsafe<{
+      quota_ledger_family: "legacy" | "pilot" | null;
+      reservation_id: string | null;
+    }>(
+      `SELECT quota_ledger_family,reservation_id FROM creative_media WHERE workspace_id=$1 AND id=$2 AND created_by=$3`,
+      [input.workspaceId, input.uploadId, input.actorId],
+    );
+    if (!row) throw new Error("Media recovery upload is unavailable.");
+    if (!row.quota_ledger_family) {
+      if (row.reservation_id)
+        throw new Error("Media ledger family is unresolved.");
+      return { family: null as const, allocation: null };
+    }
+    if (row.quota_ledger_family === "legacy")
+      return { family: "legacy" as const, allocation: null };
+    if (row.quota_ledger_family !== "pilot")
+      throw new Error("Media ledger family is unresolved.");
+    assertServiceCapability(serviceCapability, "creative.jobs.run");
+    const allocation =
+      await getPilotStorageComposition().storageQuota.lookupRecovery(
+        tx,
+        serviceCapability,
+        { workspaceId: input.workspaceId, mediaId: input.uploadId },
+      );
+    return { family: "pilot" as const, allocation };
+  }
+
   async function check(
     tx: AppTx,
     input: MediaRecoveryScope & { action: MediaRecoveryAction },
     serviceCapability: ServiceCapability,
+    terminalQuotaState?: "deleted" | "released",
   ) {
     if (
       !actions.has(input.action) ||
@@ -254,10 +298,13 @@ export function createAppMediaRecoverySql(
         status !== "archived" &&
         state !== "complete") ||
       ((input.action === "record_delete_intent" ||
-        input.action === "record_delete_receipt" ||
-        input.action === "reconcile_deleted") &&
+        input.action === "record_delete_receipt") &&
         status === "rejected" &&
         state === "cleanup_pending") ||
+      (input.action === "reconcile_deleted" &&
+        status === "rejected" &&
+        (state === "cleanup_pending" ||
+          (state === "complete" && quotaState === terminalQuotaState))) ||
       (input.action === "release_quota" &&
         !["committed", "released"].includes(quotaState)) ||
       (input.action === "commit_quota" &&
@@ -392,15 +439,8 @@ export function createAppMediaRecoverySql(
       const serviceCapability = capability();
       return db.transaction(async (tx) => {
         await lockWorkspace(tx, input.workspaceId, serviceCapability);
-        if (
-          ["lookup_quota", "commit_quota"].includes(input.action) &&
-          (await hasPilotStorageAuthorityInTransaction(tx, input.workspaceId))
-        )
-          await getPilotStorageComposition().storageQuota.lookupRecovery(
-            tx,
-            serviceCapability,
-            { workspaceId: input.workspaceId, mediaId: input.uploadId },
-          );
+        if (["lookup_quota", "commit_quota", "mark_ready"].includes(input.action))
+          await preflightQuotaFamily(tx, input, serviceCapability);
         const { bound, row, member } = await check(
           tx,
           input,
@@ -408,12 +448,15 @@ export function createAppMediaRecoverySql(
         );
         assertServiceCapability(serviceCapability, "creative.jobs.run");
         const result = await run(tx, bound, row, member);
-        if (input.action === "finish_cleanup")
-          await bound.audit?.({
+        if (input.action === "finish_cleanup") {
+          if (!bound.audit)
+            throw new Error("Creative media cleanup audit is unavailable.");
+          await bound.audit({
             action: "media.upload.reject",
             targetType: "media",
             targetId: input.uploadId,
           });
+        }
         await finalLeaseFence(
           tx,
           input,
@@ -430,21 +473,43 @@ export function createAppMediaRecoverySql(
       providerRequestId,
       reconcile,
       outcome = "deleted",
+      finalize,
     ) {
       const serviceCapability = capability();
       await db.transaction(async (tx) => {
         await lockWorkspace(tx, input.workspaceId, serviceCapability);
-        if (await hasPilotStorageAuthorityInTransaction(tx, input.workspaceId))
-          await getPilotStorageComposition().storageQuota.lookupRecovery(
-            tx,
-            serviceCapability,
-            { workspaceId: input.workspaceId, mediaId: input.uploadId },
-          );
+        const quotaBinding = await preflightQuotaFamily(
+          tx,
+          input,
+          serviceCapability,
+        );
         const { bound, row } = await check(
           tx,
           { ...input, action: "reconcile_deleted" },
           serviceCapability,
+          outcome,
         );
+        const terminalReplay =
+          row.status === "rejected" &&
+          row.upload_state === "complete" &&
+          row.quota_state === outcome;
+        if (
+          outcome === "deleted" &&
+          (!Number.isSafeInteger(actualBytes) ||
+            actualBytes === undefined ||
+            actualBytes < 0 ||
+            row.byte_size === null ||
+            row.byte_size === undefined ||
+            !Number.isSafeInteger(Number(row.byte_size)) ||
+            Number(row.byte_size) !== actualBytes)
+        )
+          throw new Error(
+            "Confirmed media deletion byte count is unavailable.",
+          );
+        if (outcome === "released" && actualBytes !== undefined)
+          throw new Error(
+            "Released media quota cannot include measured bytes.",
+          );
         const [effect] = await bound.unsafe<Record<string, unknown>>(
           `SELECT id FROM creative_media_effects
             WHERE workspace_id=$1 AND media_id=$2 AND effect_kind='delete' FOR UPDATE`,
@@ -507,7 +572,53 @@ export function createAppMediaRecoverySql(
           outcome,
           ...(outcome === "deleted" ? { actualBytes } : {}),
         };
-        await reconcile(tx as unknown as BillingTransaction, facts);
+        if (
+          terminalReplay &&
+          (!quotaBinding.family || !row.reservation_id)
+        )
+          throw new Error("Completed media quota binding is unavailable.");
+        if (
+          terminalReplay &&
+          quotaBinding.family === "pilot" &&
+          (!quotaBinding.allocation ||
+            quotaBinding.allocation.id !== row.reservation_id ||
+            quotaBinding.allocation.state !==
+              (outcome === "deleted" ? "deleted" : "released") ||
+            (outcome === "deleted" &&
+              quotaBinding.allocation.actualBytes !== String(actualBytes)))
+        )
+          throw new Error("Completed pilot media quota is unavailable.");
+        if (terminalReplay) {
+          const terminalOutcome =
+            quotaBinding.family === "pilot" ? "deleted" : outcome;
+          const [terminalAudit] = await bound.unsafe<Record<string, unknown>>(
+            `SELECT id FROM identity_audit_events
+              WHERE workspace_id=$1 AND actor_user_id IS NULL AND actor_kind='system'
+                AND action='creative.media.quota_terminal'
+                AND target_type='media' AND target_id=$2
+                AND metadata->>'operation_id'=$3 AND metadata->>'evidence_id'=$3
+                AND metadata->>'initiator_id'=$4 AND metadata->>'outcome'=$5
+              ORDER BY created_at DESC,id DESC LIMIT 1`,
+            [
+              input.workspaceId,
+              input.uploadId,
+              String(effect.id),
+              input.actorId,
+              terminalOutcome,
+            ],
+          );
+          const [mediaAudit] = await bound.unsafe<Record<string, unknown>>(
+            `SELECT id FROM identity_audit_events
+              WHERE workspace_id=$1 AND action='creative.media.upload.reject'
+                AND target_type='media' AND target_id=$2
+              ORDER BY created_at DESC,id DESC LIMIT 1`,
+            [input.workspaceId, input.uploadId],
+          );
+          if (!terminalAudit || !mediaAudit)
+            throw new Error("Completed media cleanup audit is unavailable.");
+        } else {
+          await reconcile(tx, facts);
+        }
         await finalLeaseFence(
           tx,
           input,
@@ -541,6 +652,7 @@ export function createAppMediaRecoverySql(
         );
         if (!finalEffect)
           throw new Error("Confirmed media deletion receipt lease is stale.");
+        if (!terminalReplay && finalize) await finalize(tx, bound, facts);
         await finalLeaseFence(
           tx,
           input,

@@ -63,10 +63,49 @@ function createMediaRecoveryRunner(
         repository
           .authorize(row, "commit_quota")
           .then(() => input.quota.commit(row.reservationId!, bytes)),
-      releaseQuota: (row) =>
-        repository
-          .authorize(row, "release_quota")
-          .then(() => input.quota.release(row.reservationId!)),
+      commitAndMarkReady: async (row, media) => {
+        await repository.authorize(row, "commit_quota");
+        const quota = await input.quota.lookup({
+          workspaceId: row.workspaceId,
+          reservationId: row.reservationId ?? undefined,
+          reservationKey: row.reservationKey,
+        });
+        if (quota.state === "held")
+          await input.quota.commit(row.reservationId!, media.byteSize);
+        await repository.withEffect(row, "mark_ready", (upload) =>
+          upload.markReady({
+            workspaceId: row.workspaceId,
+            uploadId: row.id,
+            ...media,
+          }),
+        );
+      },
+      releaseQuota: async (row) => {
+        await repository.authorize(row, "release_quota");
+        await input.quota.release(row.reservationId!);
+        await repository.withEffect(row, "finish_cleanup", async (upload) => {
+          await upload.markQuotaState({
+            workspaceId: row.workspaceId,
+            uploadId: row.id,
+            state: "released",
+            lease: {
+              token: row.recoveryLeaseToken!,
+              fence: row.recoveryFence!,
+              leaseUntil: row.recoveryLeaseUntil!,
+            },
+          });
+          await upload.finishCleanup({
+            workspaceId: row.workspaceId,
+            uploadId: row.id,
+            state: "released",
+            lease: {
+              token: row.recoveryLeaseToken!,
+              fence: row.recoveryFence!,
+              leaseUntil: row.recoveryLeaseUntil!,
+            },
+          });
+        });
+      },
     },
   });
 }
@@ -151,6 +190,9 @@ function testRecoveryRepository(tx: MediaSqlTx): MediaRecoveryRepository {
       throw new Error("Test quota not bound");
     },
     commitQuota: async () => {
+      throw new Error("Test quota not bound");
+    },
+    commitAndMarkReady: async () => {
       throw new Error("Test quota not bound");
     },
     releaseQuota: async () => {
