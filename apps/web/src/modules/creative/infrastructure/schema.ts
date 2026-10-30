@@ -207,6 +207,9 @@ export const creativeMedia = pgTable(
     partSize: integer("part_size").default(8388608).notNull(),
     expectedParts: integer("expected_parts").default(1).notNull(),
     reservationId: text("reservation_id"),
+    quotaLedgerFamily: varchar("quota_ledger_family", { length: 8 }).$type<
+      "legacy" | "pilot"
+    >(),
     context: varchar("context", { length: 32 }).notNull(),
     originalName: varchar("original_name", { length: 255 }),
     declaredBytes: bigint("declared_bytes", { mode: "number" }).notNull(),
@@ -237,6 +240,10 @@ export const creativeMedia = pgTable(
   },
   (table) => [
     unique("creative_media_workspace_id_uq").on(table.workspaceId, table.id),
+    check(
+      "creative_media_quota_ledger_family_check",
+      sql`${table.quotaLedgerFamily} IS NULL OR ${table.quotaLedgerFamily} IN ('legacy', 'pilot')`,
+    ),
     check(
       "creative_media_context_check",
       sql`${table.context} IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video', 'pronunciation_audio', 'generated_output')`,

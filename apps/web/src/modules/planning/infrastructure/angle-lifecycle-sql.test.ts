@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it } from "vitest";
@@ -13,7 +14,7 @@ const audienceId = "60000000-0000-4000-8000-000000000031";
 const otherAudienceId = "60000000-0000-4000-8000-000000000032";
 
 async function createPlanningDatabase() {
-  const db = new PGlite({ extensions: { vector } });
+  const db = new PGlite({ extensions: { vector, pgcrypto } });
   const journal = JSON.parse(
     await readFile(`${process.cwd()}/drizzle/meta/_journal.json`, "utf8"),
   ) as { entries: Array<{ tag: string }> };

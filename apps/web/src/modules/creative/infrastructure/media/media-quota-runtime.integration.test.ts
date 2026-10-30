@@ -151,6 +151,9 @@ for (const backend of ["pglite", "native"] as const) {
           "0006_creative.sql",
         ])
           await exec(await readFile(`drizzle/${migration}`, "utf8"));
+        await exec(
+          "ALTER TABLE creative_media ADD COLUMN quota_ledger_family varchar(8); CREATE TABLE billing_pilot_grants(id uuid PRIMARY KEY,workspace_id uuid NOT NULL);",
+        );
         await exec(`CREATE TABLE billing_accounts (id uuid PRIMARY KEY,owner_actor_id text NOT NULL);
         CREATE TABLE billing_workspace_links (id uuid PRIMARY KEY,account_id uuid NOT NULL,workspace_id text NOT NULL,ownership_version text NOT NULL,state text NOT NULL,created_at timestamptz DEFAULT now());
         CREATE TABLE billing_occupancy (id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id text NOT NULL,account_id uuid,meter text NOT NULL,used bigint NOT NULL DEFAULT 0,reserved bigint NOT NULL DEFAULT 0,version integer NOT NULL DEFAULT 1,UNIQUE(workspace_id,meter));`);
@@ -538,7 +541,7 @@ for (const backend of ["pglite", "native"] as const) {
           }),
         ).rejects.toThrow();
       });
-      it("distinguishes successful absent lookup from failed unknown lookup, and repairs a key-only reserve crash under its lease", async () => {
+      it("distinguishes absent from unknown and atomically attaches a legacy reservation before recovery", async () => {
         const row = await intent();
         expect(
           await quota.lookup({
@@ -548,7 +551,7 @@ for (const backend of ["pglite", "native"] as const) {
         ).toEqual({ state: "absent" });
         const reservation = await quota.reserve(row);
         const claim = await claimed(row.id);
-        expect(claim.reservationId).toBeNull();
+        expect(claim.reservationId).toBe(reservation.id);
         expect(await repository().lookupQuota(claim)).toMatchObject({
           state: "held",
           reservationId: reservation.id,

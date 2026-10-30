@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { requireServiceWorkspaceInTransaction } from "@/lib/jobs/service";
+import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
 import type { VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
 import type { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
@@ -34,12 +35,24 @@ export function createPostgresMediaRecoveryRepository(
     lookupQuota(row) {
       if (!billing) throw new Error("Billing media recovery is unavailable.");
       return withScope(row, "lookup_quota", (scope) =>
-        access.withEffect(scope, async (tx, bound) => {
-          const found = await billing.mediaQuota.lookupVerifiedRecovery(
-            tx,
-            access.authorize(),
-            scope,
-          );
+        access.withEffect(scope, async (tx, bound, persisted) => {
+          if (!persisted.quota_ledger_family) {
+            if (persisted.reservation_id)
+              throw new Error("Media ledger family is unresolved.");
+            return { state: "absent" as const };
+          }
+          const found =
+            persisted.quota_ledger_family === "pilot"
+              ? await getPilotStorageComposition().storageQuota.lookupRecovery(
+                  tx,
+                  access.authorize(),
+                  { workspaceId: scope.workspaceId, mediaId: scope.uploadId },
+                )
+              : await billing.mediaQuota.lookupVerifiedRecovery(
+                  tx,
+                  access.authorize(),
+                  scope,
+                );
           if (found && !row.reservationId) {
             await bound.unsafe(
               `UPDATE creative_media SET reservation_id=$3 WHERE workspace_id=$1 AND id=$2 AND reservation_id IS NULL`,
@@ -64,6 +77,23 @@ export function createPostgresMediaRecoveryRepository(
       if (!billing) throw new Error("Billing media recovery is unavailable.");
       return withScope(row, "commit_quota", (scope) =>
         access.withEffect(scope, async (tx, _bound, persisted, member) => {
+          if (persisted.quota_ledger_family === "pilot") {
+            if (!member || Number(persisted.byte_size) !== actualBytes)
+              throw new Error("Verified member upload is unavailable.");
+            await getPilotStorageComposition().storageQuota.captureRecovery(
+              tx,
+              access.authorize(),
+              {
+                workspaceId: scope.workspaceId,
+                mediaId: scope.uploadId,
+                leaseToken: scope.leaseToken,
+                fenceVersion: scope.fence,
+              },
+            );
+            return;
+          }
+          if (persisted.quota_ledger_family !== "legacy")
+            throw new Error("Media ledger family is unresolved.");
           if (
             !member ||
             !scope.reservationId ||

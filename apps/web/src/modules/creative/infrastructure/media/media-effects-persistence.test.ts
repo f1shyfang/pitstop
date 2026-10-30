@@ -28,6 +28,9 @@ describe("persisted media external effect receipts", () => {
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
     try {
       await db.exec(await readFile(migrationPath, "utf8"));
+      await db.exec(
+        "ALTER TABLE creative_media ADD COLUMN quota_ledger_family varchar(8);",
+      );
       await db.exec("CREATE TABLE identity_workspaces (id uuid PRIMARY KEY);");
       await db.exec(
         "CREATE TABLE identity_memberships (workspace_id uuid NOT NULL, user_id uuid NOT NULL);",

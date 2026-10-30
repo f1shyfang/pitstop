@@ -1,0 +1,320 @@
+// @vitest-environment jsdom
+
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Brand } from "@/components/fastlane/brand";
+import type { PilotSummaryDto } from "@/modules/billing/presentation/pilot-summary";
+import { PilotStoragePanel } from "./pilot-storage-panel";
+
+const harness = vi.hoisted(() => ({
+  workspace: {
+    status: "ready" as "ready" | "loading" | "signed_out" | "error",
+    generation: 1,
+    actor: { id: "actor-a" },
+    selectedWorkspace: {
+      id: "workspace-a",
+      name: "Studio",
+      role: "owner" as "owner" | "member",
+    },
+  },
+  request: vi.fn(),
+}));
+
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => harness.workspace,
+}));
+vi.mock("@/lib/client/api-fetch", () => ({
+  useWorkspaceApi: () => ({ request: harness.request }),
+}));
+vi.mock("@/modules/creative/client/workspace-client", () => ({
+  useWorkspace: () => ({
+    status: harness.workspace.status === "ready" ? "ready" : "unavailable",
+    id: harness.workspace.selectedWorkspace?.id,
+    actorId: harness.workspace.actor?.id,
+    generation: harness.workspace.generation,
+  }),
+  workspaceScopeKey: (workspace: {
+    status: string;
+    actorId?: string;
+    id?: string;
+    generation: string | number;
+  }) =>
+    `${workspace.status}:${workspace.actorId}:${workspace.id}:${workspace.generation}`,
+}));
+vi.mock("@/modules/brand/client/brand-workspace", () => ({
+  BrandProductsWorkspace: () => <div>Products content</div>,
+  BrandProfileWorkspace: () => <div>Brand profile content</div>,
+}));
+vi.mock("@/modules/brand/client/brand-media-library", () => ({
+  BrandMediaLibrary: () => <div>Media content</div>,
+}));
+vi.mock("@/modules/intelligence/presentation/client", () => ({
+  CompetitorClient: () => <div>Competitors content</div>,
+}));
+vi.mock("@/components/fastlane/ui", () => ({
+  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  Tabs: () => <nav>Brand tabs</nav>,
+}));
+vi.mock("@/components/fastlane/data", () => ({ brandTabs: [] }));
+
+const activeSummary = (overrides: Record<string, unknown> = {}) =>
+  ({
+    state: "active",
+    policyVersion: "mvp-free-pilot-v1",
+    policyHash: "a".repeat(64),
+    meters: {
+      "storage.bytes": {
+        limit: "1073741824",
+        kind: "capacity",
+        totals: {
+          state: "verified",
+          used: "268435456",
+          held: "1048576",
+          knownUsedLowerBound: "268435456",
+          knownHeldLowerBound: "1048576",
+        },
+        openingHeaderId: "header-a",
+        openingSequence: "1",
+        mutationBindingReady: true,
+        overLimit: false,
+        remaining: "804257792",
+      },
+    },
+    provisioning: {
+      supplierPurchase: {
+        state: "deferred",
+        reason: "supplier_purchasing_deferred",
+      },
+      existingAccountSetupMeter: "publishing.connections",
+    },
+    ...overrides,
+  }) as unknown as PilotSummaryDto;
+
+const unconfiguredSummary: PilotSummaryDto = {
+  state: "unconfigured",
+  policyVersion: "mvp-free-pilot-v1",
+  policyHash: null,
+  meters: null,
+  provisioning: {
+    supplierPurchase: {
+      state: "deferred",
+      reason: "supplier_purchasing_deferred",
+    },
+    existingAccountSetupMeter: "publishing.connections",
+  },
+};
+
+function setCryptoId(id: string) {
+  vi.stubGlobal("crypto", { randomUUID: vi.fn(() => id) });
+}
+
+describe("pilot storage panel", () => {
+  beforeEach(() => {
+    harness.workspace.status = "ready";
+    harness.workspace.generation = 1;
+    harness.workspace.actor = { id: "actor-a" };
+    harness.workspace.selectedWorkspace = {
+      id: "workspace-a",
+      name: "Studio",
+      role: "owner",
+    };
+    harness.request.mockReset();
+    harness.request.mockResolvedValue(unconfiguredSummary);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("requires owner acknowledgment, enrolls explicitly, and refreshes verified storage", async () => {
+    const operationId = "c2dc8c7d-0928-4503-91e0-a2e5c8afdf31";
+    setCryptoId(operationId);
+    harness.request.mockResolvedValueOnce(unconfiguredSummary);
+    harness.request.mockImplementation((_path: string, init?: RequestInit) => {
+      if (init?.method === "POST")
+        return Promise.resolve({
+          ...activeSummary(),
+          grantId: "grant-a",
+          enrollment: {
+            disclosureVersion: "pilot-storage-1gib-two-slots-v1",
+            actorSlots: { used: 1, remaining: 1, limit: 2 },
+          },
+        });
+      return Promise.resolve(activeSummary());
+    });
+
+    render(<PilotStoragePanel />);
+    expect(await screen.findByText(/not enrolled/i)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /permanently uses one of your two pilot workspace slots/i,
+      ),
+    ).toBeTruthy();
+    const enrollButton = screen.getByRole("button", {
+      name: "Enroll this workspace",
+    }) as HTMLButtonElement;
+    expect(enrollButton.disabled).toBe(true);
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /i understand this enrollment permanently uses one of my two pilot workspace slots/i,
+      }),
+    );
+    expect(enrollButton.disabled).toBe(false);
+    fireEvent.click(enrollButton);
+
+    expect(
+      await screen.findByText(/256 MiB used and 1 MiB reserved/i),
+    ).toBeTruthy();
+    expect(screen.getByText(/767 MiB available/i)).toBeTruthy();
+    const posts = harness.request.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+    );
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse((posts[0][1] as RequestInit).body as string)).toEqual({
+      operationId,
+    });
+    expect(harness.request.mock.calls).toHaveLength(3);
+  });
+
+  it("does not offer enrollment to a member", async () => {
+    harness.workspace.selectedWorkspace = {
+      id: "workspace-a",
+      name: "Studio",
+      role: "member",
+    };
+    render(<PilotStoragePanel />);
+    expect(await screen.findByText(/not enrolled/i)).toBeTruthy();
+    expect(screen.getByText(/only a workspace owner can enroll/i)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /enroll this workspace/i }),
+    ).toBeNull();
+  });
+
+  it("reuses the same operation id when an explicit enrollment is retried", async () => {
+    const operationId = "d96bbfd7-7367-4ecd-8cd8-e9080c6c0746";
+    setCryptoId(operationId);
+    let postAttempts = 0;
+    harness.request.mockResolvedValueOnce(unconfiguredSummary);
+    harness.request.mockImplementation((_path: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        postAttempts += 1;
+        if (postAttempts === 1) return Promise.reject(new Error("offline"));
+        return Promise.resolve({
+          ...activeSummary(),
+          grantId: "grant-a",
+          enrollment: {
+            disclosureVersion: "pilot-storage-1gib-two-slots-v1",
+            actorSlots: { used: 1, remaining: 1, limit: 2 },
+          },
+        });
+      }
+      return Promise.resolve(activeSummary());
+    });
+    render(<PilotStoragePanel />);
+    await screen.findByText(/not enrolled/i);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enroll this workspace" }),
+    );
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enroll this workspace" }),
+    );
+    await screen.findByText(/pilot storage is active/i);
+    const posts = harness.request.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+    );
+    expect(posts).toHaveLength(2);
+    const operationIds = posts.map(
+      ([, init]) =>
+        JSON.parse((init as RequestInit).body as string).operationId,
+    );
+    expect(operationIds).toEqual([operationId, operationId]);
+  });
+
+  it("does not present unavailable storage as usable capacity", async () => {
+    harness.request.mockResolvedValue(
+      activeSummary({
+        meters: {
+          "storage.bytes": {
+            limit: "1073741824",
+            kind: "capacity",
+            totals: {
+              state: "unavailable",
+              used: null,
+              held: null,
+              knownUsedLowerBound: "0",
+              knownHeldLowerBound: "0",
+              reason: "missing_source_binding",
+            },
+            openingHeaderId: "header-a",
+            openingSequence: "1",
+            mutationBindingReady: false,
+            overLimit: null,
+            remaining: null,
+          },
+        },
+      }),
+    );
+    render(<PilotStoragePanel />);
+    expect(
+      await screen.findByText(/storage usage could not be verified/i),
+    ).toBeTruthy();
+    expect(screen.queryByText(/\d+ MiB available/i)).toBeNull();
+  });
+
+  it("keeps revoked storage unavailable and explains the permanent slot", async () => {
+    harness.request.mockResolvedValue(activeSummary({ state: "revoked" }));
+    render(<PilotStoragePanel />);
+    expect(
+      await screen.findByText(/pilot storage access was revoked/i),
+    ).toBeTruthy();
+    expect(screen.getByText(/permanent pilot slot remains used/i)).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /enroll this workspace/i }),
+    ).toBeNull();
+  });
+
+  it("shows the panel on Brand pages except competitors", async () => {
+    const profile = render(<Brand path="/brand" notify={vi.fn()} />);
+    expect(
+      await screen.findByRole("heading", { name: "Free pilot storage" }),
+    ).toBeTruthy();
+    profile.unmount();
+    harness.request.mockClear();
+    render(<Brand path="/brand/competitors" notify={vi.fn()} />);
+    expect(
+      screen.queryByRole("heading", { name: "Free pilot storage" }),
+    ).toBeNull();
+    await act(async () => Promise.resolve());
+    expect(harness.request).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late response from a previous workspace scope", async () => {
+    let resolveFirst!: (value: PilotSummaryDto) => void;
+    harness.request.mockImplementationOnce(
+      () => new Promise((resolve) => (resolveFirst = resolve)),
+    );
+    harness.request.mockResolvedValueOnce(activeSummary());
+    const view = render(<PilotStoragePanel />);
+    harness.workspace.selectedWorkspace = {
+      id: "workspace-b",
+      name: "Second workspace",
+      role: "owner",
+    };
+    harness.workspace.generation += 1;
+    view.rerender(<PilotStoragePanel />);
+    expect(
+      await screen.findByText(/256 MiB used and 1 MiB reserved/i),
+    ).toBeTruthy();
+    await act(async () => resolveFirst(unconfiguredSummary));
+    expect(screen.queryByText(/not enrolled/i)).toBeNull();
+  });
+});

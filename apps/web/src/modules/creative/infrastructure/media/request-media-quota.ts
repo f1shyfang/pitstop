@@ -1,9 +1,11 @@
 import "server-only";
 import { IdentityError } from "@/lib/api/errors";
 import type { AppTx } from "@/lib/db";
+import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
 import type { MediaQuotaReservation } from "@/modules/billing/application/media-quota";
 import { BillingError } from "@/modules/billing/domain/contracts";
 import type { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { hasPilotStorageAuthorityInTransaction } from "@/modules/billing/infrastructure/pilot-storage-quota";
 import type { MediaQuotaPort } from "../../application/media-service";
 import {
   CreativeAuthorizationError,
@@ -21,6 +23,8 @@ type Intent = Record<string, unknown> & {
   object_key: string;
   declared_bytes: string;
   reservation_id: string | null;
+  quota_ledger_family: "legacy" | "pilot" | null;
+  route: "legacy" | "pilot";
   quota_state: string;
   upload_state: string;
   status: string;
@@ -59,8 +63,12 @@ export function createRequestMediaQuota(input: {
           /^creative:upload:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i,
         )?.[1];
         if (selector.key && !uploadId) throw new CreativeAuthorizationError();
+        const pilotAuthority = await hasPilotStorageAuthorityInTransaction(
+          tx.appTx,
+          context.workspaceId,
+        );
         const [row] = await tx.unsafe<Intent>(
-          `SELECT id,workspace_id,created_by,object_key,declared_bytes::text,reservation_id,quota_state,upload_state,status,byte_size::text,storage_version,multipart_upload_id FROM creative_media WHERE workspace_id=$1 AND created_by=$2 AND ${uploadId ? "id=$3" : "reservation_id=$3"} FOR UPDATE`,
+          `SELECT id,workspace_id,created_by,object_key,declared_bytes::text,reservation_id,quota_ledger_family,quota_state,upload_state,status,byte_size::text,storage_version,multipart_upload_id FROM creative_media WHERE workspace_id=$1 AND created_by=$2 AND ${uploadId ? "id=$3" : "reservation_id=$3"}${pilotAuthority ? "" : " FOR UPDATE"}`,
           [context.workspaceId, context.actor.userId, uploadId ?? selector.id],
         );
         if (
@@ -71,6 +79,13 @@ export function createRequestMediaQuota(input: {
           (selector.id && row.reservation_id !== selector.id)
         )
           throw new CreativeAuthorizationError();
+        const family = pilotAuthority ? "pilot" : "legacy";
+        if (
+          (row.quota_ledger_family && row.quota_ledger_family !== family) ||
+          (!row.quota_ledger_family && row.reservation_id)
+        )
+          throw new CreativeAuthorizationError();
+        row.route = family;
         return run(row, tx, context, tx.appTx);
       },
     );
@@ -101,7 +116,7 @@ export function createRequestMediaQuota(input: {
     reserve(command) {
       return scoped(
         { key: command.reservationKey, workspaceId: command.workspaceId },
-        async (row, _tx, context, appTx) => {
+        async (row, tx, context, appTx) => {
           if (
             command.actorId !== context.actor.userId ||
             !Number.isSafeInteger(command.bytes) ||
@@ -115,6 +130,12 @@ export function createRequestMediaQuota(input: {
             ].includes(row.upload_state)
           )
             throw new CreativeAuthorizationError();
+          if (row.route === "pilot")
+            return getPilotStorageComposition().storageQuota.hold(
+              appTx,
+              context,
+              { workspaceId: row.workspace_id, mediaId: row.id },
+            );
           bind(
             row,
             await input.billing.mediaQuota.lookupByReservationKey(
@@ -123,15 +144,31 @@ export function createRequestMediaQuota(input: {
               command.reservationKey,
             ),
           );
-          return input.billing.mediaQuota.reserve(appTx, principal(context), {
-            bytes: command.bytes,
-            reservationKey: command.reservationKey,
-          });
+          const held = await input.billing.mediaQuota.reserve(
+            appTx,
+            principal(context),
+            { bytes: command.bytes, reservationKey: command.reservationKey },
+          );
+          const attached = await tx.unsafe(
+            `UPDATE creative_media SET quota_ledger_family='legacy',reservation_id=$3 WHERE workspace_id=$1 AND id=$2 AND (quota_ledger_family IS NULL OR quota_ledger_family='legacy') AND (reservation_id IS NULL OR reservation_id=$3) RETURNING id`,
+            [row.workspace_id, row.id, held.id],
+          );
+          if (attached.length !== 1) throw new CreativeAuthorizationError();
+          return held;
         },
       );
     },
     commit(id, bytes) {
       return scoped({ id }, async (row, _tx, context, appTx) => {
+        if (row.route === "pilot") {
+          if (!Number.isSafeInteger(bytes) || row.byte_size !== String(bytes))
+            throw new CreativeAuthorizationError();
+          return getPilotStorageComposition().storageQuota.capture(
+            appTx,
+            context,
+            { workspaceId: row.workspace_id, mediaId: row.id },
+          );
+        }
         bind(
           row,
           await input.billing.mediaQuota.lookup(appTx, principal(context), id),
@@ -160,6 +197,7 @@ export function createRequestMediaQuota(input: {
     },
     release(id) {
       return scoped({ id }, async (row, tx, context, appTx) => {
+        if (row.route === "pilot") throw new CreativeUnavailableError();
         bind(
           row,
           await input.billing.mediaQuota.lookup(appTx, principal(context), id),
@@ -206,11 +244,17 @@ export function createRequestMediaQuota(input: {
           async (row, _tx, context, appTx) => {
             const found = bind(
               row,
-              await input.billing.mediaQuota.lookupByReservationKey(
-                appTx,
-                principal(context),
-                command.reservationKey,
-              ),
+              row.route === "pilot"
+                ? await getPilotStorageComposition().storageQuota.lookup(
+                    appTx,
+                    context,
+                    { workspaceId: row.workspace_id, mediaId: row.id },
+                  )
+                : await input.billing.mediaQuota.lookupByReservationKey(
+                    appTx,
+                    principal(context),
+                    command.reservationKey,
+                  ),
             );
             return found
               ? {
