@@ -88,7 +88,7 @@ export interface AppMediaRecoverySql {
     actualBytes: number,
     providerRequestId: string,
     reconcile: (
-      tx: BillingTransaction,
+      tx: AppTx & BillingTransaction,
       facts: VerifiedUploadFacts,
     ) => Promise<void>,
   ): Promise<void>;
@@ -478,7 +478,7 @@ export function createAppMediaRecoverySql(
           outcome: "deleted",
           actualBytes,
         };
-        await reconcile(tx as unknown as BillingTransaction, facts);
+        await reconcile(tx, facts);
         await finalLeaseFence(
           tx,
           input,

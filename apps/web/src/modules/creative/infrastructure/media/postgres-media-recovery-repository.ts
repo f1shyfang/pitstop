@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { AppTx } from "@/lib/db";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
 import type { VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
 import type {
@@ -17,7 +18,7 @@ import type {
 import { createPostgresMediaUploadRepository } from "./postgres-media-repository";
 
 export type MediaQuotaTerminalReconciler = (
-  tx: BillingTransaction,
+  tx: AppTx & BillingTransaction,
   facts: VerifiedUploadFacts,
 ) => Promise<void>;
 
