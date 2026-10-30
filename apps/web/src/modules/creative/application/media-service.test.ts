@@ -44,7 +44,7 @@ function setup(
   const quota = {
     reserve: vi.fn(async () => ({ id: "reserve1" })),
     commit: vi.fn(async (_reservationId: string, _actualBytes: number) => {}),
-    release: vi.fn(async () => {}),
+    release: vi.fn(async (_reservationId: string) => {}),
     lookup: vi.fn(async () => ({
       state: "held" as const,
       reservationId: "reserve1",
@@ -116,16 +116,18 @@ function setup(
     markMultipartCreating: vi.fn(async () => {}),
     markUploadStaging: vi.fn(async () => {}),
     createStaging: vi.fn(async () => {}),
-    getStaging: vi.fn(async (_input: { workspaceId: string; uploadId: string }) => ({
-      ...state,
-      status: state.status,
-      byteSize: state.byteSize,
-      mime: state.status === "ready" ? "image/png" : undefined,
-      uploadTokenHash: "a".repeat(64),
-      multipartUploadId: "multipart-1",
-      expectedParts: 1,
-      partSize: 8_388_608,
-    })),
+    getStaging: vi.fn(
+      async (_input: { workspaceId: string; uploadId: string }) => ({
+        ...state,
+        status: state.status,
+        byteSize: state.byteSize,
+        mime: state.status === "ready" ? "image/png" : undefined,
+        uploadTokenHash: "a".repeat(64),
+        multipartUploadId: "multipart-1",
+        expectedParts: 1,
+        partSize: 8_388_608,
+      }),
+    ),
     getReadyForAccess: vi.fn(async () => null),
     claimFinalize: vi.fn(async ({ leaseToken, leaseUntil }) => {
       if (state.status !== "staging") return null;

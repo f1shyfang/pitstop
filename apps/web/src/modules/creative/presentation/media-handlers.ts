@@ -1,8 +1,8 @@
 import { z } from "zod";
 import {
   createMediaService,
-  type MediaUploadRepository,
   type MediaQuotaPort,
+  type MediaUploadRepository,
   MediaValidationError,
   type UploadContext,
 } from "../application/media-service";
@@ -83,11 +83,11 @@ function mapError(error: unknown, logError?: (error: unknown) => void) {
         : error.code === "upload_unavailable"
           ? 503
           : error.code.includes("in_progress") ||
-            error.code === "not_finalizable" ||
-            error.code === "idempotency_conflict" ||
-            error.code === "upload_session_pending"
-          ? 409
-          : 400;
+              error.code === "not_finalizable" ||
+              error.code === "idempotency_conflict" ||
+              error.code === "upload_session_pending"
+            ? 409
+            : 400;
     return httpError(error.code.toUpperCase(), error.message, status);
   }
   if (
@@ -286,9 +286,11 @@ export function createMediaHandlers(dependencies: {
         async (principal, tx) => {
           if (principal.workspaceId !== input.workspaceId) return null;
           const repo = dependencies.mediaRepository(tx);
-          if (!repo.claimResume)
-            throw new CreativeUnavailableError();
-          return repo.claimResume({ ...input, workspaceId: principal.workspaceId });
+          if (!repo.claimResume) throw new CreativeUnavailableError();
+          return repo.claimResume({
+            ...input,
+            workspaceId: principal.workspaceId,
+          });
         },
       );
     },
@@ -300,9 +302,11 @@ export function createMediaHandlers(dependencies: {
           if (principal.workspaceId !== input.workspaceId)
             throw new MediaValidationError("not_found", "Upload not found.");
           const repo = dependencies.mediaRepository(tx);
-          if (!repo.persistResume)
-            throw new CreativeUnavailableError();
-          await repo.persistResume({ ...input, workspaceId: principal.workspaceId });
+          if (!repo.persistResume) throw new CreativeUnavailableError();
+          await repo.persistResume({
+            ...input,
+            workspaceId: principal.workspaceId,
+          });
         },
       );
     },
@@ -314,9 +318,11 @@ export function createMediaHandlers(dependencies: {
           if (principal.workspaceId !== input.workspaceId)
             throw new MediaValidationError("not_found", "Upload not found.");
           const repo = dependencies.mediaRepository(tx);
-          if (!repo.assertFinalizeLease)
-            throw new CreativeUnavailableError();
-          await repo.assertFinalizeLease({ ...input, workspaceId: principal.workspaceId });
+          if (!repo.assertFinalizeLease) throw new CreativeUnavailableError();
+          await repo.assertFinalizeLease({
+            ...input,
+            workspaceId: principal.workspaceId,
+          });
         },
       );
     },
@@ -562,8 +568,7 @@ export function createMediaHandlers(dependencies: {
             );
           const requestQuota = dependencies.quotaForRequest(request);
           const bindQuota = requestQuota.inTransaction;
-          if (!bindQuota)
-            throw new CreativeUnavailableError();
+          if (!bindQuota) throw new CreativeUnavailableError();
           const prepared = await dependencies.identity.withWorkspaceMutation(
             request,
             "member",
@@ -582,8 +587,7 @@ export function createMediaHandlers(dependencies: {
                 idempotencyKey: idempotencyKey.toLowerCase(),
               });
               if (intent.state === "created") {
-                if (!tx.audit)
-                  throw new CreativeUnavailableError();
+                if (!tx.audit) throw new CreativeUnavailableError();
                 await tx.audit({
                   action: "media.upload.begin",
                   targetType: "media",
@@ -613,15 +617,21 @@ export function createMediaHandlers(dependencies: {
                     "upload_session_pending",
                     "This upload session needs reconciliation before it can be retried.",
                   );
-                return { workspaceId: principal.workspaceId, ready: mediaDto(row), intent };
+                return {
+                  workspaceId: principal.workspaceId,
+                  ready: mediaDto(row),
+                  intent,
+                };
               }
-              return { workspaceId: principal.workspaceId, ready: null, intent };
+              return {
+                workspaceId: principal.workspaceId,
+                ready: null,
+                intent,
+              };
             },
           );
           if (prepared.ready)
-            return successResponse(
-              { status: "ready", media: prepared.ready },
-            );
+            return successResponse({ status: "ready", media: prepared.ready });
 
           const { intent } = prepared;
           const externalRepository = scopedMediaRepository(request);
@@ -629,7 +639,11 @@ export function createMediaHandlers(dependencies: {
             session: {
               partSize: number;
               expectedParts: number;
-              parts: Array<{ partNumber: number; url: string; headers: Record<string, string> }>;
+              parts: Array<{
+                partNumber: number;
+                url: string;
+                headers: Record<string, string>;
+              }>;
               storageOrigin: string;
               uploadToken: string;
             },
@@ -661,7 +675,9 @@ export function createMediaHandlers(dependencies: {
               expiresAt: intent.expiresAt,
             });
             if (session.objectKey !== intent.objectKey)
-              throw new Error("Storage upload key does not match its durable intent.");
+              throw new Error(
+                "Storage upload key does not match its durable intent.",
+              );
             await externalRepository.markUploadStaging({
               workspaceId: prepared.workspaceId,
               uploadId: intent.uploadId,
@@ -674,8 +690,9 @@ export function createMediaHandlers(dependencies: {
           }
 
           const existing = intent.existing;
-          const resumeStorage =
-            dependencies.media.storage.resume?.bind(dependencies.media.storage);
+          const resumeStorage = dependencies.media.storage.resume?.bind(
+            dependencies.media.storage,
+          );
           const claimResume = externalRepository.claimResume;
           const persistResume = externalRepository.persistResume;
           const releaseFinalizeClaim = externalRepository.releaseFinalizeClaim;
@@ -726,7 +743,9 @@ export function createMediaHandlers(dependencies: {
               session.objectKey !== intent.objectKey ||
               session.multipartUploadId !== existing.multipartUploadId
             )
-              throw new Error("Storage resume does not match its durable upload intent.");
+              throw new Error(
+                "Storage resume does not match its durable upload intent.",
+              );
             await persistResume({
               workspaceId: prepared.workspaceId,
               uploadId: intent.uploadId,
@@ -803,7 +822,10 @@ export function createMediaHandlers(dependencies: {
                     principal.workspaceId !== expectedWorkspace ||
                     principal.actorId !== expected.actorId
                   )
-                    throw new MediaValidationError("not_found", "Upload not found.");
+                    throw new MediaValidationError(
+                      "not_found",
+                      "Upload not found.",
+                    );
                   const repository = dependencies.mediaRepository(tx);
                   const current = await repository.getStaging({
                     workspaceId: principal.workspaceId,

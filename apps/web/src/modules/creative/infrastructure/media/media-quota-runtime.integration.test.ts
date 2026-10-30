@@ -771,7 +771,9 @@ for (const backend of ["pglite", "native"] as const) {
         expect(row).toBeDefined();
         expect(row?.status).not.toBe("ready");
         if (!row?.reservation_id) {
-          throw new Error("Audit rollback lost the persisted quota reservation ID.");
+          throw new Error(
+            "Audit rollback lost the persisted quota reservation ID.",
+          );
         }
         expect(row.quota_state).toBe("reserved");
         await expect(
@@ -798,7 +800,9 @@ for (const backend of ["pglite", "native"] as const) {
         );
         const claim = await claimed(row.id);
         if (!claim.reservationId) {
-          throw new Error("Recovery fixture lost its persisted quota reservation ID.");
+          throw new Error(
+            "Recovery fixture lost its persisted quota reservation ID.",
+          );
         }
         await exec(
           `ALTER TABLE identity_audit_events ADD CONSTRAINT fail_recovery_ready_audit CHECK (NOT (action = 'creative.media.upload.finalize' AND target_id = '${row.id}'))`,
@@ -815,7 +819,9 @@ for (const backend of ["pglite", "native"] as const) {
             }),
           ).rejects.toThrow();
         } finally {
-          await exec("ALTER TABLE identity_audit_events DROP CONSTRAINT fail_recovery_ready_audit");
+          await exec(
+            "ALTER TABLE identity_audit_events DROP CONSTRAINT fail_recovery_ready_audit",
+          );
         }
         await expect(
           quota.lookup({
@@ -849,7 +855,10 @@ for (const backend of ["pglite", "native"] as const) {
             {
               method: "POST",
               headers: { "Idempotency-Key": idempotencyKey },
-              body: JSON.stringify({ context: "product_image", declaredBytes: 10 }),
+              body: JSON.stringify({
+                context: "product_image",
+                declaredBytes: 10,
+              }),
             },
           ),
         );
@@ -888,10 +897,16 @@ for (const backend of ["pglite", "native"] as const) {
           await exec(
             "DROP TRIGGER expire_media_finalize_lease_after_quota_commit ON billing_media_quota_reservations",
           );
-          await exec("DROP FUNCTION expire_media_finalize_lease_after_quota_commit()");
+          await exec(
+            "DROP FUNCTION expire_media_finalize_lease_after_quota_commit()",
+          );
         }
         const [row] = await db.transaction((tx) =>
-          bound(tx).unsafe<{ status: string; reservation_id: string | null; quota_state: string }>(
+          bound(tx).unsafe<{
+            status: string;
+            reservation_id: string | null;
+            quota_state: string;
+          }>(
             "SELECT status,reservation_id,quota_state FROM creative_media WHERE id=$1",
             [session.uploadId],
           ),
@@ -899,7 +914,9 @@ for (const backend of ["pglite", "native"] as const) {
         expect(row?.status).not.toBe("ready");
         expect(row?.quota_state).toBe("reserved");
         if (!row?.reservation_id) {
-          throw new Error("Finalize rollback lost its persisted quota reservation ID.");
+          throw new Error(
+            "Finalize rollback lost its persisted quota reservation ID.",
+          );
         }
         await expect(
           quota.lookup({
@@ -949,9 +966,7 @@ for (const backend of ["pglite", "native"] as const) {
             [first.uploadId],
           ),
         );
-        expect(row?.multipart_upload_id).toBe(
-          `multipart-${first.uploadId}`,
-        );
+        expect(row?.multipart_upload_id).toBe(`multipart-${first.uploadId}`);
         expect(
           await countRows(
             "SELECT count(*)::text AS count FROM creative_media WHERE id=$1",
@@ -964,10 +979,14 @@ for (const backend of ["pglite", "native"] as const) {
             [`creative:upload:${first.uploadId}`],
           ),
         ).toBe(1);
-        await expect(handlers.uploads.POST(request("library", 10))).resolves.toMatchObject({
+        await expect(
+          handlers.uploads.POST(request("library", 10)),
+        ).resolves.toMatchObject({
           status: 409,
         });
-        await expect(handlers.uploads.POST(request("product_image", 11))).resolves.toMatchObject({
+        await expect(
+          handlers.uploads.POST(request("product_image", 11)),
+        ).resolves.toMatchObject({
           status: 409,
         });
         expect(fixture.begin).toHaveBeenCalledTimes(1);
@@ -1374,7 +1393,9 @@ for (const backend of ["pglite", "native"] as const) {
             }),
           ).rejects.toThrow();
         } finally {
-          await exec("ALTER TABLE identity_audit_events DROP CONSTRAINT fail_terminal_delete_audit");
+          await exec(
+            "ALTER TABLE identity_audit_events DROP CONSTRAINT fail_terminal_delete_audit",
+          );
         }
         expect(await repository().lookupQuota(claim)).toMatchObject({
           state: "committed",
@@ -1641,7 +1662,9 @@ for (const backend of ["pglite", "native"] as const) {
             ),
           );
           if (!persisted?.reservation_id) {
-            throw new Error("Native quota fixture lost its persisted reservation ID.");
+            throw new Error(
+              "Native quota fixture lost its persisted reservation ID.",
+            );
           }
           const lookup = await quota.lookup({
             workspaceId,

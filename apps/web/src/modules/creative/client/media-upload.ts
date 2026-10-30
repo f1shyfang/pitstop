@@ -255,8 +255,8 @@ export async function uploadCreativeMedia(
     const partBytes = Math.min(session.partSize, file.size - start);
     const declaredHeaders =
       part.headers &&
-        typeof part.headers === "object" &&
-        !Array.isArray(part.headers)
+      typeof part.headers === "object" &&
+      !Array.isArray(part.headers)
         ? Object.entries(part.headers)
         : [];
     const normalizedNames = declaredHeaders.map(([key]) => key.toLowerCase());

@@ -590,8 +590,7 @@ export function createAppMediaRecoverySql(
         );
         if (!finalEffect)
           throw new Error("Confirmed media deletion receipt lease is stale.");
-        if (!terminalReplay && finalize)
-          await finalize(tx, bound, facts);
+        if (!terminalReplay && finalize) await finalize(tx, bound, facts);
         await finalLeaseFence(
           tx,
           input,

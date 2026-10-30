@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { uploadCreativeMedia, type CreativeMediaRecord } from "./media-upload";
+import { type CreativeMediaRecord, uploadCreativeMedia } from "./media-upload";
 import type { CreativeWorkspaceApi } from "./workspace-scope";
 
 const mediaId = "00000000-0000-4000-8000-000000000101";
@@ -206,23 +206,26 @@ describe("Creative upload idempotency", () => {
   ])(
     "rejects mismatched lengths and unexpected signed headers",
     async (headers) => {
-    const file = makeFile();
-    const firstPart = uploadSession.parts[0];
-    if (!firstPart) throw new Error("Upload fixture is missing its part.");
-    const response = {
-      ...uploadSession,
-      parts: [{ ...firstPart, headers }],
-    };
-    const request = vi.fn().mockResolvedValue(response);
-    const api = makeApi(request as unknown as CreativeWorkspaceApi["request"]);
-    const partUpload = vi.fn();
-    vi.stubGlobal("fetch", partUpload);
+      const file = makeFile();
+      const firstPart = uploadSession.parts[0];
+      if (!firstPart) throw new Error("Upload fixture is missing its part.");
+      const response = {
+        ...uploadSession,
+        parts: [{ ...firstPart, headers }],
+      };
+      const request = vi.fn().mockResolvedValue(response);
+      const api = makeApi(
+        request as unknown as CreativeWorkspaceApi["request"],
+      );
+      const partUpload = vi.fn();
+      vi.stubGlobal("fetch", partUpload);
 
-    await expect(uploadCreativeMedia(api, file, "library")).rejects.toThrow(
-      "The secure multipart upload destination is invalid.",
-    );
-    expect(partUpload).not.toHaveBeenCalled();
-  });
+      await expect(uploadCreativeMedia(api, file, "library")).rejects.toThrow(
+        "The secure multipart upload destination is invalid.",
+      );
+      expect(partUpload).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps content-length browser-controlled for a legacy session descriptor", async () => {
     const file = makeFile();
@@ -342,7 +345,10 @@ describe("Creative upload idempotency", () => {
     );
     const oldApi = makeApi(
       oldRequest as unknown as CreativeWorkspaceApi["request"],
-      { signal: controller.signal, isCurrent: () => !controller.signal.aborted },
+      {
+        signal: controller.signal,
+        isCurrent: () => !controller.signal.aborted,
+      },
     );
     const oldPending = uploadCreativeMedia(
       oldApi,
@@ -364,26 +370,14 @@ describe("Creative upload idempotency", () => {
       { isCurrent: () => true },
     );
     await expect(
-      uploadCreativeMedia(
-        retryApi,
-        file,
-        "library",
-        undefined,
-        intentScope,
-      ),
+      uploadCreativeMedia(retryApi, file, "library", undefined, intentScope),
     ).rejects.toThrow("retry response was lost");
     expect(idempotencyKey(retryRequest, 0)).toBe(key);
 
     completeOldBegin?.(uploadSession);
     await expect(oldPending).rejects.toMatchObject({ name: "AbortError" });
     await expect(
-      uploadCreativeMedia(
-        retryApi,
-        file,
-        "library",
-        undefined,
-        intentScope,
-      ),
+      uploadCreativeMedia(retryApi, file, "library", undefined, intentScope),
     ).resolves.toEqual(readyMedia);
     expect(idempotencyKey(retryRequest, 1)).toBe(key);
   });
@@ -400,7 +394,10 @@ describe("Creative upload idempotency", () => {
     );
     const oldApi = makeApi(
       oldRequest as unknown as CreativeWorkspaceApi["request"],
-      { signal: controller.signal, isCurrent: () => !controller.signal.aborted },
+      {
+        signal: controller.signal,
+        isCurrent: () => !controller.signal.aborted,
+      },
     );
     const oldPending = uploadCreativeMedia(oldApi, file, "library");
     await vi.waitFor(() => expect(oldRequest).toHaveBeenCalledTimes(1));
@@ -414,9 +411,9 @@ describe("Creative upload idempotency", () => {
       newRequest as unknown as CreativeWorkspaceApi["request"],
       { isCurrent: () => true },
     );
-    await expect(
-      uploadCreativeMedia(newApi, file, "library"),
-    ).rejects.toThrow("new workspace response was lost");
+    await expect(uploadCreativeMedia(newApi, file, "library")).rejects.toThrow(
+      "new workspace response was lost",
+    );
     const newKey = idempotencyKey(newRequest, 0);
     expect(newKey).not.toBe(oldKey);
 
@@ -424,9 +421,9 @@ describe("Creative upload idempotency", () => {
     completeOldBegin?.(uploadSession);
     await expect(oldPending).rejects.toMatchObject({ name: "AbortError" });
 
-    await expect(
-      uploadCreativeMedia(newApi, file, "library"),
-    ).resolves.toEqual(readyMedia);
+    await expect(uploadCreativeMedia(newApi, file, "library")).resolves.toEqual(
+      readyMedia,
+    );
     expect(idempotencyKey(newRequest, 1)).toBe(newKey);
   });
 });

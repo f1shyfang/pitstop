@@ -85,7 +85,11 @@ export function createRequestMediaQuota(input: {
         return run(row, tx, context, appTx);
       };
       if (binding) return execute(binding.principal, binding.tx);
-      return input.identity.withWorkspaceMutation(input.request, "member", execute);
+      return input.identity.withWorkspaceMutation(
+        input.request,
+        "member",
+        execute,
+      );
     }
     const principal = (
       context: NonNullable<CreativeTransaction["workspaceContext"]>,
@@ -146,7 +150,11 @@ export function createRequestMediaQuota(input: {
         return scoped({ id }, async (row, _tx, context, appTx) => {
           bind(
             row,
-            await input.billing.mediaQuota.lookup(appTx, principal(context), id),
+            await input.billing.mediaQuota.lookup(
+              appTx,
+              principal(context),
+              id,
+            ),
           );
           if (
             !Number.isSafeInteger(bytes) ||
