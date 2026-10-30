@@ -14,7 +14,8 @@ export function LibraryAnswer({
   return (
     <section aria-label="Post library answer">
       <p>
-        <strong>{reply.workspaceName}</strong> · Post library
+        <strong>{reply.workspaceName}</strong> ·{" "}
+        {reply.purpose === "draft" ? "Draft inspired by posts" : "Post library"}
       </p>
       {answer.status === "insufficient_evidence" ? (
         <p>
@@ -45,8 +46,9 @@ export function LibraryAnswer({
       {answer.sources.length > 0 && (
         <>
           <p>
-            Based on authors’ posts. Their claims have not been independently
-            verified.
+            {reply.purpose === "draft"
+              ? "Original draft inspired by the cited posts; this wording is not a quote. Check brand claims before publishing."
+              : "Based on authors’ posts. Their claims have not been independently verified."}
           </p>
           <h3>Sources</h3>
           {answer.sources.map((source) => (
@@ -65,9 +67,8 @@ export function LibraryAnswer({
         </>
       )}
       <small>
-        Source access is checked when this chat loads. Library answers are kept
-        out of general chat context. Each library question is answered
-        independently.
+        Relay rechecks source access before using these posts in follow-up
+        answers and drafts.
       </small>
     </section>
   );

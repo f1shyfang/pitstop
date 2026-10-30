@@ -40,7 +40,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("main Relay library stream", () => {
-  it("selects the library, streams a cited message, saves references and rehydrates after reload", async () => {
+  it("automatically retrieves, drafts a follow-up with citations and restores both turns after reload", async () => {
     Element.prototype.scrollIntoView = vi.fn();
     let saved: SavedChat = {
       id: crypto.randomUUID(),
@@ -76,7 +76,31 @@ describe("main Relay library stream", () => {
     };
     const library = {
       answer: vi.fn(async () => reply),
-      read: vi.fn(async () => reply),
+      read: vi.fn(async (_user: string, value: LibraryReply) => ({
+        ...value,
+        answer: { ...value.answer, sources: reply.answer.sources },
+      })),
+      respond: vi.fn(
+        async (_user: string, messages: import("ai").UIMessage[]) => ({
+          kind: "library" as const,
+          reply:
+            messages.length > 1
+              ? {
+                  ...reply,
+                  purpose: "draft" as const,
+                  answer: {
+                    ...reply.answer,
+                    statements: [
+                      {
+                        text: "An original cloud post draft.",
+                        sourceIds: ["S1"],
+                      },
+                    ],
+                  },
+                }
+              : reply,
+        }),
+      ),
     };
     const repository = () =>
       ({
@@ -113,8 +137,14 @@ describe("main Relay library stream", () => {
     );
     const view = render(<ChatThread id={saved.id} workspace="harbourhack" />);
     const input = await screen.findByRole("textbox", { name: "Message Relay" });
-    fireEvent.click(screen.getByRole("button", { name: "Post library" }));
-    fireEvent.change(input, { target: { value: "Find cloud posts" } });
+    expect(
+      screen
+        .getByRole("button", { name: "Post library" })
+        .getAttribute("aria-pressed"),
+    ).toBe("false");
+    fireEvent.change(input, {
+      target: { value: "What does Chris say about cloud deployment?" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("Cloud example from the posts.");
     fireEvent.click(screen.getByRole("link", { name: "Read post source 1" }));
@@ -123,10 +153,22 @@ describe("main Relay library stream", () => {
     expect(JSON.stringify(saved.messages)).not.toContain(
       "Actual source excerpt",
     );
-    expect(library.answer).toHaveBeenCalledTimes(1);
+    expect(library.answer).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Stop" })).toBeNull(),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Message Relay" }), {
+      target: { value: "Turn that into a short X post" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("An original cloud post draft.");
+    expect(screen.getByText(/Draft inspired by posts/)).toBeDefined();
+    await waitFor(() => expect(saved.messages).toHaveLength(4));
+    expect(library.respond).toHaveBeenCalledTimes(2);
     view.unmount();
     render(<ChatThread id={saved.id} workspace="harbourhack" />);
     await screen.findByText("Cloud example from the posts.");
-    expect(library.answer).toHaveBeenCalledTimes(1);
+    await screen.findByText("An original cloud post draft.");
+    expect(library.respond).toHaveBeenCalledTimes(2);
   });
 });

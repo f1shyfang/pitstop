@@ -6,7 +6,7 @@ import { DefaultChatTransport } from "ai";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { libraryQuestion, libraryReply } from "@/modules/chat/library";
+import { libraryReply } from "@/modules/chat/library";
 import type { ChatSummary, SavedChat } from "@/modules/chat/model";
 import {
   chatUpdatedEvent,
@@ -125,12 +125,11 @@ function MessageComposer({
         >
           Post library
         </button>
-        {useLibrary && (
-          <p role="status">
-            Search your authorized X post library · up to two AI calls per
-            question.
-          </p>
-        )}
+        <p className="keyboard-hint" role="status">
+          {useLibrary
+            ? "Use library sources for this message."
+            : "Relay searches your library when relevant and keeps cited context for follow-ups."}
+        </p>
         <span className="keyboard-hint">
           <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new line
         </span>
@@ -482,15 +481,6 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
       <div className="home-composer">
         <MessageComposer
           busy={busy}
-          initialLibrary={
-            [chat.messages.findLast((m) => m.role === "user")].some(
-              (m) =>
-                m?.role === "user" &&
-                m.parts.some(
-                  (p) => p.type === "text" && libraryQuestion(p.text) !== null,
-                ),
-            ) || !!chat.pending?.startsWith("/posts ")
-          }
           disabled={(!busy && current.busy) || !!syncError}
           onStop={() => void stop()}
           onSend={(text) => {

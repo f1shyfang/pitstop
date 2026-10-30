@@ -4,6 +4,7 @@ import type { UIMessage } from "ai";
 export type LibraryReply = {
   workspaceId: string;
   workspaceName: string;
+  purpose?: "answer" | "draft";
   answer: DatasetAnswer;
 };
 export function libraryReply(message: UIMessage): LibraryReply | undefined {
@@ -28,7 +29,15 @@ export function libraryQuestion(text: string) {
     return text.trim();
   return null;
 }
+export type ChatLibraryResult =
+  | { kind: "general"; text: string }
+  | { kind: "library"; reply: LibraryReply };
 export interface ChatLibrary {
+  respond?(
+    user: string,
+    messages: UIMessage[],
+    signal: AbortSignal,
+  ): Promise<ChatLibraryResult | undefined>;
   answer(
     user: string,
     question: string,

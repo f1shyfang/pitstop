@@ -221,7 +221,20 @@ export type DatasetAnswer = AnswerDraft & {
   usage: { inputTokens: number; outputTokens: number } | null;
 };
 export type ModelResult<T> = { value: T; model: string; promptVersion: string };
+export const relayPlanSchema = z.strictObject({
+  intent: z.enum(["general", "library"]),
+  response: z.string().max(6000),
+  query: z.string().max(500),
+  purpose: z.enum(["answer", "draft"]),
+  reusePrevious: z.boolean(),
+});
+export type RelayPlan = z.infer<typeof relayPlanSchema>;
+export type AnswerContext = {
+  purpose: "answer" | "draft";
+  conversation?: string;
+};
 export interface Intelligence {
+  planChat?(history: string, signal?: AbortSignal): Promise<RelayPlan>;
   embedMany?(
     texts: string[],
     signal?: AbortSignal,
@@ -230,6 +243,7 @@ export interface Intelligence {
     question: string,
     sources: AnswerSource[],
     signal?: AbortSignal,
+    context?: AnswerContext,
   ): Promise<
     ModelResult<AnswerDraft> & {
       usage: { inputTokens: number; outputTokens: number };
