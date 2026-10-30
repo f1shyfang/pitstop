@@ -51,7 +51,6 @@ export function createChatHandler(
           ? messages.findIndex((m) => m.id === submitted.id)
           : -1;
         if (submitted && submittedIndex < 0) {
-          // A stale device's previous attempt may have failed before being stored.
           messages = [...messages, submitted];
         } else {
           const lastUser = messages.findLast((m) => m.role === "user");

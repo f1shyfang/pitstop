@@ -3,13 +3,13 @@ import type { registerAuditActions } from "@/lib/audit";
 import { registerBrandAuditActionsForTests } from "./audit";
 
 describe("Brand audit action registration lifecycle", () => {
-  it("registers once per shared registry function, including a reloaded registry", () => {
+  it("registers its definitions with the active registry", () => {
     const firstRegistry = vi.fn() as unknown as typeof registerAuditActions;
     const secondRegistry = vi.fn() as unknown as typeof registerAuditActions;
     registerBrandAuditActionsForTests(firstRegistry);
     registerBrandAuditActionsForTests(firstRegistry);
     registerBrandAuditActionsForTests(secondRegistry);
-    expect(firstRegistry).toHaveBeenCalledOnce();
+    expect(firstRegistry).toHaveBeenCalledTimes(2);
     expect(secondRegistry).toHaveBeenCalledOnce();
     expect(firstRegistry).toHaveBeenCalledWith(
       "brand",

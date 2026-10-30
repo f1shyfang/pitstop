@@ -310,9 +310,7 @@ export function useStored<T>(key: string, initial: T) {
     if (readyKey === key) {
       try {
         localStorage.setItem(`fastlane:${key}`, JSON.stringify(value));
-      } catch {
-        /* Keep the current edit usable when browser storage is full. */
-      }
+      } catch {}
     }
   }, [value, key, readyKey]);
   return [value, setValue] as const;

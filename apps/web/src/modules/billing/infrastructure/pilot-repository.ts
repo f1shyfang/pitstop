@@ -357,7 +357,6 @@ export function assertPilotOpeningScanPermit(
     );
 }
 
-/** Decode only a cursor sealed for this exact active transaction-bound scan. */
 function _readPilotOpeningCursor(
   tx: AppTx,
   permit: PilotOpeningScanPermit,
@@ -417,7 +416,6 @@ function _readPilotOpeningCursor(
   }
 }
 
-/** Create a cursor that cannot escape or be reused outside its permit and AppTx. */
 function _createPilotOpeningCursor(
   tx: AppTx,
   permit: PilotOpeningScanPermit,
@@ -903,7 +901,6 @@ function parsePostgresTimeoutMs(value: string): number | null {
   return milliseconds;
 }
 
-/** B1-only issuer. It seals source observations or explicit unavailable facts to this scan. */
 function issuePilotOpeningBackingInTransaction(
   tx: AppTx,
   permit: PilotOpeningScanPermit,
@@ -3057,9 +3054,6 @@ async function readDecisionForGrant(
         "PILOT_POLICY_MISMATCH",
         `Pilot totals state for ${meter} is invalid.`,
       );
-    // An injected verifier is not proof that a complete producer path is sealed.
-    // Until the actual first-owner orchestration is statically composed, all capacity
-    // mutation readiness remains closed.
     const mutationBindingReady = !isCapacity;
     const total =
       row.used === null || row.held === null ? null : row.used + row.held;

@@ -1,5 +1,3 @@
--- Reserved Brand migration 0003. The coordinator must serialize the shared
--- Drizzle journal before integration. Identity owns identity_workspaces(id).
 CREATE TABLE brand_profiles (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL UNIQUE,

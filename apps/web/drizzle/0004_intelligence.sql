@@ -1,6 +1,3 @@
--- Domain-owned payload only. Root registers the 0004 prefix in the shared journal.
--- Identity 0002 publishes identity_workspaces(id) and users(id); this payload
--- binds to those shared authorities and does not recreate either table.
 CREATE TABLE intelligence_workspace_state (
   workspace_id uuid PRIMARY KEY, generation integer NOT NULL DEFAULT 1 CHECK (generation > 0),
   audience_set_version integer NOT NULL DEFAULT 1 CHECK (audience_set_version > 0),

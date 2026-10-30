@@ -1,0 +1,36 @@
+{
+  "status": "VERIFIED",
+  "liveModels": true,
+  "database": "isolated PGlite with pgvector",
+  "identity": "fixture user, production handler",
+  "checks": [
+    "real MP4 upload",
+    "ffprobe validation",
+    "OpenCV sampling",
+    "X extraction",
+    "classification",
+    "unreviewed posts excluded without provider spend",
+    "review approval",
+    "embedding",
+    "keyword and semantic search",
+    "empty answer without spend",
+    "browser search",
+    "browser hybrid question",
+    "cited answer",
+    "source inspection",
+    "desktop/mobile layout"
+  ],
+  "input": {
+    "path": "/Users/mf/dev/fastlane-proj/vods_to_process/X_posts_only.mp4",
+    "sha256": "ced948f17ec97245db21a4ca9c7861444a1742deee0b90af268e4d95c08040fa",
+    "sourceCommit": "6d17469c5ad349054c394639ac24e74f3d71d62e",
+    "excerptStartSeconds": 0,
+    "excerptDurationSeconds": 1,
+    "extractedPosts": 4,
+    "reviewedPosts": 1
+  },
+  "extractionMode": "live vision extraction on a one-second excerpt of the committed Git LFS recording",
+  "providerAttempts": 9,
+  "allowanceUnits": 9,
+  "callLimit": 10
+}

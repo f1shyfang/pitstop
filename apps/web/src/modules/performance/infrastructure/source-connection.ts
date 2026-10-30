@@ -121,7 +121,6 @@ export function createPerformanceSourceConnectionLookup(input: {
   };
 }
 
-/** Useful for factory composition tests without requiring adapter mutation. */
 export function providerAdapterFor(
   adapters: readonly PerformanceProviderAdapter[],
   connection: ProviderConnection,

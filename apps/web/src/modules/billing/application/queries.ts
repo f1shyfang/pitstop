@@ -110,7 +110,6 @@ export async function readBillingSummary(
               : null,
         }
       : null,
-    // Financial balances are account-wide and are only disclosed to the owner.
     credits: accountAdmin
       ? {
           available: balance?.available ?? "0",

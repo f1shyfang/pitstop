@@ -1,5 +1,3 @@
--- Creative owns this migration. Shared Drizzle journal/registry integration is
--- assigned to Identity/root and is intentionally not edited here.
 CREATE TABLE creative_creatives (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,

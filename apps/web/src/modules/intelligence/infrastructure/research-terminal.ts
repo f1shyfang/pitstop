@@ -51,7 +51,6 @@ export async function commitResearchTerminal(input: {
     input.tx,
     input.execution,
   );
-  // The call above waits for parent, workspace-state, and exact job locks.
   assertCurrentCapability();
   if (!locked) return { committed: false };
   if (

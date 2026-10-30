@@ -1,5 +1,3 @@
--- Paid advertising domain. Identity owns workspace/actor identity tables and
--- shared journal registration; this migration uses their canonical UUID keys.
 CREATE TABLE advertising_connections (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,
@@ -268,7 +266,6 @@ CREATE TABLE advertising_audit_events (
 );
 CREATE INDEX advertising_audit_events_workspace_created_idx ON advertising_audit_events (workspace_id, created_at DESC, id);
 
--- Keep immutable operational evidence append-only for the application role.
 CREATE FUNCTION advertising_reject_evidence_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'advertising operational evidence is immutable';

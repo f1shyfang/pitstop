@@ -678,8 +678,6 @@ export class PlanningPostgresRepository {
         409,
       );
     }
-    // Caller holds the Identity workspace fence; after receipt replay, lock the
-    // campaign, then Intelligence audience/angle state, then Publishing accounts.
     const requestedAudienceId =
       input.patch.audienceId === undefined || input.patch.audienceId === null
         ? input.patch.audienceId

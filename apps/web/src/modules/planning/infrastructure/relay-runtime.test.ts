@@ -189,7 +189,6 @@ describe("Planning Relay runtime gateway configuration", () => {
         state: "failed",
         phase: "unknown",
       } as const;
-      // This is a real PGlite Drizzle transaction; the cast bridges its adapter type.
       await applicationDb.transaction((tx) =>
         auditWithTransaction(tx as unknown as AppTx, event),
       );

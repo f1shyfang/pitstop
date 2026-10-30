@@ -535,9 +535,7 @@ export function BrandProfileClient(props: ClientProps) {
         return;
       closeEdit();
       props.notify("Brand details saved.");
-    } catch {
-      /* The open modal retains the user's draft for retry. */
-    }
+    } catch {}
   };
 
   const isRefreshCurrent = (token: CompletionToken) =>

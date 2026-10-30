@@ -267,7 +267,6 @@ export async function runAdvertisingOperations(input: RunnerInput) {
         });
         continue;
       }
-      // No dispatch reservation yet, so this is a definitive pre-effect block.
       await finish({
         operation,
         workerId: input.workerId,
@@ -644,7 +643,6 @@ export async function runAdvertisingOperations(input: RunnerInput) {
           input.dispatchContext?.(operation, deadlineSignal),
         );
       } catch {
-        // A thrown transport error has unknown effect. It is never a retry signal.
         response = {
           state: "unknown",
           safeError:

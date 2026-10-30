@@ -1,4 +1,3 @@
--- Slowlane billing migration. No catalog prices, balances, or provider state are seeded.
 CREATE TABLE billing_accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner_actor_id text NOT NULL,
   state varchar(24) NOT NULL DEFAULT 'active', financial_hold boolean NOT NULL DEFAULT false,
@@ -132,7 +131,6 @@ CREATE TABLE billing_feedback (
   message text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX billing_feedback_scope_idx ON billing_feedback(workspace_id,created_at DESC);
--- Reservation records reference the existing billing_occupancy storage_bytes meter.
 CREATE TABLE billing_media_quota_reservations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,
@@ -217,7 +215,6 @@ CREATE TABLE billing_referral_commissions (
   CHECK(net_minor>=0 AND commission_minor>=0 AND reversed_minor>=0 AND reversed_minor<=commission_minor AND rate_basis_points>=0)
 );
 
--- Defense in depth: the financial event journal is append-only for application roles.
 CREATE OR REPLACE FUNCTION billing_reject_ledger_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'billing ledger rows are immutable'; END $$;
 CREATE TRIGGER billing_ledger_append_only BEFORE UPDATE OR DELETE ON billing_ledger

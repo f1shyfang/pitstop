@@ -71,7 +71,6 @@ export async function resolveDuplicate(
         "UPDATE dataset_evidence SET post_id=$2 WHERE post_id=$1",
         [alias, target],
       );
-      // New sources require deliberate review of canonical support/content.
       await db.query("UPDATE dataset_posts SET suspended=true WHERE id=$1", [
         target,
       ]);

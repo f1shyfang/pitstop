@@ -102,8 +102,6 @@ export async function POST(
       });
       if (!parsed.data.photos?.length) return created;
       if (created.replayed) {
-        // The product receipt and photo receipt committed atomically in the
-        // original transaction; replay the durable current aggregate with it.
         return {
           profile: await service.getProfile(authorizedId, transaction),
           result: created.result,

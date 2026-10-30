@@ -8,8 +8,6 @@ import { validateWebsite } from "../domain/model";
 const MAX_BYTES = 2 * 1024 * 1024;
 const REDIRECT_LIMIT = 3;
 const REQUEST_TIMEOUT_MS = 15_000;
-// Kept below the internal job route's 20 second wall-clock budget, including
-// DNS resolution, redirects, body transfer, and parsing.
 const TOTAL_TIMEOUT_MS = 15_000;
 export const WEBSITE_EXTRACTOR_VERSION = "public-metadata-v1";
 
@@ -110,13 +108,11 @@ export function isPublicAddress(address: string): boolean {
   if (family !== 6) return false;
   const words = ipv6Words(address);
   if (!words) return false;
-  // IPv4-mapped addresses inherit IPv4 restrictions.
   if (words.slice(0, 5).every((word) => word === 0) && words[5] === 0xffff) {
     return isPublicAddress(
       `${words[6] >>> 8}.${words[6] & 255}.${words[7] >>> 8}.${words[7] & 255}`,
     );
   }
-  // Restrict IPv6 to global unicast and reject well-known special/documentation ranges.
   const globalUnicast = (words[0] & 0xe000) === 0x2000;
   const documentation = words[0] === 0x2001 && words[1] === 0x0db8;
   const documentationV2 = words[0] === 0x3fff && (words[1] & 0xf000) === 0;

@@ -68,9 +68,6 @@ routeSuite(
         "utf8",
       );
       await client.unsafe(migration);
-      // Creative's real createCreativeAssetPort reads this production-shaped
-      // creative_media subset through AppTx. The columns and ready-state
-      // predicates below match creative-asset.ts and the 0006 Creative DDL.
       await client.unsafe(`
         CREATE TABLE creative_media (
           id uuid PRIMARY KEY,
@@ -425,7 +422,6 @@ routeSuite(
       const { POST: confirmPronunciation, PUT: writePronunciation } =
         await import("@/app/api/brand/[workspaceId]/pronunciation/route");
 
-      // Empty authorized reads need no Creative bucket or storage credentials.
       const emptyContext = await readContext(
         request("GET", "context"),
         routeParams,

@@ -16,9 +16,6 @@ CREATE TABLE IF NOT EXISTS publishing_accounts (
 );
 CREATE INDEX IF NOT EXISTS publishing_accounts_workspace_idx ON publishing_accounts(workspace_id,provider,status);
 
--- Generic opaque credential vault shared by Publishing and approved consumers.
--- subject_ref is an opaque domain-owned binding; it intentionally has no FK to
--- publishing_accounts so adjacent domains do not depend on social accounts.
 CREATE TABLE IF NOT EXISTS publishing_credential_vault (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL REFERENCES identity_workspaces(id) ON DELETE CASCADE,

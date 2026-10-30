@@ -73,8 +73,6 @@ describe("Planning angle lifecycle SQL", () => {
       if (!inserted.angle) throw new Error("Expected inserted angle.");
       const id = inserted.angle.id;
 
-      // Use the real canonical campaign/selection/brief/event tables. Angle
-      // lifecycle commands must not rewrite any of these historical records.
       const campaignId = "70000000-0000-4000-8000-000000000031";
       const briefId = "80000000-0000-4000-8000-000000000031";
       const briefEventId = "90000000-0000-4000-8000-000000000031";
@@ -207,7 +205,6 @@ describe("Planning angle lifecycle SQL", () => {
       });
       expect(noOp).toMatchObject({ kind: "updated", angle: { version: 3 } });
 
-      // Provider-origin rows use the same lifecycle and retain request provenance.
       const providerId = "30000000-0000-4000-8000-000000000032";
       const requestId = "50000000-0000-4000-8000-000000000032";
       await db.query(
@@ -344,7 +341,6 @@ describe("Planning angle lifecycle SQL", () => {
         kind: "duplicate_name",
         existingAngleId: first.angle.id,
       });
-      // A failed unique UPDATE must not leave the outer transaction aborted.
       const stillReadable = await repo.getAngleLifecycleTarget(
         workspaceId,
         second.angle.id,

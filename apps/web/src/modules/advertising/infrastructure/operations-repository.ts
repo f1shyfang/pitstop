@@ -155,7 +155,6 @@ export async function createAdvertisingReview(
     : undefined;
   if (!discovered.accountId || !account)
     throw conflict("A verified ad account is required for review.");
-  // Global lock order: workspace (caller), connection, account, campaign, review.
   await tx.execute(
     sql`select id from advertising_connections where workspace_id = ${input.workspaceId} and id = ${account.connectionId} for update`,
   );
@@ -988,7 +987,6 @@ export async function enqueueAdvertisingOperation(
     )
     .limit(1);
   if (!review || !campaign || !account || !connection) throw notFound();
-  // Revalidate the URL parent after locks and before idempotent replay or writes.
   if (
     review.campaignId !== input.campaignId ||
     campaign.id !== input.campaignId
@@ -1952,7 +1950,6 @@ export async function recordAdvertisingStepResult(
     !operation.leaseExpiresAt ||
     operation.leaseExpiresAt <= input.now
   ) {
-    // A stale response remains immutable evidence, but never drives the job forward.
     await tx.insert(advertisingAuditEvents).values({
       workspaceId: input.workspaceId,
       operationId: operation.id,

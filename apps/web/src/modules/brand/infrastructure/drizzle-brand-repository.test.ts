@@ -37,8 +37,6 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
     await client.unsafe(`CREATE SCHEMA "${schemaName}"`);
     await client.unsafe(`SET search_path TO "${schemaName}"`);
     await connection?.setSearchPath(schemaName);
-    // Minimal isolated Identity FK fixture; production Identity migrations are
-    // owned and exercised by the coordinator's combined migration suite.
     await client.unsafe(
       "CREATE TABLE identity_workspaces (id uuid PRIMARY KEY)",
     );

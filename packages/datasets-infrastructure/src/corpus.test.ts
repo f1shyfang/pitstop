@@ -1,0 +1,285 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
+import type { Intelligence } from "@repo/datasets";
+import { parseCorpus } from "@repo/datasets/corpus";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { corpusStats, importCorpus, indexCorpus } from "./corpus";
+import type { Database, Row } from "./db";
+import { DatasetService } from "./service";
+import { localStore } from "./storage";
+
+const observation = (n: number) => ({
+  platform: "x",
+  postType: "text",
+  platformId: null,
+  author: `Author ${n}`,
+  handle: null,
+  body: `A concrete writing lesson number ${n}`,
+  publicationLabel: null,
+  hashtags: [],
+  links: [],
+  metrics: [],
+  mediaType: "none",
+  completeness: "complete",
+  incompleteReasons: [],
+  threadComplete: null,
+  relationship: null,
+  evidence: [{ frameId: "f0", field: "body", confidence: null, box: null }],
+});
+const patterns = {
+  hook: null,
+  topic: "writing",
+  niche: null,
+  audience: null,
+  tone: null,
+  narrative: null,
+  emotion: null,
+  cta: null,
+  format: null,
+  persuasion: null,
+  explanation: "A useful writing lesson.",
+};
+const sourceRows = Array.from({ length: 233 }, (_, n) => ({
+  postId: randomUUID(),
+  sourceRecording: "X_posts_only.mp4",
+  reviewState: "needs_review",
+  observed: observation(n),
+  patterns,
+  modelVersions: { vision: "original/vision" },
+  evidence: [
+    { frames: [{ key: "original/private/frame", timestampMs: n * 1000 }] },
+  ],
+}));
+const text = sourceRows.map((row) => JSON.stringify(row)).join("\n");
+
+describe("persistent corpus admission and batched indexing", () => {
+  let pg: PGlite,
+    db: Database,
+    service: DatasetService,
+    root: string,
+    sourceId: string;
+  const workspace = randomUUID(),
+    other = randomUUID(),
+    actor = "user_admin";
+  const embedMany = vi.fn<NonNullable<Intelligence["embedMany"]>>(
+    async (texts) => ({
+      vectors: texts.map(() => [1, 0, 0]),
+      model: "fixture/embed",
+    }),
+  );
+  const input = () => ({
+    workspaceId: workspace,
+    key: "x-posts-complete-v1",
+    sourceRef: "git:source-commit:corpus.jsonl",
+    text,
+    declaration:
+      "User explicitly admitted all 233 complete posts as an unverified research corpus.",
+    admit: true as const,
+  });
+  beforeAll(async () => {
+    pg = new PGlite({ extensions: { vector } });
+    await pg.waitReady;
+    await pg.exec(
+      await readFile(
+        new URL(
+          "../../../apps/web/drizzle/0002_wakeful_mongu.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    type Conn = {
+      query: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
+    };
+    const adapt = (conn: Conn): Database => ({
+      query: async <T extends Row>(sql: string, params: unknown[] = []) =>
+        (await conn.query(sql, params)).rows as T[],
+      transaction: (fn) => pg.transaction((tx) => fn(adapt(tx))),
+    });
+    db = adapt(pg);
+    root = await mkdtemp(join(tmpdir(), "corpus-test-"));
+    await db.query(
+      "INSERT INTO dataset_workspaces(id,name) VALUES($1,'Corpus'),($2,'Other')",
+      [workspace, other],
+    );
+    await db.query(
+      "INSERT INTO dataset_memberships(workspace_id,user_id,role) VALUES($1,$2,'administrator'),($1,'user_consumer','consumer')",
+      [workspace, actor],
+    );
+    const unavailable = async (): Promise<never> => {
+      throw new Error(
+        "No extraction, classification or single embedding allowed",
+      );
+    };
+    service = new DatasetService(
+      db,
+      localStore(root),
+      {
+        extract: unavailable,
+        classify: unavailable,
+        embed: unavailable,
+        embedMany,
+      },
+      "fixture/embed",
+      25,
+    );
+  }, 30000);
+  afterAll(async () => {
+    await pg?.close();
+    if (root) await rm(root, { recursive: true, force: true });
+  });
+  it("validates source rows and requires explicit admission by a current administrator", async () => {
+    expect(parseCorpus(text)).toHaveLength(233);
+    expect(() =>
+      parseCorpus(`${text}\n${JSON.stringify(sourceRows[0])}`),
+    ).toThrow(/line 234/);
+    await expect(
+      importCorpus(service, "user_consumer", input()),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      importCorpus(service, actor, { ...input(), workspaceId: other }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      importCorpus(service, actor, { ...input(), admit: false } as never),
+    ).rejects.toThrow();
+    expect(await db.query("SELECT id FROM dataset_recordings")).toEqual([]);
+  });
+  it("durably imports all 233 without inventing local video/frame evidence or running models", async () => {
+    const result = await importCorpus(service, actor, input());
+    sourceId = result.sourceId;
+    expect(result).toMatchObject({ imported: 233, reused: 0 });
+    const stats = await corpusStats(service, actor, workspace, sourceId);
+    expect(stats).toMatchObject({ imported: 233, eligible: 233, indexed: 0 });
+    expect(embedMany).not.toHaveBeenCalled();
+    const [source] = await db.query(
+      "SELECT media_type,object_key,metadata FROM dataset_recordings WHERE id=$1",
+      [sourceId],
+    );
+    expect(source.media_type).toBe("application/x-ndjson");
+    expect(
+      Buffer.from(
+        await service.storage.bytes(String(source.object_key)),
+      ).toString(),
+    ).toBe(text);
+    const [revision] = await db.query(
+      "SELECT model_versions FROM dataset_revisions LIMIT 1",
+    );
+    expect(revision.model_versions).toMatchObject({
+      sourceReviewState: "needs_review",
+      sourceRef: input().sourceRef,
+    });
+    expect(
+      await db.query(
+        "SELECT count(*)::int AS n FROM dataset_decisions WHERE action='approve'",
+      ),
+    ).toEqual([{ n: 233 }]);
+    expect(
+      await db.query(
+        "SELECT count(*)::int AS n FROM dataset_evidence WHERE frames<>'[]'::jsonb",
+      ),
+    ).toEqual([{ n: 0 }]);
+    expect(await db.query("SELECT id FROM dataset_jobs")).toEqual([]);
+  });
+  it("indexes in four bounded calls and makes retries reuse posts and vectors", async () => {
+    const result = await indexCorpus(service, actor, workspace, sourceId);
+    expect(result).toMatchObject({ indexed: 233, batches: 4, remaining: 0 });
+    expect(embedMany.mock.calls.map(([texts]) => texts.length)).toEqual([
+      64, 64, 64, 41,
+    ]);
+    expect(
+      await corpusStats(service, "user_consumer", workspace, sourceId),
+    ).toMatchObject({ imported: 233, eligible: 233, indexed: 233 });
+    const second = await importCorpus(service, actor, input());
+    expect(second).toMatchObject({ imported: 0, reused: 233 });
+    expect(
+      await indexCorpus(service, actor, workspace, sourceId),
+    ).toMatchObject({ indexed: 0, batches: 0, remaining: 0 });
+    expect(embedMany).toHaveBeenCalledTimes(4);
+    expect(
+      await db.query("SELECT calls FROM dataset_budget WHERE workspace_id=$1", [
+        workspace,
+      ]),
+    ).toEqual([{ calls: 4 }]);
+    expect(
+      (
+        await service.search("user_consumer", {
+          workspaceId: workspace,
+          query: "232",
+          mode: "keyword",
+        })
+      ).items,
+    ).toHaveLength(1);
+    await expect(
+      corpusStats(service, actor, other, sourceId),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+  it("rejects changed snapshots and never resurrects a removed or edited post", async () => {
+    await expect(
+      importCorpus(service, actor, { ...input(), text: `${text}\n` }),
+    ).rejects.toMatchObject({ code: "CORPUS_CHANGED" });
+    const [post] = await db.query("SELECT id FROM dataset_posts LIMIT 1");
+    await db.query("UPDATE dataset_posts SET suspended=true WHERE id=$1", [
+      post.id,
+    ]);
+    await expect(importCorpus(service, actor, input())).rejects.toMatchObject({
+      code: "CORPUS_CHANGED",
+    });
+    await db.query("UPDATE dataset_posts SET suspended=false WHERE id=$1", [
+      post.id,
+    ]);
+  });
+  it("prevents concurrent indexers from repeating the same paid batch", async () => {
+    const [vector] = await db.query(
+      "SELECT revision_id FROM dataset_embeddings LIMIT 1",
+    );
+    await db.query("DELETE FROM dataset_embeddings WHERE revision_id=$1", [
+      vector.revision_id,
+    ]);
+    let started: () => void = () => {};
+    let release: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    embedMany.mockImplementationOnce(async (texts) => {
+      started();
+      await gate;
+      return { vectors: texts.map(() => [1, 0, 0]), model: "fixture/embed" };
+    });
+    const first = indexCorpus(service, actor, workspace, sourceId);
+    await waiting;
+    try {
+      await expect(
+        indexCorpus(service, actor, workspace, sourceId),
+      ).rejects.toMatchObject({ code: "CORPUS_INDEXING" });
+    } finally {
+      release();
+    }
+    expect(await first).toMatchObject({ indexed: 1, batches: 1 });
+    expect(embedMany).toHaveBeenCalledTimes(5);
+  });
+  it("revocation excludes all imported posts and blocks indexing without provider spend", async () => {
+    await service.permissions(actor, sourceId, {
+      expectedVersion: 1,
+      permissions: {
+        internalReview: "allowed",
+        downstreamUse: "allowed",
+        externalModel: "denied",
+      },
+      reason: "Revoke external model use.",
+    });
+    expect(
+      await corpusStats(service, actor, workspace, sourceId),
+    ).toMatchObject({ imported: 233, eligible: 0, indexed: 0 });
+    await expect(
+      indexCorpus(service, actor, workspace, sourceId),
+    ).rejects.toMatchObject({ code: "CORPUS_UNAVAILABLE" });
+    expect(embedMany).toHaveBeenCalledTimes(5);
+  });
+});

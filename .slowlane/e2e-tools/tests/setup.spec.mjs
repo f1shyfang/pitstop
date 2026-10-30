@@ -42,7 +42,6 @@ async function deleteOwnedUserResources(clerk, user) {
 		try {
 			await clerk.sessions.revokeSession(user.sessionId)
 		} catch {
-			// Deleting the user also revokes every session; continue to exact-owned user cleanup.
 		}
 	}
 	try {

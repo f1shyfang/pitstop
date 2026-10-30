@@ -114,7 +114,6 @@ export function createRelayGateway(
       }
     } catch (error) {
       if (error instanceof RelayGatewayError) throw error;
-      // A transport failure after dispatch cannot establish that the remote call did not execute.
       throw new RelayGatewayError(
         error instanceof Error && error.name === "AbortError"
           ? "Relay gateway timed out."

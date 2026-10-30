@@ -242,11 +242,22 @@ export function createS3PrivateMediaStorage(
     }
   }
 
+  function assertMarkerProgress(
+    previous: readonly (string | undefined)[],
+    next: readonly (string | undefined)[],
+  ) {
+    if (next.every((marker, index) => marker === previous[index]))
+      throw new Error(
+        "S3 returned a truncated page without advancing its marker.",
+      );
+  }
+
   async function listMultipartUploads(objectKey: string) {
     const uploads: Array<{ UploadId: string; Key: string }> = [];
     let KeyMarker: string | undefined;
     let UploadIdMarker: string | undefined;
-    do {
+    let more = true;
+    while (more) {
       const page = await send<any>(
         new ListMultipartUploadsCommand({
           Bucket: config.bucket,
@@ -259,11 +270,11 @@ export function createS3PrivateMediaStorage(
       for (const upload of page.Uploads ?? [])
         if (upload.Key === objectKey && upload.UploadId)
           uploads.push({ Key: upload.Key, UploadId: upload.UploadId });
-      KeyMarker = page.NextKeyMarker;
-      UploadIdMarker = page.NextUploadIdMarker;
-      if (!page.IsTruncated) break;
-      // biome-ignore lint/correctness/noConstantCondition: Pagination exits when the provider returns its final page.
-    } while (true);
+      const nextMarkers = [page.NextKeyMarker, page.NextUploadIdMarker];
+      more = page.IsTruncated === true;
+      if (more) assertMarkerProgress([KeyMarker, UploadIdMarker], nextMarkers);
+      [KeyMarker, UploadIdMarker] = nextMarkers;
+    }
     return uploads;
   }
 
@@ -271,7 +282,8 @@ export function createS3PrivateMediaStorage(
     const parts: Array<{ PartNumber?: number; ETag?: string; Size?: number }> =
       [];
     let PartNumberMarker: string | undefined;
-    do {
+    let more = true;
+    while (more) {
       const page = await send<any>(
         new ListPartsCommand({
           Bucket: config.bucket,
@@ -282,13 +294,22 @@ export function createS3PrivateMediaStorage(
         }),
       );
       parts.push(...(page.Parts ?? []));
-      PartNumberMarker =
+      const nextPartNumberMarker =
         page.NextPartNumberMarker === undefined
           ? undefined
           : String(page.NextPartNumberMarker);
-      if (!page.IsTruncated) break;
-      // biome-ignore lint/correctness/noConstantCondition: Pagination exits when the provider returns its final page.
-    } while (true);
+      more = page.IsTruncated === true;
+      if (more) {
+        if (
+          nextPartNumberMarker === undefined ||
+          nextPartNumberMarker === PartNumberMarker
+        )
+          throw new Error(
+            "S3 returned a truncated page without advancing its marker.",
+          );
+      }
+      PartNumberMarker = nextPartNumberMarker;
+    }
     return parts;
   }
 
@@ -324,7 +345,8 @@ export function createS3PrivateMediaStorage(
     const entries: Array<{ Key?: string; VersionId?: string }> = [];
     let KeyMarker: string | undefined;
     let VersionIdMarker: string | undefined;
-    do {
+    let more = true;
+    while (more) {
       const page = await send<any>(
         new ListObjectVersionsCommand({
           Bucket: config.bucket,
@@ -335,11 +357,11 @@ export function createS3PrivateMediaStorage(
         }),
       );
       entries.push(...(page.Versions ?? []), ...(page.DeleteMarkers ?? []));
-      KeyMarker = page.NextKeyMarker;
-      VersionIdMarker = page.NextVersionIdMarker;
-      if (!page.IsTruncated) break;
-      // biome-ignore lint/correctness/noConstantCondition: Pagination exits when the provider returns its final page.
-    } while (true);
+      const nextMarkers = [page.NextKeyMarker, page.NextVersionIdMarker];
+      more = page.IsTruncated === true;
+      if (more) assertMarkerProgress([KeyMarker, VersionIdMarker], nextMarkers);
+      [KeyMarker, VersionIdMarker] = nextMarkers;
+    }
     return entries.filter((item) => item.Key === key);
   }
 

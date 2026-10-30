@@ -415,7 +415,6 @@ describe("Provisioning purchase payment contracts", () => {
     });
     expect(paid.state).toBe("paid");
     expect(paid.paidMinor).toBe("9900");
-    // A replay looks up the exact bound payment effect first, then persists the paid result.
     expect(authorized.getCaptureCount()).toBe(1);
   });
 

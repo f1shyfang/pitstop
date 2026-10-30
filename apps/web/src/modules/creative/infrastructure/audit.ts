@@ -3,13 +3,6 @@ import { appendAudit, registerAuditActions } from "@/lib/audit";
 import type { AppTx } from "@/lib/db";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 
-const registrationKey = Symbol.for(
-  "slowlane.creative.audit-actions.registered",
-);
-type AuditGlobal = typeof globalThis & {
-  [registrationKey]?: WeakSet<typeof registerAuditActions>;
-};
-
 const actions = {
   created: { targetType: "creative", metadata: {} },
   title_updated: { targetType: "creative", metadata: {} },
@@ -53,22 +46,10 @@ const actions = {
   "persona.archive": { targetType: "persona", metadata: {} },
 } as const;
 
-function registerActionsOnce(registerer: typeof registerAuditActions): void {
-  const state = globalThis as AuditGlobal;
-  const registered =
-    state[registrationKey] ?? new WeakSet<typeof registerAuditActions>();
-  if (registered.has(registerer)) return;
-  registerer("creative", actions);
-  registered.add(registerer);
-  state[registrationKey] = registered;
-}
-
 export function registerCreativeAuditActions(): void {
-  registerActionsOnce(registerAuditActions);
+  registerAuditActions("creative", actions);
 }
 
-// Keep import-time registration for Creative code that writes directly through
-// the shared audit API, and refresh it when retained Creative code appends.
 registerCreativeAuditActions();
 
 export type CreativeAuditEvent = {
@@ -84,8 +65,6 @@ export async function appendCreativeAudit(
   tx: AppTx,
   event: CreativeAuditEvent,
 ) {
-  // Next can retain this Creative composition while reloading lib/audit. Its
-  // process-local registry must receive the actions before each append.
   registerCreativeAuditActions();
   await appendAudit(tx, {
     workspaceId: event.workspaceId as WorkspaceId,

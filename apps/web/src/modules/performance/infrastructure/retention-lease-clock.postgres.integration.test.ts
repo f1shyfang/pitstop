@@ -1840,9 +1840,6 @@ describe.skipIf(!nativeUrl)(
           acquired,
           "acquiring unchanged request-key blocker",
         );
-        // The grant is after this pre-call database observation and before the
-        // blocked DELETE. Therefore C_blocked < C_before+60 proves it is live at
-        // the barrier, while C_blocked+60 is a conservative upper bound on expiry.
         const beforeCall = await databaseClock();
         const pending = track(
           serviceTransaction(

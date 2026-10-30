@@ -407,9 +407,6 @@ export async function readProvisioningCaptureResultOnAppTx(
   if (unitCandidates.length > 1) return unresolved();
   const unitCandidate = unitCandidates[0];
   if (!unitCandidate) {
-    // A historical capture without its origin unit cannot be cleared safely.
-    // Preserve the financial fact while requiring reconciliation for the
-    // missing Provisioning history.
     preserveHold = true;
   } else {
     const reservation = resultRows<Row>(

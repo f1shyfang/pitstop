@@ -1,4 +1,3 @@
-// These handlers authenticate service tokens or provider signatures themselves.
 const serviceRoutes = new Set([
   "/api/internal/creative/runner",
   "/api/internal/brand/refresh-jobs",

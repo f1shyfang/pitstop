@@ -48,7 +48,6 @@ async function signIn(page, user) {
 			expectedIdentifier: user.email,
 			expectedAttemptId,
 		}, { timeout: 10_000 })
-		// Clerk auto-submits this six-digit test code when the final digit is entered.
 		await verificationCode.fill('424242')
 	}
 	await expect.poll(signedInOrOwnOrganizationVisible, { timeout: 25_000 }).toBe(true)
@@ -56,7 +55,6 @@ async function signIn(page, user) {
 		if (!user.organizationId || !user.organizationName) {
 			throw new Error('The Clerk organization task requires this synthetic user’s recorded test organization.')
 		}
-		// Select only the unique organization created and journaled for this user.
 		await organizationOption.click()
 	}
 	await expect.poll(() => page.url(), { timeout: 25_000 }).not.toContain('/sign-in')
@@ -116,7 +114,6 @@ function captureSafePageFailures(page) {
 						const { code, category } = classifyBillingSummaryError(body?.error)
 						Object.assign(diagnostic, { code, category })
 					}).catch(() => {
-						// Keep the fixed fallback label when an observed body cannot be parsed.
 					}))
 				}
 			}
@@ -174,8 +171,6 @@ test('bootstrap, workspace lifecycle, selection, persisted preferences, and sign
 	const [owner] = await users()
 	await signIn(page, owner)
 
-	// A brand-new actor has no selected workspace yet. Create the first one
-	// through the signed-in app UI before exercising the API lifecycle below.
 	const firstWorkspaceName = `E2E first workspace ${crypto.randomUUID().slice(0, 8)}`
 	await page.goto('/settings/workspaces')
 	const workspacesSection = page.locator('section').filter({
@@ -200,8 +195,6 @@ test('bootstrap, workspace lifecycle, selection, persisted preferences, and sign
 	const workspace = created.workspace
 	expect(workspace.role).toBe('owner')
 
-	// API creation leaves the first workspace selected. Reload to refresh the
-	// workspace list, then exercise the real sidebar switch to the second one.
 	await page.reload()
 	const firstWorkspaceRow = workspacesSection.locator('.info-row').filter({
 		has: page.getByText(firstWorkspaceName, { exact: true }),

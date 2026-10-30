@@ -139,12 +139,7 @@ const CONSTRAINTS: Record<BrandUsage, CreativeAssetConstraint> = {
   },
 };
 
-/**
- * Code policy until Brand billing/collection entitlements are supplied:
- * one logo and one pronunciation reference, otherwise the API's 50-item cap.
- * These are collection bounds, not price or billing behavior.
- */
-const DEFAULT_COLLECTION_LIMIT: Record<BrandUsage, number> = {
+const COLLECTION_LIMIT_BY_USAGE: Record<BrandUsage, number> = {
   logo: 1,
   product_image: 50,
   general_photo: 50,
@@ -171,7 +166,7 @@ export function createBrandReadyAssociationPort(): BrandReadyAssociationPort {
   const assets = createCreativeAssetPort();
   return {
     async associationLimit(_transaction, _workspaceId, usage, _productId) {
-      const limit = DEFAULT_COLLECTION_LIMIT[usage];
+      const limit = COLLECTION_LIMIT_BY_USAGE[usage];
       if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
         throw new Error("Brand media collection policy is unavailable.");
       }

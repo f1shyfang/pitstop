@@ -187,7 +187,6 @@ export class DrizzleBrandRepository implements BrandRepository {
     tx: BrandDbTransaction,
     command: Mutation<T>,
   ): Promise<{ profile: BrandProfile; result: T; replayed: boolean }> {
-    // Advisory lock serializes receipt lookup and insert for the exact actor key.
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`${command.workspaceId}:${command.actorId}:${command.idempotencyKey}`}, 0))`,
     );

@@ -10,8 +10,6 @@ describe("Brand composition audit registration", () => {
       {} as unknown as import("./runtime").BrandComposition,
     );
 
-    // Model Next's module reload: the process-global composition survives,
-    // while the shared audit module and its action map are loaded again.
     vi.resetModules();
     const runtime = await import("./runtime");
     const audit = await import("./audit");

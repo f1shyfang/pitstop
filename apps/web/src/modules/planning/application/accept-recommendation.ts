@@ -45,7 +45,6 @@ type NormalizedRecommendationPayload = {
   };
 };
 
-/** Compatibility bridge for Performance's existing transaction handoff port. */
 export type PlanningRecommendationHandoff = {
   transaction: AppTx;
   context: WorkspaceContext;

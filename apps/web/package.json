@@ -17,6 +17,7 @@
     "identity:deliver-invitations": "node --conditions=react-server --import tsx src/cli/identity-deliver-invitations.ts",
     "dataset:worker": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/dataset-worker.ts",
     "dataset:bootstrap": "tsx --env-file-if-exists=.env scripts/dataset-bootstrap.ts",
+    "dataset:import-corpus": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/dataset-import-corpus.ts",
     "dataset:evaluate": "tsx scripts/dataset-evaluate.ts",
     "dataset:media-smoke": "tsx scripts/dataset-media-smoke.ts"
   },

@@ -578,7 +578,6 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
           createHash("sha256").update(canonical).digest("hex") !== expectedHash
         )
           throw new Error(`Canonical fixture migration changed: ${name}`);
-        // Only canonical public-schema qualification is adapted after hashing.
         const migration = canonical
           .replaceAll('"public".', `"${ownedSchema}".`)
           .replaceAll(/(^|[\s,(])public\./gm, `$1"${ownedSchema}".`);
@@ -805,8 +804,6 @@ const native = describe.skipIf(!nativeUrl || !nativeOptIn)(
       let primaryError: unknown;
       const cleanupErrors: unknown[] = [];
       try {
-        // The blocker must hold the row before the actual Identity-fenced
-        // finish call starts. This removes the readiness/launch race.
         await within(blockerReady, "job blocker acquisition", 2_500);
         waiterName = `publishing-finish-waiter-${randomUUID()}`;
         waiter = makeClient(waiterName);

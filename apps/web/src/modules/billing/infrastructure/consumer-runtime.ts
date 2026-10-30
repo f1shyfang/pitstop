@@ -259,8 +259,6 @@ export function createBillingConsumerRuntime(
         "FORBIDDEN",
         "Creative terminal proof does not match its persisted job and service scope",
       );
-    // Read immutable reservation scope without taking its row lock. Replay/reserve and settlement
-    // both acquire the account before the operation row, avoiding a cross-session deadlock.
     const operation = rows<{
       account_id: string;
       workspace_id: string;

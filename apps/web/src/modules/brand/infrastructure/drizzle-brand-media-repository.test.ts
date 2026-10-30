@@ -38,7 +38,6 @@ const testCreativeAssets = pgTable("test_creative_assets", {
   durationSeconds: real("duration_seconds"),
 });
 
-/** Test-only fixture adapter. It creates no production capability or media bytes. */
 function createTransactionalTestCreativeAdapter() {
   const metrics = { inspectedAssetCount: 0, privatePreviewCalls: 0 };
   const port: BrandReadyAssociationPort = {
@@ -59,7 +58,6 @@ function createTransactionalTestCreativeAdapter() {
         >[0]
       >[0];
       const authoritative = new Map<string, ReadyBrandAsset>();
-      // Lock in deterministic order and hold the supplied transaction locks through persist().
       for (const requested of [...assets].sort(
         (a, b) =>
           a.workspaceId.localeCompare(b.workspaceId) ||
@@ -693,8 +691,6 @@ databaseSuite("DrizzleBrandMediaRepository against isolated PostgreSQL", () => {
     const [profileRow] =
       await client`select id from brand_profiles where workspace_id = ${workspaceE}::uuid`;
     expect(profileRow).toBeDefined();
-    // Simulate a large history left behind by archived products. It must not enter
-    // the page query or cause inspection/private-preview work.
     for (let ordinal = 0; ordinal < 250; ordinal += 1) {
       await client`insert into brand_media_links (workspace_id, profile_id, asset_id, asset_version, usage, product_id, ordinal)
         values (${workspaceE}::uuid, ${profileRow!.id}::uuid, ${randomUUID()}::uuid, ${`old-${ordinal}`}, 'product_image', ${archivedProduct.result.id}::uuid, ${ordinal})`;

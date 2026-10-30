@@ -2,6 +2,7 @@ import type { AppTx } from "@/lib/db";
 import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
 import type { PublishingOwnerContext } from "@/modules/publishing/application/ports";
 import { performanceBillingEntitlement } from "./billing-entitlement";
+import { performanceDate } from "./database";
 import type { ProviderConnection } from "./provider-adapter";
 import { concreteProviderAdapters } from "./provider-adapter";
 import {
@@ -155,8 +156,8 @@ export async function runPerformanceJobsWithCapability(input: {
       while (pages < 10 && Date.now() < deadline) {
         const page = await adapter.fetchPage({
           connection,
-          from: new Date(run.range_start),
-          to: new Date(run.range_end),
+          from: performanceDate(run.range_start),
+          to: performanceDate(run.range_end),
           generation: Number(run.fetch_generation),
           cursor,
           signal: AbortSignal.timeout(
@@ -225,9 +226,7 @@ export async function runPerformanceJobsWithCapability(input: {
             }),
         );
         persistedStatus = String(finished.status);
-      } catch {
-        /* Expired, revoked, or superseded runs cannot be overwritten. */
-      }
+      } catch {}
       outcomes.push({
         runId: String(run.id),
         status: persistedStatus,
@@ -296,9 +295,7 @@ export async function runPerformanceJobsWithCapability(input: {
                   transaction,
                 }),
             );
-          } catch {
-            /* A stale or revoked worker cannot change retry state. */
-          }
+          } catch {}
         }
         outcomes.push({
           runId: job.id,

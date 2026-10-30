@@ -187,6 +187,8 @@ export function createDatasetHandler(deps: {
         } else if (kind === "posts" && resource && action === "review")
           result = await s.review(user, resource, await json());
         else if (kind === "search") result = await s.search(user, await json());
+        else if (kind === "answers" && !resource)
+          result = await s.answer(user, await json(), request.signal);
         else if (kind === "exports") {
           const d = z
             .strictObject({

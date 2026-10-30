@@ -449,8 +449,6 @@ export class BrandMediaService {
             "Detach pronunciation audio through the pronunciation command so confirmation is cleared.",
           );
         await tx.delete(brandMediaLinks).where(andLink(link));
-        // Sparse ordinals preserve current ordering and let detach proceed if Creative
-        // is unavailable. Later attach uses max(ordinal)+1; reorder may compact explicitly.
         return null;
       },
     );
@@ -1074,8 +1072,6 @@ function decodeMediaCursor(cursor: string): MediaCursor {
       JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")),
     );
     if (parsed.success) return parsed.data;
-  } catch {
-    // Fall through to the same safe validation response for malformed tokens.
-  }
+  } catch {}
   throw validationError("Media cursor is invalid.");
 }

@@ -1086,7 +1086,6 @@ export function createMetaProvider(
         return {
           state: "confirmed",
           providerId: result.id,
-          // Create acceptance proves only the object ID; status is verified by readback.
         };
       } catch (error) {
         if (

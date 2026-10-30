@@ -515,8 +515,6 @@ describe("persisted media upload recovery", () => {
         lease: finalizeLease,
       });
 
-      // The synthetic storage adapter reports an empty observation while an external
-      // Create/Complete effect remains unresolved, then resolves that effect late.
       let resolveLateProviderEffect!: () => void;
       const lateProviderEffect = new Promise<void>((resolve) => {
         resolveLateProviderEffect = resolve;
@@ -925,8 +923,6 @@ describe("persisted media upload recovery", () => {
       vi.mocked(external.storage.remove).mockResolvedValue({
         providerRequestId: "synthetic-delete-request",
       });
-      // Storage and the terminal callback are synthetic component fixtures; this
-      // exercises receipt production and callback binding without billing settlement evidence.
       const terminalReconcile = vi.fn(
         async (
           _tx: Parameters<MediaQuotaTerminalReconciler>[0],

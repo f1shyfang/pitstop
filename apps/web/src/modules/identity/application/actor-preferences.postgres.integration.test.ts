@@ -497,7 +497,6 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
     }
 
     function actorFor(id: string, clerkId = `synthetic-${id}`): Actor {
-      // This supplies only the authenticated Actor application boundary; it does not prove Clerk session authentication.
       return {
         userId: userId(id),
         clerkUserId: clerkId,

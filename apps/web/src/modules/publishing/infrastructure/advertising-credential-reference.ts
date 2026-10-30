@@ -123,8 +123,6 @@ export function createAdvertisingCredentialReference(input: {
           if (row.expiresAt && row.expiresAt.getTime() <= now().getTime())
             return { status: "expired", expiresAt };
 
-          // A usable status requires the existing vault to authenticate the
-          // ciphertext with its real keyring. Discard the decrypted payload.
           const loaded = await scopedVault.load(
             {
               provider: PROVIDER,

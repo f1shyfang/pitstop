@@ -853,7 +853,6 @@ export function createMetaOAuthStore(input: {
               minorUnitExponent: pending.minorUnitExponent,
               providerTimezone: pending.providerTimezone,
               capabilities: {},
-              // Keep account-level use unavailable until Root approves provider task/status semantics.
               state: "error",
               revision: 1,
               verifiedAt: attachNow,
@@ -1310,9 +1309,6 @@ export function createMetaOAuthStore(input: {
                 isNull(advertisingAccountSelections.consumedAt),
               ),
             );
-          // Starts serialize to one current workspace flow; invalidate that
-          // exact singleton so a callback from another live owner session
-          // cannot recreate a connection after this local disconnect.
           await tx
             .update(advertisingOauthStates)
             .set({
@@ -1420,8 +1416,6 @@ async function withMetaTransaction<T>(
     assertDeadline(deadlineAt);
     const result = await run(boundedTx, deadlineAt);
     assertDeadline(deadlineAt);
-    // Refresh immediately before postgres-js commits; statement_timeout then
-    // bounds COMMIT to the remaining transaction budget as well.
     await setRemainingStatementTimeout(tx, deadlineAt);
     assertDeadline(deadlineAt);
     return result;

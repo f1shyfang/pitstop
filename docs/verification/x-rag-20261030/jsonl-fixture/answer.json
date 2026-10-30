@@ -1,0 +1,27 @@
+{
+  "status": "answered",
+  "statements": [
+    {
+      "text": "Synthetic browser test UI-20261030-A\n\nMake room for a weekly idea walk.\n\nStep outside for ten minutes on Friday.\n\nNotice one detail. Turn it into a story.\n\nFresh observations beat another blank page.",
+      "sourceIds": ["S1"]
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "S1",
+      "postId": "d599791e-dd91-41ae-8a7d-b283bc5e52d6",
+      "revisionId": "e4d59557-8ec9-4f58-9b8f-3113cb39c40e",
+      "platform": "x",
+      "author": "Harbor Studio",
+      "body": "Synthetic browser test UI-20261030-A\n\nMake room for a weekly idea walk.\n\nStep outside for ten minutes on Friday.\n\nNotice one detail. Turn it into a story.\n\nFresh observations beat another blank page.",
+      "truncated": false
+    }
+  ],
+  "model": "fixture/answer",
+  "promptVersion": "fixture",
+  "usage": {
+    "inputTokens": 30,
+    "outputTokens": 20
+  },
+  "requestId": "b491887e-3955-4f99-ae80-da83b3385083"
+}

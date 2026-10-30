@@ -78,7 +78,6 @@ export async function runBrandRoute<T>(
           }
           if (intent === "write")
             composition.identity.guardMutation(incomingRequest);
-          // Adapter calls requireActor/requireWorkspace; writes use supplied AppTx.
           return intent === "read"
             ? await composition.identity.withAuthorizedRead(
                 incomingRequest,

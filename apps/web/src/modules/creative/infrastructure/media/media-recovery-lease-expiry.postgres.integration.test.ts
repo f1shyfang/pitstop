@@ -287,9 +287,7 @@ function installedPackageRoot(from: NodeJS.Require, name: string) {
     try {
       if (packageJson(manifestPath).name === name)
         return realpathSync(dirname(manifestPath));
-    } catch {
-      /* Some packages intentionally have no exported JavaScript entry; inspect the exact installed manifest path. */
-    }
+    } catch {}
   }
   throw new Error(`Cannot locate the resolved package root for ${name}.`);
 }
@@ -2601,8 +2599,6 @@ nativeDescribe("Creative C2 M2a native PostgreSQL lease fences", () => {
             leaseUntil.getTime(),
           );
           await waitForDbTime(app, leaseUntil);
-          // The blocker performs no UPDATE. This proves the unchanged-row case that an
-          // UPDATE predicate evaluated before its wait cannot establish by itself.
           expect(await captureRow(app, id)).toEqual(before);
           release();
           result = await pending;

@@ -111,12 +111,10 @@ export class ReplicateGenerationProvider implements GenerationProvider {
         body: JSON.stringify({ version: model.version, input: inputBody }),
       });
     } catch {
-      // A timed out/failed POST may already have created a billable prediction.
       return snapshot("unknown", undefined, "SUBMIT_OUTCOME_UNKNOWN");
     }
 
     if (!response.ok) {
-      // Preserve uncertainty for server/rate-limit responses; do not invite retry.
       if (
         response.status === 408 ||
         response.status === 429 ||
@@ -134,7 +132,6 @@ export class ReplicateGenerationProvider implements GenerationProvider {
 
     const body = await readJson(response);
     if (!body || typeof body.id !== "string" || body.id.length > 200) {
-      // The provider may have created work despite an unreadable response.
       return snapshot("unknown", undefined, "SUBMIT_RESPONSE_UNREADABLE");
     }
     return mapPrediction(body);
@@ -345,9 +342,7 @@ function extractHttpsUrls(value: unknown): string[] {
         ) {
           urls.push(url.toString());
         }
-      } catch {
-        // Non-URL model output is not an artifact URL.
-      }
+      } catch {}
     } else if (Array.isArray(item)) {
       for (const child of item) visit(child, depth + 1);
     } else if (item && typeof item === "object") {

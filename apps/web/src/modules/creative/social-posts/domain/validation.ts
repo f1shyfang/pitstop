@@ -20,7 +20,6 @@ export type CopyException = {
   passage: string;
 };
 export function words(text: string): string[] {
-  // copying-v1: NFC, locale-independent Unicode lowercase, letter/number runs.
   return (
     text
       .normalize("NFC")
@@ -50,8 +49,6 @@ export function copied(
       )
       .map((e) => words(e.passage))
       .filter((w) => w.length > 0);
-    // Dynamic programming bounds comparison work to candidate x source tokens.
-    // Approved exact passages mark only their aligned matching token pairs.
     const protectedPairs = new Set<number>();
     for (const passage of allowed) {
       if (passage.length > source.length || passage.length > candidate.length)
@@ -113,7 +110,6 @@ export function localChecks(
   if (codePoints(text) > cap(context.brief.platform))
     findings.push({ code: "LENGTH_LIMIT" });
   if (findings.length) return findings;
-  // Keep LF/tabs, reject other controls and unpaired UTF-16 surrogate values.
   if (
     Array.from(text).some((c) => {
       const point = c.codePointAt(0) ?? 0;
