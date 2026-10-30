@@ -115,6 +115,20 @@ function mergeAngleRows(
   });
 }
 
+function refreshAngleRows(
+  current: PlanningAngle[],
+  refreshed: PlanningAngle[],
+  cursor: string | null,
+): PlanningAngle[] {
+  const byId = new Map(refreshed.map((angle) => [angle.id, angle]));
+  const currentIds = new Set(current.map((angle) => angle.id));
+  const updatedCurrent = current.map((angle) => byId.get(angle.id) ?? angle);
+  const newRows = refreshed.filter((angle) => !currentIds.has(angle.id));
+  return cursor === null
+    ? mergeAngleRows(refreshed, updatedCurrent)
+    : [...updatedCurrent, ...newRows];
+}
+
 function angleScopeKey(scope: AngleListScope): string {
   return JSON.stringify([
     scope.generation,
@@ -566,6 +580,7 @@ function Planner({
   const [angles, setAngles] = useState<PlanningAngle[]>([]);
   const anglesRef = useRef<PlanningAngle[]>([]);
   const anglePageCursorByIdRef = useRef(new Map<string, string | null>());
+  const angleVersionConflictIdsRef = useRef(new Set<string>());
   const [nextAngleCursor, setNextAngleCursor] = useState<string | null>(null);
   const [anglesLoading, setAnglesLoading] = useState(false);
   const [loadedAngleScopeKey, setLoadedAngleScopeKey] = useState<string | null>(
@@ -743,10 +758,10 @@ function Planner({
         }>(`/api/planning/angles?${query.toString()}`);
         if (!isAngleRequestCurrent(scope, revision)) return null;
         const merged =
-          mode === "append" || (mode === "refresh" && cursor !== null)
+          mode === "append"
             ? mergeAngleRows(anglesRef.current, result.items)
             : mode === "refresh"
-              ? mergeAngleRows(result.items, anglesRef.current)
+              ? refreshAngleRows(anglesRef.current, result.items, cursor)
               : mergeAngleRows(result.items, []);
         for (const angle of result.items)
           anglePageCursorByIdRef.current.set(angle.id, cursor);
@@ -820,6 +835,7 @@ function Planner({
     setObjective("");
     setError("");
     angleMutationRevisionRef.current += 1;
+    angleVersionConflictIdsRef.current.clear();
     setEditingAngle(null);
     setArchiveAngle(null);
     setPendingAngleId(null);
@@ -844,6 +860,7 @@ function Planner({
     };
     angleListScopeRef.current = scope;
     invalidateAngleRequests();
+    angleVersionConflictIdsRef.current.clear();
     anglesRef.current = [];
     anglePageCursorByIdRef.current.clear();
     setAngles([]);
@@ -1280,6 +1297,7 @@ function Planner({
       const updatedRows = anglesRef.current.map((angle) =>
         angle.id === saved.id ? saved : angle,
       );
+      angleVersionConflictIdsRef.current.delete(edit.id);
       anglesRef.current = updatedRows;
       setAngles(updatedRows);
       pendingAngleIdRef.current = null;
@@ -1338,7 +1356,7 @@ function Planner({
         setAngleMutationError({
           id: edit.id,
           message:
-            "This angle is no longer active. Remove it from this draft if you no longer want to select it.",
+            "This refreshed page does not contain the angle. That does not confirm it was archived. Your typed changes are preserved; load more angles or retry this page, then refresh the version again.",
           conflict: true,
         });
         return;
@@ -1348,6 +1366,7 @@ function Planner({
         expectedVersion: latest.version,
         retry: null,
       });
+      angleVersionConflictIdsRef.current.delete(edit.id);
       setAngleMutationError({
         id: edit.id,
         message:
@@ -1371,7 +1390,6 @@ function Planner({
     )
       return;
     setEditingAngle(null);
-    setAngleMutationError(null);
     setArchiveAngle({
       id: angle.id,
       name: angle.name,
@@ -1379,10 +1397,76 @@ function Planner({
       scope,
       retryKey: idempotencyKey(),
     });
+    setAngleMutationError(
+      angleVersionConflictIdsRef.current.has(angle.id)
+        ? {
+            id: angle.id,
+            message:
+              "This angle had a version conflict. Refresh its version before confirming an archive.",
+            conflict: true,
+          }
+        : null,
+    );
+  };
+  const reconcileAngleArchive = async () => {
+    if (
+      !archiveAngle ||
+      angleMutationError?.id !== archiveAngle.id ||
+      !angleMutationError.conflict ||
+      pendingAngleIdRef.current ||
+      !isAngleScopeCurrent(archiveAngle.scope)
+    )
+      return;
+    const archive = archiveAngle;
+    pendingAngleIdRef.current = archive.id;
+    setPendingAngleId(archive.id);
+    try {
+      const pageCursor = anglePageCursorByIdRef.current.get(archive.id) ?? null;
+      const latestPage = await loadAnglePage(pageCursor, "refresh", true);
+      if (!isAngleScopeCurrent(archive.scope)) return;
+      if (latestPage === null) {
+        setAngleMutationError({
+          id: archive.id,
+          message:
+            "The latest angle version could not load. Retry the refresh before confirming the archive.",
+          conflict: true,
+        });
+        return;
+      }
+      const latest = latestPage.find((angle) => angle.id === archive.id);
+      if (!latest?.active) {
+        setAngleMutationError({
+          id: archive.id,
+          message:
+            "This refreshed page does not contain the angle. That does not confirm it was archived. Load more angles or retry this page; the old version cannot be archived again.",
+          conflict: true,
+        });
+        return;
+      }
+      angleVersionConflictIdsRef.current.delete(archive.id);
+      setArchiveAngle({
+        ...archive,
+        expectedVersion: latest.version,
+        retryKey: idempotencyKey(),
+      });
+      setAngleMutationError({
+        id: archive.id,
+        message:
+          "The latest active version is loaded. Confirm archive to submit a new command with that version.",
+        conflict: false,
+      });
+    } finally {
+      if (isAngleScopeCurrent(archive.scope)) {
+        pendingAngleIdRef.current = null;
+        setPendingAngleId(null);
+      }
+    }
   };
   const confirmAngleArchive = async () => {
     if (
       !archiveAngle ||
+      (angleMutationError?.id === archiveAngle.id &&
+        angleMutationError.conflict) ||
       pendingAngleIdRef.current ||
       campaign.state !== "draft" ||
       !isAngleScopeCurrent(archiveAngle.scope)
@@ -1408,6 +1492,7 @@ function Planner({
       if (!isAngleScopeCurrent(archive.scope)) return;
       if (result.id !== archive.id || result.active)
         throw new Error("The archived angle could not be reconciled.");
+      angleVersionConflictIdsRef.current.delete(archive.id);
       const remainingRows = anglesRef.current.filter(
         (angle) => angle.id !== archive.id,
       );
@@ -1440,6 +1525,13 @@ function Planner({
           "status" in cause &&
           (cause as { status?: unknown }).status === 409,
       });
+      if (
+        typeof cause === "object" &&
+        cause !== null &&
+        "status" in cause &&
+        (cause as { status?: unknown }).status === 409
+      )
+        angleVersionConflictIdsRef.current.add(archive.id);
     } finally {
       if (isAngleScopeCurrent(archive.scope)) {
         pendingAngleIdRef.current = null;
@@ -1609,6 +1701,7 @@ function Planner({
                         epoch: ++angleScopeEpochRef.current,
                         mutationRevision: angleMutationRevisionRef.current,
                       };
+                      angleVersionConflictIdsRef.current.clear();
                       anglesRef.current = [];
                       anglePageCursorByIdRef.current.clear();
                       setAngles([]);
@@ -1799,11 +1892,25 @@ function Planner({
                           the campaign draft to persist that selection change.
                         </p>
                         {angleMutationError?.id === angle.id && (
-                          <p role="alert">{angleMutationError.message}</p>
+                          <div role="alert">
+                            <p>{angleMutationError.message}</p>
+                            {angleMutationError.conflict && (
+                              <Button
+                                disabled={pendingAngleId === angle.id}
+                                onClick={() => void reconcileAngleArchive()}
+                              >
+                                Refresh angle version
+                              </Button>
+                            )}
+                          </div>
                         )}
                         <div className="inline">
                           <Button
-                            disabled={pendingAngleId === angle.id}
+                            disabled={
+                              pendingAngleId === angle.id ||
+                              (angleMutationError?.id === angle.id &&
+                                angleMutationError.conflict)
+                            }
                             onClick={() => void confirmAngleArchive()}
                           >
                             {pendingAngleId === angle.id
