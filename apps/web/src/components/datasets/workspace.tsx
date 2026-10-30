@@ -126,6 +126,7 @@ export default function DatasetWorkspace({
     >([]),
     [nextCursor, setNextCursor] = useState<string | null>(null);
   const [corpora, setCorpora] = useState<CorpusSummary[]>([]);
+  const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
   const active = workspaces.find((w) => w.id === workspace);
   const unsaved = Boolean(
     detail &&
@@ -147,6 +148,7 @@ export default function DatasetWorkspace({
   }
   useEffect(() => {
     let live = true;
+    setLoadingWorkspaces(true);
     api<{ items: Workspace[] }>("workspaces")
       .then((r) => {
         if (live) {
@@ -161,6 +163,9 @@ export default function DatasetWorkspace({
       })
       .catch((e) => {
         if (live) setError(e.message);
+      })
+      .finally(() => {
+        if (live) setLoadingWorkspaces(false);
       });
     return () => {
       live = false;
@@ -287,7 +292,8 @@ export default function DatasetWorkspace({
           {notice}
         </div>
       )}
-      {!workspaces.length && !error && (
+      {loadingWorkspaces && <p role="status">Loading your post library…</p>}
+      {!loadingWorkspaces && !workspaces.length && !error && (
         <section className={styles.card}>
           <h2>No dataset workspace yet</h2>
           <p>
