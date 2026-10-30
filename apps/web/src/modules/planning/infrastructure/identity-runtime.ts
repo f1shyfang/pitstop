@@ -19,21 +19,11 @@ import {
 import { parseCurrentBrandKitReference } from "../application/brand-snapshot";
 import { createCampaignReviewService } from "../application/campaign-review";
 import type { PlanningCapability } from "../domain/contracts";
-import type { BriefSnapshot } from "../domain/model";
 import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
 import { capturePlanningCampaignBrandSnapshot } from "./brand-snapshot-runtime";
+import { createPlanningReviewReferences } from "./campaign-review-references";
 
 ensurePlanningAuditActionsRegistered();
-
-const campaignReviewService = createCampaignReviewService<AppTx>({
-  async createVerifiedSnapshot(): Promise<BriefSnapshot | null> {
-    return null;
-  },
-  async verifyApproval() {
-    return "unavailable";
-  },
-  captureBrandSnapshot: capturePlanningCampaignBrandSnapshot,
-});
 
 import {
   canonicalJson,
@@ -99,6 +89,9 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
     async dispatch(command: PlanningHttpCommand) {
       const actor = await requireActor();
       const workspaceId = command.scope.workspaceId;
+      const campaignReviewService = createCampaignReviewService(
+        createPlanningReviewReferences(actor),
+      );
       const path = command.segments.join("/");
       const body = command.body ?? {};
       const mutationRole =

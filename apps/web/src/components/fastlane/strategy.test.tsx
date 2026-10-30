@@ -13,6 +13,7 @@ import { Strategy } from "./strategy";
 
 const {
   planningFetch,
+  workspaceRequest,
   isCurrent,
   getGeneration,
   setGeneration,
@@ -26,6 +27,7 @@ const {
   let idempotencySequence = 0;
   return {
     planningFetch: vi.fn(),
+    workspaceRequest: vi.fn(),
     isCurrent: (value: number) => value === generation,
     getGeneration: () => generation,
     getWorkspaceId: () => workspaceId,
@@ -50,6 +52,10 @@ vi.mock("@/modules/planning/client/api", () => ({
     workspaceId: getWorkspaceId(),
     isCurrent,
   }),
+}));
+
+vi.mock("@/lib/client/api-fetch", () => ({
+  useWorkspaceApi: () => ({ request: workspaceRequest }),
 }));
 
 vi.mock("@/modules/publishing/client/calendar-client", () => ({
@@ -753,6 +759,135 @@ describe("Planner angle pagination", () => {
       .getAllByRole("listitem")
       .some((item) => item.textContent?.includes(value));
   }
+
+  function prepareReview() {
+    workspaceRequest.mockReset();
+    workspaceRequest.mockResolvedValue({
+      workspaceId: "workspace-1",
+      revision: 9,
+    });
+    const writes: RequestInit[] = [];
+    let version = 1;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath) {
+        if (init?.method === "PATCH") version += 1;
+        return Promise.resolve(campaign({ version, currentStep: 5 }));
+      }
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?"))
+        return Promise.resolve({ items: [], nextCursor: null });
+      if (path === `${campaignPath}/review`) {
+        if (!init) throw new Error("Review request is missing its options.");
+        writes.push(init);
+        return Promise.reject(new Error("Review dependency unavailable."));
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+    return writes;
+  }
+
+  it.each([0, 9])(
+    "submits the current Brand revision %i with the saved campaign version",
+    async (revision) => {
+      const writes = prepareReview();
+      workspaceRequest.mockResolvedValue({
+        workspaceId: "workspace-1",
+        revision,
+      });
+      render(
+        <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Submit brief for review" }),
+      );
+      await screen.findByText("Review dependency unavailable.");
+      expect(workspaceRequest).toHaveBeenCalledWith(
+        "/api/brand/:workspaceId/profile",
+      );
+      expect(writes).toHaveLength(1);
+      expect(JSON.parse(String(writes[0]?.body))).toEqual({
+        expectedVersion: 2,
+        brandRef: { kind: "current", expectedKnowledgeRevision: revision },
+      });
+    },
+  );
+
+  it("does not submit review if the Brand read fails, and fetches again on explicit retry", async () => {
+    const writes = prepareReview();
+    workspaceRequest.mockRejectedValueOnce(
+      new Error("Brand kit temporarily unavailable."),
+    );
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    const submit = await screen.findByRole("button", {
+      name: "Submit brief for review",
+    });
+    fireEvent.click(submit);
+    await screen.findByText("Brand kit temporarily unavailable.");
+    expect(writes).toHaveLength(0);
+    await waitFor(() => expect(submit).toHaveProperty("disabled", false));
+    workspaceRequest.mockResolvedValue({
+      workspaceId: "workspace-1",
+      revision: 10,
+    });
+    fireEvent.click(submit);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(JSON.parse(String(writes[0]?.body))).toMatchObject({
+      expectedVersion: 3,
+      brandRef: { kind: "current", expectedKnowledgeRevision: 10 },
+    });
+  });
+
+  it.each([
+    { workspaceId: "workspace-2", revision: 9 },
+    { workspaceId: "workspace-1", revision: -1 },
+    { workspaceId: "workspace-1", revision: 1.5 },
+    { workspaceId: "workspace-1", revision: "9" },
+  ])(
+    "rejects an invalid or differently scoped Brand profile: %j",
+    async (profile) => {
+      const writes = prepareReview();
+      workspaceRequest.mockResolvedValue(profile);
+      render(
+        <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Submit brief for review" }),
+      );
+      await screen.findByText(
+        "The current Brand kit could not be loaded. Try again.",
+      );
+      expect(writes).toHaveLength(0);
+    },
+  );
+
+  it("does not post a late Brand result after the selected workspace changes", async () => {
+    const writes = prepareReview();
+    const pending = deferred<{ workspaceId: string; revision: number }>();
+    workspaceRequest.mockReturnValue(pending.promise);
+    const view = render(
+      <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+    );
+    const submit = await screen.findByRole("button", {
+      name: "Submit brief for review",
+    });
+    fireEvent.click(submit);
+    await waitFor(() => expect(workspaceRequest).toHaveBeenCalledOnce());
+    fireEvent.click(submit);
+    expect(workspaceRequest).toHaveBeenCalledOnce();
+    setGeneration(2);
+    setWorkspaceId("workspace-2");
+    view.rerender(
+      <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+    );
+    await act(async () =>
+      pending.resolve({ workspaceId: "workspace-1", revision: 9 }),
+    );
+    expect(writes).toHaveLength(0);
+    expect(screen.queryByText("Review dependency unavailable.")).toBeNull();
+  });
 
   it("shows a direct-to-review preview in saved ID order and loads only on request", async () => {
     const selectedIds = ["older-second", "first", "unavailable-legacy"];

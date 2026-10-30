@@ -1,11 +1,11 @@
 # Review, approval and scheduling — Build Plan
 
 Branch: MichaelF/review-approval-scheduling
-Status: Stage 1/3 in_progress
+Status: Stage 2/3 in_progress
 
 ## Stages
-- [ ] **Stage 1: Production campaign review/approval adapters — CURRENT**
-- [ ] Stage 2: Publishing immutable placement review and schedule confirmation
+- [x] Stage 1: Production campaign review/approval adapters — done
+- [ ] **Stage 2: Publishing immutable placement review and schedule confirmation — CURRENT**
 - [ ] Stage 3: Studio controls, full isolated browser journey, independent review and fixes
 
 ## Requirements and contract
@@ -14,7 +14,7 @@ Implement the existing Planning and Publishing contracts in `docs/slowlane/featu
 
 Campaign review validates actual scoped Intelligence audience/angles and current Publishing organic account fingerprints in the same authorized AppTx. It captures current Brand knowledge and persists the immutable brief. Owner approval revalidates current frozen references and the exact brief/version. Missing paid-account authority remains unavailable, never assumed valid.
 
-Manual scheduling validates an approved campaign when supplied, an actual ready/approved Creative video, current authorized account/mode and Billing entitlement. Review stores an immutable full placement snapshot/digest; explicit confirmation rechecks it and atomically stores approval, media retention and one future job with scheduled placement state. No network operation runs under database locks. Scheduling creates local durable future work; it does not claim the content was published. Changing intent requires a fresh review; concurrency/idempotency must prevent duplicate jobs.
+Manual scheduling validates an approved campaign when supplied, an actual ready/approved Creative video, current authorized account/mode and Billing entitlement. Review stores an immutable full placement snapshot/digest, including asset/storage versions and execution approval/provenance IDs/digest; explicit confirmation rechecks it and atomically stores approval, media retention and one future job with scheduled placement state. No network operation runs under database locks. Scheduling creates local durable future work; it does not claim the content was published. Changing intent requires a fresh review; concurrency/idempotency must prevent duplicate jobs.
 
 The UI uses existing workspace-fenced API clients and accessible forms. The full proof must create/edit a campaign and a placement through actual browser controls, review, approve, confirm, reload and inspect Calendar plus persisted job/snapshot/review/retention state. No fixture may create the reviewed brief, approval, scheduled placement or job being tested. Isolated pre-existing provider account/media/entitlement fixtures may represent external producer boundaries, with exact setup disclosed and independent producer-contract checks retained; no live-provider acceptance is claimed. Prefer existing production producer adapters when preparing those fixtures.
 
@@ -40,3 +40,9 @@ Prior missing-Brand-reference fix and tests are uncommitted and preserved. Stage
 - Publishing account source version fingerprints include vault/grants/provider capabilities; status alone is insufficient.
 - Creative distribution adapter exists but requires authoritative evidence/storage wiring. Billing capacity runtime exists but Publishing composition currently passes null.
 - Current Publishing schema has immutable placement snapshots, reviews, jobs and retention tables; inspect constraints before adding migration.
+
+## Plan review corrections
+
+Independent review identified four valid Stage 2 requirements, adopted before implementation: persist full asset/storage/provenance identity in the immutable snapshot/digest; store explicit review expiry and temporary retention with transaction-safe expiry/promotion; persist placement revision/digest, deadline and required role in each scheduled job; and use durable command-key plus canonical intent digest/result with a unique schedule per placement revision. Repair existing Publishing commands SQL/Drizzle primary-key parity. Add native concurrent confirm/expiry and changed-provenance tests.
+
+Stage 1 complete: production references share the authenticated transaction, validate current organic account fingerprints and frozen context, and approval replays before dependency checks. Fixed account reference DTO casing. PGlite adapter tests 9 passed; focused repository/review group 22 passed; existing UI/Brand group passed after updating the intentional DTO assertion; tsc passed. Independent scoped adversarial review found no concrete issues. Stage 1 has no new UI flow; full successful UI review awaits populated producer fixtures in Stage 3.

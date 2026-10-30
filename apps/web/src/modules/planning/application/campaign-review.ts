@@ -11,6 +11,14 @@ export type CampaignReviewScope = {
 };
 
 export interface CampaignReviewRepository {
+  replayCampaignApproval?(input: {
+    workspaceId: string;
+    campaignId: string;
+    actorId: string;
+    expectedVersion: number;
+    briefId: string;
+    idempotencyKey: string;
+  }): Promise<Record<string, unknown> | null>;
   replayCampaignReview(input: {
     workspaceId: string;
     campaignId: string;
@@ -127,6 +135,14 @@ export function createCampaignReviewService<Tx>(
       briefId: string;
       idempotencyKey: string;
     }) {
+      const replay = await input.repository.replayCampaignApproval?.({
+        ...input.scope,
+        campaignId: input.campaignId,
+        expectedVersion: input.expectedVersion,
+        briefId: input.briefId,
+        idempotencyKey: input.idempotencyKey,
+      });
+      if (replay) return replay;
       const authorization = await references.verifyApproval(
         input.tx,
         input.scope,
