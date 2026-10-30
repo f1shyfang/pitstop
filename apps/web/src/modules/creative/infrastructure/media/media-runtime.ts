@@ -11,7 +11,7 @@ import {
 import { createMediaHandlers } from "../../presentation/media-handlers";
 import type { CreativeSql } from "../postgres-creative-repository";
 import { createAppMediaRecoverySql } from "./app-media-recovery-sql";
-import { createDecodedMediaProbe } from "./decoded-media-probe";
+import { createConfiguredMediaProbe } from "./configured-media-probe";
 import {
   createPostgresMediaRecoveryRepository,
   type MediaQuotaTerminalReconciler,
@@ -48,8 +48,8 @@ const unavailableProbe: MediaProbePort = { inspect: unavailable };
 /**
  * Composes the transaction-bound media, set, and persona handlers.
  * CRUD for drafts and sets remains available without object storage. Upload,
- * finalize, and private access return 503 unless both real quota and storage
- * adapters are supplied/configured.
+ * finalize, and private access require storage, request quota, decoding and
+ * Billing-backed recovery.
  */
 export function createCreativeMediaRuntime(
   identity: CreativeIdentityPort,
@@ -78,7 +78,7 @@ export function createCreativeMediaRuntime(
   let probe = dependencies.probe === undefined ? null : dependencies.probe;
   if (dependencies.probe === undefined && !probe) {
     try {
-      probe = createDecodedMediaProbe();
+      probe = createConfiguredMediaProbe();
     } catch {
       probe = null;
     }
