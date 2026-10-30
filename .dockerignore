@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+!**/.env.example
+**/.dataset-storage
+**/coverage
+**/dist
+**/*.tsbuildinfo
+.neon
+**/.DS_Store
