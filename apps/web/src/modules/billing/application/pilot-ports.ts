@@ -559,7 +559,7 @@ export interface PilotPorts {
   ): Promise<PilotReadSummary>;
 }
 
-/** Narrow first-owner transaction API; only the Intelligence create/archive path is bound. */
+/** Reserved type-only future contract for Intelligence create/archive; no executable factory or default binding exists. */
 export interface PilotFirstOwnerCapacityPorts {
   prepareOwnerCapacityInTransaction(
     tx: AppTx,
