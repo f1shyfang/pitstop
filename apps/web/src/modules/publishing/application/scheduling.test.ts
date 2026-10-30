@@ -20,7 +20,7 @@ const sourceId = "40000000-0000-4000-8000-000000000001";
 const approvalId = "50000000-0000-4000-8000-000000000001";
 const migrationPaths = [
   "../../../../drizzle/0007_publishing.sql",
-  "../../../../drizzle/0008_publishing_scheduling.sql",
+  "../../../../drizzle/0015_publishing_scheduling.sql",
 ].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 const openDatabases: PGlite[] = [];
 

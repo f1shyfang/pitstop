@@ -14,50 +14,65 @@ const jobs = [
 ];
 
 async function invoke(job, token) {
-  const response = await fetch(`https://slowlane.michaelfeng.me${job.path}`, {
-    method: "POST",
-    redirect: "error",
-    signal: AbortSignal.timeout(job.timeout),
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(job.body),
-  });
+  let response;
   try {
-    if (!response.ok || !response.body) throw new Error("Runner unavailable.");
-    const reader = response.body.getReader();
-    const chunks = [];
-    let size = 0;
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > 16_384) throw new Error("Runner response exceeds limit.");
-        chunks.push(value);
-      }
-    } finally {
-      await reader.cancel();
-    }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    const payload = JSON.parse(new TextDecoder().decode(bytes));
-    const result = job.name === "brand" ? payload.data : payload;
-    if (!result || !Number.isSafeInteger(result.failed) || result.failed < 0)
-      throw new Error("Runner response is invalid.");
-    console.info("brand-jobs", {
-      runner: job.name,
-      status: response.status,
-      failed: result.failed,
+    response = await fetch(`https://slowlane.michaelfeng.me${job.path}`, {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(job.timeout),
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(job.body),
     });
-    if (result.failed > 0) throw new Error("Runner reported failed work.");
-  } finally {
-    if (!response.body?.locked) await response.body?.cancel();
+    try {
+      if (!response.ok || !response.body)
+        throw new Error("Runner unavailable.");
+      const reader = response.body.getReader();
+      const chunks = [];
+      let size = 0;
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 16_384) throw new Error("Runner response exceeds limit.");
+          chunks.push(value);
+        }
+      } finally {
+        await reader.cancel();
+      }
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      const payload = JSON.parse(new TextDecoder().decode(bytes));
+      const result = job.name === "brand" ? payload.data : payload;
+      if (!result || !Number.isSafeInteger(result.failed) || result.failed < 0)
+        throw new Error("Runner response is invalid.");
+      console.info("brand-jobs", {
+        runner: job.name,
+        status: response.status,
+        failed: result.failed,
+      });
+      if (result.failed > 0) throw new Error("Runner reported failed work.");
+    } finally {
+      if (!response.body?.locked) await response.body?.cancel();
+    }
+  } catch (error) {
+    console.error("brand-jobs", {
+      runner: job.name,
+      status: response?.status ?? null,
+      errorClass: ["TypeError", "TimeoutError", "AbortError", "Error"].includes(
+        error?.name,
+      )
+        ? error.name
+        : "unknown",
+    });
+    throw new Error("Runner invocation failed.");
   }
 }
 

@@ -571,6 +571,9 @@ export function createMediaQuota(
         "A live Creative completion service capability is required",
       );
     }
+    await tx.execute(
+      sql`select id from identity_workspaces where id=${facts.workspaceId} for update`,
+    );
     const verified = await evidence.verifyAndAuditTerminalUpload(tx, facts);
     if (
       !verified.auditId ||

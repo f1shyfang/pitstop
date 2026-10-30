@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import { IdentityError } from "@/lib/api/errors";
 import { requireActor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
-import type { PilotMeterSnapshot } from "../application/pilot-ports";
+import type {
+  PilotMeterSnapshot,
+  PilotPorts,
+} from "../application/pilot-ports";
 import type { PilotMeter } from "../domain/pilot-policy";
 import { PILOT_POLICY_VERSION } from "../domain/pilot-policy";
 import { PilotPersistenceError } from "../infrastructure/pilot-repository";
@@ -41,6 +44,7 @@ type PilotMeterSummary = Record<PilotMeter, PilotMeterSnapshot>;
 
 export async function getPilotSummary(
   workspaceId: string,
+  composedRuntime?: PilotPorts,
 ): Promise<{ requestId: string; summary: PilotSummaryDto }> {
   const requestId = randomUUID();
   const actor = await requireActor();
@@ -52,7 +56,9 @@ export async function getPilotSummary(
       "member",
     );
     try {
-      const decision = await runtime.readPilotUsageInTransaction(tx, context);
+      const decision = await (
+        composedRuntime ?? runtime
+      ).readPilotUsageInTransaction(tx, context);
       return {
         state: decision.state,
         policyVersion: decision.policyVersion,

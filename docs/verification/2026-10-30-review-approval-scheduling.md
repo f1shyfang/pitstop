@@ -2,11 +2,28 @@
 
 Implemented on `MichaelF/review-approval-scheduling`, based on `09e0c257c1f51bdac34d308fdd2097bb0e9f7f25`. Local implementation commits bind Planning review/approval references and add immutable Publishing review/confirmation; the final UI and verification skill update follow them. No deployment or production database migration was performed.
 
+## Main reconciliation validation
+
+Merged current `main` at `c0bfc78e5abf4dd9fb2bc5e8a622bc1d9235d8b9` into PR #57. Resolved the shared migration-slot conflict by preserving main's canonical snapshot `0008` and Billing migration `0014`, then appending scheduling as `0015_publishing_scheduling.sql` at journal index 9 with snapshot `0009`. Independent review confirms snapshot lineage, preservation of the pilot-storage schema and the intended Publishing-only delta. The scheduling SQL is unchanged; its compatibility guard is retained. Added an upgrade test from all nine current-main migrations in addition to the older-history and fresh-database cases.
+
+Post-merge results:
+
+- Review/approval/scheduling/migrations group: **114 passed** across ten files.
+- Chat/Billing/media group: **58 passed** across ten files. Its twelve initially skipped native cases were subsequently enabled against a separate database in the attested local cluster.
+- Native scheduling concurrency: **2 passed**.
+- Native Billing/Creative storage group: **29 passed** across three files; two native-only concurrency cases are intentionally skipped in the PGlite half and executed in the native half. Groups overlap and are not summed.
+- TypeScript, Biome on conflict-resolution files, `git diff --check`, and independent merge review pass.
+- Full authenticated browser run: **all 15 checks passed**, including live Relay completion/reopening and partial-response Stop using the previously authorized existing OpenAI key. Browser errors are empty. Campaign review/approval, edited placement review/confirmation, reloaded Calendar and scoped SQL proof all pass with ten journaled migrations. Anonymous CTA/protected-Home navigation also passes.
+
+Retained evidence: `/Users/mf/.codex/verification/slowlane/20261030-pr57-main-reconciliation/`. `source-state.json` and `verified-source.diff` attribute all 37 changed application/migration files to the tested isolated copy. `local-checks.json` records test groups and skip explanations. Clerk fixtures, local app/PostgreSQL, the secondary native-test database and disposable scratch were cleaned, while evidence survived. External producer boundaries below still apply; no live social publication or production DB mutation occurred.
+
+The following sections retain the implementation details and original pre-merge validation history.
+
 ## Behavior
 
 Brief review sends the current Brand revision and validates the workspace's actual audience, selected active angles and current organic account fingerprints. Approval revalidates the frozen brief. Studio now offers placement review and explicit approval/scheduling for eligible ready videos. Confirmation rechecks account/campaign/entitlement/media provenance, promotes temporary media retention, and atomically writes approval and one future job bound to the immutable snapshot revision/digest, deadline and required role. Durable command replay and native locking prevent duplicate jobs on retries/concurrent confirmation.
 
-The UI invalidates review when intent changes, offers a fresh review after expiry, preserves command keys after network loss, prevents parent-dialog Escape from discarding in-flight scheduling, and removes the approval action after success. Migration `0008_publishing_scheduling.sql` is additive and includes short explicit retention constraint names and existing command-primary-key parity handling.
+The UI invalidates review when intent changes, offers a fresh review after expiry, preserves command keys after network loss, prevents parent-dialog Escape from discarding in-flight scheduling, and removes the approval action after success. Migration `0015_publishing_scheduling.sql` (renumbered from the branch-only `0008` during main reconciliation) is additive and includes short explicit retention constraint names and existing command-primary-key parity handling.
 
 ## Verification
 

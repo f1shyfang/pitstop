@@ -93,6 +93,9 @@ const native = describe.skipIf(!connectionString)(
       let migration = await read("0003_identity_foundation.sql");
       migration = migration.replaceAll('"public".', `"${schema}".`);
       await runMigration(migration);
+      await db.unsafe(
+        "ALTER TABLE identity_operations ADD COLUMN purpose varchar(32) NOT NULL DEFAULT 'workspace_create'",
+      );
       await db`insert into users (id,email) values (${secondLegacy},'legacy@example.test')`;
       await db`insert into users (id,clerk_user_id,email) values (${owner},'user_owner_test','owner@example.test')`;
       const options = {

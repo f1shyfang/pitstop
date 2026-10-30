@@ -33,12 +33,13 @@ import { createCreativeRunnerHandler } from "../presentation/runner-handler";
 import { createScriptHandlers } from "../presentation/script-handlers";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { createPostgresGenerationAccess } from "./generation-access";
-import { createDecodedMediaProbe } from "./media/decoded-media-probe";
+import { createConfiguredMediaProbe } from "./media/configured-media-probe";
 import {
   createCreativeMediaQuotaEvidencePort,
   verifyCreativeMediaRecoveryScope,
 } from "./media/media-quota-evidence";
 import { createCreativeMediaRuntime } from "./media/media-runtime";
+import { createCreativeMediaQuotaTerminalReconciler } from "./media/media-storage-quota-facade";
 import type { MediaQuotaTerminalReconciler } from "./media/postgres-media-recovery-repository";
 import { createRequestMediaQuota } from "./media/request-media-quota";
 import { createS3PrivateMediaStorageFromEnv } from "./media/s3-private-storage";
@@ -165,7 +166,7 @@ export function getCreativeRuntime() {
     })();
     const probe = (() => {
       try {
-        return createDecodedMediaProbe();
+        return createConfiguredMediaProbe();
       } catch {
         return null;
       }
@@ -298,11 +299,8 @@ export function getCreativeRuntime() {
             identity: sharedCreativeIdentity,
             billing: mediaBilling,
           }),
-        terminalQuotaReconcile: (tx, facts) =>
-          mediaBilling.mediaQuota.reconcileVerifiedUpload(
-            tx as import("@/lib/db").AppTx,
-            facts,
-          ),
+        terminalQuotaReconcile:
+          createCreativeMediaQuotaTerminalReconciler(mediaBilling),
       },
     });
     return activeRuntime;

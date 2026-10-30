@@ -52,6 +52,11 @@ async function fixture() {
       await readFile(join(process.cwd(), "drizzle", migration), "utf8"),
     );
   }
+  // This fixture stops before the canonical enrollment migration, while the
+  // application schema includes its identity_operations purpose column.
+  await embedded.exec(
+    "ALTER TABLE identity_operations ADD COLUMN purpose varchar(32) NOT NULL DEFAULT 'workspace_create'",
+  );
   const db = drizzle(embedded, { schema: databaseSchema }) as unknown as AppDb;
   dbHarness.database = db;
   const clerkUserId = `clerk_${randomUUID()}`;

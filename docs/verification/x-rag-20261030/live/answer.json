@@ -3,7 +3,9 @@
   "statements": [
     {
       "text": "Start with a concrete detail, explain what changed, and then show the lesson; avoid vague promises.",
-      "sourceIds": ["S1"]
+      "sourceIds": [
+        "S1"
+      ]
     }
   ],
   "sources": [

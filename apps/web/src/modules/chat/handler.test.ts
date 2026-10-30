@@ -247,3 +247,126 @@ describe("persistent chat HTTP boundary", () => {
     expect(finish.mock.calls[0][3]).toEqual([message]);
   });
 });
+
+describe("main Relay post library", () => {
+  const reply = {
+    workspaceId: randomUUID(),
+    workspaceName: "X post library",
+    answer: {
+      status: "answered" as const,
+      statements: [{ text: "Grounded answer", sourceIds: ["S1"] }],
+      sources: [
+        {
+          sourceId: "S1",
+          postId: randomUUID(),
+          revisionId: randomUUID(),
+          platform: "x" as const,
+          author: "Private author",
+          body: "Source body",
+          truncated: false,
+        },
+      ],
+      model: "small-answer",
+      promptVersion: "v1",
+      usage: null,
+    },
+  };
+  function library() {
+    return { answer: vi.fn(async () => reply), read: vi.fn(async () => reply) };
+  }
+  it("answers in the main stream with citations, without a planner or general chat call", async () => {
+    const lib = library();
+    const response = await createChatHandler(
+      async () => "user-1",
+      repository,
+      lib,
+    )(
+      request({
+        ...input(),
+        message: {
+          ...message,
+          parts: [{ type: "text", text: "/posts Find cloud examples" }],
+        },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain('"type":"data-library"');
+    expect(body).toContain("Grounded answer");
+    expect(body).toContain("Source body");
+    expect(generate).not.toHaveBeenCalled();
+    expect(lib.answer).toHaveBeenCalledWith(
+      "user-1",
+      "Find cloud examples",
+      expect.any(AbortSignal),
+    );
+    const saved = JSON.stringify(finish.mock.calls[0][3]);
+    expect(saved).toContain("Grounded answer");
+    expect(saved).not.toContain("Source body");
+    expect(saved).not.toContain("Private author");
+  });
+  it("does not publish or save an answer when source access changes", async () => {
+    const lib = library();
+    lib.read.mockRejectedValue(new ChatError(403, "Source access changed"));
+    const response = await createChatHandler(
+      async () => "user-1",
+      repository,
+      lib,
+    )(
+      request({
+        ...input(),
+        message: {
+          ...message,
+          parts: [{ type: "text", text: "/posts Find cloud examples" }],
+        },
+      }),
+    );
+    expect(response.status).toBe(403);
+    expect(JSON.stringify(finish.mock.calls[0][3])).not.toContain(
+      "Grounded answer",
+    );
+    expect(generate).not.toHaveBeenCalled();
+  });
+  it("rejects oversized library questions without spending", async () => {
+    const lib = library();
+    const response = await createChatHandler(
+      async () => "user-1",
+      repository,
+      lib,
+    )(
+      request({
+        ...input(),
+        message: {
+          ...message,
+          parts: [{ type: "text", text: `/posts ${"x".repeat(2001)}` }],
+        },
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(lib.answer).not.toHaveBeenCalled();
+    expect(begin).not.toHaveBeenCalled();
+  });
+  it("keeps library-derived text out of subsequent general-model context and retains its source references", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-only");
+    const previous: UIMessage = {
+      id: "library",
+      role: "assistant",
+      parts: [{ type: "data-library", data: reply }],
+    };
+    get.mockResolvedValue({ id, messages: [previous], version: 0 });
+    stream("General reply");
+    await (await handle(request(input()))).text();
+    expect(JSON.stringify(generate.mock.calls[0][0].messages)).not.toContain(
+      "Grounded answer",
+    );
+    expect(JSON.stringify(generate.mock.calls[0][0].messages)).not.toContain(
+      "Source body",
+    );
+    expect(JSON.stringify(finish.mock.calls[0][3])).toContain(
+      '"type":"data-library"',
+    );
+    expect(JSON.stringify(finish.mock.calls[0][3])).not.toContain(
+      "Source body",
+    );
+  });
+});

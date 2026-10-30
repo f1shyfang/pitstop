@@ -1,5 +1,5 @@
 {
-  "id": "caf6ca22-d16d-4b9d-b3b9-f4a2e8951bd8",
+  "id": "f50efed6-6e0b-495b-b9e8-0e4457e8f686",
   "prevId": "07d98fba-f00f-4e8b-9b48-408315725401",
   "version": "7",
   "dialect": "postgresql",
@@ -943,6 +943,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "purpose": {
+          "name": "purpose",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'workspace_create'"
+        },
         "payload_hash": {
           "name": "payload_hash",
           "type": "varchar(64)",
@@ -993,7 +1000,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "identity_operations_purpose_check": {
+          "name": "identity_operations_purpose_check",
+          "value": "\"identity_operations\".\"purpose\" IN ('workspace_create','pilot_owner_enrollment')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.identity_preferences": {
@@ -9342,6 +9354,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "quota_ledger_family": {
+          "name": "quota_ledger_family",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "context": {
           "name": "context",
           "type": "varchar(32)",
@@ -9557,6 +9575,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "creative_media_quota_ledger_family_check": {
+          "name": "creative_media_quota_ledger_family_check",
+          "value": "\"creative_media\".\"quota_ledger_family\" IS NULL OR \"creative_media\".\"quota_ledger_family\" IN ('legacy', 'pilot')"
+        },
         "creative_media_context_check": {
           "name": "creative_media_context_check",
           "value": "\"creative_media\".\"context\" IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video', 'pronunciation_audio', 'generated_output')"
@@ -11063,12 +11085,7 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {
-        "publishing_commands_workspace_id_command_key_pk": {
-          "name": "publishing_commands_workspace_id_command_key_pk",
-          "columns": ["workspace_id", "command_key"]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -11522,30 +11539,6 @@
           "notNull": true,
           "default": 0
         },
-        "placement_revision": {
-          "name": "placement_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "snapshot_digest": {
-          "name": "snapshot_digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "execution_deadline": {
-          "name": "execution_deadline",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "required_role": {
-          "name": "required_role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -11554,36 +11547,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "publishing_jobs_revision_publish_uq": {
-          "name": "publishing_jobs_revision_publish_uq",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "placement_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "placement_revision",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"publishing_jobs\".\"job_kind\" = 'publish' AND \"publishing_jobs\".\"placement_revision\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "publishing_jobs_workspace_id_identity_workspaces_id_fk": {
           "name": "publishing_jobs_workspace_id_identity_workspaces_id_fk",
@@ -12095,66 +12059,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "asset_version": {
-          "name": "asset_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "immutable_object_version": {
-          "name": "immutable_object_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "execution_approval_id": {
-          "name": "execution_approval_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "provenance_source_id": {
-          "name": "provenance_source_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "provenance_approval_digest": {
-          "name": "provenance_approval_digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "account_source_version": {
-          "name": "account_source_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "campaign_id": {
-          "name": "campaign_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "campaign_version": {
-          "name": "campaign_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "campaign_brief_id": {
-          "name": "campaign_brief_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_expires_at": {
-          "name": "review_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -12455,132 +12359,6 @@
         "publishing_policies_workspace_id_account_id_mode_pk": {
           "name": "publishing_policies_workspace_id_account_id_mode_pk",
           "columns": ["workspace_id", "account_id", "mode"]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.publishing_review_retentions": {
-      "name": "publishing_review_retentions",
-      "schema": "",
-      "columns": {
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "placement_id": {
-          "name": "placement_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "media_id": {
-          "name": "media_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "creative_version_id": {
-          "name": "creative_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "asset_version": {
-          "name": "asset_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "released_at": {
-          "name": "released_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "publishing_review_retentions_expiry_idx": {
-          "name": "publishing_review_retentions_expiry_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "publishing_review_retentions_media_idx": {
-          "name": "publishing_review_retentions_media_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "creative_version_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"publishing_review_retentions\".\"released_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "publishing_review_retention_snapshot_fk": {
-          "name": "publishing_review_retention_snapshot_fk",
-          "tableFrom": "publishing_review_retentions",
-          "tableTo": "publishing_placement_snapshots",
-          "columnsFrom": ["workspace_id", "placement_id", "revision"],
-          "columnsTo": ["workspace_id", "placement_id", "revision"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "publishing_review_retentions_pk": {
-          "name": "publishing_review_retentions_pk",
-          "columns": ["workspace_id", "placement_id", "revision"]
         }
       },
       "uniqueConstraints": {},
@@ -20049,6 +19827,2534 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_actor_slots": {
+      "name": "billing_pilot_actor_slots",
+      "schema": "",
+      "columns": {
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "policy_version": {
+          "name": "policy_version",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slot_ordinal": {
+          "name": "slot_ordinal",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_operation_id": {
+          "name": "source_operation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_actor_slots_actor_id_fkey": {
+          "name": "billing_pilot_actor_slots_actor_id_fkey",
+          "tableFrom": "billing_pilot_actor_slots",
+          "tableTo": "users",
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_actor_slots_policy_version_fkey": {
+          "name": "billing_pilot_actor_slots_policy_version_fkey",
+          "tableFrom": "billing_pilot_actor_slots",
+          "tableTo": "billing_pilot_policies",
+          "columnsFrom": ["policy_version"],
+          "columnsTo": ["policy_version"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_actor_slots_grant_fk": {
+          "name": "billing_pilot_actor_slots_grant_fk",
+          "tableFrom": "billing_pilot_actor_slots",
+          "tableTo": "billing_pilot_grants",
+          "columnsFrom": ["grant_id", "workspace_id", "actor_id"],
+          "columnsTo": ["id", "workspace_id", "issued_by"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "billing_pilot_actor_slots_pk": {
+          "name": "billing_pilot_actor_slots_pk",
+          "columns": ["actor_id", "policy_version", "slot_ordinal"]
+        }
+      },
+      "uniqueConstraints": {
+        "billing_pilot_actor_slots_workspace_unique": {
+          "name": "billing_pilot_actor_slots_workspace_unique",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id"]
+        },
+        "billing_pilot_actor_slots_grant_unique": {
+          "name": "billing_pilot_actor_slots_grant_unique",
+          "nullsNotDistinct": false,
+          "columns": ["grant_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_actor_slots_ordinal_check": {
+          "name": "billing_pilot_actor_slots_ordinal_check",
+          "value": "\"billing_pilot_actor_slots\".\"slot_ordinal\" IN (1, 2)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_allocation_generations": {
+      "name": "billing_pilot_allocation_generations",
+      "schema": "",
+      "columns": {
+        "allocation_id": {
+          "name": "allocation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter": {
+          "name": "meter",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "backing": {
+          "name": "backing",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opening_header_id": {
+          "name": "opening_header_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opening_entry_ordinal": {
+          "name": "opening_entry_ordinal",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "birth_operation_id": {
+          "name": "birth_operation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "current_effect_id": {
+          "name": "current_effect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "current_storage_effect_id": {
+          "name": "current_storage_effect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "row_version": {
+          "name": "row_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_allocation_generations_grant_fk": {
+          "name": "billing_pilot_allocation_generations_grant_fk",
+          "tableFrom": "billing_pilot_allocation_generations",
+          "tableTo": "billing_pilot_resource_allocations",
+          "columnsFrom": ["allocation_id", "workspace_id", "grant_id", "meter"],
+          "columnsTo": ["id", "workspace_id", "grant_id", "meter"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_allocation_generations_opening_fk": {
+          "name": "billing_pilot_allocation_generations_opening_fk",
+          "tableFrom": "billing_pilot_allocation_generations",
+          "tableTo": "billing_pilot_opening_entries",
+          "columnsFrom": [
+            "opening_header_id",
+            "workspace_id",
+            "grant_id",
+            "meter",
+            "opening_entry_ordinal"
+          ],
+          "columnsTo": [
+            "header_id",
+            "workspace_id",
+            "grant_id",
+            "meter",
+            "entry_ordinal"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_allocation_generations_reservation_fk": {
+          "name": "billing_pilot_allocation_generations_reservation_fk",
+          "tableFrom": "billing_pilot_allocation_generations",
+          "tableTo": "billing_pilot_reservations",
+          "columnsFrom": ["reservation_id", "workspace_id", "grant_id"],
+          "columnsTo": ["id", "workspace_id", "grant_id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_allocation_generations_line_fk": {
+          "name": "billing_pilot_allocation_generations_line_fk",
+          "tableFrom": "billing_pilot_allocation_generations",
+          "tableTo": "billing_pilot_reservation_lines",
+          "columnsFrom": ["reservation_id", "workspace_id", "meter"],
+          "columnsTo": ["reservation_id", "workspace_id", "meter"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_allocation_generations_current_effect_fk": {
+          "name": "billing_pilot_allocation_generations_current_effect_fk",
+          "tableFrom": "billing_pilot_allocation_generations",
+          "tableTo": "billing_pilot_capacity_effects",
+          "columnsFrom": [
+            "current_effect_id",
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ],
+          "columnsTo": [
+            "id",
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_allocation_generations_storage_effect_fk": {
+          "name": "billing_pilot_allocation_generations_storage_effect_fk",
+          "tableFrom": "billing_pilot_allocation_generations",
+          "tableTo": "billing_pilot_storage_effects",
+          "columnsFrom": [
+            "current_storage_effect_id",
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ],
+          "columnsTo": [
+            "id",
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "billing_pilot_allocation_generations_pk": {
+          "name": "billing_pilot_allocation_generations_pk",
+          "columns": ["allocation_id", "generation"]
+        }
+      },
+      "uniqueConstraints": {
+        "billing_pilot_allocation_generations_scope_unique": {
+          "name": "billing_pilot_allocation_generations_scope_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ]
+        },
+        "billing_pilot_allocation_generations_opening_unique": {
+          "name": "billing_pilot_allocation_generations_opening_unique",
+          "nullsNotDistinct": false,
+          "columns": ["opening_header_id", "meter", "opening_entry_ordinal"]
+        },
+        "billing_pilot_allocation_generations_reservation_unique": {
+          "name": "billing_pilot_allocation_generations_reservation_unique",
+          "nullsNotDistinct": false,
+          "columns": ["reservation_id", "meter"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_allocation_generations_meter_effect_check": {
+          "name": "billing_pilot_allocation_generations_meter_effect_check",
+          "value": "(\"billing_pilot_allocation_generations\".\"meter\"='storage.bytes' AND \"billing_pilot_allocation_generations\".\"current_effect_id\" IS NULL) OR (\"billing_pilot_allocation_generations\".\"meter\"<>'storage.bytes' AND \"billing_pilot_allocation_generations\".\"current_storage_effect_id\" IS NULL)"
+        },
+        "billing_pilot_allocation_generations_effect_backing_check": {
+          "name": "billing_pilot_allocation_generations_effect_backing_check",
+          "value": "(\"billing_pilot_allocation_generations\".\"backing\"='opening_capacity' AND \"billing_pilot_allocation_generations\".\"opening_header_id\" IS NOT NULL AND \"billing_pilot_allocation_generations\".\"opening_entry_ordinal\" IS NOT NULL AND \"billing_pilot_allocation_generations\".\"reservation_id\" IS NULL) OR (\"billing_pilot_allocation_generations\".\"backing\"='pilot_reservation' AND \"billing_pilot_allocation_generations\".\"reservation_id\" IS NOT NULL AND \"billing_pilot_allocation_generations\".\"opening_header_id\" IS NULL AND \"billing_pilot_allocation_generations\".\"opening_entry_ordinal\" IS NULL)"
+        },
+        "billing_pilot_allocation_generations_state_check": {
+          "name": "billing_pilot_allocation_generations_state_check",
+          "value": "\"billing_pilot_allocation_generations\".\"state\" IN ('held','used','released') AND \"billing_pilot_allocation_generations\".\"quantity\" BETWEEN 1 AND 9000000000000000 AND \"billing_pilot_allocation_generations\".\"row_version\" BETWEEN 1 AND 9000000000000000 AND \"billing_pilot_allocation_generations\".\"generation\" BETWEEN 1 AND 9000000000000000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_capacity_effects": {
+      "name": "billing_pilot_capacity_effects",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "allocation_id": {
+          "name": "allocation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter": {
+          "name": "meter",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "producer": {
+          "name": "producer",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operation_id": {
+          "name": "operation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "domain_operation": {
+          "name": "domain_operation",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_key": {
+          "name": "request_key",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_digest": {
+          "name": "request_digest",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "intent_hash": {
+          "name": "intent_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effect": {
+          "name": "effect",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "previous_resource_version": {
+          "name": "previous_resource_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "current_resource_version": {
+          "name": "current_resource_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before_state": {
+          "name": "before_state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "after_state": {
+          "name": "after_state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "units": {
+          "name": "units",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "audit_id": {
+          "name": "audit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "evidence_revision": {
+          "name": "evidence_revision",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result_hash": {
+          "name": "result_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_capacity_effects_generation_fk": {
+          "name": "billing_pilot_capacity_effects_generation_fk",
+          "tableFrom": "billing_pilot_capacity_effects",
+          "tableTo": "billing_pilot_allocation_generations",
+          "columnsFrom": [
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ],
+          "columnsTo": [
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_capacity_effects_actor_id_fkey": {
+          "name": "billing_pilot_capacity_effects_actor_id_fkey",
+          "tableFrom": "billing_pilot_capacity_effects",
+          "tableTo": "users",
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_capacity_effects_audit_id_fkey": {
+          "name": "billing_pilot_capacity_effects_audit_id_fkey",
+          "tableFrom": "billing_pilot_capacity_effects",
+          "tableTo": "identity_audit_events",
+          "columnsFrom": ["audit_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_pilot_capacity_effects_scope_unique": {
+          "name": "billing_pilot_capacity_effects_scope_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ]
+        },
+        "billing_pilot_capacity_effects_request_scope_unique": {
+          "name": "billing_pilot_capacity_effects_request_scope_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id"
+          ]
+        },
+        "billing_pilot_capacity_effects_audit_unique": {
+          "name": "billing_pilot_capacity_effects_audit_unique",
+          "nullsNotDistinct": false,
+          "columns": ["audit_id"]
+        },
+        "billing_pilot_capacity_effects_operation_unique": {
+          "name": "billing_pilot_capacity_effects_operation_unique",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "producer", "operation_id"]
+        },
+        "billing_pilot_capacity_effects_generation_effect_unique": {
+          "name": "billing_pilot_capacity_effects_generation_effect_unique",
+          "nullsNotDistinct": false,
+          "columns": ["allocation_id", "generation", "effect"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_capacity_effects_effect_check": {
+          "name": "billing_pilot_capacity_effects_effect_check",
+          "value": "(\"billing_pilot_capacity_effects\".\"effect\"='create' AND \"billing_pilot_capacity_effects\".\"before_state\"='held' AND \"billing_pilot_capacity_effects\".\"after_state\"='used' AND \"billing_pilot_capacity_effects\".\"previous_resource_version\" IS NULL) OR (\"billing_pilot_capacity_effects\".\"effect\"='restore' AND \"billing_pilot_capacity_effects\".\"before_state\"='held' AND \"billing_pilot_capacity_effects\".\"after_state\"='used' AND \"billing_pilot_capacity_effects\".\"previous_resource_version\" IS NOT NULL AND \"billing_pilot_capacity_effects\".\"current_resource_version\">\"billing_pilot_capacity_effects\".\"previous_resource_version\") OR (\"billing_pilot_capacity_effects\".\"effect\"='archive' AND \"billing_pilot_capacity_effects\".\"before_state\"='used' AND \"billing_pilot_capacity_effects\".\"after_state\"='released' AND \"billing_pilot_capacity_effects\".\"previous_resource_version\" IS NOT NULL AND \"billing_pilot_capacity_effects\".\"current_resource_version\">\"billing_pilot_capacity_effects\".\"previous_resource_version\")"
+        },
+        "billing_pilot_capacity_effects_kind_check": {
+          "name": "billing_pilot_capacity_effects_kind_check",
+          "value": "(\"billing_pilot_capacity_effects\".\"meter\"='intelligence.competitors' AND \"billing_pilot_capacity_effects\".\"producer\"='intelligence' AND \"billing_pilot_capacity_effects\".\"domain_operation\" IN ('intelligence.competitor.create','intelligence.competitor.archive','intelligence.competitor.restore')) OR (\"billing_pilot_capacity_effects\".\"meter\"='planning.campaigns' AND \"billing_pilot_capacity_effects\".\"producer\"='planning' AND \"billing_pilot_capacity_effects\".\"domain_operation\" IN ('planning.campaign.create','planning.campaign.archive','planning.campaign.restore')) OR (\"billing_pilot_capacity_effects\".\"meter\"='advertising.campaigns' AND \"billing_pilot_capacity_effects\".\"producer\"='advertising' AND \"billing_pilot_capacity_effects\".\"domain_operation\" IN ('advertising.campaign.create','advertising.campaign.archive','advertising.campaign.restore'))"
+        },
+        "billing_pilot_capacity_effects_domain_effect_check": {
+          "name": "billing_pilot_capacity_effects_domain_effect_check",
+          "value": "(\"billing_pilot_capacity_effects\".\"effect\"='create' AND \"billing_pilot_capacity_effects\".\"domain_operation\" IN ('intelligence.competitor.create','planning.campaign.create','advertising.campaign.create')) OR (\"billing_pilot_capacity_effects\".\"effect\"='archive' AND \"billing_pilot_capacity_effects\".\"domain_operation\" IN ('intelligence.competitor.archive','planning.campaign.archive','advertising.campaign.archive')) OR (\"billing_pilot_capacity_effects\".\"effect\"='restore' AND \"billing_pilot_capacity_effects\".\"domain_operation\" IN ('intelligence.competitor.restore','planning.campaign.restore','advertising.campaign.restore'))"
+        },
+        "billing_pilot_capacity_effects_value_check": {
+          "name": "billing_pilot_capacity_effects_value_check",
+          "value": "\"billing_pilot_capacity_effects\".\"generation\" BETWEEN 1 AND 9000000000000000 AND \"billing_pilot_capacity_effects\".\"current_resource_version\" BETWEEN 1 AND 9000000000000000 AND (\"billing_pilot_capacity_effects\".\"previous_resource_version\" IS NULL OR \"billing_pilot_capacity_effects\".\"previous_resource_version\" BETWEEN 1 AND 9000000000000000) AND \"billing_pilot_capacity_effects\".\"units\"=1"
+        },
+        "billing_pilot_capacity_effects_hash_check": {
+          "name": "billing_pilot_capacity_effects_hash_check",
+          "value": "\"billing_pilot_capacity_effects\".\"intent_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_capacity_effects\".\"result_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_capacity_effects\".\"request_digest\" ~ '^[0-9a-f]{64,128}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_capacity_request_bindings": {
+      "name": "billing_pilot_capacity_request_bindings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "domain_operation": {
+          "name": "domain_operation",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_key": {
+          "name": "request_key",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_digest": {
+          "name": "request_digest",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "state": {
+          "name": "state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "allocation_id": {
+          "name": "allocation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generation": {
+          "name": "generation",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resource_id": {
+          "name": "resource_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "operation_id": {
+          "name": "operation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "effect_id": {
+          "name": "effect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "audit_id": {
+          "name": "audit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scrub_audit_id": {
+          "name": "scrub_audit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "scrubbed_at": {
+          "name": "scrubbed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_capacity_request_bindings_actor_id_fkey": {
+          "name": "billing_pilot_capacity_request_bindings_actor_id_fkey",
+          "tableFrom": "billing_pilot_capacity_request_bindings",
+          "tableTo": "users",
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_capacity_request_bindings_grant_fk": {
+          "name": "billing_pilot_capacity_request_bindings_grant_fk",
+          "tableFrom": "billing_pilot_capacity_request_bindings",
+          "tableTo": "billing_pilot_grants",
+          "columnsFrom": ["grant_id", "workspace_id"],
+          "columnsTo": ["id", "workspace_id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_capacity_request_bindings_effect_fk": {
+          "name": "billing_pilot_capacity_request_bindings_effect_fk",
+          "tableFrom": "billing_pilot_capacity_request_bindings",
+          "tableTo": "billing_pilot_capacity_effects",
+          "columnsFrom": [
+            "effect_id",
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_capacity_request_bindings_audit_id_fkey": {
+          "name": "billing_pilot_capacity_request_bindings_audit_id_fkey",
+          "tableFrom": "billing_pilot_capacity_request_bindings",
+          "tableTo": "identity_audit_events",
+          "columnsFrom": ["audit_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_capacity_request_bindings_scrub_audit_id_fkey": {
+          "name": "billing_pilot_capacity_request_bindings_scrub_audit_id_fkey",
+          "tableFrom": "billing_pilot_capacity_request_bindings",
+          "tableTo": "identity_audit_events",
+          "columnsFrom": ["scrub_audit_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "billing_pilot_capacity_request_bindings_pk": {
+          "name": "billing_pilot_capacity_request_bindings_pk",
+          "columns": [
+            "workspace_id",
+            "actor_id",
+            "domain_operation",
+            "request_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "billing_pilot_capacity_request_bindings_id_unique": {
+          "name": "billing_pilot_capacity_request_bindings_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id"]
+        },
+        "billing_pilot_capacity_request_bindings_audit_unique": {
+          "name": "billing_pilot_capacity_request_bindings_audit_unique",
+          "nullsNotDistinct": false,
+          "columns": ["audit_id"]
+        },
+        "billing_pilot_capacity_request_bindings_scrub_audit_unique": {
+          "name": "billing_pilot_capacity_request_bindings_scrub_audit_unique",
+          "nullsNotDistinct": false,
+          "columns": ["scrub_audit_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_capacity_request_bindings_domain_check": {
+          "name": "billing_pilot_capacity_request_bindings_domain_check",
+          "value": "\"billing_pilot_capacity_request_bindings\".\"domain_operation\" IN ('intelligence.competitor.create','intelligence.competitor.archive','intelligence.competitor.restore','planning.campaign.create','planning.campaign.archive','planning.campaign.restore','advertising.campaign.create','advertising.campaign.archive','advertising.campaign.restore')"
+        },
+        "billing_pilot_capacity_request_bindings_key_check": {
+          "name": "billing_pilot_capacity_request_bindings_key_check",
+          "value": "length(\"billing_pilot_capacity_request_bindings\".\"request_key\") BETWEEN 16 AND 128 AND \"billing_pilot_capacity_request_bindings\".\"request_key\" !~ '[^!-~]'"
+        },
+        "billing_pilot_capacity_request_bindings_state_check": {
+          "name": "billing_pilot_capacity_request_bindings_state_check",
+          "value": "(\"billing_pilot_capacity_request_bindings\".\"state\"='committed' AND \"billing_pilot_capacity_request_bindings\".\"request_digest\" IS NOT NULL AND \"billing_pilot_capacity_request_bindings\".\"request_digest\" ~ '^[0-9a-f]{64,128}$' AND \"billing_pilot_capacity_request_bindings\".\"allocation_id\" IS NOT NULL AND \"billing_pilot_capacity_request_bindings\".\"generation\" IS NOT NULL AND \"billing_pilot_capacity_request_bindings\".\"resource_id\" IS NOT NULL AND \"billing_pilot_capacity_request_bindings\".\"operation_id\" IS NOT NULL AND \"billing_pilot_capacity_request_bindings\".\"effect_id\" IS NOT NULL AND \"billing_pilot_capacity_request_bindings\".\"scrub_audit_id\" IS NULL AND \"billing_pilot_capacity_request_bindings\".\"scrubbed_at\" IS NULL) OR (\"billing_pilot_capacity_request_bindings\".\"state\"='scrubbed' AND \"billing_pilot_capacity_request_bindings\".\"scrubbed_at\" IS NOT NULL AND ((\"billing_pilot_capacity_request_bindings\".\"allocation_id\" IS NULL AND \"billing_pilot_capacity_request_bindings\".\"generation\" IS NULL AND \"billing_pilot_capacity_request_bindings\".\"resource_id\" IS NULL AND \"billing_pilot_capacity_request_bindings\".\"operation_id\" IS NULL AND \"billing_pilot_capacity_request_bindings\".\"effect_id\" IS NULL) OR (\"billing_pilot_capacity_request_bindings\".\"allocation_id\" IS NOT NULL AND \"billing_pilot_capacity_request_bindings\".\"generation\" IS NOT NULL AND \"billing_pilot_capacity_request_bindings\".\"resource_id\" IS NOT NULL AND \"billing_pilot_capacity_request_bindings\".\"operation_id\" IS NOT NULL AND \"billing_pilot_capacity_request_bindings\".\"effect_id\" IS NOT NULL)))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_grants": {
+      "name": "billing_pilot_grants",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "policy_version": {
+          "name": "policy_version",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "policy_hash": {
+          "name": "policy_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "source": {
+          "name": "source",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_operation_id": {
+          "name": "source_operation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issued_by": {
+          "name": "issued_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "creation_transaction_id": {
+          "name": "creation_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "txid_current()"
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_grants_workspace_id_fkey": {
+          "name": "billing_pilot_grants_workspace_id_fkey",
+          "tableFrom": "billing_pilot_grants",
+          "tableTo": "identity_workspaces",
+          "columnsFrom": ["workspace_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_grants_policy_version_fkey": {
+          "name": "billing_pilot_grants_policy_version_fkey",
+          "tableFrom": "billing_pilot_grants",
+          "tableTo": "billing_pilot_policies",
+          "columnsFrom": ["policy_version"],
+          "columnsTo": ["policy_version"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_grants_issued_by_fkey": {
+          "name": "billing_pilot_grants_issued_by_fkey",
+          "tableFrom": "billing_pilot_grants",
+          "tableTo": "users",
+          "columnsFrom": ["issued_by"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_grants_policy_tuple_fk": {
+          "name": "billing_pilot_grants_policy_tuple_fk",
+          "tableFrom": "billing_pilot_grants",
+          "tableTo": "billing_pilot_policies",
+          "columnsFrom": ["policy_version", "policy_hash"],
+          "columnsTo": ["policy_version", "policy_hash"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_pilot_grants_workspace_unique": {
+          "name": "billing_pilot_grants_workspace_unique",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id"]
+        },
+        "billing_pilot_grants_id_workspace_unique": {
+          "name": "billing_pilot_grants_id_workspace_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id", "workspace_id"]
+        },
+        "billing_pilot_grants_id_workspace_policy_unique": {
+          "name": "billing_pilot_grants_id_workspace_policy_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id", "workspace_id", "policy_version", "policy_hash"]
+        },
+        "billing_pilot_grants_id_workspace_issuer_unique": {
+          "name": "billing_pilot_grants_id_workspace_issuer_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id", "workspace_id", "issued_by"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_grants_state_check": {
+          "name": "billing_pilot_grants_state_check",
+          "value": "(\"billing_pilot_grants\".\"state\" = 'active' AND \"billing_pilot_grants\".\"revoked_at\" IS NULL) OR (\"billing_pilot_grants\".\"state\" = 'revoked' AND \"billing_pilot_grants\".\"revoked_at\" IS NOT NULL AND \"billing_pilot_grants\".\"revoked_at\" >= \"billing_pilot_grants\".\"created_at\")"
+        },
+        "billing_pilot_grants_source_check": {
+          "name": "billing_pilot_grants_source_check",
+          "value": "\"billing_pilot_grants\".\"source\" IN ('workspace_create', 'owner_enrollment')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_opening_entries": {
+      "name": "billing_pilot_opening_entries",
+      "schema": "",
+      "columns": {
+        "header_id": {
+          "name": "header_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter": {
+          "name": "meter",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entry_ordinal": {
+          "name": "entry_ordinal",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_kind": {
+          "name": "source_kind",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_fingerprint": {
+          "name": "source_fingerprint",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resource_kind": {
+          "name": "resource_kind",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resource_id": {
+          "name": "resource_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "classification": {
+          "name": "classification",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "known_lower_bound": {
+          "name": "known_lower_bound",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "known_used_lower_bound": {
+          "name": "known_used_lower_bound",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "known_held_lower_bound": {
+          "name": "known_held_lower_bound",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "backing_provenance": {
+          "name": "backing_provenance",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_version": {
+          "name": "source_version",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "backing_hash": {
+          "name": "backing_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_opening_entries_snapshot_fk": {
+          "name": "billing_pilot_opening_entries_snapshot_fk",
+          "tableFrom": "billing_pilot_opening_entries",
+          "tableTo": "billing_pilot_opening_meter_snapshots",
+          "columnsFrom": ["header_id", "workspace_id", "grant_id", "meter"],
+          "columnsTo": ["header_id", "workspace_id", "grant_id", "meter"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "billing_pilot_opening_entries_pk": {
+          "name": "billing_pilot_opening_entries_pk",
+          "columns": ["header_id", "meter", "entry_ordinal"]
+        }
+      },
+      "uniqueConstraints": {
+        "billing_pilot_opening_entries_source_unique": {
+          "name": "billing_pilot_opening_entries_source_unique",
+          "nullsNotDistinct": false,
+          "columns": ["header_id", "meter", "source_kind", "source_id"]
+        },
+        "billing_pilot_opening_entries_scope_unique": {
+          "name": "billing_pilot_opening_entries_scope_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "header_id",
+            "workspace_id",
+            "grant_id",
+            "meter",
+            "entry_ordinal"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_opening_entries_ordinal_check": {
+          "name": "billing_pilot_opening_entries_ordinal_check",
+          "value": "\"billing_pilot_opening_entries\".\"entry_ordinal\" BETWEEN 0 AND 9999"
+        },
+        "billing_pilot_opening_entries_hash_check": {
+          "name": "billing_pilot_opening_entries_hash_check",
+          "value": "\"billing_pilot_opening_entries\".\"source_fingerprint\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_opening_entries\".\"backing_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "billing_pilot_opening_entries_provenance_size_check": {
+          "name": "billing_pilot_opening_entries_provenance_size_check",
+          "value": "octet_length(\"billing_pilot_opening_entries\".\"backing_provenance\"::text) <= 32768"
+        },
+        "billing_pilot_opening_entries_source_check": {
+          "name": "billing_pilot_opening_entries_source_check",
+          "value": "(\"billing_pilot_opening_entries\".\"source_kind\"='intelligence_competitor' AND \"billing_pilot_opening_entries\".\"meter\"='intelligence.competitors') OR (\"billing_pilot_opening_entries\".\"source_kind\"='planning_campaign' AND \"billing_pilot_opening_entries\".\"meter\"='planning.campaigns') OR (\"billing_pilot_opening_entries\".\"source_kind\"='advertising_campaign' AND \"billing_pilot_opening_entries\".\"meter\"='advertising.campaigns') OR (\"billing_pilot_opening_entries\".\"source_kind\" IN ('publishing_account','publishing_oauth_flow') AND \"billing_pilot_opening_entries\".\"meter\"='publishing.connections') OR (\"billing_pilot_opening_entries\".\"source_kind\" IN ('creative_media','creative_media_effect','creative_job') AND \"billing_pilot_opening_entries\".\"meter\"='storage.bytes')"
+        },
+        "billing_pilot_opening_entries_resource_check": {
+          "name": "billing_pilot_opening_entries_resource_check",
+          "value": "(\"billing_pilot_opening_entries\".\"resource_kind\" IS NULL AND \"billing_pilot_opening_entries\".\"resource_id\" IS NULL) OR (\"billing_pilot_opening_entries\".\"meter\"='intelligence.competitors' AND \"billing_pilot_opening_entries\".\"resource_kind\"='competitor' AND \"billing_pilot_opening_entries\".\"resource_id\" IS NOT NULL) OR (\"billing_pilot_opening_entries\".\"meter\"='planning.campaigns' AND \"billing_pilot_opening_entries\".\"resource_kind\"='planning_campaign' AND \"billing_pilot_opening_entries\".\"resource_id\" IS NOT NULL) OR (\"billing_pilot_opening_entries\".\"meter\"='advertising.campaigns' AND \"billing_pilot_opening_entries\".\"resource_kind\"='advertising_campaign' AND \"billing_pilot_opening_entries\".\"resource_id\" IS NOT NULL) OR (\"billing_pilot_opening_entries\".\"meter\"='publishing.connections' AND \"billing_pilot_opening_entries\".\"resource_kind\"='publishing_connection' AND \"billing_pilot_opening_entries\".\"resource_id\" IS NOT NULL) OR (\"billing_pilot_opening_entries\".\"meter\"='storage.bytes' AND \"billing_pilot_opening_entries\".\"resource_kind\"='creative_media' AND \"billing_pilot_opening_entries\".\"resource_id\" IS NOT NULL)"
+        },
+        "billing_pilot_opening_entries_quantity_check": {
+          "name": "billing_pilot_opening_entries_quantity_check",
+          "value": "\"billing_pilot_opening_entries\".\"known_lower_bound\" BETWEEN 0 AND 9000000000000000 AND \"billing_pilot_opening_entries\".\"known_used_lower_bound\" BETWEEN 0 AND 9000000000000000 AND \"billing_pilot_opening_entries\".\"known_held_lower_bound\" BETWEEN 0 AND 9000000000000000 AND \"billing_pilot_opening_entries\".\"known_lower_bound\"=\"billing_pilot_opening_entries\".\"known_used_lower_bound\"+\"billing_pilot_opening_entries\".\"known_held_lower_bound\" AND ((\"billing_pilot_opening_entries\".\"classification\"='used' AND \"billing_pilot_opening_entries\".\"resource_kind\" IS NOT NULL AND \"billing_pilot_opening_entries\".\"quantity\" IS NOT NULL AND \"billing_pilot_opening_entries\".\"quantity\" BETWEEN 1 AND 9000000000000000 AND \"billing_pilot_opening_entries\".\"known_lower_bound\"=\"billing_pilot_opening_entries\".\"quantity\" AND \"billing_pilot_opening_entries\".\"known_used_lower_bound\"=\"billing_pilot_opening_entries\".\"quantity\" AND \"billing_pilot_opening_entries\".\"known_held_lower_bound\"=0) OR (\"billing_pilot_opening_entries\".\"classification\"='held' AND \"billing_pilot_opening_entries\".\"resource_kind\" IS NOT NULL AND \"billing_pilot_opening_entries\".\"quantity\" IS NOT NULL AND \"billing_pilot_opening_entries\".\"quantity\" BETWEEN 1 AND 9000000000000000 AND \"billing_pilot_opening_entries\".\"known_lower_bound\"=\"billing_pilot_opening_entries\".\"quantity\" AND \"billing_pilot_opening_entries\".\"known_used_lower_bound\"=0 AND \"billing_pilot_opening_entries\".\"known_held_lower_bound\"=\"billing_pilot_opening_entries\".\"quantity\") OR (\"billing_pilot_opening_entries\".\"classification\"='released' AND \"billing_pilot_opening_entries\".\"resource_kind\" IS NOT NULL AND \"billing_pilot_opening_entries\".\"quantity\" IS NOT NULL AND \"billing_pilot_opening_entries\".\"quantity\" BETWEEN 1 AND 9000000000000000 AND \"billing_pilot_opening_entries\".\"known_lower_bound\"=0 AND \"billing_pilot_opening_entries\".\"known_used_lower_bound\"=0 AND \"billing_pilot_opening_entries\".\"known_held_lower_bound\"=0) OR (\"billing_pilot_opening_entries\".\"classification\"='unresolved' AND \"billing_pilot_opening_entries\".\"quantity\" IS NULL AND \"billing_pilot_opening_entries\".\"known_lower_bound\"=\"billing_pilot_opening_entries\".\"known_used_lower_bound\"+\"billing_pilot_opening_entries\".\"known_held_lower_bound\"))"
+        },
+        "billing_pilot_opening_entries_classification_check": {
+          "name": "billing_pilot_opening_entries_classification_check",
+          "value": "\"billing_pilot_opening_entries\".\"classification\" IN ('used','held','released','unresolved')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_opening_headers": {
+      "name": "billing_pilot_opening_headers",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "policy_version": {
+          "name": "policy_version",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "policy_hash": {
+          "name": "policy_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sequence": {
+          "name": "sequence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "predecessor_id": {
+          "name": "predecessor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cutover_at": {
+          "name": "cutover_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "captured_at": {
+          "name": "captured_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issuer_actor_id": {
+          "name": "issuer_actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_kind": {
+          "name": "source_kind",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "collector_version": {
+          "name": "collector_version",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "collector_source_hash": {
+          "name": "collector_source_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "inventory_hash": {
+          "name": "inventory_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provenance": {
+          "name": "provenance",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "audit_id": {
+          "name": "audit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "creation_transaction_id": {
+          "name": "creation_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "txid_current()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_opening_headers_grant_fk": {
+          "name": "billing_pilot_opening_headers_grant_fk",
+          "tableFrom": "billing_pilot_opening_headers",
+          "tableTo": "billing_pilot_grants",
+          "columnsFrom": [
+            "grant_id",
+            "workspace_id",
+            "policy_version",
+            "policy_hash"
+          ],
+          "columnsTo": ["id", "workspace_id", "policy_version", "policy_hash"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_opening_headers_predecessor_fk": {
+          "name": "billing_pilot_opening_headers_predecessor_fk",
+          "tableFrom": "billing_pilot_opening_headers",
+          "tableTo": "billing_pilot_opening_headers",
+          "columnsFrom": ["predecessor_id", "workspace_id", "grant_id"],
+          "columnsTo": ["id", "workspace_id", "grant_id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_opening_headers_issuer_actor_id_fkey": {
+          "name": "billing_pilot_opening_headers_issuer_actor_id_fkey",
+          "tableFrom": "billing_pilot_opening_headers",
+          "tableTo": "users",
+          "columnsFrom": ["issuer_actor_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_opening_headers_audit_id_fkey": {
+          "name": "billing_pilot_opening_headers_audit_id_fkey",
+          "tableFrom": "billing_pilot_opening_headers",
+          "tableTo": "identity_audit_events",
+          "columnsFrom": ["audit_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_pilot_opening_headers_grant_sequence_unique": {
+          "name": "billing_pilot_opening_headers_grant_sequence_unique",
+          "nullsNotDistinct": false,
+          "columns": ["grant_id", "sequence"]
+        },
+        "billing_pilot_opening_headers_scope_unique": {
+          "name": "billing_pilot_opening_headers_scope_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id", "workspace_id", "grant_id"]
+        },
+        "billing_pilot_opening_headers_sequence_scope_unique": {
+          "name": "billing_pilot_opening_headers_sequence_scope_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id", "workspace_id", "grant_id", "sequence"]
+        },
+        "billing_pilot_opening_headers_audit_unique": {
+          "name": "billing_pilot_opening_headers_audit_unique",
+          "nullsNotDistinct": false,
+          "columns": ["audit_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_opening_headers_sequence_check": {
+          "name": "billing_pilot_opening_headers_sequence_check",
+          "value": "\"billing_pilot_opening_headers\".\"sequence\" BETWEEN 1 AND 9000000000000000"
+        },
+        "billing_pilot_opening_headers_source_check": {
+          "name": "billing_pilot_opening_headers_source_check",
+          "value": "(\"billing_pilot_opening_headers\".\"sequence\"=1 AND \"billing_pilot_opening_headers\".\"predecessor_id\" IS NULL AND \"billing_pilot_opening_headers\".\"source_kind\"='initial_enrollment') OR (\"billing_pilot_opening_headers\".\"sequence\">1 AND \"billing_pilot_opening_headers\".\"predecessor_id\" IS NOT NULL AND \"billing_pilot_opening_headers\".\"source_kind\"='reconciliation')"
+        },
+        "billing_pilot_opening_headers_hash_check": {
+          "name": "billing_pilot_opening_headers_hash_check",
+          "value": "\"billing_pilot_opening_headers\".\"policy_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_opening_headers\".\"collector_source_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_opening_headers\".\"inventory_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "billing_pilot_opening_headers_provenance_check": {
+          "name": "billing_pilot_opening_headers_provenance_check",
+          "value": "octet_length(\"billing_pilot_opening_headers\".\"provenance\"::text) <= 32768"
+        },
+        "billing_pilot_opening_headers_time_check": {
+          "name": "billing_pilot_opening_headers_time_check",
+          "value": "\"billing_pilot_opening_headers\".\"captured_at\" >= \"billing_pilot_opening_headers\".\"cutover_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_opening_meter_snapshots": {
+      "name": "billing_pilot_opening_meter_snapshots",
+      "schema": "",
+      "columns": {
+        "header_id": {
+          "name": "header_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "header_sequence": {
+          "name": "header_sequence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter": {
+          "name": "meter",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "totals_state": {
+          "name": "totals_state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used": {
+          "name": "used",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "held": {
+          "name": "held",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "known_used_lower_bound": {
+          "name": "known_used_lower_bound",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "known_held_lower_bound": {
+          "name": "known_held_lower_bound",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "entry_count": {
+          "name": "entry_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entry_hash": {
+          "name": "entry_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "collector_version": {
+          "name": "collector_version",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_summary_hash": {
+          "name": "source_summary_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_opening_meter_snapshots_header_fk": {
+          "name": "billing_pilot_opening_meter_snapshots_header_fk",
+          "tableFrom": "billing_pilot_opening_meter_snapshots",
+          "tableTo": "billing_pilot_opening_headers",
+          "columnsFrom": [
+            "header_id",
+            "workspace_id",
+            "grant_id",
+            "header_sequence"
+          ],
+          "columnsTo": ["id", "workspace_id", "grant_id", "sequence"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "billing_pilot_opening_meter_snapshots_pk": {
+          "name": "billing_pilot_opening_meter_snapshots_pk",
+          "columns": ["header_id", "meter"]
+        }
+      },
+      "uniqueConstraints": {
+        "billing_pilot_opening_meter_snapshots_scope_unique": {
+          "name": "billing_pilot_opening_meter_snapshots_scope_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "header_id",
+            "workspace_id",
+            "grant_id",
+            "meter",
+            "header_sequence"
+          ]
+        },
+        "billing_pilot_opening_meter_snapshots_entries_scope_unique": {
+          "name": "billing_pilot_opening_meter_snapshots_entries_scope_unique",
+          "nullsNotDistinct": false,
+          "columns": ["header_id", "workspace_id", "grant_id", "meter"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_opening_meter_snapshots_meter_check": {
+          "name": "billing_pilot_opening_meter_snapshots_meter_check",
+          "value": "\"billing_pilot_opening_meter_snapshots\".\"meter\" IN ('intelligence.competitors','planning.campaigns','advertising.campaigns','publishing.connections','storage.bytes')"
+        },
+        "billing_pilot_opening_meter_snapshots_state_check": {
+          "name": "billing_pilot_opening_meter_snapshots_state_check",
+          "value": "(\"billing_pilot_opening_meter_snapshots\".\"totals_state\"='verified' AND \"billing_pilot_opening_meter_snapshots\".\"used\" IS NOT NULL AND \"billing_pilot_opening_meter_snapshots\".\"held\" IS NOT NULL AND \"billing_pilot_opening_meter_snapshots\".\"used\" BETWEEN 0 AND 9000000000000000 AND \"billing_pilot_opening_meter_snapshots\".\"held\" BETWEEN 0 AND 9000000000000000 AND \"billing_pilot_opening_meter_snapshots\".\"used\"+\"billing_pilot_opening_meter_snapshots\".\"held\"<=9000000000000000 AND \"billing_pilot_opening_meter_snapshots\".\"known_used_lower_bound\"=\"billing_pilot_opening_meter_snapshots\".\"used\" AND \"billing_pilot_opening_meter_snapshots\".\"known_held_lower_bound\"=\"billing_pilot_opening_meter_snapshots\".\"held\" AND \"billing_pilot_opening_meter_snapshots\".\"reason\" IS NULL) OR (\"billing_pilot_opening_meter_snapshots\".\"totals_state\"='unavailable' AND \"billing_pilot_opening_meter_snapshots\".\"used\" IS NULL AND \"billing_pilot_opening_meter_snapshots\".\"held\" IS NULL AND \"billing_pilot_opening_meter_snapshots\".\"known_used_lower_bound\" BETWEEN 0 AND 9000000000000000 AND \"billing_pilot_opening_meter_snapshots\".\"known_held_lower_bound\" BETWEEN 0 AND 9000000000000000 AND \"billing_pilot_opening_meter_snapshots\".\"reason\" IS NOT NULL AND \"billing_pilot_opening_meter_snapshots\".\"reason\" IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline'))"
+        },
+        "billing_pilot_opening_meter_snapshots_count_check": {
+          "name": "billing_pilot_opening_meter_snapshots_count_check",
+          "value": "\"billing_pilot_opening_meter_snapshots\".\"entry_count\" BETWEEN 0 AND 10000"
+        },
+        "billing_pilot_opening_meter_snapshots_hash_check": {
+          "name": "billing_pilot_opening_meter_snapshots_hash_check",
+          "value": "\"billing_pilot_opening_meter_snapshots\".\"entry_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_opening_meter_snapshots\".\"source_summary_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_policies": {
+      "name": "billing_pilot_policies",
+      "schema": "",
+      "columns": {
+        "policy_version": {
+          "name": "policy_version",
+          "type": "varchar(80)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "policy_hash": {
+          "name": "policy_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "policy_document": {
+          "name": "policy_document",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "installed_at": {
+          "name": "installed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_pilot_policies_version_hash_unique": {
+          "name": "billing_pilot_policies_version_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": ["policy_version", "policy_hash"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_policies_hash_check": {
+          "name": "billing_pilot_policies_hash_check",
+          "value": "\"billing_pilot_policies\".\"policy_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_reservation_lines": {
+      "name": "billing_pilot_reservation_lines",
+      "schema": "",
+      "columns": {
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter": {
+          "name": "meter",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested": {
+          "name": "requested",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "committed": {
+          "name": "committed",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "held": {
+          "name": "held",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "released": {
+          "name": "released",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "1"
+        },
+        "approved_growth": {
+          "name": "approved_growth",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "producer_version": {
+          "name": "producer_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "evidence_revision": {
+          "name": "evidence_revision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result_hash": {
+          "name": "result_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resource_id": {
+          "name": "resource_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "evidence_id": {
+          "name": "evidence_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_reservation_lines_reservation_fk": {
+          "name": "billing_pilot_reservation_lines_reservation_fk",
+          "tableFrom": "billing_pilot_reservation_lines",
+          "tableTo": "billing_pilot_reservations",
+          "columnsFrom": ["reservation_id", "workspace_id"],
+          "columnsTo": ["id", "workspace_id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "billing_pilot_reservation_lines_pk": {
+          "name": "billing_pilot_reservation_lines_pk",
+          "columns": ["reservation_id", "meter"]
+        }
+      },
+      "uniqueConstraints": {
+        "billing_pilot_reservation_lines_revision_unique": {
+          "name": "billing_pilot_reservation_lines_revision_unique",
+          "nullsNotDistinct": false,
+          "columns": ["reservation_id", "meter", "evidence_revision"]
+        },
+        "billing_pilot_reservation_lines_workspace_meter_unique": {
+          "name": "billing_pilot_reservation_lines_workspace_meter_unique",
+          "nullsNotDistinct": false,
+          "columns": ["reservation_id", "workspace_id", "meter"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_reservation_lines_meter_check": {
+          "name": "billing_pilot_reservation_lines_meter_check",
+          "value": "\"billing_pilot_reservation_lines\".\"meter\" IN ('creative.static', 'creative.video', 'intelligence.research', 'intelligence.competitors', 'planning.relay', 'storage.bytes', 'publishing.connections', 'publishing.posts', 'planning.campaigns', 'advertising.campaigns')"
+        },
+        "billing_pilot_reservation_lines_bounds_check": {
+          "name": "billing_pilot_reservation_lines_bounds_check",
+          "value": "\"billing_pilot_reservation_lines\".\"requested\" > 0 AND \"billing_pilot_reservation_lines\".\"committed\" >= 0 AND \"billing_pilot_reservation_lines\".\"held\" >= 0 AND \"billing_pilot_reservation_lines\".\"released\" >= 0 AND \"billing_pilot_reservation_lines\".\"approved_growth\" >= 0 AND \"billing_pilot_reservation_lines\".\"committed\" + \"billing_pilot_reservation_lines\".\"held\" + \"billing_pilot_reservation_lines\".\"released\" = \"billing_pilot_reservation_lines\".\"requested\" + \"billing_pilot_reservation_lines\".\"approved_growth\" AND \"billing_pilot_reservation_lines\".\"version\" >= 1 AND \"billing_pilot_reservation_lines\".\"producer_version\" >= 0 AND ((\"billing_pilot_reservation_lines\".\"producer_version\" = 0 AND \"billing_pilot_reservation_lines\".\"approved_growth\" = 0 AND \"billing_pilot_reservation_lines\".\"committed\" = 0 AND \"billing_pilot_reservation_lines\".\"held\" = \"billing_pilot_reservation_lines\".\"requested\" AND \"billing_pilot_reservation_lines\".\"released\" = 0 AND \"billing_pilot_reservation_lines\".\"evidence_revision\" IS NULL AND \"billing_pilot_reservation_lines\".\"result_hash\" IS NULL AND \"billing_pilot_reservation_lines\".\"resource_id\" IS NULL AND \"billing_pilot_reservation_lines\".\"evidence_id\" IS NULL) OR (\"billing_pilot_reservation_lines\".\"producer_version\" > 0 AND \"billing_pilot_reservation_lines\".\"evidence_revision\" IS NOT NULL AND \"billing_pilot_reservation_lines\".\"result_hash\" IS NOT NULL AND \"billing_pilot_reservation_lines\".\"result_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_reservation_lines\".\"evidence_id\" IS NOT NULL))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_reservations": {
+      "name": "billing_pilot_reservations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "producer": {
+          "name": "producer",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operation_id": {
+          "name": "operation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_or_resource_id": {
+          "name": "job_or_resource_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "intent_json": {
+          "name": "intent_json",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "intent_hash": {
+          "name": "intent_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "policy_hash": {
+          "name": "policy_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'held'"
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "1"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "billing_pilot_reservations_workspace_created_idx": {
+          "name": "billing_pilot_reservations_workspace_created_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "billing_pilot_reservations_scope_fk": {
+          "name": "billing_pilot_reservations_scope_fk",
+          "tableFrom": "billing_pilot_reservations",
+          "tableTo": "billing_pilot_grants",
+          "columnsFrom": ["grant_id", "workspace_id"],
+          "columnsTo": ["id", "workspace_id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_pilot_reservations_idempotency_unique": {
+          "name": "billing_pilot_reservations_idempotency_unique",
+          "nullsNotDistinct": false,
+          "columns": ["grant_id", "producer", "idempotency_key"]
+        },
+        "billing_pilot_reservations_operation_unique": {
+          "name": "billing_pilot_reservations_operation_unique",
+          "nullsNotDistinct": false,
+          "columns": ["grant_id", "operation_id"]
+        },
+        "billing_pilot_reservations_id_workspace_unique": {
+          "name": "billing_pilot_reservations_id_workspace_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id", "workspace_id"]
+        },
+        "billing_pilot_reservations_id_workspace_grant_unique": {
+          "name": "billing_pilot_reservations_id_workspace_grant_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id", "workspace_id", "grant_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_reservations_producer_check": {
+          "name": "billing_pilot_reservations_producer_check",
+          "value": "\"billing_pilot_reservations\".\"producer\" IN ('creative', 'intelligence', 'planning', 'publishing', 'advertising')"
+        },
+        "billing_pilot_reservations_state_check": {
+          "name": "billing_pilot_reservations_state_check",
+          "value": "\"billing_pilot_reservations\".\"state\" IN ('held', 'partial', 'captured', 'released')"
+        },
+        "billing_pilot_reservations_version_check": {
+          "name": "billing_pilot_reservations_version_check",
+          "value": "\"billing_pilot_reservations\".\"version\" >= 1"
+        },
+        "billing_pilot_reservations_hash_check": {
+          "name": "billing_pilot_reservations_hash_check",
+          "value": "\"billing_pilot_reservations\".\"intent_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_reservations\".\"policy_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_resource_allocations": {
+      "name": "billing_pilot_resource_allocations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter": {
+          "name": "meter",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "producer": {
+          "name": "producer",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resource_kind": {
+          "name": "resource_kind",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resource_id": {
+          "name": "resource_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "current_generation": {
+          "name": "current_generation",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "row_version": {
+          "name": "row_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_resource_allocations_grant_fk": {
+          "name": "billing_pilot_resource_allocations_grant_fk",
+          "tableFrom": "billing_pilot_resource_allocations",
+          "tableTo": "billing_pilot_grants",
+          "columnsFrom": ["grant_id", "workspace_id"],
+          "columnsTo": ["id", "workspace_id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_resource_allocations_current_generation_fk": {
+          "name": "billing_pilot_resource_allocations_current_generation_fk",
+          "tableFrom": "billing_pilot_resource_allocations",
+          "tableTo": "billing_pilot_allocation_generations",
+          "columnsFrom": [
+            "id",
+            "current_generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ],
+          "columnsTo": [
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_pilot_resource_allocations_resource_unique": {
+          "name": "billing_pilot_resource_allocations_resource_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "grant_id",
+            "meter",
+            "producer",
+            "resource_kind",
+            "resource_id"
+          ]
+        },
+        "billing_pilot_resource_allocations_scope_unique": {
+          "name": "billing_pilot_resource_allocations_scope_unique",
+          "nullsNotDistinct": false,
+          "columns": ["id", "workspace_id", "grant_id", "meter"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_resource_allocations_generation_check": {
+          "name": "billing_pilot_resource_allocations_generation_check",
+          "value": "\"billing_pilot_resource_allocations\".\"current_generation\" BETWEEN 1 AND 9000000000000000 AND \"billing_pilot_resource_allocations\".\"row_version\" BETWEEN 1 AND 9000000000000000"
+        },
+        "billing_pilot_resource_allocations_kind_check": {
+          "name": "billing_pilot_resource_allocations_kind_check",
+          "value": "(\"billing_pilot_resource_allocations\".\"meter\"='intelligence.competitors' AND \"billing_pilot_resource_allocations\".\"producer\"='intelligence' AND \"billing_pilot_resource_allocations\".\"resource_kind\"='competitor') OR (\"billing_pilot_resource_allocations\".\"meter\"='planning.campaigns' AND \"billing_pilot_resource_allocations\".\"producer\"='planning' AND \"billing_pilot_resource_allocations\".\"resource_kind\"='planning_campaign') OR (\"billing_pilot_resource_allocations\".\"meter\"='advertising.campaigns' AND \"billing_pilot_resource_allocations\".\"producer\"='advertising' AND \"billing_pilot_resource_allocations\".\"resource_kind\"='advertising_campaign') OR (\"billing_pilot_resource_allocations\".\"meter\"='publishing.connections' AND \"billing_pilot_resource_allocations\".\"producer\"='publishing' AND \"billing_pilot_resource_allocations\".\"resource_kind\"='publishing_connection') OR (\"billing_pilot_resource_allocations\".\"meter\"='storage.bytes' AND \"billing_pilot_resource_allocations\".\"producer\"='creative' AND \"billing_pilot_resource_allocations\".\"resource_kind\"='creative_media')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_settlement_evidence": {
+      "name": "billing_pilot_settlement_evidence",
+      "schema": "",
+      "columns": {
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "evidence_version": {
+          "name": "evidence_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "producer": {
+          "name": "producer",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "producer_operation_id": {
+          "name": "producer_operation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "evidence_revision": {
+          "name": "evidence_revision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result_hash": {
+          "name": "result_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_settlement_evidence_reservation_fk": {
+          "name": "billing_pilot_settlement_evidence_reservation_fk",
+          "tableFrom": "billing_pilot_settlement_evidence",
+          "tableTo": "billing_pilot_reservations",
+          "columnsFrom": ["reservation_id", "workspace_id"],
+          "columnsTo": ["id", "workspace_id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "billing_pilot_settlement_evidence_pk": {
+          "name": "billing_pilot_settlement_evidence_pk",
+          "columns": ["reservation_id", "evidence_version"]
+        }
+      },
+      "uniqueConstraints": {
+        "billing_pilot_settlement_evidence_revision_unique": {
+          "name": "billing_pilot_settlement_evidence_revision_unique",
+          "nullsNotDistinct": false,
+          "columns": ["reservation_id", "evidence_revision"]
+        },
+        "billing_pilot_settlement_evidence_operation_revision_unique": {
+          "name": "billing_pilot_settlement_evidence_operation_revision_unique",
+          "nullsNotDistinct": false,
+          "columns": ["producer", "producer_operation_id", "evidence_revision"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_settlement_evidence_producer_check": {
+          "name": "billing_pilot_settlement_evidence_producer_check",
+          "value": "\"billing_pilot_settlement_evidence\".\"producer\" IN ('creative', 'intelligence', 'planning', 'publishing', 'advertising')"
+        },
+        "billing_pilot_settlement_evidence_version_check": {
+          "name": "billing_pilot_settlement_evidence_version_check",
+          "value": "\"billing_pilot_settlement_evidence\".\"evidence_version\" >= 1"
+        },
+        "billing_pilot_settlement_evidence_result_hash_check": {
+          "name": "billing_pilot_settlement_evidence_result_hash_check",
+          "value": "\"billing_pilot_settlement_evidence\".\"result_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "billing_pilot_settlement_evidence_outcome_check": {
+          "name": "billing_pilot_settlement_evidence_outcome_check",
+          "value": "\"billing_pilot_settlement_evidence\".\"outcome\" IN ('capture', 'release')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_storage_effects": {
+      "name": "billing_pilot_storage_effects",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "allocation_id": {
+          "name": "allocation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "generation": {
+          "name": "generation",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter": {
+          "name": "meter",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'storage.bytes'"
+        },
+        "producer": {
+          "name": "producer",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'creative'"
+        },
+        "media_id": {
+          "name": "media_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before_state": {
+          "name": "before_state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after_state": {
+          "name": "after_state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "units": {
+          "name": "units",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "binding_hash": {
+          "name": "binding_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_version": {
+          "name": "object_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checksum_sha256": {
+          "name": "checksum_sha256",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "predecessor_id": {
+          "name": "predecessor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_version": {
+          "name": "previous_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_effect_id": {
+          "name": "source_effect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "audit_id": {
+          "name": "audit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_storage_effects_media_id_fkey": {
+          "name": "billing_pilot_storage_effects_media_id_fkey",
+          "tableFrom": "billing_pilot_storage_effects",
+          "tableTo": "creative_media",
+          "columnsFrom": ["media_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_storage_effects_actor_id_fkey": {
+          "name": "billing_pilot_storage_effects_actor_id_fkey",
+          "tableFrom": "billing_pilot_storage_effects",
+          "tableTo": "users",
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_storage_effects_source_effect_id_fkey": {
+          "name": "billing_pilot_storage_effects_source_effect_id_fkey",
+          "tableFrom": "billing_pilot_storage_effects",
+          "tableTo": "creative_media_effects",
+          "columnsFrom": ["source_effect_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_storage_effects_audit_id_fkey": {
+          "name": "billing_pilot_storage_effects_audit_id_fkey",
+          "tableFrom": "billing_pilot_storage_effects",
+          "tableTo": "identity_audit_events",
+          "columnsFrom": ["audit_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_storage_effects_predecessor_id_fkey": {
+          "name": "billing_pilot_storage_effects_predecessor_id_fkey",
+          "tableFrom": "billing_pilot_storage_effects",
+          "tableTo": "billing_pilot_storage_effects",
+          "columnsFrom": ["predecessor_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_storage_effects_generation_fk": {
+          "name": "billing_pilot_storage_effects_generation_fk",
+          "tableFrom": "billing_pilot_storage_effects",
+          "tableTo": "billing_pilot_allocation_generations",
+          "columnsFrom": [
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ],
+          "columnsTo": [
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_pilot_storage_effects_audit_id_key": {
+          "name": "billing_pilot_storage_effects_audit_id_key",
+          "nullsNotDistinct": false,
+          "columns": ["audit_id"]
+        },
+        "billing_pilot_storage_effects_scope_unique": {
+          "name": "billing_pilot_storage_effects_scope_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "allocation_id",
+            "generation",
+            "workspace_id",
+            "grant_id",
+            "meter"
+          ]
+        },
+        "billing_pilot_storage_effects_kind_unique": {
+          "name": "billing_pilot_storage_effects_kind_unique",
+          "nullsNotDistinct": false,
+          "columns": ["allocation_id", "generation", "kind"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_storage_effects_meter_check": {
+          "name": "billing_pilot_storage_effects_meter_check",
+          "value": "\"billing_pilot_storage_effects\".\"meter\"='storage.bytes' AND \"billing_pilot_storage_effects\".\"producer\"='creative'"
+        },
+        "billing_pilot_storage_effects_units_check": {
+          "name": "billing_pilot_storage_effects_units_check",
+          "value": "\"billing_pilot_storage_effects\".\"units\" BETWEEN 1 AND 9000000000000000 AND \"billing_pilot_storage_effects\".\"previous_version\">=0 AND \"billing_pilot_storage_effects\".\"binding_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "billing_pilot_storage_effects_capture_check": {
+          "name": "billing_pilot_storage_effects_capture_check",
+          "value": "(\"billing_pilot_storage_effects\".\"kind\"='capture' AND \"billing_pilot_storage_effects\".\"object_version\" IS NOT NULL AND \"billing_pilot_storage_effects\".\"checksum_sha256\" IS NOT NULL AND \"billing_pilot_storage_effects\".\"checksum_sha256\" ~ '^[0-9a-f]{64}$') OR (\"billing_pilot_storage_effects\".\"kind\"<>'capture' AND \"billing_pilot_storage_effects\".\"object_version\" IS NULL AND \"billing_pilot_storage_effects\".\"checksum_sha256\" IS NULL)"
+        },
+        "billing_pilot_storage_effects_state_check": {
+          "name": "billing_pilot_storage_effects_state_check",
+          "value": "(\"billing_pilot_storage_effects\".\"kind\"='hold' AND \"billing_pilot_storage_effects\".\"before_state\" IS NULL AND \"billing_pilot_storage_effects\".\"after_state\"='held' AND \"billing_pilot_storage_effects\".\"predecessor_id\" IS NULL AND \"billing_pilot_storage_effects\".\"source_effect_id\" IS NULL) OR (\"billing_pilot_storage_effects\".\"kind\"='capture' AND \"billing_pilot_storage_effects\".\"before_state\" IS NOT NULL AND \"billing_pilot_storage_effects\".\"before_state\"='held' AND \"billing_pilot_storage_effects\".\"after_state\"='used' AND \"billing_pilot_storage_effects\".\"predecessor_id\" IS NOT NULL AND \"billing_pilot_storage_effects\".\"source_effect_id\" IS NULL) OR (\"billing_pilot_storage_effects\".\"kind\"='release_held' AND \"billing_pilot_storage_effects\".\"before_state\" IS NOT NULL AND \"billing_pilot_storage_effects\".\"before_state\"='held' AND \"billing_pilot_storage_effects\".\"after_state\"='released' AND \"billing_pilot_storage_effects\".\"predecessor_id\" IS NOT NULL AND \"billing_pilot_storage_effects\".\"source_effect_id\" IS NOT NULL) OR (\"billing_pilot_storage_effects\".\"kind\"='release_used' AND \"billing_pilot_storage_effects\".\"before_state\" IS NOT NULL AND \"billing_pilot_storage_effects\".\"before_state\"='used' AND \"billing_pilot_storage_effects\".\"after_state\"='released' AND \"billing_pilot_storage_effects\".\"predecessor_id\" IS NOT NULL AND \"billing_pilot_storage_effects\".\"source_effect_id\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_usage": {
+      "name": "billing_pilot_usage",
+      "schema": "",
+      "columns": {
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter": {
+          "name": "meter",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter_kind": {
+          "name": "meter_kind",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter_limit": {
+          "name": "meter_limit",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used": {
+          "name": "used",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "held": {
+          "name": "held",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "1"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "totals_state": {
+          "name": "totals_state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'verified'"
+        },
+        "known_used_lower_bound": {
+          "name": "known_used_lower_bound",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "known_held_lower_bound": {
+          "name": "known_held_lower_bound",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "unavailable_reason": {
+          "name": "unavailable_reason",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opening_header_id": {
+          "name": "opening_header_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opening_meter_sequence": {
+          "name": "opening_meter_sequence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creation_transaction_id": {
+          "name": "creation_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "txid_current()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_usage_tenant_fk": {
+          "name": "billing_pilot_usage_tenant_fk",
+          "tableFrom": "billing_pilot_usage",
+          "tableTo": "billing_pilot_grants",
+          "columnsFrom": ["grant_id", "workspace_id"],
+          "columnsTo": ["id", "workspace_id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_usage_opening_snapshot_fk": {
+          "name": "billing_pilot_usage_opening_snapshot_fk",
+          "tableFrom": "billing_pilot_usage",
+          "tableTo": "billing_pilot_opening_meter_snapshots",
+          "columnsFrom": [
+            "opening_header_id",
+            "workspace_id",
+            "grant_id",
+            "meter",
+            "opening_meter_sequence"
+          ],
+          "columnsTo": [
+            "header_id",
+            "workspace_id",
+            "grant_id",
+            "meter",
+            "header_sequence"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "billing_pilot_usage_pk": {
+          "name": "billing_pilot_usage_pk",
+          "columns": ["grant_id", "meter"]
+        }
+      },
+      "uniqueConstraints": {
+        "billing_pilot_usage_grant_workspace_meter_unique": {
+          "name": "billing_pilot_usage_grant_workspace_meter_unique",
+          "nullsNotDistinct": false,
+          "columns": ["grant_id", "workspace_id", "meter"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_usage_meter_check": {
+          "name": "billing_pilot_usage_meter_check",
+          "value": "\"billing_pilot_usage\".\"meter\" IN ('creative.static', 'creative.video', 'intelligence.research', 'intelligence.competitors', 'planning.relay', 'storage.bytes', 'publishing.connections', 'publishing.posts', 'planning.campaigns', 'advertising.campaigns')"
+        },
+        "billing_pilot_usage_kind_check": {
+          "name": "billing_pilot_usage_kind_check",
+          "value": "(\"billing_pilot_usage\".\"meter\" IN ('creative.static','creative.video','intelligence.research','planning.relay','publishing.posts') AND \"billing_pilot_usage\".\"meter_kind\"='lifetime') OR (\"billing_pilot_usage\".\"meter\" IN ('intelligence.competitors','storage.bytes','publishing.connections','planning.campaigns','advertising.campaigns') AND \"billing_pilot_usage\".\"meter_kind\"='capacity')"
+        },
+        "billing_pilot_usage_limit_check": {
+          "name": "billing_pilot_usage_limit_check",
+          "value": "(\"billing_pilot_usage\".\"meter\"='creative.static' AND \"billing_pilot_usage\".\"meter_limit\"=50) OR (\"billing_pilot_usage\".\"meter\"='creative.video' AND \"billing_pilot_usage\".\"meter_limit\"=10) OR (\"billing_pilot_usage\".\"meter\"='intelligence.research' AND \"billing_pilot_usage\".\"meter_limit\"=20) OR (\"billing_pilot_usage\".\"meter\"='intelligence.competitors' AND \"billing_pilot_usage\".\"meter_limit\"=10) OR (\"billing_pilot_usage\".\"meter\"='planning.relay' AND \"billing_pilot_usage\".\"meter_limit\"=100) OR (\"billing_pilot_usage\".\"meter\"='storage.bytes' AND \"billing_pilot_usage\".\"meter_limit\"=1073741824) OR (\"billing_pilot_usage\".\"meter\"='publishing.connections' AND \"billing_pilot_usage\".\"meter_limit\"=5) OR (\"billing_pilot_usage\".\"meter\"='publishing.posts' AND \"billing_pilot_usage\".\"meter_limit\"=50) OR (\"billing_pilot_usage\".\"meter\"='planning.campaigns' AND \"billing_pilot_usage\".\"meter_limit\"=10) OR (\"billing_pilot_usage\".\"meter\"='advertising.campaigns' AND \"billing_pilot_usage\".\"meter_limit\"=10)"
+        },
+        "billing_pilot_usage_bounds_check": {
+          "name": "billing_pilot_usage_bounds_check",
+          "value": "\"billing_pilot_usage\".\"meter_limit\" >= 0 AND \"billing_pilot_usage\".\"version\" >= 1 AND \"billing_pilot_usage\".\"known_used_lower_bound\" BETWEEN 0 AND 9000000000000000 AND \"billing_pilot_usage\".\"known_held_lower_bound\" BETWEEN 0 AND 9000000000000000 AND ((\"billing_pilot_usage\".\"used\" IS NULL AND \"billing_pilot_usage\".\"held\" IS NULL) OR (\"billing_pilot_usage\".\"used\" IS NOT NULL AND \"billing_pilot_usage\".\"held\" IS NOT NULL AND \"billing_pilot_usage\".\"used\" BETWEEN 0 AND 9000000000000000 AND \"billing_pilot_usage\".\"held\" BETWEEN 0 AND 9000000000000000 AND \"billing_pilot_usage\".\"used\"+\"billing_pilot_usage\".\"held\"<=9000000000000000)) AND ((\"billing_pilot_usage\".\"meter_kind\"='lifetime' AND \"billing_pilot_usage\".\"totals_state\"='verified' AND \"billing_pilot_usage\".\"used\" IS NOT NULL AND \"billing_pilot_usage\".\"held\" IS NOT NULL AND \"billing_pilot_usage\".\"used\"+\"billing_pilot_usage\".\"held\"<=\"billing_pilot_usage\".\"meter_limit\" AND \"billing_pilot_usage\".\"known_used_lower_bound\"=\"billing_pilot_usage\".\"used\" AND \"billing_pilot_usage\".\"known_held_lower_bound\"=\"billing_pilot_usage\".\"held\" AND \"billing_pilot_usage\".\"unavailable_reason\" IS NULL AND \"billing_pilot_usage\".\"opening_header_id\" IS NULL AND \"billing_pilot_usage\".\"opening_meter_sequence\" IS NULL) OR (\"billing_pilot_usage\".\"meter_kind\"='capacity' AND \"billing_pilot_usage\".\"opening_header_id\" IS NOT NULL AND \"billing_pilot_usage\".\"opening_meter_sequence\" IS NOT NULL AND \"billing_pilot_usage\".\"opening_meter_sequence\" BETWEEN 1 AND 9000000000000000 AND ((\"billing_pilot_usage\".\"totals_state\"='verified' AND \"billing_pilot_usage\".\"used\" IS NOT NULL AND \"billing_pilot_usage\".\"held\" IS NOT NULL AND \"billing_pilot_usage\".\"known_used_lower_bound\"=\"billing_pilot_usage\".\"used\" AND \"billing_pilot_usage\".\"known_held_lower_bound\"=\"billing_pilot_usage\".\"held\" AND \"billing_pilot_usage\".\"unavailable_reason\" IS NULL) OR (\"billing_pilot_usage\".\"totals_state\"='unavailable' AND \"billing_pilot_usage\".\"used\" IS NULL AND \"billing_pilot_usage\".\"held\" IS NULL AND \"billing_pilot_usage\".\"unavailable_reason\" IS NOT NULL AND \"billing_pilot_usage\".\"unavailable_reason\" IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline'))))"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.provisioning_assignments": {

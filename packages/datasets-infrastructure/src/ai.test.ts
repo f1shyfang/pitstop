@@ -1,5 +1,5 @@
 import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createIntelligence } from "./ai";
 
 const pattern = {
@@ -71,6 +71,33 @@ describe("Vercel AI SDK adapter", () => {
     expect((await ai.embed("work inspiration")).vector).toEqual([
       0.1, 0.2, 0.3,
     ]);
+  });
+  it("embeds a bounded batch with one SDK provider attempt and rejects hidden splitting", async () => {
+    const doEmbed = vi.fn(async ({ values }: { values: string[] }) => ({
+      embeddings: values.map(() => [0.1, 0.2, 0.3]),
+      warnings: [],
+    }));
+    const ai = createIntelligence({
+      ...options,
+      vision: model({ posts: [] }),
+      classification: model(pattern),
+      embedding: new MockEmbeddingModelV4({
+        maxEmbeddingsPerCall: 64,
+        doEmbed,
+      }),
+    });
+    expect(await ai.embedMany?.(["first", "second", "third"])).toMatchObject({
+      vectors: [
+        [0.1, 0.2, 0.3],
+        [0.1, 0.2, 0.3],
+        [0.1, 0.2, 0.3],
+      ],
+    });
+    expect(doEmbed).toHaveBeenCalledTimes(1);
+    await expect(
+      ai.embedMany?.(Array.from({ length: 65 }, () => "post")),
+    ).rejects.toMatchObject({ code: "INVALID_BATCH" });
+    expect(doEmbed).toHaveBeenCalledTimes(1);
   });
   it("refuses unconfigured live AI and does not fabricate a fallback response", async () => {
     const ai = createIntelligence({

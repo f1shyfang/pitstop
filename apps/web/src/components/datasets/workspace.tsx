@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type CorpusSummary,
   type Observation,
   type Patterns,
   type Permissions,
@@ -12,11 +13,12 @@ import { useEffect, useState } from "react";
 import DatasetRelay from "./relay";
 import styles from "./workspace.module.css";
 
-type Workspace = { id: string; name: string; role: Role };
+type Workspace = { id: string; name: string; role: Role; has_corpus?: boolean };
 type Recording = {
   id: string;
   filename: string;
   upload_state: string;
+  media_type?: string;
   permissions: Permissions;
   permission_version: number;
   generation: number;
@@ -41,6 +43,7 @@ type Detail = Post & {
   evidence: Array<{
     id: string;
     recording_id: string;
+    media_type?: string;
     frames: Array<{ id: string; timestampMs: number; key: string }>;
   }>;
   duplicates: Array<{
@@ -91,10 +94,16 @@ const emptyPatterns: Patterns = {
   persuasion: null,
   explanation: "",
 };
-export default function DatasetWorkspace() {
+export default function DatasetWorkspace({
+  initialView = "search",
+  preferredWorkspace,
+}: {
+  initialView?: "search" | "relay";
+  preferredWorkspace?: string;
+}) {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [workspace, setWorkspace] = useState("");
-  const [tab, setTab] = useState("search"),
+  const [tab, setTab] = useState<string>(initialView),
     [recordings, setRecordings] = useState<Recording[]>([]),
     [posts, setPosts] = useState<Post[]>([]);
   const [detail, setDetail] = useState<Detail | null>(null),
@@ -116,6 +125,8 @@ export default function DatasetWorkspace() {
       Array<{ id: string; status: string; format: string }>
     >([]),
     [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [corpora, setCorpora] = useState<CorpusSummary[]>([]);
+  const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
   const active = workspaces.find((w) => w.id === workspace);
   const unsaved = Boolean(
     detail &&
@@ -137,20 +148,29 @@ export default function DatasetWorkspace() {
   }
   useEffect(() => {
     let live = true;
+    setLoadingWorkspaces(true);
     api<{ items: Workspace[] }>("workspaces")
       .then((r) => {
         if (live) {
           setWorkspaces(r.items);
-          setWorkspace(r.items[0]?.id ?? "");
+          setWorkspace(
+            r.items.find((w) => w.id === preferredWorkspace)?.id ??
+              r.items.find((w) => w.has_corpus)?.id ??
+              r.items[0]?.id ??
+              "",
+          );
         }
       })
       .catch((e) => {
         if (live) setError(e.message);
+      })
+      .finally(() => {
+        if (live) setLoadingWorkspaces(false);
       });
     return () => {
       live = false;
     };
-  }, []);
+  }, [preferredWorkspace]);
   useEffect(() => {
     if (!workspace) return;
     let live = true;
@@ -159,10 +179,15 @@ export default function DatasetWorkspace() {
     setPosts([]);
     setRecordings([]);
     setNextCursor(null);
+    setCorpora([]);
     const load = async () => {
       try {
         const w = workspaces.find((w) => w.id === workspace);
         if (!w) return;
+        const library = await api<{ items: CorpusSummary[] }>(
+          `corpora?workspaceId=${workspace}`,
+        );
+        if (live) setCorpora(library.items);
         if (tab === "recordings" || tab === "review") {
           if (!permits(w.role, "curator")) return;
           const kind = tab === "review" ? "posts" : "recordings";
@@ -267,7 +292,8 @@ export default function DatasetWorkspace() {
           {notice}
         </div>
       )}
-      {!workspaces.length && !error && (
+      {loadingWorkspaces && <p role="status">Loading your post library…</p>}
+      {!loadingWorkspaces && !workspaces.length && !error && (
         <section className={styles.card}>
           <h2>No dataset workspace yet</h2>
           <p>
@@ -301,6 +327,15 @@ export default function DatasetWorkspace() {
               </button>
             ))}
           </nav>
+          {corpora.map((corpus) => (
+            <p key={corpus.sourceId} className={styles.notice} role="status">
+              {corpus.eligible.toLocaleString()} posts available to Relay ·{" "}
+              {corpus.indexed.toLocaleString()} indexed ·{" "}
+              {corpus.imported.toLocaleString()} imported ·{" "}
+              {Math.max(0, corpus.callLimit - corpus.callsUsed)} AI calls
+              remaining. Source posts and extraction remain unverified.
+            </p>
+          ))}
           {busy && <p role="status">Working…</p>}
           {tab === "relay" && (
             <DatasetRelay key={workspace} workspaceId={workspace} />
@@ -496,65 +531,67 @@ export default function DatasetWorkspace() {
                       {j.error && <p>{j.error.message}</p>}
                     </div>
                   ))}
-                  {selectedRecording.upload_state !== "initiated" && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const data = new FormData(e.currentTarget);
-                        void run(async () => {
-                          await api(
-                            `recordings/${selectedRecording.id}/reprocess`,
-                            "POST",
-                            {
-                              expectedGeneration: selectedRecording.generation,
-                              stage: data.get("stage"),
-                            },
-                          );
-                          setSelectedRecording(
-                            await api(`recordings/${selectedRecording.id}`),
-                          );
-                        });
-                      }}
-                    >
-                      <label>
-                        Restart from
-                        <select name="stage">
-                          <option>validate</option>
-                          <option>sample</option>
-                          <option>extract</option>
-                          <option>classify</option>
-                        </select>
-                      </label>
-                      <p>
-                        Reprocessing suspends affected records until reviewed
-                        again.
-                      </p>
-                      <button type="submit" disabled={busy}>
-                        Reprocess
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
+                  {selectedRecording.upload_state !== "initiated" &&
+                    selectedRecording.media_type !== "application/x-ndjson" && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const data = new FormData(e.currentTarget);
                           void run(async () => {
                             await api(
-                              `recordings/${selectedRecording.id}/cancel`,
+                              `recordings/${selectedRecording.id}/reprocess`,
                               "POST",
                               {
                                 expectedGeneration:
                                   selectedRecording.generation,
+                                stage: data.get("stage"),
                               },
                             );
                             setSelectedRecording(
                               await api(`recordings/${selectedRecording.id}`),
                             );
-                          })
-                        }
+                          });
+                        }}
                       >
-                        Cancel processing
-                      </button>
-                    </form>
-                  )}
+                        <label>
+                          Restart from
+                          <select name="stage">
+                            <option>validate</option>
+                            <option>sample</option>
+                            <option>extract</option>
+                            <option>classify</option>
+                          </select>
+                        </label>
+                        <p>
+                          Reprocessing suspends affected records until reviewed
+                          again.
+                        </p>
+                        <button type="submit" disabled={busy}>
+                          Reprocess
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(async () => {
+                              await api(
+                                `recordings/${selectedRecording.id}/cancel`,
+                                "POST",
+                                {
+                                  expectedGeneration:
+                                    selectedRecording.generation,
+                                },
+                              );
+                              setSelectedRecording(
+                                await api(`recordings/${selectedRecording.id}`),
+                              );
+                            })
+                          }
+                        >
+                          Cancel processing
+                        </button>
+                      </form>
+                    )}
                   {active.role === "administrator" && (
                     <button
                       type="button"
@@ -642,13 +679,23 @@ export default function DatasetWorkspace() {
                   )}
                   {detail.evidence.map((e) => (
                     <div key={e.id}>
-                      <video
-                        controls
-                        preload="metadata"
-                        src={`/api/datasets/recordings/${e.recording_id}/evidence#t=${(e.frames[0]?.timestampMs ?? 0) / 1000}`}
-                      >
-                        <track kind="captions" />
-                      </video>
+                      {e.media_type === "application/x-ndjson" ? (
+                        <a
+                          href={`/api/datasets/recordings/${e.recording_id}/evidence`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          View original imported JSONL and provenance
+                        </a>
+                      ) : (
+                        <video
+                          controls
+                          preload="metadata"
+                          src={`/api/datasets/recordings/${e.recording_id}/evidence#t=${(e.frames[0]?.timestampMs ?? 0) / 1000}`}
+                        >
+                          <track kind="captions" />
+                        </video>
+                      )}
                       <div className={styles.frames}>
                         {e.frames
                           .filter(

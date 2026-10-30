@@ -3,7 +3,9 @@
   "statements": [
     {
       "text": "Synthetic browser test UI-20261030-A\n\nMake room for a weekly idea walk.\n\nStep outside for ten minutes on Friday.\n\nNotice one detail. Turn it into a story.\n\nFresh observations beat another blank page.",
-      "sourceIds": ["S1"]
+      "sourceIds": [
+        "S1"
+      ]
     }
   ],
   "sources": [
