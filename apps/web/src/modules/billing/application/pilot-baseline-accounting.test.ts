@@ -4,20 +4,13 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { vector } from "@electric-sql/pglite-pgvector";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import {
-  applyPilotBaselineTransition,
-  type PilotBaselineTransition,
-} from "./pilot-baseline-accounting";
-import type { PilotTotals } from "./pilot-ports";
 import type { Actor } from "@/lib/auth/actor";
-import type { AppTx } from "@/lib/db";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
-import { beginPilotEnrollmentInTransaction, installPilotPolicyInTransaction } from "./pilot-service";
-import type { PilotOpeningCollector, PilotOpeningCollectorRegistry, PilotOpeningScanPermit } from "./pilot-ports";
+import type { AppTx } from "@/lib/db";
 import {
   encodePilotIntelligenceReceiptReference,
   findPilotSummaryGrantInTransaction,
@@ -25,6 +18,20 @@ import {
   runPilotOpeningScanInTransaction,
 } from "../infrastructure/pilot-repository";
 import { createPilotRuntime } from "../infrastructure/pilot-runtime";
+import {
+  applyPilotBaselineTransition,
+  type PilotBaselineTransition,
+} from "./pilot-baseline-accounting";
+import type {
+  PilotOpeningCollector,
+  PilotOpeningCollectorRegistry,
+  PilotOpeningScanPermit,
+  PilotTotals,
+} from "./pilot-ports";
+import {
+  beginPilotEnrollmentInTransaction,
+  installPilotPolicyInTransaction,
+} from "./pilot-service";
 
 const verified = (used: string, held: string): PilotTotals => ({
   state: "verified",
@@ -211,7 +218,9 @@ describe("verified pilot capacity baseline transitions", () => {
 
 describe("pilot capacity backing SQL", () => {
   it("runs the actual owner grant transaction against canonical migrations and same-transaction snapshot guards", async () => {
-    const migrationsFolder = fileURLToPath(new URL("../../../../drizzle/", import.meta.url));
+    const migrationsFolder = fileURLToPath(
+      new URL("../../../../drizzle/", import.meta.url),
+    );
     const client = new PGlite({ extensions: { vector, pgcrypto } });
     try {
       await client.exec("CREATE EXTENSION pgcrypto;");
@@ -226,7 +235,12 @@ describe("pilot capacity backing SQL", () => {
           "identity_dataset_bindings",
         ]),
       );
-      await client.exec(await readFile(new URL("../infrastructure/pilot-schema.sql", import.meta.url), "utf8"));
+      await client.exec(
+        await readFile(
+          new URL("../infrastructure/pilot-schema.sql", import.meta.url),
+          "utf8",
+        ),
+      );
       const orm = drizzle(client);
       const ids = {
         user: "31000000-0000-4000-8000-000000000001",
@@ -239,6 +253,7 @@ describe("pilot capacity backing SQL", () => {
         exhaustedWorkspace: "31000000-0000-4000-8000-000000000024",
         exhaustedOperation: "31000000-0000-4000-8000-000000000025",
         intruder: "31000000-0000-4000-8000-000000000026",
+        intruderWorkspace: "31000000-0000-4000-8000-000000000027",
       };
       await client.exec(`
         INSERT INTO users(id,email,clerk_user_id) VALUES ('${ids.user}','pilot-owner@example.test','pilot-owner');
@@ -248,11 +263,13 @@ describe("pilot capacity backing SQL", () => {
         INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES
           ('${ids.rollbackWorkspace}','Pilot rollback fixture','${ids.user}'),
           ('${ids.secondWorkspace}','Pilot second slot fixture','${ids.user}'),
-          ('${ids.exhaustedWorkspace}','Pilot exhausted slots fixture','${ids.user}');
+          ('${ids.exhaustedWorkspace}','Pilot exhausted slots fixture','${ids.user}'),
+          ('${ids.intruderWorkspace}','Pilot intruder fixture','${ids.intruder}');
         INSERT INTO identity_memberships(workspace_id,user_id) VALUES
           ('${ids.rollbackWorkspace}','${ids.user}'),
           ('${ids.secondWorkspace}','${ids.user}'),
-          ('${ids.exhaustedWorkspace}','${ids.user}');
+          ('${ids.exhaustedWorkspace}','${ids.user}'),
+          ('${ids.intruderWorkspace}','${ids.intruder}');
         INSERT INTO identity_operations(actor_user_id,operation_id,payload_hash,result_workspace_id)
           VALUES ('${ids.user}','${ids.operation}','${createHash("sha256").update("actual-grant-operation").digest("hex")}','${ids.workspace}');
         INSERT INTO identity_operations(actor_user_id,operation_id,payload_hash,result_workspace_id) VALUES
@@ -287,8 +304,15 @@ describe("pilot capacity backing SQL", () => {
         id: "intelligence.competitors.v1",
         meter: "intelligence.competitors",
         sourceHash: "a".repeat(64),
-        async readPageInTransaction(tx: AppTx, permit: PilotOpeningScanPermit, stage: string, afterSourceId: string | null, limit: 200) {
-          if (stage !== "intelligence_competitor") throw new Error("unexpected opening stage");
+        async readPageInTransaction(
+          tx: AppTx,
+          permit: PilotOpeningScanPermit,
+          stage: string,
+          afterSourceId: string | null,
+          limit: 200,
+        ) {
+          if (stage !== "intelligence_competitor")
+            throw new Error("unexpected opening stage");
           const result = await tx.execute(sql`
             SELECT id::text AS id, version::text AS version, archived_at,
                    to_jsonb(c)::text AS source_row
@@ -297,53 +321,76 @@ describe("pilot capacity backing SQL", () => {
               AND (${afterSourceId}::uuid IS NULL OR id>${afterSourceId}::uuid)
             ORDER BY id LIMIT ${limit}
           `);
-          const rows = (result as unknown as { rows: Array<{ id: string; version: string; archived_at: string | null; source_row: string }> }).rows;
+          const rows = (
+            result as unknown as {
+              rows: Array<{
+                id: string;
+                version: string;
+                archived_at: string | null;
+                source_row: string;
+              }>;
+            }
+          ).rows;
           return {
             sourceStage: stage,
             sourceExhausted: true,
-            entries: rows.map((row) => row.id === unprovenCompetitorId
-              ? {
-                  sourceKind: "intelligence_competitor" as const,
-                  sourceId: row.id,
-                  sourceFingerprint: createHash("sha256").update(row.source_row, "utf8").digest("hex"),
-                  sourceVersion: row.version,
-                  resource: null,
-                  classification: "unresolved" as const,
-                  quantity: null,
-                  knownUsedLowerBound: "2",
-                  knownHeldLowerBound: "0",
-                  domainReceiptId: null,
-                }
-              : row.id === unresolvedCompetitorId
+            entries: rows.map((row) =>
+              row.id === unprovenCompetitorId
                 ? {
-                  sourceKind: "intelligence_competitor" as const,
-                  sourceId: row.id,
-                  sourceFingerprint: createHash("sha256").update(row.source_row, "utf8").digest("hex"),
-                  sourceVersion: row.version,
-                  resource: { kind: "competitor" as const, id: row.id },
-                  classification: "unresolved" as const,
-                  quantity: null,
-                  knownUsedLowerBound: "2",
-                  knownHeldLowerBound: "1",
-                  domainReceiptId: null,
+                    sourceKind: "intelligence_competitor" as const,
+                    sourceId: row.id,
+                    sourceFingerprint: createHash("sha256")
+                      .update(row.source_row, "utf8")
+                      .digest("hex"),
+                    sourceVersion: row.version,
+                    resource: null,
+                    classification: "unresolved" as const,
+                    quantity: null,
+                    knownUsedLowerBound: "2",
+                    knownHeldLowerBound: "0",
+                    domainReceiptId: null,
                   }
-              : {
-                  sourceKind: "intelligence_competitor" as const,
-                  sourceId: row.id,
-                  sourceFingerprint: createHash("sha256").update(row.source_row, "utf8").digest("hex"),
-                  sourceVersion: row.version,
-                  resource: { kind: "competitor" as const, id: row.id },
-                  classification: row.archived_at === null ? "used" as const : "released" as const,
-                  quantity: "1",
-                  knownUsedLowerBound: row.archived_at === null ? "1" : "0",
-                  knownHeldLowerBound: "0",
-                  domainReceiptId: receiptLocator,
-                }
+                : row.id === unresolvedCompetitorId
+                  ? {
+                      sourceKind: "intelligence_competitor" as const,
+                      sourceId: row.id,
+                      sourceFingerprint: createHash("sha256")
+                        .update(row.source_row, "utf8")
+                        .digest("hex"),
+                      sourceVersion: row.version,
+                      resource: { kind: "competitor" as const, id: row.id },
+                      classification: "unresolved" as const,
+                      quantity: null,
+                      knownUsedLowerBound: "2",
+                      knownHeldLowerBound: "1",
+                      domainReceiptId: null,
+                    }
+                  : {
+                      sourceKind: "intelligence_competitor" as const,
+                      sourceId: row.id,
+                      sourceFingerprint: createHash("sha256")
+                        .update(row.source_row, "utf8")
+                        .digest("hex"),
+                      sourceVersion: row.version,
+                      resource: { kind: "competitor" as const, id: row.id },
+                      classification:
+                        row.archived_at === null
+                          ? ("used" as const)
+                          : ("released" as const),
+                      quantity: "1",
+                      knownUsedLowerBound: row.archived_at === null ? "1" : "0",
+                      knownHeldLowerBound: "0",
+                      domainReceiptId: receiptLocator,
+                    },
             ),
           };
         },
         collectInTransaction(tx: AppTx, permit: PilotOpeningScanPermit) {
-          return runPilotOpeningScanInTransaction(tx, permit, collector as PilotOpeningCollector);
+          return runPilotOpeningScanInTransaction(
+            tx,
+            permit,
+            collector as PilotOpeningCollector,
+          );
         },
       } as PilotOpeningCollector;
       const mediaId = "31000000-0000-4000-8000-000000000005";
@@ -351,17 +398,29 @@ describe("pilot capacity backing SQL", () => {
         id: "creative.storage.v1",
         meter: "storage.bytes",
         sourceHash: "e".repeat(64),
-        async readPageInTransaction(_tx: AppTx, _permit: PilotOpeningScanPermit, stage: string) {
+        async readPageInTransaction(
+          _tx: AppTx,
+          _permit: PilotOpeningScanPermit,
+          stage: string,
+        ) {
           const makeEntry = (
             sourceKind: "creative_media" | "creative_job",
             sourceId: string,
             classification: "used" | "released",
           ) => {
-            const sourceRow = JSON.stringify({ sourceKind, sourceId, mediaId, bytes: "50", classification });
+            const sourceRow = JSON.stringify({
+              sourceKind,
+              sourceId,
+              mediaId,
+              bytes: "50",
+              classification,
+            });
             return {
               sourceKind,
               sourceId,
-              sourceFingerprint: createHash("sha256").update(sourceRow, "utf8").digest("hex"),
+              sourceFingerprint: createHash("sha256")
+                .update(sourceRow, "utf8")
+                .digest("hex"),
               sourceVersion: "1",
               resource: { kind: "creative_media", id: mediaId },
               classification,
@@ -371,15 +430,26 @@ describe("pilot capacity backing SQL", () => {
               domainReceiptId: null,
             };
           };
-          const entries = stage === "creative_media"
-            ? [makeEntry("creative_media", mediaId, "used")]
-            : stage === "creative_job"
-              ? [makeEntry("creative_job", "31000000-0000-4000-8000-000000000006", "released")]
-              : [];
+          const entries =
+            stage === "creative_media"
+              ? [makeEntry("creative_media", mediaId, "used")]
+              : stage === "creative_job"
+                ? [
+                    makeEntry(
+                      "creative_job",
+                      "31000000-0000-4000-8000-000000000006",
+                      "released",
+                    ),
+                  ]
+                : [];
           return { sourceStage: stage, sourceExhausted: true, entries };
         },
         collectInTransaction(tx: AppTx, permit: PilotOpeningScanPermit) {
-          return runPilotOpeningScanInTransaction(tx, permit, storageCollector as PilotOpeningCollector);
+          return runPilotOpeningScanInTransaction(
+            tx,
+            permit,
+            storageCollector as PilotOpeningCollector,
+          );
         },
       } as PilotOpeningCollector;
       const actor = {
@@ -387,20 +457,37 @@ describe("pilot capacity backing SQL", () => {
         clerkUserId: "pilot-owner",
         sessionId: "pilot-session",
       } as Actor;
-      await orm.transaction((tx) => installPilotPolicyInTransaction(tx as unknown as AppTx));
+      await orm.transaction((tx) =>
+        installPilotPolicyInTransaction(tx as unknown as AppTx),
+      );
       const beforeRead = await pilotPersistenceSnapshot(client);
       await orm.transaction(async (tx) => {
         const appTx = tx as unknown as AppTx;
-        const member = await requireWorkspaceInTransaction(appTx, actor, ids.workspace, "member");
-        await expect(findPilotSummaryGrantInTransaction(appTx, member)).resolves.toBeNull();
+        const member = await requireWorkspaceInTransaction(
+          appTx,
+          actor,
+          ids.workspace,
+          "member",
+        );
+        await expect(
+          findPilotSummaryGrantInTransaction(appTx, member),
+        ).resolves.toBeNull();
       });
       expect(await pilotPersistenceSnapshot(client)).toEqual(beforeRead);
 
       await orm.transaction(async (tx) => {
         const appTx = tx as unknown as AppTx;
         await installPilotPolicyInTransaction(appTx);
-        const enrollmentLock = await beginPilotEnrollmentInTransaction(appTx, actor);
-        const owner = await requireWorkspaceInTransaction(appTx, actor, ids.workspace, "owner");
+        const enrollmentLock = await beginPilotEnrollmentInTransaction(
+          appTx,
+          actor,
+        );
+        const owner = await requireWorkspaceInTransaction(
+          appTx,
+          actor,
+          ids.workspace,
+          "owner",
+        );
         await grantPilotWorkspaceInTransaction(
           appTx,
           owner,
@@ -417,17 +504,35 @@ describe("pilot capacity backing SQL", () => {
       // The default runtime exposes capacity as unavailable/unbound on reads. Reading a
       // valid grant never installs policy, creates slots, grants access, or edits usage.
       const defaultRuntime = createPilotRuntime();
-      let readMeters: Awaited<ReturnType<typeof defaultRuntime.readPilotUsageInTransaction>>["meters"] | undefined;
+      let readMeters:
+        | Awaited<
+            ReturnType<typeof defaultRuntime.readPilotUsageInTransaction>
+          >["meters"]
+        | undefined;
       await orm.transaction(async (tx) => {
         const appTx = tx as unknown as AppTx;
-        const owner = await requireWorkspaceInTransaction(appTx, actor, ids.workspace, "owner");
-        const read = await defaultRuntime.readPilotUsageInTransaction(appTx, owner);
+        const owner = await requireWorkspaceInTransaction(
+          appTx,
+          actor,
+          ids.workspace,
+          "owner",
+        );
+        const read = await defaultRuntime.readPilotUsageInTransaction(
+          appTx,
+          owner,
+        );
         readMeters = read.meters;
       });
-      expect(Object.values(readMeters ?? {}).filter((meter) => meter.kind === "capacity").every(
-        (meter) => meter.mutationBindingReady === false,
-      )).toBe(true);
-      expect(Object.values(readMeters ?? {}).filter((meter) => meter.kind === "capacity")).not.toHaveLength(0);
+      expect(
+        Object.values(readMeters ?? {})
+          .filter((meter) => meter.kind === "capacity")
+          .every((meter) => meter.mutationBindingReady === false),
+      ).toBe(true);
+      expect(
+        Object.values(readMeters ?? {}).filter(
+          (meter) => meter.kind === "capacity",
+        ),
+      ).not.toHaveLength(0);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
       // Replaying the same Identity operation returns the persisted grant without resetting
@@ -435,79 +540,185 @@ describe("pilot capacity backing SQL", () => {
       await orm.transaction(async (tx) => {
         const appTx = tx as unknown as AppTx;
         await installPilotPolicyInTransaction(appTx);
-        const enrollmentLock = await beginPilotEnrollmentInTransaction(appTx, actor);
-        const owner = await requireWorkspaceInTransaction(appTx, actor, ids.workspace, "owner");
+        const enrollmentLock = await beginPilotEnrollmentInTransaction(
+          appTx,
+          actor,
+        );
+        const owner = await requireWorkspaceInTransaction(
+          appTx,
+          actor,
+          ids.workspace,
+          "owner",
+        );
         await grantPilotWorkspaceInTransaction(
           appTx,
           owner,
           { operationId: ids.operation, source: "workspace_create" },
           enrollmentLock,
-          { "intelligence.competitors": collector, "storage.bytes": storageCollector } as Partial<PilotOpeningCollectorRegistry>,
+          {
+            "intelligence.competitors": collector,
+            "storage.bytes": storageCollector,
+          } as Partial<PilotOpeningCollectorRegistry>,
         );
       });
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
-      await expect(client.exec(`
+      await expect(
+        client.exec(`
         UPDATE billing_pilot_actor_slots SET slot_ordinal=2 WHERE actor_id='${ids.user}'
-      `)).rejects.toThrow(/cannot be changed/);
-      await expect(client.exec(`
+      `),
+      ).rejects.toThrow(/cannot be changed/);
+      await expect(
+        client.exec(`
         DELETE FROM billing_pilot_actor_slots WHERE actor_id='${ids.user}'
-      `)).rejects.toThrow(/cannot be changed/);
+      `),
+      ).rejects.toThrow(/cannot be changed/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
-      // A valid Identity context for another actor cannot authorize this owner's workspace.
+      // Even a real owner context cannot be paired with another actor's enrollment witness.
       const wrongActor = {
         userId: ids.intruder,
         clerkUserId: "pilot-intruder",
         sessionId: "pilot-intruder-session",
       } as Actor;
-      await expect(orm.transaction(async (tx) => {
-        const appTx = tx as unknown as AppTx;
-        await installPilotPolicyInTransaction(appTx);
-        const enrollmentLock = await beginPilotEnrollmentInTransaction(appTx, wrongActor);
-        const wrongContext = await requireWorkspaceInTransaction(appTx, wrongActor, ids.workspace, "owner");
-        await grantPilotWorkspaceInTransaction(
-          appTx,
-          wrongContext,
-          { operationId: ids.operation, source: "workspace_create" },
-          enrollmentLock,
-        );
-      })).rejects.toThrow();
+      await expect(
+        orm.transaction(async (tx) => {
+          const appTx = tx as unknown as AppTx;
+          await installPilotPolicyInTransaction(appTx);
+          const owner = await requireWorkspaceInTransaction(
+            appTx,
+            actor,
+            ids.rollbackWorkspace,
+            "owner",
+          );
+          const enrollmentLock = await beginPilotEnrollmentInTransaction(
+            appTx,
+            wrongActor,
+          );
+          await grantPilotWorkspaceInTransaction(
+            appTx,
+            owner,
+            { operationId: ids.rollbackOperation, source: "workspace_create" },
+            enrollmentLock,
+          );
+        }),
+      ).rejects.toThrow(/same-transaction actor lock/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
+      // The actual grant repository rechecks Identity for an owner context forged to
+      // point at a different existing workspace, even with this transaction's owner witness.
+      await expect(
+        orm.transaction(async (tx) => {
+          const appTx = tx as unknown as AppTx;
+          await installPilotPolicyInTransaction(appTx);
+          const enrollmentLock = await beginPilotEnrollmentInTransaction(
+            appTx,
+            actor,
+          );
+          const owner = await requireWorkspaceInTransaction(
+            appTx,
+            actor,
+            ids.rollbackWorkspace,
+            "owner",
+          );
+          await grantPilotWorkspaceInTransaction(
+            appTx,
+            {
+              ...owner,
+              workspaceId: ids.intruderWorkspace as typeof owner.workspaceId,
+            },
+            { operationId: ids.rollbackOperation, source: "workspace_create" },
+            enrollmentLock,
+          );
+        }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
+
+      // A context obtained from Identity goes stale when its membership is removed. The
+      // repository must reauthorize that context before it writes the grant and slot.
+      await expect(
+        orm.transaction(async (tx) => {
+          const appTx = tx as unknown as AppTx;
+          await installPilotPolicyInTransaction(appTx);
+          const enrollmentLock = await beginPilotEnrollmentInTransaction(
+            appTx,
+            actor,
+          );
+          const owner = await requireWorkspaceInTransaction(
+            appTx,
+            actor,
+            ids.rollbackWorkspace,
+            "owner",
+          );
+          await appTx.execute(sql`
+          DELETE FROM identity_memberships
+          WHERE workspace_id=${ids.rollbackWorkspace}::uuid AND user_id=${ids.user}::uuid
+        `);
+          await grantPilotWorkspaceInTransaction(
+            appTx,
+            owner,
+            { operationId: ids.rollbackOperation, source: "workspace_create" },
+            enrollmentLock,
+          );
+        }),
+      ).rejects.toThrow();
+      expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
+      const restoredMembership = await client.query<{ count: number }>(`
+        SELECT count(*)::int AS count FROM identity_memberships
+        WHERE workspace_id='${ids.rollbackWorkspace}' AND user_id='${ids.user}'
+      `);
+      expect(restoredMembership.rows[0].count).toBe(1);
+
       // A structurally copied witness has no WeakMap binding and cannot authorize a grant.
-      await expect(orm.transaction(async (tx) => {
-        const appTx = tx as unknown as AppTx;
-        await installPilotPolicyInTransaction(appTx);
-        const enrollmentLock = await beginPilotEnrollmentInTransaction(appTx, actor);
-        const owner = await requireWorkspaceInTransaction(appTx, actor, ids.rollbackWorkspace, "owner");
-        await grantPilotWorkspaceInTransaction(
-          appTx,
-          owner,
-          { operationId: ids.rollbackOperation, source: "workspace_create" },
-          { ...enrollmentLock } as never,
-        );
-      })).rejects.toThrow(/same-transaction actor lock/);
+      await expect(
+        orm.transaction(async (tx) => {
+          const appTx = tx as unknown as AppTx;
+          await installPilotPolicyInTransaction(appTx);
+          const enrollmentLock = await beginPilotEnrollmentInTransaction(
+            appTx,
+            actor,
+          );
+          const owner = await requireWorkspaceInTransaction(
+            appTx,
+            actor,
+            ids.rollbackWorkspace,
+            "owner",
+          );
+          await grantPilotWorkspaceInTransaction(
+            appTx,
+            owner,
+            { operationId: ids.rollbackOperation, source: "workspace_create" },
+            { ...enrollmentLock } as never,
+          );
+        }),
+      ).rejects.toThrow(/same-transaction actor lock/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
       // A genuine witness is still scoped to the transaction that created it.
       const crossTransactionWitness = await orm.transaction((tx) =>
         beginPilotEnrollmentInTransaction(tx as unknown as AppTx, actor),
       );
-      await expect(orm.transaction(async (tx) => {
-        const appTx = tx as unknown as AppTx;
-        await installPilotPolicyInTransaction(appTx);
-        const owner = await requireWorkspaceInTransaction(appTx, actor, ids.rollbackWorkspace, "owner");
-        await grantPilotWorkspaceInTransaction(
-          appTx,
-          owner,
-          { operationId: ids.rollbackOperation, source: "workspace_create" },
-          crossTransactionWitness,
-        );
-      })).rejects.toThrow(/same-transaction actor lock/);
+      await expect(
+        orm.transaction(async (tx) => {
+          const appTx = tx as unknown as AppTx;
+          await installPilotPolicyInTransaction(appTx);
+          const owner = await requireWorkspaceInTransaction(
+            appTx,
+            actor,
+            ids.rollbackWorkspace,
+            "owner",
+          );
+          await grantPilotWorkspaceInTransaction(
+            appTx,
+            owner,
+            { operationId: ids.rollbackOperation, source: "workspace_create" },
+            crossTransactionWitness,
+          );
+        }),
+      ).rejects.toThrow(/same-transaction actor lock/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
-      // Fail after the grant, actor slot, usage, and opening header have been staged. The
+      // Fail during opening collection after the grant, actor slot, and usage were staged. The
       // transaction boundary must roll all of them back.
       const failingStorageCollector: PilotOpeningCollector = {
         id: "creative.storage.v1",
@@ -517,30 +728,54 @@ describe("pilot capacity backing SQL", () => {
           throw new Error("forced opening failure after grant staging");
         },
         collectInTransaction(tx, permit) {
-          return runPilotOpeningScanInTransaction(tx, permit, failingStorageCollector);
+          return runPilotOpeningScanInTransaction(
+            tx,
+            permit,
+            failingStorageCollector,
+          );
         },
       };
-      await expect(orm.transaction(async (tx) => {
-        const appTx = tx as unknown as AppTx;
-        await installPilotPolicyInTransaction(appTx);
-        const enrollmentLock = await beginPilotEnrollmentInTransaction(appTx, actor);
-        const owner = await requireWorkspaceInTransaction(appTx, actor, ids.rollbackWorkspace, "owner");
-        await grantPilotWorkspaceInTransaction(
-          appTx,
-          owner,
-          { operationId: ids.rollbackOperation, source: "workspace_create" },
-          enrollmentLock,
-          { "storage.bytes": failingStorageCollector } as Partial<PilotOpeningCollectorRegistry>,
-        );
-      })).rejects.toThrow(/forced opening failure/);
+      await expect(
+        orm.transaction(async (tx) => {
+          const appTx = tx as unknown as AppTx;
+          await installPilotPolicyInTransaction(appTx);
+          const enrollmentLock = await beginPilotEnrollmentInTransaction(
+            appTx,
+            actor,
+          );
+          const owner = await requireWorkspaceInTransaction(
+            appTx,
+            actor,
+            ids.rollbackWorkspace,
+            "owner",
+          );
+          await grantPilotWorkspaceInTransaction(
+            appTx,
+            owner,
+            { operationId: ids.rollbackOperation, source: "workspace_create" },
+            enrollmentLock,
+            {
+              "storage.bytes": failingStorageCollector,
+            } as Partial<PilotOpeningCollectorRegistry>,
+          );
+        }),
+      ).rejects.toThrow(/forced opening failure/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterInitialGrant);
 
       // The second permanent slot can be consumed once; a third workspace remains ungranted.
       await orm.transaction(async (tx) => {
         const appTx = tx as unknown as AppTx;
         await installPilotPolicyInTransaction(appTx);
-        const enrollmentLock = await beginPilotEnrollmentInTransaction(appTx, actor);
-        const owner = await requireWorkspaceInTransaction(appTx, actor, ids.secondWorkspace, "owner");
+        const enrollmentLock = await beginPilotEnrollmentInTransaction(
+          appTx,
+          actor,
+        );
+        const owner = await requireWorkspaceInTransaction(
+          appTx,
+          actor,
+          ids.secondWorkspace,
+          "owner",
+        );
         await grantPilotWorkspaceInTransaction(
           appTx,
           owner,
@@ -549,20 +784,32 @@ describe("pilot capacity backing SQL", () => {
         );
       });
       const afterSecondGrant = await pilotPersistenceSnapshot(client);
-      expect(afterSecondGrant.actorSlots).toBe(afterInitialGrant.actorSlots + 1);
+      expect(afterSecondGrant.actorSlots).toBe(
+        afterInitialGrant.actorSlots + 1,
+      );
       expect(afterSecondGrant.slotOrdinals).toBe("1,2");
-      await expect(orm.transaction(async (tx) => {
-        const appTx = tx as unknown as AppTx;
-        await installPilotPolicyInTransaction(appTx);
-        const enrollmentLock = await beginPilotEnrollmentInTransaction(appTx, actor);
-        const owner = await requireWorkspaceInTransaction(appTx, actor, ids.exhaustedWorkspace, "owner");
-        await grantPilotWorkspaceInTransaction(
-          appTx,
-          owner,
-          { operationId: ids.exhaustedOperation, source: "workspace_create" },
-          enrollmentLock,
-        );
-      })).rejects.toThrow(/used both free pilot workspace slots/);
+      await expect(
+        orm.transaction(async (tx) => {
+          const appTx = tx as unknown as AppTx;
+          await installPilotPolicyInTransaction(appTx);
+          const enrollmentLock = await beginPilotEnrollmentInTransaction(
+            appTx,
+            actor,
+          );
+          const owner = await requireWorkspaceInTransaction(
+            appTx,
+            actor,
+            ids.exhaustedWorkspace,
+            "owner",
+          );
+          await grantPilotWorkspaceInTransaction(
+            appTx,
+            owner,
+            { operationId: ids.exhaustedOperation, source: "workspace_create" },
+            enrollmentLock,
+          );
+        }),
+      ).rejects.toThrow(/used both free pilot workspace slots/);
       expect(await pilotPersistenceSnapshot(client)).toEqual(afterSecondGrant);
 
       const stamps = await client.query<{ ids: string[] }>(`SELECT ARRAY[
@@ -572,7 +819,14 @@ describe("pilot capacity backing SQL", () => {
         (SELECT max(creation_transaction_id)::text FROM billing_pilot_usage WHERE workspace_id='${ids.workspace}' AND meter_kind='capacity')
       ] AS ids`);
       expect(new Set(stamps.rows[0].ids).size).toBe(1);
-      const written = await client.query<{ totals_state: string; known_used_lower_bound: string; known_held_lower_bound: string; resource_version: string | null; domain_receipt_id: string | null; backing_hash: string }>(`
+      const written = await client.query<{
+        totals_state: string;
+        known_used_lower_bound: string;
+        known_held_lower_bound: string;
+        resource_version: string | null;
+        domain_receipt_id: string | null;
+        backing_hash: string;
+      }>(`
         SELECT u.totals_state, u.known_used_lower_bound::text, u.known_held_lower_bound::text,
                e.backing_provenance->>'resource_version' AS resource_version,
                e.backing_provenance->>'domain_receipt_id' AS domain_receipt_id, e.backing_hash
@@ -580,15 +834,26 @@ describe("pilot capacity backing SQL", () => {
           ON e.grant_id=u.grant_id AND e.meter=u.meter
         WHERE u.workspace_id='${ids.workspace}' AND u.meter='intelligence.competitors' AND e.source_id='${competitorId}'
       `);
-      expect(written.rows).toEqual([{
-        totals_state: "unavailable",
-        known_used_lower_bound: "3",
-        known_held_lower_bound: "1",
-        resource_version: "1",
-        domain_receipt_id: receiptLocator,
-        backing_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
-      }]);
-      const unresolved = await client.query<{ classification: string; known_used_lower_bound: string; known_held_lower_bound: string; backing_kind: string; backing_reason: string; backing_state: string | null; backing_quantity: string | null; allocation_count: string }>(`
+      expect(written.rows).toEqual([
+        {
+          totals_state: "unavailable",
+          known_used_lower_bound: "3",
+          known_held_lower_bound: "1",
+          resource_version: "1",
+          domain_receipt_id: receiptLocator,
+          backing_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        },
+      ]);
+      const unresolved = await client.query<{
+        classification: string;
+        known_used_lower_bound: string;
+        known_held_lower_bound: string;
+        backing_kind: string;
+        backing_reason: string;
+        backing_state: string | null;
+        backing_quantity: string | null;
+        allocation_count: string;
+      }>(`
         SELECT classification, known_used_lower_bound::text, known_held_lower_bound::text,
                backing_provenance->>'kind' AS backing_kind, backing_provenance->>'reason' AS backing_reason,
                backing_provenance->>'backing_state' AS backing_state,
@@ -596,37 +861,56 @@ describe("pilot capacity backing SQL", () => {
                (SELECT count(*)::text FROM billing_pilot_resource_allocations a WHERE a.workspace_id='${ids.workspace}' AND a.meter='intelligence.competitors' AND a.resource_id='${unresolvedCompetitorId}') AS allocation_count
         FROM billing_pilot_opening_entries WHERE workspace_id='${ids.workspace}' AND meter='intelligence.competitors' AND source_id='${unresolvedCompetitorId}'
       `);
-      expect(unresolved.rows).toEqual([{
-        classification: "unresolved",
-        known_used_lower_bound: "2",
-        known_held_lower_bound: "1",
-        backing_kind: "unavailable",
-        backing_reason: "reconciliation_required",
-        backing_state: null,
-        backing_quantity: null,
-        allocation_count: "0",
-      }]);
-      const unproven = await client.query<{ known_used_lower_bound: string; known_held_lower_bound: string; backing_kind: string; resource_id: string | null }>(`
+      expect(unresolved.rows).toEqual([
+        {
+          classification: "unresolved",
+          known_used_lower_bound: "2",
+          known_held_lower_bound: "1",
+          backing_kind: "unavailable",
+          backing_reason: "reconciliation_required",
+          backing_state: null,
+          backing_quantity: null,
+          allocation_count: "0",
+        },
+      ]);
+      const unproven = await client.query<{
+        known_used_lower_bound: string;
+        known_held_lower_bound: string;
+        backing_kind: string;
+        resource_id: string | null;
+      }>(`
         SELECT known_used_lower_bound::text, known_held_lower_bound::text,
                backing_provenance->>'kind' AS backing_kind, resource_id::text
         FROM billing_pilot_opening_entries WHERE workspace_id='${ids.workspace}' AND meter='intelligence.competitors' AND source_id='${unprovenCompetitorId}'
       `);
-      expect(unproven.rows).toEqual([{
-        known_used_lower_bound: "0",
-        known_held_lower_bound: "0",
-        backing_kind: "unavailable",
-        resource_id: null,
-      }]);
-      const storage = await client.query<{ entry_count: string; allocation_count: string; used: string }>(`
+      expect(unproven.rows).toEqual([
+        {
+          known_used_lower_bound: "0",
+          known_held_lower_bound: "0",
+          backing_kind: "unavailable",
+          resource_id: null,
+        },
+      ]);
+      const storage = await client.query<{
+        entry_count: string;
+        allocation_count: string;
+        used: string;
+      }>(`
         SELECT
           (SELECT count(*)::text FROM billing_pilot_opening_entries WHERE workspace_id='${ids.workspace}' AND meter='storage.bytes') AS entry_count,
           (SELECT count(*)::text FROM billing_pilot_resource_allocations WHERE workspace_id='${ids.workspace}' AND meter='storage.bytes') AS allocation_count,
           (SELECT used::text FROM billing_pilot_usage WHERE workspace_id='${ids.workspace}' AND meter='storage.bytes') AS used
       `);
-      expect(storage.rows).toEqual([{ entry_count: "2", allocation_count: "1", used: "50" }]);
-      await expect(client.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
+      expect(storage.rows).toEqual([
+        { entry_count: "2", allocation_count: "1", used: "50" },
+      ]);
+      await expect(
+        client.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
         known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL, version=3, updated_at=now()
-        WHERE workspace_id='${ids.workspace}' AND meter='publishing.connections'`)).rejects.toThrow(/unavailable pilot totals require a verified successor snapshot/);
+        WHERE workspace_id='${ids.workspace}' AND meter='publishing.connections'`),
+      ).rejects.toThrow(
+        /unavailable pilot totals require a verified successor snapshot/,
+      );
     } finally {
       await client.close();
     }
@@ -668,7 +952,9 @@ describe("pilot capacity backing SQL", () => {
         try {
           await embedded.exec(statement);
         } catch (error) {
-          throw new Error(`Production DDL statement ${index + 1} (${statement.slice(0, 90)}): ${String(error)}`);
+          throw new Error(
+            `Production DDL statement ${index + 1} (${statement.slice(0, 90)}): ${String(error)}`,
+          );
         }
       }
 
@@ -725,8 +1011,15 @@ describe("pilot capacity backing SQL", () => {
         "intelligence.competitors": ["intelligence_competitor"],
         "planning.campaigns": ["planning_campaign"],
         "advertising.campaigns": ["advertising_campaign"],
-        "publishing.connections": ["publishing_account", "publishing_oauth_flow"],
-        "storage.bytes": ["creative_media", "creative_media_effect", "creative_job"],
+        "publishing.connections": [
+          "publishing_account",
+          "publishing_oauth_flow",
+        ],
+        "storage.bytes": [
+          "creative_media",
+          "creative_media_effect",
+          "creative_job",
+        ],
       };
       const mkProv = (values: Partial<Record<string, string | null>> = {}) => ({
         protocol: "mvp-opening-backing-v1",
@@ -766,41 +1059,81 @@ describe("pilot capacity backing SQL", () => {
         knownHeld: string;
         provenance: ReturnType<typeof mkProv>;
       };
-      const f = (value: string | null) => value === null
-        ? "N;"
-        : `S${Buffer.byteLength(value, "utf8")}:${value};`;
-      const hash = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
-      const backingHash = (header: string, workspace: string, grant: string, entry: Entry) => {
+      const f = (value: string | null) =>
+        value === null
+          ? "N;"
+          : `S${Buffer.byteLength(value, "utf8")}:${value};`;
+      const hash = (text: string) =>
+        createHash("sha256").update(text, "utf8").digest("hex");
+      const backingHash = (
+        header: string,
+        workspace: string,
+        grant: string,
+        entry: Entry,
+      ) => {
         const fields: Array<string | null> = [
-          "mvp-opening-entry-backing-v1", header, workspace, grant, entry.meter, String(entry.ordinal),
-          entry.sourceKind, entry.sourceId, entry.sourceFingerprint, entry.sourceVersion,
-          entry.resourceKind, entry.resourceId, entry.classification, entry.quantity,
-          String(Number(entry.knownUsed) + Number(entry.knownHeld)), entry.knownUsed, entry.knownHeld,
+          "mvp-opening-entry-backing-v1",
+          header,
+          workspace,
+          grant,
+          entry.meter,
+          String(entry.ordinal),
+          entry.sourceKind,
+          entry.sourceId,
+          entry.sourceFingerprint,
+          entry.sourceVersion,
+          entry.resourceKind,
+          entry.resourceId,
+          entry.classification,
+          entry.quantity,
+          String(Number(entry.knownUsed) + Number(entry.knownHeld)),
+          entry.knownUsed,
+          entry.knownHeld,
           ...Object.values(entry.provenance),
         ];
         return hash(fields.map(f).join(""));
       };
-      const sourceSummaryHash = (entries: Entry[]) => hash(entries.map((entry) =>
-        `${Buffer.byteLength(entry.sourceKind)}:${entry.sourceKind}${Buffer.byteLength(entry.sourceId)}:${entry.sourceId}${Buffer.byteLength(entry.sourceFingerprint)}:${entry.sourceFingerprint}${Buffer.byteLength(entry.sourceVersion)}:${entry.sourceVersion}`,
-      ).join("\n"));
-      const entryManifestHash = (entries: Entry[]) => hash(entries.map((entry) =>
-        `${entry.ordinal}:${backingHashByEntry.get(entry)}`,
-      ).join("\n"));
+      const sourceSummaryHash = (entries: Entry[]) =>
+        hash(
+          entries
+            .map(
+              (entry) =>
+                `${Buffer.byteLength(entry.sourceKind)}:${entry.sourceKind}${Buffer.byteLength(entry.sourceId)}:${entry.sourceId}${Buffer.byteLength(entry.sourceFingerprint)}:${entry.sourceFingerprint}${Buffer.byteLength(entry.sourceVersion)}:${entry.sourceVersion}`,
+            )
+            .join("\n"),
+        );
+      const entryManifestHash = (entries: Entry[]) =>
+        hash(
+          entries
+            .map((entry) => `${entry.ordinal}:${backingHashByEntry.get(entry)}`)
+            .join("\n"),
+        );
       const backingHashByEntry = new WeakMap<Entry, string>();
-      const q = (value: string | null) => value === null ? "NULL" : `'${value.replaceAll("'", "''")}'`;
+      const q = (value: string | null) =>
+        value === null ? "NULL" : `'${value.replaceAll("'", "''")}'`;
 
-      const makeStageManifest = (entries: Entry[], incompleteMeters: string[]) => Object.fromEntries(
-        meters.map((meter) => [meter, stageKinds[meter].map((sourceKind) => {
-          const rows = entries.filter((entry) => entry.meter === meter && entry.sourceKind === sourceKind);
-          return {
-            sourceKind,
-            entryCount: rows.length,
-            firstSourceId: rows[0]?.sourceId ?? null,
-            lastSourceId: rows.at(-1)?.sourceId ?? null,
-            exhausted: !incompleteMeters.includes(meter),
-          };
-        })]),
-      );
+      const makeStageManifest = (
+        entries: Entry[],
+        incompleteMeters: string[],
+      ) =>
+        Object.fromEntries(
+          meters.map((meter) => [
+            meter,
+            stageKinds[meter].map((sourceKind) => {
+              const rows = entries.filter(
+                (entry) =>
+                  entry.meter === meter && entry.sourceKind === sourceKind,
+              );
+              return {
+                sourceKind,
+                entryCount: rows.length,
+                firstSourceId: rows[0]?.sourceId ?? null,
+                lastSourceId: rows.at(-1)?.sourceId ?? null,
+                exhausted: !incompleteMeters.includes(meter),
+              };
+            }),
+          ]),
+        );
 
       const installHeader = async (input: {
         workspace: string;
@@ -810,12 +1143,26 @@ describe("pilot capacity backing SQL", () => {
         sequence: number;
         predecessor: string | null;
         entries: Entry[];
-        totals: Record<(typeof meters)[number], { state: "verified" | "unavailable"; used: string | null; held: string | null; knownUsed: string; knownHeld: string; reason: string | null }>;
+        totals: Record<
+          (typeof meters)[number],
+          {
+            state: "verified" | "unavailable";
+            used: string | null;
+            held: string | null;
+            knownUsed: string;
+            knownHeld: string;
+            reason: string | null;
+          }
+        >;
         incompleteMeters: string[];
       }) => {
         const snapshots = meters.map((meter) => {
           const rows = input.entries.filter((entry) => entry.meter === meter);
-          for (const entry of rows) backingHashByEntry.set(entry, backingHash(input.header, input.workspace, input.grant, entry));
+          for (const entry of rows)
+            backingHashByEntry.set(
+              entry,
+              backingHash(input.header, input.workspace, input.grant, entry),
+            );
           const totals = input.totals[meter];
           return {
             meter,
@@ -826,12 +1173,22 @@ describe("pilot capacity backing SQL", () => {
             rows,
           };
         });
-        const inventoryImage = snapshots.map((snapshot) =>
-          `${snapshot.meter}:${snapshot.state}:${snapshot.used ?? "~"}:${snapshot.held ?? "~"}:${snapshot.knownUsed}:${snapshot.knownHeld}:${snapshot.reason ?? "~"}:${snapshot.entry_count}:${snapshot.entry_hash}:${snapshot.source_summary_hash}`,
-        ).join("\n");
+        const inventoryImage = snapshots
+          .map(
+            (snapshot) =>
+              `${snapshot.meter}:${snapshot.state}:${snapshot.used ?? "~"}:${snapshot.held ?? "~"}:${snapshot.knownUsed}:${snapshot.knownHeld}:${snapshot.reason ?? "~"}:${snapshot.entry_count}:${snapshot.entry_hash}:${snapshot.source_summary_hash}`,
+          )
+          .join("\n");
         const inventoryHash = hash(inventoryImage);
-        const stageManifests = makeStageManifest(input.entries, input.incompleteMeters);
-        const provenance = JSON.stringify({ protocol: "mvp-opening-v1", collectors: [], stage_manifests: stageManifests });
+        const stageManifests = makeStageManifest(
+          input.entries,
+          input.incompleteMeters,
+        );
+        const provenance = JSON.stringify({
+          protocol: "mvp-opening-v1",
+          collectors: [],
+          stage_manifests: stageManifests,
+        });
         const seq = String(input.sequence);
         await embedded.exec(`
           INSERT INTO identity_audit_events VALUES
@@ -860,7 +1217,8 @@ describe("pilot capacity backing SQL", () => {
           `);
         }
         for (const entry of input.entries) {
-          try { await embedded.exec(`
+          try {
+            await embedded.exec(`
             INSERT INTO billing_pilot_opening_entries
               (header_id, workspace_id, grant_id, meter, entry_ordinal, source_kind, source_id,
                source_fingerprint, resource_kind, resource_id, classification, quantity,
@@ -872,34 +1230,84 @@ describe("pilot capacity backing SQL", () => {
               ${Number(entry.knownUsed) + Number(entry.knownHeld)}, ${entry.knownUsed}, ${entry.knownHeld},
               ${q(JSON.stringify(entry.provenance))}::jsonb, ${q(entry.sourceVersion)},
               ${q(backingHashByEntry.get(entry) ?? "")});
-          `); } catch (error) { throw new Error(`entry ${entry.sourceId} backing ${JSON.stringify(entry.provenance)}: ${String(error)}`); }
+          `);
+          } catch (error) {
+            throw new Error(
+              `entry ${entry.sourceId} backing ${JSON.stringify(entry.provenance)}: ${String(error)}`,
+            );
+          }
         }
       };
 
       const receiptKey = "competitor:create;key-001";
-      const encodeReceipt = (workspace: string, actor: string, operation: string, key: string) =>
+      const encodeReceipt = (
+        workspace: string,
+        actor: string,
+        operation: string,
+        key: string,
+      ) =>
         `imr1;${[workspace, actor, operation, key].map((value) => `S${Buffer.byteLength(value)}:${value};`).join("")}`;
-      const competitorReceipt = encodeReceipt(p.workspace1, p.actor, "competitor.create", receiptKey);
+      const competitorReceipt = encodeReceipt(
+        p.workspace1,
+        p.actor,
+        "competitor.create",
+        receiptKey,
+      );
       const entry1: Entry = {
-        meter: "intelligence.competitors", ordinal: 0, sourceKind: "intelligence_competitor",
-        sourceId: p.competitor, sourceFingerprint: fingerprint, sourceVersion: "1",
-        resourceKind: "competitor", resourceId: p.competitor, classification: "used",
-        quantity: "1", knownUsed: "1", knownHeld: "0",
-        provenance: mkProv({ domain_receipt_id: competitorReceipt, resource_version: "1", backing_state: "used", backing_quantity: "1" }),
+        meter: "intelligence.competitors",
+        ordinal: 0,
+        sourceKind: "intelligence_competitor",
+        sourceId: p.competitor,
+        sourceFingerprint: fingerprint,
+        sourceVersion: "1",
+        resourceKind: "competitor",
+        resourceId: p.competitor,
+        classification: "used",
+        quantity: "1",
+        knownUsed: "1",
+        knownHeld: "0",
+        provenance: mkProv({
+          domain_receipt_id: competitorReceipt,
+          resource_version: "1",
+          backing_state: "used",
+          backing_quantity: "1",
+        }),
       };
       const entry2: Entry = {
-        meter: "intelligence.competitors", ordinal: 1, sourceKind: "intelligence_competitor",
-        sourceId: p.unknownCompetitor, sourceFingerprint: fingerprint, sourceVersion: "unknown",
-        resourceKind: null, resourceId: null, classification: "unresolved", quantity: null,
-        knownUsed: "0", knownHeld: "0",
-        provenance: mkProv({ kind: "unavailable", reason: "missing_measurement" }),
+        meter: "intelligence.competitors",
+        ordinal: 1,
+        sourceKind: "intelligence_competitor",
+        sourceId: p.unknownCompetitor,
+        sourceFingerprint: fingerprint,
+        sourceVersion: "unknown",
+        resourceKind: null,
+        resourceId: null,
+        classification: "unresolved",
+        quantity: null,
+        knownUsed: "0",
+        knownHeld: "0",
+        provenance: mkProv({
+          kind: "unavailable",
+          reason: "missing_measurement",
+        }),
       };
       const mediaEntry: Entry = {
-        meter: "storage.bytes", ordinal: 0, sourceKind: "creative_media",
-        sourceId: p.media, sourceFingerprint: fingerprint, sourceVersion: "source-v1",
-        resourceKind: "creative_media", resourceId: p.media, classification: "unresolved", quantity: null,
-        knownUsed: "0", knownHeld: "0",
-        provenance: mkProv({ kind: "unavailable", reason: "reconciliation_required" }),
+        meter: "storage.bytes",
+        ordinal: 0,
+        sourceKind: "creative_media",
+        sourceId: p.media,
+        sourceFingerprint: fingerprint,
+        sourceVersion: "source-v1",
+        resourceKind: "creative_media",
+        resourceId: p.media,
+        classification: "unresolved",
+        quantity: null,
+        knownUsed: "0",
+        knownHeld: "0",
+        provenance: mkProv({
+          kind: "unavailable",
+          reason: "reconciliation_required",
+        }),
       };
       await embedded.exec(`
         INSERT INTO users VALUES (${q(p.actor)});
@@ -920,16 +1328,47 @@ describe("pilot capacity backing SQL", () => {
             '2099-01-01T00:00:00Z');
       `);
 
-      const emptyVerified = { state: "verified" as const, used: "0", held: "0", knownUsed: "0", knownHeld: "0", reason: null };
+      const emptyVerified = {
+        state: "verified" as const,
+        used: "0",
+        held: "0",
+        knownUsed: "0",
+        knownHeld: "0",
+        reason: null,
+      };
       const firstTotals = {
         "advertising.campaigns": emptyVerified,
-        "intelligence.competitors": { state: "unavailable" as const, used: null, held: null, knownUsed: "1", knownHeld: "0", reason: "missing_measurement" },
+        "intelligence.competitors": {
+          state: "unavailable" as const,
+          used: null,
+          held: null,
+          knownUsed: "1",
+          knownHeld: "0",
+          reason: "missing_measurement",
+        },
         "planning.campaigns": emptyVerified,
         "publishing.connections": emptyVerified,
-        "storage.bytes": { state: "unavailable" as const, used: null, held: null, knownUsed: "0", knownHeld: "0", reason: "missing_measurement" },
+        "storage.bytes": {
+          state: "unavailable" as const,
+          used: null,
+          held: null,
+          knownUsed: "0",
+          knownHeld: "0",
+          reason: "missing_measurement",
+        },
       };
       await embedded.exec("BEGIN");
-      await installHeader({ workspace: p.workspace1, grant: p.grant1, header: p.header1, audit: p.audit1, sequence: 1, predecessor: null, entries: [entry1, entry2, mediaEntry], totals: firstTotals, incompleteMeters: [] });
+      await installHeader({
+        workspace: p.workspace1,
+        grant: p.grant1,
+        header: p.header1,
+        audit: p.audit1,
+        sequence: 1,
+        predecessor: null,
+        entries: [entry1, entry2, mediaEntry],
+        totals: firstTotals,
+        incompleteMeters: [],
+      });
       await embedded.exec("COMMIT");
       const usageRows = meters.map((meter) => {
         const t = firstTotals[meter];
@@ -939,10 +1378,14 @@ describe("pilot capacity backing SQL", () => {
         (grant_id, workspace_id, meter, meter_kind, meter_limit, used, held, totals_state,
          known_used_lower_bound, known_held_lower_bound, unavailable_reason, opening_header_id, opening_meter_sequence)
         VALUES ${usageRows.join(",")};`);
-      await expect(embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
+      await expect(
+        embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
         known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL, version=2,
         updated_at=now()+interval '1 second'
-        WHERE grant_id=${q(p.grant1)} AND meter='storage.bytes';`)).rejects.toThrow(/unavailable pilot totals require a verified successor snapshot/);
+        WHERE grant_id=${q(p.grant1)} AND meter='storage.bytes';`),
+      ).rejects.toThrow(
+        /unavailable pilot totals require a verified successor snapshot/,
+      );
 
       await embedded.exec(`
         INSERT INTO billing_pilot_resource_allocations
@@ -956,32 +1399,49 @@ describe("pilot capacity backing SQL", () => {
             'opening_capacity', ${q(p.header1)}, 0, NULL, ${q(p.header1)}, 'used', 1, NULL, 1);
       `);
 
-      await expect(embedded.exec(`INSERT INTO billing_pilot_opening_entries
+      await expect(
+        embedded.exec(`INSERT INTO billing_pilot_opening_entries
         (header_id, workspace_id, grant_id, meter, entry_ordinal, source_kind, source_id, source_fingerprint,
          resource_kind, resource_id, classification, quantity, known_lower_bound, known_used_lower_bound,
          known_held_lower_bound, backing_provenance, source_version, backing_hash)
         VALUES (${q(p.header1)}, ${q(p.workspace1)}, ${q(p.grant1)}, 'intelligence.competitors', 2,
           'intelligence_competitor', '30000000-0000-4000-8000-000000000021', ${q(fingerprint)},
           NULL, ${q(p.competitor)}, 'unresolved', NULL, 1, 1, 0,
-          ${q(JSON.stringify(mkProv({ kind: "unavailable", reason: "missing_measurement" })))}::jsonb, '1', ${q(fingerprint)});`)).rejects.toThrow();
-      await expect(embedded.exec(`INSERT INTO billing_pilot_opening_entries
+          ${q(JSON.stringify(mkProv({ kind: "unavailable", reason: "missing_measurement" })))}::jsonb, '1', ${q(fingerprint)});`),
+      ).rejects.toThrow();
+      await expect(
+        embedded.exec(`INSERT INTO billing_pilot_opening_entries
         (header_id, workspace_id, grant_id, meter, entry_ordinal, source_kind, source_id, source_fingerprint,
          resource_kind, resource_id, classification, quantity, known_lower_bound, known_used_lower_bound,
          known_held_lower_bound, backing_provenance, source_version, backing_hash)
         VALUES (${q(p.header1)}, ${q(p.workspace1)}, ${q(p.grant1)}, 'storage.bytes', 1,
           'creative_media', '30000000-0000-4000-8000-000000000032', ${q(fingerprint)},
           NULL, NULL, 'unresolved', NULL, 1, 1, 0,
-          ${q(JSON.stringify(mkProv({ kind: "precutover_inventory", backing_state: "used", backing_quantity: "1" })))}::jsonb, '1', ${q(fingerprint)});`)).rejects.toThrow(/precutover inventory backing does not match its observed source row/);
-      const duplicateResource: Entry = { ...entry1, ordinal: 2, sourceId: p.competitor };
-      const duplicateHash = backingHash(p.header1, p.workspace1, p.grant1, duplicateResource);
-      await expect(embedded.exec(`INSERT INTO billing_pilot_opening_entries
+          ${q(JSON.stringify(mkProv({ kind: "precutover_inventory", backing_state: "used", backing_quantity: "1" })))}::jsonb, '1', ${q(fingerprint)});`),
+      ).rejects.toThrow(
+        /precutover inventory backing does not match its observed source row/,
+      );
+      const duplicateResource: Entry = {
+        ...entry1,
+        ordinal: 2,
+        sourceId: p.competitor,
+      };
+      const duplicateHash = backingHash(
+        p.header1,
+        p.workspace1,
+        p.grant1,
+        duplicateResource,
+      );
+      await expect(
+        embedded.exec(`INSERT INTO billing_pilot_opening_entries
         (header_id, workspace_id, grant_id, meter, entry_ordinal, source_kind, source_id, source_fingerprint,
          resource_kind, resource_id, classification, quantity, known_lower_bound, known_used_lower_bound,
          known_held_lower_bound, backing_provenance, source_version, backing_hash)
         VALUES (${q(p.header1)}, ${q(p.workspace1)}, ${q(p.grant1)}, ${q(duplicateResource.meter)}, 2,
           ${q(duplicateResource.sourceKind)}, ${q(duplicateResource.sourceId)}, ${q(duplicateResource.sourceFingerprint)},
           'competitor', ${q(p.competitor)}, 'used', 1, 1, 1, 0,
-          ${q(JSON.stringify(duplicateResource.provenance))}::jsonb, '1', ${q(duplicateHash)});`)).rejects.toThrow(/duplicates confirmed logical occupancy/);
+          ${q(JSON.stringify(duplicateResource.provenance))}::jsonb, '1', ${q(duplicateHash)});`),
+      ).rejects.toThrow(/duplicates confirmed logical occupancy/);
 
       await embedded.exec(`
         CREATE TEMP TABLE request_fixture AS SELECT
@@ -1029,24 +1489,56 @@ describe("pilot capacity backing SQL", () => {
       await embedded.exec(`UPDATE billing_pilot_usage SET known_used_lower_bound=0, version=2, updated_at=now()+interval '1 second'
         WHERE grant_id=${q(p.grant1)} AND meter='intelligence.competitors';`);
       await embedded.exec("COMMIT");
-      const cleaned = await embedded.query<{ totals_state: string; used: number | null; known_used_lower_bound: number }>(
+      const cleaned = await embedded.query<{
+        totals_state: string;
+        used: number | null;
+        known_used_lower_bound: number;
+      }>(
         `SELECT totals_state, used, known_used_lower_bound FROM billing_pilot_usage WHERE grant_id=${q(p.grant1)} AND meter='intelligence.competitors'`,
       );
-      expect(cleaned.rows).toEqual([{ totals_state: "unavailable", used: null, known_used_lower_bound: 0 }]);
+      expect(cleaned.rows).toEqual([
+        { totals_state: "unavailable", used: null, known_used_lower_bound: 0 },
+      ]);
 
       const secondInitialTotals = {
-        "advertising.campaigns": { state: "verified" as const, used: "1", held: "0", knownUsed: "1", knownHeld: "0", reason: null },
+        "advertising.campaigns": {
+          state: "verified" as const,
+          used: "1",
+          held: "0",
+          knownUsed: "1",
+          knownHeld: "0",
+          reason: null,
+        },
         "intelligence.competitors": emptyVerified,
         "planning.campaigns": emptyVerified,
         "publishing.connections": emptyVerified,
-        "storage.bytes": { state: "unavailable" as const, used: null, held: null, knownUsed: "0", knownHeld: "0", reason: "missing_source_binding" },
+        "storage.bytes": {
+          state: "unavailable" as const,
+          used: null,
+          held: null,
+          knownUsed: "0",
+          knownHeld: "0",
+          reason: "missing_source_binding",
+        },
       };
       const initialUnallocated: Entry = {
-        meter: "advertising.campaigns", ordinal: 0, sourceKind: "advertising_campaign",
-        sourceId: "30000000-0000-4000-8000-000000000042", sourceFingerprint: fingerprint, sourceVersion: "1",
-        resourceKind: "advertising_campaign", resourceId: "30000000-0000-4000-8000-000000000042",
-        classification: "used", quantity: "1", knownUsed: "1", knownHeld: "0",
-        provenance: mkProv({ kind: "precutover_inventory", backing_state: "used", backing_quantity: "1" }),
+        meter: "advertising.campaigns",
+        ordinal: 0,
+        sourceKind: "advertising_campaign",
+        sourceId: "30000000-0000-4000-8000-000000000042",
+        sourceFingerprint: fingerprint,
+        sourceVersion: "1",
+        resourceKind: "advertising_campaign",
+        resourceId: "30000000-0000-4000-8000-000000000042",
+        classification: "used",
+        quantity: "1",
+        knownUsed: "1",
+        knownHeld: "0",
+        provenance: mkProv({
+          kind: "precutover_inventory",
+          backing_state: "used",
+          backing_quantity: "1",
+        }),
       };
       await embedded.exec("BEGIN");
       await embedded.exec(`INSERT INTO billing_pilot_grants
@@ -1061,41 +1553,84 @@ describe("pilot capacity backing SQL", () => {
             ${meter === "storage.bytes" ? 1073741824 : meter === "publishing.connections" ? 5 : 10},
             NULL, NULL, 'unavailable', 0, 0, 'missing_source_binding', ${q(p.header2)}, 1);`);
       }
-      await installHeader({ workspace: p.workspace2, grant: p.grant2, header: p.header2, audit: p.audit3, sequence: 1, predecessor: null, entries: [initialUnallocated], totals: secondInitialTotals, incompleteMeters: ["storage.bytes"] });
+      await installHeader({
+        workspace: p.workspace2,
+        grant: p.grant2,
+        header: p.header2,
+        audit: p.audit3,
+        sequence: 1,
+        predecessor: null,
+        entries: [initialUnallocated],
+        totals: secondInitialTotals,
+        incompleteMeters: ["storage.bytes"],
+      });
       await embedded.exec("RELEASE SAVEPOINT pilot_initial_snapshot_setup");
       await embedded.exec("SAVEPOINT pilot_wrong_initial_projection");
-      await expect(embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=1, held=0,
+      await expect(
+        embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=1, held=0,
         known_used_lower_bound=1, known_held_lower_bound=0, unavailable_reason=NULL, version=2, updated_at=now()
-        WHERE grant_id=${q(p.grant2)} AND meter='planning.campaigns';`)).rejects.toThrow(/initial pilot placeholder must exactly match its same-transaction immutable snapshot/);
-      await embedded.exec("ROLLBACK TO SAVEPOINT pilot_wrong_initial_projection");
+        WHERE grant_id=${q(p.grant2)} AND meter='planning.campaigns';`),
+      ).rejects.toThrow(
+        /initial pilot placeholder must exactly match its same-transaction immutable snapshot/,
+      );
+      await embedded.exec(
+        "ROLLBACK TO SAVEPOINT pilot_wrong_initial_projection",
+      );
       await embedded.exec("RELEASE SAVEPOINT pilot_wrong_initial_projection");
       for (const meter of meters) {
         const t = secondInitialTotals[meter];
         if (meter === "advertising.campaigns") {
           await embedded.exec("SAVEPOINT pilot_unallocated_initial_usage");
-          await expect(embedded.exec(`UPDATE billing_pilot_usage SET used=${q(t.used)}, held=${q(t.held)},
+          await expect(
+            embedded.exec(`UPDATE billing_pilot_usage SET used=${q(t.used)}, held=${q(t.held)},
             totals_state=${q(t.state)}, known_used_lower_bound=${t.knownUsed}, known_held_lower_bound=${t.knownHeld},
             unavailable_reason=${q(t.reason)}, version=2, updated_at=now()
-            WHERE grant_id=${q(p.grant2)} AND meter=${q(meter)};`))
-            .rejects.toThrow(/verified pilot usage differs from current allocation generations/);
-          await embedded.exec("ROLLBACK TO SAVEPOINT pilot_unallocated_initial_usage");
-          await embedded.exec("RELEASE SAVEPOINT pilot_unallocated_initial_usage");
+            WHERE grant_id=${q(p.grant2)} AND meter=${q(meter)};`),
+          ).rejects.toThrow(
+            /verified pilot usage differs from current allocation generations/,
+          );
+          await embedded.exec(
+            "ROLLBACK TO SAVEPOINT pilot_unallocated_initial_usage",
+          );
+          await embedded.exec(
+            "RELEASE SAVEPOINT pilot_unallocated_initial_usage",
+          );
           continue;
         }
-        try { await embedded.exec(`UPDATE billing_pilot_usage SET used=${q(t.used)}, held=${q(t.held)},
+        try {
+          await embedded.exec(`UPDATE billing_pilot_usage SET used=${q(t.used)}, held=${q(t.held)},
           totals_state=${q(t.state)}, known_used_lower_bound=${t.knownUsed}, known_held_lower_bound=${t.knownHeld},
           unavailable_reason=${q(t.reason)}, version=2, updated_at=now()
-          WHERE grant_id=${q(p.grant2)} AND meter=${q(meter)};`); } catch (error) { throw new Error(`placeholder ${meter}: ${String(error)}`); }
+          WHERE grant_id=${q(p.grant2)} AND meter=${q(meter)};`);
+        } catch (error) {
+          throw new Error(`placeholder ${meter}: ${String(error)}`);
+        }
       }
       await embedded.exec("COMMIT");
-      await expect(embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
+      await expect(
+        embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
         known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL, version=3,
         updated_at=now()+interval '1 second'
-        WHERE grant_id=${q(p.grant2)} AND meter='storage.bytes';`)).rejects.toThrow(/unavailable pilot totals require a verified successor snapshot/);
+        WHERE grant_id=${q(p.grant2)} AND meter='storage.bytes';`),
+      ).rejects.toThrow(
+        /unavailable pilot totals require a verified successor snapshot/,
+      );
 
-      const successorTotals = Object.fromEntries(meters.map((meter) => [meter, emptyVerified])) as unknown as typeof secondInitialTotals;
+      const successorTotals = Object.fromEntries(
+        meters.map((meter) => [meter, emptyVerified]),
+      ) as unknown as typeof secondInitialTotals;
       await embedded.exec("BEGIN");
-      await installHeader({ workspace: p.workspace2, grant: p.grant2, header: p.header3, audit: p.audit4, sequence: 2, predecessor: p.header2, entries: [], totals: successorTotals, incompleteMeters: [] });
+      await installHeader({
+        workspace: p.workspace2,
+        grant: p.grant2,
+        header: p.header3,
+        audit: p.audit4,
+        sequence: 2,
+        predecessor: p.header2,
+        entries: [],
+        totals: successorTotals,
+        incompleteMeters: [],
+      });
       await embedded.exec("COMMIT");
       await embedded.exec(`UPDATE billing_pilot_usage SET totals_state='verified', used=0, held=0,
         known_used_lower_bound=0, known_held_lower_bound=0, unavailable_reason=NULL,
@@ -1138,15 +1673,22 @@ describe("pilot capacity backing SQL", () => {
       await embedded.exec(`INSERT INTO billing_pilot_resource_allocations
         (id, workspace_id, grant_id, meter, producer, resource_kind, resource_id, current_generation, row_version)
         VALUES (${q(p.allocationBad)}, ${q(p.workspace2)}, ${q(p.grant2)}, 'storage.bytes', 'creative', 'creative_media', ${q(p.badResource)}, 1, 1);`);
-      await expect(embedded.exec(`INSERT INTO billing_pilot_allocation_generations
+      await expect(
+        embedded.exec(`INSERT INTO billing_pilot_allocation_generations
         (allocation_id, generation, workspace_id, grant_id, meter, backing, reservation_id,
          birth_operation_id, state, quantity, current_effect_id, row_version)
         VALUES (${q(p.allocationBad)}, 1, ${q(p.workspace2)}, ${q(p.grant2)}, 'storage.bytes', 'pilot_reservation',
-          ${q(p.reservationBad)}, ${q(p.reservationOperationBad)}, 'held', 1, NULL, 1);`)).rejects.toThrow(/reservation allocation birth proof mismatch/);
+          ${q(p.reservationBad)}, ${q(p.reservationOperationBad)}, 'held', 1, NULL, 1);`),
+      ).rejects.toThrow(/reservation allocation birth proof mismatch/);
       await embedded.exec("ROLLBACK");
 
       const extraReceiptKey = "extra:competitor;receipt-002";
-      const extraLocator = encodeReceipt(p.workspace3, p.actor, "competitor.create", extraReceiptKey);
+      const extraLocator = encodeReceipt(
+        p.workspace3,
+        p.actor,
+        "competitor.create",
+        extraReceiptKey,
+      );
       const malformedLocatorEntry: Entry = {
         ...entry1,
         sourceId: p.extraCompetitor,
@@ -1170,19 +1712,30 @@ describe("pilot capacity backing SQL", () => {
             '2099-01-01T00:00:00Z');`);
       const malformedTotals = {
         ...Object.fromEntries(meters.map((meter) => [meter, emptyVerified])),
-        "intelligence.competitors": { state: "verified" as const, used: "1", held: "0", knownUsed: "1", knownHeld: "0", reason: null },
+        "intelligence.competitors": {
+          state: "verified" as const,
+          used: "1",
+          held: "0",
+          knownUsed: "1",
+          knownHeld: "0",
+          reason: null,
+        },
       } as unknown as typeof firstTotals;
-      await expect(installHeader({
-        workspace: p.workspace3,
-        grant: p.grant3,
-        header: p.header4,
-        audit: p.audit5,
-        sequence: 1,
-        predecessor: null,
-        entries: [malformedLocatorEntry],
-        totals: malformedTotals,
-        incompleteMeters: [],
-      })).rejects.toThrow(/opening Intelligence receipt locator is outside the exact source scope/);
+      await expect(
+        installHeader({
+          workspace: p.workspace3,
+          grant: p.grant3,
+          header: p.header4,
+          audit: p.audit5,
+          sequence: 1,
+          predecessor: null,
+          entries: [malformedLocatorEntry],
+          totals: malformedTotals,
+          incompleteMeters: [],
+        }),
+      ).rejects.toThrow(
+        /opening Intelligence receipt locator is outside the exact source scope/,
+      );
       await embedded.exec("ROLLBACK TO SAVEPOINT malformed_locator_fixture");
       await embedded.exec("RELEASE SAVEPOINT malformed_locator_fixture");
       await embedded.exec("ROLLBACK");
@@ -1199,33 +1752,47 @@ describe("pilot capacity backing SQL", () => {
         sequence: 1,
         predecessor: null,
         entries: [],
-        totals: Object.fromEntries(meters.map((meter) => [meter, emptyVerified])) as unknown as typeof firstTotals,
+        totals: Object.fromEntries(
+          meters.map((meter) => [meter, emptyVerified]),
+        ) as unknown as typeof firstTotals,
         incompleteMeters: [],
       });
       await embedded.exec("COMMIT");
-      await expect(embedded.exec(`INSERT INTO billing_pilot_usage
+      await expect(
+        embedded.exec(`INSERT INTO billing_pilot_usage
         (grant_id, workspace_id, meter, meter_kind, meter_limit, used, held, totals_state,
          known_used_lower_bound, known_held_lower_bound, unavailable_reason, opening_header_id, opening_meter_sequence)
         VALUES (${q(p.grant3)}, ${q(p.workspace3)}, 'publishing.connections', 'capacity', 5,
-          NULL, NULL, 'unavailable', 9000000000000000, 1, 'missing_measurement', ${q(p.header4)}, 1);`))
-        .rejects.toThrow(/billing_pilot_usage_bounds_check/);
+          NULL, NULL, 'unavailable', 9000000000000000, 1, 'missing_measurement', ${q(p.header4)}, 1);`),
+      ).rejects.toThrow(/billing_pilot_usage_bounds_check/);
       const aggregateTotals = {
         ...Object.fromEntries(meters.map((meter) => [meter, emptyVerified])),
-        "publishing.connections": { state: "unavailable" as const, used: null, held: null, knownUsed: "9000000000000000", knownHeld: "1", reason: "missing_measurement" },
+        "publishing.connections": {
+          state: "unavailable" as const,
+          used: null,
+          held: null,
+          knownUsed: "9000000000000000",
+          knownHeld: "1",
+          reason: "missing_measurement",
+        },
       } as unknown as typeof firstTotals;
       await embedded.exec("BEGIN");
       await embedded.exec("SAVEPOINT snapshot_aggregate_bounds");
-      await expect(installHeader({
-        workspace: p.workspace3,
-        grant: p.grant3,
-        header: p.header5,
-        audit: p.audit6,
-        sequence: 2,
-        predecessor: p.header4,
-        entries: [],
-        totals: aggregateTotals,
-        incompleteMeters: [],
-      })).rejects.toThrow(/billing_pilot_opening_meter_snapshots_lower_bound_sum_check/);
+      await expect(
+        installHeader({
+          workspace: p.workspace3,
+          grant: p.grant3,
+          header: p.header5,
+          audit: p.audit6,
+          sequence: 2,
+          predecessor: p.header4,
+          entries: [],
+          totals: aggregateTotals,
+          incompleteMeters: [],
+        }),
+      ).rejects.toThrow(
+        /billing_pilot_opening_meter_snapshots_lower_bound_sum_check/,
+      );
       await embedded.exec("ROLLBACK TO SAVEPOINT snapshot_aggregate_bounds");
       await embedded.exec("RELEASE SAVEPOINT snapshot_aggregate_bounds");
       await embedded.exec("ROLLBACK");

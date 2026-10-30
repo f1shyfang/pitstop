@@ -76,8 +76,12 @@ describe("persistent pilot runtime", () => {
   it("does not bind the proposed FirstOwner factory on the default runtime", () => {
     const runtime = createPilotRuntime();
     expect(runtime).not.toHaveProperty("prepareOwnerCapacityInTransaction");
-    expect(runtime).not.toHaveProperty("inspectPreparedOwnerCapacityInTransaction");
-    expect(runtime).not.toHaveProperty("verifyPreparedOwnerCapacityInTransaction");
+    expect(runtime).not.toHaveProperty(
+      "inspectPreparedOwnerCapacityInTransaction",
+    );
+    expect(runtime).not.toHaveProperty(
+      "verifyPreparedOwnerCapacityInTransaction",
+    );
   });
 
   it("applies nested verified revisions with replay, stale, and prior-growth semantics", () => {
