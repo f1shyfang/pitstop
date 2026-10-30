@@ -142,6 +142,8 @@ nativeUpgradeDescribe("Brand migration upgrade on native PostgreSQL", () => {
       let migrationPromise: Promise<unknown> | undefined;
       let claimPromise: Promise<unknown> | undefined;
 
+      let testFailed = false;
+      let testFailure: unknown;
       try {
         await control.unsafe("SET statement_timeout = '10s'");
         const [identity] = await control<
@@ -542,44 +544,66 @@ nativeUpgradeDescribe("Brand migration upgrade on native PostgreSQL", () => {
             [workspaceId, profileId, actorId],
           ),
         ).rejects.toMatchObject({ code: "23505" });
-      } finally {
-        releaseMigration.resolve();
-        const pending = [migrationPromise, claimPromise].filter(
-          (promise): promise is Promise<unknown> => promise !== undefined,
-        );
-        await waitFor(
-          Promise.allSettled(pending),
-          10_000,
-          "Native Brand upgrade cleanup timed out while draining database operations.",
-        ).catch(() => undefined);
-        await Promise.allSettled([
-          databaseClient?.end({ timeout: 2 }),
-          migrationClient?.end({ timeout: 2 }),
-          claimant?.end({ timeout: 2 }),
-          observer?.end({ timeout: 2 }),
-        ]);
-        try {
-          if (generatedDatabaseCreated && generatedDatabaseVerified && databaseName) {
-            await control.unsafe("SET statement_timeout = '10s'");
-            const [owned] = await control.unsafe(
-              "SELECT count(*)::int AS count FROM pg_catalog.pg_database WHERE datname = $1",
+      } catch (error: unknown) {
+        testFailed = true;
+        testFailure = error;
+      }
+
+      releaseMigration.resolve();
+      const pending = [migrationPromise, claimPromise].filter(
+        (promise): promise is Promise<unknown> => promise !== undefined,
+      );
+      await waitFor(
+        Promise.allSettled(pending),
+        10_000,
+        "Native Brand upgrade cleanup timed out while draining database operations.",
+      ).catch(() => undefined);
+      await Promise.allSettled([
+        databaseClient?.end({ timeout: 2 }),
+        migrationClient?.end({ timeout: 2 }),
+        claimant?.end({ timeout: 2 }),
+        observer?.end({ timeout: 2 }),
+      ]);
+
+      let cleanupFailure: unknown;
+      try {
+        if (generatedDatabaseCreated && generatedDatabaseVerified && databaseName) {
+          await control.unsafe("SET statement_timeout = '10s'");
+          const [owned] = await control.unsafe(
+            "SELECT count(*)::int AS count FROM pg_catalog.pg_database WHERE datname = $1",
+            [databaseName],
+          );
+          if (owned?.count === 1) {
+            const [sessions] = await control.unsafe(
+              "SELECT count(*)::int AS count FROM pg_catalog.pg_stat_activity WHERE datname = $1",
               [databaseName],
             );
-            if (owned?.count === 1) {
-              const [sessions] = await control.unsafe(
-                "SELECT count(*)::int AS count FROM pg_catalog.pg_stat_activity WHERE datname = $1",
-                [databaseName],
-              );
-              if (sessions?.count !== 0) {
-                throw new Error("Native Brand upgrade database still has active sessions.");
-              }
-              await control.unsafe('DROP DATABASE "' + databaseName + '"');
+            if (sessions?.count !== 0) {
+              throw new Error("Native Brand upgrade database still has active sessions.");
             }
+            await control.unsafe('DROP DATABASE "' + databaseName + '"');
           }
-        } finally {
-          await control.end({ timeout: 2 });
         }
+      } catch (error: unknown) {
+        cleanupFailure = error;
       }
+
+      try {
+        await control.end({ timeout: 2 });
+      } catch (error: unknown) {
+        cleanupFailure ??= error;
+      }
+
+      if (testFailed) {
+        if (cleanupFailure) {
+          throw new AggregateError(
+            [testFailure, cleanupFailure],
+            "Native Brand upgrade failed and cleanup also failed.",
+          );
+        }
+        throw testFailure;
+      }
+      if (cleanupFailure) throw cleanupFailure;
     },
     120_000,
   );

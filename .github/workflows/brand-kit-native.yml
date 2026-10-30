@@ -63,6 +63,12 @@ jobs:
           pnpm --filter @repo/web exec biome check
           src/modules/brand/infrastructure/brand-kit-migration.postgres.integration.test.ts
           --diagnostic-level=error --max-diagnostics=200
+      - name: Emit formatted native upgrade fixture for review
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: |
+          echo BEGIN_BRAND_FORMATTED
+          pnpm --filter @repo/web exec biome format --stdin-file-path=src/modules/brand/infrastructure/brand-kit-migration.postgres.integration.test.ts < apps/web/src/modules/brand/infrastructure/brand-kit-migration.postgres.integration.test.ts
+          echo END_BRAND_FORMATTED
       - name: Set explicit URLs for the disposable PostgreSQL service
         env:
           POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
