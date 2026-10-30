@@ -58,6 +58,11 @@ jobs:
       - name: Install locked dependencies
         id: dependencies
         run: pnpm install --frozen-lockfile
+      - name: Check native upgrade fixture diagnostics
+        run: >-
+          pnpm --filter @repo/web exec biome check
+          src/modules/brand/infrastructure/brand-kit-migration.postgres.integration.test.ts
+          --diagnostic-level=error --max-diagnostics=200
       - name: Set explicit URLs for the disposable PostgreSQL service
         env:
           POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
