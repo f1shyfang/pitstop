@@ -216,9 +216,9 @@ describe.each(["s3", "r2"] as const)(
       expect(
         new URL(result.parts[0]!.url).searchParams.get("X-Amz-SignedHeaders"),
       ).toBe("content-length;host");
-      expect(result.parts[0]?.headers["Content-Length"]).toBe(
-        String(bytes.length),
-      );
+      expect(result.parts[0]?.headers).toEqual({
+        "Content-Type": "application/octet-stream",
+      });
       expect(result.uploadTokenHash).toMatch(/^[0-9a-f]{64}$/);
     });
 
@@ -231,14 +231,46 @@ describe.each(["s3", "r2"] as const)(
         declaredBytes: 8_388_609,
         expiresAt: new Date(Date.now() + 60_000),
       });
-      expect(
-        result.parts.map((part) => part.headers["Content-Length"]),
-      ).toEqual(["8388608", "1"]);
+      expect(result.parts.map((part) => part.headers)).toEqual([
+        { "Content-Type": "application/octet-stream" },
+        { "Content-Type": "application/octet-stream" },
+      ]);
       expect(
         result.parts.map((part) =>
           new URL(part.url).searchParams.get("X-Amz-SignedHeaders"),
         ),
       ).toEqual(["content-length;host", "content-length;host"]);
+    });
+
+    it("does not issue a session token beyond the browser contract", async () => {
+      const client = new S3Client({
+        region: "us-east-1",
+        endpoint: "https://storage.example.test",
+        credentials: { accessKeyId: "test", secretAccessKey: "secret" },
+        forcePathStyle: true,
+      });
+      Object.assign(client, {
+        send: vi.fn(async (command: unknown) => {
+          if (command instanceof CreateMultipartUploadCommand)
+            return { UploadId: "x".repeat(4_000) };
+          if (command instanceof AbortMultipartUploadCommand) return {};
+          throw new Error("Unexpected S3 request.");
+        }),
+      });
+      const storage = createS3PrivateMediaStorage({
+        provider,
+        ...(provider === "r2"
+          ? { endpoint: "https://storage.example.test" }
+          : {}),
+        bucket: "private-bucket",
+        region: "us-east-1",
+        sessionSecret: "s".repeat(32),
+        client,
+      });
+
+      await expect(session(storage)).rejects.toThrow(
+        "Multipart upload token exceeds the session limit.",
+      );
     });
 
     it("reissues fresh URLs for the persisted MPU without creating another session", async () => {
@@ -293,9 +325,10 @@ describe.each(["s3", "r2"] as const)(
       expect(resumed.multipartUploadId).toBe(original.multipartUploadId);
       expect(resumed.partSize).toBe(original.partSize);
       expect(resumed.expectedParts).toBe(2);
-      expect(
-        resumed.parts.map((part) => part.headers["Content-Length"]),
-      ).toEqual(["8388608", "1"]);
+      expect(resumed.parts.map((part) => part.headers)).toEqual([
+        { "Content-Type": "application/octet-stream" },
+        { "Content-Type": "application/octet-stream" },
+      ]);
       expect(
         resumed.parts.map((part) =>
           new URL(part.url).searchParams.get("uploadId"),
@@ -362,9 +395,10 @@ describe.each(["s3", "r2"] as const)(
         declaredBytes: 8_388_609,
         expiresAt: new Date(Date.now() + 60_000),
       });
-      expect(
-        result.parts.map((part) => part.headers["Content-Length"]),
-      ).toEqual(["8388608", "1"]);
+      expect(result.parts.map((part) => part.headers)).toEqual([
+        { "Content-Type": "application/octet-stream" },
+        { "Content-Type": "application/octet-stream" },
+      ]);
       expect(
         result.parts.map((part) =>
           new URL(part.url).searchParams.get("X-Amz-SignedHeaders"),

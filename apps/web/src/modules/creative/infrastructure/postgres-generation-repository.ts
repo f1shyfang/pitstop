@@ -340,6 +340,97 @@ export function createPostgresGenerationRepository(
       return row;
     },
 
+    async getQuoteForApproval(input) {
+      const [quote] = await input.tx.unsafe<{
+        operation: string;
+        input_snapshot: Record<string, unknown>;
+        input_hash: string;
+        capability_version: string;
+        billing_quote_id: string | null;
+        expires_at: Date | string;
+        brand_preparation_id: string | null;
+      }>(
+        `SELECT operation,input_snapshot,input_hash,capability_version,billing_quote_id,
+                expires_at,brand_preparation_id
+           FROM creative_quotes
+          WHERE workspace_id=$1 AND actor_id=$2 AND id=$3
+          FOR UPDATE`,
+        [input.workspaceId, input.actorId, input.quoteId],
+      );
+      if (!quote) return null;
+
+      const [existingJob] = await input.tx.unsafe<{
+        id: string;
+        execution_state: string;
+        request_hash: string;
+      }>(
+        `SELECT id,execution_state,request_hash FROM creative_jobs
+          WHERE workspace_id=$1 AND actor_id=$2 AND quote_id=$3 AND idempotency_key=$4
+          FOR UPDATE`,
+        [
+          input.workspaceId,
+          input.actorId,
+          input.quoteId,
+          input.idempotencyKey,
+        ],
+      );
+      if (existingJob)
+        return {
+          operation: quote.operation,
+          snapshot: quote.input_snapshot,
+          inputHash: quote.input_hash,
+          capabilityVersion: quote.capability_version,
+          billingQuoteId: quote.billing_quote_id,
+          expiresAt: quote.expires_at,
+          existingJob: {
+            id: existingJob.id,
+            executionState: existingJob.execution_state,
+            requestHash: existingJob.request_hash,
+          },
+        };
+
+      let preparation: {
+        status: string;
+        inputHash: string;
+        capabilityVersion: string;
+        snapshot: Record<string, unknown>;
+      } | null = null;
+      if (quote.brand_preparation_id) {
+        const [row] = await input.tx.unsafe<{
+          status: string;
+          input_hash: string;
+          capability_version: string;
+          input_snapshot: Record<string, unknown>;
+        }>(
+          `SELECT status,input_hash,capability_version,input_snapshot
+             FROM creative_brand_preparations
+            WHERE workspace_id=$1 AND actor_id=$2 AND id=$3
+            FOR UPDATE`,
+          [input.workspaceId, input.actorId, quote.brand_preparation_id],
+        );
+        if (!row)
+          throw new GenerationConflictError(
+            "The Brand quote preparation is unavailable.",
+          );
+        preparation = {
+          status: row.status,
+          inputHash: row.input_hash,
+          capabilityVersion: row.capability_version,
+          snapshot: row.input_snapshot,
+        };
+      }
+
+      return {
+        operation: quote.operation,
+        snapshot: quote.input_snapshot,
+        inputHash: quote.input_hash,
+        capabilityVersion: quote.capability_version,
+        billingQuoteId: quote.billing_quote_id,
+        expiresAt: quote.expires_at,
+        preparation,
+      };
+    },
+
     async consumeQuoteAndEnqueue(input) {
       const tx = input.tx;
       const [existing] = await tx.unsafe<{
@@ -448,8 +539,9 @@ export function createPostgresGenerationRepository(
       }
       const [job] = await tx.unsafe<{ id: string }>(
         `INSERT INTO creative_jobs
-            (workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,idempotency_key,request_hash,provider_client_ref)
-           VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,'pending') RETURNING id`,
+            (workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,idempotency_key,request_hash,
+             reservation_id,execution_state,settlement_state,provider_client_ref)
+           VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,'queued','reserved','pending') RETURNING id`,
         [
           input.workspaceId,
           input.actorId,
@@ -459,6 +551,7 @@ export function createPostgresGenerationRepository(
           quote.input_hash,
           input.idempotencyKey,
           input.requestHash,
+          input.billingReservationId,
         ],
       );
       const clientRef = `creative:${job.id}`;
@@ -471,26 +564,31 @@ export function createPostgresGenerationRepository(
         [input.workspaceId, input.quoteId, job.id, input.approvedAt],
       );
       await tx.unsafe(
-        `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key,payload)
-           VALUES ($1,$2,'reserve',$3,$4::jsonb)`,
-        [
-          input.workspaceId,
-          job.id,
-          `creative:${job.id}:reserve`,
-          JSON.stringify({ quoteId: input.quoteId }),
-        ],
+        `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
+           VALUES ($1,$2,'dispatch',$3)`,
+        [input.workspaceId, job.id, `creative:${job.id}:dispatch`],
       );
       await tx.unsafe(
         `INSERT INTO creative_job_events(workspace_id,job_id,event_type,metadata)
            VALUES ($1,$2,'approved',jsonb_build_object('quoteId',$3::text))`,
         [input.workspaceId, job.id, input.quoteId],
       );
+      await tx.unsafe(
+        `INSERT INTO creative_job_events(workspace_id,job_id,event_type,metadata)
+           VALUES ($1,$2,'reserved',jsonb_build_object('reservationId',$3::text))`,
+        [input.workspaceId, job.id, input.billingReservationId],
+      );
       await tx.audit?.({
         action: "job.approved",
         targetType: "job",
         targetId: job.id,
       });
-      return { jobId: job.id, state: "reservation_pending", reused: false };
+      await tx.audit?.({
+        action: "job.reserved",
+        targetType: "job",
+        targetId: job.id,
+      });
+      return { jobId: job.id, state: "queued", reused: false };
     },
 
     async getJobForWorkspace(input) {

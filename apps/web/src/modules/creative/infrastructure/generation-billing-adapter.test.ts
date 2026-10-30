@@ -14,8 +14,25 @@ function fixture() {
     catalogVersion: "approved-catalog",
     expiresAt: "2027-01-01T00:00:00.000Z",
   }));
+  const billingReserve = vi.fn(
+    async (
+      _tx: unknown,
+      _principal: unknown,
+      _input: {
+        action: string;
+        quoteId: string;
+        inputs: Record<string, unknown>;
+        idempotencyKey: string;
+      },
+    ) => ({
+      operationId: "90000000-0000-4000-8000-000000000001",
+      state: "reserved",
+      units: "configured-units",
+      replay: false,
+    }),
+  );
   const billing = {
-    generation: { quote: billingQuote },
+    generation: { quote: billingQuote, reserve: billingReserve },
   } as never;
   const tx = {
     appTx: { tx: true },
@@ -25,7 +42,13 @@ function fixture() {
       role: "member",
     },
   } as unknown as CreativeTransaction;
-  return { adapter: createGenerationBillingAdapter(billing), billingQuote, tx, actor };
+  return {
+    adapter: createGenerationBillingAdapter(billing),
+    billingQuote,
+    billingReserve,
+    tx,
+    actor,
+  };
 }
 
 describe("generation Billing adapter", () => {
@@ -112,4 +135,37 @@ describe("generation Billing adapter", () => {
       }),
     ).rejects.toBeInstanceOf(GenerationUnavailableError);
   });
+
+  it("reserves the persisted quote through Billing on the same member transaction", async () => {
+    const { adapter, billingReserve, tx, actor } = fixture();
+    const result = await adapter.reserveForApproval!({
+      tx,
+      workspaceId,
+      actorId,
+      operation: "image",
+      inputHash: "d".repeat(64),
+      capabilityVersion: "approved-version",
+      billingQuoteId: "80000000-0000-4000-8000-000000000055",
+      idempotencyKey: `creative:approval:${"e".repeat(64)}`,
+    });
+    expect(result).toEqual({
+      status: "reserved",
+      reservationId: "90000000-0000-4000-8000-000000000001",
+    });
+    expect(billingReserve).toHaveBeenCalledWith(
+      tx.appTx,
+      { kind: "identity", actor, workspaceId },
+      {
+        action: "creative.static",
+        quoteId: "80000000-0000-4000-8000-000000000055",
+        inputs: {
+          inputHash: "d".repeat(64),
+          capabilityVersion: "approved-version",
+          operation: "image",
+        },
+        idempotencyKey: `creative:approval:${"e".repeat(64)}`,
+      },
+    );
+  });
+
 });

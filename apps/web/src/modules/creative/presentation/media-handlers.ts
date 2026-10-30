@@ -29,6 +29,7 @@ import {
   type CreativeTransaction,
   CreativeUnavailableError,
 } from "../domain/contracts";
+import { MAX_MEDIA_UPLOAD_TOKEN_LENGTH } from "../domain/media-upload-policy";
 import {
   BoundedBodyError,
   errorResponse as httpError,
@@ -788,7 +789,7 @@ export function createMediaHandlers(dependencies: {
           if (rejected) return rejected;
           const parsed = z
             .object({
-              uploadToken: z.string().min(1).max(4096),
+              uploadToken: z.string().min(1).max(MAX_MEDIA_UPLOAD_TOKEN_LENGTH),
               parts: z
                 .array(
                   z

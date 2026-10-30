@@ -2,6 +2,7 @@ import type { AppTx } from "@/lib/db";
 import type { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import type { CreativeTransaction } from "../domain/contracts";
 import {
+  generationBillingInputs,
   GenerationUnavailableError,
   type GenerationBillingPort,
 } from "../application/generation-jobs";
@@ -44,11 +45,7 @@ export function createGenerationBillingAdapter(
         },
         {
           action: actionFor(input.operation),
-          inputs: {
-            inputHash: input.inputHash,
-            capabilityVersion: input.capabilityVersion,
-            operation: input.operation,
-          },
+          inputs: generationBillingInputs(input),
         },
       );
       return {
@@ -59,6 +56,37 @@ export function createGenerationBillingAdapter(
         },
         expiresAt: new Date(quote.expiresAt),
       };
+    },
+    async reserveForApproval(input) {
+      const context = input.tx.workspaceContext;
+      const tx = input.tx.appTx as AppTx | undefined;
+      if (
+        !context ||
+        !tx ||
+        context.workspaceId !== input.workspaceId ||
+        context.actor.userId !== input.actorId
+      )
+        throw new GenerationUnavailableError(
+          "An authorized Identity workspace transaction is required for Billing reservation.",
+        );
+
+      const result = await billing.generation.reserve(
+        tx,
+        {
+          kind: "identity",
+          actor: context.actor,
+          workspaceId: input.workspaceId,
+        },
+        {
+          action: actionFor(input.operation),
+          quoteId: input.billingQuoteId,
+          inputs: generationBillingInputs(input),
+          idempotencyKey: input.idempotencyKey,
+        },
+      );
+      return result.state === "reserved"
+        ? { status: "reserved" as const, reservationId: result.operationId }
+        : { status: "unknown" as const };
     },
     async reserve() {
       throw new GenerationUnavailableError(
