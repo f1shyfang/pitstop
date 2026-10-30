@@ -2203,4 +2203,591 @@ describe("Planner angle pagination", () => {
     ).toBeTruthy();
     expect(archiveCalls).toHaveLength(1);
   });
+
+  it("cancels angle editing without writing or changing the selected draft angle", async () => {
+    const active = angle("cancel-edit", "Keep selected angle");
+    const writes: RequestInit[] = [];
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(campaign({ angleIds: [active.id] }));
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({ items: [active], nextCursor: null });
+      if (
+        path === `/api/planning/angles/${active.id}` &&
+        init?.method === "PATCH"
+      ) {
+        writes.push(init);
+        return Promise.resolve(active);
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Keep selected angle description", { exact: true });
+    expect(
+      screen.getByRole("checkbox", { name: /Keep selected angle/ }),
+    ).toHaveProperty("checked", true);
+    fireEvent.click(screen.getByRole("button", { name: "Edit angle" }));
+    fireEvent.change(
+      within(
+        screen.getByRole("form", { name: "Edit angle Keep selected angle" }),
+      ).getByRole("textbox", { name: "Angle name" }),
+      {
+        target: { value: "Unsaved angle name" },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel edit" }));
+
+    expect(writes).toHaveLength(0);
+    expect(screen.queryByRole("form", { name: /Edit angle/ })).toBeNull();
+    expect(
+      screen.getByRole("checkbox", { name: /Keep selected angle/ }),
+    ).toHaveProperty("checked", true);
+    expect(
+      screen.queryByText("Unsaved angle name", { exact: true }),
+    ).toBeNull();
+  });
+
+  it("submits only one archive when confirmation is clicked twice while pending", async () => {
+    const active = angle("double-archive", "Single archive angle");
+    const archive = deferred<ReturnType<typeof angle>>();
+    const archiveCalls: RequestInit[] = [];
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(campaign({ angleIds: [active.id] }));
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({ items: [active], nextCursor: null });
+      if (
+        path === `/api/planning/angles/${active.id}/archive` &&
+        init?.method === "POST"
+      ) {
+        archiveCalls.push(init);
+        return archive.promise;
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Single archive angle description", {
+      exact: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Archive angle" }));
+    const confirm = screen.getByRole("button", { name: "Confirm archive" });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(archiveCalls).toHaveLength(1));
+    expect(confirm).toHaveProperty("disabled", true);
+
+    await act(async () => {
+      archive.resolve({ ...active, active: false, version: 2 });
+      await archive.promise;
+    });
+    expect(archiveCalls).toHaveLength(1);
+  });
+
+  it.each([
+    ["edit", "audience change"],
+    ["archive", "audience change"],
+    ["edit", "same-workspace session generation"],
+    ["archive", "same-workspace session generation"],
+    ["edit", "unmount"],
+    ["archive", "unmount"],
+  ] as const)(
+    "ignores a pending angle %s response after %s",
+    async (operation, scopeChange) => {
+      const active = angle("late-scope-mutation", "Scope A angle");
+      const changed = {
+        ...active,
+        name: "Late mutation result",
+        description: "Late mutation result description",
+        version: 2,
+        active: operation !== "archive",
+      };
+      const mutation = deferred<ReturnType<typeof angle>>();
+      let mutationCalls = 0;
+      const notify = vi.fn();
+      let audienceAReads = 0;
+      planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+        if (path === campaignPath)
+          return Promise.resolve(campaign({ angleIds: [active.id] }));
+        if (path === "/api/planning/audiences")
+          return Promise.resolve({ items: [audienceA, audienceB] });
+        if (path === "/api/planning/objective")
+          return Promise.resolve({ text: "Goal", version: 1 });
+        if (path.startsWith("/api/planning/angles?") && !init?.method) {
+          const requestedAudience =
+            readPath(path).searchParams.get("audienceId");
+          if (requestedAudience === audienceB.id)
+            return Promise.resolve({
+              items: [angle("scope-b-angle", "Scope B angle")],
+              nextCursor: null,
+            });
+          audienceAReads += 1;
+          return Promise.resolve({ items: [active], nextCursor: null });
+        }
+        if (
+          path ===
+            `/api/planning/angles/${active.id}${operation === "archive" ? "/archive" : ""}` &&
+          init?.method === (operation === "archive" ? "POST" : "PATCH")
+        ) {
+          mutationCalls += 1;
+          return mutation.promise;
+        }
+        throw new Error(`Unexpected Planning request: ${path}`);
+      });
+
+      const view = render(
+        <Strategy path="/strategy/campaign/campaign-1" notify={notify} />,
+      );
+      await screen.findByText("Scope A angle description", { exact: true });
+      if (operation === "edit") {
+        fireEvent.click(screen.getByRole("button", { name: "Edit angle" }));
+        fireEvent.change(
+          within(
+            screen.getByRole("form", { name: "Edit angle Scope A angle" }),
+          ).getByRole("textbox", { name: "Angle name" }),
+          { target: { value: "Late mutation result" } },
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Save angle" }));
+      } else {
+        fireEvent.click(screen.getByRole("button", { name: "Archive angle" }));
+        fireEvent.click(
+          screen.getByRole("button", { name: "Confirm archive" }),
+        );
+      }
+      await waitFor(() => expect(mutationCalls).toBe(1));
+
+      if (scopeChange === "audience change") {
+        fireEvent.change(screen.getByRole("combobox", { name: "Audience" }), {
+          target: { value: audienceB.id },
+        });
+        await screen.findByText("Scope B angle description", { exact: true });
+      } else if (scopeChange === "same-workspace session generation") {
+        setGeneration(2);
+        view.rerender(
+          <Strategy path="/strategy/campaign/campaign-1" notify={notify} />,
+        );
+        await waitFor(() => expect(audienceAReads).toBeGreaterThan(1));
+        await screen.findByText("Scope A angle description", { exact: true });
+      } else {
+        view.unmount();
+      }
+
+      await act(async () => {
+        mutation.resolve(changed);
+        await mutation.promise;
+      });
+
+      expect(notify).not.toHaveBeenCalled();
+      if (scopeChange === "audience change") {
+        expect(
+          screen.getByRole("checkbox", { name: /Scope B angle/ }),
+        ).toBeTruthy();
+        expect(
+          screen.queryByText("Late mutation result description", {
+            exact: true,
+          }),
+        ).toBeNull();
+      } else if (scopeChange === "same-workspace session generation") {
+        expect(
+          screen.queryByText("Late mutation result description", {
+            exact: true,
+          }),
+        ).toBeNull();
+      }
+    },
+  );
+
+  it.each(["edit", "archive"] as const)(
+    "does not let a stale angle page overwrite a successful %s mutation",
+    async (operation) => {
+      const original = angle(
+        `stale-read-${operation}`,
+        `Read race ${operation}`,
+      );
+      const updated = {
+        ...original,
+        name: `Fresh ${operation} angle`,
+        description: `Fresh ${operation} description`,
+        version: 2,
+      };
+      const archived = { ...original, active: false, version: 2 };
+      const oldPage = deferred<{
+        items: ReturnType<typeof angle>[];
+        nextCursor: string | null;
+      }>();
+      const archiveCalls: RequestInit[] = [];
+      let mutationCalls = 0;
+      let currentAngle = original;
+      let angleReads = 0;
+      planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+        if (path === campaignPath)
+          return Promise.resolve(campaign({ angleIds: [original.id] }));
+        if (path === "/api/planning/audiences")
+          return Promise.resolve({ items: [audienceA] });
+        if (path === "/api/planning/objective")
+          return Promise.resolve({ text: "Goal", version: 1 });
+        if (
+          path === `/api/planning/angles/${original.id}` &&
+          init?.method === "PATCH"
+        ) {
+          mutationCalls += 1;
+          currentAngle = updated;
+          return Promise.resolve(updated);
+        }
+        if (
+          path === `/api/planning/angles/${original.id}/archive` &&
+          init?.method === "POST"
+        ) {
+          archiveCalls.push(init);
+          mutationCalls += 1;
+          currentAngle = archived;
+          return Promise.resolve(archived);
+        }
+        if (path.startsWith("/api/planning/angles?") && !init?.method) {
+          angleReads += 1;
+          const cursor = readPath(path).searchParams.get("cursor");
+          if (cursor) return oldPage.promise;
+          if (angleReads === 1)
+            return Promise.resolve({ items: [original], nextCursor: "older" });
+          return Promise.resolve({
+            items: operation === "edit" ? [currentAngle] : [],
+            nextCursor: "older",
+          });
+        }
+        throw new Error(`Unexpected Planning request: ${path}`);
+      });
+
+      render(
+        <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+      );
+      await screen.findByText(`${original.name} description`, { exact: true });
+      fireEvent.click(screen.getByRole("button", { name: "Load more angles" }));
+      await waitFor(() => expect(angleReads).toBe(2));
+      if (operation === "edit") {
+        fireEvent.click(screen.getByRole("button", { name: "Edit angle" }));
+        const editForm = screen.getByRole("form", {
+          name: `Edit angle ${original.name}`,
+        });
+        fireEvent.change(
+          within(editForm).getByRole("textbox", { name: "Angle name" }),
+          { target: { value: updated.name } },
+        );
+        fireEvent.change(
+          within(editForm).getByRole("textbox", { name: "What it says" }),
+          { target: { value: updated.description } },
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Save angle" }));
+      } else {
+        fireEvent.click(screen.getByRole("button", { name: "Archive angle" }));
+        fireEvent.click(
+          screen.getByRole("button", { name: "Confirm archive" }),
+        );
+      }
+      await waitFor(() => expect(mutationCalls).toBe(1));
+      if (operation === "edit")
+        await screen.findByText(updated.description, { exact: true });
+      else await waitFor(() => expect(archiveCalls).toHaveLength(1));
+
+      await act(async () => {
+        oldPage.resolve({ items: [original], nextCursor: null });
+        await oldPage.promise;
+      });
+      if (operation === "edit") {
+        expect(
+          screen.getByText(updated.description, { exact: true }),
+        ).toBeTruthy();
+        expect(
+          screen.queryByText(original.description, { exact: true }),
+        ).toBeNull();
+      } else {
+        expect(
+          screen.queryByRole("checkbox", { name: new RegExp(original.name) }),
+        ).toBeNull();
+      }
+      expect(angleReads).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it("rejects a brief whose ID differs from the campaign's saved brief ID", async () => {
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(
+          campaign({
+            state: "approved",
+            currentStep: 5,
+            reviewBriefId: "expected-brief",
+          }),
+        );
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Live goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({ items: [], nextCursor: null });
+      if (path === "/api/planning/briefs/expected-brief")
+        return Promise.resolve({
+          id: "different-brief",
+          campaignId: "campaign-1",
+          revision: 2,
+          sourceCampaignVersion: 3,
+          schemaVersion: 1,
+          snapshot: {
+            objective: { text: "Wrong revision goal", version: 1 },
+            audience: { id: audienceA.id, label: "Audience A", version: 1 },
+            angles: [],
+            accounts: [],
+            channel: "organic",
+            format: "video",
+            pace: "daily",
+            spokenCaptions: false,
+          },
+          createdAt: "2026-10-30T00:00:00Z",
+        });
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    expect(
+      await screen.findByText(/does not match this campaign revision/i),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("Wrong revision goal", { exact: true }),
+    ).toBeNull();
+    expect(screen.queryByText("Live goal", { exact: true })).toBeNull();
+  });
+
+  it("ignores a late brief response after the workspace scope changes", async () => {
+    const staleBrief = deferred<Record<string, unknown>>();
+    const currentBrief = deferred<Record<string, unknown>>();
+    let briefReads = 0;
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(
+          campaign({
+            state: "approved",
+            currentStep: 5,
+            reviewBriefId: "scope-brief",
+          }),
+        );
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Live goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({ items: [], nextCursor: null });
+      if (path === "/api/planning/briefs/scope-brief") {
+        briefReads += 1;
+        return briefReads === 1 ? staleBrief.promise : currentBrief.promise;
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    const view = render(
+      <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+    );
+    await screen.findByText("Loading immutable brief revision…");
+    setWorkspaceId("workspace-session-changed");
+    view.rerender(
+      <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+    );
+    await waitFor(() => expect(briefReads).toBe(2));
+    await act(async () => {
+      staleBrief.resolve({
+        id: "scope-brief",
+        campaignId: "campaign-1",
+        revision: 1,
+        sourceCampaignVersion: 1,
+        schemaVersion: 1,
+        snapshot: {
+          objective: { text: "Stale scope snapshot", version: 1 },
+          audience: { id: audienceA.id, label: "Audience A", version: 1 },
+          angles: [],
+          accounts: [],
+          channel: "organic",
+          format: "video",
+          pace: "daily",
+          spokenCaptions: false,
+        },
+        createdAt: "2026-10-30T00:00:00Z",
+      });
+      await staleBrief.promise;
+    });
+    expect(
+      screen.queryByText("Stale scope snapshot", { exact: true }),
+    ).toBeNull();
+    expect(screen.getByText("Loading immutable brief revision…")).toBeTruthy();
+    await act(async () => {
+      currentBrief.resolve({
+        id: "scope-brief",
+        campaignId: "campaign-1",
+        revision: 2,
+        sourceCampaignVersion: 2,
+        schemaVersion: 1,
+        snapshot: {
+          objective: { text: "Current scope snapshot", version: 1 },
+          audience: { id: audienceA.id, label: "Audience A", version: 1 },
+          angles: [],
+          accounts: [],
+          channel: "organic",
+          format: "video",
+          pace: "daily",
+          spokenCaptions: false,
+        },
+        createdAt: "2026-10-30T00:00:00Z",
+      });
+      await currentBrief.promise;
+    });
+    expect(
+      screen.getByText("Current scope snapshot", { exact: true }),
+    ).toBeTruthy();
+  });
+
+  it("ignores a late brief response after navigation to another campaign", async () => {
+    const oldBrief = deferred<Record<string, unknown>>();
+    const newSnapshot = {
+      objective: { text: "New campaign goal", version: 1 },
+      audience: { id: audienceA.id, label: "Audience A", version: 1 },
+      angles: [],
+      accounts: [],
+      channel: "organic",
+      format: "video",
+      pace: "daily",
+      spokenCaptions: false,
+    };
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath)
+        return Promise.resolve(
+          campaign({
+            state: "approved",
+            currentStep: 5,
+            reviewBriefId: "old-brief",
+          }),
+        );
+      if (path === "/api/planning/campaigns/campaign-2")
+        return Promise.resolve(
+          campaign({
+            id: "campaign-2",
+            state: "approved",
+            currentStep: 5,
+            reviewBriefId: "new-brief",
+          }),
+        );
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Live goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({ items: [], nextCursor: null });
+      if (path === "/api/planning/briefs/old-brief") return oldBrief.promise;
+      if (path === "/api/planning/briefs/new-brief")
+        return Promise.resolve({
+          id: "new-brief",
+          campaignId: "campaign-2",
+          revision: 2,
+          sourceCampaignVersion: 3,
+          schemaVersion: 1,
+          snapshot: newSnapshot,
+          createdAt: "2026-10-30T00:00:00Z",
+        });
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    const view = render(
+      <Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />,
+    );
+    await screen.findByText("Loading immutable brief revision…");
+    view.rerender(
+      <Strategy path="/strategy/campaign/campaign-2" notify={vi.fn()} />,
+    );
+    expect(
+      await screen.findByText("New campaign goal", { exact: true }),
+    ).toBeTruthy();
+    await act(async () => {
+      oldBrief.resolve({
+        id: "old-brief",
+        campaignId: "campaign-1",
+        revision: 1,
+        sourceCampaignVersion: 1,
+        schemaVersion: 1,
+        snapshot: {
+          ...newSnapshot,
+          objective: { text: "Stale old campaign goal", version: 1 },
+        },
+        createdAt: "2026-10-30T00:00:00Z",
+      });
+      await oldBrief.promise;
+    });
+    expect(
+      screen.queryByText("Stale old campaign goal", { exact: true }),
+    ).toBeNull();
+    expect(screen.getByText("New campaign goal", { exact: true })).toBeTruthy();
+  });
+
+  it("ignores a late brief response after the campaign's brief pointer is cleared", async () => {
+    const pendingBrief = deferred<Record<string, unknown>>();
+    let currentCampaign = campaign({
+      state: "approved",
+      currentStep: 5,
+      reviewBriefId: "revise-brief",
+    });
+    planningFetch.mockImplementation((path: string, init?: RequestInit) => {
+      if (path === campaignPath) return Promise.resolve(currentCampaign);
+      if (path === "/api/planning/audiences")
+        return Promise.resolve({ items: [audienceA] });
+      if (path === "/api/planning/objective")
+        return Promise.resolve({ text: "Live goal", version: 1 });
+      if (path.startsWith("/api/planning/angles?") && !init?.method)
+        return Promise.resolve({ items: [], nextCursor: null });
+      if (path === "/api/planning/briefs/revise-brief")
+        return pendingBrief.promise;
+      if (path === `${campaignPath}/revise` && init?.method === "POST") {
+        currentCampaign = campaign({
+          state: "draft",
+          currentStep: 1,
+          reviewBriefId: null,
+        });
+        return Promise.resolve({ campaign: currentCampaign });
+      }
+      throw new Error(`Unexpected Planning request: ${path}`);
+    });
+
+    render(<Strategy path="/strategy/campaign/campaign-1" notify={vi.fn()} />);
+    await screen.findByText("Loading immutable brief revision…");
+    fireEvent.click(screen.getByRole("button", { name: "Revise" }));
+    await screen.findByRole("heading", { name: "Plan a campaign" });
+    await act(async () => {
+      pendingBrief.resolve({
+        id: "revise-brief",
+        campaignId: "campaign-1",
+        revision: 1,
+        sourceCampaignVersion: 1,
+        schemaVersion: 1,
+        snapshot: {
+          objective: { text: "Stale approved goal", version: 1 },
+          audience: { id: audienceA.id, label: "Audience A", version: 1 },
+          angles: [],
+          accounts: [],
+          channel: "organic",
+          format: "video",
+          pace: "daily",
+          spokenCaptions: false,
+        },
+        createdAt: "2026-10-30T00:00:00Z",
+      });
+      await pendingBrief.promise;
+    });
+    expect(
+      screen.queryByText("Stale approved goal", { exact: true }),
+    ).toBeNull();
+    expect(screen.getByText("Plan a campaign", { exact: true })).toBeTruthy();
+  });
 });
