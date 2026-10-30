@@ -1,0 +1,3 @@
+# Technical specification dispositions
+
+Round1 S1 confirmed: review created a15minute temporary retention without abandoned/expired/superseded cleanup, risking indefinite Creative deletion blockage. Fixed in 'Unconfirmed review retention cleanup': persistent temporary reference state, same-AppTx Creative.release with pending/version CAS under workspace lock, confirmation promotion, durable bounded cleanup and expiry/confirm/replay/restart tests. Confirmed/unknown active references explicitly preserved. No findings rejected. Revised artifact requires full independent round2; round1 is not a pass.

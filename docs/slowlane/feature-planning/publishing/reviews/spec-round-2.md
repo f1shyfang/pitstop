@@ -1,0 +1,9 @@
+# Independent technical specification review — round 2
+
+Reviewer: `/root/publishing_planning/independent_document_reviewer`; separate author/reviewer identities. Date2026-10-26. Actual full revised technical-spec.md read, SHA-256 `51ca5d4a97286ac13c090fdf7563c21aa745574d416c2a28ad6afd061790491b`; PRD hash rechecked unchanged `bb3aa6d9df507ed249296b05edceedd73e58836dd9aa8ab3fbd4809e4bbea237`. Read author spec-dispositions.md; retained independently read R source and shared-contract evidence enumerated in round1. No unobservable model identity asserted.
+
+This was a full document round, not only a patch check: reconsidered architecture and permission matrix, OAuth state/candidate/current-owner completion versus service terminal proof, source schema reconciliation, additive migrations, same-AppTx contracts, all API operations, immutable approval, deadline/claim/CAS, ambiguity-safe dispatch, policy/allowance timezone transitions, media and secret retention, bounded reconciliation, isolation, observability, rollout and all P1–P8 traces.
+
+S1 disposition verified: dedicated persistent pending/confirmed/released review references, status/version CAS under workspace lock, atomic confirmation promotion, bounded durable expiry/abandon/supersede cleanup with supplied-AppTx owner release, retry/alert if release fails, and tests for confirmation-boundary race/replay/restart. Confirmed and unknown placement references are explicitly protected. This addresses the finding without discarding evidence or introducing network effects under locks.
+
+**New findings:0. Unresolved findings:0. Technical-specification planning gate passes for the exact revised hash above.** Provider facts remain fail-closed prerequisites; owner-producer exports and root migration reservation are explicit integration dependencies. This passes the design, not unimplemented runtime/provider behavior. No application tests, migration or live-provider verification was performed.

@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /private/tmp/fastlane-ref-integration-20261030/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  6 passed (6)
+   Start at  13:27:37
+   Duration  128ms (transform 20ms, setup 0ms, import 27ms, tests 4ms, environment 0ms)
+

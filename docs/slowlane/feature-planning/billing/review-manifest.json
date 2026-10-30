@@ -1,0 +1,50 @@
+{
+  "sourceCommit": "a5c241ceba6356bc995dfdf9f15e3477ca0f8390",
+  "publishedUiCommit": "61486fb99e470f2a72a39458cdc6be040989d7d4",
+  "author": "/root/billing_planning",
+  "reviewer": "/root/billing_planning/independent_billing_review",
+  "routing": "inherited model/effort not independently established",
+  "gates": {
+    "prd": {
+      "rounds": [
+        {
+          "findings": 2,
+          "disposition": "both confirmed and fixed"
+        },
+        {
+          "unresolved": 0
+        }
+      ]
+    },
+    "technical-spec": {
+      "rounds": [
+        {
+          "findings": 2,
+          "disposition": "both confirmed and fixed"
+        },
+        {
+          "unresolved": 0
+        }
+      ]
+    },
+    "implementation-plan": {
+      "rounds": [
+        {
+          "unresolved": 0
+        }
+      ]
+    },
+    "final-consistency": {
+      "unresolved": 0
+    }
+  },
+  "artifactSha256": {
+    "prd.md": "d0b49e43c465c97d25b7219e7b9628efb805d76e45176db156ecee2f1feda9a1",
+    "implementation-plan.md": "848b6e596d12140c116eaaf4547790f2ebfee6c2e7f7308195a1f958ab6ec37c",
+    "source-and-coverage.md": "d0e100a2a93f93d6f7a8b428601822267ea0f40f4be575515e41958d5de2c5ec",
+    "technical-spec.md": "ac28b0c546b8e01a2350556332871a77e8a7e86faaef03c757aa56481b3faebe",
+    "reviews/prd.md": "65aef762724ed796fa7b121f29c90476e0f6e84fbc9309e6a4bfa9f824e9aa68",
+    "reviews/implementation-plan.md": "344b3c939821c53a90be7c3b41fe8926d7ad630011a22ae4363ae302c603ef83",
+    "reviews/technical-spec.md": "043f850128cca28b8dea8805ea4c48195aac38de147551965914d2cc2cb3cd72"
+  }
+}

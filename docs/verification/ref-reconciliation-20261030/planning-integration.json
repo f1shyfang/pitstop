@@ -1,0 +1,72 @@
+[
+  {
+    "sourceCommit": "5f80b19b19ad5e7769057ea56757c7469b26fd0e",
+    "integrationCommit": "93292e03ee76df67bde41645b3937020ce585639",
+    "files": 5,
+    "byteVerified": true,
+    "domain": "advertising"
+  },
+  {
+    "sourceCommit": "28901489633a6ddf0683c44347e7123947e13738",
+    "integrationCommit": "da02331cf6224d97b57a76eea0253af78bc7fd7a",
+    "files": 9,
+    "byteVerified": true,
+    "domain": "billing"
+  },
+  {
+    "sourceCommit": "19670b575a6b6d156f32aac8d66957b5175a1fb3",
+    "integrationCommit": "9e32db50a161ac9b5f27f1533c806500a6c78951",
+    "files": 24,
+    "byteVerified": true,
+    "domain": "brand"
+  },
+  {
+    "sourceCommit": "bc585ba38e2411891f697cdf02d021be6d5e8363",
+    "integrationCommit": "9cdb0cf5fe46dbeb43d2b6cafbd9b6039f96ba10",
+    "files": 25,
+    "byteVerified": true,
+    "domain": "creative"
+  },
+  {
+    "sourceCommit": "3179d1efa335c310ab87aa99cc4e5aa5401986ee",
+    "integrationCommit": "b67c0e068a957c205826d861968790559c7e2daf",
+    "files": 26,
+    "byteVerified": true,
+    "domain": "identity"
+  },
+  {
+    "sourceCommit": "92a11302e2b4a82443578615bc68f41a7491bcda",
+    "integrationCommit": "cd2576d6ec76fca6327fd053640843c7a0601f6a",
+    "files": 13,
+    "byteVerified": true,
+    "domain": "intelligence"
+  },
+  {
+    "sourceCommit": "98b30d1aad1f121e526754f2728ff9fa91a65b08",
+    "integrationCommit": "e1cecca5a6d57c43ac2dce89d094eee7c0e865ce",
+    "files": 21,
+    "byteVerified": true,
+    "domain": "performance"
+  },
+  {
+    "sourceCommit": "01b185fbd929785a2d9c69bc0f486dfef5cf8dbc",
+    "integrationCommit": "ecd7b34c8d0e911d41169133d3263dfa676e91a5",
+    "files": 18,
+    "byteVerified": true,
+    "domain": "planning"
+  },
+  {
+    "sourceCommit": "9c68920f25f97dcf5a3eb03b5b0fa7a7a5318074",
+    "integrationCommit": "3e3ba8198356ff3ec40341a9edd3c3aaabf76448",
+    "files": 17,
+    "byteVerified": true,
+    "domain": "provisioning"
+  },
+  {
+    "sourceCommit": "2277d5cec75845c5719845c49ded975bff0c02b1",
+    "integrationCommit": "123c5734a2b87ee5a70d35b0a362447e63fd0e20",
+    "files": 10,
+    "byteVerified": true,
+    "domain": "publishing"
+  }
+]
