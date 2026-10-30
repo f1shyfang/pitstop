@@ -1,0 +1,23 @@
+FROM node:24.22.1-bookworm-slim
+
+ENV NODE_ENV=production \
+    PYTHONUNBUFFERED=1 \
+    PATH="/opt/dataset-python/bin:$PATH"
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg python3 python3-venv \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m venv /opt/dataset-python \
+    && npm install --global pnpm@12.14.0
+
+WORKDIR /app
+COPY packages/datasets-infrastructure/requirements.txt /tmp/dataset-requirements.txt
+RUN pip install --no-cache-dir -r /tmp/dataset-requirements.txt
+
+COPY . .
+# tsx is a development dependency used by the worker entry point.
+RUN pnpm install --frozen-lockfile --prod=false --filter @repo/web... --ignore-scripts \
+    && pnpm rebuild esbuild
+
+USER node
+CMD ["pnpm", "--filter", "@repo/web", "dataset:worker"]
