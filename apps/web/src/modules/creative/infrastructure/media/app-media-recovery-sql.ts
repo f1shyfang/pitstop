@@ -91,15 +91,20 @@ export interface AppMediaRecoverySql {
     actualBytes: number | undefined,
     providerRequestId: string,
     reconcile: (
-      tx: BillingTransaction,
+      tx: AppTx & BillingTransaction,
       facts: VerifiedUploadFacts,
     ) => Promise<void>,
     outcome?: "deleted" | "released",
+    finalize?: (
+      appTx: AppTx,
+      tx: CreativeTransaction,
+      facts: VerifiedUploadFacts,
+    ) => Promise<void>,
   ): Promise<void>;
 }
 
 type MediaRecoveryDatabase = {
-  transaction<T>(run: (tx: AppTx) => Promise<T>): Promise<T>;
+  transaction<T>(run: (tx: AppTx & BillingTransaction) => Promise<T>): Promise<T>;
 };
 type MediaRecoverySqlOptions = {
   database?: MediaRecoveryDatabase;
@@ -223,6 +228,7 @@ export function createAppMediaRecoverySql(
     tx: AppTx,
     input: MediaRecoveryScope & { action: MediaRecoveryAction },
     serviceCapability: ServiceCapability,
+    terminalQuotaState?: "deleted" | "released",
   ) {
     if (
       !actions.has(input.action) ||
@@ -253,10 +259,13 @@ export function createAppMediaRecoverySql(
         status !== "archived" &&
         state !== "complete") ||
       ((input.action === "record_delete_intent" ||
-        input.action === "record_delete_receipt" ||
-        input.action === "reconcile_deleted") &&
+        input.action === "record_delete_receipt") &&
         status === "rejected" &&
         state === "cleanup_pending") ||
+      (input.action === "reconcile_deleted" &&
+        status === "rejected" &&
+        (state === "cleanup_pending" ||
+          (state === "complete" && quotaState === terminalQuotaState))) ||
       (input.action === "release_quota" &&
         !["committed", "released"].includes(quotaState)) ||
       (input.action === "commit_quota" &&
@@ -398,12 +407,15 @@ export function createAppMediaRecoverySql(
         );
         assertServiceCapability(serviceCapability, "creative.jobs.run");
         const result = await run(tx, bound, row, member);
-        if (input.action === "finish_cleanup")
-          await bound.audit?.({
+        if (input.action === "finish_cleanup") {
+          if (!bound.audit)
+            throw new Error("Creative media cleanup audit is unavailable.");
+          await bound.audit({
             action: "media.upload.reject",
             targetType: "media",
             targetId: input.uploadId,
           });
+        }
         await finalLeaseFence(
           tx,
           input,
@@ -420,6 +432,7 @@ export function createAppMediaRecoverySql(
       providerRequestId,
       reconcile,
       outcome = "deleted",
+      finalize,
     ) {
       const serviceCapability = capability();
       await db.transaction(async (tx) => {
@@ -428,7 +441,25 @@ export function createAppMediaRecoverySql(
           tx,
           { ...input, action: "reconcile_deleted" },
           serviceCapability,
+          outcome,
         );
+        const terminalReplay =
+          row.status === "rejected" &&
+          row.upload_state === "complete" &&
+          row.quota_state === outcome;
+        if (
+          outcome === "deleted" &&
+          (!Number.isSafeInteger(actualBytes) ||
+            actualBytes === undefined ||
+            actualBytes < 0 ||
+            row.byte_size === null ||
+            row.byte_size === undefined ||
+            !Number.isSafeInteger(Number(row.byte_size)) ||
+            Number(row.byte_size) !== actualBytes)
+        )
+          throw new Error("Confirmed media deletion byte count is unavailable.");
+        if (outcome === "released" && actualBytes !== undefined)
+          throw new Error("Released media quota cannot include measured bytes.");
         const [effect] = await bound.unsafe<Record<string, unknown>>(
           `SELECT id FROM creative_media_effects
             WHERE workspace_id=$1 AND media_id=$2 AND effect_kind='delete' FOR UPDATE`,
@@ -491,7 +522,35 @@ export function createAppMediaRecoverySql(
           outcome,
           ...(outcome === "deleted" ? { actualBytes } : {}),
         };
-        await reconcile(tx as unknown as BillingTransaction, facts);
+        if (terminalReplay) {
+          const [terminalAudit] = await bound.unsafe<Record<string, unknown>>(
+            `SELECT id FROM identity_audit_events
+              WHERE workspace_id=$1 AND actor_user_id IS NULL AND actor_kind='system'
+                AND action='creative.media.quota_terminal'
+                AND target_type='media' AND target_id=$2
+                AND metadata->>'operation_id'=$3 AND metadata->>'evidence_id'=$3
+                AND metadata->>'initiator_id'=$4 AND metadata->>'outcome'=$5
+              ORDER BY created_at DESC,id DESC LIMIT 1`,
+            [
+              input.workspaceId,
+              input.uploadId,
+              String(effect.id),
+              input.actorId,
+              outcome,
+            ],
+          );
+          const [mediaAudit] = await bound.unsafe<Record<string, unknown>>(
+            `SELECT id FROM identity_audit_events
+              WHERE workspace_id=$1 AND action='creative.media.upload.reject'
+                AND target_type='media' AND target_id=$2
+              ORDER BY created_at DESC,id DESC LIMIT 1`,
+            [input.workspaceId, input.uploadId],
+          );
+          if (!terminalAudit || !mediaAudit)
+            throw new Error("Completed media cleanup audit is unavailable.");
+        } else {
+          await reconcile(tx, facts);
+        }
         await finalLeaseFence(
           tx,
           input,
@@ -525,6 +584,8 @@ export function createAppMediaRecoverySql(
         );
         if (!finalEffect)
           throw new Error("Confirmed media deletion receipt lease is stale.");
+        if (!terminalReplay && finalize)
+          await finalize(tx, bound, facts);
         await finalLeaseFence(
           tx,
           input,

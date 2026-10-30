@@ -99,6 +99,145 @@ export function createPostgresMediaUploadRepository(
       );
     },
 
+    async createIntentOnce(input) {
+      const rows = await sql.unsafe<{ id: string }>(
+        `INSERT INTO creative_media
+          (workspace_id, created_by, id, object_key, context, declared_bytes, expires_at, status, upload_state, quota_state)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'staging', 'initializing', 'reserve_pending')
+         ON CONFLICT (workspace_id, id) DO NOTHING
+         RETURNING id`,
+        [
+          input.workspaceId,
+          input.actorId,
+          input.uploadId,
+          input.objectKey,
+          input.context,
+          input.declaredBytes,
+          input.expiresAt,
+        ],
+      );
+      return rows.length === 1;
+    },
+
+
+
+    async claimResume(input) {
+      const [locked] = await sql.unsafe<{ id: string }>(
+        `SELECT id FROM creative_media
+          WHERE workspace_id = $1 AND id = $2
+          FOR UPDATE`,
+        [input.workspaceId, input.uploadId],
+      );
+      if (!locked) return null;
+      const rows = await sql.unsafe<{ recovery_fence: number }>(
+        `UPDATE creative_media
+            SET recovery_lease_token = $4, recovery_lease_until = $5,
+                recovery_fence = recovery_fence + 1, version = version + 1, updated_at = now()
+          WHERE workspace_id = $1 AND id = $2 AND status = 'staging'
+            AND upload_state = 'multipart_uploading' AND multipart_state = 'uploading'
+            AND quota_state = 'reserved' AND reservation_id IS NOT NULL
+            AND upload_token_hash = $3 AND multipart_upload_id IS NOT NULL
+            AND expires_at > clock_timestamp() AND $5::timestamptz > clock_timestamp()
+            AND recovery_fence >= 0 AND recovery_fence < 2147483647
+            AND (recovery_lease_token IS NULL OR recovery_lease_until <= clock_timestamp())
+          RETURNING recovery_fence`,
+        [
+          input.workspaceId,
+          input.uploadId,
+          input.expectedUploadTokenHash,
+          input.leaseToken,
+          input.leaseUntil,
+        ],
+      );
+      return rows[0]
+        ? {
+            token: input.leaseToken,
+            fence: Number(rows[0].recovery_fence),
+            leaseUntil: input.leaseUntil,
+          }
+        : null;
+    },
+
+    async persistResume(input) {
+      const rows = await sql.unsafe<{ id: string }>(
+        `UPDATE creative_media
+            SET upload_token_hash = $7, multipart_upload_id = $8, part_size = $9,
+                expected_parts = $10, version = version + 1, updated_at = now()
+          WHERE workspace_id = $1 AND id = $2 AND status = 'staging'
+            AND upload_state = 'multipart_uploading' AND multipart_state = 'uploading'
+            AND upload_token_hash = $6 AND multipart_upload_id = $8
+            AND recovery_lease_token = $3 AND recovery_fence = $4
+            AND recovery_lease_until = $5 AND recovery_lease_until > clock_timestamp()
+            AND expires_at > clock_timestamp()
+          RETURNING id`,
+        [
+          input.workspaceId,
+          input.uploadId,
+          input.lease.token,
+          input.lease.fence,
+          input.lease.leaseUntil,
+          input.expectedUploadTokenHash,
+          input.uploadTokenHash,
+          input.multipartUploadId,
+          input.partSize,
+          input.expectedParts,
+        ],
+      );
+      if (rows.length !== 1)
+        throw new Error("Media upload session changed while resuming.");
+    },
+
+    async assertCleanupLease(input) {
+      const [locked] = await sql.unsafe<{ id: string }>(
+        `SELECT id FROM creative_media
+          WHERE workspace_id = $1 AND id = $2
+          FOR UPDATE`,
+        [input.workspaceId, input.uploadId],
+      );
+      if (!locked) throw new Error("Media cleanup lease is no longer valid.");
+      const rows = await sql.unsafe<{ id: string }>(
+        `SELECT id FROM creative_media
+          WHERE workspace_id = $1 AND id = $2 AND status = 'rejected'
+            AND upload_state = 'cleanup_pending'
+            AND recovery_lease_token = $3 AND recovery_fence = $4
+            AND recovery_lease_until = $5 AND recovery_lease_until > clock_timestamp()`,
+        [
+          input.workspaceId,
+          input.uploadId,
+          input.lease.token,
+          input.lease.fence,
+          input.lease.leaseUntil,
+        ],
+      );
+      if (rows.length !== 1)
+        throw new Error("Media cleanup lease is no longer valid.");
+    },
+
+    async assertFinalizeLease(input) {
+      const [locked] = await sql.unsafe<{ id: string }>(
+        `SELECT id FROM creative_media
+          WHERE workspace_id = $1 AND id = $2
+          FOR UPDATE`,
+        [input.workspaceId, input.uploadId],
+      );
+      if (!locked) throw new Error("Media upload lease is no longer valid.");
+      const rows = await sql.unsafe<{ id: string }>(
+        `SELECT id FROM creative_media
+          WHERE workspace_id = $1 AND id = $2 AND status = 'validating'
+            AND recovery_lease_token = $3 AND recovery_fence = $4
+            AND recovery_lease_until = $5 AND recovery_lease_until > clock_timestamp()`,
+        [
+          input.workspaceId,
+          input.uploadId,
+          input.lease.token,
+          input.lease.fence,
+          input.lease.leaseUntil,
+        ],
+      );
+      if (rows.length !== 1)
+        throw new Error("Media upload lease is no longer valid.");
+    },
+
     async markReserved(input) {
       const rows = await sql.unsafe<{ id: string }>(
         `UPDATE creative_media SET reservation_id = $3, quota_state = 'reserved', updated_at = now()
@@ -197,12 +336,25 @@ export function createPostgresMediaUploadRepository(
     },
 
     async claimFinalize(input) {
+      const [locked] = await sql.unsafe<{ id: string }>(
+        `SELECT id FROM creative_media
+          WHERE workspace_id = $1 AND id = $2
+          FOR UPDATE`,
+        [input.workspaceId, input.uploadId],
+      );
+      if (!locked) return null;
       const rows = await sql.unsafe<{ recovery_fence: number }>(
-        `UPDATE creative_media SET status = 'validating', upload_state = 'multipart_completing', multipart_state = 'complete_pending',
-            recovery_lease_token=$4, recovery_lease_until=$5, recovery_fence=recovery_fence+1, version = version + 1, updated_at = now()
-          WHERE workspace_id = $1 AND id = $2 AND status = 'staging' AND upload_state = 'multipart_uploading'
-            AND multipart_state = 'uploading' AND upload_token_hash = $3 AND expires_at > now()
-            AND (recovery_lease_token IS NULL OR recovery_lease_until <= now())
+        `UPDATE creative_media SET status = 'validating', upload_state = 'multipart_completing',
+            multipart_state = 'complete_pending', recovery_lease_token=$4,
+            recovery_lease_until=$5, recovery_fence=recovery_fence+1,
+            version = version + 1, updated_at = now()
+          WHERE workspace_id = $1 AND id = $2 AND status = 'staging'
+            AND upload_state = 'multipart_uploading' AND multipart_state = 'uploading'
+            AND quota_state = 'reserved' AND reservation_id IS NOT NULL
+            AND upload_token_hash = $3 AND expires_at > clock_timestamp()
+            AND $5::timestamptz > clock_timestamp()
+            AND recovery_fence >= 0 AND recovery_fence < 2147483647
+            AND (recovery_lease_token IS NULL OR recovery_lease_until <= clock_timestamp())
           RETURNING recovery_fence`,
         [
           input.workspaceId,
@@ -289,12 +441,19 @@ export function createPostgresMediaUploadRepository(
     },
 
     async markCleanupPending(input) {
-      await sql.unsafe(
-        `UPDATE creative_media SET status = 'rejected', upload_state = 'cleanup_pending', multipart_state = 'abort_pending', quota_state = CASE WHEN reservation_id IS NULL THEN 'reserve_pending' ELSE 'release_pending' END,
+      const rows = await sql.unsafe<{ id: string }>(
+        `UPDATE creative_media SET status = 'rejected', upload_state = 'cleanup_pending',
+            multipart_state = 'abort_pending',
+            quota_state = CASE
+              WHEN quota_state IN ('committed', 'deleted') THEN quota_state
+              WHEN reservation_id IS NULL THEN 'reserve_pending'
+              ELSE 'release_pending'
+            END,
             storage_version = COALESCE($3, storage_version),
             version = version + 1, updated_at = now()
           WHERE workspace_id = $1 AND id = $2 AND status IN ('staging', 'validating')
-            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>clock_timestamp()))`,
+            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>clock_timestamp()))
+          RETURNING id`,
         [
           input.workspaceId,
           input.uploadId,
@@ -303,13 +462,20 @@ export function createPostgresMediaUploadRepository(
           input.lease?.fence ?? null,
         ],
       );
+      if (rows.length !== 1)
+        throw new Error("Media cleanup state changed before cleanup began.");
     },
 
     async markQuotaState(input) {
-      await sql.unsafe(
-        `UPDATE creative_media SET quota_state = $3, updated_at = now()
+      const rows = await sql.unsafe<{ id: string }>(
+        `UPDATE creative_media SET quota_state = CASE
+            WHEN quota_state IN ('committed', 'deleted') AND $3 <> 'deleted'
+              THEN quota_state
+            ELSE $3
+          END, updated_at = now()
           WHERE workspace_id = $1 AND id = $2
-            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>clock_timestamp()))`,
+            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>clock_timestamp()))
+          RETURNING id`,
         [
           input.workspaceId,
           input.uploadId,
@@ -318,13 +484,23 @@ export function createPostgresMediaUploadRepository(
           input.lease?.fence ?? null,
         ],
       );
+      if (rows.length !== 1)
+        throw new Error("Media quota projection changed during cleanup.");
     },
 
     async finishCleanup(input) {
-      await sql.unsafe(
-        `UPDATE creative_media SET upload_state = 'complete', multipart_state = 'aborted', quota_state = $3, updated_at = now()
+      const rows = await sql.unsafe<{ id: string }>(
+        `UPDATE creative_media SET upload_state = 'complete', multipart_state = 'aborted',
+            quota_state = CASE
+              WHEN quota_state IN ('committed', 'deleted') AND $3 <> 'deleted'
+                THEN quota_state
+              ELSE $3
+            END,
+            updated_at = now()
           WHERE workspace_id = $1 AND id = $2 AND status = 'rejected'
-            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>clock_timestamp()))`,
+            AND upload_state = 'cleanup_pending'
+            AND ($4::uuid IS NULL OR (recovery_lease_token=$4 AND recovery_fence=$5 AND recovery_lease_until>clock_timestamp()))
+          RETURNING id`,
         [
           input.workspaceId,
           input.uploadId,
@@ -333,6 +509,8 @@ export function createPostgresMediaUploadRepository(
           input.lease?.fence ?? null,
         ],
       );
+      if (rows.length !== 1)
+        throw new Error("Media cleanup state changed before completion.");
     },
 
     async recordEffectIntent(input) {

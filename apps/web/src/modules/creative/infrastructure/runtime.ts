@@ -300,7 +300,7 @@ export function getCreativeRuntime() {
           }),
         terminalQuotaReconcile: (tx, facts) =>
           mediaBilling.mediaQuota.reconcileVerifiedUpload(
-            tx as import("@/lib/db").AppTx,
+            tx,
             facts,
           ),
       },

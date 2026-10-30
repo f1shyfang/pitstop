@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
 
 export type UploadContext =
   | "library"
@@ -114,6 +115,26 @@ export interface MediaQuotaPort {
 
 export interface PrivateObjectStoragePort {
   uploadKey(input: { workspaceId: string; uploadId: string }): string;
+  resume?(input: {
+    workspaceId: string;
+    uploadId: string;
+    objectKey: string;
+    multipartUploadId: string;
+    context: UploadContext;
+    declaredBytes: number;
+    expiresAt: Date;
+    partSize: number;
+    expectedParts: number;
+  }): Promise<{
+    objectKey: string;
+    multipartUploadId: string;
+    partSize: number;
+    expectedParts: number;
+    parts: SignedMultipartPart[];
+    storageOrigin: string;
+    uploadToken: string;
+    uploadTokenHash: string;
+  }>;
   begin(input: {
     workspaceId: string;
     uploadId: string;
@@ -206,6 +227,43 @@ export interface MediaProbePort {
 }
 
 export interface MediaUploadRepository {
+  createIntentOnce?(input: {
+    workspaceId: string;
+    actorId: string;
+    uploadId: string;
+    objectKey: string;
+    context: UploadContext;
+    declaredBytes: number;
+    reservationKey: string;
+    expiresAt: Date;
+  }): Promise<boolean>;
+  claimResume?(input: {
+    workspaceId: string;
+    uploadId: string;
+    expectedUploadTokenHash: string;
+    leaseToken: string;
+    leaseUntil: Date;
+  }): Promise<MediaRecoveryLease | null>;
+  persistResume?(input: {
+    workspaceId: string;
+    uploadId: string;
+    lease: MediaRecoveryLease;
+    expectedUploadTokenHash: string;
+    uploadTokenHash: string;
+    multipartUploadId: string;
+    partSize: number;
+    expectedParts: number;
+  }): Promise<void>;
+  assertFinalizeLease?(input: {
+    workspaceId: string;
+    uploadId: string;
+    lease: MediaRecoveryLease;
+  }): Promise<void>;
+  assertCleanupLease?(input: {
+    workspaceId: string;
+    uploadId: string;
+    lease: MediaRecoveryLease;
+  }): Promise<void>;
   createIntent(input: {
     workspaceId: string;
     actorId: string;
@@ -258,6 +316,8 @@ export interface MediaUploadRepository {
     context: UploadContext;
     declaredBytes: number;
     reservationId: string | null;
+    uploadState?: string;
+    quotaState?: string;
     uploadTokenHash?: string;
     multipartUploadId?: string;
     multipartState?: string;
@@ -421,6 +481,10 @@ export interface MediaUploadRepository {
     }>
   >;
 }
+
+export type StoredMediaUpload = NonNullable<
+  Awaited<ReturnType<MediaUploadRepository["getStaging"]>>
+>;
 
 export class MediaValidationError extends Error {
   constructor(
@@ -609,6 +673,26 @@ export async function inspectMediaBytes(
   return inspected;
 }
 
+export function deriveStableMediaUploadId(
+  workspaceId: string,
+  actorId: string,
+  idempotencyKey: string,
+): string {
+  const digest = createHash("sha256")
+    .update("creative-media-upload-v1\\0")
+    .update(workspaceId)
+    .update("\\0")
+    .update(actorId)
+    .update("\\0")
+    .update(idempotencyKey)
+    .digest();
+  const bytes = Buffer.from(digest.subarray(0, 16));
+  bytes[6] = (bytes[6]! & 0x0f) | 0x80;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export function createMediaService(dependencies: {
   repository: MediaUploadRepository;
   storage: PrivateObjectStoragePort;
@@ -617,6 +701,28 @@ export function createMediaService(dependencies: {
   now?: () => Date;
   createId?: () => string;
   digest?: (bytes: Uint8Array) => Promise<string>;
+  commitVerified?: (input: {
+    stored: StoredMediaUpload;
+    reservationId: string;
+    byteSize: number;
+    mime: MediaInspection["mime"];
+    checksumSha256: string;
+    width?: number;
+    height?: number;
+    durationMs?: number;
+    storageVersion: string;
+    lease: MediaRecoveryLease;
+  }) => Promise<StoredMediaUpload>;
+  verifyReady?: (input: {
+    workspaceId: string;
+    uploadId: string;
+    expected: StoredMediaUpload;
+  }) => Promise<StoredMediaUpload>;
+  completeCleanup?: (input: {
+    stored: StoredMediaUpload;
+    reservationId: string;
+    lease: MediaRecoveryLease;
+  }) => Promise<void>;
 }) {
   const now = dependencies.now ?? (() => new Date());
   const createId = dependencies.createId ?? (() => crypto.randomUUID());
@@ -693,69 +799,93 @@ export function createMediaService(dependencies: {
       return { media, nextCursor };
     },
 
-    async beginUpload(input: {
+    async prepareUploadIntent(input: {
       workspaceId: string;
       actorId: string;
       context: UploadContext;
       declaredBytes: number;
+      idempotencyKey: string;
     }) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.idempotencyKey))
+        throw new MediaValidationError("invalid_idempotency_key", "Upload retry key is invalid.");
       if (
         ![
-          "library",
-          "composer",
-          "custom",
-          "ai_reference",
-          "persona_base",
-          "product_image",
-          "slideshow_member",
-          "demo_video",
-          "pronunciation_audio",
+          "library", "composer", "custom", "ai_reference", "persona_base",
+          "product_image", "slideshow_member", "demo_video", "pronunciation_audio",
         ].includes(input.context)
-      ) {
-        throw new MediaValidationError(
-          "invalid_context",
-          "This upload context is not supported.",
-        );
-      }
-      if (
-        !Number.isSafeInteger(input.declaredBytes) ||
-        input.declaredBytes <= 0
-      ) {
-        throw new MediaValidationError(
-          "invalid_size",
-          "Select a non-empty file.",
-        );
-      }
+      )
+        throw new MediaValidationError("invalid_context", "This upload context is not supported.");
+      if (!Number.isSafeInteger(input.declaredBytes) || input.declaredBytes <= 0)
+        throw new MediaValidationError("invalid_size", "Select a non-empty file.");
       const maxBytes =
         IMAGE_CONTEXTS.has(input.context) || AUDIO_CONTEXTS.has(input.context)
           ? MAX_IMAGE_BYTES
           : input.context === "demo_video"
             ? MAX_DEMO_VIDEO_BYTES
             : MAX_VIDEO_BYTES;
-      if (input.declaredBytes > maxBytes) {
-        throw new MediaValidationError(
-          "size_limit",
-          IMAGE_CONTEXTS.has(input.context) || AUDIO_CONTEXTS.has(input.context)
-            ? "Images and audio must be 10 MiB or smaller."
-            : input.context === "demo_video"
-              ? "Demo videos must be 100 MiB or smaller."
-              : "Videos must be 50 MiB or smaller.",
-        );
-      }
-      const uploadId = createId();
-      const expiresAt = new Date(now().getTime() + 15 * 60_000);
+      if (input.declaredBytes > maxBytes)
+        throw new MediaValidationError("size_limit", "This file exceeds its media type size limit.");
+
+      const uploadId = deriveStableMediaUploadId(
+        input.workspaceId,
+        input.actorId,
+        input.idempotencyKey.toLowerCase(),
+      );
       const reservationKey = `creative:upload:${uploadId}`;
       const objectKey = dependencies.storage.uploadKey({
         workspaceId: input.workspaceId,
         uploadId,
       });
-      await dependencies.repository.createIntent({
-        ...input,
+      const expiresAt = new Date(now().getTime() + 15 * 60_000);
+      if (!dependencies.repository.createIntentOnce)
+        throw new MediaValidationError(
+          "upload_unavailable",
+          "Private media upload is not configured.",
+        );
+      const created = await dependencies.repository.createIntentOnce({
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
         uploadId,
         objectKey,
+        context: input.context,
+        declaredBytes: input.declaredBytes,
         reservationKey,
         expiresAt,
       });
+      if (!created) {
+        const existing = await dependencies.repository.getStaging({
+          workspaceId: input.workspaceId,
+          uploadId,
+        });
+        if (!existing)
+          throw new MediaValidationError(
+            "upload_session_pending",
+            "This upload session needs reconciliation before it can be retried.",
+          );
+        if (
+          existing.actorId !== input.actorId ||
+          existing.context !== input.context ||
+          existing.declaredBytes !== input.declaredBytes ||
+          existing.objectKey !== objectKey
+        )
+          throw new MediaValidationError(
+            "idempotency_conflict",
+            "This upload retry key was already used for different file details.",
+          );
+        if (!existing.reservationId)
+          throw new MediaValidationError(
+            "upload_session_pending",
+            "This upload session needs reconciliation before it can be retried.",
+          );
+        return {
+          state: "existing" as const,
+          uploadId,
+          reservationKey,
+          objectKey,
+          expiresAt: existing.expiresAt,
+          existing,
+        };
+      }
       const reservation = await dependencies.quota.reserve({
         workspaceId: input.workspaceId,
         actorId: input.actorId,
@@ -767,38 +897,26 @@ export function createMediaService(dependencies: {
         uploadId,
         reservationId: reservation.id,
       });
-      await dependencies.repository.markMultipartCreating({
-        workspaceId: input.workspaceId,
-        uploadId,
-      });
-      const session = await dependencies.storage.begin({
-        workspaceId: input.workspaceId,
-        uploadId,
-        context: input.context,
-        declaredBytes: input.declaredBytes,
-        expiresAt,
-      });
-      if (session.objectKey !== objectKey)
-        throw new Error(
-          "Storage upload key does not match its durable intent.",
-        );
-      await dependencies.repository.markUploadStaging({
-        workspaceId: input.workspaceId,
-        uploadId,
-        uploadTokenHash: session.uploadTokenHash,
-        multipartUploadId: session.multipartUploadId,
-        partSize: session.partSize,
-        expectedParts: session.expectedParts,
-      });
       return {
+        state: "created" as const,
         uploadId,
-        partSize: session.partSize,
-        expectedParts: session.expectedParts,
-        parts: session.parts,
-        storageOrigin: session.storageOrigin,
-        uploadToken: session.uploadToken,
-        expiresAt: expiresAt.toISOString(),
+        reservationKey,
+        objectKey,
+        expiresAt,
+        existing: null,
       };
+    },
+
+    async beginUpload(_input: {
+      workspaceId: string;
+      actorId: string;
+      context: UploadContext;
+      declaredBytes: number;
+    }) {
+      throw new MediaValidationError(
+        "upload_unavailable",
+        "Uploads must be prepared inside an authorized workspace transaction.",
+      );
     },
 
     async finalizeUpload(input: {
@@ -813,7 +931,25 @@ export function createMediaService(dependencies: {
       });
       if (!stored)
         throw new MediaValidationError("not_found", "Upload not found.");
-      if (stored.status === "ready") return stored;
+      const commitVerified = dependencies.commitVerified;
+      const verifyReady = dependencies.verifyReady;
+      const completeCleanup = dependencies.completeCleanup;
+      if (!commitVerified || !verifyReady || !completeCleanup)
+        throw new MediaValidationError(
+          "upload_unavailable",
+          "Private media upload is not configured.",
+        );
+      if (stored.status === "ready")
+        return verifyReady({
+          workspaceId: input.workspaceId,
+          uploadId: input.uploadId,
+          expected: stored,
+        });
+      if (!stored.reservationId)
+        throw new MediaValidationError(
+          "upload_session_pending",
+          "This upload session needs reconciliation before it can be finalized.",
+        );
       const tokenHash = await digest(
         new TextEncoder().encode(input.uploadToken),
       );
@@ -858,7 +994,12 @@ export function createMediaService(dependencies: {
           workspaceId: input.workspaceId,
           uploadId: input.uploadId,
         });
-        if (latest?.status === "ready") return latest;
+        if (latest?.status === "ready")
+          return verifyReady({
+            workspaceId: input.workspaceId,
+            uploadId: input.uploadId,
+            expected: latest,
+          });
         throw new MediaValidationError(
           "finalize_in_progress",
           "This upload is already being verified.",
@@ -895,32 +1036,13 @@ export function createMediaService(dependencies: {
           dependencies.probe,
         );
         const checksumSha256 = await digest(bytes);
-        await dependencies.repository.recordVerified({
-          workspaceId: input.workspaceId,
-          uploadId: input.uploadId,
-          byteSize: bytes.byteLength,
-          mime: inspected.mime,
-          checksumSha256,
-          width: inspected.width,
-          height: inspected.height,
-          durationMs: inspected.durationMs,
-          storageVersion: sealed.objectVersion,
-          lease,
-        });
-        if (!stored.reservationId)
-          throw new Error("Verified media has no persisted quota reservation.");
         progress = {
           phase: "quota_commit_unknown",
           objectVersion: sealed.objectVersion,
         };
-        await dependencies.quota.commit(stored.reservationId, bytes.byteLength);
-        progress = {
-          phase: "quota_committed",
-          objectVersion: sealed.objectVersion,
-        };
-        await dependencies.repository.markReady({
-          workspaceId: input.workspaceId,
-          uploadId: input.uploadId,
+        const ready = await commitVerified({
+          stored,
+          reservationId: stored.reservationId,
           byteSize: bytes.byteLength,
           mime: inspected.mime,
           checksumSha256,
@@ -930,10 +1052,11 @@ export function createMediaService(dependencies: {
           storageVersion: sealed.objectVersion,
           lease,
         });
-        return await dependencies.repository.getStaging({
-          workspaceId: input.workspaceId,
-          uploadId: input.uploadId,
-        });
+        progress = {
+          phase: "quota_committed",
+          objectVersion: sealed.objectVersion,
+        };
+        return ready;
       } catch (error) {
         const outcomeUnknown =
           progress.phase === "quota_commit_unknown" ||
@@ -1001,29 +1124,11 @@ export function createMediaService(dependencies: {
               outcome: "deleted",
             });
           if (stored.reservationId && deleteIntent && removal.providerRequestId)
-            await dependencies.quota.release(stored.reservationId);
-          const quotaState = await dependencies.quota.lookup({
-            workspaceId: input.workspaceId,
-            reservationId: stored.reservationId ?? undefined,
-            reservationKey: `creative:upload:${input.uploadId}`,
-          });
-          if (
-            quotaState.state === "released" ||
-            quotaState.state === "absent"
-          ) {
-            await dependencies.repository.markQuotaState({
-              workspaceId: input.workspaceId,
-              uploadId: input.uploadId,
-              state: "released",
+            await completeCleanup({
+              stored,
+              reservationId: stored.reservationId,
               lease,
             });
-            await dependencies.repository.finishCleanup({
-              workspaceId: input.workspaceId,
-              uploadId: input.uploadId,
-              state: "released",
-              lease,
-            });
-          }
         } catch {}
         throw error;
       } finally {

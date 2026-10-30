@@ -103,6 +103,38 @@ function key(storage: ReturnType<typeof createS3PrivateMediaStorage>) {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe("R2 multipart session resume", () => {
+  it("signs fresh part URLs for the same persisted MPU without storage requests", async () => {
+    const { storage, requests } = transport();
+    const expiresAt = new Date(Date.now() + 60_000);
+    const uploadId = "00000000-0000-4000-8000-000000000204";
+    const objectKey = storage.uploadKey({ workspaceId, uploadId });
+    const resume = storage.resume;
+      const resumed = await resume({
+      workspaceId,
+      uploadId,
+      objectKey,
+      multipartUploadId: "known-r2-multipart",
+      context: "library",
+      declaredBytes: 9,
+      expiresAt,
+      partSize: 8_388_608,
+      expectedParts: 1,
+    });
+
+    expect(requests).toHaveLength(0);
+    expect(resumed.objectKey).toBe(objectKey);
+    expect(resumed.multipartUploadId).toBe("known-r2-multipart");
+    expect(resumed.parts).toHaveLength(1);
+    expect(resumed.parts[0]?.headers["Content-Length"]).toBe("9");
+    expect(new URL(resumed.parts[0]!.url).origin).toBe(endpoint);
+    expect(
+      new URL(resumed.parts[0]!.url).searchParams.get("uploadId"),
+    ).toBe("known-r2-multipart");
+    expect(resumed.uploadTokenHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
 describe("R2 real SDK delete receipts", () => {
   it("captures cf-ray through the real SDK deserializer and obtains a fresh receipt on absent-key retry", async () => {
     const { storage, requests } = transport();

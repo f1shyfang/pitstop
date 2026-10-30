@@ -8,6 +8,7 @@ import type { MediaQuotaPort } from "../../application/media-service";
 import {
   CreativeAuthorizationError,
   type CreativeIdentityPort,
+  type CreativePrincipal,
   type CreativeTransaction,
   CreativeUnavailableError,
 } from "../../domain/contracts";
@@ -28,12 +29,21 @@ type Intent = Record<string, unknown> & {
   storage_version: string | null;
 };
 
-/** Each effect re-enters Identity; no actor supplied by Creative becomes a Billing principal. */
+export type RequestMediaQuotaPort = MediaQuotaPort & {
+  inTransaction(
+    tx: CreativeTransaction,
+    principal: CreativePrincipal,
+  ): MediaQuotaPort;
+};
+
+/** Each effect re-enters Identity, or reuses the current authorized AppTx for an atomic phase. */
 export function createRequestMediaQuota(input: {
   request: Request;
   identity: CreativeIdentityPort;
   billing: Billing;
-}): MediaQuotaPort {
+}): RequestMediaQuotaPort {
+  type Binding = { tx: CreativeTransaction; principal: CreativePrincipal };
+  function makePort(binding?: Binding): MediaQuotaPort {
   async function scoped<T>(
     selector: { key?: string; id?: string; workspaceId?: string },
     run: (
@@ -43,37 +53,39 @@ export function createRequestMediaQuota(input: {
       appTx: AppTx,
     ) => Promise<T>,
   ) {
-    return input.identity.withWorkspaceMutation(
-      input.request,
-      "member",
-      async (principal, tx) => {
-        const context = tx.workspaceContext;
-        if (!tx.appTx || !context) throw new CreativeUnavailableError();
-        if (
-          principal.workspaceId !== context.workspaceId ||
-          principal.actorId !== context.actor.userId ||
-          (selector.workspaceId && selector.workspaceId !== context.workspaceId)
-        )
-          throw new CreativeAuthorizationError();
-        const uploadId = selector.key?.match(
-          /^creative:upload:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i,
-        )?.[1];
-        if (selector.key && !uploadId) throw new CreativeAuthorizationError();
-        const [row] = await tx.unsafe<Intent>(
-          `SELECT id,workspace_id,created_by,object_key,declared_bytes::text,reservation_id,quota_state,upload_state,status,byte_size::text,storage_version,multipart_upload_id FROM creative_media WHERE workspace_id=$1 AND created_by=$2 AND ${uploadId ? "id=$3" : "reservation_id=$3"} FOR UPDATE`,
-          [context.workspaceId, context.actor.userId, uploadId ?? selector.id],
-        );
-        if (
-          !row ||
-          row.object_key !==
-            `creative/private/${context.workspaceId}/uploads/${row.id}` ||
-          (selector.key && selector.key !== `creative:upload:${row.id}`) ||
-          (selector.id && row.reservation_id !== selector.id)
-        )
-          throw new CreativeAuthorizationError();
-        return run(row, tx, context, tx.appTx);
-      },
-    );
+    const execute = async (
+      principal: CreativePrincipal,
+      tx: CreativeTransaction,
+    ) => {
+      const context = tx.workspaceContext;
+      const appTx = tx.appTx;
+      if (!appTx || !context) throw new CreativeUnavailableError();
+      if (
+        principal.workspaceId !== context.workspaceId ||
+        principal.actorId !== context.actor.userId ||
+        (selector.workspaceId && selector.workspaceId !== context.workspaceId)
+      )
+        throw new CreativeAuthorizationError();
+      const uploadId = selector.key?.match(
+        /^creative:upload:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i,
+      )?.[1];
+      if (selector.key && !uploadId) throw new CreativeAuthorizationError();
+      const [row] = await tx.unsafe<Intent>(
+        `SELECT id,workspace_id,created_by,object_key,declared_bytes::text,reservation_id,quota_state,upload_state,status,byte_size::text,storage_version,multipart_upload_id FROM creative_media WHERE workspace_id=$1 AND created_by=$2 AND ${uploadId ? "id=$3" : "reservation_id=$3"} FOR UPDATE`,
+        [context.workspaceId, context.actor.userId, uploadId ?? selector.id],
+      );
+      if (
+        !row ||
+        row.object_key !==
+          `creative/private/${context.workspaceId}/uploads/${row.id}` ||
+        (selector.key && selector.key !== `creative:upload:${row.id}`) ||
+        (selector.id && row.reservation_id !== selector.id)
+      )
+        throw new CreativeAuthorizationError();
+      return run(row, tx, context, appTx);
+    };
+    if (binding) return execute(binding.principal, binding.tx);
+    return input.identity.withWorkspaceMutation(input.request, "member", execute);
   }
   const principal = (
     context: NonNullable<CreativeTransaction["workspaceContext"]>,
@@ -97,7 +109,7 @@ export function createRequestMediaQuota(input: {
       throw new CreativeAuthorizationError();
     return reservation;
   }
-  return {
+  const port: MediaQuotaPort = {
     reserve(command) {
       return scoped(
         { key: command.reservationKey, workspaceId: command.workspaceId },
@@ -234,4 +246,19 @@ export function createRequestMediaQuota(input: {
       }
     },
   };
+  return port;
+  }
+  const port = makePort() as RequestMediaQuotaPort;
+  port.inTransaction = (tx, principal) => {
+    const context = tx.workspaceContext;
+    if (
+      !tx.appTx ||
+      !context ||
+      principal.workspaceId !== context.workspaceId ||
+      principal.actorId !== context.actor.userId
+    )
+      throw new CreativeAuthorizationError();
+    return makePort({ tx, principal });
+  };
+  return port;
 }

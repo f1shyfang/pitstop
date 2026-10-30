@@ -19,6 +19,7 @@ export function createBrandMediaUploadPort(input: {
   currentWorkspace: () => WorkspaceScope;
 }): BrandMediaUploadPort {
   const readyByFile = new WeakMap<File, Map<string, ReadyBrandUpload>>();
+  const intentScopes = new Map<string, object>();
 
   return {
     async uploadFiles({
@@ -29,7 +30,6 @@ export function createBrandMediaUploadPort(input: {
       signal,
       onProgress,
     }) {
-      const cacheScope = `${workspaceId}:${generation}:${purpose}`;
       const current = () => {
         const workspace = input.currentWorkspace();
         return (
@@ -43,6 +43,17 @@ export function createBrandMediaUploadPort(input: {
         if (!current())
           throw new DOMException("Workspace context changed.", "AbortError");
       };
+      assertCurrent();
+      const cacheScope = `${workspaceId}:${generation}:${purpose}`;
+      const activeScopePrefix = `${workspaceId}:${generation}:`;
+      for (const key of intentScopes.keys()) {
+        if (!key.startsWith(activeScopePrefix)) intentScopes.delete(key);
+      }
+      let intentScope = intentScopes.get(cacheScope);
+      if (!intentScope) {
+        intentScope = {};
+        intentScopes.set(cacheScope, intentScope);
+      }
       const context: CreativeUploadContext =
         purpose === "product_image"
           ? "product_image"
@@ -94,6 +105,7 @@ export function createBrandMediaUploadPort(input: {
                 totalFiles: files.length,
               });
           },
+          intentScope,
         );
         assertCurrent();
         if (state.status === "failed")

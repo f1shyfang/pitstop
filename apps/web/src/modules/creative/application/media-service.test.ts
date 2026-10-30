@@ -110,6 +110,7 @@ function setup(
     recoverMultipart: vi.fn(async () => ({ state: "incomplete" as const })),
   };
   const repository: MediaUploadRepository = {
+    createIntentOnce: vi.fn(async () => true),
     createIntent: vi.fn(async () => {}),
     markReserved: vi.fn(async () => {}),
     markMultipartCreating: vi.fn(async () => {}),
@@ -133,6 +134,7 @@ function setup(
       return { token: leaseToken, fence: 1, leaseUntil };
     }),
     releaseFinalizeClaim: vi.fn(async () => {}),
+    assertFinalizeLease: vi.fn(async () => {}),
     markReady: vi.fn(async ({ byteSize }) => {
       state.status = "ready";
       state.byteSize = byteSize;
@@ -189,6 +191,54 @@ function setup(
           },
       ),
     },
+    commitVerified: async (verified) => {
+      await repository.recordVerified({
+        workspaceId: "w",
+        uploadId: verified.stored.id,
+        byteSize: verified.byteSize,
+        mime: verified.mime,
+        checksumSha256: verified.checksumSha256,
+        width: verified.width,
+        height: verified.height,
+        durationMs: verified.durationMs,
+        storageVersion: verified.storageVersion,
+        lease: verified.lease,
+      });
+      await quota.commit(verified.reservationId, verified.byteSize);
+      await repository.markReady({
+        workspaceId: "w",
+        uploadId: verified.stored.id,
+        byteSize: verified.byteSize,
+        mime: verified.mime,
+        checksumSha256: verified.checksumSha256,
+        width: verified.width,
+        height: verified.height,
+        durationMs: verified.durationMs,
+        storageVersion: verified.storageVersion,
+        lease: verified.lease,
+      });
+      return (await repository.getStaging({
+        workspaceId: "w",
+        uploadId: verified.stored.id,
+      }))!;
+    },
+    verifyReady: async ({ workspaceId, uploadId }) =>
+      (await repository.getStaging({ workspaceId, uploadId }))!,
+    completeCleanup: async ({ stored, reservationId, lease }) => {
+      await quota.release(reservationId);
+      await repository.markQuotaState({
+        workspaceId: "w",
+        uploadId: stored.id,
+        state: "released",
+        lease,
+      });
+      await repository.finishCleanup({
+        workspaceId: "w",
+        uploadId: stored.id,
+        state: "released",
+        lease,
+      });
+    },
     now: () => new Date(),
     createId: () => "upload1",
     digest: async () => "a".repeat(64),
@@ -199,23 +249,25 @@ function setup(
 describe("media upload verification", () => {
   it("reserves quota before creating a private upload session and accepts the inclusive image limit", async () => {
     const { service, quota, storage, repository } = setup();
-    const result = await service.beginUpload({
+    const result = await service.prepareUploadIntent({
       workspaceId: "workspace1",
       actorId: "actor1",
       context: "persona_base",
       declaredBytes: MAX_IMAGE_BYTES,
+      idempotencyKey: "00000000-0000-4000-8000-000000000001",
     });
-    expect(result.uploadId).toBe("upload1");
+    expect(result.uploadId).toMatch(/^[0-9a-f-]{36}$/i);
     expect(quota.reserve).toHaveBeenCalledWith(
       expect.objectContaining({
         bytes: MAX_IMAGE_BYTES,
         workspaceId: "workspace1",
       }),
     );
-    expect(storage.begin).toHaveBeenCalledOnce();
-    expect(repository.createIntent).toHaveBeenCalledOnce();
+    expect(storage.begin).not.toHaveBeenCalled();
+    expect(repository.createIntentOnce).toHaveBeenCalledOnce();
+    expect(repository.markReserved).toHaveBeenCalledOnce();
     expect(
-      vi.mocked(repository.createIntent).mock.invocationCallOrder[0],
+      vi.mocked(repository.createIntentOnce!).mock.invocationCallOrder[0],
     ).toBeLessThan(vi.mocked(quota.reserve).mock.invocationCallOrder[0]!);
   });
 
@@ -224,13 +276,14 @@ describe("media upload verification", () => {
       context: "library",
       declaredBytes: MAX_VIDEO_BYTES,
     });
-    const result = await generic.service.beginUpload({
+    const result = await generic.service.prepareUploadIntent({
       workspaceId: "w",
       actorId: "a",
       context: "library",
       declaredBytes: MAX_VIDEO_BYTES,
+      idempotencyKey: "00000000-0000-4000-8000-000000000002",
     });
-    expect(result.uploadId).toBe("upload1");
+    expect(result.uploadId).toMatch(/^[0-9a-f-]{36}$/i);
 
     const mediaRows = [
       {
@@ -360,19 +413,21 @@ describe("media upload verification", () => {
       declaredBytes: MAX_DEMO_VIDEO_BYTES,
     });
     await expect(
-      demo.service.beginUpload({
+      demo.service.prepareUploadIntent({
         workspaceId: "w",
         actorId: "a",
         context: "demo_video",
         declaredBytes: MAX_DEMO_VIDEO_BYTES,
+        idempotencyKey: "00000000-0000-4000-8000-000000000003",
       }),
-    ).resolves.toMatchObject({ expectedParts: 13 });
+    ).resolves.toMatchObject({ state: "created" });
     await expect(
-      setup().service.beginUpload({
+      setup().service.prepareUploadIntent({
         workspaceId: "w",
         actorId: "a",
         context: "demo_video",
         declaredBytes: MAX_DEMO_VIDEO_BYTES + 1,
+        idempotencyKey: "00000000-0000-4000-8000-000000000004",
       }),
     ).rejects.toMatchObject({ code: "size_limit" });
 
@@ -408,11 +463,12 @@ describe("media upload verification", () => {
       expect.objectContaining({ mime: "audio/mpeg", durationMs: 60_000 }),
     );
     await expect(
-      setup().service.beginUpload({
+      setup().service.prepareUploadIntent({
         workspaceId: "w",
         actorId: "a",
         context: "pronunciation_audio",
         declaredBytes: MAX_IMAGE_BYTES + 1,
+        idempotencyKey: "00000000-0000-4000-8000-000000000005",
       }),
     ).rejects.toMatchObject({ code: "size_limit" });
   });
@@ -420,11 +476,12 @@ describe("media upload verification", () => {
   it("rejects oversize, image-only video, and declared versus actual byte mismatches", async () => {
     const over = setup();
     await expect(
-      over.service.beginUpload({
+      over.service.prepareUploadIntent({
         workspaceId: "w",
         actorId: "a",
         context: "persona_base",
         declaredBytes: MAX_IMAGE_BYTES + 1,
+        idempotencyKey: "00000000-0000-4000-8000-000000000005",
       }),
     ).rejects.toMatchObject({ code: "size_limit" });
     expect(over.quota.reserve).not.toHaveBeenCalled();
