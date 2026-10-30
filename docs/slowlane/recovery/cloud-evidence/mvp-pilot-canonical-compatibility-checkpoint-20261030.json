@@ -1,7 +1,7 @@
 {
   "schema": "slowlane-pilot-canonical-compatibility-checkpoint/v1",
-  "recordedAtUTC": "2026-10-30T01:14:56.450590+00:00",
-  "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_PASS_REAL_ACCEPTANCE_OPEN",
+  "recordedAtUTC": "2026-10-30T01:27:51.486070+00:00",
+  "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_CI_PASS_REAL_ACCEPTANCE_OPEN",
   "plan": "docs/slowlane/recovery/mvp-pilot-canonical-compatibility-amendment-plan-20261030.md",
   "candidate": "88bd16271ad9c386f4223b05296ce254643a9b9a",
   "authorSource": [
@@ -263,6 +263,11 @@
       "focusedPassed": 46,
       "focusedFiles": 7,
       "qualification": "Focused suite, type generation and full TypeScript passed; lint failed before the explicit formatting correction. This historical attempt is not an overall green result."
+    },
+    "initialRemotePublication": {
+      "status": "PENDING",
+      "recordedAtUTC": "2026-10-30T01:14:56.450590+00:00",
+      "qualification": "Historical receipt state before Root published and verified the composed refs."
     }
   },
   "canonicalBuild": {
@@ -284,10 +289,31 @@
         "sha256": "0f125eb085ff80be2a98404936642c66caf98c6fe11982532eca443e4f5e04e7"
       }
     ],
-    "qualification": "Integrated production build passes; twelve reviewed source paths are byte-identical to final QA. No full-CI result is claimed for this pilot package."
+    "qualification": "Integrated production build passes; twelve reviewed source paths are byte-identical to final QA. Later full combined integration CI is recorded separately at its exact documentation/source pin."
   },
   "fullCI": {
-    "status": "NOT_CLAIMED"
+    "status": "COMPLETED",
+    "runId": 40984793228,
+    "jobId": 123833172523,
+    "conclusion": "SUCCESS",
+    "checks": {
+      "lint": "PASS",
+      "typecheck": "PASS",
+      "tests": "PASS",
+      "build": "PASS"
+    },
+    "qualification": "Root verified completed combined integration CI at exact 7b66dbb. Skipped and TODO cases remain explicit; partial author branch CI is not acceptance. Native, default mutation binding, real user/provider/browser and journey acceptance remain OPEN.",
+    "sourceHead": "7b66dbb33639b6114f392b6c4d064294bb9e250a",
+    "web": {
+      "passed": 1311,
+      "skipped": 181,
+      "todo": 11,
+      "passedFiles": 208,
+      "skippedFiles": 20
+    },
+    "packagesPassed": 34,
+    "log": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/github-ci-green-123833172523.log",
+    "sha256": "094ec41eaffa9e0d8b3084affb68e6f8b6d1b043d6c8bd3d073de58735cac765"
   },
   "remainingGates": [
     "Native PostgreSQL concurrency, row-lock waits, constraints and driver behavior remain OPEN.",
@@ -301,5 +327,28 @@
   "allDomainsAccepted": false,
   "mvpComplete": false,
   "qualification": "Portable canonical compatibility and bounded source evidence only. No production DDL application, native target, bootstrap, deployment, quota activation, provider call or grant to a real actor.",
-  "remotePublication": "PENDING"
+  "remotePublication": {
+    "status": "REMOTELY_VERIFIED",
+    "sourcePublicationHead": "05cb89c306df1bfc14f0e88ba33df7c3740d030b",
+    "finalDocumentationHead": "7b66dbb33639b6114f392b6c4d064294bb9e250a",
+    "verifiedAtUTC": "2026-10-30T01:16:12.826148+00:00",
+    "evidenceFile": "/workspace/slowlane-private-mvp-20261030/pilot-canonical/publication.json",
+    "evidenceSha256": "7892273b1a94e180cc5c7dd046a30418c8e0f2a848780750cc90db8100598c75",
+    "observedRefs": {
+      "refs/heads/MichaelF/slowlane-cloud-integration-20261026": "05cb89c306df1bfc14f0e88ba33df7c3740d030b",
+      "refs/heads/MichaelF/slowlane-pilot-canonical-qa-20261030": "e3de6a6751bd29e5a41722a9523f6de00f302da9",
+      "refs/heads/MichaelF/slowlane-pilot-canonical-source-20261030": "0f786a4c85bff81566a55cb5b2f40139668182fa",
+      "refs/heads/MichaelF/slowlane-pilot-canonical-tests-20261030": "0d080dfa0bf1e188de4023dd0a6a621457b8c96a",
+      "refs/heads/MichaelF/slowlane-workspace-session-integration-20261030": "05cb89c306df1bfc14f0e88ba33df7c3740d030b",
+      "refs/heads/main": "1ef214ccd5528e5ced54afcac2a7257774a96ca6"
+    },
+    "finalRemoteVerification": "7b66dbb33639b6114f392b6c4d064294bb9e250a\trefs/heads/MichaelF/slowlane-cloud-integration-20261026",
+    "qualification": "Provenance only; tracked source/test inputs are composed only on QA and integration. Isolated author branch CI is not acceptance evidence.",
+    "authoritativeComposition": [
+      "e3de6a6751bd29e5a41722a9523f6de00f302da9",
+      "7eb0eeee488f576dc427e503793fc735c3c38c41",
+      "05cb89c306df1bfc14f0e88ba33df7c3740d030b",
+      "7b66dbb33639b6114f392b6c4d064294bb9e250a"
+    ]
+  }
 }
