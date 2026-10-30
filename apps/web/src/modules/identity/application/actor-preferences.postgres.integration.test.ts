@@ -268,7 +268,7 @@ describe("Identity actor preference native target guards", () => {
       ),
     );
     expect(createHash("sha256").update(lockfile).digest("hex")).toBe(
-      "7cfd7cf3edc27952da8211f801254843519ba160c2f83b1a38760322de6690ec",
+      "5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e",
     );
     expect(createHash("sha256").update(rootPackage).digest("hex")).toBe(
       "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
@@ -290,11 +290,11 @@ const migrationHashes: Record<string, string> = {
 };
 const pinnedInputHashes: Record<string, string> = {
   "pnpm-lock.yaml":
-    "7cfd7cf3edc27952da8211f801254843519ba160c2f83b1a38760322de6690ec",
+    "5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e",
   "package.json":
     "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
   "apps/web/package.json":
-    "1e2d331419d0e9bc7c01fa759b55a92eab20d20d2d539a71fd4a8379843f2b37",
+    "6fddbf24cd6314c8909a9256da18d2dd6afc404e5bae7733fd663d9841284e52",
   "apps/web/src/modules/identity/application/preferences.ts":
     "519cecd304a5db21ffa6178e6471f4885f94b82edbf2afed96181642b5402fea",
   "apps/web/src/modules/identity/application/core.ts":

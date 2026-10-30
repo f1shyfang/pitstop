@@ -33,7 +33,7 @@ import { createCreativeRunnerHandler } from "../presentation/runner-handler";
 import { createScriptHandlers } from "../presentation/script-handlers";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { createPostgresGenerationAccess } from "./generation-access";
-import { createDecodedMediaProbe } from "./media/decoded-media-probe";
+import { createConfiguredMediaProbe } from "./media/configured-media-probe";
 import {
   createCreativeMediaQuotaEvidencePort,
   verifyCreativeMediaRecoveryScope,
@@ -165,7 +165,7 @@ export function getCreativeRuntime() {
     })();
     const probe = (() => {
       try {
-        return createDecodedMediaProbe();
+        return createConfiguredMediaProbe();
       } catch {
         return null;
       }

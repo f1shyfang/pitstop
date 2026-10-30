@@ -4,10 +4,12 @@ import worker from "./worker.mjs";
 
 const originalFetch = globalThis.fetch;
 const originalInfo = console.info;
+const originalError = console.error;
 const env = { INTERNAL_JOB_TOKEN: "synthetic-scheduler-token-0123456789" };
 afterEach(() => {
   globalThis.fetch = originalFetch;
   console.info = originalInfo;
+  console.error = originalError;
 });
 
 test("HTTP requests cannot invoke jobs", async () => {
@@ -29,7 +31,7 @@ test("both independent runners receive fixed HTTPS requests with no redirects", 
   console.info = (...args) => logs.push(args);
   globalThis.fetch = async (url, options) => {
     calls.push(url);
-    assert.equal(options.redirect, "error");
+    assert.equal(options.redirect, "manual");
     assert.equal(options.method, "POST");
     assert.equal(
       options.headers.Authorization,
@@ -90,4 +92,19 @@ test("non-2xx and failed-work responses fail the scheduled invocation", async ()
   await assert.rejects(worker.scheduled({}, env), {
     message: "A Brand job invocation failed.",
   });
+});
+
+test("redirect responses are rejected without forwarding credentials", async () => {
+  let calls = 0;
+  console.error = () => {};
+  globalThis.fetch = async (_url, options) => {
+    calls++;
+    assert.equal(options.redirect, "manual");
+    return new Response(null, {
+      status: 307,
+      headers: { Location: "https://example.com/redirect-target" },
+    });
+  };
+  await assert.rejects(worker.scheduled({}, env), /invocation failed/);
+  assert.equal(calls, 2);
 });
