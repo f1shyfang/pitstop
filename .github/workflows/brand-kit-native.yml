@@ -57,6 +57,8 @@ jobs:
       - name: Install locked dependencies
         id: dependencies
         run: pnpm install --frozen-lockfile
+      - name: Scheduled Brand jobs authentication and response limits
+        run: node --test ops/brand-jobs/worker.test.mjs
       - name: Set explicit URLs for the disposable PostgreSQL service
         env:
           POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
@@ -93,6 +95,12 @@ jobs:
           src/modules/creative/infrastructure/creative-asset.postgres.integration.test.ts
           src/modules/creative/infrastructure/creative-postgres.integration.test.ts
           src/modules/creative/infrastructure/creative-sql-bridge.postgres.integration.test.ts
+          --no-file-parallelism
+      - name: Brand media request quota, revoked cleanup, and native lease contention
+        timeout-minutes: 3
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts
           --no-file-parallelism
       - name: Planning PostgreSQL repository and relay regressions
         run: >-

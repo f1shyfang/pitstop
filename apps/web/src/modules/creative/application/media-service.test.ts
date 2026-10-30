@@ -30,6 +30,7 @@ function setup(
 ) {
   const state = {
     id: "upload1",
+    actorId: "a",
     version: 1,
     status: "staging" as "staging" | "validating" | "ready" | "rejected",
     context: overrides.context ?? "persona_base",
@@ -78,7 +79,10 @@ function setup(
             : imageBytes),
       objectVersion: "sealed-v1",
     })),
-    remove: vi.fn(overrides.remove ?? (async () => ({}))),
+    remove: vi.fn(
+      overrides.remove ??
+        (async () => ({ providerRequestId: "test-provider-delete-receipt" })),
+    ),
     issueRead: vi.fn(async () => "https://private.example/read?expires=120"),
 
     putImmutable: vi.fn(async () => ({
@@ -436,6 +440,16 @@ describe("media upload verification", () => {
     ).rejects.toMatchObject({ code: "image_required" });
     expect(video.repository.markReady).not.toHaveBeenCalled();
     expect(video.quota.release).toHaveBeenCalledOnce();
+    expect(video.repository.recordEffectReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        providerRequestId: "test-provider-delete-receipt",
+        outcome: "deleted",
+      }),
+    );
+    expect(
+      vi.mocked(video.repository.recordEffectReceipt).mock
+        .invocationCallOrder[0],
+    ).toBeLessThan(video.quota.release.mock.invocationCallOrder[0]);
 
     const mismatch = setup({ declaredBytes: imageBytes.byteLength + 1 });
     await expect(

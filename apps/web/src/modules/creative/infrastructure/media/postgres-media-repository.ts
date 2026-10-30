@@ -45,6 +45,7 @@ type MediaRow = {
 function toUpload(row: MediaRow) {
   return {
     id: row.id,
+    actorId: row.created_by,
     objectKey: row.object_key,
     context:
       row.context as import("../../application/media-service").UploadContext,
@@ -71,7 +72,7 @@ function toUpload(row: MediaRow) {
   };
 }
 
-const SELECT_UPLOAD = `SELECT id, object_key, context, declared_bytes, reservation_id, storage_version, expires_at,
+const SELECT_UPLOAD = `SELECT id, created_by, object_key, context, declared_bytes, reservation_id, storage_version, expires_at,
   status, upload_state, quota_state, multipart_state, multipart_upload_id, upload_token_hash, part_size, expected_parts,
   version, byte_size, mime, checksum_sha256, width, height, duration_ms
   FROM creative_media WHERE workspace_id = $1 AND id = $2`;
@@ -351,7 +352,7 @@ export function createPostgresMediaUploadRepository(
            recovery_fence=EXCLUDED.recovery_fence,updated_at=now()
          WHERE creative_media_effects.reservation_key=EXCLUDED.reservation_key
            AND creative_media_effects.object_key=EXCLUDED.object_key
-           AND creative_media_effects.object_version=EXCLUDED.object_version
+           AND creative_media_effects.object_version IS NOT DISTINCT FROM EXCLUDED.object_version
            AND creative_media_effects.multipart_upload_id IS NOT DISTINCT FROM EXCLUDED.multipart_upload_id
            AND creative_media_effects.command_binding_sha256=EXCLUDED.command_binding_sha256
            AND creative_media_effects.outcome IN ('intent','unknown','deleted')
@@ -385,7 +386,7 @@ export function createPostgresMediaUploadRepository(
         `UPDATE creative_media_effects e SET provider_request_id=COALESCE(e.provider_request_id,$10),outcome=$11,confirmed_at=now(),updated_at=now()
           FROM creative_media m
          WHERE e.workspace_id=$1 AND e.media_id=$2 AND e.actor_id=$3 AND e.effect_kind=$4
-           AND e.reservation_key=$5 AND e.object_key=$6 AND e.object_version=$7
+           AND e.reservation_key=$5 AND e.object_key=$6 AND e.object_version IS NOT DISTINCT FROM $7::text
            AND e.multipart_upload_id IS NOT DISTINCT FROM $8 AND e.command_binding_sha256=$9
            AND e.recovery_lease_token=$12 AND e.recovery_lease_until=$13::timestamptz AND e.recovery_fence=$14 AND e.recovery_lease_until>clock_timestamp()
            AND m.workspace_id=e.workspace_id AND m.id=e.media_id AND m.created_by=$3

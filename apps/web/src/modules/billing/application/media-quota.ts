@@ -518,6 +518,22 @@ export function createMediaQuota(
     return asReservation(row);
   }
 
+  async function lookupByReservationKeyInTransaction(
+    tx: BillingTransaction,
+    context: WorkspaceContext,
+    reservationKey: string,
+  ): Promise<MediaQuotaReservation | null> {
+    validReservationKey(reservationKey);
+    await lockScope(tx, context);
+    const [row] = rows<{ id: string }>(
+      await tx.execute(sql`
+      select id from billing_media_quota_reservations
+      where workspace_id=${context.workspaceId} and reservation_key=${reservationKey}
+    `),
+    );
+    return row ? lookupInTransaction(tx, context, row.id) : null;
+  }
+
   async function reconcileVerifiedUploadInTransaction(
     tx: BillingTransaction,
     facts: VerifiedUploadFacts,
@@ -744,6 +760,7 @@ export function createMediaQuota(
     commitInTransaction,
     releaseInTransaction,
     lookupInTransaction,
+    lookupByReservationKeyInTransaction,
     reconcileVerifiedUploadInTransaction,
   };
 }
