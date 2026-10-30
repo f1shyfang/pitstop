@@ -18,6 +18,7 @@ routeSuite(
       appOrigin: process.env.APP_ORIGIN,
       internalJobToken: process.env.INTERNAL_JOB_TOKEN,
       internalJobScopes: process.env.INTERNAL_JOB_SCOPES,
+      refreshScheduleConfigured: process.env.BRAND_REFRESH_SCHEDULE_CONFIGURED,
     };
     const creativeProviderEnvNames = [
       "CREATIVE_MEDIA_S3_BUCKET",
@@ -44,57 +45,50 @@ routeSuite(
         })
       : null;
 
+    async function createWorkspace(
+      id: string,
+      ownerUserId = actorId,
+      name = `Brand route test ${id}`,
+    ) {
+      if (!client)
+        throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      if (ownerUserId !== actorId)
+        await client`INSERT INTO users (id, email) VALUES (${ownerUserId}::uuid, ${`${ownerUserId}@brand-route.test`})`;
+      await client.begin(async (transaction) => {
+        await transaction`INSERT INTO identity_workspaces (id, name, owner_user_id) VALUES (${id}::uuid, ${name}, ${ownerUserId}::uuid)`;
+        await transaction`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${id}::uuid, ${ownerUserId}::uuid)`;
+      });
+    }
+
     beforeAll(async () => {
       if (!client) return;
       await client.unsafe(`CREATE SCHEMA "${schemaName}"`);
       await client.unsafe(`SET search_path TO "${schemaName}", public`);
-      await client.unsafe(
-        `CREATE TABLE users (id uuid PRIMARY KEY, clerk_user_id varchar(255) UNIQUE, email varchar(254), display_name varchar(200), image_url varchar(2048), profile_synced_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`,
-      );
-      await client.unsafe(
-        `CREATE TABLE identity_workspaces (id uuid PRIMARY KEY, owner_user_id uuid NOT NULL)`,
-      );
-      await client.unsafe(
-        `CREATE TABLE identity_memberships (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, user_id uuid NOT NULL)`,
-      );
-      await client.unsafe(
-        `CREATE TABLE identity_audit_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL, actor_user_id uuid, actor_kind varchar(8) NOT NULL, action varchar(100) NOT NULL, target_type varchar(40) NOT NULL, target_id varchar(120) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now())`,
-      );
+      const migrationNames = [
+        "0000_create_users.sql",
+        "0001_sudden_salo.sql",
+        "0002_identity_foundation.sql",
+        "0003_brand.sql",
+        "0005_planning.sql",
+        "0006_creative.sql",
+        "0013_brand_demo_refresh_admission.sql",
+      ];
+      const applyMigration = async (name: string) => {
+        const migration = await (await import("node:fs/promises")).readFile(
+          new URL(`../../../../drizzle/${name}`, import.meta.url),
+          "utf8",
+        );
+        // The canonical Identity migration qualifies its FK targets as public.
+        // Rebind only those schema-qualified targets into this isolated test
+        // schema; all migration DDL and constraints otherwise remain intact.
+        await client.unsafe(
+          migration.replaceAll('"public".', `"${schemaName}".`),
+        );
+      };
+      for (const name of migrationNames.slice(0, 3)) await applyMigration(name);
       await client`INSERT INTO users (id, clerk_user_id) VALUES (${actorId}::uuid, ${clerkUserId})`;
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${workspaceId}::uuid, ${actorId}::uuid)`;
-      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workspaceId}::uuid, ${actorId}::uuid)`;
-      const migration = await (await import("node:fs/promises")).readFile(
-        new URL("../../../../drizzle/0003_brand.sql", import.meta.url),
-        "utf8",
-      );
-      await client.unsafe(migration);
-      await client.unsafe(`
-        CREATE TABLE creative_media (
-          id uuid PRIMARY KEY,
-          workspace_id uuid NOT NULL REFERENCES identity_workspaces(id),
-          created_by uuid NOT NULL,
-          object_key text NOT NULL UNIQUE,
-          context varchar(32) NOT NULL,
-          declared_bytes bigint NOT NULL CHECK (declared_bytes >= 0),
-          byte_size bigint CHECK (byte_size >= 0),
-          mime varchar(100),
-          checksum_sha256 varchar(64),
-          width integer,
-          height integer,
-          duration_ms integer,
-          storage_version text,
-          status varchar(16) NOT NULL,
-          upload_state varchar(24) NOT NULL,
-          quota_state varchar(24) NOT NULL,
-          expires_at timestamptz NOT NULL,
-          version integer NOT NULL DEFAULT 1 CHECK (version > 0),
-          CHECK (context IN ('library', 'composer', 'custom', 'ai_reference', 'persona_base', 'product_image', 'slideshow_member', 'demo_video', 'pronunciation_audio', 'generated_output')),
-          CHECK (status IN ('staging', 'validating', 'ready', 'rejected', 'archived')),
-          CHECK (upload_state IN ('initializing', 'staging', 'receiving', 'uploaded', 'multipart_creating', 'multipart_uploading', 'multipart_completing', 'validating', 'quota_commit_pending', 'cleanup_pending', 'complete')),
-          CHECK (quota_state IN ('reserve_pending', 'reserved', 'commit_pending', 'committed', 'release_pending', 'released', 'unknown')),
-          CHECK (status <> 'ready' OR (byte_size IS NOT NULL AND mime IS NOT NULL AND checksum_sha256 IS NOT NULL AND storage_version IS NOT NULL AND quota_state = 'committed' AND upload_state = 'complete'))
-        )
-      `);
+      await createWorkspace(workspaceId);
+      for (const name of migrationNames.slice(3)) await applyMigration(name);
 
       for (const name of creativeProviderEnvNames) delete process.env[name];
 
@@ -105,6 +99,10 @@ routeSuite(
       );
       process.env.DATABASE_URL = scopedUrl.toString();
       process.env.APP_ORIGIN = "https://brand.test";
+      process.env.BRAND_REFRESH_SCHEDULE_CONFIGURED = "true";
+      process.env.INTERNAL_JOB_TOKEN =
+        "brand-test-internal-token-value-0123456789";
+      process.env.INTERNAL_JOB_SCOPES = "brand.jobs.run";
       vi.mocked(auth).mockResolvedValue({
         userId: clerkUserId,
         sessionId: "brand-route-session",
@@ -131,6 +129,11 @@ routeSuite(
       if (originalEnv.internalJobScopes === undefined)
         delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = originalEnv.internalJobScopes;
+      if (originalEnv.refreshScheduleConfigured === undefined)
+        delete process.env.BRAND_REFRESH_SCHEDULE_CONFIGURED;
+      else
+        process.env.BRAND_REFRESH_SCHEDULE_CONFIGURED =
+          originalEnv.refreshScheduleConfigured;
       for (const [name, value] of originalCreativeProviderEnv) {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
@@ -143,8 +146,7 @@ routeSuite(
       delete process.env.INTERNAL_JOB_TOKEN;
       delete process.env.INTERNAL_JOB_SCOPES;
       const unconfiguredWorkspace = randomUUID();
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${unconfiguredWorkspace}::uuid, ${actorId}::uuid)`;
-      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${unconfiguredWorkspace}::uuid, ${actorId}::uuid)`;
+      await createWorkspace(unconfiguredWorkspace);
       const { POST } = await import(
         "@/app/api/brand/[workspaceId]/refresh/route"
       );
@@ -174,6 +176,404 @@ routeSuite(
       process.env.INTERNAL_JOB_SCOPES = "brand.jobs.run";
       const runtime = await import("./runtime");
       runtime.resetBrandCompositionForTests();
+    });
+
+    it("replays a matching receipt before active-job admission and returns scoped conflicts", async () => {
+      if (!client)
+        throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      const workspace = randomUUID();
+      await createWorkspace(workspace);
+      const { PATCH: patchProfile } = await import(
+        "@/app/api/brand/[workspaceId]/profile/route"
+      );
+      const { POST: enqueue } = await import(
+        "@/app/api/brand/[workspaceId]/refresh/route"
+      );
+      const profileResponse = await patchProfile(
+        new Request(`https://brand.test/api/brand/${workspace}/profile`, {
+          method: "PATCH",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedRevision: 0,
+            patch: { website: "https://example.com" },
+          }),
+        }),
+        { params: Promise.resolve({ workspaceId: workspace }) },
+      );
+      expect(profileResponse.status).toBe(200);
+      const key = randomUUID();
+      const request = (idempotencyKey: string) =>
+        new Request(`https://brand.test/api/brand/${workspace}/refresh`, {
+          method: "POST",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": idempotencyKey,
+          },
+          body: JSON.stringify({ expectedRevision: 1 }),
+        });
+      const first = await enqueue(request(key), {
+        params: Promise.resolve({ workspaceId: workspace }),
+      });
+      expect(first.status).toBe(202);
+      expect(first.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(first.headers.get("Vary")).toBe("Cookie");
+      const firstData = (await first.json()).data;
+      const beforeReplay =
+        await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
+      const replay = await enqueue(request(key), {
+        params: Promise.resolve({ workspaceId: workspace }),
+      });
+      expect(replay.status).toBe(202);
+      expect((await replay.json()).data).toEqual({
+        ...firstData,
+        replayed: true,
+      });
+      const afterReplay =
+        await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
+      expect(afterReplay[0]?.count).toBe(beforeReplay[0]?.count);
+
+      const conflict = await enqueue(request(randomUUID()), {
+        params: Promise.resolve({ workspaceId: workspace }),
+      });
+      expect(conflict.status).toBe(409);
+      const conflictBody = await conflict.json();
+      expect(conflictBody.error).toMatchObject({
+        code: "CONFLICT",
+        fields: { existingJobId: firstData.jobId },
+      });
+      const receipts =
+        await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid`;
+      const refreshReceipts =
+        await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid AND operation = 'refresh.create'`;
+      const queuedAudits =
+        await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'`;
+      expect(receipts[0]?.count).toBe(2);
+      expect(refreshReceipts[0]?.count).toBe(1);
+      expect(queuedAudits[0]?.count).toBe(beforeReplay[0]?.count);
+    });
+
+    it("serializes concurrent refresh POSTs for matching and fresh keys", async () => {
+      if (!client || !databaseUrl)
+        throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      const { PATCH: patchProfile } = await import(
+        "@/app/api/brand/[workspaceId]/profile/route"
+      );
+      const { POST: enqueue } = await import(
+        "@/app/api/brand/[workspaceId]/refresh/route"
+      );
+      const locker = postgres(databaseUrl, {
+        max: 1,
+        prepare: false,
+        connection: { options: `-c search_path=${schemaName},public` },
+      });
+      const prepareWorkspace = async (workspace: string) => {
+        await createWorkspace(workspace);
+        const response = await patchProfile(
+          new Request(`https://brand.test/api/brand/${workspace}/profile`, {
+            method: "PATCH",
+            headers: {
+              origin: "https://brand.test",
+              "sec-fetch-site": "same-origin",
+              "content-type": "application/json",
+              "Idempotency-Key": randomUUID(),
+            },
+            body: JSON.stringify({
+              expectedRevision: 0,
+              patch: { website: "https://example.com" },
+            }),
+          }),
+          { params: Promise.resolve({ workspaceId: workspace }) },
+        );
+        expect(response.status).toBe(200);
+      };
+      const request = (workspace: string, key: string) =>
+        new Request(`https://brand.test/api/brand/${workspace}/refresh`, {
+          method: "POST",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": key,
+          },
+          body: JSON.stringify({ expectedRevision: 1 }),
+        });
+      const waitForBlockedRequest = async (blockerPid: number) => {
+        const deadline = Date.now() + 3000;
+        while (Date.now() < deadline) {
+          const activity = await client!`
+            SELECT pid::int AS pid, pg_blocking_pids(pid) AS blockers
+            FROM pg_stat_activity
+            WHERE datname = current_database()
+              AND pid <> pg_backend_pid()
+              AND wait_event_type = 'Lock'
+          `;
+          const reached = new Set([blockerPid]);
+          const blockedAppPids = new Set<number>();
+          let expanded = true;
+          while (expanded) {
+            expanded = false;
+            for (const row of activity) {
+              const pid = row.pid as number;
+              const blockers = row.blockers as number[];
+              if (
+                !blockedAppPids.has(pid) &&
+                blockers.some((blocker) => reached.has(blocker))
+              ) {
+                blockedAppPids.add(pid);
+                reached.add(pid);
+                expanded = true;
+              }
+            }
+          }
+          if (blockedAppPids.size >= 2) return true;
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        return false;
+      };
+      const race = async (
+        workspace: string,
+        keys: [string, string],
+      ): Promise<{ observedLock: boolean; responses: Response[] }> => {
+        await locker.unsafe("BEGIN");
+        const [{ pid: blockerPid }] = await locker`
+          SELECT pg_backend_pid()::int AS pid
+        `;
+        await locker`
+          SELECT id FROM identity_workspaces WHERE id = ${workspace}::uuid FOR UPDATE
+        `;
+        const pending = keys.map((key) =>
+          enqueue(request(workspace, key), {
+            params: Promise.resolve({ workspaceId: workspace }),
+          }),
+        );
+        let observedLock = false;
+        let observationError: unknown;
+        try {
+          observedLock = await waitForBlockedRequest(blockerPid);
+        } catch (error) {
+          observationError = error;
+        } finally {
+          await locker.unsafe("ROLLBACK");
+        }
+        const responses = await Promise.all(pending);
+        if (observationError) throw observationError;
+        return { observedLock, responses };
+      };
+      const counts = async (workspace: string) => {
+        const [jobs] = await client!`
+          SELECT count(*)::int AS count FROM brand_refresh_jobs
+          WHERE workspace_id = ${workspace}::uuid
+        `;
+        const [receipts] = await client!`
+          SELECT count(*)::int AS count FROM brand_command_receipts
+          WHERE workspace_id = ${workspace}::uuid AND operation = 'refresh.create'
+        `;
+        const [audits] = await client!`
+          SELECT count(*)::int AS count FROM identity_audit_events
+          WHERE workspace_id = ${workspace}::uuid AND action = 'brand.refresh.queued'
+        `;
+        return {
+          jobs: jobs?.count,
+          receipts: receipts?.count,
+          audits: audits?.count,
+        };
+      };
+
+      try {
+        const sameKeyWorkspace = randomUUID();
+        await prepareWorkspace(sameKeyWorkspace);
+        const sameKey = randomUUID();
+        const sameKeyRace = await race(sameKeyWorkspace, [sameKey, sameKey]);
+        expect(sameKeyRace.observedLock).toBe(true);
+        expect(
+          sameKeyRace.responses.map((response) => response.status),
+        ).toEqual([202, 202]);
+        const sameKeyData = await Promise.all(
+          sameKeyRace.responses.map(
+            async (response) => (await response.json()).data,
+          ),
+        );
+        expect(sameKeyData.filter((data) => data.replayed)).toHaveLength(1);
+        expect(sameKeyData.filter((data) => !data.replayed)).toHaveLength(1);
+        expect(sameKeyData[0].jobId).toBe(sameKeyData[1].jobId);
+        expect(await counts(sameKeyWorkspace)).toEqual({
+          jobs: 1,
+          receipts: 1,
+          audits: 1,
+        });
+
+        const { DELETE: dismiss } = await import(
+          "@/app/api/brand/[workspaceId]/refresh/[jobId]/route"
+        );
+        const dismissed = await dismiss(
+          new Request(
+            `https://brand.test/api/brand/${sameKeyWorkspace}/refresh/${sameKeyData[0].jobId}`,
+            {
+              method: "DELETE",
+              headers: {
+                origin: "https://brand.test",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+                "Idempotency-Key": randomUUID(),
+              },
+              body: JSON.stringify({ expectedRevision: 1, jobRevision: 1 }),
+            },
+          ),
+          {
+            params: Promise.resolve({
+              workspaceId: sameKeyWorkspace,
+              jobId: sameKeyData[0].jobId,
+            }),
+          },
+        );
+        expect(dismissed.status).toBe(200);
+        const [profile] = await client`
+          SELECT id FROM brand_profiles WHERE workspace_id = ${sameKeyWorkspace}::uuid
+        `;
+        await client`
+          INSERT INTO brand_refresh_jobs (
+            workspace_id, profile_id, initiated_by, website_snapshot,
+            base_knowledge_revision, status, attempt_count, created_at, updated_at
+          )
+          SELECT ${sameKeyWorkspace}::uuid, ${profile!.id}::uuid,
+                 ${actorId}::uuid, 'https://example.com', 1, 'failed', 1,
+                 now(), now()
+          FROM generate_series(1, 9)
+        `;
+        const beforeThrottledReplay = await counts(sameKeyWorkspace);
+        const throttledReplay = await enqueue(
+          request(sameKeyWorkspace, sameKey),
+          {
+            params: Promise.resolve({ workspaceId: sameKeyWorkspace }),
+          },
+        );
+        expect(throttledReplay.status).toBe(202);
+        expect((await throttledReplay.json()).data).toMatchObject({
+          jobId: sameKeyData[0].jobId,
+          replayed: true,
+          status: "queued",
+        });
+        expect(beforeThrottledReplay).toEqual({
+          jobs: 10,
+          receipts: 1,
+          audits: 1,
+        });
+        expect(await counts(sameKeyWorkspace)).toEqual(beforeThrottledReplay);
+
+        const freshKeyWorkspace = randomUUID();
+        await prepareWorkspace(freshKeyWorkspace);
+        const freshKeyRace = await race(freshKeyWorkspace, [
+          randomUUID(),
+          randomUUID(),
+        ]);
+        expect(freshKeyRace.observedLock).toBe(true);
+        expect(
+          freshKeyRace.responses.map((response) => response.status).sort(),
+        ).toEqual([202, 409]);
+        const freshBodies = await Promise.all(
+          freshKeyRace.responses.map((response) => response.json()),
+        );
+        const created = freshBodies.find((body) => body.data?.jobId)?.data;
+        const conflict = freshBodies.find((body) => body.error)?.error;
+        expect(created?.replayed).toBe(false);
+        expect(conflict).toMatchObject({
+          code: "CONFLICT",
+          fields: { existingJobId: created?.jobId },
+        });
+        expect(await counts(freshKeyWorkspace)).toEqual({
+          jobs: 1,
+          receipts: 1,
+          audits: 1,
+        });
+      } finally {
+        await locker.end();
+      }
+    });
+
+    it("commits stale-queue cleanup before a rate limit without adding a receipt", async () => {
+      if (!client)
+        throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      const workspace = randomUUID();
+      await createWorkspace(workspace);
+      const { PATCH: patchProfile } = await import(
+        "@/app/api/brand/[workspaceId]/profile/route"
+      );
+      const { POST: enqueue } = await import(
+        "@/app/api/brand/[workspaceId]/refresh/route"
+      );
+      const profileResponse = await patchProfile(
+        new Request(`https://brand.test/api/brand/${workspace}/profile`, {
+          method: "PATCH",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedRevision: 0,
+            patch: { website: "https://example.com" },
+          }),
+        }),
+        { params: Promise.resolve({ workspaceId: workspace }) },
+      );
+      expect(profileResponse.status).toBe(200);
+      const profile =
+        await client`SELECT id FROM brand_profiles WHERE workspace_id = ${workspace}::uuid`;
+      const staleJobId = randomUUID();
+      await client`INSERT INTO brand_refresh_jobs (id, workspace_id, profile_id, initiated_by, website_snapshot, base_knowledge_revision, status, attempt_count, created_at, updated_at) VALUES (${staleJobId}::uuid, ${workspace}::uuid, ${profile[0]!.id}::uuid, ${actorId}::uuid, 'https://example.com', 1, 'queued', 0, now() - interval '61 minutes', now() - interval '61 minutes')`;
+      await client`INSERT INTO brand_refresh_jobs (workspace_id, profile_id, initiated_by, website_snapshot, base_knowledge_revision, status, attempt_count, created_at, updated_at) SELECT ${workspace}::uuid, ${profile[0]!.id}::uuid, ${actorId}::uuid, 'https://example.com', 1, 'failed', 1, now() - interval '2 minutes', now() - interval '2 minutes' FROM generate_series(1, 10)`;
+      const key = randomUUID();
+      const response = await enqueue(
+        new Request(`https://brand.test/api/brand/${workspace}/refresh`, {
+          method: "POST",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": key,
+          },
+          body: JSON.stringify({ expectedRevision: 1 }),
+        }),
+        { params: Promise.resolve({ workspaceId: workspace }) },
+      );
+      expect(response.status).toBe(429);
+      const retryAfter = response.headers.get("Retry-After");
+      expect(Number(retryAfter)).toBeGreaterThan(0);
+      const rateError = (await response.json()).error;
+      expect(rateError).toMatchObject({
+        code: "RATE_LIMITED",
+        fields: { retryAfterSeconds: retryAfter },
+      });
+      expect(rateError.fields.retryAfterSeconds).toMatch(/^[1-9]\d*$/u);
+      const cleaned =
+        await client`SELECT status, job_revision, claim_token, lease_expires_at, error_code FROM brand_refresh_jobs WHERE id = ${staleJobId}::uuid`;
+      expect(cleaned[0]).toMatchObject({
+        status: "failed",
+        job_revision: 2,
+        claim_token: null,
+        lease_expires_at: null,
+        error_code: "QUEUE_EXPIRED",
+      });
+      const receipts =
+        await client`SELECT count(*)::int AS count FROM brand_command_receipts WHERE workspace_id = ${workspace}::uuid AND idempotency_key = ${key}::uuid`;
+      expect(receipts[0]?.count).toBe(0);
+      const audits =
+        await client`SELECT action, actor_user_id, metadata FROM identity_audit_events WHERE workspace_id = ${workspace}::uuid AND action IN ('brand.refresh.queued', 'brand.refresh.admission_cleanup')`;
+      expect(audits).toEqual([
+        expect.objectContaining({
+          action: "brand.refresh.admission_cleanup",
+          actor_user_id: actorId,
+          metadata: { reason: "queue_expired" },
+        }),
+      ]);
     });
 
     it("uses the real Identity actor/workspace lock and supplied AppTx for write and read routes", async () => {
@@ -307,7 +707,7 @@ routeSuite(
         send("refresh", "POST", { expectedRevision: 4 }),
         { params: Promise.resolve({ workspaceId }) },
       );
-      expect(queued.status).toBe(200);
+      expect(queued.status).toBe(202);
       refreshJobId = (await queued.json()).data.jobId as string;
       const jobId = refreshJobId;
       const job = await getRefresh(
@@ -326,17 +726,19 @@ routeSuite(
       const creativeWorkspaceId = randomUUID();
       const foreignWorkspaceId = randomUUID();
       const productImageId = randomUUID();
+      const productDemoId = randomUUID();
+      const replacementDemoId = randomUUID();
       const foreignImageId = randomUUID();
       const revokedImageId = randomUUID();
       const audioId = randomUUID();
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${creativeWorkspaceId}::uuid, ${actorId}::uuid), (${foreignWorkspaceId}::uuid, ${actorId}::uuid)`;
-      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${creativeWorkspaceId}::uuid, ${actorId}::uuid)`;
+      await createWorkspace(creativeWorkspaceId);
+      await createWorkspace(foreignWorkspaceId, randomUUID());
 
       const insertAsset = async (input: {
         id: string;
         workspaceId: string;
-        context: "product_image" | "pronunciation_audio";
-        mime: "image/png" | "audio/wav";
+        context: "product_image" | "demo_video" | "pronunciation_audio";
+        mime: "image/png" | "video/mp4" | "audio/wav";
         status?: "ready" | "archived";
         durationMs?: number | null;
         width?: number | null;
@@ -361,6 +763,24 @@ routeSuite(
         mime: "image/png",
         width: 1200,
         height: 800,
+      });
+      await insertAsset({
+        id: productDemoId,
+        workspaceId: creativeWorkspaceId,
+        context: "demo_video",
+        mime: "video/mp4",
+        durationMs: 25_000,
+        width: 1920,
+        height: 1080,
+      });
+      await insertAsset({
+        id: replacementDemoId,
+        workspaceId: creativeWorkspaceId,
+        context: "demo_video",
+        mime: "video/mp4",
+        durationMs: 20_000,
+        width: 1920,
+        height: 1080,
       });
       await insertAsset({
         id: foreignImageId,
@@ -390,6 +810,7 @@ routeSuite(
       const routeParams = {
         params: Promise.resolve({ workspaceId: creativeWorkspaceId }),
       };
+      const combinedSubmissionKey = randomUUID();
       const request = (
         method: string,
         path: string,
@@ -422,6 +843,7 @@ routeSuite(
       const { POST: confirmPronunciation, PUT: writePronunciation } =
         await import("@/app/api/brand/[workspaceId]/pronunciation/route");
 
+      // Empty authorized reads need no Creative bucket or storage credentials.
       const emptyContext = await readContext(
         request("GET", "context"),
         routeParams,
@@ -434,11 +856,17 @@ routeSuite(
       });
 
       const productResponse = await createProduct(
-        request("POST", "products", {
-          expectedRevision: 0,
-          name: "Creative-backed product",
-          photos: [{ assetId: productImageId, expectedAssetVersion: "1" }],
-        }),
+        request(
+          "POST",
+          "products",
+          {
+            expectedRevision: 0,
+            name: "Creative-backed product",
+            photos: [{ assetId: productImageId, expectedAssetVersion: "1" }],
+            demo: { assetId: productDemoId, expectedAssetVersion: "1" },
+          },
+          combinedSubmissionKey,
+        ),
         routeParams,
       );
       expect(productResponse.status).toBe(200);
@@ -446,7 +874,62 @@ routeSuite(
         result: { id: string };
         profile: { revision: number };
       };
-      expect(productData.profile.revision).toBe(2);
+      expect(productData.profile.revision).toBe(1);
+      const replayedProduct = await createProduct(
+        request(
+          "POST",
+          "products",
+          {
+            expectedRevision: 0,
+            name: "Creative-backed product",
+            photos: [{ assetId: productImageId, expectedAssetVersion: "1" }],
+            demo: { assetId: productDemoId, expectedAssetVersion: "1" },
+          },
+          combinedSubmissionKey,
+        ),
+        routeParams,
+      );
+      expect(replayedProduct.status).toBe(200);
+      expect((await replayedProduct.json()).data).toMatchObject({
+        replayed: true,
+        result: { id: productData.result.id },
+        profile: { revision: 1 },
+      });
+      expect(
+        await client`SELECT count(*)::int AS count FROM brand_products WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
+      ).toEqual([{ count: 1 }]);
+
+      const { PUT: replaceProductDemo, DELETE: detachProductDemo } =
+        await import(
+          "@/app/api/brand/[workspaceId]/products/[productId]/demo/route"
+        );
+      const demoPath = `products/${productData.result.id}/demo`;
+      const demoReplace = await replaceProductDemo(
+        request("PUT", demoPath, {
+          expectedRevision: 1,
+          assetId: replacementDemoId,
+          expectedAssetVersion: "1",
+        }),
+        {
+          params: Promise.resolve({
+            workspaceId: creativeWorkspaceId,
+            productId: productData.result.id,
+          }),
+        },
+      );
+      expect(demoReplace.status).toBe(200);
+      expect((await demoReplace.json()).data.profile.revision).toBe(2);
+      const demoDetach = await detachProductDemo(
+        request("DELETE", demoPath, { expectedRevision: 2 }),
+        {
+          params: Promise.resolve({
+            workspaceId: creativeWorkspaceId,
+            productId: productData.result.id,
+          }),
+        },
+      );
+      expect(demoDetach.status).toBe(200);
+      expect((await demoDetach.json()).data.profile.revision).toBe(3);
 
       const productMediaUrl =
         `https://brand.test/api/brand/${creativeWorkspaceId}/media` +
@@ -472,7 +955,7 @@ routeSuite(
           "POST",
           "products",
           {
-            expectedRevision: 2,
+            expectedRevision: 3,
             name: "Must roll back",
             photos: [{ assetId: foreignImageId, expectedAssetVersion: "1" }],
           },
@@ -484,7 +967,7 @@ routeSuite(
       expect((await foreignPhoto.json()).error.code).toBe("NOT_FOUND");
       expect(
         await client`SELECT revision FROM brand_profiles WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
-      ).toEqual([{ revision: 2 }]);
+      ).toEqual([{ revision: 3 }]);
       expect(
         await client`SELECT count(*)::int AS count FROM brand_products WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
       ).toEqual([{ count: 1 }]);
@@ -494,7 +977,7 @@ routeSuite(
 
       const revokedAssociation = await attachMedia(
         request("POST", "media", {
-          expectedRevision: 2,
+          expectedRevision: 3,
           usage: "product_image",
           productId: productData.result.id,
           assets: [{ assetId: revokedImageId, expectedAssetVersion: "1" }],
@@ -508,27 +991,27 @@ routeSuite(
       ).toEqual([{ count: 1 }]);
       expect(
         await client`SELECT revision FROM brand_profiles WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
-      ).toEqual([{ revision: 2 }]);
+      ).toEqual([{ revision: 3 }]);
 
       const audioSet = await writePronunciation(
         request("PUT", "pronunciation", {
-          expectedRevision: 2,
+          expectedRevision: 3,
           text: "NEE-mee",
           audio: { assetId: audioId, expectedAssetVersion: "1" },
         }),
         routeParams,
       );
       expect(audioSet.status).toBe(200);
-      expect((await audioSet.json()).data.revision).toBe(3);
+      expect((await audioSet.json()).data.revision).toBe(4);
       const audioConfirmed = await confirmPronunciation(
         request("POST", "pronunciation", {
-          expectedRevision: 3,
+          expectedRevision: 4,
           action: "confirm",
         }),
         routeParams,
       );
       expect(audioConfirmed.status).toBe(200);
-      expect((await audioConfirmed.json()).data.revision).toBe(4);
+      expect((await audioConfirmed.json()).data.revision).toBe(5);
       const confirmedContext = await readContext(
         request("GET", "context"),
         routeParams,
@@ -551,7 +1034,7 @@ routeSuite(
       ).toMatchObject({ availability: "unavailable", previewUrl: null });
       const unavailableConfirm = await confirmPronunciation(
         request("POST", "pronunciation", {
-          expectedRevision: 4,
+          expectedRevision: 5,
           action: "confirm",
         }),
         routeParams,
@@ -560,7 +1043,7 @@ routeSuite(
       expect((await unavailableConfirm.json()).error.code).toBe("NOT_FOUND");
       expect(
         await client`SELECT revision FROM brand_profiles WHERE workspace_id = ${creativeWorkspaceId}::uuid`,
-      ).toEqual([{ revision: 4 }]);
+      ).toEqual([{ revision: 5 }]);
 
       await client`UPDATE creative_media SET version = version + 1 WHERE id = ${productImageId}::uuid`;
       const stalePage = await readMedia(
@@ -658,6 +1141,28 @@ routeSuite(
         params,
       );
       expect(confirm.status).toBe(200);
+      const confirmData = (await confirm.json()).data;
+      expect(confirmData.committedRevision).toBe(6);
+      const { PATCH } = await import(
+        "@/app/api/brand/[workspaceId]/profile/route"
+      );
+      const profileEdit = await PATCH(
+        new Request(`https://brand.test/api/brand/${workspaceId}/profile`, {
+          method: "PATCH",
+          headers: {
+            origin: "https://brand.test",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "Idempotency-Key": randomUUID(),
+          },
+          body: JSON.stringify({
+            expectedRevision: 6,
+            patch: { country: "New Zealand" },
+          }),
+        }),
+        { params: Promise.resolve({ workspaceId }) },
+      );
+      expect(profileEdit.status).toBe(200);
       const profileRow =
         await client`SELECT pronunciation FROM brand_profiles WHERE workspace_id = ${workspaceId}::uuid`;
       const withAudio = {
@@ -672,7 +1177,18 @@ routeSuite(
         params,
       );
       expect(audioStateReplay.status).toBe(200);
-      expect((await audioStateReplay.json()).data.replayed).toBe(true);
+      const audioReplayData = (await audioStateReplay.json()).data;
+      expect(audioReplayData).toMatchObject({
+        replayed: true,
+        committedRevision: confirmData.committedRevision,
+        profile: {
+          revision: 8,
+          fields: { country: { value: "New Zealand" } },
+          pronunciation: {
+            audio: { assetId: withAudio.audio.assetId },
+          },
+        },
+      });
       expect(
         await client`SELECT count(*)::int AS count FROM identity_audit_events WHERE workspace_id = ${workspaceId}::uuid`,
       ).toEqual(auditsBeforeReplay);
@@ -695,7 +1211,11 @@ routeSuite(
         params,
       );
       expect(textStateReplay.status).toBe(200);
-      expect((await textStateReplay.json()).data.replayed).toBe(true);
+      expect((await textStateReplay.json()).data).toMatchObject({
+        replayed: true,
+        committedRevision: 8,
+        profile: { revision: 9 },
+      });
     });
 
     it("rolls back the business mutation and receipt when same-transaction audit insert fails", async () => {
@@ -754,7 +1274,7 @@ routeSuite(
         "@/app/api/brand/[workspaceId]/profile/route"
       );
       const otherWorkspace = randomUUID();
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${otherWorkspace}::uuid, ${randomUUID()}::uuid)`;
+      await createWorkspace(otherWorkspace, randomUUID());
       const response = await GET(
         new Request(`https://brand.test/api/brand/${otherWorkspace}/profile`),
         { params: Promise.resolve({ workspaceId: otherWorkspace }) },
@@ -801,6 +1321,13 @@ routeSuite(
     it("authenticates the internal Brand worker with the configured capability and purpose scope", async () => {
       if (!client)
         throw new Error("Route integration suite requires TEST_DATABASE_URL.");
+      // Earlier route cases intentionally leave queued jobs for admission and
+      // replay assertions. Clear those fixture candidates so the real worker
+      // below is bounded to its own workspace and cannot fetch another URL.
+      await client`UPDATE brand_refresh_jobs
+        SET status = 'dismissed', job_revision = job_revision + 1,
+            claim_token = NULL, lease_expires_at = NULL, updated_at = now()
+        WHERE status IN ('queued', 'running')`;
       process.env.INTERNAL_JOB_TOKEN =
         "brand-test-internal-token-value-0123456789";
       process.env.INTERNAL_JOB_SCOPES = "brand.jobs.run";
@@ -835,8 +1362,7 @@ routeSuite(
       process.env.INTERNAL_JOB_SCOPES = "brand.jobs.run";
 
       const workerWorkspaceId = randomUUID();
-      await client`INSERT INTO identity_workspaces (id, owner_user_id) VALUES (${workerWorkspaceId}::uuid, ${actorId}::uuid)`;
-      await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workerWorkspaceId}::uuid, ${actorId}::uuid)`;
+      await createWorkspace(workerWorkspaceId);
       const { PATCH: patchProfile } = await import(
         "@/app/api/brand/[workspaceId]/profile/route"
       );
@@ -879,7 +1405,7 @@ routeSuite(
         ),
         { params: Promise.resolve({ workspaceId: workerWorkspaceId }) },
       );
-      expect(queued.status).toBe(200);
+      expect(queued.status).toBe(202);
       const jobId = (await queued.json()).data.jobId as string;
       const accepted = await POST(
         new Request("https://brand.test/api/internal/brand/refresh-jobs", {

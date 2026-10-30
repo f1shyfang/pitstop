@@ -15,6 +15,8 @@ export type UploadContext =
 export const MAX_IMAGE_BYTES = 10_485_760;
 export const MAX_VIDEO_BYTES = 52_428_800;
 export const MAX_DEMO_VIDEO_BYTES = 104_857_600;
+export const MAX_LIBRARY_VIDEO_DURATION_MS = 180_000;
+const MAX_OTHER_VIDEO_DURATION_MS = 600_000;
 const IMAGE_CONTEXTS = new Set<UploadContext>([
   "ai_reference",
   "persona_base",
@@ -251,6 +253,7 @@ export interface MediaUploadRepository {
   }): Promise<void>;
   getStaging(input: { workspaceId: string; uploadId: string }): Promise<{
     id: string;
+    actorId?: string;
     objectKey: string;
     context: UploadContext;
     declaredBytes: number;
@@ -347,7 +350,7 @@ export interface MediaUploadRepository {
     effectKind: "delete";
     reservationKey: string;
     objectKey: string;
-    objectVersion: string;
+    objectVersion: string | null;
     multipartUploadId?: string;
     commandBindingSha256: string;
     lease: MediaRecoveryLease;
@@ -363,7 +366,7 @@ export interface MediaUploadRepository {
     effectKind: "delete";
     reservationKey: string;
     objectKey: string;
-    objectVersion: string;
+    objectVersion: string | null;
     multipartUploadId?: string;
     commandBindingSha256: string;
     providerRequestId: string;
@@ -582,11 +585,16 @@ export async function inspectMediaBytes(
       "This video is too long or too large to safely process.",
     );
   }
-  const maxDuration = context === "demo_video" ? 30_000 : 600_000;
+  const maxDuration =
+    context === "demo_video"
+      ? 30_000
+      : context === "library"
+        ? MAX_LIBRARY_VIDEO_DURATION_MS
+        : MAX_OTHER_VIDEO_DURATION_MS;
   if (kind === "video" && inspected.durationMs! > maxDuration)
     throw new MediaValidationError(
       "video_duration",
-      `This video must be ${maxDuration === 30_000 ? "30 seconds" : "10 minutes"} or shorter.`,
+      `This video must be ${maxDuration === 30_000 ? "30 seconds" : maxDuration === MAX_LIBRARY_VIDEO_DURATION_MS ? "180 seconds" : "10 minutes"} or shorter.`,
     );
   if (
     kind === "audio" &&
@@ -727,9 +735,11 @@ export function createMediaService(dependencies: {
       if (input.declaredBytes > maxBytes) {
         throw new MediaValidationError(
           "size_limit",
-          IMAGE_CONTEXTS.has(input.context)
-            ? "Images must be 10 MiB or smaller."
-            : "Uploads must be 50 MiB or smaller.",
+          IMAGE_CONTEXTS.has(input.context) || AUDIO_CONTEXTS.has(input.context)
+            ? "Images and audio must be 10 MiB or smaller."
+            : input.context === "demo_video"
+              ? "Demo videos must be 100 MiB or smaller."
+              : "Videos must be 50 MiB or smaller.",
         );
       }
       const uploadId = createId();
@@ -949,13 +959,48 @@ export function createMediaService(dependencies: {
           lease,
         });
         try {
-          await dependencies.storage.remove({
+          const deleteIntent = stored.actorId
+            ? {
+                workspaceId: input.workspaceId,
+                actorId: stored.actorId,
+                uploadId: input.uploadId,
+                effectKind: "delete" as const,
+                reservationKey: `creative:upload:${input.uploadId}`,
+                objectKey: stored.objectKey,
+                objectVersion: sealedObjectVersion ?? null,
+                multipartUploadId: stored.multipartUploadId,
+                commandBindingSha256: await digest(
+                  new TextEncoder().encode(
+                    JSON.stringify({
+                      action: "delete",
+                      workspaceId: input.workspaceId,
+                      uploadId: input.uploadId,
+                      actorId: stored.actorId,
+                      reservationKey: `creative:upload:${input.uploadId}`,
+                      objectKey: stored.objectKey,
+                      objectVersion: sealedObjectVersion ?? null,
+                      multipartUploadId: stored.multipartUploadId ?? null,
+                    }),
+                  ),
+                ),
+                lease,
+              }
+            : null;
+          if (deleteIntent)
+            await dependencies.repository.recordEffectIntent(deleteIntent);
+          const removal = await dependencies.storage.remove({
             workspaceId: input.workspaceId,
             objectKey: stored.objectKey,
             objectVersion,
             multipartUploadId: stored.multipartUploadId,
           });
-          if (stored.reservationId)
+          if (deleteIntent && removal.providerRequestId)
+            await dependencies.repository.recordEffectReceipt({
+              ...deleteIntent,
+              providerRequestId: removal.providerRequestId,
+              outcome: "deleted",
+            });
+          if (stored.reservationId && deleteIntent && removal.providerRequestId)
             await dependencies.quota.release(stored.reservationId);
           const quotaState = await dependencies.quota.lookup({
             workspaceId: input.workspaceId,

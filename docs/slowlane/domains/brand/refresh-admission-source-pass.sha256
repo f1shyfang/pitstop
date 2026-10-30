@@ -1,0 +1,12 @@
+# Independent SOURCE PASS: /root/snapshot_admission_review
+# Passed staged server patch after final worker queue-boundary fix.
+# Targeted Vitest: 1 passed, 18 PostgreSQL-gated tests skipped (TEST_DATABASE_URL unset).
+2a87e81fce6a4e179eb3326648eb8fb7a42fc7e8422bb2e4e2dab4c88753a5a3  apps/web/src/modules/brand/infrastructure/refresh-jobs.ts
+879906cf479ae42315fe0e3c78ee1d364677d54536d33a3013d608d6079c26c6  apps/web/src/modules/brand/infrastructure/drizzle-brand-repository.test.ts
+e3bc859c455b9758c680d91754d4f59ea26af701f831c526565027a3861bc08d  apps/web/src/modules/brand/presentation/audit.ts
+2ed7b67f0afaa5f86b0fc41bedeace7eafa3ada9093a16fb7e24bf414eeb591b  apps/web/src/modules/brand/presentation/audit.test.ts
+c97c4c3489b3632598f2d997d3e05f5a749e44bdb5dd409b02b97e9690334c6e  apps/web/src/modules/brand/presentation/http.ts
+fe417b9c2b7777687752fb06d6a017947c93ea187dde9bcee780e25aa5ecb38a  apps/web/src/modules/brand/presentation/runtime.ts
+345602f34d3099b04cc0ee3c5b5456b3af9c9535d0b48e02a87a554b4729adc5  apps/web/src/modules/brand/presentation/brand-route.integration.test.ts
+29a4a355781141205ca95fe2713ef9988139ba9a663fa58fd37e4a992d2a7844  apps/web/src/app/api/brand/[workspaceId]/refresh/route.ts
+72b2bdf79eff04953a061e7a41e88cfa4ac792f00f276a964b4432bffce91465  docs/slowlane/domains/brand/refresh-admission-evidence.md

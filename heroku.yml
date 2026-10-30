@@ -1,0 +1,5 @@
+build:
+  docker:
+    worker: Dockerfile.dataset-worker
+run:
+  worker: pnpm --filter @repo/web dataset:worker

@@ -1,18 +1,16 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { BrandMediaLibrary } from "@/modules/brand/client/brand-media-library";
 import {
   BrandProductsWorkspace,
   BrandProfileWorkspace,
 } from "@/modules/brand/client/brand-workspace";
 import {
-  uploadCreativeMedia,
   useWorkspace,
-  useWorkspaceApi,
+  workspaceScopeKey,
 } from "@/modules/creative/client/workspace-client";
 import { CompetitorClient } from "@/modules/intelligence/presentation/client";
-import { UploadArea } from "./app";
 import { brandTabs } from "./data";
-import { Button, Empty, PageHeader, Tabs } from "./ui";
+import { PageHeader, Tabs } from "./ui";
 export const initialCompetitors = [
   { name: "MHacks", site: "michigandaily.com", description: "" },
   { name: "Treehacks", site: "treehacks.com", description: "" },
@@ -54,10 +52,11 @@ export function Brand({
           <p>
             {path.endsWith("demo-videos")
               ? "A demo video is a short clip of your product in use. Relay opens it with a hook to make video hook posts."
-              : "Your logo, product photos, past ads and footage. Relay sorts each file. Change any it got wrong."}
+              : "Upload photos and videos, then assign each as a logo, general asset or past ad. Media is not automatically classified."}
           </p>
           <MediaUpload
             kind={path.endsWith("demo-videos") ? "demo" : "photos"}
+            notify={notify}
           />
         </>
       )}
@@ -67,179 +66,19 @@ export function Brand({
 export function Competitors({ notify }: { notify: (s: string) => void }) {
   return <CompetitorClient notify={notify} />;
 }
-function MediaUpload({ kind }: { kind: string }) {
+function MediaUpload({
+  kind,
+  notify,
+}: {
+  kind: "demo" | "photos";
+  notify: (message: string) => void;
+}) {
   const workspace = useWorkspace();
   return (
-    <MediaUploadContent
-      key={`${kind}:${workspace.status}:${workspace.id ?? ""}:${workspace.generation}`}
+    <BrandMediaLibrary
+      key={`${kind}:${workspaceScopeKey(workspace)}`}
       kind={kind}
+      notify={notify}
     />
-  );
-}
-
-function MediaUploadContent({ kind }: { kind: string }) {
-  const api = useWorkspaceApi();
-  const workspace = useWorkspace();
-  const scopeKey = `${workspace.status}:${workspace.id ?? ""}:${workspace.generation}`;
-  const scopeRef = useRef(scopeKey);
-  scopeRef.current = scopeKey;
-  const [items, setItems] = useState<
-    { id: string; name: string; type: string; url: string }[]
-  >([]);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const demo = kind === "demo";
-  useEffect(() => {
-    scopeRef.current = scopeKey;
-    setItems([]);
-    setMessage("");
-  }, [scopeKey]);
-  useEffect(() => {
-    if (workspace.status !== "ready" || !workspace.id) return;
-    const workspaceId = workspace.id;
-    let active = true;
-    const requestScope = scopeKey;
-    void (async () => {
-      try {
-        const listContext = demo ? "demo_video" : "library";
-        const result = await api.request<{
-          media: {
-            id: string;
-            version: number;
-            name?: string;
-            fileName?: string;
-            mimeType: string;
-          }[];
-        }>(
-          `/api/workspaces/:workspaceId/creative/media?limit=100&context=${listContext}`,
-          { method: "GET" },
-        );
-        const visible = (result.media ?? []).map((media) => ({
-          id: media.id,
-          name: media.name ?? media.fileName ?? media.id,
-          type: media.mimeType,
-          url: `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(media.id)}/preview?version=${media.version}`,
-        }));
-        if (active && scopeRef.current === requestScope)
-          setItems(visible.filter((item) => item.url));
-      } catch (error) {
-        if (
-          active &&
-          scopeRef.current === requestScope &&
-          error instanceof Error
-        )
-          setMessage(error.message);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [api, demo, scopeKey, workspace.id, workspace.status]);
-  const upload = async (file: File) => {
-    const requestScope = scopeRef.current;
-    try {
-      if (workspace.status !== "ready" || !workspace.id)
-        throw new Error("Choose a workspace before uploading media.");
-      const workspaceId = workspace.id;
-      if (scopeRef.current === requestScope)
-        setMessage(`Uploading ${file.name}…`);
-      const media = await uploadCreativeMedia(
-        api,
-        file,
-        demo ? "demo_video" : "library",
-      );
-      if (scopeRef.current !== requestScope) return;
-      const previewUrl = `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(media.id)}/preview?version=${media.version}`;
-      if (scopeRef.current !== requestScope) return;
-      setItems((previous) => [
-        ...previous,
-        {
-          id: media.id,
-          name: file.name,
-          type: media.mimeType,
-          url: previewUrl,
-        },
-      ]);
-      setMessage(`${file.name} uploaded and verified.`);
-    } catch (error) {
-      if (scopeRef.current === requestScope)
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Upload is unavailable. Try again later.",
-        );
-    }
-  };
-  const uploadFiles = async (files: File[]) => {
-    if (busy || workspace.status === "loading") return;
-    setBusy(true);
-    try {
-      for (const file of files) await upload(file);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <UploadArea
-        label={demo ? "Upload videos" : "Choose files"}
-        accept={
-          demo
-            ? "video/mp4,video/quicktime,.mov"
-            : "image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.jpg,.jpeg,.png,.webp,.mov"
-        }
-        onFiles={(files) => void uploadFiles(files)}
-      />
-      {workspace.status === "loading" && (
-        <p role="status" className="muted small">
-          Checking the current workspace…
-        </p>
-      )}
-      {busy && (
-        <p role="status" className="muted small">
-          Uploading and verifying privately…
-        </p>
-      )}
-      {message && (
-        <p role="status" className="muted small">
-          {message}
-        </p>
-      )}
-      {!items.length && demo && (
-        <Empty
-          title="No demo videos uploaded yet"
-          description="MP4 or MOV · Max 100 MiB · Max 30 seconds"
-        />
-      )}
-      <div className="media-grid">
-        {items.map((file, i) => (
-          <div key={file.id} className="surface">
-            {file.type.startsWith("image") ? (
-              <img src={file.url} alt={file.name} />
-            ) : file.type.startsWith("audio/") ? (
-              <audio src={file.url} controls>
-                <track kind="captions" label="Captions not supplied" />
-              </audio>
-            ) : (
-              <video src={file.url} controls>
-                <track kind="captions" label="Captions not supplied" />
-              </video>
-            )}
-            <p>{file.name}</p>
-            <Button
-              onClick={() =>
-                setItems((current) => current.filter((_, n) => n !== i))
-              }
-            >
-              Hide preview
-            </Button>
-          </div>
-        ))}
-      </div>
-      <p className="muted small">
-        Images up to 10 MiB and videos up to 50 MiB are checked before they are
-        added. Private preview links expire after two minutes.
-      </p>
-    </>
   );
 }

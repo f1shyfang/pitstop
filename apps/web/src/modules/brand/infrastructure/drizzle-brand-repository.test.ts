@@ -149,6 +149,7 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
       throw new Error("Database suite requires TEST_DATABASE_URL.");
     const workspaceId = "00000000-0000-4000-8000-000000000103";
     const actorId = "00000000-0000-4000-8000-000000000215";
+    await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workspaceId}::uuid, ${actorId}::uuid)`;
     const profile = await service.patchProfile({
       workspaceId,
       actorId,
@@ -168,7 +169,7 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
       }),
     );
     const candidate = {
-      id: creation.jobId,
+      id: creation.jobId!,
       workspaceId,
       initiatorUserId: actorId,
     };
@@ -177,7 +178,7 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
         jobs.claimInTransaction(transaction, candidate),
       )
     ).job;
-    expect(claim1?.id).toBe(creation.jobId);
+    expect(claim1?.id).toBe(creation.jobId!);
     expect(claim1?.attemptCount).toBe(1);
     now = new Date(now.getTime() + 61_000);
     const claim2 = (
@@ -185,7 +186,7 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
         jobs.claimInTransaction(transaction, candidate),
       )
     ).job;
-    expect(claim2?.id).toBe(creation.jobId);
+    expect(claim2?.id).toBe(creation.jobId!);
     expect(claim2?.attemptCount).toBe(2);
     const result = {
       adapterVersion: "test",
@@ -203,9 +204,76 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
         jobs.completeInTransaction(transaction, claim2!, result),
       ),
     ).toBe(true);
-    expect((await jobs.get(workspaceId, creation.jobId)).status).toBe(
+    expect((await jobs.get(workspaceId, creation.jobId!)).status).toBe(
       "succeeded",
     );
+  });
+
+  it("expires an initial queue at the worker's first claim after fifteen minutes", async () => {
+    if (!service || !connection || !client)
+      throw new Error("Database suite requires TEST_DATABASE_URL.");
+    const workspaceId = "00000000-0000-4000-8000-000000000107";
+    const actorId = "00000000-0000-4000-8000-000000000219";
+    await client`INSERT INTO identity_workspaces (id) VALUES (${workspaceId}::uuid)`;
+    await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${workspaceId}::uuid, ${actorId}::uuid)`;
+    const profile = await service.patchProfile({
+      workspaceId,
+      actorId,
+      idempotencyKey: crypto.randomUUID(),
+      expectedRevision: 0,
+      patch: { website: "https://example.com" },
+    });
+    const jobs = new BrandRefreshJobs(connection.db);
+    const created = await connection.db.transaction((transaction) =>
+      jobs.enqueue({
+        workspaceId,
+        actorId,
+        expectedRevision: profile.profile.revision,
+        idempotencyKey: crypto.randomUUID(),
+        transaction,
+      }),
+    );
+    if (!created.jobId) throw new Error("Expected a queued job.");
+    await client`UPDATE brand_refresh_jobs SET created_at = now() - interval '15 minutes' WHERE id = ${created.jobId}::uuid`;
+    const candidate = {
+      id: created.jobId,
+      workspaceId,
+      initiatorUserId: actorId,
+    };
+    expect(
+      (await jobs.candidates(10)).some((item) => item.id === created.jobId),
+    ).toBe(true);
+    const claim = await connection.db.transaction((transaction) =>
+      jobs.claimInTransaction(transaction, candidate),
+    );
+    expect(claim).toEqual({ job: null, expired: true });
+    const row = (
+      await client`SELECT status, job_revision, claim_token, lease_expires_at, error_code FROM brand_refresh_jobs WHERE id = ${created.jobId}::uuid`
+    )[0];
+    expect(row).toMatchObject({
+      status: "failed",
+      job_revision: 2,
+      claim_token: null,
+      lease_expires_at: null,
+      error_code: "QUEUE_EXPIRED",
+    });
+  });
+
+  it("requires a current Identity membership before admitting a refresh job", async () => {
+    if (!connection)
+      throw new Error("Database suite requires TEST_DATABASE_URL.");
+    const jobs = new BrandRefreshJobs(connection.db);
+    await expect(
+      connection.db.transaction((transaction) =>
+        jobs.enqueue({
+          workspaceId: randomUUID(),
+          actorId: randomUUID(),
+          expectedRevision: 0,
+          idempotencyKey: randomUUID(),
+          transaction,
+        }),
+      ),
+    ).rejects.toThrow("Unable to read database clock for authorized member.");
   });
 
   it("terminalizes an expired second lease under a tenant-scoped claim and fences late completion", async () => {
@@ -233,7 +301,7 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
       }),
     );
     const candidate = {
-      id: created.jobId,
+      id: created.jobId!,
       workspaceId,
       initiatorUserId: actorId,
     };
@@ -251,13 +319,13 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
     expect(claim2?.attemptCount).toBe(2);
     now = new Date(now.getTime() + 61_000);
     expect(
-      (await jobs.candidates(10)).some((item) => item.id === created.jobId),
+      (await jobs.candidates(10)).some((item) => item.id === created.jobId!),
     ).toBe(true);
     const exhausted = await connection.db.transaction((transaction) =>
       jobs.claimInTransaction(transaction, candidate),
     );
     expect(exhausted).toEqual({ job: null, expired: true });
-    expect((await jobs.get(workspaceId, created.jobId)).status).toBe("failed");
+    expect((await jobs.get(workspaceId, created.jobId!)).status).toBe("failed");
     const result = {
       adapterVersion: "test",
       sourceUrl: "https://example.com/",
@@ -283,7 +351,9 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
     const revokedActorId = "00000000-0000-4000-8000-000000000217";
     const eligibleWorkspaceId = "00000000-0000-4000-8000-000000000106";
     const eligibleActorId = "00000000-0000-4000-8000-000000000218";
-    await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES (${eligibleWorkspaceId}::uuid, ${eligibleActorId}::uuid)`;
+    await client`INSERT INTO identity_memberships (workspace_id, user_id) VALUES
+      (${revokedWorkspaceId}::uuid, ${revokedActorId}::uuid),
+      (${eligibleWorkspaceId}::uuid, ${eligibleActorId}::uuid)`;
 
     const revokedProfile = await service.patchProfile({
       workspaceId: revokedWorkspaceId,
@@ -309,6 +379,7 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
         transaction,
       }),
     );
+    await client`DELETE FROM identity_memberships WHERE workspace_id = ${revokedWorkspaceId}::uuid AND user_id = ${revokedActorId}::uuid`;
     const eligible = await connection.db.transaction((transaction) =>
       jobs.enqueue({
         workspaceId: eligibleWorkspaceId,
@@ -318,7 +389,7 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
         transaction,
       }),
     );
-    await client`UPDATE brand_refresh_jobs SET created_at = '2020-01-01T00:00:00Z' WHERE id = ${revoked.jobId}::uuid`;
+    await client`UPDATE brand_refresh_jobs SET created_at = '2020-01-01T00:00:00Z' WHERE id = ${revoked.jobId!}::uuid`;
 
     const auth: BrandRefreshRunnerAuth = {
       requireCapability: () =>
@@ -354,16 +425,16 @@ databaseSuite("DrizzleBrandRepository against isolated PostgreSQL", () => {
       async () => undefined,
     );
 
-    expect((await jobs.candidates(1))[0]?.id).toBe(eligible.jobId);
+    expect((await jobs.candidates(1))[0]?.id).toBe(eligible.jobId!);
     await expect(
       runner.run(new Request("https://internal.test"), 1),
     ).resolves.toEqual({ claimed: 1, succeeded: 1, failed: 0, fenced: 0 });
     expect(extractor).toHaveBeenCalledOnce();
     expect(extractor).toHaveBeenCalledWith("https://eligible.example/");
-    expect((await jobs.get(revokedWorkspaceId, revoked.jobId)).status).toBe(
+    expect((await jobs.get(revokedWorkspaceId, revoked.jobId!)).status).toBe(
       "queued",
     );
-    expect((await jobs.get(eligibleWorkspaceId, eligible.jobId)).status).toBe(
+    expect((await jobs.get(eligibleWorkspaceId, eligible.jobId!)).status).toBe(
       "succeeded",
     );
   });

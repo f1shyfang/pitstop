@@ -10,6 +10,14 @@ import {
 } from "./media-service";
 
 export type MediaRecoveryRepository = {
+  lookupQuota(
+    row: RecoverableMediaUpload,
+  ): ReturnType<MediaQuotaPort["lookup"]>;
+  commitQuota(row: RecoverableMediaUpload, actualBytes: number): Promise<void>;
+  releaseQuota(
+    row: RecoverableMediaUpload,
+    providerRequestId: string,
+  ): Promise<void>;
   listRecoverable(input: {
     limit: number;
     leaseUntil: Date;
@@ -50,23 +58,28 @@ function digest(bytes: Uint8Array) {
 
 export function createMediaRecoveryRunner(dependencies: {
   repository: MediaRecoveryRepository;
-  quota: MediaQuotaPort;
   storage: PrivateObjectStoragePort;
-  probe: MediaProbePort;
+  probe?: MediaProbePort | null;
   now?: () => Date;
 }) {
   const now = dependencies.now ?? (() => new Date());
 
   async function lookup(row: RecoverableMediaUpload) {
-    await dependencies.repository.authorize(row, "lookup_quota");
-    return dependencies.quota.lookup({
-      workspaceId: row.workspaceId,
-      reservationId: row.reservationId ?? undefined,
-      reservationKey: row.reservationKey,
-    });
+    return dependencies.repository.lookupQuota(row);
   }
 
   async function cleanup(row: RecoverableMediaUpload) {
+    if (
+      !row.recoveryLeaseToken ||
+      !row.recoveryFence ||
+      !row.recoveryLeaseUntil
+    )
+      return "deferred" as const;
+    const lease = {
+      token: row.recoveryLeaseToken,
+      fence: row.recoveryFence,
+      leaseUntil: row.recoveryLeaseUntil,
+    };
     let state = await lookup(row);
     if (state.state === "unknown") return "deferred" as const;
     if (state.state === "deleted") {
@@ -82,11 +95,12 @@ export function createMediaRecoveryRunner(dependencies: {
       );
       return "cleaned" as const;
     }
-    if (!row.storageVersion) return "deferred" as const;
     const deletingCommittedBytes = state.state === "committed";
     if (
       deletingCommittedBytes &&
-      (!row.byteSize || !dependencies.repository.reconcileDeleted)
+      (!row.storageVersion ||
+        !row.byteSize ||
+        !dependencies.repository.reconcileDeleted)
     )
       return "deferred" as const;
     if (row.status !== "rejected" || row.uploadState !== "cleanup_pending") {
@@ -109,12 +123,7 @@ export function createMediaRecoveryRunner(dependencies: {
           providerRequestId?: string;
         }
       | undefined;
-    if (
-      deletingCommittedBytes &&
-      row.storageVersion &&
-      row.byteSize &&
-      dependencies.repository.reconcileDeleted
-    ) {
+    if (state.state !== "absent" && state.state !== "released") {
       const commandBindingSha256 = createHash("sha256")
         .update(
           JSON.stringify({
@@ -124,7 +133,7 @@ export function createMediaRecoveryRunner(dependencies: {
             actorId: row.actorId,
             reservationKey: row.reservationKey,
             objectKey: row.objectKey,
-            objectVersion: row.storageVersion,
+            objectVersion: row.storageVersion ?? null,
             multipartUploadId: row.multipartUploadId ?? null,
           }),
         )
@@ -140,24 +149,15 @@ export function createMediaRecoveryRunner(dependencies: {
             effectKind: "delete",
             reservationKey: row.reservationKey,
             objectKey: row.objectKey,
-            objectVersion: row.storageVersion!,
+            objectVersion: row.storageVersion ?? null,
             multipartUploadId: row.multipartUploadId,
             commandBindingSha256,
-            lease: {
-              token: row.recoveryLeaseToken!,
-              fence: row.recoveryFence!,
-              leaseUntil:
-                row.recoveryLeaseUntil ?? new Date(now().getTime() + 120_000),
-            },
+            lease,
           }),
       );
     }
     let removal: { providerRequestId?: string };
-    if (
-      deletingCommittedBytes &&
-      deleteEffect?.outcome === "deleted" &&
-      deleteEffect.providerRequestId
-    ) {
+    if (deleteEffect?.outcome === "deleted" && deleteEffect.providerRequestId) {
       removal = { providerRequestId: deleteEffect.providerRequestId };
     } else {
       await dependencies.repository.authorize(row, "cleanup_storage");
@@ -168,15 +168,12 @@ export function createMediaRecoveryRunner(dependencies: {
         multipartUploadId: row.multipartUploadId,
       });
     }
-    if (deletingCommittedBytes) {
-      if (
-        !deleteEffect ||
-        !removal.providerRequestId ||
-        !row.storageVersion ||
-        !row.byteSize ||
-        !dependencies.repository.reconcileDeleted
-      )
-        return "deferred" as const;
+    const providerRequestId = removal.providerRequestId;
+    if (
+      deleteEffect &&
+      providerRequestId &&
+      deleteEffect.outcome !== "deleted"
+    ) {
       const commandBindingSha256 = createHash("sha256")
         .update(
           JSON.stringify({
@@ -186,37 +183,41 @@ export function createMediaRecoveryRunner(dependencies: {
             actorId: row.actorId,
             reservationKey: row.reservationKey,
             objectKey: row.objectKey,
-            objectVersion: row.storageVersion,
+            objectVersion: row.storageVersion ?? null,
             multipartUploadId: row.multipartUploadId ?? null,
           }),
         )
         .digest("hex");
-      if (deleteEffect.outcome !== "deleted") {
-        await dependencies.repository.withEffect(
-          row,
-          "record_delete_receipt",
-          (repository) =>
-            repository.recordEffectReceipt({
-              workspaceId: row.workspaceId,
-              actorId: row.actorId,
-              uploadId: row.id,
-              effectKind: "delete",
-              reservationKey: row.reservationKey,
-              objectKey: row.objectKey,
-              objectVersion: row.storageVersion!,
-              multipartUploadId: row.multipartUploadId,
-              commandBindingSha256,
-              providerRequestId: removal.providerRequestId!,
-              outcome: "deleted",
-              lease: {
-                token: row.recoveryLeaseToken!,
-                fence: row.recoveryFence!,
-                leaseUntil:
-                  row.recoveryLeaseUntil ?? new Date(now().getTime() + 120_000),
-              },
-            }),
-        );
-      }
+      await dependencies.repository.withEffect(
+        row,
+        "record_delete_receipt",
+        (repository) =>
+          repository.recordEffectReceipt({
+            workspaceId: row.workspaceId,
+            actorId: row.actorId,
+            uploadId: row.id,
+            effectKind: "delete",
+            reservationKey: row.reservationKey,
+            objectKey: row.objectKey,
+            objectVersion: row.storageVersion ?? null,
+            multipartUploadId: row.multipartUploadId,
+            commandBindingSha256,
+            providerRequestId,
+            outcome: "deleted",
+            lease,
+          }),
+      );
+      deleteEffect.outcome = "deleted";
+    }
+    if (deletingCommittedBytes) {
+      if (
+        !deleteEffect ||
+        !removal.providerRequestId ||
+        !row.storageVersion ||
+        !row.byteSize ||
+        !dependencies.repository.reconcileDeleted
+      )
+        return "deferred" as const;
       await dependencies.repository.reconcileDeleted(row, {
         actualBytes: row.byteSize,
         providerRequestId: removal.providerRequestId,
@@ -238,8 +239,12 @@ export function createMediaRecoveryRunner(dependencies: {
     if (state.state === "held") {
       const reservationId = state.reservationId ?? row.reservationId;
       if (!reservationId) return "deferred" as const;
-      await dependencies.repository.authorize(row, "release_quota");
-      await dependencies.quota.release(reservationId);
+      if (!removal.providerRequestId || !deleteEffect)
+        return "deferred" as const;
+      await dependencies.repository.releaseQuota(
+        row,
+        removal.providerRequestId,
+      );
       state = await lookup({ ...row, reservationId });
     }
     if (state.state !== "released" && state.state !== "absent")
@@ -292,8 +297,7 @@ export function createMediaRecoveryRunner(dependencies: {
     if (state.state === "held") {
       const id = state.reservationId ?? row.reservationId;
       if (!id) return "deferred" as const;
-      await dependencies.repository.authorize(row, "commit_quota");
-      await dependencies.quota.commit(id, input.byteSize);
+      await dependencies.repository.commitQuota(row, input.byteSize);
       state = await lookup({ ...row, reservationId: id });
     }
     if (state.state === "committed") {
@@ -353,6 +357,8 @@ export function createMediaRecoveryRunner(dependencies: {
       row.uploadState === "multipart_completing" &&
       row.multipartState === "complete_pending"
     ) {
+      const probe = dependencies.probe;
+      if (!probe) return "deferred" as const;
       await dependencies.repository.authorize(row, "reconcile_complete");
       const completed = await dependencies.storage.recoverMultipart({
         workspaceId: row.workspaceId,
@@ -380,7 +386,7 @@ export function createMediaRecoveryRunner(dependencies: {
         const inspection = await inspectMediaBytes(
           completed.bytes,
           row.context,
-          dependencies.probe,
+          probe,
         );
         const metadata = {
           byteSize: completed.bytes.byteLength,

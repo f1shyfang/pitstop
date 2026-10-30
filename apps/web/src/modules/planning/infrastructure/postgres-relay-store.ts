@@ -138,6 +138,11 @@ type AttemptRow = {
   actor_id: string;
   kind: "chat" | "angle_suggestion";
   input: unknown;
+  brand_snapshot:
+    | import("@/modules/brand/domain/consumer-snapshot").BrandConsumerSnapshotV2
+    | null;
+  brand_snapshot_hash: string | null;
+  brand_knowledge_revision: number | null;
   attempt: number;
   lease_token: string;
   lease_expires_at: Date | string;
@@ -331,6 +336,7 @@ export class PostgresRelayJobStore implements RelayJobStore {
                              FROM planning_messages m WHERE m.workspace_id=r.workspace_id
                                AND m.request_id=r.id AND m.role='user' ORDER BY m.sequence LIMIT 1)
                           ELSE r.input END AS input,
+                        r.brand_snapshot,r.brand_snapshot_hash,r.brand_knowledge_revision,
                         r.attempt, r.lease_token, r.lease_expires_at`,
               [
                 candidate.requestId,
@@ -354,8 +360,8 @@ export class PostgresRelayJobStore implements RelayJobStore {
               started_at: Date | string;
             }>(
               `INSERT INTO planning_request_attempts
-               (workspace_id, request_id, ordinal, lease_token, phase)
-             VALUES ($1,$2,$3,$4,'prepared')
+               (workspace_id,request_id,ordinal,lease_token,phase,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision)
+             VALUES ($1,$2,$3,$4,'prepared',$5::text::jsonb,$6,$7)
              ON CONFLICT (workspace_id,request_id,ordinal) DO NOTHING
              RETURNING id, started_at`,
               [
@@ -363,6 +369,11 @@ export class PostgresRelayJobStore implements RelayJobStore {
                 candidate.requestId,
                 request.attempt,
                 token,
+                request.brand_snapshot
+                  ? JSON.stringify(request.brand_snapshot)
+                  : null,
+                request.brand_snapshot_hash,
+                request.brand_knowledge_revision,
               ],
             );
             let attemptId = attempt.rows[0]?.id;
@@ -371,8 +382,9 @@ export class PostgresRelayJobStore implements RelayJobStore {
               const existing = await tx.query<{
                 id: string;
                 started_at: Date | string;
+                brand_snapshot_hash: string | null;
               }>(
-                `SELECT id,started_at FROM planning_request_attempts
+                `SELECT id,started_at,brand_snapshot_hash FROM planning_request_attempts
                 WHERE workspace_id=$1 AND request_id=$2 AND ordinal=$3
                   AND lease_token=$4 AND phase='prepared'`,
                 [
@@ -384,6 +396,11 @@ export class PostgresRelayJobStore implements RelayJobStore {
               );
               attemptId = existing.rows[0]?.id;
               startedAt = existing.rows[0]?.started_at;
+              if (
+                existing.rows[0]?.brand_snapshot_hash !==
+                request.brand_snapshot_hash
+              )
+                throw new Error("RELAY_ATTEMPT_BRAND_SNAPSHOT_MISMATCH");
             }
             if (!attemptId || !startedAt)
               throw new Error("RELAY_ATTEMPT_CREATE_FAILED");
@@ -412,6 +429,7 @@ export class PostgresRelayJobStore implements RelayJobStore {
         attemptNumber: job.request.attempt,
         kind: job.request.kind,
         input: job.request.input,
+        brandSnapshot: job.request.brand_snapshot,
         leaseToken: job.request.lease_token,
         leaseExpiresAt: asDate(job.request.lease_expires_at),
       });
@@ -478,6 +496,7 @@ export class PostgresRelayJobStore implements RelayJobStore {
                              FROM planning_messages m WHERE m.workspace_id=r.workspace_id
                                AND m.request_id=r.id AND m.role='user' ORDER BY m.sequence LIMIT 1)
                           ELSE r.input END AS input,
+                        r.brand_snapshot,r.brand_snapshot_hash,r.brand_knowledge_revision,
                         r.attempt,r.lease_token,r.lease_expires_at,r.provider_operation_id`,
               [
                 candidate.requestId,
@@ -531,6 +550,7 @@ export class PostgresRelayJobStore implements RelayJobStore {
         attemptNumber: claimed.request.attempt,
         kind: claimed.request.kind,
         input: claimed.request.input,
+        brandSnapshot: claimed.request.brand_snapshot,
         leaseToken: claimed.request.lease_token,
         leaseExpiresAt: asDate(claimed.request.lease_expires_at),
         providerOperationId: claimed.request.provider_operation_id,

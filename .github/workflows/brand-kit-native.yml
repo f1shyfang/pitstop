@@ -1,0 +1,118 @@
+name: Brand Kit native PostgreSQL
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches:
+      - MichaelF/brand-kit-cloud-20261026
+
+permissions:
+  contents: read
+
+jobs:
+  native-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: brand_kit_ci
+          POSTGRES_USER: brand_kit_ci
+          POSTGRES_PASSWORD: brand_kit_ci_password
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U brand_kit_ci -d brand_kit_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      TEST_DATABASE_NAME: test_brand_kit_ci
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@41ff72655975bd51cab0327fa583b6e92b6d3061 # v4.2.0
+        with:
+          version: 12.14.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+      - name: Record source, dependency lock, and PostgreSQL image identity
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+        run: |
+          printf 'Checked-out source head=%s\n' "$(git rev-parse HEAD)"
+          printf 'Event GITHUB_SHA=%s\n' "$GITHUB_SHA"
+          printf 'Pull request head SHA=%s\n' "$PR_HEAD_SHA"
+          sha256sum pnpm-lock.yaml
+          docker inspect "$POSTGRES_CONTAINER_ID" --format 'PostgreSQL container={{.Id}} image={{.Image}}'
+      - name: Install locked dependencies
+        id: dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Scheduled Brand jobs authentication and response limits
+        run: node --test ops/brand-jobs/worker.test.mjs
+      - name: Set explicit URLs for the disposable PostgreSQL service
+        env:
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+        shell: bash
+        run: |
+          if [[ ! "$POSTGRES_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$POSTGRES_PORT < 1 || 10#$POSTGRES_PORT > 65535 )); then
+            echo "GitHub Actions did not provide a valid mapped PostgreSQL port." >&2
+            exit 1
+          fi
+          {
+            printf 'DATABASE_URL=postgres://brand_kit_ci:brand_kit_ci_password@127.0.0.1:%s/brand_kit_ci\n' "$POSTGRES_PORT"
+            printf 'DATABASE_URL_UNPOOLED=postgres://brand_kit_ci:brand_kit_ci_password@127.0.0.1:%s/brand_kit_ci\n' "$POSTGRES_PORT"
+            printf 'TEST_DATABASE_URL=postgres://brand_kit_ci:brand_kit_ci_password@127.0.0.1:%s/test_brand_kit_ci\n' "$POSTGRES_PORT"
+            printf 'TEST_DATABASE_URL_UNPOOLED=postgres://brand_kit_ci:brand_kit_ci_password@127.0.0.1:%s/test_brand_kit_ci\n' "$POSTGRES_PORT"
+          } >> "$GITHUB_ENV"
+      - name: Verify the fresh loopback PostgreSQL service before migrations
+        working-directory: apps/web
+        run: node scripts/verify-brand-ci-database.mjs
+      - name: Apply main migrations 0000 through 0006 and additive Brand migration 0013
+        run: pnpm --filter @repo/web db:migrate
+      - name: Verify the vector extension required by the canonical main prefix
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: >-
+          docker exec "$POSTGRES_CONTAINER_ID"
+          psql -U brand_kit_ci -d brand_kit_ci -v ON_ERROR_STOP=1
+          -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
+      - name: Brand routes, repositories, and native concurrency suite
+        run: pnpm --filter @repo/web exec vitest run src/modules/brand --no-file-parallelism
+      - name: Creative PostgreSQL barriers, repositories, and SQL bridge
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/creative/infrastructure/creative-asset.test.ts
+          src/modules/creative/infrastructure/creative-asset.postgres.integration.test.ts
+          src/modules/creative/infrastructure/creative-postgres.integration.test.ts
+          src/modules/creative/infrastructure/creative-sql-bridge.postgres.integration.test.ts
+          --no-file-parallelism
+      - name: Brand media request quota, revoked cleanup, and native lease contention
+        timeout-minutes: 3
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts
+          --no-file-parallelism
+      - name: Planning PostgreSQL repository and relay regressions
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/planning/infrastructure/postgres.integration.test.ts
+          src/modules/planning/infrastructure/postgres-relay-store.test.ts
+          --no-file-parallelism
+      - name: Opt-in actual public website extractor acceptance
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        env:
+          BRAND_PUBLIC_EXTRACTOR_ACCEPTANCE: "true"
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/brand/infrastructure/safe-website-extractor.public-acceptance.test.ts
+          --no-file-parallelism

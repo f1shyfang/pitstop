@@ -1,5 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import type { BrandConsumerSnapshotV2 } from "@/modules/brand/domain/consumer-snapshot";
+import type { CurrentBrandKitReference } from "../application/brand-snapshot";
 import {
   canonicalJson,
   normalizedText,
@@ -15,6 +17,8 @@ import type {
 
 /** Thin adapter target for the shared Identity AppTx. The caller owns BEGIN/COMMIT. */
 export interface PlanningSqlConnection {
+  /** Present only for connections composed directly from Identity's AppTx. */
+  appTx?: import("@/lib/db").AppTx;
   query<T>(
     statement: string,
     parameters?: readonly unknown[],
@@ -485,9 +489,12 @@ export class PlanningPostgresRepository {
       source_campaign_version: number;
       schema_version: number;
       snapshot: BriefSnapshot;
+      brand_snapshot: BrandConsumerSnapshotV2 | null;
+      brand_snapshot_hash: string | null;
+      brand_knowledge_revision: number | null;
       created_at: Date;
     }>(
-      `SELECT id,campaign_id,revision,source_campaign_version,schema_version,snapshot,created_at
+      `SELECT id,campaign_id,revision,source_campaign_version,schema_version,snapshot,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision,created_at
          FROM planning_briefs WHERE workspace_id=$1 AND id=$2`,
       [workspaceId, briefId],
     );
@@ -500,6 +507,9 @@ export class PlanningPostgresRepository {
           sourceCampaignVersion: brief.source_campaign_version,
           schemaVersion: brief.schema_version,
           snapshot: brief.snapshot,
+          brandSnapshot: brief.brand_snapshot,
+          brandSnapshotHash: brief.brand_snapshot_hash,
+          brandKnowledgeRevision: brief.brand_knowledge_revision,
           createdAt: brief.created_at,
         }
       : null;
@@ -526,9 +536,12 @@ export class PlanningPostgresRepository {
       source_campaign_version: number;
       schema_version: number;
       snapshot: BriefSnapshot;
+      brand_snapshot: BrandConsumerSnapshotV2 | null;
+      brand_snapshot_hash: string | null;
+      brand_knowledge_revision: number | null;
       created_at: Date;
     }>(
-      `SELECT b.id,b.campaign_id,b.revision,b.source_campaign_version,b.schema_version,b.snapshot,b.created_at
+      `SELECT b.id,b.campaign_id,b.revision,b.source_campaign_version,b.schema_version,b.snapshot,b.brand_snapshot,b.brand_snapshot_hash,b.brand_knowledge_revision,b.created_at
          FROM planning_briefs b JOIN planning_campaigns c
            ON c.workspace_id=b.workspace_id AND c.id=b.campaign_id
          WHERE b.workspace_id=$1 AND c.state='review' AND c.review_brief_id=b.id AND c.archived_at IS NULL
@@ -542,6 +555,9 @@ export class PlanningPostgresRepository {
       sourceCampaignVersion: brief.source_campaign_version,
       schemaVersion: brief.schema_version,
       snapshot: brief.snapshot,
+      brandSnapshot: brief.brand_snapshot,
+      brandSnapshotHash: brief.brand_snapshot_hash,
+      brandKnowledgeRevision: brief.brand_knowledge_revision,
       createdAt: brief.created_at,
     }));
   }
@@ -1141,11 +1157,13 @@ export class PlanningPostgresRepository {
     expectedVersion: number;
     idempotencyKey: string;
     snapshot: BriefSnapshot;
+    brandSnapshot: BrandConsumerSnapshotV2;
+    brandReference: CurrentBrandKitReference;
   }): Promise<{ campaign: CampaignRow; briefId: string }> {
     const operation = `campaign.${input.campaignId}.review`;
     const digest = hash({
       expectedVersion: input.expectedVersion,
-      snapshot: input.snapshot,
+      brandReference: input.brandReference,
     });
     if (
       !(await this.claimIdempotency(
@@ -1237,14 +1255,17 @@ export class PlanningPostgresRepository {
     );
     const nextRevision = revision.rows[0]?.next_revision ?? 1;
     const brief = await this.connection.query<{ id: string }>(
-      `INSERT INTO planning_briefs(workspace_id,campaign_id,revision,source_campaign_version,snapshot,created_by)
-       VALUES($1,$2,$3,$4,$5::text::jsonb,$6) RETURNING id`,
+      `INSERT INTO planning_briefs(workspace_id,campaign_id,revision,source_campaign_version,snapshot,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision,created_by)
+       VALUES($1,$2,$3,$4,$5::text::jsonb,$6::text::jsonb,$7,$8,$9) RETURNING id`,
       [
         input.workspaceId,
         input.campaignId,
         nextRevision,
         input.expectedVersion,
         JSON.stringify(snapshot),
+        JSON.stringify(input.brandSnapshot),
+        input.brandSnapshot.contentHash,
+        input.brandSnapshot.knowledgeRevision,
         input.actorId,
       ],
     );
@@ -1288,6 +1309,44 @@ export class PlanningPostgresRepository {
       result,
     );
     return result;
+  }
+
+  async replayCampaignReview(input: {
+    workspaceId: string;
+    campaignId: string;
+    actorId: string;
+    expectedVersion: number;
+    idempotencyKey: string;
+    brandReference: CurrentBrandKitReference;
+  }): Promise<{ campaign: Record<string, unknown>; briefId: string } | null> {
+    const operation = `campaign.${input.campaignId}.review`;
+    const digest = hash({
+      expectedVersion: input.expectedVersion,
+      brandReference: input.brandReference,
+    });
+    const prior = await this.findIdempotency(
+      input.workspaceId,
+      input.actorId,
+      operation,
+      input.idempotencyKey,
+    );
+    if (!prior) return null;
+    if (prior.input_hash !== digest)
+      throw new PlanningError(
+        "IDEMPOTENCY_CONFLICT",
+        "This review key was already used for different content.",
+        409,
+      );
+    if (prior.result)
+      return prior.result as {
+        campaign: Record<string, unknown>;
+        briefId: string;
+      };
+    throw new PlanningError(
+      "VERSION_CONFLICT",
+      "The earlier review is still being reconciled.",
+      409,
+    );
   }
 
   async approveCampaign(input: {
@@ -1619,13 +1678,19 @@ export class PlanningPostgresRepository {
     intent: "general" | "campaign" | "image" | "video" | "script";
     idempotencyKey: string;
     executionAvailable?: boolean;
+    brandReference?: CurrentBrandKitReference;
+    captureBrandSnapshot?: () => Promise<BrandConsumerSnapshotV2>;
   }): Promise<{
     message: Record<string, unknown>;
     request: Record<string, unknown>;
     changed: boolean;
   }> {
     const operation = `thread.${input.threadId}.message.create`;
-    const digest = hash({ text: input.text, intent: input.intent });
+    const digest = hash({
+      text: input.text,
+      intent: input.intent,
+      brandReference: input.brandReference ?? null,
+    });
     const claimed = await this.claimIdempotency(
       input.workspaceId,
       input.actorId,
@@ -1682,6 +1747,9 @@ export class PlanningPostgresRepository {
     );
     const current = thread.rows[0];
     if (!current) throw new PlanningError("NOT_FOUND", "Chat not found.", 404);
+    const brandSnapshot = input.captureBrandSnapshot
+      ? await input.captureBrandSnapshot()
+      : null;
     const sequence = Number(current.next_sequence);
     const unsupportedCreativeIntent = ["image", "video", "script"].includes(
       input.intent,
@@ -1699,9 +1767,12 @@ export class PlanningPostgresRepository {
       id: string;
       state: string;
       error_code: string | null;
+      brand_snapshot: BrandConsumerSnapshotV2 | null;
+      brand_snapshot_hash: string | null;
+      brand_knowledge_revision: number | null;
     }>(
-      `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,error_code)
-       VALUES($1,$2,$2,'chat',$3,$4,$5::text::jsonb,$6,$7) RETURNING id,state,error_code`,
+      `INSERT INTO planning_requests(workspace_id,created_by,actor_id,kind,thread_id,state,input,input_hash,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision)
+       VALUES($1,$2,$2,'chat',$3,$4,$5::text::jsonb,$6,$7,$8::text::jsonb,$9,$10) RETURNING id,state,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision`,
       [
         input.workspaceId,
         input.actorId,
@@ -1710,6 +1781,9 @@ export class PlanningPostgresRepository {
         JSON.stringify({ intent: input.intent }),
         digest,
         requestError,
+        brandSnapshot ? JSON.stringify(brandSnapshot) : null,
+        brandSnapshot?.contentHash ?? null,
+        brandSnapshot?.knowledgeRevision ?? null,
       ],
     );
     const requestRow = request.rows[0];
@@ -1838,10 +1912,13 @@ export class PlanningPostgresRepository {
       attempt: number;
       version: number;
       error_code: string | null;
+      brand_snapshot: BrandConsumerSnapshotV2 | null;
+      brand_snapshot_hash: string | null;
+      brand_knowledge_revision: number | null;
       created_at: Date;
       updated_at: Date;
     }>(
-      "SELECT id,kind,state,attempt,version,error_code,created_at,updated_at FROM planning_requests WHERE workspace_id=$1 AND id=$2",
+      "SELECT id,kind,state,attempt,version,error_code,brand_snapshot,brand_snapshot_hash,brand_knowledge_revision,created_at,updated_at FROM planning_requests WHERE workspace_id=$1 AND id=$2",
       [workspaceId, requestId],
     );
     const row = request.rows[0];
@@ -1852,8 +1929,10 @@ export class PlanningPostgresRepository {
       settlement_state: string;
       started_at: Date;
       ended_at: Date | null;
+      brand_snapshot_hash: string | null;
+      brand_knowledge_revision: number | null;
     }>(
-      "SELECT ordinal,phase,settlement_state,started_at,ended_at FROM planning_request_attempts WHERE workspace_id=$1 AND request_id=$2 ORDER BY ordinal DESC",
+      "SELECT ordinal,phase,settlement_state,brand_snapshot_hash,brand_knowledge_revision,started_at,ended_at FROM planning_request_attempts WHERE workspace_id=$1 AND request_id=$2 ORDER BY ordinal DESC",
       [workspaceId, requestId],
     );
     return {
@@ -1863,6 +1942,9 @@ export class PlanningPostgresRepository {
       attempt: row.attempt,
       version: row.version,
       errorCode: row.error_code,
+      brandSnapshot: row.brand_snapshot,
+      brandSnapshotHash: row.brand_snapshot_hash,
+      brandKnowledgeRevision: row.brand_knowledge_revision,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       attempts: attempts.rows,

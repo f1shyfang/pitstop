@@ -12,7 +12,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    maxWorkers: 4,
+    maxWorkers: process.env.CI ? 1 : 4,
     testTimeout: 15_000,
     hookTimeout: 30_000,
     include: [

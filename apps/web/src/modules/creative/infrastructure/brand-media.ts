@@ -17,6 +17,9 @@ export type BrandUsage =
   | "demo"
   | "pronunciation";
 
+/** Bump when Brand's accepted MIME, measured-size, or duration rules change. */
+export const BRAND_MEDIA_POLICY_VERSION = "brand-media-v1" as const;
+
 export type BrandReadyAsset = {
   workspaceId: string;
   assetId: string;
@@ -90,7 +93,7 @@ const IMAGE_BYTES = 10 * 1024 * 1024;
 const VIDEO_BYTES = 50 * 1024 * 1024;
 const DEMO_BYTES = 100 * 1024 * 1024;
 const AUDIO_BYTES = 10 * 1024 * 1024;
-const VIDEO_DURATION_MS = 10 * 60 * 1000;
+const VIDEO_DURATION_MS = 180 * 1000;
 const DEMO_DURATION_MS = 30 * 1000;
 const AUDIO_DURATION_MS = 60 * 1000;
 const IMAGE_DIMENSIONS = {
@@ -121,9 +124,21 @@ const CONSTRAINTS: Record<BrandUsage, CreativeAssetConstraint> = {
     maxDurationMs: VIDEO_DURATION_MS,
   },
   past_ad: {
-    allowedMimeTypes: VIDEO_MIMES,
+    allowedMimeTypes: [...IMAGE_MIMES, ...VIDEO_MIMES],
     maxBytes: VIDEO_BYTES,
-    maxDurationMs: VIDEO_DURATION_MS,
+    mimeTypePolicies: {
+      "image/jpeg": { maxBytes: IMAGE_BYTES },
+      "image/png": { maxBytes: IMAGE_BYTES },
+      "image/webp": { maxBytes: IMAGE_BYTES },
+      "video/mp4": {
+        maxBytes: VIDEO_BYTES,
+        maxDurationMs: VIDEO_DURATION_MS,
+      },
+      "video/quicktime": {
+        maxBytes: VIDEO_BYTES,
+        maxDurationMs: VIDEO_DURATION_MS,
+      },
+    },
   },
   demo: {
     allowedMimeTypes: VIDEO_MIMES,

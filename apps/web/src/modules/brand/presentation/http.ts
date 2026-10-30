@@ -12,6 +12,46 @@ export const PRIVATE_HEADERS = {
   Vary: "Cookie, Authorization",
 };
 const keySchema = z.string().uuid();
+export const MAX_JSON_BODY_BYTES = 64 * 1024;
+
+export type RefreshCleanupReason = "QUEUE_EXPIRED" | "AUTHORIZATION_LOST";
+export type DeferredBrandRouteFailure = {
+  code: string;
+  message: string;
+  status: number;
+  fields?: Record<string, string>;
+  retryAfterSeconds?: number;
+};
+
+const brandRouteTransactionOutcome = Symbol("brand-route-transaction-outcome");
+type BrandRouteTransactionOutcome<T> = {
+  [brandRouteTransactionOutcome]: true;
+  value?: T;
+  failure?: DeferredBrandRouteFailure;
+  cleanupReasons: RefreshCleanupReason[];
+};
+
+export function brandRouteTransactionOutcomeFor<T>(input: {
+  value?: T;
+  failure?: DeferredBrandRouteFailure;
+  cleanupReasons?: RefreshCleanupReason[];
+}): BrandRouteTransactionOutcome<T> {
+  return {
+    [brandRouteTransactionOutcome]: true,
+    ...input,
+    cleanupReasons: input.cleanupReasons ?? [],
+  };
+}
+
+function isBrandRouteTransactionOutcome<T>(
+  value: unknown,
+): value is BrandRouteTransactionOutcome<T> {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    brandRouteTransactionOutcome in value
+  );
+}
 
 export async function readJson(request: Request): Promise<unknown> {
   if (!request.body) return {};
@@ -23,21 +63,31 @@ export async function readJson(request: Request): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 16 * 1024)
+      if (size > MAX_JSON_BODY_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // The size limit remains the useful request error if cancellation fails.
+        }
         throw new BrandError(
           "validation",
-          "JSON body exceeds the 16 KiB limit.",
-          400,
+          "JSON body exceeds the 64 KiB limit.",
+          413,
         );
+      }
       chunks.push(value);
     }
   } finally {
     reader.releaseLock();
   }
   try {
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
-    );
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     throw new BrandError("validation", "Request body must be valid JSON.", 400);
   }
@@ -66,6 +116,7 @@ export async function runBrandRoute<T>(
 ): Promise<Response> {
   try {
     const composition = getBrandComposition();
+    let retryAfterHeader: string | null = null;
     const handler = composition.identity.identityRoute(
       async (incomingRequest) => {
         try {
@@ -77,45 +128,75 @@ export async function runBrandRoute<T>(
             );
           }
           if (intent === "write")
-            composition.identity.guardMutation(incomingRequest);
-          return intent === "read"
-            ? await composition.identity.withAuthorizedRead(
-                incomingRequest,
-                workspaceId,
-                "member",
-                (transaction, context) =>
-                  action(context, transaction, composition),
-              )
-            : await composition.identity.withWorkspaceMutation(
-                incomingRequest,
-                workspaceId,
-                "member",
-                async (transaction, context) => {
-                  const auditAction = brandAuditAction(incomingRequest);
-                  if (!auditAction)
-                    throw new Error(
-                      "Brand mutation has no registered audit action.",
+            composition.identity.guardMutation(incomingRequest, {
+              maxBytes: MAX_JSON_BODY_BYTES,
+            });
+          // Adapter calls requireActor/requireWorkspace; writes use supplied AppTx.
+          const result =
+            intent === "read"
+              ? await composition.identity.withAuthorizedRead(
+                  incomingRequest,
+                  workspaceId,
+                  "member",
+                  (transaction, context) =>
+                    action(context, transaction, composition),
+                )
+              : await composition.identity.withWorkspaceMutation(
+                  incomingRequest,
+                  workspaceId,
+                  "member",
+                  async (transaction, context) => {
+                    const auditAction = brandAuditAction(incomingRequest);
+                    if (!auditAction)
+                      throw new Error(
+                        "Brand mutation has no registered audit action.",
+                      );
+                    const result = await action(
+                      context,
+                      transaction,
+                      composition,
                     );
-                  const result = await action(
-                    context,
-                    transaction,
-                    composition,
-                  );
-                  const replayed = Boolean(
-                    result &&
-                      typeof result === "object" &&
-                      "replayed" in result &&
-                      result.replayed === true,
-                  );
-                  if (!replayed)
-                    await appendBrandUserAudit(transaction, {
-                      workspaceId: context.workspaceId,
-                      actorId: context.actor.userId,
-                      action: auditAction,
-                    });
-                  return result;
-                },
-              );
+                    const outcome = isBrandRouteTransactionOutcome<T>(result)
+                      ? result
+                      : null;
+                    for (const reason of outcome?.cleanupReasons ?? [])
+                      await appendBrandUserAudit(transaction, {
+                        workspaceId: context.workspaceId,
+                        actorId: context.actor.userId,
+                        action: "refresh.admission_cleanup",
+                        metadata: { reason: reason.toLowerCase() },
+                      });
+                    if (outcome?.failure) return outcome;
+                    const value = outcome ? outcome.value : result;
+                    const replayed = Boolean(
+                      value &&
+                        typeof value === "object" &&
+                        "replayed" in value &&
+                        value.replayed === true,
+                    );
+                    if (!replayed)
+                      await appendBrandUserAudit(transaction, {
+                        workspaceId: context.workspaceId,
+                        actorId: context.actor.userId,
+                        action: auditAction,
+                      });
+                    return outcome ?? value;
+                  },
+                );
+          if (isBrandRouteTransactionOutcome<T>(result)) {
+            if (result.failure) {
+              if (result.failure.retryAfterSeconds !== undefined)
+                retryAfterHeader = String(result.failure.retryAfterSeconds);
+              throw composition.identity.toApiError({
+                code: result.failure.code,
+                message: result.failure.message,
+                status: result.failure.status,
+                fields: result.failure.fields,
+              });
+            }
+            return result.value as T;
+          }
+          return result as T;
         } catch (error) {
           if (isBrandError(error)) {
             const code =
@@ -138,7 +219,17 @@ export async function runBrandRoute<T>(
         }
       },
     );
-    return handler(request);
+    const response = await handler(request);
+    if (retryAfterHeader && response.status === 429) {
+      const headers = new Headers(response.headers);
+      headers.set("Retry-After", retryAfterHeader);
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+    return response;
   } catch (error) {
     const requestId = crypto.randomUUID();
     const brandError = isBrandError(error) ? error : undefined;

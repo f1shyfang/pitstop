@@ -155,6 +155,160 @@ describe("transaction-bound Creative asset port", () => {
     },
   );
 
+  it.each([
+    {
+      label: "JPEG",
+      row: readyRow("asset", {
+        mime: "image/jpeg",
+        byte_size: 10 * 1024 * 1024,
+      }),
+    },
+    {
+      label: "WebP",
+      row: readyRow("asset", {
+        mime: "image/webp",
+        byte_size: 10 * 1024 * 1024,
+      }),
+    },
+    {
+      label: "MP4 at its duration cap",
+      row: readyRow("asset", {
+        mime: "video/mp4",
+        width: 1280,
+        height: 720,
+        duration_ms: 180_000,
+      }),
+    },
+    {
+      label: "MOV at its duration cap",
+      row: readyRow("asset", {
+        mime: "video/quicktime",
+        width: 1280,
+        height: 720,
+        duration_ms: 180_000,
+      }),
+    },
+  ])(
+    "supports type-specific past-ad constraints for $label",
+    async ({ row }) => {
+      const { tx } = transactionWith([row]);
+      const constraint: CreativeAssetConstraint = {
+        allowedMimeTypes: [
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "video/mp4",
+          "video/quicktime",
+        ],
+        maxBytes: 50 * 1024 * 1024,
+        mimeTypePolicies: {
+          "image/jpeg": { maxBytes: 10 * 1024 * 1024 },
+          "image/png": { maxBytes: 10 * 1024 * 1024 },
+          "image/webp": { maxBytes: 10 * 1024 * 1024 },
+          "video/mp4": {
+            maxBytes: 50 * 1024 * 1024,
+            maxDurationMs: 180_000,
+          },
+          "video/quicktime": {
+            maxBytes: 50 * 1024 * 1024,
+            maxDurationMs: 180_000,
+          },
+        },
+      };
+      const persisted = await createCreativeAssetPort().withReadyAssets(
+        tx,
+        [
+          {
+            workspaceId: workspace,
+            assetId: "asset",
+            usage: "past_ad",
+            constraints: constraint,
+          },
+        ],
+        async (assets) => assets,
+      );
+      expect(persisted).toHaveLength(1);
+    },
+  );
+
+  it("rejects mixed image/video MIME lists without exact per-type constraints", async () => {
+    const { tx } = transactionWith([readyRow("asset")]);
+    const persist = vi.fn(async () => "must-not-persist");
+    const mixed = {
+      allowedMimeTypes: ["image/jpeg", "video/mp4"],
+      maxBytes: 50 * 1024 * 1024,
+    };
+    await expect(
+      createCreativeAssetPort().withReadyAssets(
+        tx,
+        [
+          {
+            workspaceId: workspace,
+            assetId: "asset",
+            usage: "past_ad",
+            constraints: mixed,
+          },
+        ],
+        persist,
+      ),
+    ).rejects.toBeInstanceOf(CreativeAssetUnavailableError);
+    expect(persist).not.toHaveBeenCalled();
+  });
+
+  it("caps Brand library video at 180 seconds while preserving composer ten-minute media", async () => {
+    const constraint: CreativeAssetConstraint = {
+      allowedMimeTypes: ["video/mp4"],
+      maxBytes: 50 * 1024 * 1024,
+      maxDurationMs: 600_000,
+    };
+    const { tx: libraryTx } = transactionWith([
+      readyRow("asset", {
+        mime: "video/mp4",
+        width: 1280,
+        height: 720,
+        duration_ms: 180_001,
+      }),
+    ]);
+    await expect(
+      createCreativeAssetPort().withReadyAssets(
+        libraryTx,
+        [
+          {
+            workspaceId: workspace,
+            assetId: "asset",
+            usage: "footage",
+            constraints: constraint,
+          },
+        ],
+        async (assets) => assets,
+      ),
+    ).rejects.toBeInstanceOf(CreativeAssetUnavailableError);
+
+    const { tx: composerTx } = transactionWith([
+      readyRow("asset", {
+        context: "composer",
+        mime: "video/mp4",
+        width: 1280,
+        height: 720,
+        duration_ms: 600_000,
+      }),
+    ]);
+    await expect(
+      createCreativeAssetPort().withReadyAssets(
+        composerTx,
+        [
+          {
+            workspaceId: workspace,
+            assetId: "asset",
+            usage: "footage",
+            constraints: constraint,
+          },
+        ],
+        async (assets) => assets,
+      ),
+    ).resolves.toHaveLength(1);
+  });
+
   it("keeps foreign and stale reads non-disclosing", async () => {
     const { tx } = transactionWith([readyRow("asset")]);
     const results = await createCreativeAssetPort().inspect(tx, workspace, [

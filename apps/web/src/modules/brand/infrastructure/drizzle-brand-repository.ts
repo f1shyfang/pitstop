@@ -70,6 +70,24 @@ function payloadHash(value: unknown): string {
   return createHash("sha256").update(stableJson(value)).digest("hex");
 }
 
+function decodeCommittedRevision(response: unknown): number | null {
+  if (!response || typeof response !== "object" || Array.isArray(response))
+    return null;
+  const record = response as Record<string, unknown>;
+  const legacyProfile = record.profile;
+  const legacyRevision =
+    legacyProfile && typeof legacyProfile === "object"
+      ? (legacyProfile as Record<string, unknown>).revision
+      : undefined;
+  const revision =
+    record.committedRevision ?? record.revision ?? legacyRevision;
+  return typeof revision === "number" &&
+    Number.isSafeInteger(revision) &&
+    revision >= 0
+    ? revision
+    : null;
+}
+
 export class DrizzleBrandRepository implements BrandRepository {
   constructor(
     private readonly db: BrandDatabase,
@@ -84,7 +102,7 @@ export class DrizzleBrandRepository implements BrandRepository {
       idempotencyKey: string;
       expectedRevision: number;
     },
-  ): Promise<boolean> {
+  ): Promise<{ committedRevision: number } | null> {
     const tx = transaction as BrandDbTransaction;
     const cutoff = new Date(this.now().getTime() - 24 * 60 * 60 * 1000);
     await tx.execute(
@@ -101,7 +119,7 @@ export class DrizzleBrandRepository implements BrandRepository {
         ),
       )
       .limit(1);
-    if (!receipt) return false;
+    if (!receipt) return null;
     if (receipt.createdAt < cutoff) {
       await tx
         .delete(brandCommandReceipts)
@@ -121,7 +139,7 @@ export class DrizzleBrandRepository implements BrandRepository {
             lt(brandCommandReceipts.createdAt, cutoff),
           ),
         );
-      return false;
+      return null;
     }
     if (
       !new Set(["pronunciation.confirm", "pronunciation.confirm.audio"]).has(
@@ -141,7 +159,10 @@ export class DrizzleBrandRepository implements BrandRepository {
       throw conflictError(
         "Idempotency key was already used with a different command.",
       );
-    return true;
+    const committedRevision = decodeCommittedRevision(receipt.response);
+    if (committedRevision === null)
+      throw conflictError("Pronunciation confirmation receipt is invalid.");
+    return { committedRevision };
   }
 
   async getProfile(
@@ -172,9 +193,12 @@ export class DrizzleBrandRepository implements BrandRepository {
     );
   }
 
-  async mutate<T>(
-    command: Mutation<T>,
-  ): Promise<{ profile: BrandProfile; result: T; replayed: boolean }> {
+  async mutate<T>(command: Mutation<T>): Promise<{
+    profile: BrandProfile;
+    result: T;
+    committedRevision: number;
+    replayed: boolean;
+  }> {
     if (command.transaction)
       return this.mutateInTransaction(
         command.transaction as BrandDbTransaction,
@@ -186,7 +210,13 @@ export class DrizzleBrandRepository implements BrandRepository {
   private async mutateInTransaction<T>(
     tx: BrandDbTransaction,
     command: Mutation<T>,
-  ): Promise<{ profile: BrandProfile; result: T; replayed: boolean }> {
+  ): Promise<{
+    profile: BrandProfile;
+    result: T;
+    committedRevision: number;
+    replayed: boolean;
+  }> {
+    // Advisory lock serializes receipt lookup and insert for the exact actor key.
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`${command.workspaceId}:${command.actorId}:${command.idempotencyKey}`}, 0))`,
     );
@@ -217,8 +247,22 @@ export class DrizzleBrandRepository implements BrandRepository {
         throw conflictError(
           "Idempotency key was already used with a different command.",
         );
-      const saved = receipt.response as { profile: BrandProfile; result: T };
-      return { ...saved, replayed: true };
+      const saved = receipt.response as {
+        result: T;
+        // Receipts written before this contract change retained a historical
+        // full profile. Read its revision only; never return it as live state.
+        profile?: BrandProfile;
+      };
+      const committedRevision = decodeCommittedRevision(receipt.response);
+      if (committedRevision === null)
+        throw conflictError("Command receipt is invalid.");
+      const profile = await this.getProfile(command.workspaceId, tx);
+      return {
+        profile,
+        result: saved.result,
+        committedRevision,
+        replayed: true,
+      };
     }
     if (receipt)
       await tx
@@ -313,7 +357,7 @@ export class DrizzleBrandRepository implements BrandRepository {
       locked.id,
       next.products,
     );
-    const response = { profile: next, result: output.result };
+    const response = { revision: next.revision, result: output.result };
     await tx.insert(brandCommandReceipts).values({
       workspaceId: command.workspaceId,
       actorId: command.actorId,
@@ -322,7 +366,12 @@ export class DrizzleBrandRepository implements BrandRepository {
       payloadHash: hash,
       response,
     });
-    return { ...response, replayed: false };
+    return {
+      profile: next,
+      result: output.result,
+      committedRevision: response.revision,
+      replayed: false,
+    };
   }
 
   async listProducts(

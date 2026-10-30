@@ -1,3 +1,8 @@
+import {
+  assembleBrandPrompt,
+  PROVIDER_INPUT_JSON_MAX,
+  PROVIDER_INPUT_STRING_MAX,
+} from "./brand-context";
 import type {
   GenerationProvider,
   ProviderArtifactDownload,
@@ -11,7 +16,6 @@ import { downloadReplicateArtifact } from "./replicate-artifact";
 const API_ORIGIN = "https://api.replicate.com/v1";
 const MAX_RESPONSE_BYTES = 256 * 1024;
 const MAX_OUTPUT_URLS = 20;
-const MAX_OPTIONS_BYTES = 16 * 1024;
 
 export type ReplicateModelConfig = {
   /** Product-facing stable model key. It is not interpolated into a URL. */
@@ -81,9 +85,10 @@ export class ReplicateGenerationProvider implements GenerationProvider {
         entry.key === input.model && entry.operation === input.operation,
     );
     if (!model) return snapshot("unknown", undefined, "MODEL_NOT_CONFIGURED");
+    const prompt = assembleBrandPrompt(input.prompt, input.brandContext);
     if (
       !isBoundedText(input.clientReference, 200) ||
-      !isBoundedText(input.prompt, 10_000)
+      !isBoundedText(prompt, PROVIDER_INPUT_STRING_MAX)
     ) {
       return snapshot("failed", undefined, "INVALID_PROVIDER_INPUT");
     }
@@ -92,7 +97,7 @@ export class ReplicateGenerationProvider implements GenerationProvider {
     const promptField = model.promptField ?? "prompt";
     if (input.options && Object.hasOwn(input.options, promptField))
       return snapshot("failed", undefined, "INVALID_PROVIDER_INPUT");
-    inputBody[promptField] = input.prompt;
+    inputBody[promptField] = prompt;
     if (
       !isSafeOptions(
         inputBody,
@@ -397,10 +402,11 @@ function isSafeOptions(
       return false;
     if (item !== null && !["string", "number", "boolean"].includes(typeof item))
       return false;
-    if (typeof item === "string" && item.length > 8_000) return false;
+    if (typeof item === "string" && item.length > PROVIDER_INPUT_STRING_MAX)
+      return false;
     if (typeof item === "number" && !Number.isFinite(item)) return false;
   }
-  return JSON.stringify(value).length <= MAX_OPTIONS_BYTES;
+  return JSON.stringify(value).length <= PROVIDER_INPUT_JSON_MAX;
 }
 
 function parseCsv(value: string | undefined): string[] {

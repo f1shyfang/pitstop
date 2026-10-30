@@ -126,4 +126,18 @@ describe("DurableBrandRefreshRunner authorization and fencing", () => {
     });
     expect(setupValue.extract).not.toHaveBeenCalled();
   });
+
+  it("limits every invocation to one candidate even when a larger batch is requested", async () => {
+    const setupValue = setup();
+    vi.mocked(setupValue.jobs.candidates).mockResolvedValue([
+      candidate,
+      { ...candidate, id: "00000000-0000-4000-8000-000000000399" },
+    ]);
+
+    await setupValue.runner.run(new Request("https://internal.test"), 10);
+
+    expect(setupValue.jobs.candidates).toHaveBeenCalledWith(1);
+    expect(setupValue.jobs.claimInTransaction).toHaveBeenCalledOnce();
+    expect(setupValue.extract).toHaveBeenCalledOnce();
+  });
 });

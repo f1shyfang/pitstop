@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
 
 export const creativeModeSchema = z.enum([
   "slideshow",
@@ -38,6 +40,9 @@ export type CreativePrincipal = {
 
 /** Query surface bound to the shared Identity workspace transaction. */
 export interface CreativeTransaction {
+  /** Present only for Identity-owned application transactions. */
+  appTx?: AppTx;
+  workspaceContext?: WorkspaceContext;
   unsafe<T extends Record<string, unknown>>(
     query: string,
     values?: readonly unknown[],
@@ -162,6 +167,11 @@ export interface CreativeIdentityPort {
   withWorkspaceMutation<T>(
     request: Request,
     required: "member" | "owner",
+    run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>,
+  ): Promise<T>;
+  /** Consumer-owned consistent snapshot + durable intent transaction. */
+  withWorkspaceSnapshot?<T>(
+    request: Request,
     run: (principal: CreativePrincipal, tx: CreativeTransaction) => Promise<T>,
   ): Promise<T>;
 }

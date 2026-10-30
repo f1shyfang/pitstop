@@ -40,6 +40,10 @@ const VIDEO_CONTEXTS = new Set([
 export type CreativeAssetConstraint = {
   allowedMimeTypes: readonly string[];
   maxBytes: number;
+  /** Per-container limits are required when one semantic use accepts image and video. */
+  mimeTypePolicies?: Readonly<
+    Record<string, { maxBytes: number; maxDurationMs?: number }>
+  >;
   requiredContext?: UploadContext;
   maxDurationMs?: number;
   maxWidth?: number;
@@ -144,6 +148,52 @@ function validConstraint(constraint: CreativeAssetConstraint): boolean {
   );
   const family = families.size === 1 ? [...families][0] : undefined;
   const demoContext = constraint.requiredContext === "demo_video";
+  const mimePolicies = constraint.mimeTypePolicies;
+  if (families.size > 1) {
+    if (
+      families.size !== 2 ||
+      !families.has("image") ||
+      !families.has("video") ||
+      !mimePolicies ||
+      Object.keys(mimePolicies).length !== constraint.allowedMimeTypes.length ||
+      !constraint.allowedMimeTypes.every((mime) => mime in mimePolicies) ||
+      constraint.maxDurationMs !== undefined ||
+      constraint.maxWidth !== undefined ||
+      constraint.maxHeight !== undefined ||
+      constraint.maxPixels !== undefined
+    )
+      return false;
+    return (
+      Number.isSafeInteger(constraint.maxBytes) &&
+      constraint.maxBytes > 0 &&
+      constraint.maxBytes <= MAX_FILE_BYTES &&
+      constraint.allowedMimeTypes.every((mime) => {
+        const mimeFamily = mime.split("/", 1)[0];
+        const policy = mimePolicies[mime];
+        if (!policy) return false;
+        const maxBytesForMime =
+          mimeFamily === "video"
+            ? 50 * 1024 * 1024
+            : mimeFamily === "image"
+              ? 10 * 1024 * 1024
+              : 0;
+        return (
+          Number.isSafeInteger(policy.maxBytes) &&
+          policy.maxBytes > 0 &&
+          policy.maxBytes <= maxBytesForMime &&
+          policy.maxBytes <= constraint.maxBytes &&
+          (mimeFamily === "image"
+            ? policy.maxDurationMs === undefined
+            : mimeFamily === "video" &&
+              (policy.maxDurationMs === undefined ||
+                (Number.isSafeInteger(policy.maxDurationMs) &&
+                  policy.maxDurationMs > 0 &&
+                  policy.maxDurationMs <= MAX_DURATION_MS)))
+        );
+      })
+    );
+  }
+  if (mimePolicies) return false;
   const maxBytesForType =
     family === "video"
       ? demoContext
@@ -214,10 +264,14 @@ function rowSatisfies(
   if (!validConstraint(constraint) || !isReadyRow(row)) return false;
   const bytes = Number(row.byte_size);
   const version = Number(row.version);
+  const mimePolicy = row.mime
+    ? constraint.mimeTypePolicies?.[row.mime]
+    : undefined;
+  const maxBytes = mimePolicy?.maxBytes ?? constraint.maxBytes;
   if (
     !Number.isSafeInteger(bytes) ||
     bytes < 1 ||
-    bytes > constraint.maxBytes ||
+    bytes > maxBytes ||
     !Number.isSafeInteger(version) ||
     (expectedVersion !== undefined &&
       String(row.version) !== expectedVersion) ||
@@ -262,13 +316,18 @@ function rowSatisfies(
   } else if (row.mime.startsWith("video/")) {
     const durationMs = row.duration_ms;
     const isDemo = row.context === "demo_video";
+    const contextDurationLimit = isDemo
+      ? 30_000
+      : row.context === "library"
+        ? 180_000
+        : MAX_DURATION_MS;
     if (
       !VIDEO_CONTEXTS.has(row.context) ||
       bytes > (isDemo ? 100 : 50) * 1024 * 1024 ||
       durationMs === null ||
       !Number.isSafeInteger(durationMs) ||
       durationMs < 1 ||
-      durationMs > (isDemo ? 30_000 : MAX_DURATION_MS)
+      durationMs > contextDurationLimit
     ) {
       return false;
     }
@@ -276,13 +335,14 @@ function rowSatisfies(
     return false;
   }
 
-  if (constraint.maxDurationMs !== undefined) {
+  const maxDurationMs = mimePolicy?.maxDurationMs ?? constraint.maxDurationMs;
+  if (maxDurationMs !== undefined) {
     const durationMs = row.duration_ms;
     if (
       durationMs === null ||
       !Number.isSafeInteger(durationMs) ||
       durationMs < 1 ||
-      durationMs > constraint.maxDurationMs
+      durationMs > maxDurationMs
     ) {
       return false;
     }

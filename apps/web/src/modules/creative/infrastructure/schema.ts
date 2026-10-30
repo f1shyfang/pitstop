@@ -479,12 +479,62 @@ export const creativePersonas = pgTable(
   ],
 );
 
+export const creativeBrandPreparations = pgTable(
+  "creative_brand_preparations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    idempotencyKey: varchar("idempotency_key", { length: 200 }).notNull(),
+    requestHash: varchar("request_hash", { length: 64 }).notNull(),
+    operation: varchar("operation", { length: 40 }).notNull(),
+    inputSnapshot: jsonb("input_snapshot")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    inputHash: varchar("input_hash", { length: 64 }).notNull(),
+    capabilityVersion: text("capability_version").notNull(),
+    status: varchar("status", { length: 16 }).default("prepared").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    errorCode: varchar("error_code", { length: 80 }),
+    createdAt: time("created_at"),
+    updatedAt: time("updated_at"),
+  },
+  (table) => [
+    unique("creative_brand_preparations_workspace_id_uq").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("creative_brand_preparations_idempotency_uq").on(
+      table.workspaceId,
+      table.actorId,
+      table.idempotencyKey,
+    ),
+    check(
+      "creative_brand_preparations_status_check",
+      sql`${table.status} IN ('prepared','quoted','failed','expired')`,
+    ),
+    check(
+      "creative_brand_preparations_error_check",
+      sql`${table.errorCode} IS NULL OR ${table.errorCode} IN ('billing_quote_failed','preparation_expired','quote_expired')`,
+    ),
+    check(
+      "creative_brand_preparations_request_hash_check",
+      sql`${table.requestHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "creative_brand_preparations_input_hash_check",
+      sql`${table.inputHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+  ],
+);
+
 export const creativeQuotes = pgTable(
   "creative_quotes",
   {
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     actorId: uuid("actor_id").notNull(),
+    brandPreparationId: uuid("brand_preparation_id"),
     operation: varchar("operation", { length: 40 }).notNull(),
     inputSnapshot: jsonb("input_snapshot")
       .$type<Record<string, unknown>>()
@@ -504,6 +554,18 @@ export const creativeQuotes = pgTable(
       table.workspaceId,
       table.consumedByJobId,
     ),
+    unique("creative_quotes_brand_preparation_uq").on(
+      table.workspaceId,
+      table.brandPreparationId,
+    ),
+    foreignKey({
+      name: "creative_quotes_brand_preparation_fk",
+      columns: [table.workspaceId, table.brandPreparationId],
+      foreignColumns: [
+        creativeBrandPreparations.workspaceId,
+        creativeBrandPreparations.id,
+      ],
+    }),
   ],
 );
 

@@ -2,6 +2,10 @@ import { z } from "zod";
 import { formats as studioFormats } from "@/components/fastlane/data";
 import type { CreativeTransaction } from "../domain/contracts";
 import { validateGenerationFormatInput } from "../domain/format-input";
+import {
+  brandProviderInputFits,
+  providerBrandContext,
+} from "../infrastructure/providers/brand-context";
 import type {
   GenerationProvider,
   ProviderJobSnapshot,
@@ -118,6 +122,11 @@ export interface GenerationAccessPort {
     canonicalInput: Record<string, unknown>;
     authorizedSources: Record<string, unknown>;
   }>;
+  revalidateInTransaction?(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    snapshot: Record<string, unknown>;
+  }): Promise<boolean>;
   revalidateBeforeDispatch(input: {
     workspaceId: string;
     actorId: string;
@@ -157,6 +166,7 @@ export interface GenerationBillingPort {
     inputHash: string;
     snapshot: Record<string, unknown>;
     capabilityVersion: string;
+    idempotencyKey?: string;
   }): Promise<{
     quoteId: string;
     price: Record<string, unknown>;
@@ -189,6 +199,75 @@ export interface GenerationBillingPort {
 }
 
 export interface GenerationRepository {
+  findBrandPreparation?(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+    idempotencyKey: string;
+    requestHash: string;
+  }): Promise<{
+    id: string;
+    snapshot: Record<string, unknown>;
+    inputHash: string;
+    capabilityVersion: string;
+    status: string;
+    quote?: {
+      id: string;
+      price: Record<string, unknown> | null;
+      expiresAt: Date | string;
+    } | null;
+  } | null>;
+  getOrCreateBrandPreparation?(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+    idempotencyKey: string;
+    requestHash: string;
+    operation: string;
+    snapshot: Record<string, unknown>;
+    inputHash: string;
+    capabilityVersion: string;
+    expiresAt: Date;
+  }): Promise<{
+    id: string;
+    snapshot: Record<string, unknown>;
+    inputHash: string;
+    capabilityVersion: string;
+    status: string;
+    quote?: {
+      id: string;
+      price: Record<string, unknown> | null;
+      expiresAt: Date | string;
+    } | null;
+  }>;
+  finalizeBrandPreparation?(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+    preparationId: string;
+    requestHash: string;
+    operation: string;
+    billingQuoteId: string;
+    price: Record<string, unknown>;
+    expiresAt: Date;
+  }): Promise<
+    | { id: string; price: Record<string, unknown>; expiresAt: Date | string }
+    | { expired: true }
+  >;
+  expireBrandPreparation?(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+    preparationId: string;
+    errorCode: string;
+  }): Promise<void>;
+  failBrandPreparation?(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+    preparationId: string;
+    errorCode: string;
+  }): Promise<void>;
   saveQuote(input: {
     tx: CreativeTransaction;
     workspaceId: string;
@@ -432,6 +511,7 @@ export function createGenerationService(dependencies: {
       workspaceId: string;
       actorId: string;
       request: GenerationRequest;
+      idempotencyKey?: string;
     }) {
       if (input.request.operation === "persona_training") {
         throw new GenerationUnavailableError(
@@ -459,6 +539,166 @@ export function createGenerationService(dependencies: {
         prompt: formatInput.value.prompt,
         options: formatInput.value.options,
       };
+      const requestHash = hashCreativeInput(normalizedRequest);
+      if (normalizedRequest.brandRef) {
+        if (
+          !input.idempotencyKey ||
+          input.idempotencyKey.trim().length < 8 ||
+          input.idempotencyKey.length > 200
+        )
+          throw new GenerationValidationError(
+            "A valid Idempotency-Key is required for a Brand snapshot.",
+          );
+        if (!dependencies.repository.getOrCreateBrandPreparation)
+          throw new GenerationUnavailableError(
+            "Durable Brand quote preparation is not configured.",
+          );
+        const existing = await dependencies.repository.findBrandPreparation?.({
+          tx: input.tx,
+          workspaceId: input.workspaceId,
+          actorId: input.actorId,
+          idempotencyKey: input.idempotencyKey,
+          requestHash,
+        });
+        if (existing?.status === "failed")
+          throw new GenerationConflictError(
+            "This Brand quote preparation has expired or failed; create a new preparation key.",
+          );
+        if (existing?.status === "expired")
+          return {
+            workspaceId: input.workspaceId,
+            actorId: input.actorId,
+            request: normalizedRequest,
+            snapshot: existing.snapshot,
+            inputHash: existing.inputHash,
+            capabilityVersion: existing.capabilityVersion,
+            preparationId: existing.id,
+            requestHash,
+            preparationError: "expired" as const,
+          };
+        if (existing?.quote) {
+          return {
+            workspaceId: input.workspaceId,
+            actorId: input.actorId,
+            request: normalizedRequest,
+            snapshot: existing.snapshot,
+            inputHash: existing.inputHash,
+            capabilityVersion: existing.capabilityVersion,
+            preparationId: existing.id,
+            requestHash,
+            existingQuote: existing.quote,
+          };
+        }
+        if (existing)
+          return {
+            workspaceId: input.workspaceId,
+            actorId: input.actorId,
+            request: normalizedRequest,
+            snapshot: existing.snapshot,
+            inputHash: existing.inputHash,
+            capabilityVersion: existing.capabilityVersion,
+            preparationId: existing.id,
+            requestHash,
+          };
+        const capability = await dependencies.capabilities.resolve({
+          workspaceId: input.workspaceId,
+          operation: input.request.operation,
+          formatKey: formatInput.value.formatKey,
+          modeKey: formatInput.value.modeKey,
+          model: input.request.model,
+        });
+        if (!capability.enabled)
+          throw new GenerationUnavailableError(
+            capability.reason ?? "This format is not available.",
+          );
+        const resolved = await dependencies.access.resolveAndAuthorize({
+          ...input,
+          request: normalizedRequest,
+        });
+        assertBrandProviderMediaSupported(
+          resolved.authorizedSources,
+          normalizedRequest.brandRef !== undefined,
+        );
+        assertBrandProviderInputFits(
+          normalizedRequest,
+          resolved.canonicalInput,
+          resolved.authorizedSources,
+        );
+        if (normalizedRequest.variantId) {
+          const annotationRevisionId =
+            resolved.canonicalInput.annotationRevisionId;
+          if (
+            typeof annotationRevisionId !== "string" ||
+            !z.string().uuid().safeParse(annotationRevisionId).success
+          )
+            throw new GenerationValidationError(
+              "The selected variant has no exact annotation revision in the quote snapshot.",
+            );
+          if (
+            normalizedRequest.annotationRevisionId &&
+            normalizedRequest.annotationRevisionId !== annotationRevisionId
+          )
+            throw new GenerationConflictError(
+              "The selected annotation revision changed; reload before quoting.",
+            );
+        }
+        const snapshot = {
+          ...resolved.canonicalInput,
+          references: resolved.authorizedSources,
+        };
+        const inputHash = hashCreativeInput(snapshot);
+        const persisted =
+          await dependencies.repository.getOrCreateBrandPreparation({
+            tx: input.tx,
+            workspaceId: input.workspaceId,
+            actorId: input.actorId,
+            idempotencyKey: input.idempotencyKey,
+            requestHash,
+            operation: normalizedRequest.operation,
+            snapshot,
+            inputHash,
+            capabilityVersion: capability.version,
+            expiresAt: new Date(now().getTime() + 15 * 60_000),
+          });
+        if (persisted.status === "failed")
+          throw new GenerationConflictError(
+            "This Brand quote preparation has failed; create a new preparation key.",
+          );
+        if (persisted.status === "expired")
+          return {
+            workspaceId: input.workspaceId,
+            actorId: input.actorId,
+            request: normalizedRequest,
+            snapshot: persisted.snapshot,
+            inputHash: persisted.inputHash,
+            capabilityVersion: persisted.capabilityVersion,
+            preparationId: persisted.id,
+            requestHash,
+            preparationError: "expired" as const,
+          };
+        if (persisted.quote)
+          return {
+            workspaceId: input.workspaceId,
+            actorId: input.actorId,
+            request: normalizedRequest,
+            snapshot: persisted.snapshot,
+            inputHash: persisted.inputHash,
+            capabilityVersion: persisted.capabilityVersion,
+            preparationId: persisted.id,
+            requestHash,
+            existingQuote: persisted.quote,
+          };
+        return {
+          workspaceId: input.workspaceId,
+          actorId: input.actorId,
+          request: normalizedRequest,
+          snapshot: persisted.snapshot,
+          inputHash: persisted.inputHash,
+          capabilityVersion: persisted.capabilityVersion,
+          preparationId: persisted.id,
+          requestHash,
+        };
+      }
       const capability = await dependencies.capabilities.resolve({
         workspaceId: input.workspaceId,
         operation: input.request.operation,
@@ -474,6 +714,15 @@ export function createGenerationService(dependencies: {
         ...input,
         request: normalizedRequest,
       });
+      assertBrandProviderMediaSupported(
+        resolved.authorizedSources,
+        normalizedRequest.brandRef !== undefined,
+      );
+      assertBrandProviderInputFits(
+        normalizedRequest,
+        resolved.canonicalInput,
+        resolved.authorizedSources,
+      );
       if (normalizedRequest.variantId) {
         const annotationRevisionId =
           resolved.canonicalInput.annotationRevisionId;
@@ -516,7 +765,28 @@ export function createGenerationService(dependencies: {
       snapshot: Record<string, unknown>;
       inputHash: string;
       capabilityVersion: string;
+      preparationId?: string;
+      requestHash?: string;
+      existingQuote?: {
+        id: string;
+        price: Record<string, unknown> | null;
+        expiresAt: Date | string;
+      };
     }) {
+      if (prepared.existingQuote)
+        return {
+          prepared,
+          billingQuote: {
+            quoteId: "",
+            price: prepared.existingQuote.price ?? {},
+            expiresAt: new Date(prepared.existingQuote.expiresAt),
+          },
+          existingQuote: prepared.existingQuote,
+        };
+      if ("preparationError" in prepared)
+        throw new GenerationConflictError(
+          "Brand quote preparation expired; create a new preparation key.",
+        );
       const billingQuote = await dependencies.billing.quote({
         workspaceId: prepared.workspaceId,
         actorId: prepared.actorId,
@@ -524,6 +794,11 @@ export function createGenerationService(dependencies: {
         inputHash: prepared.inputHash,
         snapshot: prepared.snapshot,
         capabilityVersion: prepared.capabilityVersion,
+        ...(prepared.preparationId
+          ? {
+              idempotencyKey: `creative-brand-preparation:${prepared.preparationId}`,
+            }
+          : {}),
       });
       return { prepared, billingQuote };
     },
@@ -538,15 +813,87 @@ export function createGenerationService(dependencies: {
           snapshot: Record<string, unknown>;
           inputHash: string;
           capabilityVersion: string;
+          preparationId?: string;
+          requestHash?: string;
         };
         billingQuote: {
           quoteId: string;
           price: Record<string, unknown>;
           expiresAt: Date;
         };
+        existingQuote?: {
+          id: string;
+          price: Record<string, unknown> | null;
+          expiresAt: Date | string;
+        };
       },
     ) {
       const { prepared, billingQuote } = issued;
+      if (issued.existingQuote) {
+        if (
+          !dependencies.access.revalidateInTransaction ||
+          !(await dependencies.access.revalidateInTransaction({
+            tx,
+            workspaceId: prepared.workspaceId,
+            snapshot: prepared.snapshot,
+          }))
+        ) {
+          await dependencies.repository.expireBrandPreparation?.({
+            tx,
+            workspaceId: prepared.workspaceId,
+            actorId: prepared.actorId,
+            preparationId: prepared.preparationId!,
+            errorCode: "quote_expired",
+          });
+          return { preparationError: "expired" as const };
+        }
+        return {
+          quoteId: issued.existingQuote.id,
+          price: issued.existingQuote.price ?? {},
+          expiresAt: new Date(issued.existingQuote.expiresAt).toISOString(),
+          inputHash: prepared.inputHash,
+        };
+      }
+      if (
+        prepared.preparationId &&
+        dependencies.repository.finalizeBrandPreparation
+      ) {
+        if (
+          !dependencies.access.revalidateInTransaction ||
+          !(await dependencies.access.revalidateInTransaction({
+            tx,
+            workspaceId: prepared.workspaceId,
+            snapshot: prepared.snapshot,
+          }))
+        ) {
+          await dependencies.repository.expireBrandPreparation?.({
+            tx,
+            workspaceId: prepared.workspaceId,
+            actorId: prepared.actorId,
+            preparationId: prepared.preparationId,
+            errorCode: "quote_expired",
+          });
+          return { preparationError: "expired" as const };
+        }
+        const saved = await dependencies.repository.finalizeBrandPreparation({
+          tx,
+          workspaceId: prepared.workspaceId,
+          actorId: prepared.actorId,
+          preparationId: prepared.preparationId,
+          requestHash: prepared.requestHash ?? "",
+          operation: prepared.request.operation,
+          billingQuoteId: billingQuote.quoteId,
+          price: billingQuote.price,
+          expiresAt: billingQuote.expiresAt,
+        });
+        if ("expired" in saved) return { preparationError: "expired" as const };
+        return {
+          quoteId: saved.id,
+          price: saved.price,
+          expiresAt: new Date(saved.expiresAt).toISOString(),
+          inputHash: prepared.inputHash,
+        };
+      }
       const saved = await dependencies.repository.saveQuote({
         tx,
         workspaceId: prepared.workspaceId,
@@ -565,6 +912,23 @@ export function createGenerationService(dependencies: {
         expiresAt: billingQuote.expiresAt.toISOString(),
         inputHash: prepared.inputHash,
       };
+    },
+
+    async failBrandPreparation(
+      tx: CreativeTransaction,
+      input: {
+        workspaceId: string;
+        actorId: string;
+        preparationId: string;
+        errorCode?: string;
+      },
+    ) {
+      if (!dependencies.repository.failBrandPreparation) return;
+      await dependencies.repository.failBrandPreparation({
+        tx,
+        ...input,
+        errorCode: input.errorCode ?? "billing_quote_failed",
+      });
     },
 
     async approve(input: {
@@ -634,6 +998,57 @@ export function createGenerationService(dependencies: {
       return dependencies.repository.cancelQueuedJob(input);
     },
   };
+}
+
+/** Brand-selected media is unavailable until a provider has a reviewed materialization path. */
+function assertBrandProviderMediaSupported(
+  sources: Record<string, unknown>,
+  hasBrandReference: boolean,
+) {
+  if (!hasBrandReference) return;
+  const brand =
+    sources.brand && typeof sources.brand === "object"
+      ? (sources.brand as Record<string, unknown>)
+      : undefined;
+  const brandMedia =
+    brand?.media && typeof brand.media === "object"
+      ? (brand.media as Record<string, unknown>)
+      : undefined;
+  const brandAssets = brandMedia?.assets;
+  if (brandMedia?.completeness !== "complete" || !Array.isArray(brandAssets))
+    throw new GenerationUnavailableError(
+      "Complete Brand media context is unavailable for this provider path.",
+    );
+  if (Array.isArray(brandAssets) && brandAssets.length > 0) {
+    throw new GenerationUnavailableError(
+      "This provider path cannot accept authorized source media yet.",
+    );
+  }
+}
+
+function assertBrandProviderInputFits(
+  request: GenerationRequest,
+  canonicalInput: Record<string, unknown>,
+  sources: Record<string, unknown>,
+) {
+  if (!request.brandRef) return;
+  const context = providerBrandContext(sources.brand);
+  if (!context)
+    throw new GenerationUnavailableError(
+      "The captured Brand context cannot be sent through the configured provider path.",
+    );
+  const prompt =
+    typeof canonicalInput.prompt === "string"
+      ? canonicalInput.prompt
+      : request.prompt;
+  const options =
+    canonicalInput.options && typeof canonicalInput.options === "object"
+      ? (canonicalInput.options as Record<string, unknown>)
+      : request.options;
+  if (!brandProviderInputFits(prompt, options, context))
+    throw new GenerationUnavailableError(
+      "The captured Brand context and prompt exceed the configured provider's input limit. Reduce the prompt or Brand context and try again.",
+    );
 }
 
 export function createGenerationRunner(dependencies: {
@@ -965,6 +1380,10 @@ export function createGenerationRunner(dependencies: {
                 : "video",
             model: String(request.model ?? ""),
             prompt: String(request.prompt ?? ""),
+            brandContext: providerBrandContext(
+              (request.references as Record<string, unknown> | undefined)
+                ?.brand,
+            ),
             options: (request.options ?? {}) as Record<
               string,
               string | number | boolean | null

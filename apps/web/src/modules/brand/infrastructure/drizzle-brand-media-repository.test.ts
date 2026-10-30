@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { and, eq, inArray } from "drizzle-orm";
 import {
+  getTableConfig,
   integer,
+  PgDialect,
   pgTable,
   real,
   text,
@@ -24,9 +26,62 @@ import {
   createBrandDatabase,
   DrizzleBrandRepository,
 } from "./drizzle-brand-repository";
+import { brandMediaLinks } from "./media-schema";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const databaseSuite = databaseUrl ? describe : describe.skip;
+
+describe("Brand media schema metadata", () => {
+  it("isolates product photo and demo uniqueness and declares one demo per product", () => {
+    const indexes = getTableConfig(brandMediaLinks).indexes;
+    const assetIndex = indexes.find(
+      (index) =>
+        index.config.name === "brand_media_links_collection_asset_product_uq",
+    );
+    const orderIndex = indexes.find(
+      (index) =>
+        index.config.name === "brand_media_links_collection_order_product_uq",
+    );
+    const demoIndex = indexes.find(
+      (index) => index.config.name === "brand_media_links_product_demo_one_uq",
+    );
+    const columnNames = (index: (typeof indexes)[number] | undefined) =>
+      index?.config.columns.map((column) =>
+        "name" in column ? column.name : null,
+      );
+
+    expect(columnNames(assetIndex)).toEqual([
+      "workspace_id",
+      "profile_id",
+      "product_id",
+      "usage",
+      "asset_id",
+    ]);
+    expect(columnNames(orderIndex)).toEqual([
+      "workspace_id",
+      "profile_id",
+      "product_id",
+      "usage",
+      "ordinal",
+    ]);
+    expect(demoIndex?.config.unique).toBe(true);
+    expect(demoIndex?.config.where).toBeDefined();
+    const checks = getTableConfig(brandMediaLinks).checks;
+    const collectionCheck = checks.find(
+      (check) => check.name === "brand_media_links_collection_valid",
+    );
+    expect(collectionCheck).toBeDefined();
+    const collectionExpression = new PgDialect().sqlToQuery(
+      collectionCheck!.value,
+    ).sql;
+    expect(collectionExpression).toContain(
+      `"brand_media_links"."usage" = 'demo'`,
+    );
+    expect(collectionExpression).toContain(
+      `"brand_media_links"."usage" not in ('product_image','demo')`,
+    );
+  });
+});
 
 const testCreativeAssets = pgTable("test_creative_assets", {
   workspaceId: uuid("workspace_id").notNull(),

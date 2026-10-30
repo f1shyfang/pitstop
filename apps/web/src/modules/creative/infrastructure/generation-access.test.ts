@@ -9,6 +9,7 @@ import {
   type GenerationRequest,
   GenerationValidationError,
 } from "../application/generation-jobs";
+import type { CreativeTransaction } from "../domain/contracts";
 import { createPostgresGenerationAccess } from "./generation-access";
 import type {
   CreativeSql,
@@ -165,6 +166,166 @@ describe("PostgreSQL generation access resolver", () => {
           request: request({ media: [{ assetId: data.mediaId, version: 2 }] }),
         }),
       ).rejects.toBeInstanceOf(GenerationValidationError);
+    } finally {
+      await data.db.close();
+    }
+  });
+
+  it("rejects a Brand reference for another workspace and keeps brief/inspiration unsupported", async () => {
+    const data = await fixture();
+    try {
+      const access = createPostgresGenerationAccess(data.sql);
+      await expect(
+        access.resolveAndAuthorize({
+          tx: data.sql,
+          workspaceId,
+          actorId,
+          request: request({
+            brandRef: {
+              id: "40000000-0000-4000-8000-000000000099",
+              version: "3",
+            },
+          }),
+        }),
+      ).rejects.toBeInstanceOf(GenerationValidationError);
+      await expect(
+        access.resolveAndAuthorize({
+          tx: data.sql,
+          workspaceId,
+          actorId,
+          request: request({ briefRef: { id: "brief-1", version: "1" } }),
+        }),
+      ).rejects.toBeInstanceOf(GenerationValidationError);
+      await expect(
+        access.resolveAndAuthorize({
+          tx: data.sql,
+          workspaceId,
+          actorId,
+          request: request({
+            inspiration: [{ sourceId: "source-1", version: "1" }],
+          }),
+        }),
+      ).rejects.toBeInstanceOf(GenerationValidationError);
+    } finally {
+      await data.db.close();
+    }
+  });
+
+  it("revalidates a repeated ready asset association once while rejecting conflicting captured versions", async () => {
+    const sql = {} as CreativeSql;
+    const access = createPostgresGenerationAccess(sql);
+    const assetId = "60000000-0000-4000-8000-000000000009";
+    const brand = {
+      schemaVersion: 2,
+      workspaceId,
+      knowledgeRevision: 9,
+      contentHash: "c".repeat(64),
+      promotion: null,
+      media: {
+        completeness: "complete",
+        assets: [
+          { assetId, version: "1" },
+          { assetId, version: "1" },
+        ],
+      },
+    };
+    const tx = {
+      unsafe: vi.fn(async () => [{ id: assetId, version: 1 }]),
+    } as unknown as CreativeTransaction;
+    expect(
+      await access.revalidateInTransaction?.({
+        tx,
+        workspaceId,
+        snapshot: { references: { brand } },
+      }),
+    ).toBe(true);
+    expect(tx.unsafe).toHaveBeenCalledOnce();
+    const conflicting = {
+      ...brand,
+      media: {
+        completeness: "complete",
+        assets: [
+          { assetId, version: "1" },
+          { assetId, version: "2" },
+        ],
+      },
+    };
+    expect(
+      await access.revalidateInTransaction?.({
+        tx,
+        workspaceId,
+        snapshot: { references: { brand: conflicting } },
+      }),
+    ).toBe(false);
+    expect(tx.unsafe).toHaveBeenCalledOnce();
+  });
+
+  it("revalidates captured Brand readiness and promotion expiry before dispatch without recapturing current knowledge", async () => {
+    const data = await fixture();
+    try {
+      const access = createPostgresGenerationAccess(data.sql);
+      const brand = {
+        schemaVersion: 2,
+        workspaceId,
+        knowledgeRevision: 9,
+        contentHash: "d".repeat(64),
+        capturedAt: new Date().toISOString(),
+        timezone: "UTC",
+        timezoneSource: "utc-fallback",
+        promotion: null,
+        media: {
+          completeness: "complete",
+          assets: [
+            { assetId: data.mediaId, version: "1" },
+            { assetId: data.mediaId, version: "1" },
+          ],
+        },
+      };
+      const snapshot = {
+        operation: "image",
+        formatKey: "ai",
+        modeKey: "ai:image",
+        model: "image-v1",
+        prompt: "A prompt",
+        options: {},
+        references: { media: [], sets: [], brand },
+      };
+      expect(
+        await access.revalidateBeforeDispatch({
+          workspaceId,
+          actorId,
+          snapshot,
+        }),
+      ).toBe(true);
+      await data.sql.unsafe(
+        `UPDATE creative_media SET status='rejected' WHERE workspace_id=$1 AND id=$2`,
+        [workspaceId, data.mediaId],
+      );
+      expect(
+        await access.revalidateBeforeDispatch({
+          workspaceId,
+          actorId,
+          snapshot,
+        }),
+      ).toBe(false);
+      const expired = {
+        ...snapshot,
+        references: {
+          ...snapshot.references,
+          brand: {
+            ...brand,
+            media: { completeness: "complete", assets: [] },
+            promotion: { text: "Offer", lastDay: "2000-01-01" },
+          },
+        },
+      };
+      expect(
+        await access.revalidateBeforeDispatch({
+          workspaceId,
+          actorId,
+          snapshot: expired,
+        }),
+      ).toBe(false);
     } finally {
       await data.db.close();
     }

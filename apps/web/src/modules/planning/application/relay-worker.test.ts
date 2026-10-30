@@ -373,6 +373,56 @@ describe("Relay worker fences and settlement", () => {
     );
   });
 
+  it("rechecks an inclusive promotion after Billing and releases before dispatch", async () => {
+    const h = harness();
+    const expiringJob: RelayJob = {
+      ...job,
+      brandSnapshot: {
+        schemaVersion: 2,
+        workspaceId: job.workspaceId,
+        knowledgeRevision: 2,
+        capturedAt: "2026-10-26T23:59:58.000Z",
+        timezone: "UTC",
+        timezoneSource: "utc-fallback",
+        facts: { website: null, fields: {} },
+        rules: [],
+        promotion: { text: "Offer", lastDay: "2026-10-26" },
+        sellingMode: "service",
+        selectedMode: { mode: "service", description: null },
+        pronunciation: { text: null, confirmed: false, audio: null },
+        media: { completeness: "complete", assets: [] },
+        contentHash: "a".repeat(64),
+      },
+    };
+    h.store.claim = vi.fn(async () => [expiringJob]);
+    const gateway: RelayGateway = {
+      dispatch: vi.fn(),
+      reconcile: vi.fn(),
+    };
+    const moments = [
+      new Date("2026-10-26T23:59:59.000Z"),
+      new Date("2026-10-27T00:00:01.000Z"),
+    ];
+    const result = await runRelayBatch({
+      ...h,
+      gateway,
+      now: () => moments.shift() ?? new Date("2026-10-27T00:00:01.000Z"),
+    });
+    expect(result.unavailable).toBe(1);
+    expect(gateway.dispatch).not.toHaveBeenCalled();
+    expect(h.store.setTerminal).toHaveBeenCalledWith(
+      expiringJob,
+      "unavailable",
+      "BRAND_PROMOTION_EXPIRED",
+    );
+    expect(h.store.queueSettlement).toHaveBeenCalledWith(expiringJob, {
+      action: "release",
+      reservationId: "reservation",
+      reason: "BRAND_PROMOTION_EXPIRED",
+    });
+    expect(h.store.markDispatchPossible).not.toHaveBeenCalled();
+  });
+
   it("retains reservations for ambiguous outcomes and writes an unknown fence", async () => {
     const h = harness();
     const gateway: RelayGateway = {

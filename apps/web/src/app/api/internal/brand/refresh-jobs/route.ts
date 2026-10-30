@@ -16,7 +16,7 @@ export const POST = identityRoute(async (request: Request) => {
     );
   const body = await readJson(
     request,
-    z.object({ maxJobs: z.number().int().min(1).max(10).default(1) }).strict(),
+    z.object({ maxJobs: z.number().int().min(1).max(1).default(1) }).strict(),
   );
   return composition.refreshRunner.run(request, body.maxJobs);
 });

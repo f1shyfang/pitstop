@@ -4,6 +4,8 @@ import {
   isCompletionCurrent,
   mutationRequestOptions,
   preferNewerRevision,
+  refreshAdmissionFailure,
+  remainingRetrySeconds,
 } from "./mutation-request";
 
 describe("BrandMutationKeys", () => {
@@ -74,5 +76,59 @@ describe("mutationRequestOptions", () => {
       "b9c6f2e2-f52f-4f06-b18c-78b807c16132",
     );
     expect(JSON.parse(String(request.body))).toEqual(body);
+  });
+});
+
+describe("refresh admission errors", () => {
+  it("recognizes an authorized existing refresh ID from a typed conflict", () => {
+    expect(
+      refreshAdmissionFailure({
+        code: "CONFLICT",
+        status: 409,
+        fields: {
+          existingJobId: "f7fc6d72-093d-4c7d-9bef-1304c9dd0ac3",
+        },
+      }),
+    ).toEqual({
+      kind: "active_job",
+      existingJobId: "f7fc6d72-093d-4c7d-9bef-1304c9dd0ac3",
+    });
+  });
+
+  it("accepts only bounded retry timing from a typed rate limit", () => {
+    expect(
+      refreshAdmissionFailure({
+        code: "RATE_LIMITED",
+        status: 429,
+        fields: { retryAfterSeconds: "60" },
+      }),
+    ).toEqual({ kind: "rate_limited", retryAfterSeconds: 60 });
+    expect(
+      refreshAdmissionFailure({
+        code: "RATE_LIMITED",
+        status: 429,
+        fields: { retryAfterSeconds: "0" },
+      }),
+    ).toBeNull();
+    expect(
+      refreshAdmissionFailure({
+        code: "RATE_LIMITED",
+        status: 429,
+        fields: { retryAfterSeconds: "3601" },
+      }),
+    ).toBeNull();
+    expect(
+      refreshAdmissionFailure({
+        code: "CONFLICT",
+        status: 409,
+        fields: { existingJobId: "not-a-uuid" },
+      }),
+    ).toBeNull();
+  });
+
+  it("counts down without extending a retry window", () => {
+    expect(remainingRetrySeconds(61_000, 1_000)).toBe(60);
+    expect(remainingRetrySeconds(2_000, 2_000)).toBe(0);
+    expect(remainingRetrySeconds(1_999, 2_000)).toBe(0);
   });
 });

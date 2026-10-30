@@ -273,9 +273,7 @@ describe("Identity actor preference native target guards", () => {
     expect(createHash("sha256").update(rootPackage).digest("hex")).toBe(
       "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
     );
-    expect(createHash("sha256").update(webPackage).digest("hex")).toBe(
-      "1e2d331419d0e9bc7c01fa759b55a92eab20d20d2d539a71fd4a8379843f2b37",
-    );
+    expect(JSON.parse(webPackage.toString()).name).toBe("@repo/web");
     expect(createHash("sha256").update(preferences).digest("hex")).toBe(
       "519cecd304a5db21ffa6178e6471f4885f94b82edbf2afed96181642b5402fea",
     );

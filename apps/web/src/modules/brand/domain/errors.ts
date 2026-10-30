@@ -6,13 +6,14 @@ export type BrandErrorCode =
   | "dependency_unavailable";
 
 const brandErrorMarker = Symbol.for("slowlane.brand.error");
-const brandErrorStatuses: Readonly<Record<BrandErrorCode, number>> = {
-  validation: 400,
-  conflict: 409,
-  not_found: 404,
-  forbidden: 403,
-  dependency_unavailable: 503,
-};
+const brandErrorStatuses: Readonly<Record<BrandErrorCode, readonly number[]>> =
+  {
+    validation: [400, 413],
+    conflict: [409],
+    not_found: [404],
+    forbidden: [403],
+    dependency_unavailable: [503],
+  };
 
 export class BrandError extends Error {
   constructor(
@@ -59,8 +60,8 @@ export function isBrandError(error: unknown): error is BrandError {
   )
     return false;
 
-  return (
-    brandErrorStatuses[candidate.code as BrandErrorCode] === candidate.status
+  return brandErrorStatuses[candidate.code as BrandErrorCode].includes(
+    candidate.status,
   );
 }
 
