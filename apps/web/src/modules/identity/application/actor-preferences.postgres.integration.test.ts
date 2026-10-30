@@ -300,7 +300,7 @@ const pinnedInputHashes: Record<string, string> = {
   "apps/web/src/modules/identity/application/core.ts":
     "58bb06fd45c99e880bfd76d13a320aa10fcb1bc4ec57da099acc8d75d799ff6a",
   "apps/web/src/modules/identity/infrastructure/native-postgres.integration.test.ts":
-    "95ea124ef83a4b159d7fe59be9b34e3decc6ec40f0b985c8271bd70a6ef72f8c",
+    "1919deda3030d791bcd18d2a4446971e368daf6590cf3e61fe52b5f05255000e",
   "apps/web/src/modules/identity/application/invitation-create.test.ts":
     "83fcb8f6e0c3c268cfbd9e2d333a8d4a65d2545cb0fa797d35ee858dd1081594",
   "apps/web/src/modules/identity/infrastructure/pglite-migrations.test.ts":
@@ -308,7 +308,7 @@ const pinnedInputHashes: Record<string, string> = {
   "apps/web/src/modules/identity/infrastructure/invitations-lifecycle.test.ts":
     "4e1a21eebfb661d529aa1c7f84c61c6ca8ea8f3ad16e3fc91618011f7380cae6",
   "apps/web/src/modules/identity/application/service-workspace-provenance.postgres.integration.test.ts":
-    "0a7a9047cc6827f30cf474c3c6a02975d907863598da3a37f2a479f0b8f462b1",
+    "95f9f9626f34af1d81bd19fd1de1c7e5a146e0a7ba813fc34e56170213b84131",
 };
 
 const nativeOptIn = process.env[configKeys.optIn] === "1";

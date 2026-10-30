@@ -299,6 +299,11 @@ const native = describe.skipIf(!databaseUrl)(
           .filter(Boolean))
           await clientOne.unsafe(statement);
       }
+      // The focused native fixture intentionally pins migrations through 0012;
+      // keep its workspace-create schema aligned with the current app schema.
+      await clientOne.unsafe(
+        "ALTER TABLE identity_operations ADD COLUMN purpose varchar(32) NOT NULL DEFAULT 'workspace_create'",
+      );
     }, 60_000);
 
     afterAll(async () => {
