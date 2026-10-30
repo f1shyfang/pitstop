@@ -483,6 +483,222 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
             );
             return { data: result };
           }
+          if (path.startsWith("angles/") && command.method === "PATCH") {
+            assertFields(body, ["expectedVersion", "name", "description"]);
+            const angleId = requireUuid(
+              command.segments[1],
+              "angleId",
+            ).toLowerCase();
+            const expectedVersion = positiveInteger(
+              body.expectedVersion,
+              "expectedVersion",
+            );
+            const hasName = Object.hasOwn(body, "name");
+            const hasDescription = Object.hasOwn(body, "description");
+            if (!hasName && !hasDescription)
+              throw new PlanningError(
+                "INVALID_INPUT",
+                "At least one angle field must be supplied.",
+                422,
+                { name: ["Supply a name or description."] },
+              );
+            const validatedName = hasName
+              ? validateAngleName(body.name)
+              : undefined;
+            const description = hasDescription
+              ? validateAngleDescription(body.description)
+              : undefined;
+            const key = requireKey(command.idempotencyKey);
+            const operation = `angle.${angleId}.update`;
+            const inputHash = planningCanonicalInputHash({
+              workspaceId,
+              angleId,
+              expectedVersion,
+              ...(validatedName ? { name: validatedName.name } : {}),
+              ...(hasDescription ? { description } : {}),
+            });
+            const claimed = await claimPlanningMutation(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+            );
+            if (!claimed)
+              return {
+                data: await replayPlanningMutation(
+                  connection,
+                  workspaceId,
+                  actor.userId,
+                  operation,
+                  key,
+                  inputHash,
+                ),
+              };
+
+            const target = await repo.getAngleLifecycleTarget(
+              workspaceId,
+              angleId,
+            );
+            if (!target)
+              throw new PlanningError("NOT_FOUND", "Angle not found.", 404);
+            await resolveActiveAudience(target.audience_id);
+            const changed = await repo.updateAngleLifecycle({
+              workspaceId,
+              angleId,
+              audienceId: target.audience_id,
+              expectedVersion,
+              ...(validatedName ? { name: validatedName.name } : {}),
+              ...(hasDescription ? { description } : {}),
+            });
+            if (
+              changed.kind === "missing" ||
+              changed.kind === "audience_changed"
+            )
+              throw new PlanningError("NOT_FOUND", "Angle not found.", 404);
+            if (changed.kind === "version_conflict")
+              throw new PlanningError(
+                "VERSION_CONFLICT",
+                "The angle changed. Reload and try again.",
+                409,
+              );
+            if (changed.kind === "archived")
+              throw new PlanningError(
+                "INVALID_TRANSITION",
+                "Archived angles cannot be edited.",
+                409,
+              );
+            if (changed.kind === "duplicate_name")
+              throw new PlanningError(
+                "VERSION_CONFLICT",
+                "An angle with this name already exists for the audience.",
+                409,
+                {
+                  name: ["Choose a different angle name."],
+                  ...(changed.existingAngleId
+                    ? { existingAngleId: [changed.existingAngleId] }
+                    : {}),
+                },
+              );
+            const result = angleDto(changed.angle);
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "angle.updated",
+              "angle",
+              changed.angle.id,
+              {
+                fields: [
+                  ...(hasName ? ["name"] : []),
+                  ...(hasDescription ? ["description"] : []),
+                ],
+              },
+            );
+            await storePlanningMutationResult(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+              result,
+            );
+            return { data: result };
+          }
+          if (
+            path.startsWith("angles/") &&
+            path.endsWith("/archive") &&
+            command.method === "POST"
+          ) {
+            assertFields(body, ["expectedVersion"]);
+            const angleId = requireUuid(
+              command.segments[1],
+              "angleId",
+            ).toLowerCase();
+            const expectedVersion = positiveInteger(
+              body.expectedVersion,
+              "expectedVersion",
+            );
+            const key = requireKey(command.idempotencyKey);
+            const operation = `angle.${angleId}.archive`;
+            const inputHash = planningCanonicalInputHash({
+              workspaceId,
+              angleId,
+              expectedVersion,
+            });
+            const claimed = await claimPlanningMutation(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+            );
+            if (!claimed)
+              return {
+                data: await replayPlanningMutation(
+                  connection,
+                  workspaceId,
+                  actor.userId,
+                  operation,
+                  key,
+                  inputHash,
+                ),
+              };
+
+            const target = await repo.getAngleLifecycleTarget(
+              workspaceId,
+              angleId,
+            );
+            if (!target)
+              throw new PlanningError("NOT_FOUND", "Angle not found.", 404);
+            await resolveActiveAudience(target.audience_id);
+            const archived = await repo.archiveAngleLifecycle({
+              workspaceId,
+              angleId,
+              audienceId: target.audience_id,
+              expectedVersion,
+            });
+            if (
+              archived.kind === "missing" ||
+              archived.kind === "audience_changed"
+            )
+              throw new PlanningError("NOT_FOUND", "Angle not found.", 404);
+            if (archived.kind === "version_conflict")
+              throw new PlanningError(
+                "VERSION_CONFLICT",
+                "The angle changed. Reload and try again.",
+                409,
+              );
+            if (archived.kind === "already_archived")
+              throw new PlanningError(
+                "INVALID_TRANSITION",
+                "This angle is already archived.",
+                409,
+              );
+            const result = angleDto(archived.angle);
+            await recordAudit(
+              tx,
+              context.workspaceId,
+              actor.userId,
+              "angle.archived",
+              "angle",
+              archived.angle.id,
+              {},
+            );
+            await storePlanningMutationResult(
+              connection,
+              workspaceId,
+              actor.userId,
+              operation,
+              key,
+              inputHash,
+              result,
+            );
+            return { data: result };
+          }
           if (path === "campaigns" && command.method === "GET") {
             const pageSize = boundedPageSize(command.query.get("pageSize"));
             const cursor = decodeCursor(
@@ -1376,13 +1592,13 @@ async function replayPlanningMutation(
   if (prior?.input_hash !== inputHash)
     throw new PlanningError(
       "IDEMPOTENCY_CONFLICT",
-      "This key was already used for different audience changes.",
+      "This key was already used for a different Planning change.",
       409,
     );
   if (prior.result !== null) return prior.result;
   throw new PlanningError(
     "VERSION_CONFLICT",
-    "The earlier audience change is still being reconciled.",
+    "The earlier Planning change is still being reconciled.",
     409,
   );
 }
