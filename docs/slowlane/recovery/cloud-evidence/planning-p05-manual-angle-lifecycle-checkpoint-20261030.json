@@ -1,7 +1,7 @@
 {
   "schema": "slowlane-planning-p05-manual-angle-lifecycle-checkpoint/v1",
-  "recordedAtUTC": "2026-10-30T02:06:23.342522+00:00",
-  "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_PASS_PUBLICATION_CI_PENDING_REAL_ACCEPTANCE_OPEN",
+  "recordedAtUTC": "2026-10-30T02:34:26.784439+00:00",
+  "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_CI_PASS_MAIN_MERGED_REAL_ACCEPTANCE_OPEN",
   "plan": "docs/slowlane/recovery/planning-p05-manual-angle-lifecycle-plan-20261030.md",
   "planAuthor": "424e7fca8a39f13ed9b8e1f616d84e25457ea336",
   "planIntegratedAt": "95bf07474b09fb56e8931cfed8b4e5eacdbd8dce",
@@ -286,6 +286,18 @@
       "focusedPassed": 60,
       "focusedFiles": 9,
       "qualification": "Current composed focused tests, lint, type generation and full TypeScript pass; required new portable cases are still being added and need final follow-up/review."
+    },
+    "prepublicationCheckpoint": {
+      "recordedAtUTC": "2026-10-30T02:06:23.342522+00:00",
+      "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_PASS_PUBLICATION_CI_PENDING_REAL_ACCEPTANCE_OPEN",
+      "sourcePublication": {
+        "status": "PENDING",
+        "qualification": "Planning source and evidence not yet published; Root will independently review docs before publication and source-integration PR."
+      },
+      "fullCI": {
+        "status": "PENDING"
+      },
+      "qualification": "Historical source/evidence checkpoint before publication; prior PENDING states retained."
     }
   },
   "latestMainReconciliation": {
@@ -390,8 +402,21 @@
     "qualification": "Final two amended test files passed plus lint, type generation and full TypeScript. Prior 60/9 Root run is preserved separately; overlapping run counts are not summed."
   },
   "sourcePublication": {
-    "status": "PENDING",
-    "qualification": "Planning source and evidence not yet published; Root will independently review docs before publication and source-integration PR."
+    "status": "REMOTELY_VERIFIED",
+    "sourceHead": "932682de545a75d6e9286750678f5429186caf9d",
+    "branches": [
+      "MichaelF/slowlane-cloud-integration-20261026",
+      "MichaelF/slowlane-planning-p05-integration-20261030"
+    ],
+    "qualification": "Source head932 and merged main were remotely verified. The complete main tree equals the tested932 tree. Final docs-only checkpoint publication on cloud is separate; PR41 source head remains fixed.",
+    "remoteRefs": {
+      "refs/heads/MichaelF/slowlane-cloud-integration-20261026": "932682de545a75d6e9286750678f5429186caf9d",
+      "refs/heads/MichaelF/slowlane-planning-p05-integration-20261030": "932682de545a75d6e9286750678f5429186caf9d",
+      "refs/heads/main": "c88fddda0d39e96d404eed3b828bf898c5dc854d"
+    },
+    "mainMerge": "c88fddda0d39e96d404eed3b828bf898c5dc854d",
+    "evidenceFile": "/workspace/slowlane-private-mvp-20261030/planning-p05/main-merge-publication.json",
+    "evidenceSha256": "a7324ff0fd837ed70dfb427075765142c7e6fec68f0becae470c9162b00fe348"
   },
   "canonicalBuild": {
     "status": "PASS",
@@ -423,10 +448,93 @@
     }
   },
   "fullCI": {
-    "status": "PENDING"
+    "sourceHead": "932682de545a75d6e9286750678f5429186caf9d",
+    "status": "COMPLETED",
+    "checks": {
+      "lint": "PASS",
+      "types": "PASS",
+      "tests": "PASS",
+      "build": "PASS"
+    },
+    "runs": [
+      {
+        "scope": "PR41",
+        "runId": 40990039785,
+        "jobId": 123849957802,
+        "status": "COMPLETED",
+        "checks": {
+          "lint": "PASS",
+          "types": "PASS",
+          "tests": "PASS",
+          "build": "PASS"
+        },
+        "conclusion": "SUCCESS",
+        "sourceHead": "932682de545a75d6e9286750678f5429186caf9d",
+        "web": {
+          "passed": 1350,
+          "skipped": 181,
+          "todo": 11,
+          "passedFiles": 211,
+          "skippedFiles": 20
+        },
+        "packagesPassed": 34,
+        "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/github-ci-green-123849957802.log",
+        "sha256": "0a0279398fe978dc10dac4b48230b4354493e18295ef593f3635bbf38c0729a3"
+      },
+      {
+        "scope": "cloud",
+        "runId": 40989977169,
+        "jobId": 123849750609,
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS",
+        "sourceHead": "932682de545a75d6e9286750678f5429186caf9d",
+        "checks": {
+          "lint": "PASS",
+          "types": "PASS",
+          "tests": "PASS",
+          "build": "PASS"
+        },
+        "web": {
+          "passed": 1350,
+          "skipped": 181,
+          "todo": 11,
+          "passedFiles": 211,
+          "skippedFiles": 20
+        },
+        "packagesPassed": 34,
+        "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/github-ci-green-123849750609.log",
+        "sha256": "f2dbc9b1e8ba66e50174708c9f22ff9d835d4f50c66696dc10e8f6e1f066654f"
+      },
+      {
+        "scope": "Planning integration",
+        "runId": 40989977007,
+        "jobId": 123849750066,
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS",
+        "sourceHead": "932682de545a75d6e9286750678f5429186caf9d",
+        "checks": {
+          "lint": "PASS",
+          "types": "PASS",
+          "tests": "PASS",
+          "build": "PASS"
+        },
+        "web": {
+          "passed": 1350,
+          "skipped": 181,
+          "todo": 11,
+          "passedFiles": 211,
+          "skippedFiles": 20
+        },
+        "packagesPassed": 34,
+        "log": "/workspace/slowlane-private-mvp-20261030/planning-p05/github-ci-green-123849750066.log",
+        "sha256": "3d38e930903064939435a202a8250c81b033b9814fa7244225162e0c42861aff"
+      }
+    ],
+    "qualification": "All three PR41/cloud/Planning integration runs succeeded at exact932. Counts describe each run separately and are not summed. Skipped/TODO tests remain explicit; no real/native journey acceptance follows.",
+    "conclusion": "SUCCESS"
   },
   "remainingGates": [
-    "Source/docs publication, current-main integration and CI remain pending.",
+    "Final docs-only checkpoint requires Root independent review and cloud publication; bounded source is merged with exact-source green CI.",
     "Native PostgreSQL concurrency for angle edit/archive versus review/approval lock ordering remains OPEN; PGlite does not establish row-lock waits.",
     "Real authenticated browser save/reload/readback and persisted state acceptance remain OPEN.",
     "Actual Identity membership and Intelligence audience integration remain OPEN; portable runtime tests mock these boundaries.",
@@ -511,5 +619,102 @@
       "apps/web/src/modules/planning/presentation/http.test.ts"
     ],
     "authorByteEquivalence": "Root independent whole-composition review confirmed author398/256/e926/e176/5b/437 equivalence."
+  },
+  "publishedSourceEquivalence": {
+    "reviewedSource": "36e7708b2fccd93d1e4ef82a189d1ea403af88fa",
+    "publishedSource": "932682de545a75d6e9286750678f5429186caf9d",
+    "allEightSourcePathsByteIdentical": true,
+    "files": [
+      {
+        "path": "apps/web/src/components/fastlane/strategy.test.tsx",
+        "sha256": "b54e84126030e1cd792f2ff87574d2a1bdca67094dd2dabab91b6928451a45b2"
+      },
+      {
+        "path": "apps/web/src/components/fastlane/strategy.tsx",
+        "sha256": "6d25c44444f552d25f845eec4ef781b401a3416d396612a3e6b49150602ad7f6"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/angle-lifecycle-runtime.test.ts",
+        "sha256": "decbf5f6b8a886cbae03b596daad472347204b1040b1a601f094a2d9d15c9d0f"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/angle-lifecycle-sql.test.ts",
+        "sha256": "86de5e0c0d4a9eb5cd22326c619cbd99ea5b6387cc73e462554264869238c751"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/audit-actions.ts",
+        "sha256": "a0df447db88ebb52962f9f319c4fdc95fa69b4fbd31e65c316850b43b39cfd20"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/identity-runtime.ts",
+        "sha256": "4b43d535cbf41557e726d4a362d4d4a1247d438dc8c41786a96700a8385d85da"
+      },
+      {
+        "path": "apps/web/src/modules/planning/infrastructure/postgres-repository.ts",
+        "sha256": "91f1fe02d1f02ffcdd59fe780dfbfaf869f50fad0fd22f1f6900c51d266b7650"
+      },
+      {
+        "path": "apps/web/src/modules/planning/presentation/http.test.ts",
+        "sha256": "78106bb06c6e102cb4246f18ccc525017ea91ea04a7cfd09a0f97c3a8bace262"
+      }
+    ]
+  },
+  "sourceIntegrationPR": {
+    "number": 41,
+    "url": "https://github.com/f1shyfang/fastlane-proj/pull/41",
+    "status": "MERGED",
+    "baseSource": "6cee66af2f2e38aa7515fe89bb9268bda3f374a4",
+    "headSource": "932682de545a75d6e9286750678f5429186caf9d",
+    "mergeMainSHA": "c88fddda0d39e96d404eed3b828bf898c5dc854d",
+    "testedTree": "a7a0db30052c5e9ea912a48804facbe5133fac95",
+    "mainTree": "a7a0db30052c5e9ea912a48804facbe5133fac95",
+    "treesIdentical": true,
+    "deleteBranchOnMerge": false
+  },
+  "preservationAudit": {
+    "status": "POST_RESTORATION_VERIFIED",
+    "independentReview": "PASS_GPT_6_1_SOL",
+    "evidenceFile": "/workspace/slowlane-private-mvp-20261030/planning-p05/preservation-after-restore.json",
+    "evidenceSha256": "4bedb4b474a04fea08d49dc68b79d9ac4bad35dac04d8cfe318f0e783405deb5",
+    "observedAtUTC": "2026-10-30T02:32:17.055729+00:00",
+    "restoredMissingHeads": {
+      "handoff": 1,
+      "originalTransfer": 7,
+      "normalizedHistorical": 82,
+      "forceOrExistingRefRewind": false
+    },
+    "historicalTrackingRefsPresent": 184,
+    "originalTransferRefsExact": 29,
+    "tagsMatched": 7,
+    "handoff": "49c28b535e14049ac63bc78f8ab96661f5a6be15",
+    "main": "c88fddda0d39e96d404eed3b828bf898c5dc854d",
+    "advancedHistoricalRefsRetained": [
+      {
+        "ref": "refs/heads/MichaelF/brand-kit-cloud-20261026",
+        "snapshot": "1e3651ff43b654a91cab9a6de3673eea655a71c3",
+        "actual": "a636febc75a02a14473cdd3c20513869297ece29"
+      },
+      {
+        "ref": "refs/heads/MichaelF/slowlane-cloud-integration-20261026",
+        "snapshot": "7b66dbb33639b6114f392b6c4d064294bb9e250a",
+        "actual": "932682de545a75d6e9286750678f5429186caf9d"
+      },
+      {
+        "ref": "refs/heads/MichaelF/slowlane-workspace-session-integration-20261030",
+        "snapshot": "7b66dbb33639b6114f392b6c4d064294bb9e250a",
+        "actual": "641ef5f6e9bc1b1c64c9516ca3b95c6cbe94abc4"
+      }
+    ],
+    "independentRepeatObservation": {
+      "observedAtUTC": [
+        "2026-10-30T02:32:46.033153Z",
+        "2026-10-30T02:33:17.549018Z"
+      ],
+      "identicalRawSha256": "943462ad38ba9cd6b31e5f3f8546f0b551989f8b22078ea389f6655c4980b595",
+      "source": "Root supplied independent auditor outcome."
+    },
+    "unverifiedOriginal16120PublishedOrIntegrated": false,
+    "unknownOtherWriterPauseConfirmed": false,
+    "qualification": "Post-restoration observations only. Restored refs are provenance, not acceptance. Original inventory included local and origin-tracking refs; it did not prove every local branch was a remote head. The actor responsible for missing heads is unknown; external cleanup pause is not confirmed. No claim of future global stability or that all writers are paused."
   }
 }

@@ -225,7 +225,7 @@
       }
     },
     "planningP05ManualAngleLifecycle": {
-      "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_PASS_PUBLICATION_CI_PENDING",
+      "status": "BOUNDED_SOURCE_PORTABLE_TYPES_BUILD_CI_PASS_MAIN_MERGED",
       "qaBaseline": "1a4a5c3097f809e344b3a0e312d08d8abd633f7a",
       "plan": "docs/slowlane/recovery/planning-p05-manual-angle-lifecycle-plan-20261030.md",
       "backendSourceReview": "PASS",
@@ -233,8 +233,8 @@
       "sqlTestReview": "PASS",
       "runtimeStrategyFinalTests": "PASS_REQUIRED_PORTABLE_COVERAGE_CLOSED",
       "composedSourceReview": "PASS",
-      "focusedTypesBuildCI": "FINAL_AMENDMENT_FOCUSED_TYPES_PASS_BUILD_PRODUCT_EQUIVALENT_CI_PENDING",
-      "sourcePublication": "PENDING",
+      "focusedTypesBuildCI": "PASS_BOUNDED_SCOPE",
+      "sourcePublication": "REMOTELY_VERIFIED_AT_932_MAIN_C88",
       "realBrowserAcceptance": "OPEN",
       "nativeConcurrencyAcceptance": "OPEN",
       "reviewApprovalCompositionAcceptance": "OPEN",
@@ -248,7 +248,29 @@
       "build": "PASS_AT_679_PRODUCT_BYTES_UNCHANGED_BY_TEST_AMENDMENTS",
       "priorRootFocusedPassed": 60,
       "priorRootFocusedFiles": 9,
-      "testCountsQualification": "Separate overlapping runs; do not sum."
+      "testCountsQualification": "Separate overlapping runs; do not sum.",
+      "publishedSource": "932682de545a75d6e9286750678f5429186caf9d",
+      "sourceIntegrationPR": {
+        "number": 41,
+        "status": "MERGED",
+        "mergeMainSHA": "c88fddda0d39e96d404eed3b828bf898c5dc854d",
+        "mainTreeIdenticalToTested932": true
+      },
+      "fullCI": {
+        "sourceHead": "932682de545a75d6e9286750678f5429186caf9d",
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS",
+        "runIds": [
+          40990039785,
+          40989977169,
+          40989977007
+        ],
+        "webPassedPerRun": 1350,
+        "webSkippedPerRun": 181,
+        "webTodoPerRun": 11,
+        "packagesPassedPerRun": 34
+      },
+      "preservationAudit": "POST_RESTORATION_VERIFIED_PROVENANCE_ONLY_EXTERNAL_PAUSE_UNCONFIRMED"
     }
   },
   "regressionEvidence": {
@@ -728,7 +750,7 @@
       "acceptanceEvidence": [],
       "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
       "sourceCheckpoint": "docs/slowlane/recovery/cloud-evidence/planning-p05-manual-angle-lifecycle-checkpoint-20261030.json",
-      "sourceQualification": "Bounded source/portable/type/build PASS; publication and CI pending. Native concurrency, actual Identity/Intelligence, real browser and review/approval composition acceptance remain OPEN."
+      "sourceQualification": "Bounded source/portable/type/build/CI PASS and PR41 merged; native concurrency, actual Identity/Intelligence, real browser and review/approval composition acceptance remain OPEN."
     },
     {
       "id": "Planning-P06",
