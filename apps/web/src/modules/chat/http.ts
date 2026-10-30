@@ -67,7 +67,17 @@ export function createHistoryHandler(deps: {
         const saved = await deps
           .repository()
           .create({ userId, workspace }, chat);
-        return Response.json(saved, {
+        const visible = deps.library
+          ? {
+              ...saved,
+              messages: await authorizeLibraryHistory(
+                userId,
+                saved.messages,
+                deps.library,
+              ),
+            }
+          : saved;
+        return Response.json(visible, {
           status: 201,
           headers: { "Cache-Control": "no-store" },
         });
