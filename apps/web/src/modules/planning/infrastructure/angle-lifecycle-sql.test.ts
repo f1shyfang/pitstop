@@ -298,7 +298,7 @@ describe("Planning angle lifecycle SQL", () => {
       expect(archivedEdit).toEqual({ kind: "archived" });
       expect(
         (
-          await db.query(
+          await db.query<{ count: number }>(
             "SELECT count(*)::int AS count FROM planning_angles WHERE workspace_id=$1",
             [workspaceId],
           )
@@ -373,7 +373,8 @@ describe("Planning angle lifecycle SQL", () => {
         description: "Other audience may reuse the name",
       });
       expect(crossAudience.angle).toBeTruthy();
-      if (!crossAudience.angle) throw new Error("Expected other-audience angle.");
+      if (!crossAudience.angle)
+        throw new Error("Expected other-audience angle.");
       await db.exec("BEGIN");
       const crossAudienceRename = await repo.updateAngleLifecycle({
         workspaceId,
