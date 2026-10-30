@@ -1,5 +1,7 @@
 # Brand Kit implementation handoff — 26 October 2026 UTC
 
+Current integration verification is recorded in [30 October merge readiness](merge-readiness-2026-10-30.md). The earlier run records below are historical.
+
 Implementation is reviewable on `MichaelF/brand-kit-cloud-20261026`, draft PR #24. No three-step exit or full release is accepted. No merge, deployment, production migration or paid generation occurred.
 
 ## Source and routing
