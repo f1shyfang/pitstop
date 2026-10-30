@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -54,7 +55,7 @@ async function applyMainMigrations(database: PGlite) {
 describe("reconciled migration history", () => {
   it("creates every domain from a fresh database and safely reruns", async () => {
     expect(journal.entries.map((entry) => entry.idx)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7,
+      0, 1, 2, 3, 4, 5, 6, 7, 8,
     ]);
     expect(journal.entries.map((entry) => entry.tag)).toEqual([
       "0000_create_users",
@@ -65,9 +66,10 @@ describe("reconciled migration history", () => {
       "0005_chat_history",
       "0006_recovery_domains",
       "0013_brand_demo_refresh_admission",
+      "0014_billing_pilot_storage_enrollment",
     ]);
     expect(journal.entries[7].when).toBeGreaterThan(journal.entries[6].when);
-    const database = new PGlite({ extensions: { vector } });
+    const database = new PGlite({ extensions: { vector, pgcrypto } });
     try {
       await migrate(drizzle(database), { migrationsFolder });
       await expectDomains(database);
@@ -82,7 +84,7 @@ describe("reconciled migration history", () => {
   }, 30_000);
 
   it("upgrades main's applied history without recreating its tables or losing chats", async () => {
-    const database = new PGlite({ extensions: { vector } });
+    const database = new PGlite({ extensions: { vector, pgcrypto } });
     try {
       await applyMainMigrations(database);
       const appliedMainMigrations = journal.entries
@@ -122,7 +124,7 @@ describe("reconciled migration history", () => {
       const { rows: appliedMigrations } = await database.query(
         "select * from drizzle.__drizzle_migrations",
       );
-      expect(appliedMigrations).toHaveLength(8);
+      expect(appliedMigrations).toHaveLength(9);
       const { rows } = await database.query<{ title: string }>(
         "select title from chat_conversations",
       );

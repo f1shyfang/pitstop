@@ -252,7 +252,11 @@ export async function createWorkspaceWithDb(
       )
       .limit(1);
     if (prior) {
-      if (prior.payloadHash !== hash || !prior.resultWorkspaceId)
+      if (
+        prior.purpose !== "workspace_create" ||
+        prior.payloadHash !== hash ||
+        !prior.resultWorkspaceId
+      )
         throw new IdentityError("CONFLICT", "Operation key was already used.");
       const [ws] = await tx
         .select({
@@ -297,6 +301,7 @@ export async function createWorkspaceWithDb(
     await tx.insert(identityOperations).values({
       actorUserId: actor.userId,
       operationId: input.operationId,
+      purpose: "workspace_create",
       payloadHash: hash,
       resultWorkspaceId: ws.id,
     });

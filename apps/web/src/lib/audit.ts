@@ -140,6 +140,7 @@ export function registerAuditActions<
 
 registerAuditActions("identity", {
   "workspace.created": { targetType: "workspace", metadata: {} },
+  "workspace.pilot_enrolled": { targetType: "workspace", metadata: {} },
   "workspace.renamed": {
     targetType: "workspace",
     metadata: { fields: { kind: "fields", values: ["name"] } },

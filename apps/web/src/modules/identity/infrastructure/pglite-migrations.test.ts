@@ -1,19 +1,32 @@
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appendAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { identityWorkspaces } from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { beginPilotEnrollmentInTransaction } from "@/modules/billing/application/pilot-service";
+import {
+  PILOT_POLICY_HASH,
+  PILOT_POLICY_VERSION,
+} from "@/modules/billing/domain/pilot-policy";
 import {
   bootstrapWithDb,
   createWorkspaceWithDb,
   listWorkspacesWithDb,
 } from "@/modules/identity/application/core";
+import {
+  PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+  recordPilotOwnerEnrollmentIntentInTransaction,
+  verifyPilotOwnerEnrollmentInTransaction,
+} from "@/modules/identity/application/pilot-enrollment";
 import { runInvitationDeliveriesWithDb } from "@/modules/identity/application/run-deliveries";
 import { listMembersWithDb } from "@/modules/identity/application/workspaces";
 import { decodeCursor, encodeCursor } from "@/modules/identity/domain/cursor";
@@ -22,7 +35,7 @@ import {
   userId,
 } from "@/modules/identity/domain/ids";
 
-const database = new PGlite();
+const database = new PGlite({ extensions: { pgcrypto, vector } });
 const owner = "10000000-0000-4000-8000-000000000001";
 const member = "10000000-0000-4000-8000-000000000002";
 const outsider = "10000000-0000-4000-8000-000000000003";
@@ -34,6 +47,11 @@ const ownerActor = {
   clerkUserId: "user_owner",
   sessionId: "session_pglite",
 } as Actor;
+const memberActor = {
+  userId: userId(member),
+  clerkUserId: "user_member",
+  sessionId: "session_pglite_member",
+} as Actor;
 
 async function migrate(name: string) {
   const sql = await readFile(
@@ -41,6 +59,16 @@ async function migrate(name: string) {
     "utf8",
   );
   await database.exec(sql);
+}
+
+async function migrateCanonicalPrefix() {
+  const journal = JSON.parse(
+    await readFile(
+      new URL("../../../../drizzle/meta/_journal.json", import.meta.url),
+      "utf8",
+    ),
+  ) as { entries: Array<{ tag: string }> };
+  for (const entry of journal.entries) await migrate(`${entry.tag}.sql`);
 }
 
 async function seedUsers() {
@@ -55,9 +83,7 @@ async function seedUsers() {
 
 describe("identity migrations on PGlite", () => {
   beforeAll(async () => {
-    await migrate("0000_create_users.sql");
-    await migrate("0001_sudden_salo.sql");
-    await migrate("0003_identity_foundation.sql");
+    await migrateCanonicalPrefix();
     await seedUsers();
     applicationDb = drizzle(database, { schema }) as unknown as AppDb;
   });
@@ -244,6 +270,140 @@ describe("identity migrations on PGlite", () => {
         first.id,
       ]),
     ).toMatchObject({ rows: [{ id: first.id }] });
+    expect(
+      await database.query(
+        "select purpose from identity_operations where actor_user_id=$1 and operation_id=$2",
+        [owner, input.operationId],
+      ),
+    ).toMatchObject({ rows: [{ purpose: "workspace_create" }] });
+    await expect(
+      database.query(
+        "update identity_operations set purpose='pilot_owner_enrollment' where actor_user_id=$1 and operation_id=$2",
+        [owner, input.operationId],
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("records and verifies explicit owner enrollment intent in one SQL transaction", async () => {
+    const target = await createWorkspaceWithDb(applicationDb, ownerActor, {
+      name: "Pilot owner enrollment",
+      operationId: "40000000-0000-4000-8000-000000000002",
+    });
+    const operationId = "40000000-0000-4000-8000-000000000003";
+    const policy = {
+      policyVersion: PILOT_POLICY_VERSION,
+      policyHash: PILOT_POLICY_HASH,
+      disclosureVersion: PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+    } as const;
+    const persistIntent = () =>
+      applicationDb.transaction(async (tx) => {
+        await beginPilotEnrollmentInTransaction(tx, ownerActor);
+        await requireWorkspaceInTransaction(tx, ownerActor, target.id, "owner");
+        await recordPilotOwnerEnrollmentIntentInTransaction(
+          tx,
+          ownerActor,
+          target.id,
+          operationId,
+          policy,
+        );
+      });
+
+    await persistIntent();
+    await persistIntent();
+    for (const assignment of [
+      "payload_hash=repeat('0',64)",
+      "actor_user_id='10000000-0000-4000-8000-000000000002'",
+      "operation_id='40000000-0000-4000-8000-000000000099'",
+      "result_workspace_id=NULL",
+    ]) {
+      await expect(
+        database.query(
+          `UPDATE identity_operations SET ${assignment} WHERE actor_user_id=$1 AND operation_id=$2`,
+          [owner, operationId],
+        ),
+      ).rejects.toThrow("enrollment provenance is immutable");
+    }
+    await expect(
+      database.query(
+        "DELETE FROM identity_operations WHERE actor_user_id=$1 AND operation_id=$2",
+        [owner, operationId],
+      ),
+    ).rejects.toThrow("enrollment operations are permanent");
+    const identity = {
+      actorUserId: owner,
+      operationId,
+      workspaceId: target.id,
+      ...policy,
+    };
+    await applicationDb.transaction(async (tx) => {
+      await expect(
+        verifyPilotOwnerEnrollmentInTransaction(tx, identity),
+      ).resolves.toBe(true);
+      await expect(
+        verifyPilotOwnerEnrollmentInTransaction(tx, {
+          ...identity,
+          workspaceId: workspace,
+        }),
+      ).resolves.toBe(false);
+      await expect(
+        verifyPilotOwnerEnrollmentInTransaction(tx, {
+          actorUserId: owner,
+          operationId: "40000000-0000-4000-8000-000000000001",
+          workspaceId: target.id,
+          ...policy,
+        }),
+      ).resolves.toBe(false);
+    });
+    expect(
+      await database.query(
+        "select count(*)::int as count from identity_audit_events where workspace_id=$1 and action='identity.workspace.pilot_enrolled'",
+        [target.id],
+      ),
+    ).toMatchObject({ rows: [{ count: 1 }] });
+    await expect(
+      createWorkspaceWithDb(applicationDb, ownerActor, {
+        name: "Different operation purpose",
+        operationId,
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(
+      applicationDb.transaction((tx) =>
+        recordPilotOwnerEnrollmentIntentInTransaction(
+          tx,
+          ownerActor,
+          workspace,
+          operationId,
+          policy,
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(
+      applicationDb.transaction((tx) =>
+        recordPilotOwnerEnrollmentIntentInTransaction(
+          tx,
+          ownerActor,
+          target.id,
+          operationId,
+          { ...policy, policyHash: "f".repeat(64) },
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+
+    await database.query(
+      "insert into identity_memberships (workspace_id,user_id) values ($1,$2)",
+      [target.id, member],
+    );
+    await expect(
+      applicationDb.transaction((tx) =>
+        recordPilotOwnerEnrollmentIntentInTransaction(
+          tx,
+          memberActor,
+          target.id,
+          "40000000-0000-4000-8000-000000000004",
+          policy,
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("preserves a selected membership beyond the first hundred during bootstrap", async () => {

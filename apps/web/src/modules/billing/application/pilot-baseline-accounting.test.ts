@@ -235,12 +235,21 @@ describe("pilot capacity backing SQL", () => {
           "identity_dataset_bindings",
         ]),
       );
-      await client.exec(
-        await readFile(
-          new URL("../infrastructure/pilot-schema.sql", import.meta.url),
-          "utf8",
-        ),
-      );
+      if (
+        !canonicalTables.rows.some(
+          (row) => row.tablename === "billing_pilot_grants",
+        )
+      ) {
+        await client.exec(
+          "ALTER TABLE identity_operations ADD COLUMN IF NOT EXISTS purpose varchar(32) NOT NULL DEFAULT 'workspace_create'; ALTER TABLE creative_media ADD COLUMN IF NOT EXISTS quota_ledger_family varchar(8)",
+        );
+        await client.exec(
+          await readFile(
+            new URL("../infrastructure/pilot-schema.sql", import.meta.url),
+            "utf8",
+          ),
+        );
+      }
       const orm = drizzle(client);
       const ids = {
         user: "31000000-0000-4000-8000-000000000001",
@@ -765,6 +774,7 @@ describe("pilot capacity backing SQL", () => {
           owner,
           { operationId: ids.secondOperation, source: "workspace_create" },
           enrollmentLock,
+          { "storage.bytes": storageCollector },
         );
       });
       const afterSecondGrant = await pilotPersistenceSnapshot(client);
@@ -791,6 +801,7 @@ describe("pilot capacity backing SQL", () => {
             owner,
             { operationId: ids.exhaustedOperation, source: "workspace_create" },
             enrollmentLock,
+            { "storage.bytes": storageCollector },
           );
         }),
       ).rejects.toThrow(/used both free pilot workspace slots/);
@@ -916,6 +927,8 @@ describe("pilot capacity backing SQL", () => {
           workspace_id uuid NOT NULL, user_id uuid NOT NULL, UNIQUE (workspace_id, user_id)
         );
         CREATE TABLE users (id uuid PRIMARY KEY);
+        CREATE TABLE creative_media (id uuid PRIMARY KEY, workspace_id uuid, quota_ledger_family varchar(8), reservation_id text);
+        CREATE TABLE creative_media_effects (id uuid PRIMARY KEY);
         CREATE TABLE identity_audit_events (
           id uuid PRIMARY KEY, workspace_id uuid NOT NULL, actor_user_id uuid NOT NULL,
           action varchar(128) NOT NULL, target_type varchar(64) NOT NULL,
@@ -1627,41 +1640,43 @@ describe("pilot capacity backing SQL", () => {
           (id, grant_id, workspace_id, producer, operation_id, job_or_resource_id,
            idempotency_key, intent_json, intent_hash, policy_hash)
         VALUES
-          (${q(p.reservationGood)}, ${q(p.grant2)}, ${q(p.workspace2)}, 'creative', ${q(p.reservationOperationGood)}, ${q(p.media)},
+          (${q(p.reservationGood)}, ${q(p.grant2)}, ${q(p.workspace2)}, 'intelligence', ${q(p.reservationOperationGood)}, ${q(p.media)},
            'reservation-good', '{}', ${q(intentHash)}, ${q(policyHash)}),
-          (${q(p.reservationBad)}, ${q(p.grant2)}, ${q(p.workspace2)}, 'creative', ${q(p.reservationOperationBad)}, ${q(p.badResource)},
+          (${q(p.reservationBad)}, ${q(p.grant2)}, ${q(p.workspace2)}, 'intelligence', ${q(p.reservationOperationBad)}, ${q(p.badResource)},
            'reservation-bad', '{}', ${q(intentHash)}, ${q(policyHash)});
         INSERT INTO billing_pilot_reservation_lines
           (reservation_id, workspace_id, meter, requested, held)
-        VALUES (${q(p.reservationGood)}, ${q(p.workspace2)}, 'storage.bytes', 1, 1);
-        INSERT INTO billing_pilot_resource_allocations
-          (id, workspace_id, grant_id, meter, producer, resource_kind, resource_id, current_generation, row_version)
-        VALUES (${q(p.allocationGood)}, ${q(p.workspace2)}, ${q(p.grant2)}, 'storage.bytes', 'creative', 'creative_media', ${q(p.media)}, 1, 1);
-        INSERT INTO billing_pilot_allocation_generations
-          (allocation_id, generation, workspace_id, grant_id, meter, backing, reservation_id,
-           birth_operation_id, state, quantity, current_effect_id, row_version)
-        VALUES (${q(p.allocationGood)}, 1, ${q(p.workspace2)}, ${q(p.grant2)}, 'storage.bytes', 'pilot_reservation',
-          ${q(p.reservationGood)}, ${q(p.reservationOperationGood)}, 'held', 1, NULL, 1);
+        VALUES (${q(p.reservationGood)}, ${q(p.workspace2)}, 'intelligence.competitors', 1, 1);
         INSERT INTO billing_pilot_settlement_evidence
           (reservation_id, workspace_id, evidence_version, producer, producer_operation_id,
            evidence_revision, result_hash, outcome)
-        VALUES (${q(p.reservationBad)}, ${q(p.workspace2)}, 1, 'creative', ${q(p.reservationOperationBad)},
+        VALUES (${q(p.reservationBad)}, ${q(p.workspace2)}, 1, 'intelligence', ${q(p.reservationOperationBad)},
           'released-before-generation', ${q(evidenceHash)}, 'release');
         INSERT INTO billing_pilot_reservation_lines
           (reservation_id, workspace_id, meter, requested, held, released, producer_version,
            evidence_revision, result_hash, evidence_id, resource_id)
-        VALUES (${q(p.reservationBad)}, ${q(p.workspace2)}, 'storage.bytes', 1, 0, 1, 1,
+        VALUES (${q(p.reservationBad)}, ${q(p.workspace2)}, 'intelligence.competitors', 1, 0, 1, 1,
           'released-before-generation', ${q(evidenceHash)}, 'evidence-1', ${q(p.badResource)});
       `);
+      await embedded.exec(`BEGIN;
+        INSERT INTO billing_pilot_resource_allocations
+          (id, workspace_id, grant_id, meter, producer, resource_kind, resource_id, current_generation, row_version)
+        VALUES (${q(p.allocationGood)}, ${q(p.workspace2)}, ${q(p.grant2)}, 'intelligence.competitors', 'intelligence', 'competitor', ${q(p.media)}, 1, 1);
+        INSERT INTO billing_pilot_allocation_generations
+          (allocation_id, generation, workspace_id, grant_id, meter, backing, reservation_id,
+           birth_operation_id, state, quantity, current_effect_id, row_version)
+        VALUES (${q(p.allocationGood)}, 1, ${q(p.workspace2)}, ${q(p.grant2)}, 'intelligence.competitors', 'pilot_reservation',
+          ${q(p.reservationGood)}, ${q(p.reservationOperationGood)}, 'held', 1, NULL, 1);
+COMMIT;`);
       await embedded.exec("BEGIN");
       await embedded.exec(`INSERT INTO billing_pilot_resource_allocations
         (id, workspace_id, grant_id, meter, producer, resource_kind, resource_id, current_generation, row_version)
-        VALUES (${q(p.allocationBad)}, ${q(p.workspace2)}, ${q(p.grant2)}, 'storage.bytes', 'creative', 'creative_media', ${q(p.badResource)}, 1, 1);`);
+        VALUES (${q(p.allocationBad)}, ${q(p.workspace2)}, ${q(p.grant2)}, 'intelligence.competitors', 'intelligence', 'competitor', ${q(p.badResource)}, 1, 1);`);
       await expect(
         embedded.exec(`INSERT INTO billing_pilot_allocation_generations
         (allocation_id, generation, workspace_id, grant_id, meter, backing, reservation_id,
          birth_operation_id, state, quantity, current_effect_id, row_version)
-        VALUES (${q(p.allocationBad)}, 1, ${q(p.workspace2)}, ${q(p.grant2)}, 'storage.bytes', 'pilot_reservation',
+        VALUES (${q(p.allocationBad)}, 1, ${q(p.workspace2)}, ${q(p.grant2)}, 'intelligence.competitors', 'pilot_reservation',
           ${q(p.reservationBad)}, ${q(p.reservationOperationBad)}, 'held', 1, NULL, 1);`),
       ).rejects.toThrow(/reservation allocation birth proof mismatch/);
       await embedded.exec("ROLLBACK");

@@ -124,6 +124,7 @@ describe("workspace media byte quota PGlite contract", () => {
       "media-quota-test-token-012345678901234567890123";
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
     serviceCapability = serviceCapabilityForCli("creative.jobs.run");
+    await client.exec("CREATE TABLE identity_workspaces (id uuid PRIMARY KEY)");
     await client.exec("CREATE TABLE billing_accounts (id uuid PRIMARY KEY)");
     await client.query("INSERT INTO billing_accounts(id) VALUES ($1)", [
       accountId,

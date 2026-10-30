@@ -39,6 +39,7 @@ import {
   verifyCreativeMediaRecoveryScope,
 } from "./media/media-quota-evidence";
 import { createCreativeMediaRuntime } from "./media/media-runtime";
+import { createCreativeMediaQuotaTerminalReconciler } from "./media/media-storage-quota-facade";
 import type { MediaQuotaTerminalReconciler } from "./media/postgres-media-recovery-repository";
 import { createRequestMediaQuota } from "./media/request-media-quota";
 import { createS3PrivateMediaStorageFromEnv } from "./media/s3-private-storage";
@@ -298,11 +299,8 @@ export function getCreativeRuntime() {
             identity: sharedCreativeIdentity,
             billing: mediaBilling,
           }),
-        terminalQuotaReconcile: (tx, facts) =>
-          mediaBilling.mediaQuota.reconcileVerifiedUpload(
-            tx as import("@/lib/db").AppTx,
-            facts,
-          ),
+        terminalQuotaReconcile:
+          createCreativeMediaQuotaTerminalReconciler(mediaBilling),
       },
     });
     return activeRuntime;

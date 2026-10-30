@@ -358,6 +358,7 @@ CREATE TABLE billing_pilot_allocation_generations (
   state varchar(16) NOT NULL,
   quantity bigint NOT NULL,
   current_effect_id uuid,
+  current_storage_effect_id uuid,
   row_version bigint NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT billing_pilot_allocation_generations_pk PRIMARY KEY (allocation_id, generation),
@@ -372,6 +373,7 @@ CREATE TABLE billing_pilot_allocation_generations (
     REFERENCES billing_pilot_reservation_lines(reservation_id, workspace_id, meter) ON DELETE RESTRICT,
   CONSTRAINT billing_pilot_allocation_generations_opening_unique UNIQUE (opening_header_id, meter, opening_entry_ordinal),
   CONSTRAINT billing_pilot_allocation_generations_reservation_unique UNIQUE (reservation_id, meter),
+  CONSTRAINT billing_pilot_allocation_generations_meter_effect_check CHECK ((meter='storage.bytes' AND current_effect_id IS NULL) OR (meter<>'storage.bytes' AND current_storage_effect_id IS NULL)),
   CONSTRAINT billing_pilot_allocation_generations_effect_backing_check CHECK (
     (backing='opening_capacity' AND opening_header_id IS NOT NULL AND opening_entry_ordinal IS NOT NULL AND reservation_id IS NULL) OR
     (backing='pilot_reservation' AND reservation_id IS NOT NULL AND opening_header_id IS NULL AND opening_entry_ordinal IS NULL)
@@ -1210,14 +1212,64 @@ $$;
 CREATE TRIGGER billing_pilot_allocation_generations_birth_guard BEFORE INSERT ON billing_pilot_allocation_generations
 FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_validate_generation_birth();
 
+CREATE TABLE billing_pilot_storage_effects (
+  id uuid PRIMARY KEY,
+  allocation_id uuid NOT NULL,
+  generation bigint NOT NULL,
+  workspace_id uuid NOT NULL,
+  grant_id uuid NOT NULL,
+  meter varchar(80) NOT NULL DEFAULT 'storage.bytes',
+  producer varchar(24) NOT NULL DEFAULT 'creative',
+  media_id uuid NOT NULL REFERENCES creative_media(id) ON DELETE RESTRICT,
+  actor_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  kind varchar(16) NOT NULL,
+  before_state varchar(16),
+  after_state varchar(16) NOT NULL,
+  units bigint NOT NULL,
+  binding_hash varchar(64) NOT NULL,
+  object_version text,
+  checksum_sha256 varchar(64),
+  predecessor_id uuid REFERENCES billing_pilot_storage_effects(id) ON DELETE RESTRICT,
+  previous_version bigint NOT NULL,
+  source_effect_id uuid REFERENCES creative_media_effects(id) ON DELETE RESTRICT,
+  audit_id uuid NOT NULL UNIQUE REFERENCES identity_audit_events(id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT billing_pilot_storage_effects_scope_unique UNIQUE(id,allocation_id,generation,workspace_id,grant_id,meter),
+  CONSTRAINT billing_pilot_storage_effects_kind_unique UNIQUE(allocation_id,generation,kind),
+  CONSTRAINT billing_pilot_storage_effects_generation_fk FOREIGN KEY(allocation_id,generation,workspace_id,grant_id,meter) REFERENCES billing_pilot_allocation_generations(allocation_id,generation,workspace_id,grant_id,meter) ON DELETE RESTRICT,
+  CONSTRAINT billing_pilot_storage_effects_meter_check CHECK(meter='storage.bytes' AND producer='creative'),
+  CONSTRAINT billing_pilot_storage_effects_units_check CHECK(units BETWEEN 1 AND 9000000000000000 AND previous_version>=0 AND binding_hash ~ '^[0-9a-f]{64}$'),
+  CONSTRAINT billing_pilot_storage_effects_capture_check CHECK((kind='capture' AND object_version IS NOT NULL AND checksum_sha256 IS NOT NULL AND checksum_sha256 ~ '^[0-9a-f]{64}$') OR (kind<>'capture' AND object_version IS NULL AND checksum_sha256 IS NULL)),
+  CONSTRAINT billing_pilot_storage_effects_state_check CHECK(
+    (kind='hold' AND before_state IS NULL AND after_state='held' AND predecessor_id IS NULL AND source_effect_id IS NULL) OR
+    (kind='capture' AND before_state IS NOT NULL AND before_state='held' AND after_state='used' AND predecessor_id IS NOT NULL AND source_effect_id IS NULL) OR
+    (kind='release_held' AND before_state IS NOT NULL AND before_state='held' AND after_state='released' AND predecessor_id IS NOT NULL AND source_effect_id IS NOT NULL) OR
+    (kind='release_used' AND before_state IS NOT NULL AND before_state='used' AND after_state='released' AND predecessor_id IS NOT NULL AND source_effect_id IS NOT NULL)
+  )
+);
+ALTER TABLE billing_pilot_allocation_generations ADD CONSTRAINT billing_pilot_allocation_generations_storage_effect_fk
+  FOREIGN KEY(current_storage_effect_id,allocation_id,generation,workspace_id,grant_id,meter)
+  REFERENCES billing_pilot_storage_effects(id,allocation_id,generation,workspace_id,grant_id,meter) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+
 CREATE FUNCTION public.billing_pilot_guard_allocation_generation()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 DECLARE
   effect_row billing_pilot_capacity_effects%ROWTYPE;
+  storage_row billing_pilot_storage_effects%ROWTYPE;
 BEGIN
   IF TG_OP='DELETE' THEN RAISE EXCEPTION 'pilot allocation generations are permanent' USING ERRCODE='55000'; END IF;
+  IF OLD.meter='storage.bytes' THEN
+    IF (to_jsonb(NEW)-ARRAY['state','row_version','current_storage_effect_id']) IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['state','row_version','current_storage_effect_id']) OR NEW.row_version<>OLD.row_version+1 OR NEW.current_storage_effect_id IS NULL THEN
+      RAISE EXCEPTION 'pilot storage generation provenance is immutable' USING ERRCODE='55000';
+    END IF;
+    SELECT * INTO storage_row FROM billing_pilot_storage_effects WHERE id=NEW.current_storage_effect_id AND allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter;
+    IF NOT FOUND OR storage_row.previous_version<>OLD.row_version OR storage_row.predecessor_id IS DISTINCT FROM OLD.current_storage_effect_id OR storage_row.after_state<>NEW.state OR storage_row.units<>NEW.quantity OR NOT ((storage_row.kind='hold' AND OLD.state='held' AND NEW.state='held' AND OLD.current_storage_effect_id IS NULL) OR (storage_row.before_state=OLD.state AND ((OLD.state='held' AND NEW.state IN ('used','released')) OR (OLD.state='used' AND NEW.state='released')))) THEN
+      RAISE EXCEPTION 'pilot storage generation transition lacks exact byte effect' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+  END IF;
   IF NEW.allocation_id IS DISTINCT FROM OLD.allocation_id OR NEW.generation IS DISTINCT FROM OLD.generation OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.grant_id IS DISTINCT FROM OLD.grant_id OR NEW.meter IS DISTINCT FROM OLD.meter OR NEW.backing IS DISTINCT FROM OLD.backing OR NEW.opening_header_id IS DISTINCT FROM OLD.opening_header_id OR NEW.opening_entry_ordinal IS DISTINCT FROM OLD.opening_entry_ordinal OR NEW.reservation_id IS DISTINCT FROM OLD.reservation_id OR NEW.birth_operation_id IS DISTINCT FROM OLD.birth_operation_id OR NEW.quantity IS DISTINCT FROM OLD.quantity OR NEW.created_at IS DISTINCT FROM OLD.created_at OR NEW.row_version<>OLD.row_version+1 OR NEW.current_effect_id IS NULL THEN
     RAISE EXCEPTION 'pilot allocation generation provenance is immutable' USING ERRCODE='55000';
   END IF;
@@ -1436,3 +1488,146 @@ CREATE CONSTRAINT TRIGGER billing_pilot_capacity_effects_require_request_binding
 AFTER INSERT ON billing_pilot_capacity_effects
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_require_effect_binding();
+
+CREATE FUNCTION public.billing_pilot_validate_storage_effect()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  media_row creative_media%ROWTYPE;
+  source_row creative_media_effects%ROWTYPE;
+  allocation_row billing_pilot_resource_allocations%ROWTYPE;
+  generation_row billing_pilot_allocation_generations%ROWTYPE;
+  predecessor_row billing_pilot_storage_effects%ROWTYPE;
+  reservation_row billing_pilot_reservations%ROWTYPE;
+  grant_row billing_pilot_grants%ROWTYPE;
+  audit_row identity_audit_events%ROWTYPE;
+BEGIN
+  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  SELECT * INTO grant_row FROM billing_pilot_grants WHERE id=NEW.grant_id AND workspace_id=NEW.workspace_id FOR UPDATE;
+  PERFORM meter FROM billing_pilot_usage WHERE grant_id=NEW.grant_id ORDER BY meter FOR UPDATE;
+  SELECT * INTO media_row FROM creative_media WHERE id=NEW.media_id AND workspace_id=NEW.workspace_id FOR UPDATE;
+  SELECT * INTO allocation_row FROM billing_pilot_resource_allocations WHERE id=NEW.allocation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter='storage.bytes' AND producer='creative' AND resource_kind='creative_media' AND resource_id=NEW.media_id FOR UPDATE;
+  SELECT * INTO generation_row FROM billing_pilot_allocation_generations WHERE allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter='storage.bytes' FOR UPDATE;
+  SELECT * INTO reservation_row FROM billing_pilot_reservations WHERE id=generation_row.reservation_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
+  IF grant_row.id IS NULL OR media_row.id IS NULL OR allocation_row.id IS NULL OR generation_row.allocation_id IS NULL OR media_row.created_by IS DISTINCT FROM NEW.actor_id OR media_row.object_key IS DISTINCT FROM 'creative/private/'||NEW.workspace_id::text||'/uploads/'||NEW.media_id::text OR media_row.context='generated_output' OR media_row.declared_bytes IS DISTINCT FROM NEW.units OR generation_row.quantity IS DISTINCT FROM NEW.units OR reservation_row.producer IS DISTINCT FROM 'creative' OR reservation_row.job_or_resource_id IS DISTINCT FROM NEW.media_id::text OR reservation_row.idempotency_key IS DISTINCT FROM 'creative:upload:'||NEW.media_id::text OR NEW.binding_hash IS DISTINCT FROM encode(digest(concat_ws(E'\n',media_row.workspace_id::text,media_row.id::text,media_row.created_by::text,media_row.declared_bytes::text,media_row.object_key),'sha256'),'hex') OR reservation_row.intent_hash IS DISTINCT FROM NEW.binding_hash OR reservation_row.intent_json->>'actorId' IS DISTINCT FROM NEW.actor_id::text THEN
+    RAISE EXCEPTION 'pilot storage effect lacks exact Creative intent and reservation' USING ERRCODE='23514';
+  END IF;
+  SELECT * INTO audit_row FROM identity_audit_events WHERE id=NEW.audit_id;
+  IF audit_row.id IS NULL OR audit_row.workspace_id IS DISTINCT FROM NEW.workspace_id OR audit_row.action IS DISTINCT FROM 'billing.pilot.storage_transition' OR audit_row.target_type IS DISTINCT FROM 'creative_media' OR audit_row.target_id IS DISTINCT FROM NEW.media_id::text OR audit_row.metadata->>'transition' IS DISTINCT FROM NEW.kind OR (NEW.kind IN ('hold','capture') AND (audit_row.actor_user_id IS DISTINCT FROM NEW.actor_id OR audit_row.actor_kind IS DISTINCT FROM 'user')) OR (NEW.kind IN ('release_held','release_used') AND (audit_row.actor_user_id IS NOT NULL OR audit_row.actor_kind IS DISTINCT FROM 'system')) THEN
+    RAISE EXCEPTION 'pilot storage effect lacks exact tenant transition audit' USING ERRCODE='23514';
+  END IF;
+  IF NEW.kind='hold' THEN
+    IF generation_row.state<>'held' OR generation_row.current_storage_effect_id IS NOT NULL OR NEW.previous_version<>generation_row.row_version OR media_row.quota_ledger_family IS NOT NULL OR media_row.reservation_id IS NOT NULL OR media_row.status<>'staging' OR media_row.quota_state NOT IN ('reserve_pending','reserved') OR media_row.upload_state NOT IN ('initializing','multipart_creating','multipart_uploading') THEN
+      RAISE EXCEPTION 'pilot storage hold requires unselected persisted intent' USING ERRCODE='23514';
+    END IF;
+  ELSE
+    SELECT * INTO predecessor_row FROM billing_pilot_storage_effects WHERE id=NEW.predecessor_id AND allocation_id=NEW.allocation_id AND generation=NEW.generation;
+    IF predecessor_row.id IS NULL OR generation_row.current_storage_effect_id IS DISTINCT FROM NEW.predecessor_id OR generation_row.row_version<>NEW.previous_version OR predecessor_row.after_state<>NEW.before_state OR generation_row.state<>NEW.before_state OR predecessor_row.binding_hash<>NEW.binding_hash OR media_row.quota_ledger_family IS DISTINCT FROM 'pilot' OR media_row.reservation_id IS DISTINCT FROM generation_row.reservation_id::text THEN
+      RAISE EXCEPTION 'pilot storage effect does not extend its exact predecessor' USING ERRCODE='23514';
+    END IF;
+  END IF;
+  IF NEW.kind IN ('hold','capture') THEN
+    IF grant_row.state<>'active' OR NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=NEW.workspace_id AND user_id=NEW.actor_id) THEN
+      RAISE EXCEPTION 'pilot storage admission and capture require active grant and current creator' USING ERRCODE='23514';
+    END IF;
+    IF NEW.kind='capture' AND (NEW.object_version IS DISTINCT FROM media_row.storage_version OR NEW.checksum_sha256 IS DISTINCT FROM media_row.checksum_sha256 OR media_row.byte_size IS DISTINCT FROM NEW.units OR media_row.storage_version IS NULL OR media_row.mime IS NULL OR media_row.checksum_sha256 IS NULL OR media_row.upload_state NOT IN ('quota_commit_pending','complete') OR NOT ((media_row.status='validating' AND media_row.quota_state='commit_pending' AND media_row.upload_state='quota_commit_pending') OR (media_row.status='ready' AND media_row.quota_state='committed' AND media_row.upload_state='complete'))) THEN
+      RAISE EXCEPTION 'pilot storage capture lacks exact measured bytes' USING ERRCODE='23514';
+    END IF;
+  ELSE
+    SELECT * INTO source_row FROM creative_media_effects WHERE id=NEW.source_effect_id AND workspace_id=NEW.workspace_id AND media_id=NEW.media_id FOR UPDATE;
+    IF source_row.id IS NULL OR source_row.effect_kind<>'delete' OR source_row.outcome<>'deleted' OR source_row.actor_id IS DISTINCT FROM NEW.actor_id OR source_row.reservation_key IS DISTINCT FROM reservation_row.idempotency_key OR source_row.object_key IS DISTINCT FROM media_row.object_key OR source_row.object_version IS DISTINCT FROM media_row.storage_version OR source_row.multipart_upload_id IS DISTINCT FROM media_row.multipart_upload_id OR source_row.command_binding_sha256 IS DISTINCT FROM encode(digest(format('{"action":"delete","workspaceId":%s,"uploadId":%s,"actorId":%s,"reservationKey":%s,"objectKey":%s,"objectVersion":%s,"multipartUploadId":%s}',to_json(NEW.workspace_id::text)::text,to_json(NEW.media_id::text)::text,to_json(NEW.actor_id::text)::text,to_json(reservation_row.idempotency_key)::text,to_json(media_row.object_key)::text,coalesce(to_json(media_row.storage_version)::text,'null'),coalesce(to_json(media_row.multipart_upload_id)::text,'null')),'sha256'),'hex') OR source_row.provider_request_id IS NULL OR length(source_row.provider_request_id)=0 OR source_row.recovery_lease_token IS NULL OR source_row.recovery_lease_until IS NULL OR media_row.recovery_lease_until IS NULL OR source_row.recovery_fence<1 OR (NEW.kind='release_used' AND (predecessor_row.kind<>'capture' OR predecessor_row.object_version IS DISTINCT FROM source_row.object_version OR predecessor_row.checksum_sha256 IS DISTINCT FROM media_row.checksum_sha256)) OR source_row.recovery_lease_token IS DISTINCT FROM media_row.recovery_lease_token OR source_row.recovery_fence IS DISTINCT FROM media_row.recovery_fence OR source_row.recovery_lease_until IS DISTINCT FROM media_row.recovery_lease_until OR source_row.recovery_lease_until<=clock_timestamp() OR media_row.recovery_lease_until<=clock_timestamp() OR media_row.status<>'rejected' OR media_row.upload_state<>'cleanup_pending' THEN
+      RAISE EXCEPTION 'pilot storage release lacks current exact durable deletion receipt' USING ERRCODE='23514';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER billing_pilot_storage_effects_insert_guard BEFORE INSERT ON billing_pilot_storage_effects FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_validate_storage_effect();
+CREATE TRIGGER billing_pilot_storage_effects_immutable BEFORE UPDATE OR DELETE ON billing_pilot_storage_effects FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_reject_append_only_mutation();
+CREATE TRIGGER billing_pilot_storage_effects_no_truncate BEFORE TRUNCATE ON billing_pilot_storage_effects FOR EACH STATEMENT EXECUTE FUNCTION public.billing_pilot_reject_truncate();
+CREATE FUNCTION public.billing_pilot_storage_effect_complete()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE generation_row billing_pilot_allocation_generations%ROWTYPE;
+BEGIN
+  SELECT * INTO generation_row FROM billing_pilot_allocation_generations WHERE allocation_id=NEW.allocation_id AND generation=NEW.generation;
+  IF generation_row.current_storage_effect_id IS NULL OR NOT EXISTS(SELECT 1 FROM billing_pilot_storage_effects e WHERE e.id=generation_row.current_storage_effect_id AND e.allocation_id=NEW.allocation_id AND e.generation=NEW.generation AND e.after_state=generation_row.state AND e.units=generation_row.quantity) THEN
+    RAISE EXCEPTION 'pilot storage effect must be represented by current generation' USING ERRCODE='23514';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER billing_pilot_storage_effects_complete AFTER INSERT ON billing_pilot_storage_effects DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_storage_effect_complete();
+
+CREATE FUNCTION public.billing_pilot_storage_generation_complete()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  generation_row billing_pilot_allocation_generations%ROWTYPE;
+  line_row billing_pilot_reservation_lines%ROWTYPE;
+  media_row creative_media%ROWTYPE;
+  media_uuid uuid;
+  used_total bigint;
+  held_total bigint;
+BEGIN
+  IF NEW.meter<>'storage.bytes' THEN RETURN NULL; END IF;
+  SELECT * INTO generation_row FROM billing_pilot_allocation_generations WHERE allocation_id=NEW.allocation_id AND generation=NEW.generation;
+  IF generation_row.backing='opening_capacity' THEN RETURN NULL; END IF;
+  SELECT resource_id INTO media_uuid FROM billing_pilot_resource_allocations WHERE id=NEW.allocation_id;
+  SELECT * INTO media_row FROM creative_media WHERE id=media_uuid AND workspace_id=NEW.workspace_id;
+  SELECT * INTO line_row FROM billing_pilot_reservation_lines WHERE reservation_id=generation_row.reservation_id AND meter='storage.bytes';
+  IF generation_row.current_storage_effect_id IS NULL OR media_row.quota_ledger_family IS DISTINCT FROM 'pilot' OR media_row.reservation_id IS DISTINCT FROM generation_row.reservation_id::text OR
+     (generation_row.state='held' AND line_row.held IS DISTINCT FROM generation_row.quantity) OR
+     (generation_row.state='used' AND line_row.committed IS DISTINCT FROM generation_row.quantity) OR
+     (generation_row.state='released' AND line_row.held IS DISTINCT FROM 0) THEN
+    RAISE EXCEPTION 'pilot storage generation lacks atomic family attachment and conserved reservation line' USING ERRCODE='23514';
+  END IF;
+  SELECT coalesce(sum(g.quantity) FILTER(WHERE g.state='used'),0),coalesce(sum(g.quantity) FILTER(WHERE g.state='held'),0) INTO used_total,held_total
+    FROM billing_pilot_resource_allocations a JOIN billing_pilot_allocation_generations g ON g.allocation_id=a.id AND g.generation=a.current_generation
+    WHERE a.grant_id=NEW.grant_id AND a.workspace_id=NEW.workspace_id AND a.meter='storage.bytes';
+  IF NOT EXISTS(SELECT 1 FROM billing_pilot_usage WHERE grant_id=NEW.grant_id AND workspace_id=NEW.workspace_id AND meter='storage.bytes' AND totals_state='verified' AND used=used_total AND held=held_total) THEN
+    RAISE EXCEPTION 'pilot storage usage must conserve current generations' USING ERRCODE='23514';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER billing_pilot_storage_generation_complete AFTER INSERT OR UPDATE ON billing_pilot_allocation_generations DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_storage_generation_complete();
+
+CREATE FUNCTION public.billing_pilot_storage_line_complete()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  generation_row billing_pilot_allocation_generations%ROWTYPE;
+  effect_row billing_pilot_storage_effects%ROWTYPE;
+  line_row billing_pilot_reservation_lines%ROWTYPE;
+  line_effect billing_pilot_storage_effects%ROWTYPE;
+BEGIN
+  IF NEW.meter<>'storage.bytes' THEN RETURN NULL; END IF;
+  SELECT * INTO line_row FROM billing_pilot_reservation_lines WHERE reservation_id=NEW.reservation_id AND meter='storage.bytes';
+  SELECT * INTO generation_row FROM billing_pilot_allocation_generations WHERE reservation_id=NEW.reservation_id AND workspace_id=NEW.workspace_id AND meter='storage.bytes';
+  SELECT * INTO effect_row FROM billing_pilot_storage_effects WHERE id=generation_row.current_storage_effect_id;
+  IF effect_row.kind='release_used' THEN
+    SELECT * INTO line_effect FROM billing_pilot_storage_effects WHERE id=effect_row.predecessor_id;
+  ELSE line_effect:=effect_row; END IF;
+  IF generation_row.state<>'held' AND (line_row.producer_version<>1 OR line_row.evidence_revision IS DISTINCT FROM line_effect.id::text OR line_row.evidence_id IS DISTINCT FROM line_effect.id::text OR line_row.result_hash IS DISTINCT FROM line_effect.binding_hash OR line_row.resource_id IS DISTINCT FROM effect_row.media_id::text) THEN
+    RAISE EXCEPTION 'pilot storage settled line requires its exact immutable byte effect' USING ERRCODE='23514';
+  END IF;
+  IF generation_row.allocation_id IS NULL OR effect_row.id IS NULL OR line_row.requested IS DISTINCT FROM generation_row.quantity OR line_row.approved_growth<>0 OR
+    (generation_row.state='held' AND (line_row.held<>line_row.requested OR line_row.committed<>0 OR line_row.released<>0)) OR
+    (generation_row.state='used' AND (line_row.held<>0 OR line_row.committed<>line_row.requested OR line_row.released<>0)) OR
+    (effect_row.kind='release_held' AND (line_row.held<>0 OR line_row.committed<>0 OR line_row.released<>line_row.requested)) OR
+    (effect_row.kind='release_used' AND (line_row.held<>0 OR line_row.committed<>line_row.requested OR line_row.released<>0)) THEN
+    RAISE EXCEPTION 'pilot storage line does not conserve its exact byte effect history' USING ERRCODE='23514';
+  END IF;
+  RETURN NULL;
+END;
+$$;
+CREATE CONSTRAINT TRIGGER billing_pilot_storage_line_complete AFTER INSERT OR UPDATE ON billing_pilot_reservation_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_storage_line_complete();
+CREATE FUNCTION public.billing_pilot_storage_line_guard()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.meter<>'storage.bytes' THEN RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END; END IF;
+  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'pilot storage reservation lines are permanent' USING ERRCODE='55000'; END IF;
+  IF (to_jsonb(NEW)-ARRAY['held','committed','released','version','producer_version','evidence_revision','result_hash','resource_id','evidence_id']) IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['held','committed','released','version','producer_version','evidence_revision','result_hash','resource_id','evidence_id']) OR NEW.version<>OLD.version+1 THEN
+    RAISE EXCEPTION 'pilot storage reservation line binding is immutable' USING ERRCODE='55000';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER billing_pilot_storage_line_guard BEFORE UPDATE OR DELETE ON billing_pilot_reservation_lines FOR EACH ROW EXECUTE FUNCTION public.billing_pilot_storage_line_guard();
