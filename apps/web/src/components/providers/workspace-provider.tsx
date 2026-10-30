@@ -156,12 +156,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     controller: AbortController;
   } | null>(null);
   const mounted = useRef(true);
-  const pendingUnmount = useRef<number | null>(null);
-  const lifecycleSequence = useRef(0);
-  const isMounted = useCallback(
-    () => mounted.current || pendingUnmount.current !== null,
-    [],
-  );
+  const isMounted = useCallback(() => mounted.current, []);
 
   const write = useCallback((next: InternalSnapshot) => {
     stateRef.current = next;
@@ -400,10 +395,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     mounted.current = true;
-    pendingUnmount.current = null;
-    lifecycleSequence.current += 1;
     void refresh();
     return () => {
+      mounted.current = false;
       if (activeOperation.current?.subject === authBinding.subject) {
         activeOperation.current.controller.abort();
         activeOperation.current = null;
@@ -412,14 +406,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         operationSequence.current += 1;
         fence.current.invalidate();
       }
-      const cleanupSequence = ++lifecycleSequence.current;
-      pendingUnmount.current = cleanupSequence;
-      queueMicrotask(() => {
-        if (lifecycleSequence.current === cleanupSequence) {
-          pendingUnmount.current = null;
-          mounted.current = false;
-        }
-      });
     };
   }, [authBinding.subject, refresh]);
 
