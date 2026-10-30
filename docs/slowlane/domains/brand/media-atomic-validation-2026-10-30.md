@@ -100,3 +100,23 @@ The earlier browser source test at the historical validated head was `.slowlane/
 6. Finish Step 3 website refresh browser acceptance and the cross-step Planning/Creative snapshot/output-retention journey. Full Brand acceptance remains blocked until all three step exits and BK11 consumers are evidenced.
 
 No paid provider requests, merge, deployment, production database operation, or production migration were performed or authorized by this validation record.
+
+
+## Current PR #60 checkpoint at 9d6aadb
+
+The following evidence is for PR #60 head `9d6aadb82ec5140ab63f4a44f7d7442e20592d63`, not the historical c0 or 042-based heads above. GitHub Actions run `41065896889` (native PostgreSQL job `124097086896`) checked out that exact head and completed with failure.
+
+The current native run confirms the identity/bootstrap fixture failure seen at `14fe728` is repaired: the Brand migration test passed (1), and the Brand suite passed 188 with 2 skipped. The public website extractor test passed (1). The focused Creative PostgreSQL selection passed 28 tests but failed 4 of 32, all in `generation-reservation.postgres.integration.test.ts`:
+
+- The real Brand capture/replay case fails because its fixture idempotency key `native-brand-profile-command-001` is not a UUID, while `brand_command_receipts.idempotency_key` is stored as UUID.
+- The other three cases fail when their path imports Clerk's `server-only` actor module in the test environment. The failing cases cover audit rollback, foreign/revoked members, and expired quotes.
+
+Because the Creative step failed, the following native steps were skipped: Brand media request quota/revoked cleanup/lease contention; free-pilot byte quota/enrollment/recovery; and Planning PostgreSQL repository/relay regressions. The opt-in public website extractor step ran separately and passed.
+
+Typecheck passed on this head. Repository Biome still reports 4 errors, including import organization in the generation service/adapter and formatting/import diagnostics in the new reservation integration fixture. This Actions run is therefore not green.
+
+## Current BK11 consumer implementation boundary
+
+The current PR source review now includes separate SOURCE PASS results for the public Billing generation quote and member-reservation adapter. Those are source-only approvals; they do not demonstrate complete generation execution. The Creative service settlement/evidence path and a supported public generated-output capacity reservation contract remain unimplemented. In particular, the current public output reservation path does not establish the required capacity hold, and no no-effect provider-dispatch proof has been accepted. The default Creative generation path must remain unavailable until those contracts and tests exist. No provider calls, private media materialization, or generated-output acceptance occurred in this checkpoint.
+
+This checkpoint supersedes the earlier statement that no hosted run exists for the current PR #60 lineage. It does not change the historical outcomes or blob pins above, and it does not establish full BK11 or release acceptance.

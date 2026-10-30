@@ -35,8 +35,8 @@ import {
 import { createGenerationService } from "../application/generation-jobs";
 import type { CreativeTransaction } from "../domain/contracts";
 import { creativeSqlStatement } from "./drizzle-sql-bridge";
-import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createPostgresGenerationAccess } from "./generation-access";
+import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createPostgresGenerationRepository } from "./postgres-generation-repository";
 
 const migrationPaths = [
@@ -86,13 +86,9 @@ function creativeTransaction(
 async function withAuthorizedRepeatableRead<T>(
   principal: Actor,
   scopedWorkspaceId: WorkspaceId,
-  run: (
-    tx: AppTx,
-    context: WorkspaceContext,
-  ) => Promise<T>,
+  run: (tx: AppTx, context: WorkspaceContext) => Promise<T>,
 ) {
-  if (!appDb)
-    throw new Error("Dedicated test database was not initialized");
+  if (!appDb) throw new Error("Dedicated test database was not initialized");
   // Brand capture requires snapshot isolation; the Identity helper still reads and
   // authorizes the live workspace/member on the same underlying transaction.
   const database = {
@@ -270,6 +266,7 @@ describe.skipIf(!enabled)(
 
       const identity = createBillingIdentityRuntime({
         database: () => appDb as AppDb,
+        actor: async () => actor,
       });
       const billing = createBillingConsumerRuntime({
         identity: identity.consumer,
@@ -342,7 +339,7 @@ describe.skipIf(!enabled)(
           brandService!.patchProfile({
             workspaceId,
             actorId,
-            idempotencyKey: "native-brand-profile-command-001",
+            idempotencyKey: "91000000-0000-4000-8000-000000000001",
             expectedRevision: 0,
             transaction: tx,
             patch: {
@@ -359,7 +356,7 @@ describe.skipIf(!enabled)(
           brandService!.addRule({
             workspaceId,
             actorId,
-            idempotencyKey: "native-brand-rule-command-001",
+            idempotencyKey: "91000000-0000-4000-8000-000000000002",
             expectedRevision: profile.committedRevision,
             transaction: tx,
             rule: { kind: "do", text: "Use approved service facts." },
@@ -486,8 +483,9 @@ describe.skipIf(!enabled)(
       const savedJobRow = savedJob[0];
       if (!savedJobRow)
         throw new Error("Approved generation job was not persisted.");
-      const brandSnapshot = (savedJobRow.input_snapshot as Record<string, unknown>)
-        .references as Record<string, unknown>;
+      const brandSnapshot = (
+        savedJobRow.input_snapshot as Record<string, unknown>
+      ).references as Record<string, unknown>;
       const snapshot = brandSnapshot.brand as Record<string, unknown>;
       expect(persisted).toEqual([
         expect.objectContaining({
@@ -523,7 +521,7 @@ describe.skipIf(!enabled)(
         brandService!.patchProfile({
           workspaceId,
           actorId,
-          idempotencyKey: "native-brand-profile-command-002",
+          idempotencyKey: "91000000-0000-4000-8000-000000000003",
           expectedRevision: brandRevision,
           transaction: tx,
           patch: { name: "Acme edited after quote" },
@@ -545,9 +543,15 @@ describe.skipIf(!enabled)(
         throw new Error("Dedicated PostgreSQL test database is unavailable");
       const quote = await createQuote();
       await expect(
-        approve(quote.quoteId, "native-reserve-approval-b", actor, async (event) => {
-          if (event.action === "job.reserved") throw new Error("synthetic audit failure");
-        }),
+        approve(
+          quote.quoteId,
+          "native-reserve-approval-b",
+          actor,
+          async (event) => {
+            if (event.action === "job.reserved")
+              throw new Error("synthetic audit failure");
+          },
+        ),
       ).rejects.toThrow("synthetic audit failure");
 
       const operations = await connection.unsafe(
