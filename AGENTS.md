@@ -1,0 +1,7 @@
+# Repository instructions
+
+- Name every new Git branch `MichaelF/<name>`; interpret a requested `/MichaelF` prefix as `MichaelF/`.
+- Project skills are in `.agents/skills/`. Before using pstack, read [.agents/skills/pstack-codex/SKILL.md](.agents/skills/pstack-codex/SKILL.md); its Codex mappings supersede upstream Cursor harness instructions. Load only skills relevant to the current task.
+- For Slowlane browser verification, read [.agents/skills/verify-slowlane/SKILL.md](.agents/skills/verify-slowlane/SKILL.md) and its feature map. This resolves to the existing `.cursor/skills/verify-slowlane` tree. Preserve its isolation, provider opt-ins, evidence and cleanup behavior.
+- See [docs/pstack-skills.md](docs/pstack-skills.md) for package validation, runtime dependencies and unresolved capability choices. Installation alone grants no external write or recurring-work authorization.
+- Follow [docs/issue-tracking.md](docs/issue-tracking.md) for work tracking and [docs/development.md](docs/development.md) for app setup. Read `apps/web/AGENTS.md` before work in the web app.

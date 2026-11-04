@@ -1,5 +1,7 @@
 # Approved backend authority reconciliation
 
+> Superseding user decision, 5 November 2026: **Keep the later MVP deferrals.** Current finite backlog is `backlog.json` (112 included MVP obligations); `mvp-scope-reconciliation.md` explains the mapping. Commercial payments, supplier purchasing and advanced Identity remain deferred. The earlier 134-criterion full-plan inventory is preserved in `full-plan-backlog-historical.json` and is not the completion denominator. The historical reconciliation below failed to account for the October29 scope decision; do not treat its broad scope statements as current authorization.
+
 Pinned source: `40bf2b62`, read 2026-11-04. The shared checkout advanced to `8bbdce5a` during inspection; `git diff 40bf2b62 HEAD -- docs/slowlane` was empty. No source edits, tests, external writes, installation or DB access. Only this scratch artifact is owned by this mapper.
 
 ## Authority and conflict resolution

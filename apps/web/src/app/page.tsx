@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Logo } from "@/components/fastlane/ui";
+import workspacePreview from "../../public/references/home.png";
 
 export default function Home() {
   return (
@@ -60,7 +61,7 @@ export default function Home() {
             </span>
           </div>
           <Image
-            src="/references/home.png"
+            src={workspacePreview}
             alt="A look inside the Slowlane marketing workspace"
             width={2940}
             height={1838}

@@ -35,3 +35,17 @@ The source reconciliation pin remains `40bf2b62`; later source changes require d
 Performed read-only document/source inspection and Python JSON/reference/hash/quotation integrity checks. No product tests, installs, database access, production/provider operations, or external writes were performed. Only this `/tmp` review report was written. No repository files were modified.
 
 This PASS permits the coordinator to consider merging the docs checkpoint after its independently required exact-head CI passes. It does not verify CI, authorize merging unrelated product PRs, certify runtime correctness, close any unfinished criterion, or establish that only external dependencies remain.
+
+## Exact-head delta attestation: 60744d61
+
+Verdict: PASS for documentation head `60744d61f9d92db478c825a73549426a76b90028`, compared with reviewed `6b97745ee5d98d51e3115e624470bcbf58000fea`.
+
+Inspected every changed file: copied independent conformance report; atomic-order plan review; refreshed checkpoint; PR79 status; migration-registry update; and the narrow backlog evidence/classification change. All six files are documentation. No product code, approved requirement, plan-clause map, dependency contract, or product scope changed. Atomic-order review preserves increment-1 boundaries, leaves later capture/refund/handoff obligations open, and makes no implementation acceptance claim.
+
+Read-only GitHub verification confirms PR79 is MERGED at `adae660c5672db43da453e113a2091da53dc5f84`, timestamp `2026-11-04T13:20:21Z`, from exact head `7b8fd0440ce197e5fbb459f735ba75275a50c1a3`; quality, native-postgres, and image build checks all concluded SUCCESS with the recorded run IDs. PR77 is MERGED at `18020e5ab32c1357b5e8e2486473e0be91516d57`; `0018_relay_pricing_validation.sql` exists in the recorded later main object. Registry append correctly treats that migration as canonical and requires PR64's conflicting unapplied claim to be reconciled rather than rewriting canonical history.
+
+The checkpoint explicitly supersedes its earlier pending-PR79 observations and records the later main/migration state. Its requirement to refresh actual main/open PRs remains binding; older mentions of PR77/78/72 as active ownership describe the earlier inventory and do not override the final main-advancement entry. Current local process/disk observations are still operational snapshots, not guarantees established by this review.
+
+The PUBLISHING-P7 change from unverified to partial is supported by the narrowly scoped feed evidence; P7 remains partial in implementation and explicitly open for retention/observability/dispatch/revoked-terminal work. JSON still parses, counts remain 134 criteria/83 slices/22 annexes, and verification now has 124 unverified plus 10 partial criteria, with none complete/verified. No blanket completion claim was introduced.
+
+No blocking delta findings. This exact-head PASS is suitable for the coordinator's PR81 documentation merge gate once PR81's own exact-head CI has passed. This review independently confirmed PR79 CI only; it does not claim PR81 CI has passed. No product tests, installs, DB access, or external writes were performed. Only this `/tmp` report was appended.
