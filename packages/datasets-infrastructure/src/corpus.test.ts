@@ -353,11 +353,179 @@ describe("persistent corpus admission and batched indexing", () => {
     await db.query("UPDATE dataset_posts SET suspended=false WHERE id=$1", [
       post.id,
     ]);
+    await db.query(
+      "UPDATE dataset_memberships SET enabled=false WHERE workspace_id=$1 AND user_id=$2",
+      [workspace, actor],
+    );
+    await expect(
+      service.readAnswer(actor, workspace, answer),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await db.query(
+      "UPDATE dataset_memberships SET enabled=true WHERE workspace_id=$1 AND user_id=$2",
+      [workspace, actor],
+    );
+    await db.query("UPDATE dataset_workspaces SET enabled=false WHERE id=$1", [
+      workspace,
+    ]);
+    await expect(
+      service.readAnswer(actor, workspace, answer),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await db.query("UPDATE dataset_workspaces SET enabled=true WHERE id=$1", [
+      workspace,
+    ]);
+    const [recording] = await db.query(
+      "SELECT permission_version FROM dataset_recordings WHERE id=$1",
+      [sourceId],
+    );
+    const revoked = await service.permissions(actor, sourceId, {
+      expectedVersion: Number(recording.permission_version),
+      permissions: {
+        internalReview: "allowed",
+        downstreamUse: "allowed",
+        externalModel: "denied",
+      },
+      reason: "Verify cited answer access is current.",
+    });
+    await expect(
+      service.readAnswer(actor, workspace, answer),
+    ).rejects.toMatchObject({ code: "ANSWER_STALE" });
+    await service.permissions(actor, sourceId, {
+      expectedVersion: Number(revoked.permission_version),
+      permissions: {
+        internalReview: "allowed",
+        downstreamUse: "allowed",
+        externalModel: "allowed",
+      },
+      reason: "Restore cited answer access for the fixture.",
+    });
+  });
+  it("bounds routing, skips embeddings for exact matches and reuses only current cited revisions", async () => {
+    const old = { ...service.ai };
+    const answer = vi.fn<NonNullable<Intelligence["answer"]>>(
+      async (_question, sources) => ({
+        value: {
+          status: "answered",
+          statements: [
+            {
+              text: "A useful writing pattern",
+              sourceIds: [sources[0].sourceId],
+            },
+          ],
+        },
+        model: "fixture/answer",
+        promptVersion: "v2",
+        usage: { inputTokens: 1, outputTokens: 1 },
+      }),
+    );
+    const embed = vi.fn(async () => ({
+      vector: [1, 0, 0],
+      model: "fixture/embed",
+    }));
+    const planChat = vi.fn(async () => ({
+      intent: "general" as const,
+      response: "Hello",
+      query: "",
+      purpose: "answer" as const,
+      reusePrevious: false,
+    }));
+    Object.assign(service.ai, { answer, embed, planChat });
+    const calls = async () =>
+      Number(
+        (
+          await db.query(
+            "SELECT calls FROM dataset_budget WHERE workspace_id=$1",
+            [workspace],
+          )
+        )[0].calls,
+      );
+    const before = await calls();
+    try {
+      await expect(
+        service.planChat(
+          "outsider",
+          workspace,
+          "{}",
+          new AbortController().signal,
+        ),
+      ).rejects.toBeDefined();
+      expect(planChat).not.toHaveBeenCalled();
+      expect(
+        await service.planChat(
+          actor,
+          workspace,
+          "{}",
+          new AbortController().signal,
+        ),
+      ).toMatchObject({ intent: "general" });
+      expect(await calls()).toBe(before + 1);
+      const first = await service.answer(
+        actor,
+        {
+          workspaceId: workspace,
+          question: "What does Author 0 say?",
+          mode: "hybrid",
+        },
+        undefined,
+        { query: "Author 0", preferKeywords: true },
+      );
+      expect(first.sources[0].author).toBe("Author 0");
+      expect(embed).not.toHaveBeenCalled();
+      expect(await calls()).toBe(before + 2);
+      const references = first.sources.map(({ postId, revisionId }) => ({
+        postId,
+        revisionId,
+      }));
+      await service.answer(
+        actor,
+        {
+          workspaceId: workspace,
+          question: "Turn that into a post",
+          mode: "keyword",
+        },
+        undefined,
+        {
+          references,
+          context: {
+            purpose: "draft",
+            conversation: "Previous writing example",
+          },
+        },
+      );
+      expect(answer.mock.calls.at(-1)?.[3]).toMatchObject({ purpose: "draft" });
+      expect(await calls()).toBe(before + 3);
+      await expect(
+        service.answer(
+          actor,
+          {
+            workspaceId: workspace,
+            question: "Make it shorter",
+            mode: "keyword",
+          },
+          undefined,
+          { references: [{ ...references[0], revisionId: randomUUID() }] },
+        ),
+      ).rejects.toMatchObject({ code: "ANSWER_STALE" });
+      expect(await calls()).toBe(before + 3);
+      await service.answer(
+        actor,
+        { workspaceId: workspace, question: "A new topic", mode: "hybrid" },
+        undefined,
+        { query: "unmatched-orchard-cloud", preferKeywords: true },
+      );
+      expect(embed).toHaveBeenCalledTimes(1);
+      expect(await calls()).toBe(before + 5);
+    } finally {
+      Object.assign(service.ai, old);
+    }
   });
   it("revocation excludes all imported posts and blocks indexing without provider spend", async () => {
     const before = embedMany.mock.calls.length;
+    const [recording] = await db.query(
+      "SELECT permission_version FROM dataset_recordings WHERE id=$1",
+      [sourceId],
+    );
     await service.permissions(actor, sourceId, {
-      expectedVersion: 1,
+      expectedVersion: Number(recording.permission_version),
       permissions: {
         internalReview: "allowed",
         downstreamUse: "allowed",

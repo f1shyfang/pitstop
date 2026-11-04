@@ -14,7 +14,7 @@ export default function Home() {
           <Link href="/sign-in">Log in</Link>
           <Link
             className="landing-nav-cta"
-            href="/sign-up?redirect_url=%2Fhome"
+            href="/sign-up?redirect_url=%2Fhome%2Fnew"
           >
             Get started
           </Link>
@@ -34,7 +34,7 @@ export default function Home() {
           <div className="landing-actions">
             <Link
               className="landing-primary"
-              href="/sign-up?redirect_url=%2Fhome"
+              href="/sign-up?redirect_url=%2Fhome%2Fnew"
             >
               Start with Relay <span aria-hidden="true">↗</span>
             </Link>

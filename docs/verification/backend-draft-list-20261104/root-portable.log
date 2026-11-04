@@ -1,0 +1,8 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-backend-next-20261104/apps/web
+
+
+ Test Files  33 passed | 4 skipped (37)
+      Tests  228 passed | 15 skipped | 4 todo (247)
+   Start at  23:15:39
+   Duration  87.09s (transform 853ms, setup 0ms, import 8.43s, tests 75.00s, environment 741ms)

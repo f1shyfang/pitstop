@@ -14,6 +14,18 @@ export type MediaRecoveryRepository = {
     row: RecoverableMediaUpload,
   ): ReturnType<MediaQuotaPort["lookup"]>;
   commitQuota(row: RecoverableMediaUpload, actualBytes: number): Promise<void>;
+  commitAndMarkReady(
+    row: RecoverableMediaUpload,
+    input: {
+      byteSize: number;
+      mime: NonNullable<RecoverableMediaUpload["mime"]>;
+      checksumSha256: string;
+      width?: number;
+      height?: number;
+      durationMs?: number;
+      storageVersion: string;
+    },
+  ): Promise<void>;
   releaseQuota(
     row: RecoverableMediaUpload,
     providerRequestId: string,
@@ -91,6 +103,7 @@ export function createMediaRecoveryRunner(dependencies: {
             workspaceId: row.workspaceId,
             uploadId: row.id,
             state: "deleted",
+            lease,
           }),
       );
       return "cleaned" as const;
@@ -222,18 +235,6 @@ export function createMediaRecoveryRunner(dependencies: {
         actualBytes: row.byteSize,
         providerRequestId: removal.providerRequestId,
       });
-      const deleted = await lookup(row);
-      if (deleted.state !== "deleted") return "deferred" as const;
-      await dependencies.repository.withEffect(
-        row,
-        "finish_cleanup",
-        (repository) =>
-          repository.finishCleanup({
-            workspaceId: row.workspaceId,
-            uploadId: row.id,
-            state: "deleted",
-          }),
-      );
       return "cleaned" as const;
     }
     if (state.state === "held") {
@@ -245,29 +246,27 @@ export function createMediaRecoveryRunner(dependencies: {
         row,
         removal.providerRequestId,
       );
-      state = await lookup({ ...row, reservationId });
+      return "cleaned" as const;
     }
     if (state.state !== "released" && state.state !== "absent")
       return "deferred" as const;
     await dependencies.repository.withEffect(
       row,
-      "mark_quota_state",
-      (repository) =>
-        repository.markQuotaState({
-          workspaceId: row.workspaceId,
-          uploadId: row.id,
-          state: "released",
-        }),
-    );
-    await dependencies.repository.withEffect(
-      row,
       "finish_cleanup",
-      (repository) =>
-        repository.finishCleanup({
+      async (repository) => {
+        await repository.markQuotaState({
           workspaceId: row.workspaceId,
           uploadId: row.id,
           state: "released",
-        }),
+          lease,
+        });
+        await repository.finishCleanup({
+          workspaceId: row.workspaceId,
+          uploadId: row.id,
+          state: "released",
+          lease,
+        });
+      },
     );
     return "cleaned" as const;
   }
@@ -293,24 +292,12 @@ export function createMediaRecoveryRunner(dependencies: {
           ? cleanup(row)
           : ("deferred" as const);
     }
-    let state = await lookup(row);
-    if (state.state === "held") {
+    const state = await lookup(row);
+    if (state.state === "held" || state.state === "committed") {
       const id = state.reservationId ?? row.reservationId;
       if (!id) return "deferred" as const;
-      await dependencies.repository.commitQuota(row, input.byteSize);
-      state = await lookup({ ...row, reservationId: id });
-    }
-    if (state.state === "committed") {
-      await dependencies.repository.withEffect(
-        row,
-        "mark_ready",
-        (repository) =>
-          repository.markReady({
-            workspaceId: row.workspaceId,
-            uploadId: row.id,
-            ...input,
-          }),
-      );
+      row.reservationId = id;
+      await dependencies.repository.commitAndMarkReady(row, input);
       return "ready" as const;
     }
     if (state.state === "absent" || state.state === "released")

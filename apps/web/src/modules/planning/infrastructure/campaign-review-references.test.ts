@@ -1,10 +1,12 @@
-import { PGlite } from "@electric-sql/pglite";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppTx } from "@/lib/db";
+import { setupPgliteTestPool } from "@/test/pglite-pool";
 import type { BriefSnapshot } from "../domain/model";
+
+const databases = setupPgliteTestPool();
 
 const publishingFixture = vi.hoisted(() => ({
   items: [] as Array<{
@@ -48,7 +50,7 @@ async function fixture(
     storedAccountVersion?: string;
   } = {},
 ) {
-  const database = new PGlite();
+  const database = await databases.acquire();
   await database.exec(`
     CREATE TABLE planning_campaigns(
       id uuid NOT NULL, workspace_id uuid NOT NULL, version integer NOT NULL,
@@ -147,7 +149,7 @@ async function fixture(
       }
     },
     async close() {
-      await database.close();
+      databases.release(database);
     },
   };
 }

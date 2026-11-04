@@ -42,6 +42,14 @@ Run these from the repository root:
 
 Database tests can create or alter fixture tables. Use isolated test databases and the explicit variables required by each native suite. See [verification guidance](docs/development.md#verification).
 
+## Verification skills
+
+Use the project-local [verify-slowlane skill](.cursor/skills/verify-slowlane/SKILL.md) to launch an isolated app and drive real browser journeys. Ask your agent to load that file, then select a recipe from its [feature map](.cursor/skills/verify-slowlane/features/README.md).
+
+The recipes cover landing/auth navigation, workspace identity, Relay chat, Studio/Library, campaign review and approval, and Publishing scheduling with Calendar persistence. The [verification guide](docs/verification/README.md) explains setup, anonymous and authenticated runs, live Relay opt-in, synthetic producer prerequisites, evidence and cleanup.
+
+These journeys complement the quality checks above. The [existing Identity UI harness](apps/web/test-harness/README.md) uses mocked Clerk and API responses for component/layout regressions; use the verification skill for real Clerk sessions and application API/database proof.
+
 ## Current capabilities
 
 - **Identity:** Clerk-backed actor provisioning, workspaces, memberships, preferences and invitation lifecycle APIs. Invitation delivery needs explicit configuration. Dataset workspace access uses a separate membership model and an explicit Identity binding where required.
@@ -65,6 +73,10 @@ Relay chats use `/home/:id`; planning conversations use `/home/planning/:id`.
 | `docs` | Developer references, runbooks, plans and dated verification evidence |
 
 See the [architecture reference](docs/architecture.md) and [documentation index](docs/README.md). Product and visual records are [PRODUCT.md](apps/web/PRODUCT.md) and [DESIGN.md](apps/web/DESIGN.md); captured media origins are in [PROVENANCE.json](apps/web/public/media/PROVENANCE.json).
+
+## Verification data
+
+The captured `harbourhack` workspace, 610-credit balance and 24-post Library are historical visual references, not seed data for a fresh database. Authenticated verification creates its workspace and application records through the UI. Campaign review, approval and scheduling use persisted backend state; external account, Billing and ready-media prerequisites for the isolated scheduling proof are explicitly synthetic. See the verification guide for what each journey proves.
 
 ## Deployment
 

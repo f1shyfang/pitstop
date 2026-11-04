@@ -77,6 +77,7 @@ const candidate = {
   accountStatus: 1,
   expiresAt: "2026-10-31T00:00:00.000Z",
 };
+const candidateTestNow = Date.parse("2026-10-30T12:00:00.000Z");
 function workspace(role = "owner", generation = 1) {
   const value: TestWorkspace = {
     actor: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
@@ -144,6 +145,7 @@ function installFetch(
 const notify = vi.fn();
 
 beforeEach(() => {
+  vi.spyOn(Date, "now").mockReturnValue(candidateTestNow);
   testState.workspace = workspace();
   testState.auth = { isLoaded: true, isSignedIn: true, sessionId: "session-a" };
   testState.fetch.mockReset();
@@ -153,6 +155,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("MetaConnectionPanel", () => {
@@ -323,6 +326,26 @@ describe("MetaConnectionPanel", () => {
         .getByRole("button", { name: "Save selected account" })
         .hasAttribute("disabled"),
     ).toBe(true);
+  });
+
+  it.each([
+    candidate.expiresAt,
+    new Date(Date.parse(candidate.expiresAt) + 1000).toISOString(),
+  ])("rejects pending choices at or after their expiry (%s)", async (now) => {
+    vi.mocked(Date.now).mockReturnValue(Date.parse(now));
+    installFetch();
+    render(<MetaConnectionPanel onAccountsChange={notify} />);
+    const radio = await screen.findByLabelText(/Pending account/);
+    const save = screen.getByRole("button", { name: "Save selected account" });
+    expect(radio.hasAttribute("disabled")).toBe(true);
+    expect(save.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(radio);
+    fireEvent.click(save);
+    expect(
+      testState.fetch.mock.calls.some(([url]) =>
+        String(url).endsWith("/select"),
+      ),
+    ).toBe(false);
   });
 
   it("uses the shared API error envelope for HTTP 417 and reloads before a deliberate retry", async () => {

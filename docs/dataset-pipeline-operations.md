@@ -26,8 +26,12 @@ The internal dataset workspace is available at `/datasets` (also linked in the S
 The repository includes `Dockerfile.dataset-worker` and `heroku.yml` for a
 worker-only Heroku application on the `container` stack. The image includes
 FFmpeg/FFprobe, Python/OpenCV and the pinned Node/pnpm runtime. Deploy the
-reviewed commit to that application's Heroku Git remote, then scale the
-`worker` process to one dyno. No web process is required.
+worker from the GitHub Actions **Dataset worker image** workflow. Pull requests
+and pushes to `main` build the image with a persistent BuildKit cache; use
+**Run workflow** on `main` to push and release it to Heroku. Configure the
+repository Actions secret `HEROKU_API_KEY` before using the manual release.
+Heroku's `heroku.yml` source-build path does not cache Docker layers. The worker
+process should remain at one dyno; no web process is required.
 
 Set the following independently in Vercel production and the Heroku worker:
 
@@ -122,5 +126,13 @@ The one-post live smoke uses six provider calls, including the separate semantic
 For a previously exported version-1 X JSONL, set `DATASET_JSONL_FILE=/absolute/path/to/export.jsonl` on the same harness command. This test-only mode validates and replays existing observations/patterns through worker ingestion, review, indexing, search and Relay. It skips paid vision/classification requests and does not import source workspace authority or approval state. The browser smoke admits at most two posts. The two-post live replay uses five actual provider attempts; the worker allowance also counts the replay extraction/classification adapters. It does not install a production JSONL import endpoint. See `docs/verification/x-rag-20261030/jsonl-verification.md` for the located export and exact evidence.
 
 For the committed Git LFS recording regression, hydrate `vods_to_process/X_posts_only.mp4`, then use `DATASET_VIDEO_FILE=/absolute/path/to/X_posts_only.mp4` with `DATASET_LIVE_SMOKE=true`. This mode checks the known source hash and processes only a one-second excerpt using real vision/classification. It keeps detailed real-post artifacts in the ignored harness directory. See `docs/verification/x-rag-20261030/committed-vod-verification.md` for provenance, cost bounds and limits.
+
+The canonical 233-record complete-distinct X corpus is included at `apps/web/.dataset-storage/X_posts_only_complete_distinct.jsonl`. It preserves the exact bytes from source commit `10bf1d30e634c2ad13881ac3445f6fd60a22f1b0`, with SHA-256 `97bb4a8bea699da3714be1bf35d208e5b5e87d1e2bda932b2d3e53c8f38285a9`. Validate it without database writes or provider calls from the repository root:
+
+```sh
+pnpm --filter @repo/web dataset:import-corpus --file .dataset-storage/X_posts_only_complete_distinct.jsonl
+```
+
+All 233 source records retain `reviewState: needs_review`; including the file does not admit, approve, index, or reimport posts. The existing corpus admission and source-provenance checks still apply. Intermediate extraction exports remain in the original source commit. See [the full-corpus verification record](verification/x-rag-20261030/all-233-verification.md) for prior admission evidence.
 
 The replay parser also accepts the nested extraction-review JSONL on `feat/social-post-dataset-pipeline`. Set `DATASET_JSONL_INDICES=0,7` to validate the full file and replay two explicit records. Set `DATASET_KEYWORD_QUERY`, `DATASET_SEMANTIC_QUERY`, `DATASET_EXPECTED_SEMANTIC_POST_ID` and `DATASET_ANSWER_TERMS` to assert corpus-specific retrieval and answer behavior. `DATASET_INPUT_REF` records the original Git commit in test evidence. All records remain subject to normal approval; the corpus's `reviewState` is not imported as authority. See `docs/verification/x-rag-20261030/branch-jsonl-verification.md`.

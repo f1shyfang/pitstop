@@ -105,3 +105,36 @@ export type PublishingCalendarPage = Readonly<{
   items: readonly PublishingCalendarItem[];
   nextCursor: string | null;
 }>;
+
+export type DraftEditRequest = Readonly<{
+  requestKey: string;
+  expectedRevision: number;
+  caption: string;
+  creativeVersionId: null;
+  mediaId: null;
+}>;
+
+export type DraftEditResult = Readonly<{
+  id: string;
+  state: "draft";
+  revision: number;
+}>;
+
+export type DraftDetail = Readonly<{
+  id: string;
+  state: PublicationState;
+  revision: number;
+  caption: string;
+  updatedAt: string;
+}>;
+
+export type DraftListItem = Readonly<{
+  id: string;
+  state: PublicationState;
+  updatedAt: string;
+}>;
+
+export type DraftListPage = Readonly<{
+  items: readonly DraftListItem[];
+  nextCursor: string | null;
+}>;

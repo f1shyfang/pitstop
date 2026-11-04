@@ -2,6 +2,11 @@ import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
 import type { PublishingCalendarQuery } from "../application/calendar";
+import type {
+  DraftListQuery,
+  DraftListStoredRow,
+} from "../application/draft-list";
+import type { DraftDetail, PublicationState } from "../contracts";
 import { PublishingError } from "../domain/errors";
 import {
   publishingAccounts,
@@ -103,17 +108,143 @@ export class PublishingRepository {
       .orderBy(publishingAccounts.provider, publishingAccounts.displayName);
   }
 
-  async listPlacements() {
+  async listDrafts(
+    query: Omit<DraftListQuery, "workspaceId">,
+  ): Promise<readonly DraftListStoredRow[]> {
+    const conditions = [eq(publishingPlacements.workspaceId, this.workspaceId)];
+    if (query.cursor) {
+      conditions.push(sql`(
+        ${publishingPlacements.updatedAt} < ${query.cursor.updatedAt}::timestamptz
+        OR (
+          ${publishingPlacements.updatedAt} = ${query.cursor.updatedAt}::timestamptz
+          AND ${publishingPlacements.id} < ${query.cursor.id}::uuid
+        )
+      )`);
+    }
     return this.tx
       .select({
         id: publishingPlacements.id,
         state: publishingPlacements.state,
-        reason: publishingPlacements.reason,
-        updatedAt: publishingPlacements.updatedAt,
+        updatedAt: sql<string | null>`CASE
+          WHEN isfinite(${publishingPlacements.updatedAt})
+            AND ${publishingPlacements.updatedAt} >= TIMESTAMPTZ '0001-01-01 00:00:00+00'
+            AND ${publishingPlacements.updatedAt} < TIMESTAMPTZ '10000-01-01 00:00:00+00'
+          THEN to_char(
+            ${publishingPlacements.updatedAt} AT TIME ZONE 'UTC',
+            'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+          )
+          ELSE NULL
+        END`,
       })
       .from(publishingPlacements)
-      .where(eq(publishingPlacements.workspaceId, this.workspaceId))
-      .orderBy(desc(publishingPlacements.updatedAt));
+      .where(and(...conditions))
+      .orderBy(
+        desc(publishingPlacements.updatedAt),
+        desc(publishingPlacements.id),
+      )
+      .limit(query.limit + 1);
+  }
+
+  async getDraftDetail(draftId: string): Promise<DraftDetail> {
+    const [row] = await this.tx
+      .select({
+        id: publishingPlacements.id,
+        state: publishingPlacements.state,
+        revision: publishingPlacements.currentRevision,
+        updatedAt: publishingPlacements.updatedAt,
+        approvedDigest: publishingPlacements.approvedDigest,
+        automationRequested: publishingPlacements.automationRequested,
+        reason: publishingPlacements.reason,
+        draftPayload: publishingPlacements.draftPayload,
+        snapshotRevision: publishingPlacementSnapshots.revision,
+        snapshotCaption: publishingPlacementSnapshots.caption,
+        hasSnapshotHistory: sql<boolean>`EXISTS (
+          SELECT 1 FROM publishing_placement_snapshots history
+          WHERE history.workspace_id = ${this.workspaceId}
+            AND history.placement_id = ${publishingPlacements.id}
+        )`,
+      })
+      .from(publishingPlacements)
+      .leftJoin(
+        publishingPlacementSnapshots,
+        and(
+          eq(publishingPlacementSnapshots.workspaceId, this.workspaceId),
+          eq(publishingPlacementSnapshots.placementId, publishingPlacements.id),
+          eq(
+            publishingPlacementSnapshots.revision,
+            publishingPlacements.currentRevision,
+          ),
+        ),
+      )
+      .where(
+        and(
+          eq(publishingPlacements.workspaceId, this.workspaceId),
+          eq(publishingPlacements.id, draftId),
+        ),
+      )
+      .limit(1);
+
+    if (!row) throw new PublishingError("NOT_FOUND", "Draft was not found.");
+
+    const validStates = new Set<PublicationState>([
+      "draft",
+      "scheduled",
+      "dispatching",
+      "processing",
+      "awaiting_user_action",
+      "published",
+      "blocked",
+      "failed",
+      "outcome_unknown",
+      "cancelled",
+    ]);
+    const timestamp = row.updatedAt;
+    if (
+      !validStates.has(row.state as PublicationState) ||
+      !Number.isInteger(row.revision) ||
+      row.revision < 1 ||
+      row.revision > 2_147_483_647 ||
+      !(timestamp instanceof Date) ||
+      !Number.isFinite(timestamp.getTime()) ||
+      timestamp.getUTCFullYear() < 1 ||
+      timestamp.getUTCFullYear() > 9999
+    )
+      throw new PublishingError("CONFLICT", "Draft detail is unavailable.");
+
+    let caption: unknown;
+    if (row.snapshotRevision !== null) {
+      caption = row.snapshotCaption;
+    } else {
+      if (row.hasSnapshotHistory)
+        throw new PublishingError("CONFLICT", "Draft detail is unavailable.");
+      const payload = row.draftPayload;
+      if (
+        row.state !== "draft" ||
+        row.approvedDigest !== null ||
+        row.automationRequested !== false ||
+        row.reason !== null ||
+        !payload ||
+        typeof payload !== "object" ||
+        Array.isArray(payload) ||
+        Object.keys(payload).sort().join(",") !==
+          "caption,creativeVersionId,mediaId" ||
+        (payload as Record<string, unknown>).creativeVersionId !== null ||
+        (payload as Record<string, unknown>).mediaId !== null
+      )
+        throw new PublishingError("CONFLICT", "Draft detail is unavailable.");
+      caption = (payload as Record<string, unknown>).caption;
+    }
+
+    if (typeof caption !== "string" || caption.length > 5000)
+      throw new PublishingError("CONFLICT", "Draft detail is unavailable.");
+
+    return {
+      id: row.id,
+      state: row.state as PublicationState,
+      revision: row.revision,
+      caption,
+      updatedAt: timestamp.toISOString(),
+    };
   }
 
   async listCalendar(input: PublishingCalendarQuery) {
@@ -522,7 +653,7 @@ export class PublishingRepository {
           eq(publishingOAuthFlows.actorUserId, input.actorUserId),
           eq(publishingOAuthFlows.provider, input.provider),
           eq(publishingOAuthFlows.status, "pending"),
-          sql`${publishingOAuthFlows.expiresAt} > ${input.now}`,
+          sql`${publishingOAuthFlows.expiresAt} > ${input.now.toISOString()}`,
         ),
       )
       .returning();
@@ -629,9 +760,9 @@ export class PublishingRepository {
         and(
           eq(publishingJobs.workspaceId, this.workspaceId),
           eq(publishingJobs.id, input.jobId),
-          sql`${publishingJobs.notBefore} <= ${input.now}`,
+          sql`${publishingJobs.notBefore} <= ${input.now.toISOString()}`,
           sql`${publishingJobs.effectStartedAt} IS NULL`,
-          sql`(${publishingJobs.status} IN ('ready','waiting') OR (${publishingJobs.status} = 'leased' AND ${publishingJobs.leaseUntil} <= ${input.now}))`,
+          sql`(${publishingJobs.status} IN ('ready','waiting') OR (${publishingJobs.status} = 'leased' AND ${publishingJobs.leaseUntil} <= ${input.now.toISOString()}))`,
         ),
       )
       .returning({
@@ -650,7 +781,7 @@ export class PublishingRepository {
           eq(publishingJobs.workspaceId, this.workspaceId),
           eq(publishingJobs.id, input.jobId),
           eq(publishingJobs.status, "leased"),
-          sql`${publishingJobs.leaseUntil} <= ${input.now}`,
+          sql`${publishingJobs.leaseUntil} <= ${input.now.toISOString()}`,
           sql`${publishingJobs.effectStartedAt} IS NOT NULL`,
         ),
       );
@@ -672,7 +803,7 @@ export class PublishingRepository {
           eq(publishingJobs.id, input.jobId),
           eq(publishingJobs.fence, input.fence),
           eq(publishingJobs.status, "leased"),
-          sql`${publishingJobs.leaseUntil} > ${input.now}`,
+          sql`${publishingJobs.leaseUntil} > ${input.now.toISOString()}`,
           sql`${publishingJobs.effectStartedAt} IS NULL`,
         ),
       )

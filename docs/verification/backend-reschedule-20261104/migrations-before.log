@@ -1,0 +1,39 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-reschedule-20261104/apps/web
+
+ ❯ src/lib/db/migrations.test.ts (3 tests | 1 failed) 2343ms
+     × creates every domain from a fresh database and safely reruns 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/db/migrations.test.ts > reconciled migration history > creates every domain from a fresh database and safely reruns
+AssertionError: expected [ +0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ] to deeply equal [ +0, 1, 2, 3, 4, 5, 6, 7, 8, 9 ]
+
+- Expected
++ Received
+
+@@ -7,6 +7,7 @@
+    5,
+    6,
+    7,
+    8,
+    9,
++   10,
+  ]
+
+ ❯ src/lib/db/migrations.test.ts:57:55
+     55| describe("reconciled migration history", () => {
+     56|   it("creates every domain from a fresh database and safely reruns", a…
+     57|     expect(journal.entries.map((entry) => entry.idx)).toEqual([
+       |                                                       ^
+     58|       0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+     59|     ]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  21:44:31
+   Duration  2.66s (transform 17ms, setup 0ms, import 246ms, tests 2.34s, environment 0ms)
+

@@ -24,7 +24,7 @@ Some retained replica views and preferences still use fixtures or browser state.
 
 `apps/web/drizzle.config.ts` enumerates all domain schemas. **Only entries in `apps/web/drizzle/meta/_journal.json` are applied by the migration command.** Numeric filename order alone is not the migration chain.
 
-The current journal contains ten entries:
+The current journal contains fourteen entries:
 
 | Journal order | Migration | Purpose |
 | --- | --- | --- |
@@ -38,6 +38,10 @@ The current journal contains ten entries:
 | 7 | `0013_brand_demo_refresh_admission` | Brand demo refresh admission |
 | 8 | `0014_billing_pilot_storage_enrollment` | Pilot storage enrollment |
 | 9 | `0015_publishing_scheduling` | Publishing scheduling |
+| 10 | `0016_publishing_review_authors` | Publishing review authors |
+| 11 | `0017_relay_spending` | Relay spending accounting |
+| 12 | `0018_relay_pricing_validation` | Relay pricing validation |
+| 13 | `0019_generated_output_capacity` | Generated output capacity |
 
 Older domain SQL files remain historical fixtures. Do not apply every SQL file manually or renumber published migrations. Use the combined schema/snapshot and preserve database constraints that need explicit SQL, including deferred owner-membership constraints. Migration tests cover fresh installs and upgrades; native database tests are still needed for multi-connection behavior.
 

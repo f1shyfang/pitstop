@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   createMediaService,
+  deriveStableMediaUploadId,
+  type MediaQuotaPort,
   type MediaUploadRepository,
   MediaValidationError,
   type UploadContext,
@@ -23,13 +25,16 @@ import {
   CreativeAuthorizationError,
   type CreativeIdentityPort,
   CreativeNotFoundError,
+  type CreativePrincipal,
   type CreativeTransaction,
   CreativeUnavailableError,
 } from "../domain/contracts";
+import { MAX_MEDIA_UPLOAD_TOKEN_LENGTH } from "../domain/media-upload-policy";
 import {
   BoundedBodyError,
   errorResponse as httpError,
   readBoundedJson,
+  sharedBillingErrorResponse,
   sharedIdentityErrorResponse,
   successResponse,
 } from "./http-utils";
@@ -58,6 +63,8 @@ const setMemberSchema = z
 function mapError(error: unknown, logError?: (error: unknown) => void) {
   const identityError = sharedIdentityErrorResponse(error);
   if (identityError) return identityError;
+  const billingError = sharedBillingErrorResponse(error);
+  if (billingError) return billingError;
   if (
     error instanceof SyntaxError ||
     error instanceof RangeError ||
@@ -78,9 +85,15 @@ function mapError(error: unknown, logError?: (error: unknown) => void) {
     const status =
       error.code === "not_found"
         ? 404
-        : error.code.includes("in_progress") || error.code === "not_finalizable"
-          ? 409
-          : 400;
+        : error.code === "upload_unavailable"
+          ? 503
+          : error.code.includes("in_progress") ||
+              error.code === "not_finalizable" ||
+              error.code === "idempotency_conflict" ||
+              error.code === "upload_session_pending" ||
+              error.code === "upload_session_ended"
+            ? 409
+            : 400;
     return httpError(error.code.toUpperCase(), error.message, status);
   }
   if (
@@ -117,9 +130,13 @@ function guardMutation(request: Request, identity: CreativeIdentityPort) {
 export function createMediaHandlers(dependencies: {
   identity: CreativeIdentityPort;
   media: Omit<Parameters<typeof createMediaService>[0], "repository" | "quota">;
-  quotaForRequest: (
-    request: Request,
-  ) => import("../application/media-service").MediaQuotaPort;
+  quotaForRequest: (request: Request) => MediaQuotaPort & {
+    inTransaction?: (
+      tx: CreativeTransaction,
+      principal: CreativePrincipal,
+      locator?: { workspaceId: string; uploadId: string },
+    ) => Promise<MediaQuotaPort>;
+  };
   mediaAvailable?: boolean;
   storageAvailable?: boolean;
   mediaRepository: (tx: CreativeTransaction) => MediaUploadRepository;
@@ -263,6 +280,53 @@ export function createMediaHandlers(dependencies: {
         async (principal, tx) => {
           if (principal.workspaceId !== input.workspaceId) return null;
           return dependencies.mediaRepository(tx).getReadyForAccess({
+            ...input,
+            workspaceId: principal.workspaceId,
+          });
+        },
+      );
+    },
+    async claimResume(input) {
+      return dependencies.identity.withWorkspaceMutation(
+        request,
+        "member",
+        async (principal, tx) => {
+          if (principal.workspaceId !== input.workspaceId) return null;
+          const repo = dependencies.mediaRepository(tx);
+          if (!repo.claimResume) throw new CreativeUnavailableError();
+          return repo.claimResume({
+            ...input,
+            workspaceId: principal.workspaceId,
+          });
+        },
+      );
+    },
+    async persistResume(input) {
+      return dependencies.identity.withWorkspaceMutation(
+        request,
+        "member",
+        async (principal, tx) => {
+          if (principal.workspaceId !== input.workspaceId)
+            throw new MediaValidationError("not_found", "Upload not found.");
+          const repo = dependencies.mediaRepository(tx);
+          if (!repo.persistResume) throw new CreativeUnavailableError();
+          await repo.persistResume({
+            ...input,
+            workspaceId: principal.workspaceId,
+          });
+        },
+      );
+    },
+    async assertFinalizeLease(input) {
+      return dependencies.identity.withWorkspaceMutation(
+        request,
+        "member",
+        async (principal, tx) => {
+          if (principal.workspaceId !== input.workspaceId)
+            throw new MediaValidationError("not_found", "Upload not found.");
+          const repo = dependencies.mediaRepository(tx);
+          if (!repo.assertFinalizeLease) throw new CreativeUnavailableError();
+          await repo.assertFinalizeLease({
             ...input,
             workspaceId: principal.workspaceId,
           });
@@ -502,21 +566,241 @@ export function createMediaHandlers(dependencies: {
             .safeParse(await readBoundedJson(request, 2_000));
           if (!parsed.success)
             return httpError("INVALID_INPUT", "Invalid upload request.", 400);
-          const principal = await dependencies.identity.withWorkspaceRead(
+          const idempotencyKey = request.headers.get("Idempotency-Key") ?? "";
+          if (!uuid.safeParse(idempotencyKey).success)
+            return httpError(
+              "INVALID_REQUEST",
+              "A valid Idempotency-Key is required.",
+              400,
+            );
+          const requestQuota = dependencies.quotaForRequest(request);
+          const bindQuota = requestQuota.inTransaction;
+          if (!bindQuota) throw new CreativeUnavailableError();
+          const prepared = await dependencies.identity.withWorkspaceMutation(
             request,
-            async (actor) => actor,
+            "member",
+            async (principal, tx) => {
+              const repository = dependencies.mediaRepository(tx);
+              const uploadId = deriveStableMediaUploadId(
+                principal.workspaceId,
+                principal.actorId,
+                idempotencyKey.toLowerCase(),
+              );
+              const quota = await bindQuota(tx, principal, {
+                workspaceId: principal.workspaceId,
+                uploadId,
+              });
+              const media = createMediaService({
+                ...dependencies.media,
+                quota,
+                repository,
+              });
+              const intent = await media.prepareUploadIntent({
+                workspaceId: principal.workspaceId,
+                actorId: principal.actorId,
+                context: parsed.data.context as UploadContext,
+                declaredBytes: parsed.data.declaredBytes,
+                idempotencyKey: idempotencyKey.toLowerCase(),
+              });
+              if (intent.state === "created") {
+                if (!tx.audit) throw new CreativeUnavailableError();
+                await tx.audit({
+                  action: "media.upload.begin",
+                  targetType: "media",
+                  targetId: intent.uploadId,
+                });
+              }
+              const existing = intent.existing;
+              if (
+                existing?.status === "rejected" &&
+                existing.uploadState === "complete" &&
+                (existing.quotaState === "released" ||
+                  existing.quotaState === "deleted")
+              ) {
+                const terminal = await quota.lookup({
+                  workspaceId: principal.workspaceId,
+                  reservationId: existing.reservationId ?? undefined,
+                  reservationKey: intent.reservationKey,
+                });
+                if (
+                  terminal.state === existing.quotaState &&
+                  terminal.reservationId === existing.reservationId
+                )
+                  throw new MediaValidationError(
+                    "upload_session_ended",
+                    "This upload session has ended. Start a new upload to retry this file.",
+                  );
+              }
+              if (intent.existing?.status === "ready") {
+                const quota = await (await bindQuota(tx, principal)).lookup({
+                  workspaceId: principal.workspaceId,
+                  reservationId: intent.existing.reservationId ?? undefined,
+                  reservationKey: intent.reservationKey,
+                });
+                const row = intent.existing;
+                if (
+                  row.uploadState !== "complete" ||
+                  row.quotaState !== "committed" ||
+                  !row.reservationId ||
+                  !row.storageVersion ||
+                  !row.checksumSha256 ||
+                  !row.mime ||
+                  row.byteSize !== row.declaredBytes ||
+                  quota.state !== "committed" ||
+                  quota.reservationId !== row.reservationId ||
+                  quota.actualBytes !== String(row.declaredBytes)
+                )
+                  throw new MediaValidationError(
+                    "upload_session_pending",
+                    "This upload session needs reconciliation before it can be retried.",
+                  );
+                return {
+                  workspaceId: principal.workspaceId,
+                  ready: mediaDto(row),
+                  intent,
+                };
+              }
+              return {
+                workspaceId: principal.workspaceId,
+                ready: null,
+                intent,
+              };
+            },
           );
-          const media = createMediaService({
-            ...dependencies.media,
-            quota: dependencies.quotaForRequest(request),
-            repository: scopedMediaRepository(request),
+          if (prepared.ready)
+            return successResponse({ status: "ready", media: prepared.ready });
+
+          const { intent } = prepared;
+          const externalRepository = scopedMediaRepository(request);
+          const respondUploading = (
+            session: {
+              partSize: number;
+              expectedParts: number;
+              parts: Array<{
+                partNumber: number;
+                url: string;
+                headers: Record<string, string>;
+              }>;
+              storageOrigin: string;
+              uploadToken: string;
+            },
+            status: number,
+          ) =>
+            successResponse(
+              {
+                status: "uploading",
+                uploadId: intent.uploadId,
+                partSize: session.partSize,
+                expectedParts: session.expectedParts,
+                parts: session.parts,
+                storageOrigin: session.storageOrigin,
+                uploadToken: session.uploadToken,
+                expiresAt: intent.expiresAt.toISOString(),
+              },
+              status,
+            );
+          if (intent.state === "created") {
+            await externalRepository.markMultipartCreating({
+              workspaceId: prepared.workspaceId,
+              uploadId: intent.uploadId,
+            });
+            const session = await dependencies.media.storage.begin({
+              workspaceId: prepared.workspaceId,
+              uploadId: intent.uploadId,
+              context: parsed.data.context as UploadContext,
+              declaredBytes: parsed.data.declaredBytes,
+              expiresAt: intent.expiresAt,
+            });
+            if (session.objectKey !== intent.objectKey)
+              throw new Error(
+                "Storage upload key does not match its durable intent.",
+              );
+            await externalRepository.markUploadStaging({
+              workspaceId: prepared.workspaceId,
+              uploadId: intent.uploadId,
+              uploadTokenHash: session.uploadTokenHash,
+              multipartUploadId: session.multipartUploadId,
+              partSize: session.partSize,
+              expectedParts: session.expectedParts,
+            });
+            return respondUploading(session, 201);
+          }
+
+          const existing = intent.existing;
+          const resumeStorage = dependencies.media.storage.resume?.bind(
+            dependencies.media.storage,
+          );
+          const claimResume = externalRepository.claimResume;
+          const persistResume = externalRepository.persistResume;
+          const releaseFinalizeClaim = externalRepository.releaseFinalizeClaim;
+          if (
+            !existing ||
+            existing.status !== "staging" ||
+            existing.uploadState !== "multipart_uploading" ||
+            existing.quotaState !== "reserved" ||
+            !existing.reservationId ||
+            !existing.uploadTokenHash ||
+            !existing.multipartUploadId ||
+            !Number.isSafeInteger(existing.partSize) ||
+            !Number.isSafeInteger(existing.expectedParts) ||
+            !resumeStorage ||
+            !claimResume ||
+            !persistResume
+          )
+            throw new MediaValidationError(
+              "upload_session_pending",
+              "This upload session needs reconciliation before it can be retried.",
+            );
+
+          const lease = await claimResume({
+            workspaceId: prepared.workspaceId,
+            uploadId: intent.uploadId,
+            expectedUploadTokenHash: existing.uploadTokenHash,
+            leaseToken: crypto.randomUUID(),
+            leaseUntil: new Date(Date.now() + 120_000),
           });
-          const result = await media.beginUpload({
-            ...principal,
-            context: parsed.data.context as UploadContext,
-            declaredBytes: parsed.data.declaredBytes,
-          });
-          return successResponse(result, 201);
+          if (!lease)
+            throw new MediaValidationError(
+              "upload_session_pending",
+              "This upload session is already being resumed or needs reconciliation.",
+            );
+          try {
+            const session = await resumeStorage({
+              workspaceId: prepared.workspaceId,
+              uploadId: intent.uploadId,
+              objectKey: intent.objectKey,
+              multipartUploadId: existing.multipartUploadId,
+              context: parsed.data.context as UploadContext,
+              declaredBytes: parsed.data.declaredBytes,
+              expiresAt: intent.expiresAt,
+              partSize: existing.partSize!,
+              expectedParts: existing.expectedParts!,
+            });
+            if (
+              session.objectKey !== intent.objectKey ||
+              session.multipartUploadId !== existing.multipartUploadId
+            )
+              throw new Error(
+                "Storage resume does not match its durable upload intent.",
+              );
+            await persistResume({
+              workspaceId: prepared.workspaceId,
+              uploadId: intent.uploadId,
+              lease,
+              expectedUploadTokenHash: existing.uploadTokenHash,
+              uploadTokenHash: session.uploadTokenHash,
+              multipartUploadId: session.multipartUploadId,
+              partSize: session.partSize,
+              expectedParts: session.expectedParts,
+            });
+            return respondUploading(session, 200);
+          } finally {
+            await releaseFinalizeClaim({
+              workspaceId: prepared.workspaceId,
+              uploadId: intent.uploadId,
+              lease,
+            }).catch(() => {});
+          }
         });
       },
     },
@@ -530,7 +814,7 @@ export function createMediaHandlers(dependencies: {
           if (rejected) return rejected;
           const parsed = z
             .object({
-              uploadToken: z.string().min(1).max(4096),
+              uploadToken: z.string().min(1).max(MAX_MEDIA_UPLOAD_TOKEN_LENGTH),
               parts: z
                 .array(
                   z
@@ -558,10 +842,210 @@ export function createMediaHandlers(dependencies: {
             request,
             async (principal) => principal.workspaceId,
           );
+          const requestQuota = dependencies.quotaForRequest(request);
+          const bindQuota = requestQuota.inTransaction;
+          if (!bindQuota) throw new CreativeUnavailableError();
           const mediaService = createMediaService({
             ...dependencies.media,
-            quota: dependencies.quotaForRequest(request),
+            quota: requestQuota,
             repository: scopedMediaRepository(request),
+            verifyReady: async ({
+              workspaceId: expectedWorkspace,
+              uploadId,
+              expected,
+            }) =>
+              dependencies.identity.withWorkspaceMutation(
+                request,
+                "member",
+                async (principal, tx) => {
+                  if (
+                    principal.workspaceId !== expectedWorkspace ||
+                    principal.actorId !== expected.actorId
+                  )
+                    throw new MediaValidationError(
+                      "not_found",
+                      "Upload not found.",
+                    );
+                  const repository = dependencies.mediaRepository(tx);
+                  const current = await repository.getStaging({
+                    workspaceId: principal.workspaceId,
+                    uploadId,
+                  });
+                  if (
+                    !current ||
+                    current.status !== "ready" ||
+                    current.uploadState !== "complete" ||
+                    current.quotaState !== "committed" ||
+                    !current.reservationId ||
+                    !current.storageVersion ||
+                    !current.checksumSha256 ||
+                    !current.mime ||
+                    current.byteSize !== current.declaredBytes
+                  )
+                    throw new MediaValidationError(
+                      "upload_session_pending",
+                      "This upload session needs reconciliation before it can be attached.",
+                    );
+                  const quota = await (await bindQuota(tx, principal)).lookup({
+                    workspaceId: principal.workspaceId,
+                    reservationId: current.reservationId,
+                    reservationKey: `creative:upload:${uploadId}`,
+                  });
+                  if (
+                    quota.state !== "committed" ||
+                    quota.reservationId !== current.reservationId ||
+                    quota.actualBytes !== String(current.byteSize)
+                  )
+                    throw new MediaValidationError(
+                      "upload_session_pending",
+                      "This upload session needs reconciliation before it can be attached.",
+                    );
+                  return current;
+                },
+              ),
+            completeCleanup: async ({ stored, reservationId, lease }) =>
+              dependencies.identity.withWorkspaceMutation(
+                request,
+                "member",
+                async (principal, tx) => {
+                  if (
+                    principal.workspaceId !== workspaceId ||
+                    principal.actorId !== stored.actorId
+                  )
+                    throw new MediaValidationError(
+                      "not_found",
+                      "Upload not found.",
+                    );
+                  if (!tx.audit) throw new CreativeUnavailableError();
+                  const repository = dependencies.mediaRepository(tx);
+                  const quota = await bindQuota(tx, principal);
+                  if (!repository.assertCleanupLease)
+                    throw new CreativeUnavailableError();
+                  await repository.assertCleanupLease({
+                    workspaceId: principal.workspaceId,
+                    uploadId: stored.id,
+                    lease,
+                  });
+                  await quota.release(reservationId);
+                  await repository.assertCleanupLease({
+                    workspaceId: principal.workspaceId,
+                    uploadId: stored.id,
+                    lease,
+                  });
+                  const state = await quota.lookup({
+                    workspaceId: principal.workspaceId,
+                    reservationId,
+                    reservationKey: `creative:upload:${stored.id}`,
+                  });
+                  if (
+                    state.state !== "released" ||
+                    state.reservationId !== reservationId
+                  )
+                    throw new Error(
+                      "Media upload quota release was not confirmed.",
+                    );
+                  await repository.markQuotaState({
+                    workspaceId: principal.workspaceId,
+                    uploadId: stored.id,
+                    state: "released",
+                    lease,
+                  });
+                  await repository.finishCleanup({
+                    workspaceId: principal.workspaceId,
+                    uploadId: stored.id,
+                    state: "released",
+                    lease,
+                  });
+                  await tx.audit({
+                    action: "media.upload.reject",
+                    targetType: "media",
+                    targetId: stored.id,
+                  });
+                },
+              ),
+            commitVerified: async (verified) =>
+              dependencies.identity.withWorkspaceMutation(
+                request,
+                "member",
+                async (principal, tx) => {
+                  if (
+                    principal.workspaceId !== workspaceId ||
+                    principal.actorId !== verified.stored.actorId
+                  )
+                    throw new MediaValidationError(
+                      "not_found",
+                      "Upload not found.",
+                    );
+                  if (!tx.audit) throw new CreativeUnavailableError();
+                  const repository = dependencies.mediaRepository(tx);
+                  const quota = await bindQuota(tx, principal);
+                  const quotaState = await quota.lookup({
+                    workspaceId: principal.workspaceId,
+                    reservationId: verified.reservationId,
+                    reservationKey: "creative:upload:" + verified.stored.id,
+                  });
+                  if (
+                    quotaState.state !== "held" &&
+                    !(
+                      quotaState.state === "committed" &&
+                      quotaState.actualBytes === String(verified.byteSize)
+                    )
+                  )
+                    throw new MediaValidationError(
+                      "upload_session_pending",
+                      "This upload session needs reconciliation before it can be attached.",
+                    );
+                  if (!repository.assertFinalizeLease)
+                    throw new CreativeUnavailableError();
+                  await repository.assertFinalizeLease({
+                    workspaceId: principal.workspaceId,
+                    uploadId: verified.stored.id,
+                    lease: verified.lease,
+                  });
+                  await repository.recordVerified({
+                    workspaceId: principal.workspaceId,
+                    uploadId: verified.stored.id,
+                    byteSize: verified.byteSize,
+                    mime: verified.mime,
+                    checksumSha256: verified.checksumSha256,
+                    width: verified.width,
+                    height: verified.height,
+                    durationMs: verified.durationMs,
+                    storageVersion: verified.storageVersion,
+                    lease: verified.lease,
+                  });
+                  await quota.commit(verified.reservationId, verified.byteSize);
+                  await repository.assertFinalizeLease({
+                    workspaceId: principal.workspaceId,
+                    uploadId: verified.stored.id,
+                    lease: verified.lease,
+                  });
+                  await repository.markReady({
+                    workspaceId: principal.workspaceId,
+                    uploadId: verified.stored.id,
+                    byteSize: verified.byteSize,
+                    mime: verified.mime,
+                    checksumSha256: verified.checksumSha256,
+                    width: verified.width,
+                    height: verified.height,
+                    durationMs: verified.durationMs,
+                    storageVersion: verified.storageVersion,
+                    lease: verified.lease,
+                  });
+                  await tx.audit({
+                    action: "media.upload.finalize",
+                    targetType: "media",
+                    targetId: verified.stored.id,
+                  });
+                  const current = await repository.getStaging({
+                    workspaceId: principal.workspaceId,
+                    uploadId: verified.stored.id,
+                  });
+                  if (!current || current.status !== "ready")
+                    throw new Error("Finalized media could not be reloaded.");
+                  return current;
+                },
+              ),
           });
           const media = await mediaService.finalizeUpload({
             workspaceId,

@@ -29,9 +29,27 @@ describe("permission-scoped Relay answers (embedded PostgreSQL)", () => {
         "utf8",
       ),
     );
+    await pg.exec(
+      await readFile(
+        new URL(
+          "../../../apps/web/drizzle/0018_relay_pricing_validation.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
     type Conn = {
       query: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
     };
+    await pg.exec(
+      await readFile(
+        new URL(
+          "../../../apps/web/drizzle/0017_relay_spending.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
     const adapt = (c: Conn): Database => ({
       query: async <T extends Row>(sql: string, params: unknown[] = []) =>
         (await c.query(sql, params)).rows as T[],
@@ -154,6 +172,27 @@ describe("permission-scoped Relay answers (embedded PostgreSQL)", () => {
         workspace,
       ]),
     ).toEqual([{ calls: 1 }]);
+  });
+  it("reads the authorized effective allowance without spending or exposing it to outsiders", async () => {
+    const before = await s.usage("consumer", workspace);
+    expect(before.used).toBe(1);
+    expect(before.remaining).toBe(before.limit - 1);
+    await expect(s.usage("outsider", workspace)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    const originalLimit = s.callLimit;
+    try {
+      s.callLimit = 0;
+      expect(await s.usage("consumer", workspace)).toEqual({
+        used: 1,
+        limit: 0,
+        remaining: 0,
+        dollars: before.dollars,
+      });
+    } finally {
+      s.callLimit = originalLimit;
+    }
+    expect(await s.usage("consumer", workspace)).toEqual(before);
   });
   it("does not spend for blank, unauthorized, empty or wrong-platform questions", async () => {
     answer.mockClear();

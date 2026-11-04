@@ -111,6 +111,24 @@ describe("Vercel AI SDK adapter", () => {
       code: "AI_NOT_CONFIGURED",
     });
   });
+  it("routes a natural question or follow-up with one schema-validated low-cost call", async () => {
+    const plan = {
+      intent: "library",
+      response: "",
+      query: "Chris Yoo strawberry cloud",
+      purpose: "draft",
+      reusePrevious: true,
+    };
+    const ai = createIntelligence({
+      ...options,
+      vision: model({ posts: [] }),
+      classification: model(pattern),
+      embedding,
+      answer: model(plan),
+      answerId: "fixture/answer",
+    });
+    expect(await ai.planChat?.("Turn that into a post")).toEqual(plan);
+  });
   it("runs a one-step grounded agent with structured source citations", async () => {
     const ai = createIntelligence({
       ...options,
@@ -137,7 +155,7 @@ describe("Vercel AI SDK adapter", () => {
     expect(answer).toMatchObject({
       value: { status: "answered", statements: [{ sourceIds: ["S1"] }] },
       model: "fixture/answer",
-      promptVersion: "relay-grounded-v1",
+      promptVersion: "relay-grounded-v2",
       usage: { inputTokens: 10, outputTokens: 20 },
     });
   });

@@ -1,0 +1,8 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-draft-read-contract-20261104/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  22:30:32
+   Duration  8.48s (transform 222ms, setup 0ms, import 668ms, tests 7.71s, environment 0ms)

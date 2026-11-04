@@ -218,6 +218,28 @@ function BrandProfileHost() {
   );
 }
 
+function PronunciationHost({
+  mediaUploadPort,
+  notify = vi.fn(),
+}: {
+  mediaUploadPort?: BrandMediaUploadPort;
+  notify?: (message: string) => void;
+}) {
+  const { request } = useWorkspaceApi();
+  return (
+    <BrandProfileClient
+      workspace={{
+        status: activeWorkspace.status,
+        id: activeWorkspace.selectedWorkspace?.id ?? null,
+        generation: activeWorkspace.generation,
+      }}
+      request={request}
+      notify={notify}
+      mediaUploadPort={mediaUploadPort}
+    />
+  );
+}
+
 function profileWithWebsite(workspaceId: string) {
   return {
     ...createEmptyProfile(workspaceId),
@@ -226,6 +248,49 @@ function profileWithWebsite(workspaceId: string) {
       provenance: { source: "user" as const, actorId: "actor-a" },
     },
   };
+}
+
+function pronunciationProfile(
+  workspaceId: string,
+  revision: number,
+  audio: { assetId: string; version: string } | null = null,
+) {
+  return {
+    ...createEmptyProfile(workspaceId),
+    revision,
+    pronunciation: {
+      text: {
+        value: "Māori pronunciation",
+        provenance: { source: "user" as const, actorId: "actor-a" },
+      },
+      audio,
+      confirmedAt: null,
+    },
+  };
+}
+
+function resolvePronunciationLoad(
+  pending: PendingFetch[],
+  attemptIndex: number,
+  profile: ReturnType<typeof pronunciationProfile>,
+  contextRevision: number,
+  confirmed: boolean,
+) {
+  const profiles = pending.filter((entry) => entry.path.endsWith("/profile"));
+  const contexts = pending.filter((entry) => entry.path.endsWith("/context"));
+  profiles[attemptIndex]?.resolve(jsonResponse(profile));
+  contexts[attemptIndex]?.resolve(
+    jsonResponse({
+      revision: contextRevision,
+      timezone: "UTC",
+      timezoneSource: "utc-fallback",
+      promotion: null,
+      pronunciation: { confirmed },
+      media: [],
+      mediaAvailable: true,
+      mediaNextCursor: null,
+    }),
+  );
 }
 
 function profileWithProduct(workspaceId: string, revision = 4) {
@@ -976,5 +1041,188 @@ describe("Brand website refresh admission UX", () => {
         jsonFailure("PROVIDER_UNAVAILABLE", "Refresh is unavailable.", {}, 503),
       ),
     );
+  });
+});
+
+describe("Brand pronunciation audio mutation responses", () => {
+  it("accepts attach and clear profiles, then reloads confirmation context for the committed revision", async () => {
+    const pending = mockFetch();
+    const notify = vi.fn();
+    const mediaUploadPort: BrandMediaUploadPort = {
+      uploadFiles: vi.fn(async () => [
+        {
+          assetId: "00000000-0000-4000-8000-000000000303",
+          version: "creative-v1",
+          name: "pronunciation.wav",
+          mimeType: "audio/wav",
+        },
+      ]),
+    };
+    render(
+      <PronunciationHost mediaUploadPort={mediaUploadPort} notify={notify} />,
+    );
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      resolvePronunciationLoad(
+        pending,
+        0,
+        pronunciationProfile("workspace-a", 5),
+        5,
+        false,
+      );
+    });
+
+    fireEvent.change(screen.getByLabelText("Choose audio recording"), {
+      target: {
+        files: [new File(["wav"], "pronunciation.wav", { type: "audio/wav" })],
+      },
+    });
+    await waitFor(() => expect(pending).toHaveLength(3));
+    expect(pending[2]?.method).toBe("PUT");
+    await act(async () =>
+      pending[2]?.resolve(
+        jsonResponse({
+          profile: pronunciationProfile("workspace-a", 6, {
+            assetId: "00000000-0000-4000-8000-000000000303",
+            version: "creative-v1",
+          }),
+          result: { assetId: "00000000-0000-4000-8000-000000000303" },
+          revision: 6,
+          committedRevision: 6,
+          replayed: false,
+        }),
+      ),
+    );
+    await waitFor(() => expect(pending).toHaveLength(5));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        1,
+        pronunciationProfile("workspace-a", 6, {
+          assetId: "00000000-0000-4000-8000-000000000303",
+          version: "creative-v1",
+        }),
+        6,
+        false,
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "A pronunciation recording is attached to this text.",
+      ),
+    ).toBeTruthy();
+    expect(notify).toHaveBeenCalledWith("Pronunciation recording attached.");
+
+    await act(async () =>
+      screen.getByRole("button", { name: "Remove recording" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(6));
+    expect(pending[5]?.method).toBe("PUT");
+    await act(async () =>
+      pending[5]?.resolve(
+        jsonResponse({
+          profile: pronunciationProfile("workspace-a", 7),
+          result: null,
+          revision: 7,
+          committedRevision: 7,
+          replayed: false,
+        }),
+      ),
+    );
+    await waitFor(() => expect(pending).toHaveLength(8));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        2,
+        pronunciationProfile("workspace-a", 7),
+        7,
+        false,
+      ),
+    );
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith("Pronunciation recording removed."),
+    );
+
+    await act(async () =>
+      screen.getByRole("button", { name: "Yes, that’s right" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(9));
+    expect(pending[8]?.method).toBe("POST");
+    await act(async () =>
+      pending[8]?.resolve(
+        jsonResponse({
+          profile: pronunciationProfile("workspace-a", 8),
+          result: null,
+          committedRevision: 8,
+          replayed: false,
+        }),
+      ),
+    );
+    await waitFor(() => expect(pending).toHaveLength(11));
+    expect(pending[9]?.path).toContain("/profile");
+    expect(pending[10]?.path).toContain("/context");
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        3,
+        pronunciationProfile("workspace-a", 8),
+        8,
+        true,
+      ),
+    );
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith("Pronunciation confirmed."),
+    );
+    expect(
+      screen.getByText("Confirmed for the currently available text and audio."),
+    ).toBeTruthy();
+    expect(getButtonByName("Yes, that’s right").disabled).toBe(true);
+  });
+
+  it("does not display confirmation when refreshed context belongs to an older profile revision", async () => {
+    const pending = mockFetch();
+    render(<PronunciationHost />);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        0,
+        pronunciationProfile("workspace-a", 5),
+        5,
+        false,
+      ),
+    );
+
+    await act(async () =>
+      screen.getByRole("button", { name: "Yes, that’s right" }).click(),
+    );
+    await waitFor(() => expect(pending).toHaveLength(3));
+    await act(async () =>
+      pending[2]?.resolve(
+        jsonResponse({
+          profile: pronunciationProfile("workspace-a", 6),
+          result: null,
+          committedRevision: 6,
+          replayed: false,
+        }),
+      ),
+    );
+    await waitFor(() => expect(pending).toHaveLength(5));
+    await act(async () =>
+      resolvePronunciationLoad(
+        pending,
+        1,
+        pronunciationProfile("workspace-a", 6),
+        5,
+        true,
+      ),
+    );
+
+    expect(
+      screen.queryByText(
+        "Confirmed for the currently available text and audio.",
+      ),
+    ).toBeNull();
+    expect(getButtonByName("Yes, that’s right").disabled).toBe(false);
   });
 });

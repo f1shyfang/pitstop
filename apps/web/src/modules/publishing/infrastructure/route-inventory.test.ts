@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getSortedRoutes } from "next/dist/shared/lib/router/utils/sorted-routes";
@@ -32,6 +32,12 @@ describe("Publishing App Router inventory", () => {
     const sorted = getSortedRoutes(routes);
 
     expect(sorted).toContain("/api/publishing/oauth/[workspaceId]/[flowId]");
+    expect(sorted).toContain(
+      "/api/publishing/workspaces/[workspaceId]/drafts/[draftId]",
+    );
+    expect(sorted).toContain(
+      "/api/publishing/workspaces/[workspaceId]/placements/reschedule/review",
+    );
     for (const provider of ["tiktok", "instagram", "youtube", "linkedin"]) {
       expect(sorted).toContain(
         `/api/publishing/connections/${provider}/callback`,
@@ -44,5 +50,19 @@ describe("Publishing App Router inventory", () => {
         ),
       ),
     ).toBe(false);
+  });
+
+  it("keeps draft detail GET alongside the existing PATCH route", async () => {
+    const route = await readFile(
+      fileURLToPath(
+        new URL(
+          "../../../app/api/publishing/workspaces/[workspaceId]/drafts/[draftId]/route.ts",
+          import.meta.url,
+        ),
+      ),
+      "utf8",
+    );
+    expect(route).toMatch(/export const GET\s*=/);
+    expect(route).toMatch(/export const PATCH\s*=/);
   });
 });

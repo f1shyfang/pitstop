@@ -929,6 +929,13 @@ describe("pilot capacity backing SQL", () => {
         CREATE TABLE users (id uuid PRIMARY KEY);
         CREATE TABLE creative_media (id uuid PRIMARY KEY, workspace_id uuid, quota_ledger_family varchar(8), reservation_id text);
         CREATE TABLE creative_media_effects (id uuid PRIMARY KEY);
+        CREATE TABLE creative_jobs (
+          id uuid NOT NULL, workspace_id uuid NOT NULL, actor_id uuid NOT NULL,
+          input_hash varchar(64) NOT NULL, operation varchar(24) NOT NULL,
+          output_quota_reservation_id text, output_quota_key text,
+          output_quota_bytes bigint, output_quota_state varchar(24) NOT NULL,
+          UNIQUE (workspace_id, id)
+        );
         CREATE TABLE identity_audit_events (
           id uuid PRIMARY KEY, workspace_id uuid NOT NULL, actor_user_id uuid NOT NULL,
           action varchar(128) NOT NULL, target_type varchar(64) NOT NULL,

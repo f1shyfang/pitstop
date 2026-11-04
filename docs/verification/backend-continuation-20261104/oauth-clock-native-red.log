@@ -1,0 +1,43 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-cancel-native-20261104/apps/web
+
+ ❯ src/modules/publishing/application/scheduling.postgres.integration.test.ts (6 tests | 1 failed | 5 skipped) 78ms
+     × checks OAuth expiry with a native Date when the state is missing 56ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/application/scheduling.postgres.integration.test.ts > Scheduling native PostgreSQL concurrency > checks OAuth expiry with a native Date when the state is missing
+Error: Failed query: update "publishing_connections_oauth" set "status" = $1, "lease_until" = $2 where ("publishing_connections_oauth"."workspace_id" = $3 and "publishing_connections_oauth"."state_hash" = $4 and "publishing_connections_oauth"."actor_user_id" = $5 and "publishing_connections_oauth"."provider" = $6 and "publishing_connections_oauth"."status" = $7 and "publishing_connections_oauth"."expires_at" > $8) returning "id", "workspace_id", "actor_user_id", "provider", "state_hash", "status", "lease_until", "candidate_metadata", "reservation_key", "expires_at", "created_at"
+params: exchanging,2026-11-04T08:45:17.998Z,19f4c5d7-fd91-48e8-8778-af47ff4a9a9a,ec530c77-c892-4277-b028-c966f697ff58,5248329b-e527-4b66-ab3a-10601295a7c0,youtube,pending,Wed Nov 04 2026 19:44:17 GMT+1100 (Australian Eastern Daylight Time)
+ ❯ PostgresJsPreparedQuery.queryWithCache ../../../fastlane-proj/node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/src/pg-core/session.ts:73:10
+ ❯ ../../../fastlane-proj/node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/src/postgres-js/session.ts:58:16
+ ❯ PublishingRepository.claimOAuthFlow src/modules/publishing/infrastructure/repository.ts:515:23
+    513|     leaseUntil: Date;
+    514|   }) {
+    515|     const [claimed] = await this.tx
+       |                       ^
+    516|       .update(publishingOAuthFlows)
+    517|       .set({ status: "exchanging", leaseUntil: input.leaseUntil })
+ ❯ scope ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18
+ ❯ sql.begin ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14
+ ❯ src/modules/publishing/application/scheduling.postgres.integration.test.ts:269:25
+
+Caused by: TypeError: The "string" argument must be of type string or an instance of Buffer or ArrayBuffer. Received an instance of Date
+ ❯ reset.str ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/bytes.js:22:27
+ ❯ ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:964:16
+ ❯ Bind ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:954:16
+ ❯ prepared ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:209:7
+ ❯ ParameterDescription ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:633:58
+ ❯ handle ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:489:6
+ ❯ Socket.data ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:324:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'ERR_INVALID_ARG_TYPE', query: 'update "publishing_connections_oauth" set "status" = $1, "lease_until" = $2 where ("publishing_connections_oauth"."workspace_id" = $3 and "publishing_connections_oauth"."state_hash" = $4 and "publishing_connections_oauth"."actor_user_id" = $5 and "publishing_connections_oauth"."provider" = $6 and "publishing_connections_oauth"."status" = $7 and "publishing_connections_oauth"."expires_at" > $8) returning "id", "workspace_id", "actor_user_id", "provider", "state_hash", "status", "lease_until", "candidate_metadata", "reservation_key", "expires_at", "created_at"', parameters: [ 'exchanging', '2026-11-04T08:45:17.998Z', '19f4c5d7-fd91-48e8-8778-af47ff4a9a9a', 'ec530c77-c892-4277-b028-c966f697ff58', '5248329b-e527-4b66-ab3a-10601295a7c0', 'youtube', 'pending', '2026-11-04T08:44:17.998Z' ], args: [ 'exchanging', '2026-11-04T08:45:17.998Z', '19f4c5d7-fd91-48e8-8778-af47ff4a9a9a', 'ec530c77-c892-4277-b028-c966f697ff58', '5248329b-e527-4b66-ab3a-10601295a7c0', 'youtube', 'pending', '2026-11-04T08:44:17.998Z' ], types: [ 25, 1184, 2950, 25, 2950, 25, 25, 1184 ] }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 5 skipped (6)
+   Start at  19:44:17
+   Duration  777ms (transform 201ms, setup 0ms, import 589ms, tests 78ms, environment 0ms)
+

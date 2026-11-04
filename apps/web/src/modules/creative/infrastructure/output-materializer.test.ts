@@ -716,6 +716,9 @@ describe("private output materializer", () => {
       saveQuote: vi.fn(async () => {
         throw new Error("unused repository saveQuote called");
       }),
+      getQuoteForApproval: vi.fn(async () => {
+        throw new Error("unused repository getQuoteForApproval called");
+      }),
       consumeQuoteAndEnqueue: vi.fn(async () => {
         throw new Error("unused repository consumeQuoteAndEnqueue called");
       }),

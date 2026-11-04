@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-backend-20261104/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  6 passed (6)
+   Start at  19:46:58
+   Duration  713ms (transform 160ms, setup 0ms, import 479ms, tests 151ms, environment 0ms)
+

@@ -3,6 +3,7 @@ import type { CreativeTransaction } from "../domain/contracts";
 import {
   createGenerationRunner,
   createGenerationService,
+  type GenerationBillingPort,
   GenerationConflictError,
   type GenerationJob,
   type GenerationRepository,
@@ -274,6 +275,100 @@ describe("generation quote snapshot", () => {
     expect(getOrCreateBrandPreparation).not.toHaveBeenCalled();
   });
 
+  it("prepares only immutable captured media metadata when the reference port approves", async () => {
+    const mediaAsset = {
+      assetId: "10000000-0000-4000-8000-000000000099",
+      version: "2",
+      mimeType: "image/png",
+      measuredBytes: 128,
+    };
+    const brand = {
+      schemaVersion: 2,
+      workspaceId,
+      knowledgeRevision: 7,
+      contentHash: "a".repeat(64),
+      capturedAt: "2026-10-26T00:00:00.000Z",
+      facts: { website: null, fields: {} },
+      rules: [],
+      promotion: null,
+      sellingMode: "products",
+      selectedMode: { mode: "products", products: [] },
+      pronunciation: { text: null, confirmed: false, audio: null },
+      media: { completeness: "complete", assets: [mediaAsset] },
+    };
+    const getOrCreateBrandPreparation = vi.fn(async (input) => ({
+      id: "30000000-0000-4000-8000-000000000088",
+      snapshot: input.snapshot,
+      inputHash: "b".repeat(64),
+      capabilityVersion: input.capabilityVersion,
+      status: "prepared",
+    }));
+    const canPrepare = vi.fn(() => true);
+    const useCase = createGenerationService({
+      repository: {
+        getOrCreateBrandPreparation,
+      } as unknown as GenerationRepository,
+      access: {
+        resolveAndAuthorize: vi.fn(async () => ({
+          canonicalInput: {
+            operation: "image",
+            modeKey: "ai:image",
+            model: "replicate-brand-image",
+            prompt: "Create an image",
+            options: {},
+          },
+          authorizedSources: { media: [], sets: [], brand },
+        })),
+        revalidateBeforeDispatch: vi.fn(async () => true),
+      },
+      capabilities: {
+        resolve: vi.fn(async () => ({
+          enabled: true,
+          version: "pinned-cap-v1",
+        })),
+      },
+      referenceImages: {
+        canPrepare,
+        materialize: vi.fn(),
+      },
+      billing: {
+        quote: vi.fn(),
+        reserve: vi.fn(),
+        capture: vi.fn(),
+        release: vi.fn(),
+        lookup: vi.fn(),
+      },
+    });
+
+    const prepared = await useCase.prepareQuote({
+      tx: {} as CreativeTransaction,
+      workspaceId,
+      actorId,
+      request: {
+        ...request,
+        model: "replicate-brand-image",
+        variantId: undefined,
+        annotationRevisionId: undefined,
+        brandRef: { id: workspaceId, version: "7" },
+      },
+      idempotencyKey: "brand-media-approved-01",
+    });
+
+    expect(canPrepare).toHaveBeenCalledWith({
+      workspaceId,
+      operation: "image",
+      model: "replicate-brand-image",
+      modeKey: "ai:image",
+      capabilityVersion: "pinned-cap-v1",
+      sources: { media: [], sets: [], brand },
+    });
+    expect(prepared.snapshot).toMatchObject({
+      references: { brand: { media: { assets: [mediaAsset] } } },
+    });
+    expect(JSON.stringify(prepared.snapshot)).not.toContain("dataUri");
+    expect(JSON.stringify(prepared.snapshot)).not.toContain("data:image/");
+  });
+
   it("does not quote when the captured Brand media view is incomplete", async () => {
     const getOrCreateBrandPreparation = vi.fn();
     const useCase = createGenerationService({
@@ -398,7 +493,6 @@ describe("generation quote snapshot", () => {
     expect(billingQuote).not.toHaveBeenCalled();
   });
 });
-
 describe("Brand context dispatch", () => {
   it("passes the frozen captured Brand context through the real runner provider boundary", async () => {
     const brand = {
@@ -464,7 +558,7 @@ describe("Brand context dispatch", () => {
       outputQuotaBytes: 1,
       outputQuotaState: "reserved",
     };
-    const submit = vi.fn(async () => ({
+    const submit = vi.fn(async (_input: unknown) => ({
       provider: "controlled",
       status: "accepted" as const,
       outputUrls: [],
@@ -525,5 +619,646 @@ describe("Brand context dispatch", () => {
     expect(
       (job.inputSnapshot.references as Record<string, unknown>).brand,
     ).toEqual(brand);
+  });
+});
+
+describe("Brand reference image dispatch", () => {
+  const asset = {
+    assetId: "10000000-0000-4000-8000-000000000099",
+    version: "2",
+    mimeType: "image/png",
+    measuredBytes: 128,
+  };
+  const brandContentHash = "a".repeat(64);
+  const referenceImage = {
+    assetId: asset.assetId,
+    version: asset.version,
+    mime: "image/png" as const,
+    dataUri: `data:image/png;base64,${Buffer.from("verified-image").toString("base64")}`,
+  };
+
+  function fixture(
+    options: {
+      materialized?: {
+        referenceImage: typeof referenceImage;
+        brandContentHash: string;
+      };
+      revalidate?: () => Promise<boolean>;
+      outputUrls?: string[];
+      outputCount?: number;
+      executionState?: string;
+    } = {},
+  ) {
+    const events: string[] = [];
+    const brand = {
+      schemaVersion: 2,
+      workspaceId,
+      knowledgeRevision: 7,
+      contentHash: brandContentHash,
+      capturedAt: "2026-10-26T00:00:00.000Z",
+      facts: { website: null, fields: {} },
+      rules: [],
+      promotion: null,
+      sellingMode: "products",
+      selectedMode: { mode: "products", products: [] },
+      pronunciation: { text: null, confirmed: false, audio: null },
+      media: { completeness: "complete", assets: [asset] },
+    };
+    const inputSnapshot = {
+      operation: "image",
+      modeKey: "ai:image",
+      model: "replicate-brand-image",
+      capabilityVersion: "pinned-cap-v1",
+      prompt: "Create an image",
+      options: {},
+      references: { media: [], sets: [], brand },
+    };
+    const job: GenerationJob = {
+      id: "job-reference-1",
+      workspaceId,
+      actorId,
+      quoteId: "quote-1",
+      billingQuoteId: "billing-1",
+      operation: "image",
+      inputSnapshot,
+      inputHash: "b".repeat(64),
+      capabilityVersion: "pinned-cap-v1",
+      providerKey: "replicate",
+      providerClientRef: "client-reference-1",
+      providerExternalId:
+        options.executionState === "running" ? "pred-1" : null,
+      reservationId: "credit-reservation",
+      executionState: options.executionState ?? "queued",
+      settlementState: "reserved",
+      resultManifest: null,
+      outputQuotaReservationId:
+        options.executionState === "running" ? "output-reservation" : null,
+      outputQuotaKey:
+        options.executionState === "running" ? "output-key" : null,
+      outputQuotaBytes:
+        options.executionState === "running" ? 10_485_760 : null,
+      outputQuotaState:
+        options.executionState === "running" ? "reserved" : "none",
+    };
+    const submit = vi.fn(async (_input: unknown) => ({
+      provider: "controlled",
+      status: "accepted" as const,
+      outputUrls: [],
+    }));
+    const get = vi.fn(async () => ({
+      provider: "controlled",
+      status: "succeeded" as const,
+      outputUrls: options.outputUrls ?? ["https://files.example/out.png"],
+      ...(options.outputCount === undefined
+        ? {}
+        : { outputCount: options.outputCount }),
+    }));
+    const markProvider = vi.fn(async ({ state }: { state: string }) => {
+      events.push(`provider:${state}`);
+    });
+    const verifyAndStore = vi.fn(async () => {
+      events.push("materialize-output");
+      return { outputs: [] };
+    });
+    const repository = {
+      getDueWork: vi.fn(async () => [
+        {
+          id: "work-reference-1",
+          workspaceId,
+          jobId: job.id,
+          kind: "dispatch" as const,
+        },
+      ]),
+      claimWork: vi.fn(async () => true),
+      getClaimedJob: vi.fn(async () => job),
+      markProvider,
+      markOutputQuotaIntent: vi.fn(async () => {
+        events.push("quota-intent");
+      }),
+      setOutputQuotaState: vi.fn(async () => {}),
+      finishWork: vi.fn(async () => {}),
+      rescheduleWork: vi.fn(async () => {}),
+      markVerifiedAndQueueCapture: vi.fn(async () => {}),
+    } as unknown as GenerationRepository;
+    const revalidateBeforeDispatch = vi.fn(async () => {
+      events.push("revalidate");
+      return options.revalidate ? options.revalidate() : true;
+    });
+    const canPrepare = vi.fn(() => true);
+    const materializeReference = vi.fn(async () => {
+      events.push("materialize-reference");
+      return options.materialized ?? { referenceImage, brandContentHash };
+    });
+    const reserve = vi.fn(async () => {
+      events.push("quota-reserve");
+      return { id: "output-reservation" };
+    });
+    const runner = createGenerationRunner({
+      repository,
+      billing: {} as never,
+      outputQuota: {
+        lookup: vi.fn(async () => ({ state: "absent" as const })),
+        reserve,
+        commit: vi.fn(),
+        release: vi.fn(),
+      },
+      access: { revalidateBeforeDispatch } as never,
+      referenceImages: {
+        canPrepare,
+        materialize: materializeReference,
+      },
+      providerFor: () => ({
+        id: "controlled",
+        capabilities: () => [],
+        submit: vi.fn(async (input) => {
+          events.push("provider-submit");
+          return submit(input as never);
+        }),
+        get,
+        cancel: vi.fn(),
+      }),
+      materializer: { verifyAndStore } as never,
+    });
+    return {
+      events,
+      job,
+      canPrepare,
+      get,
+      markProvider,
+      materializeReference,
+      revalidateBeforeDispatch,
+      reserve,
+      runner,
+      submit,
+      verifyAndStore,
+    };
+  }
+
+  it("materializes under the lease after one-image quota, revalidates, then passes only transient bytes", async () => {
+    const run = fixture();
+    await run.runner.runBatch();
+
+    expect(run.canPrepare).toHaveBeenCalledWith({
+      workspaceId,
+      operation: "image",
+      model: "replicate-brand-image",
+      modeKey: "ai:image",
+      capabilityVersion: "pinned-cap-v1",
+      sources: run.job.inputSnapshot.references,
+    });
+    expect(run.reserve).toHaveBeenCalledWith({
+      workspaceId,
+      actorId,
+      bytes: 10_485_760,
+      reservationKey: "creative:output:job-reference-1",
+    });
+    expect(run.materializeReference).toHaveBeenCalledWith({
+      jobId: run.job.id,
+      leaseToken: expect.any(String),
+    });
+    expect(run.events.indexOf("quota-reserve")).toBeLessThan(
+      run.events.indexOf("materialize-reference"),
+    );
+    expect(run.events.lastIndexOf("revalidate")).toBeLessThan(
+      run.events.indexOf("provider:submitting"),
+    );
+    expect(run.submit).toHaveBeenCalledWith(
+      expect.objectContaining({ brandReferenceImage: referenceImage }),
+    );
+    expect(JSON.stringify(run.job.inputSnapshot)).not.toContain(
+      referenceImage.dataUri,
+    );
+  });
+
+  it.each([
+    ["wrong Brand hash", { referenceImage, brandContentHash: "c".repeat(64) }],
+    [
+      "wrong captured asset",
+      {
+        referenceImage: { ...referenceImage, assetId: "other-asset" },
+        brandContentHash,
+      },
+    ],
+    [
+      "wrong captured version",
+      {
+        referenceImage: { ...referenceImage, version: "3" },
+        brandContentHash,
+      },
+    ],
+  ] as const)(
+    "stops before provider submit on %s",
+    async (_label, materialized) => {
+      const run = fixture({ materialized });
+      await run.runner.runBatch();
+      expect(run.submit).not.toHaveBeenCalled();
+      expect(run.markProvider).toHaveBeenCalledWith(
+        expect.objectContaining({ state: "failed_definitive" }),
+      );
+    },
+  );
+
+  it("stops before provider submit when access is revoked after materialization", async () => {
+    let count = 0;
+    const run = fixture({
+      revalidate: async () => {
+        count += 1;
+        return count === 1;
+      },
+    });
+    await run.runner.runBatch();
+    expect(run.materializeReference).toHaveBeenCalled();
+    expect(run.revalidateBeforeDispatch).toHaveBeenCalledTimes(2);
+    expect(run.submit).not.toHaveBeenCalled();
+    expect(run.markProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ state: "failed_definitive" }),
+    );
+  });
+
+  it.each([
+    { outputUrls: [], outputCount: 0 },
+    {
+      outputUrls: [
+        "https://files.example/one.png",
+        "https://files.example/two.png",
+      ],
+      outputCount: 2,
+    },
+    { outputUrls: ["https://files.example/one.png"], outputCount: 2 },
+  ])(
+    "rejects a polled reference output envelope before materialization",
+    async ({ outputUrls, outputCount }) => {
+      const run = fixture({
+        executionState: "running",
+        outputUrls,
+        outputCount,
+      });
+      await run.runner.runBatch();
+      expect(run.get).toHaveBeenCalled();
+      expect(run.verifyAndStore).not.toHaveBeenCalled();
+      expect(run.markProvider).toHaveBeenCalledWith(
+        expect.objectContaining({ state: "failed_definitive" }),
+      );
+    },
+  );
+});
+
+describe("Brand Billing quote retry", () => {
+  it("reuses a concurrent finalized quote from the locked persisted preparation", async () => {
+    const quote = {
+      id: "30000000-0000-4000-8000-000000000099",
+      price: { units: "configured" },
+      expiresAt: "2027-01-01T00:00:00.000Z",
+    };
+    const findBrandPreparation = vi.fn(async () => ({
+      id: "30000000-0000-4000-8000-000000000098",
+      snapshot: {
+        operation: "image",
+        references: { brand: { schemaVersion: 2 } },
+      },
+      inputHash: "e".repeat(64),
+      capabilityVersion: "cap-v1",
+      status: "quoted",
+      quote,
+    }));
+    const billingQuote = vi.fn();
+    const revalidateInTransaction = vi.fn();
+    const useCase = createGenerationService({
+      repository: { findBrandPreparation } as unknown as GenerationRepository,
+      access: {
+        resolveAndAuthorize: vi.fn(),
+        revalidateInTransaction,
+        revalidateBeforeDispatch: vi.fn(async () => true),
+      },
+      capabilities: {
+        resolve: vi.fn(async () => ({ enabled: true, version: "cap-v1" })),
+      },
+      billing: {
+        quote: billingQuote,
+        reserve: vi.fn(),
+        capture: vi.fn(),
+        release: vi.fn(),
+        lookup: vi.fn(),
+      },
+    });
+    const prepared = {
+      workspaceId,
+      actorId,
+      request: {
+        ...request,
+        variantId: undefined,
+        annotationRevisionId: undefined,
+        brandRef: { id: workspaceId, version: "7" },
+      },
+      snapshot: {
+        operation: "image",
+        references: { brand: { schemaVersion: 2 } },
+      },
+      inputHash: "e".repeat(64),
+      capabilityVersion: "cap-v1",
+      preparationId: "30000000-0000-4000-8000-000000000098",
+      preparationKey: "brand-concurrent-quote-001",
+      requestHash: "f".repeat(64),
+    };
+    const issued = await useCase.issueQuote(
+      prepared,
+      {} as CreativeTransaction,
+    );
+    expect(issued.existingQuote).toEqual(quote);
+    expect(findBrandPreparation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: "brand-concurrent-quote-001",
+        requestHash: "f".repeat(64),
+      }),
+    );
+    expect(billingQuote).not.toHaveBeenCalled();
+  });
+
+  it("rejects an expired preparation even when its old quote row remains attached", async () => {
+    const findBrandPreparation = vi.fn(async () => ({
+      id: "30000000-0000-4000-8000-000000000098",
+      snapshot: { operation: "image" },
+      inputHash: "e".repeat(64),
+      capabilityVersion: "cap-v1",
+      status: "expired",
+      quote: {
+        id: "30000000-0000-4000-8000-000000000099",
+        price: { units: "configured" },
+        expiresAt: "2026-01-01T00:00:00.000Z",
+      },
+    }));
+    const billingQuote = vi.fn();
+    const useCase = createGenerationService({
+      repository: { findBrandPreparation } as unknown as GenerationRepository,
+      access: {
+        resolveAndAuthorize: vi.fn(),
+        revalidateInTransaction: vi.fn(async () => true),
+        revalidateBeforeDispatch: vi.fn(async () => true),
+      },
+      capabilities: {
+        resolve: vi.fn(async () => ({ enabled: true, version: "cap-v1" })),
+      },
+      billing: {
+        quote: billingQuote,
+        reserve: vi.fn(),
+        capture: vi.fn(),
+        release: vi.fn(),
+        lookup: vi.fn(),
+      },
+    });
+    await expect(
+      useCase.issueQuote(
+        {
+          workspaceId,
+          actorId,
+          request: {
+            ...request,
+            variantId: undefined,
+            annotationRevisionId: undefined,
+            brandRef: { id: workspaceId, version: "7" },
+          },
+          snapshot: { operation: "image" },
+          inputHash: "e".repeat(64),
+          capabilityVersion: "cap-v1",
+          preparationId: "30000000-0000-4000-8000-000000000098",
+          preparationKey: "brand-expired-quote-001",
+          requestHash: "f".repeat(64),
+        },
+        {} as CreativeTransaction,
+      ),
+    ).rejects.toBeInstanceOf(GenerationConflictError);
+    expect(billingQuote).not.toHaveBeenCalled();
+  });
+});
+
+function approvalFixture(
+  options: {
+    workspaceId?: string;
+    actorId?: string;
+    quote?: Record<string, unknown>;
+    reserve?: () => Promise<{
+      status: "reserved" | "unknown";
+      reservationId?: string;
+    }>;
+  } = {},
+) {
+  const approvedWorkspaceId = options.workspaceId ?? workspaceId;
+  const approvedActorId = options.actorId ?? actorId;
+  const tx = {
+    appTx: {},
+    workspaceContext: {
+      workspaceId: approvedWorkspaceId,
+      actor: { userId: approvedActorId },
+      role: "member",
+    },
+  } as unknown as CreativeTransaction;
+  const quote = {
+    operation: "image",
+    snapshot: { operation: "image", prompt: "canonical" },
+    inputHash: "a".repeat(64),
+    capabilityVersion: "cap-v1",
+    billingQuoteId: "20000000-0000-4000-8000-000000000099",
+    expiresAt: new Date("2027-01-01T00:00:00.000Z"),
+    ...options.quote,
+  };
+  let existingJob: {
+    id: string;
+    executionState: string;
+    requestHash: string;
+  } | null = null;
+  const getQuoteForApproval = vi.fn(async () => ({
+    ...quote,
+    existingJob,
+  }));
+  const consumeQuoteAndEnqueue = vi.fn(
+    async (input: { requestHash: string }) => {
+      existingJob = {
+        id: "30000000-0000-4000-8000-000000000099",
+        executionState: "queued",
+        requestHash: input.requestHash,
+      };
+      return {
+        jobId: existingJob.id,
+        state: existingJob.executionState,
+        reused: false,
+      };
+    },
+  );
+  const reserveForApproval = vi.fn<
+    NonNullable<GenerationBillingPort["reserveForApproval"]>
+  >(
+    options.reserve ??
+      (async () => ({
+        status: "reserved" as const,
+        reservationId: "40000000-0000-4000-8000-000000000099",
+      })),
+  );
+  const revalidateInTransaction = vi.fn(async () => true);
+  const useCase = createGenerationService({
+    repository: {
+      getQuoteForApproval,
+      consumeQuoteAndEnqueue,
+    } as unknown as GenerationRepository,
+    access: {
+      resolveAndAuthorize: vi.fn(),
+      revalidateInTransaction,
+      revalidateBeforeDispatch: vi.fn(async () => true),
+    },
+    capabilities: {
+      resolve: vi.fn(async () => ({ enabled: true, version: "cap-v1" })),
+    },
+    billing: {
+      quote: vi.fn(),
+      reserveForApproval,
+      reserve: vi.fn(),
+      capture: vi.fn(),
+      release: vi.fn(),
+      lookup: vi.fn(),
+    },
+  });
+  return {
+    useCase,
+    tx,
+    quote,
+    getQuoteForApproval,
+    consumeQuoteAndEnqueue,
+    reserveForApproval,
+    revalidateInTransaction,
+  };
+}
+
+describe("member generation approval and Billing reservation", () => {
+  it("reserves from the persisted quote and atomically enqueues the same reservation", async () => {
+    const fixture = approvalFixture();
+    const input = {
+      tx: fixture.tx,
+      workspaceId,
+      actorId,
+      quoteId: "50000000-0000-4000-8000-000000000099",
+      approved: true,
+      idempotencyKey: "member-approval-0001",
+    };
+    const first = await fixture.useCase.approve(input);
+    const retry = await fixture.useCase.approve(input);
+    expect(first).toMatchObject({ state: "queued", reused: false });
+    expect(retry).toMatchObject({
+      jobId: first.jobId,
+      state: "queued",
+      reused: true,
+    });
+    expect(fixture.reserveForApproval).toHaveBeenCalledTimes(1);
+    expect(fixture.consumeQuoteAndEnqueue).toHaveBeenCalledTimes(1);
+    expect(fixture.reserveForApproval).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tx: fixture.tx,
+        workspaceId,
+        actorId,
+        operation: "image",
+        inputHash: "a".repeat(64),
+        capabilityVersion: "cap-v1",
+        billingQuoteId: fixture.quote.billingQuoteId,
+        idempotencyKey: expect.stringMatching(
+          /^creative:approval:[a-f0-9]{64}$/,
+        ),
+      }),
+    );
+    expect(fixture.consumeQuoteAndEnqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tx: fixture.tx,
+        quoteId: input.quoteId,
+        billingReservationId: "40000000-0000-4000-8000-000000000099",
+      }),
+    );
+  });
+
+  it("does not persist a job when Billing reservation fails", async () => {
+    const fixture = approvalFixture({
+      reserve: async () => {
+        throw new Error("insufficient credits");
+      },
+    });
+    await expect(
+      fixture.useCase.approve({
+        tx: fixture.tx,
+        workspaceId,
+        actorId,
+        quoteId: "50000000-0000-4000-8000-000000000099",
+        approved: true,
+        idempotencyKey: "member-approval-0002",
+      }),
+    ).rejects.toThrow("insufficient credits");
+    expect(fixture.consumeQuoteAndEnqueue).not.toHaveBeenCalled();
+  });
+
+  it("rejects a foreign Identity transaction before loading or reserving a quote", async () => {
+    const fixture = approvalFixture({
+      actorId: "10000000-0000-4000-8000-000000000099",
+    });
+    await expect(
+      fixture.useCase.approve({
+        tx: fixture.tx,
+        workspaceId,
+        actorId,
+        quoteId: "50000000-0000-4000-8000-000000000099",
+        approved: true,
+        idempotencyKey: "member-approval-0003",
+      }),
+    ).rejects.toBeInstanceOf(GenerationUnavailableError);
+    expect(fixture.getQuoteForApproval).not.toHaveBeenCalled();
+    expect(fixture.reserveForApproval).not.toHaveBeenCalled();
+  });
+
+  it("revalidates a Brand quote inside the member transaction before reserving", async () => {
+    const snapshot = {
+      operation: "image",
+      references: { brand: { schemaVersion: 2, knowledgeRevision: 7 } },
+    };
+    const fixture = approvalFixture({
+      quote: {
+        snapshot,
+        preparation: {
+          status: "quoted",
+          inputHash: "a".repeat(64),
+          capabilityVersion: "cap-v1",
+          snapshot,
+        },
+      },
+    });
+    fixture.revalidateInTransaction.mockResolvedValue(false);
+    await expect(
+      fixture.useCase.approve({
+        tx: fixture.tx,
+        workspaceId,
+        actorId,
+        quoteId: "50000000-0000-4000-8000-000000000099",
+        approved: true,
+        idempotencyKey: "member-approval-0004",
+      }),
+    ).rejects.toBeInstanceOf(GenerationConflictError);
+    expect(fixture.revalidateInTransaction).toHaveBeenCalledWith({
+      tx: fixture.tx,
+      workspaceId,
+      snapshot,
+    });
+    expect(fixture.reserveForApproval).not.toHaveBeenCalled();
+  });
+
+  it("rejects a Brand snapshot without its persisted preparation binding", async () => {
+    const snapshot = {
+      operation: "image",
+      references: { brand: { schemaVersion: 2, knowledgeRevision: 7 } },
+    };
+    const fixture = approvalFixture({ quote: { snapshot, preparation: null } });
+    await expect(
+      fixture.useCase.approve({
+        tx: fixture.tx,
+        workspaceId,
+        actorId,
+        quoteId: "50000000-0000-4000-8000-000000000099",
+        approved: true,
+        idempotencyKey: "member-approval-0005",
+      }),
+    ).rejects.toBeInstanceOf(GenerationConflictError);
+    expect(fixture.reserveForApproval).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../../components/fastlane/ui";
 import {
   type CreativeMediaRecord,
@@ -135,8 +135,8 @@ function safeMediaItem(item: BrandMediaView): boolean {
   return (
     item.productId === null &&
     item.usage !== "product_image" &&
-    item.usage !== "pronunciation" &&
-    ALLOWED_LIBRARY_USAGES.has(item.usage as LibraryUsage) &&
+    (item.usage === "pronunciation" ||
+      ALLOWED_LIBRARY_USAGES.has(item.usage as LibraryUsage)) &&
     typeof item.id === "string" &&
     ["ready", "pending", "failed", "unavailable"].includes(item.availability) &&
     (item.assetId === null || typeof item.assetId === "string") &&
@@ -264,6 +264,7 @@ export function BrandMediaLibrary({
   const workspace = useWorkspace();
   const api = useWorkspaceApi();
   const workspaceKey = workspaceScopeKey(workspace);
+  const uploadIntentScope = useMemo(() => ({ workspaceKey }), [workspaceKey]);
   const workspaceKeyRef = useRef(workspaceKey);
   const apiRef = useRef(api);
   const mutationKeysRef = useRef(new BrandMutationKeys());
@@ -332,8 +333,12 @@ export function BrandMediaLibrary({
               "Brand returned media outside this workspace library.",
             );
           loaded.push(
-            ...pageItems.filter((item) =>
-              kind === "demo" ? item.usage === "demo" : item.usage !== "demo",
+            ...pageItems.filter(
+              (item) =>
+                ALLOWED_LIBRARY_USAGES.has(item.usage as LibraryUsage) &&
+                (kind === "demo"
+                  ? item.usage === "demo"
+                  : item.usage !== "demo"),
             ),
           );
           if (!result.nextCursor) {
@@ -540,6 +545,7 @@ export function BrandMediaLibrary({
               }),
             );
           },
+          uploadIntentScope,
         );
         const asset = safeCreativeAsset(media, entry.usage);
         if (!asset) {
