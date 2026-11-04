@@ -18,3 +18,10 @@ PR77merged18020e5a and nowcanonical0018_relay_pricing_validation.sql+meta0012;la
 ## Collision resolved on current main
 
 PR64 merged as da84cfe5 with0019_generated_output_capacity.sql and metadata0013, following canonical0018Relay. Main1823004c includes both. No new backend-program reservation exists; refresh latest main before allocating0020 or later.
+
+
+## New competing terminal migration — integration hold
+
+PR95 now open atc5276a4ca882893a3c8cd39f6353a1767ac99395, independently owned Brand/Creative terminal work, claims0020_generated_output_terminal.sql +snapshot0014/journalidx14. Its checkout has further mainintegratione87fe688. Preserve its source and metadata. Our competitor function candidate0020 has only been installed in explicitly disposable local testfixtures; it is NOT applied canonicalmain/prod. Currentmain2bc2c0b6 still ends0019.
+
+Root will serialize adoption, preferring terminal0020 then renumbering only our unapplied function candidate to0021 and regenerating its no-shape-delta successor metadata from the adopted terminal snapshot (expected0015/idx15). Do not copy oldsnapshot0013 across terminal tablechanges, edit prior appliedmigrations, or merge either conflictingmetadata blindly. Rehearse fullcombined freshchain and populatedupgrade/storage-generatedregressions afteradoption. Current native proofs pin exact competitor functionbody026ed852...f1484991; they do not by themselves prove the new combinedchain. Recovery design has NO nextnumber reserved.

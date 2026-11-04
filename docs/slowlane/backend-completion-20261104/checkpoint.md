@@ -117,3 +117,6 @@ Parallelcollector testing now owned by Luna mvp_competitor_collector_tests in ca
 
 
 PR94 MERGED2bc2c0b6b5d36aa9100d8a220e00b05fd64f34c2 at2026-11-04T16:29:02Z, exacthead2eeba3639f4fd8e58091bd0b4296cb2205f19665 all3checksSUCCESS and CLEAN afterGitHubstatuslagresolved. Independentproduct/helperPASS, local31tests/types, actualnativejourney and boundedrealClerkemptybrowserPASS. Qualityweb1943passed222skipped11TODO; dataset61passed6skipped. Fullreadyassociationbrowser/liveobjectstore stillNOTRUN, BrandB11 remainsunacceptedgroup. Logs /tmp/pr94-quality-2eeba363-20261105.log and /tmp/pr94-native-2eeba363-20261105.log. Continue workspacegrant andcapacity tests; refreshmain beforetheirfinalintegration.
+
+
+PR95 newlyopened generated-output terminal work is a sharedmigration dependency: claims0020/snapshot0014/journal14. Capacitycurrentcandidate0191a2a5 stayslocal/tested; rootwillrenumberonlyunappliedfunction+metadata afterserialized95adoption, likely0021/idx15. Preserveotherownerstate. No write/send tootheruserchat or PRcomment performed. Mediaworktreeclean switched to MichaelF/backend-workspace-create-retry-20261105 frommain2bc2c0b6, no productedits; boundedretryplan /tmp/mvp-workspace-create-retry-plan-20261105.md queued forreview/worker.
