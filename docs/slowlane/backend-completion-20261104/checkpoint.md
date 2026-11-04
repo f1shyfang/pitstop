@@ -4,7 +4,7 @@ Updated 2026-11-05 Australia/Sydney. Execution continues autonomously until all 
 
 ## Authority and current state
 
-Current user authorizes merging every subsequent independently verified PR after exact-head CI passes. This supersedes historical owner-merge and planning-only stops. Product scope remains the ten reviewed feature-planning packages; authority.md records their provenance and exclusions. backlog.json enumerates all 83 existing plan slices. Clause-level acceptance, dependencies and current-source classification are actively being reconciled; inventory_pending is never complete.
+Current user authorizes merging every subsequent independently verified PR after exact-head CI passes. This supersedes historical owner-merge and planning-only stops. Product scope remains the ten reviewed feature-planning packages; authority.md records their provenance and exclusions. backlog.json enumerates all 83 existing plan slices. The134criterion rows carry current-source acceptance/dependency classification. Exact mandatory implementation-plan clause coverage remains under audit; no completion follows from inventory alone.
 
 PR76 merged as 4eb13517af93e9f12aa3c6ffa488850b00373dd5 at 2026-11-04T13:03:18Z. Exact head40bf2b62a65cf4f9e2710d49426d1a42ebc3616a passed quality, native-postgres and image build; independent account-summary route verification passed10/10. Source audits pin this head and must reconcile later deltas before acceptance.
 
@@ -25,6 +25,8 @@ Original /Users/mf/dev/fastlane-proj user checkout stays untouched. New branches
 
 Read program.md latest authorization, authority.md, backlog.json and this checkpoint. Refresh actual main/open PR states. Finish inventory and current feed gates, then choose highest-priority dependency-ready workflow. Root owns program docs/migration registry/integration; delegate isolated implementation/test ownership and fresh independent reviews. Update this checkpoint and evidence after every merged increment. Never declare full completion from a local milestone.
 
-## Reconciliation complete at source level
+## Domain acceptance inventory complete; plan-clause coverage audit ongoing
 
-All ten domains mapped into134 finite approved acceptance rows, organized by the83 existing slices. Source pin40bf2b62; later main4eb13517 adds test-pool changes and merges account projection. No criterion marked runtime-verified merely from source. Priority1 invitation acceptance/delivery workflow; priority2 atomic Billing/Provisioning order workflow; priority3 scheduled Publishing dispatch. Parallel planning can proceed without overlapping product ownership. Fresh reviewer passed feedPR79 at7b8fd044, focused5/5; post-rebase broad tests/CI pending.
+All ten domains mapped into134 finite approved acceptance rows.83original plan headings are a separate organizational index; exact mandatory plan-clause mapping is still being audited. Source pin40bf2b62; later main4eb13517 adds test-pool changes and merges account projection. No criterion marked runtime-verified merely from source. Priority1 invitation acceptance/delivery workflow; priority2 atomic Billing/Provisioning order workflow; priority3 scheduled Publishing dispatch. Parallel planning can proceed without overlapping product ownership. Fresh reviewer passed feedPR79 at7b8fd044, focused5/5; post-rebase broad tests/CI pending.
+
+Identity native baseline at4eb13517 product passed12/12 on local PostgreSQL17; see evidence/identity-baseline/limits.md for historical fixture migration limitation. Invitation worker owns existing isolated /Users/mf/dev/fastlane-account-contract-20261104 onMichaelF/backend-invitations-20261105. Atomic order planner and full plan-clause mapper run in parallel. PostgreSQL17 now running localhost55484. Completed owned cancel worktree was clean and converted to sparse excluding duplicate tracked vods_to_process; files remain in Git/original checkout, freeing706MiB.
