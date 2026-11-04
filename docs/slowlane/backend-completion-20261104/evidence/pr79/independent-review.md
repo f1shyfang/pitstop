@@ -1,0 +1,19 @@
+# Fresh Publishing feed continuation review
+
+Verdict: PASS. No confirmed substantive findings in the scoped change.
+
+Reviewed `/Users/mf/dev/fastlane-account-pagination-20261104` diff `40bf2b62..453b743a`, including the composition correction, all five new bound-route integration cases, verification documentation, and the tech-spec cursor contract at line 188. Traced the route through its error/envelope wrapper, feed handler/parser, composition, repository ordering and workspace filters, and real Identity actor/membership/workspace transaction boundary. No source changes or dependency installation performed; concurrent root-owned worktree changes preserved.
+
+The normal cursor now encodes the last returned event's actual bigint sequence, preventing a page limited below the head from acknowledging unseen events. Repository ordering is ascending sequence and strict `> after`, so emitted-position continuation handles gaps without arithmetic or precision loss. Empty normal pages retain the input position, including future positions. Resync keeps the previous watermark cursor and snapshot behavior. Watermark serialization and response shape remain unchanged. Membership checks, tenant filters, private/no-store response headers, workspace lock, and read-only GET durable behavior are unchanged.
+
+Independent execution: `/opt/homebrew/opt/node@24/bin/node node_modules/vitest/vitest.mjs run src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts --maxWorkers=1`, from `apps/web`: exit 0, 1 file passed, 5 tests passed. Full retained output: `/tmp/feed-fresh-review-vitest-20261105.log`.
+
+The cases meaningfully exercise the actual route, parser, composition, real Identity authorization, SQL repository and PGlite database; only the database entry point and external Clerk boundary are replaced. They cover returned-cursor traversal and no duplicates, appends while draining, empty/current/future cursors, a sequence above Number.MAX_SAFE_INTEGER with a large gap, retention snapshot continuation, membership revocation, foreign workspace denial, anonymous denial, cache headers, and durable row counts before/after GET. The main traversal test would expose the original watermark-cursor defect directly.
+
+Limits: This review does not establish native multi-connection concurrency, live Clerk behavior, or production database integration. It does not re-run the root's broad regressions. Existing generation-less cursors, legacy successful resync response/unbounded snapshot and wider differences from the technical specification are unchanged and explicitly outside this mechanical correction. Future cursors intentionally retain their requested position and therefore wait until the head exceeds it; the test makes that existing accepted-input behavior explicit. No release/rebase verification is claimed beyond reviewed head `453b743a`.
+
+## Post-rebase confirmation
+
+Current head `7b8fd0440ce197e5fbb459f735ba75275a50c1a3` was checked against main merge `4eb13517`. The only application changes relative to that main are the intended composition correction and new feed integration test. `git diff 453b743a HEAD -- apps/web/src/modules/publishing/composition.ts apps/web/src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts` is empty, proving both reviewed files unchanged by rebase; broader application-tree differences from the old head include main's PR75 test-framework improvements.
+
+Independently repeated the same focused Node24 command after rebase: exit 0, 1 test file passed, all 5 tests passed in 4.68s. Retained log `/tmp/feed-fresh-review-vitest-postrebase-20261105.log`. Verdict remains PASS. This supersedes the earlier release/rebase limit for the scoped files and focused test only; broader post-rebase gates remain root-owned.
