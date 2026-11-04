@@ -669,6 +669,57 @@ describe("createInvitation membership verification", () => {
       .where(eq(identityInvitationAttempts.workspaceId, f.workspaceId));
     expect(rows).toHaveLength(1);
   });
+
+  it("caps genuinely new invitations at twenty per owner and workspace per rolling hour", async () => {
+    const f = await fixture();
+    process.env.INVITATION_SIGNING_KEYS = JSON.stringify({
+      test: "B".repeat(43),
+    });
+    process.env.INVITATION_ACTIVE_KEY_ID = "test";
+    const reader = vi.fn(async () => false);
+
+    for (let index = 0; index < 20; index++) {
+      const result = await createInvitation(
+        f.actor,
+        f.workspaceId,
+        `invite-${index}@example.test`,
+        { hasVerifiedMemberEmail: reader },
+      );
+      expect(result.outcome).toBe("created");
+    }
+
+    expect(
+      (
+        await createInvitation(f.actor, f.workspaceId, "invite-0@example.test", {
+          hasVerifiedMemberEmail: reader,
+        })
+      ).outcome,
+    ).toBe("existing_pending");
+    reader.mockResolvedValueOnce(true);
+    expect(
+      (
+        await createInvitation(f.actor, f.workspaceId, f.primaryEmail, {
+          hasVerifiedMemberEmail: reader,
+        })
+      ).outcome,
+    ).toBe("already_member");
+
+    await expect(
+      createInvitation(f.actor, f.workspaceId, "invite-21@example.test", {
+        hasVerifiedMemberEmail: reader,
+      }),
+    ).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      status: 429,
+      fields: { retryAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) },
+    });
+    expect(
+      await applicationDb
+        .select()
+        .from(identityInvitations)
+        .where(eq(identityInvitations.workspaceId, f.workspaceId)),
+    ).toHaveLength(20);
+  });
 });
 
 const nativeDatabaseUrl = process.env.SLOWLANE_IDENTITY_NOOP_DATABASE_URL;

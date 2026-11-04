@@ -185,11 +185,13 @@ async function expireLease(db: AppDb, candidate: Candidate): Promise<boolean> {
 }
 async function reconcile(
   db: AppDb,
+  capability: ServiceCapability,
   candidate: Candidate,
   leaseToken: string,
   outcome: Outcome,
   providerId: string,
 ): Promise<boolean> {
+  assertIdentityCapability(capability);
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`select id from identity_workspaces where id=${candidate.workspaceId} for update`,
@@ -197,6 +199,7 @@ async function reconcile(
     await tx.execute(
       sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
     );
+    assertIdentityCapability(capability);
     const [attempt] = await tx
       .select()
       .from(identityInvitationAttempts)
@@ -545,6 +548,7 @@ export async function runInvitationDeliveriesWithDb(
     }
     const saved = await reconcile(
       db,
+      capability,
       candidate,
       leaseToken,
       outcome,

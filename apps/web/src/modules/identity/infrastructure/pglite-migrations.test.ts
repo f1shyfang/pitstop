@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appendAudit } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
-import type { AppDb } from "@/lib/db";
+import type { AppDb, AppTx } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { identityWorkspaces } from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
@@ -751,6 +751,104 @@ describe("identity migrations on PGlite", () => {
       if (previous.activeKey === undefined)
         delete process.env.INVITATION_ACTIVE_KEY_ID;
       else process.env.INVITATION_ACTIVE_KEY_ID = previous.activeKey;
+    }
+  });
+
+  it("rechecks the genuine service capability before delivery reconciliation", async () => {
+    const previousToken = process.env.INTERNAL_JOB_TOKEN;
+    const previousScopes = process.env.INTERNAL_JOB_SCOPES;
+    const previousOrigin = process.env.APP_ORIGIN;
+    const previousSigningKeys = process.env.INVITATION_SIGNING_KEYS;
+    const previousActiveKey = process.env.INVITATION_ACTIVE_KEY_ID;
+    const id = crypto.randomUUID();
+    process.env.INTERNAL_JOB_TOKEN = "synthetic-pglite-runner-token-0123456789";
+    process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
+    process.env.APP_ORIGIN = "https://app.example.test";
+    process.env.INVITATION_SIGNING_KEYS =
+      '{"key1":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}';
+    process.env.INVITATION_ACTIVE_KEY_ID = "key1";
+    let revokeAfterReconcileLocks = false;
+    const guardedDb = new Proxy(applicationDb, {
+      get(target, property) {
+        if (property !== "transaction") {
+          const value = Reflect.get(target, property, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+        return (callback: (tx: AppTx) => Promise<unknown>) =>
+          target.transaction(async (tx) => {
+            let lockedRows = 0;
+            const guardedTx = new Proxy(tx, {
+              get(txTarget, txProperty) {
+                const value = Reflect.get(txTarget, txProperty, txTarget);
+                if (txProperty === "execute")
+                  return async (...args: unknown[]) => {
+                    const result = await Reflect.apply(
+                      value as (...values: unknown[]) => unknown,
+                      txTarget,
+                      args,
+                    );
+                    if (revokeAfterReconcileLocks && ++lockedRows === 2)
+                      process.env.INTERNAL_JOB_SCOPES = "billing.jobs.run";
+                    return result;
+                  };
+                return typeof value === "function"
+                  ? value.bind(txTarget)
+                  : value;
+              },
+            }) as AppTx;
+            return callback(guardedTx);
+          });
+      },
+    }) as AppDb;
+    try {
+      await database.query(
+        `insert into identity_invitations
+         (id,workspace_id,email,created_by,key_id,nonce,token_hash,status,expires_at,attempt_sequence,delivery_status)
+         values ($1,$2,'capability-check@example.test',$3,'key1','nonce-cap','hash-cap','pending',now()+interval '14 days',1,'queued')`,
+        [id, workspace, owner],
+      );
+      await database.query(
+        "insert into identity_invitation_attempts (workspace_id,invitation_id,sequence,status,requested_by) values ($1,$2,1,'queued',$3)",
+        [workspace, id, owner],
+      );
+      await expect(
+        runInvitationDeliveriesWithDb(
+          guardedDb,
+          serviceCapabilityForCli("identity.jobs.run"),
+          {},
+          {
+            configured: true,
+            async send() {
+              revokeAfterReconcileLocks = true;
+              return { invitationId: "provider-accepted" };
+            },
+          },
+        ),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const state = await database.query<{
+        status: string;
+        delivery_status: string;
+      }>(
+        `select a.status,i.delivery_status from identity_invitation_attempts a
+         join identity_invitations i on i.id=a.invitation_id where i.id=$1`,
+        [id],
+      );
+      expect(state.rows).toEqual([
+        { status: "started", delivery_status: "queued" },
+      ]);
+    } finally {
+      if (previousToken === undefined) delete process.env.INTERNAL_JOB_TOKEN;
+      else process.env.INTERNAL_JOB_TOKEN = previousToken;
+      if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
+      else process.env.INTERNAL_JOB_SCOPES = previousScopes;
+      if (previousOrigin === undefined) delete process.env.APP_ORIGIN;
+      else process.env.APP_ORIGIN = previousOrigin;
+      if (previousSigningKeys === undefined)
+        delete process.env.INVITATION_SIGNING_KEYS;
+      else process.env.INVITATION_SIGNING_KEYS = previousSigningKeys;
+      if (previousActiveKey === undefined)
+        delete process.env.INVITATION_ACTIVE_KEY_ID;
+      else process.env.INVITATION_ACTIVE_KEY_ID = previousActiveKey;
     }
   });
 });

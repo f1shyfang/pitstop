@@ -1328,24 +1328,16 @@ export function InvitationAcceptance() {
     try {
       if (started.status !== "ready" || !actorId)
         throw new Error("Sign in and wait for workspace access to load first.");
-      const result = await apiFetch<{
-        workspaceId: string;
-        membershipActive: boolean;
-      }>("/api/identity/invitations/accept", {
-        method: "POST",
-        body: JSON.stringify({ token }),
-      });
+      const result = await apiFetch<{ workspaceId: string }>(
+        "/api/identity/invitations/accept",
+        {
+          method: "POST",
+          body: JSON.stringify({ token }),
+        },
+      );
       const current = identity.current();
       if (current.actor?.id !== actorId || current.generation !== generation)
         throw new DOMException("Account context changed.", "AbortError");
-      if (!result.membershipActive) {
-        await identity.refresh();
-        if (identity.current().actor?.id !== actorId)
-          throw new DOMException("Account context changed.", "AbortError");
-        throw new Error(
-          "The invitation did not activate workspace access. Ask the owner to review it.",
-        );
-      }
       await identity.refresh();
       const refreshed = identity.current();
       if (

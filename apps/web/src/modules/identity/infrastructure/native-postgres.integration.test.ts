@@ -22,6 +22,7 @@ import {
 } from "@/modules/identity/application/core";
 import {
   acceptInvitationWithDb,
+  createInvitation,
   listInvitationsWithDb,
   resendInvitationWithDb,
   revokeInvitationWithDb,
@@ -37,6 +38,9 @@ import {
 } from "@/modules/identity/application/workspaces";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import { createInvitationToken } from "@/modules/identity/infrastructure/invitation-token";
+
+const dbMock = vi.hoisted(() => ({ getDb: vi.fn() }));
+vi.mock("@/lib/db", () => ({ getDb: dbMock.getDb }));
 
 const connectionString = process.env.TEST_DATABASE_URL_UNPOOLED;
 const native = describe.skipIf(!connectionString)(
@@ -112,6 +116,7 @@ const native = describe.skipIf(!connectionString)(
       serviceClientTwo = postgres(connectionString, options);
       serviceDbOne = drizzle(serviceClientOne, { schema: schemaExports });
       serviceDbTwo = drizzle(serviceClientTwo, { schema: schemaExports });
+      dbMock.getDb.mockReturnValue(serviceDbOne);
     }, 30_000);
     async function runMigration(sqlText: string) {
       for (const statement of sqlText
@@ -219,6 +224,70 @@ const native = describe.skipIf(!connectionString)(
       await expect(
         createWorkspaceWithDb(serviceDbTwo, actor, input),
       ).rejects.toMatchObject({ code: "CONFLICT" });
+    });
+
+    it("enforces the twenty-per-hour creation bound across independent clients", async () => {
+      const actor = {
+        userId: userId(owner),
+        clerkUserId: "user_owner_test",
+        sessionId: "session_test",
+      } as Actor;
+      const target = await createWorkspaceWithDb(serviceDbOne, actor, {
+        name: "Concurrent invitation bound",
+        operationId: crypto.randomUUID(),
+      });
+      await db`
+        insert into identity_invitations
+          (workspace_id,email,created_by,key_id,nonce,token_hash,status,expires_at,revoked_at)
+        select ${target.id},'prior-' || n || '@example.test',${owner},'key1',
+          'prior-nonce-' || n,'prior-hash-' || n,'revoked',now()+interval '14 days',now()
+        from generate_series(1,19) as n`;
+
+      const previous = {
+        signingKeys: process.env.INVITATION_SIGNING_KEYS,
+        activeKey: process.env.INVITATION_ACTIVE_KEY_ID,
+        calls: 0,
+      };
+      process.env.INVITATION_SIGNING_KEYS = JSON.stringify({
+        key1: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      });
+      process.env.INVITATION_ACTIVE_KEY_ID = "key1";
+      dbMock.getDb.mockImplementation(() => {
+        previous.calls++;
+        return previous.calls % 2 === 1 ? serviceDbOne : serviceDbTwo;
+      });
+      try {
+        const create = (email: string) =>
+          createInvitation(actor, target.id, email, {
+            hasVerifiedMemberEmail: async () => false,
+          });
+        const results = await Promise.allSettled([
+          create("concurrent-a@example.test"),
+          create("concurrent-b@example.test"),
+        ]);
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        expect(results.filter((result) => result.status === "rejected")).toEqual([
+          expect.objectContaining({
+            status: "rejected",
+            reason: expect.objectContaining({ code: "RATE_LIMITED", status: 429 }),
+          }),
+        ]);
+        const [count] = await db`
+          select count(*)::int as count from identity_invitations
+          where workspace_id=${target.id} and created_by=${owner}
+            and created_at > now()-interval '1 hour'`;
+        expect(count.count).toBe(20);
+      } finally {
+        dbMock.getDb.mockReturnValue(serviceDbOne);
+        await db`delete from identity_invitation_attempts where workspace_id=${target.id}`;
+        await db`delete from identity_invitations where workspace_id=${target.id}`;
+        if (previous.signingKeys === undefined)
+          delete process.env.INVITATION_SIGNING_KEYS;
+        else process.env.INVITATION_SIGNING_KEYS = previous.signingKeys;
+        if (previous.activeKey === undefined)
+          delete process.env.INVITATION_ACTIVE_KEY_ID;
+        else process.env.INVITATION_ACTIVE_KEY_ID = previous.activeKey;
+      }
     });
 
     it("serializes bootstrap repair against a concurrent preferences selection", async () => {
@@ -485,16 +554,14 @@ const native = describe.skipIf(!connectionString)(
           recipient,
         );
         expect(removal.removed).toBe(true);
-        const replay = await acceptInvitationWithDb(
-          serviceDbOne,
-          recipientActor,
-          verifiedSecondary,
-          token.token,
-        );
-        expect(replay).toMatchObject({
-          outcome: "already_accepted",
-          membershipActive: false,
-        });
+        await expect(
+          acceptInvitationWithDb(
+            serviceDbOne,
+            recipientActor,
+            verifiedSecondary,
+            token.token,
+          ),
+        ).rejects.toMatchObject({ code: "INVITATION_INVALID", status: 422 });
       } finally {
         releaseAccept();
         if (previous.signingKeys === undefined)

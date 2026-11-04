@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { currentUser } from "@clerk/nextjs/server";
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, sql } from "drizzle-orm";
 import { conflict, IdentityError, notFound } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
 import { type Actor, requireActor } from "@/lib/auth/actor";
@@ -99,6 +99,31 @@ export async function createInvitation(
         .limit(1);
       if (prior && prior.expiresAt > now)
         return { invitation: dto(prior), outcome: "existing_pending" as const };
+
+      const windowStart = new Date(now.getTime() - 60 * 60 * 1000);
+      const recentCreations = await tx
+        .select({ createdAt: identityInvitations.createdAt })
+        .from(identityInvitations)
+        .where(
+          and(
+            eq(identityInvitations.workspaceId, rawWorkspaceId),
+            eq(identityInvitations.createdBy, actor.userId),
+            gt(identityInvitations.createdAt, windowStart),
+          ),
+        )
+        .orderBy(asc(identityInvitations.createdAt))
+        .limit(20);
+      if (recentCreations.length >= 20) {
+        const retryAt = new Date(
+          recentCreations[0].createdAt.getTime() + 60 * 60 * 1000,
+        );
+        throw new IdentityError(
+          "RATE_LIMITED",
+          "This workspace has reached its invitation limit. Try again later.",
+          429,
+          { retryAt: retryAt.toISOString() },
+        );
+      }
       if (prior)
         await tx
           .update(identityInvitations)
@@ -106,7 +131,7 @@ export async function createInvitation(
           .where(eq(identityInvitations.id, prior.id));
       const id = randomUUID();
       const token = createInvitationToken(id);
-      const createdAt = new Date();
+      const createdAt = now;
       const expiresAt = new Date(
         createdAt.getTime() + 14 * 24 * 60 * 60 * 1000,
       );
@@ -592,11 +617,13 @@ export async function acceptInvitationWithDb(
         )
         .limit(1);
       if (row.status === "accepted" && row.acceptedBy === actor.userId)
-        return {
-          workspaceId: row.workspaceId,
-          outcome: "already_accepted",
-          membershipActive: !!existing,
-        };
+        return existing
+          ? {
+              workspaceId: row.workspaceId,
+              outcome: "already_accepted",
+              membershipActive: true,
+            }
+          : { invalid: true as const };
       if (row.status !== "pending" || row.expiresAt <= new Date()) {
         if (row.status === "pending")
           await tx

@@ -192,10 +192,9 @@ describe("invitation lifecycle application services", () => {
           eq(identityMemberships.userId, recipient),
         ),
       );
-    const replayAfterRemoval = await acceptInvitation(token);
-    expect(replayAfterRemoval).toMatchObject({
-      outcome: "already_accepted",
-      membershipActive: false,
+    await expect(acceptInvitation(token)).rejects.toMatchObject({
+      code: "INVITATION_INVALID",
+      status: 422,
     });
     const [saved] = await applicationDb
       .select()
