@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuth } from "@clerk/nextjs";
+import { useAuth, useClerk } from "@clerk/nextjs";
 import {
   createContext,
   useCallback,
@@ -28,6 +28,9 @@ export type WorkspaceState = {
   selectWorkspace(id: string): Promise<void>;
   refresh(): Promise<void>;
   clear(): void;
+  signOut(): Promise<void>;
+  signOutFailure: boolean;
+  signOutPending: boolean;
   updatePreferenceVersion(version: number): void;
   current(): WorkspaceState;
 };
@@ -80,9 +83,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     userId: clerkUserId,
     sessionId: clerkSessionId,
   } = useAuth();
+  const clerk = useClerk();
   const authTuple = JSON.stringify([
     isLoaded === true,
     isSignedIn === true,
+    clerkUserId ?? null,
+    clerkSessionId ?? null,
+  ]);
+  const sessionTuple = JSON.stringify([
     clerkUserId ?? null,
     clerkSessionId ?? null,
   ]);
@@ -157,6 +165,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   } | null>(null);
   const mounted = useRef(true);
   const isMounted = useCallback(() => mounted.current, []);
+  const [signOutFailure, setSignOutFailure] = useState(false);
+  const [signOutPending, setSignOutPending] = useState(false);
+  const signOutAttempt = useRef(0);
+  const signOutInFlight = useRef(false);
+  const signOutLockedSession = useRef<string | null>(null);
 
   const write = useCallback((next: InternalSnapshot) => {
     stateRef.current = next;
@@ -204,6 +217,47 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     write,
   ]);
 
+  const signOut = useCallback(async () => {
+    if (signOutInFlight.current) return;
+    signOutInFlight.current = true;
+    const attempt = ++signOutAttempt.current;
+    const session = sessionTuple;
+    signOutLockedSession.current = session;
+    setSignOutFailure(false);
+    setSignOutPending(true);
+    clear();
+    try {
+      await clerk.signOut();
+    } catch {
+      if (
+        signOutAttempt.current === attempt &&
+        signOutLockedSession.current === session &&
+        isMounted()
+      )
+        setSignOutFailure(true);
+    } finally {
+      if (signOutAttempt.current === attempt) {
+        signOutInFlight.current = false;
+        setSignOutPending(false);
+      }
+    }
+  }, [clear, clerk, isMounted, sessionTuple]);
+
+  useEffect(() => {
+    if (
+      !clerkUserId ||
+      !clerkSessionId ||
+      !signOutLockedSession.current ||
+      signOutLockedSession.current === sessionTuple
+    )
+      return;
+    signOutLockedSession.current = null;
+    signOutAttempt.current += 1;
+    signOutInFlight.current = false;
+    setSignOutFailure(false);
+    setSignOutPending(false);
+  }, [clerkSessionId, clerkUserId, sessionTuple]);
+
   const updatePreferenceVersion = useCallback(
     (version: number) => {
       if (!bindingIsCurrent(authBinding.epoch, authBinding.subject, true))
@@ -224,6 +278,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     if (!bindingIsCurrent(authBinding.epoch, authBinding.subject, false))
       return;
+    if (signOutLockedSession.current === sessionTuple) return;
     const live = authBindingRef.current;
     if (!live?.ready) return;
 
@@ -311,6 +366,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     authBinding.epoch,
     authBinding.subject,
     bindingIsCurrent,
+    sessionTuple,
     write,
   ]);
 
@@ -465,6 +521,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       selectWorkspace,
       refresh,
       clear,
+      signOut,
+      signOutFailure,
+      signOutPending,
       updatePreferenceVersion,
       current,
     };
@@ -475,6 +534,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     selectWorkspace,
     refresh,
     clear,
+    signOut,
+    signOutFailure,
+    signOutPending,
     updatePreferenceVersion,
     current,
   };
