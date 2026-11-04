@@ -1,0 +1,11 @@
+{
+  "draftId": "48903861-2d27-4149-88f4-4169099c844b",
+  "draftVersion": 17,
+  "method": "Native selection/copy from the server-approved read-only preview, clear local editor, native paste, compare exact DOM strings",
+  "expectedCharacters": 147,
+  "pastedCharacters": 147,
+  "exactMatch": true,
+  "previewDisappearedOnLocalEdit": true,
+  "localPasteWasNotSaved": true,
+  "verdict": "VERIFIED"
+}

@@ -1,0 +1,105 @@
+{
+  "job": {
+    "id": "b0612034-0e4d-4db2-8b2c-5720c33b6dcc",
+    "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+    "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+    "created_at": "2026-11-04T23:32:43.97965+11:00",
+    "prospect_id": "8f73f420-d5fa-4b53-bd49-920428d8d302",
+    "draft_id": "48903861-2d27-4149-88f4-4169099c844b",
+    "request_id": "906379ac-87de-48c9-8372-f1d62af49a96",
+    "kind": "generation",
+    "state": "failed",
+    "cycle": 1,
+    "attempt_count": 1,
+    "fence": 1,
+    "lease_token": null,
+    "lease_until": null,
+    "deadline": "2026-11-04T23:34:43.989+11:00",
+    "available_at": "2026-11-04T23:32:43.989+11:00",
+    "disposition": "failed"
+  },
+  "attempts": [
+    {
+      "ordinal": 1,
+      "state": "failed",
+      "provider_evidence": {
+        "safeCode": "MODEL_OUTPUT_UNSUPPORTED_IDEOGRAPH",
+        "requestKey": "697f62a5-5e74-4055-a81f-ffb03e9de774",
+        "modelVersion": "gpt-5.4-2026-03-05",
+        "settingsVersion": "outbound-bounded-no-tools-v2",
+        "providerRequestId": "resp_06b4328ca626636a016aeb25ee2a7487d1be3ecaa1b1a508d2"
+      }
+    }
+  ],
+  "obligation": [
+    {
+      "state": "released",
+      "disposition": "failed",
+      "quoted_amount": 7,
+      "published_at": null
+    }
+  ],
+  "selections": [
+    {
+      "id": "b5610702-ca35-429a-8405-1a1e9a7098c4",
+      "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+      "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+      "created_at": "2026-11-04T23:20:37.612156+11:00",
+      "draft_id": "48903861-2d27-4149-88f4-4169099c844b",
+      "slot": "note",
+      "revision_id": "d3b7b7b3-a2af-456e-a3fb-f629018f82c9"
+    }
+  ],
+  "acceptances": [
+    {
+      "id": "1f60786c-0a32-4ddc-9987-4379ab6451b9",
+      "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+      "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+      "created_at": "2026-11-04T23:23:10.762851+11:00",
+      "prospect_id": "8f73f420-d5fa-4b53-bd49-920428d8d302",
+      "draft_id": "48903861-2d27-4149-88f4-4169099c844b",
+      "slot": "note",
+      "revision_id": "f5d091ee-657a-4af3-b0b9-161d554e4017",
+      "context_id": "7c304f84-a5ac-49c9-90ce-0938fb07d184",
+      "validation_id": "6d12ab9f-5f9c-4ee3-ab96-1a8401fe162b",
+      "identity": {
+        "slot": "note",
+        "draftId": "48903861-2d27-4149-88f4-4169099c844b",
+        "contextId": "7c304f84-a5ac-49c9-90ce-0938fb07d184",
+        "workspaceId": "fb0ead30-e31d-47bb-b249-34921d269faa",
+        "textRevisionId": "f5d091ee-657a-4af3-b0b9-161d554e4017",
+        "validatorVersion": "outbound-semantic-en-v3:03bc8a7a6b9a4606e20a7be63c278640",
+        "contextReviewVersion": 1,
+        "precedingRevisionIds": []
+      },
+      "active": false,
+      "invalidated_at": "2026-11-04T23:28:21.252+11:00",
+      "acknowledged_warning_ids": []
+    },
+    {
+      "id": "94de1225-e05b-49dd-bc96-d864dfeff658",
+      "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+      "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+      "created_at": "2026-11-04T23:32:36.64258+11:00",
+      "prospect_id": "8f73f420-d5fa-4b53-bd49-920428d8d302",
+      "draft_id": "48903861-2d27-4149-88f4-4169099c844b",
+      "slot": "note",
+      "revision_id": "d3b7b7b3-a2af-456e-a3fb-f629018f82c9",
+      "context_id": "f16949af-d18b-41e9-8d52-3979460162e7",
+      "validation_id": "4f4cbf9f-4c35-4f24-83fb-89e97bb313c8",
+      "identity": {
+        "slot": "note",
+        "draftId": "48903861-2d27-4149-88f4-4169099c844b",
+        "contextId": "f16949af-d18b-41e9-8d52-3979460162e7",
+        "workspaceId": "fb0ead30-e31d-47bb-b249-34921d269faa",
+        "textRevisionId": "d3b7b7b3-a2af-456e-a3fb-f629018f82c9",
+        "validatorVersion": "outbound-semantic-en-v3:2e81094217c5579d8f83db9f74c7caf7",
+        "contextReviewVersion": 1,
+        "precedingRevisionIds": []
+      },
+      "active": true,
+      "invalidated_at": null,
+      "acknowledged_warning_ids": []
+    }
+  ]
+}

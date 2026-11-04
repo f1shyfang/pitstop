@@ -1,0 +1,92 @@
+{
+  "generated": [
+    {
+      "id": "8b89147f-bf7d-4f81-921a-dbfade2bb223",
+      "candidate_id": "a4f370ce-cbba-4ac9-826c-543c160d5c11",
+      "slot": "note",
+      "text": "Cedar Apps caught my eye because of a release checklist editor for engineering teams. Is that relevant to your work, and may I share a short checklist example?",
+      "code_point_count": 159,
+      "created_at": "2026-11-05T00:10:30.023542+11:00"
+    },
+    {
+      "id": "75f7703e-f01e-4ebe-aa0e-37ac27fe25f3",
+      "candidate_id": "eb1710ed-54a1-49ce-a582-728ca06badf8",
+      "slot": "note",
+      "text": "Your role at Cedar Apps stood out to me because of a release checklist editor for engineering teams. Would that be relevant to your work, and may I share a short checklist example?",
+      "code_point_count": 180,
+      "created_at": "2026-11-05T00:10:30.023542+11:00"
+    },
+    {
+      "id": "f768715f-1f8e-4871-b1d3-8bbc8f5312e5",
+      "candidate_id": "680cc3db-f738-41a7-88f5-92eb7b883c52",
+      "slot": "note",
+      "text": "As an Engineering manager at Cedar Apps, your role connects with a release checklist editor for engineering teams. Is it relevant to your work, and may I share a short checklist example?",
+      "code_point_count": 186,
+      "created_at": "2026-11-05T00:10:30.023542+11:00"
+    }
+  ],
+  "blockedReview": [
+    {
+      "id": "72f02f42-9b6b-4b1b-8427-d8685d937fa0",
+      "revision_id": "f768715f-1f8e-4871-b1d3-8bbc8f5312e5",
+      "status": "block",
+      "result": {
+        "id": "72f02f42-9b6b-4b1b-8427-d8685d937fa0",
+        "status": "block",
+        "findings": [
+          {
+            "id": "F001",
+            "code": "UNSUPPORTED_PROSPECT_RELEVANCE",
+            "factIds": [
+              "2edce3d1-ee95-4742-a386-1c6735c8698d",
+              "a01ba974-0c00-4402-89d1-972adaba6582",
+              "a092ff92-5c74-4757-a4c2-345d75cbf7fb",
+              "30f48edf-ad4e-4094-b688-7b17714e79b6"
+            ],
+            "message": "The message claims the recipient's role 'connects with' the offer, which asserts relevance to Jamie's work without confirmed evidence. The confirmed facts establish Jamie's title and company and describe the offer and intended audience, but they do not confirm that this offer is relevant to Jamie specifically.",
+            "severity": "blocking"
+          }
+        ],
+        "identity": {
+          "slot": "note",
+          "draftId": "48903861-2d27-4149-88f4-4169099c844b",
+          "contextId": "a48e8622-7b94-4dec-a483-893cabdf5b13",
+          "workspaceId": "fb0ead30-e31d-47bb-b249-34921d269faa",
+          "textRevisionId": "f768715f-1f8e-4871-b1d3-8bbc8f5312e5",
+          "validatorVersion": "outbound-semantic-en-v3:7b2019a3011491afd30f02c26bf135d2",
+          "contextReviewVersion": 1,
+          "precedingRevisionIds": []
+        },
+        "mappings": [
+          {
+            "claim": "Jamie is an Engineering manager at Cedar Apps.",
+            "factIds": [
+              "2edce3d1-ee95-4742-a386-1c6735c8698d",
+              "a01ba974-0c00-4402-89d1-972adaba6582"
+            ]
+          },
+          {
+            "claim": "The offer is a release checklist editor for engineering teams.",
+            "factIds": ["a092ff92-5c74-4757-a4c2-345d75cbf7fb"]
+          },
+          {
+            "claim": "May I share a short checklist example?",
+            "factIds": ["ee11c537-75c1-4477-945f-5219ca16d7e0"]
+          }
+        ]
+      }
+    }
+  ],
+  "providerAttempts": [
+    {
+      "ordinal": 1,
+      "state": "succeeded",
+      "provider_evidence": {
+        "requestKey": "723751b5-d3d9-4b42-bfb8-e785179efe9a",
+        "modelVersion": "gpt-5.4-2026-03-05",
+        "settingsVersion": "outbound-bounded-no-tools-v2",
+        "providerRequestId": "resp_03ee980026e68107016aeb2eba8fa487d1a4bcd763716fe41c"
+      }
+    }
+  ]
+}

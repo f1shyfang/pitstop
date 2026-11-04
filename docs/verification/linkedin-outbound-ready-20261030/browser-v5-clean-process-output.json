@@ -1,0 +1,23 @@
+[
+  {
+    "id": "93113ee9-4bf2-4102-804f-68f03ded18bf",
+    "candidate_id": "90f689e4-1ba3-4a1f-b7eb-428e5ef1da95",
+    "text": "Hi Jamie — I’m Alex, founder of Release Notes. As an Engineering manager at Cedar Apps, you may find our release checklist editor for engineering teams relevant. May I share a short checklist example?",
+    "code_point_count": 200,
+    "created_at": "2026-11-04T23:31:05.698414+11:00"
+  },
+  {
+    "id": "995dcf38-6c43-4a81-a332-4d740d6db4b6",
+    "candidate_id": "d407837c-abb7-47c2-acf8-f58de57be3b4",
+    "text": "Hi Jamie, I lead Release Notes. Reaching out because you’re an Engineering manager at Cedar Apps. We built a release checklist editor for engineering teams. May I share a short checklist example?",
+    "code_point_count": 195,
+    "created_at": "2026-11-04T23:31:05.698414+11:00"
+  },
+  {
+    "id": "d3b7b7b3-a2af-456e-a3fb-f629018f82c9",
+    "candidate_id": "b91eaf3c-773d-4486-a427-ab8c602175ed",
+    "text": "Hi Jamie — Alex here from Release Notes. Given your Engineering manager role at Cedar Apps, I thought our release checklist editor for engineering teams might be relevant. May I share a short example?",
+    "code_point_count": 200,
+    "created_at": "2026-11-04T23:31:05.698414+11:00"
+  }
+]

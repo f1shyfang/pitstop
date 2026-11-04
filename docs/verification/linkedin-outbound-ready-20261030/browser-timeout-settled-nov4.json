@@ -1,0 +1,13 @@
+{
+  "jobId": "ff4dc8bb-3468-4603-90e5-ba6e06fafae1",
+  "state": "failed",
+  "attempts": 0,
+  "obligation": [
+    {
+      "state": "released",
+      "disposition": "failed",
+      "quoted_amount": 7,
+      "published_at": null
+    }
+  ]
+}

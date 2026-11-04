@@ -1,0 +1,22 @@
+{
+  "jobId": "f3cf4b6d-7b08-4960-9941-2b732acb4ba6",
+  "fingerprint": {
+    "mode": "connection_request",
+    "slots": ["note"],
+    "draftId": "48903861-2d27-4149-88f4-4169099c844b",
+    "contextId": "f16949af-d18b-41e9-8d52-3979460162e7",
+    "prospectId": "8f73f420-d5fa-4b53-bd49-920428d8d302",
+    "contextEpoch": 2,
+    "generatorVersion": "outbound-grounded-en-v5:7ecfcc0983c5106392929f08159a1cb1",
+    "targetRevisionIds": ["f5d091ee-657a-4af3-b0b9-161d554e4017"],
+    "contextReviewVersion": 1,
+    "precedingRevisionIds": []
+  },
+  "payload": {
+    "kind": "generation_request",
+    "operation": "whole_set",
+    "promptVersion": "outbound-grounded-en-v5",
+    "schemaVersion": "outbound-json-v2-exact-slots",
+    "precedingTexts": []
+  }
+}
