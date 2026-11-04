@@ -40,7 +40,7 @@ function rows<T>(result: unknown): T[] {
     Array.isArray((result as { rows?: unknown }).rows)
   )
     return (result as { rows: T[] }).rows;
-  return [];
+  throw new Error("intelligence_pilot_source_result_invalid");
 }
 
 function sha256(value: string): string {
