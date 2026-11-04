@@ -200,6 +200,20 @@ async function saveEvidence() {
       JSON.stringify(network, null, 2),
     ),
     writeFile(
+      path.join(outputDir, "brand-existing-media-empty-requests.json"),
+      JSON.stringify(
+        requests.map(({ method, path, state, status, failure }) => ({
+          method,
+          path,
+          state,
+          status,
+          failure,
+        })),
+        null,
+        2,
+      ),
+    ),
+    writeFile(
       path.join(outputDir, "brand-existing-media-empty-browser-errors.json"),
       JSON.stringify(browserErrors, null, 2),
     ),
@@ -445,7 +459,7 @@ try {
   ).toBeDisabled();
   await expect(
     page.getByRole("button", {
-      name: "Save 0 Brand associations",
+      name: "Save ready Brand associations",
       exact: true,
     }),
   ).toBeDisabled();
