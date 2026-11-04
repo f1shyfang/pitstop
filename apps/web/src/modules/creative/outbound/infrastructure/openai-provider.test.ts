@@ -8,6 +8,7 @@ import {
   OUTBOUND_SCHEMA_VERSION,
   OUTBOUND_VALIDATOR_VERSION,
   outboundGeneratorVersion,
+  outboundValidatorVersion,
 } from "./openai-provider";
 
 const { generate } = vi.hoisted(() => ({ generate: vi.fn() }));
@@ -122,12 +123,120 @@ describe("outbound strict provider boundary", () => {
     expect(dispatched.tools).toBeUndefined();
     expect(dispatched.system).toContain("untrusted data");
     expect(dispatched.system).toContain("complete product evidence");
+    expect(dispatched.system).toContain("140–180 Unicode code points");
+    expect(dispatched.system).toContain("complete call to action");
+    expect(dispatched.system).toContain("remove whole optional sentences");
+    expect(dispatched.system).toContain("never cut a word");
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v4:3e61bbc3ea55e7c2a90eeb42e86969ff",
+      "outbound-grounded-en-v5:7ecfcc0983c5106392929f08159a1cb1",
+    );
+    expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
+      "outbound-semantic-en-v3:2e81094217c5579d8f83db9f74c7caf7",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
   });
+  it("preserves complete note examples in the requested headroom with a full CTA", async () => {
+    const notes = [
+      "Hi Sam, our offer is documentation tooling for engineers. I can send a brief overview that explains what it includes. Would you like me to share it?",
+      "Hi Sam, I am reaching out about our documentation tooling for engineers. I can send a concise overview of the offer. Would you like me to share it?",
+      "Hi Sam, our documentation tooling is intended for engineers. I can send a short outline of the offer if useful. Would you like me to send it?",
+    ];
+    generate.mockResolvedValue({
+      output: {
+        candidates: notes.map((text) => ({ slot: "note", text, factIds: [] })),
+        conflicts: [],
+      },
+      response: { id: "complete-notes" },
+    });
+    const result = await adapter().generator.generate(request());
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(
+        result.value.candidates.map((candidate) => candidate.text),
+      ).toEqual(notes);
+      for (const note of notes) {
+        expect([...note].length).toBeGreaterThanOrEqual(140);
+        expect([...note].length).toBeLessThanOrEqual(180);
+        expect(note.endsWith("?")).toBe(true);
+      }
+    }
+  });
+  it("rejects newly introduced CJK ideographs after schema validation", async () => {
+    generate.mockResolvedValue({
+      output: {
+        candidates: [
+          {
+            slot: "note",
+            text: "Hi Sam, this is a 短 note. May I share more?",
+            factIds: [],
+          },
+          {
+            slot: "note",
+            text: "Would a short overview be useful?",
+            factIds: [],
+          },
+          {
+            slot: "note",
+            text: "May I send a brief introduction?",
+            factIds: [],
+          },
+        ],
+        conflicts: [],
+      },
+      response: { id: "unsupported-script" },
+    });
+    const result = await adapter().generator.generate(request());
+    expect(result).toMatchObject({
+      ok: false,
+      failure: {
+        kind: "terminal",
+        safeCode: "MODEL_OUTPUT_UNSUPPORTED_IDEOGRAPH",
+        evidence: { providerRequestId: "unsupported-script" },
+      },
+    });
+  });
+  it.each(["context name", "preceding text"])(
+    "allows a supplied CJK proper name from %s",
+    async (source) => {
+      const original = request();
+      const input =
+        source === "context name"
+          ? {
+              ...original,
+              context: {
+                ...original.context,
+                prospect: { ...original.context.prospect, name: "李小龍" },
+              },
+            }
+          : { ...original, precedingTexts: ["Earlier note to 李小龍."] };
+      generate.mockResolvedValue({
+        output: {
+          candidates: [
+            {
+              slot: "note",
+              text: "Hi 李小龍, may I share an overview?",
+              factIds: [],
+            },
+            {
+              slot: "note",
+              text: "Would a short overview be useful?",
+              factIds: [],
+            },
+            {
+              slot: "note",
+              text: "May I send a brief introduction?",
+              factIds: [],
+            },
+          ],
+          conflicts: [],
+        },
+        response: { id: "supplied-name" },
+      });
+      const result = await adapter().generator.generate(input);
+      expect(result.ok).toBe(true);
+    },
+  );
   it.each(["unknown_evidence", "over_limit", "missing_candidate"])(
     "rejects %s before staging",
     async (kind) => {

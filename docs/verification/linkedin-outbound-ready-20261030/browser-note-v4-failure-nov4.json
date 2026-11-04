@@ -1,0 +1,197 @@
+{
+  "sourceCommit": "6f29f85b",
+  "generatorJobId": "f7b79d24-3ea9-4010-9fed-38f376042ac9",
+  "revisions": [
+    {
+      "id": "c212a5d2-6b96-42a5-8ec7-ecaecd0232b7",
+      "candidate_id": "2f9da096-4d59-4539-ae43-b4ff2f339a3f",
+      "slot": "note",
+      "text": "Hi Jamie \u2014 I\u2019m Alex, founder of Release Notes. I built a release checklist editor for engineering teams. Thought it may be relevant to your Engineering Manager role at Cedar Apps. May I share a short?",
+      "code_point_count": 200,
+      "provenance": "generated"
+    },
+    {
+      "id": "c903f1d8-19fb-4afd-a985-ea65aca77b10",
+      "candidate_id": "33a37fd2-b4b7-4656-86ae-5be0258452fe",
+      "slot": "note",
+      "text": "Jamie, I\u2019m Alex, founder of Release Notes. I work on a release checklist editor for engineering teams and thought it could be worth a look given your Engineering Manager role at Cedar Apps. Open to a\u77ed",
+      "code_point_count": 200,
+      "provenance": "generated"
+    },
+    {
+      "id": "f60a7805-8838-4856-bdce-97c9eb741575",
+      "candidate_id": "b76525c1-32ef-455c-9dde-9cb45ecbd6a8",
+      "slot": "note",
+      "text": "Hi Jamie \u2014 Alex here, founder of Release Notes. Since you\u2019re an Engineering Manager at Cedar Apps, I thought our release checklist editor for engineering teams might be relevant. May I share a short?",
+      "code_point_count": 199,
+      "provenance": "generated"
+    },
+    {
+      "id": "9c6648a4-a271-4d44-b2f8-d2ba7edcacb5",
+      "candidate_id": "33a37fd2-b4b7-4656-86ae-5be0258452fe",
+      "slot": "note",
+      "text": "Jamie, I\u2019m Alex at Release Notes. Our release checklist editor is for engineering teams like yours at Cedar Apps. May I share an example?",
+      "code_point_count": 137,
+      "provenance": "edited"
+    },
+    {
+      "id": "f5d091ee-657a-4af3-b0b9-161d554e4017",
+      "candidate_id": "33a37fd2-b4b7-4656-86ae-5be0258452fe",
+      "slot": "note",
+      "text": "Jamie, I\u2019m Alex at Release Notes. Given your engineering manager role at Cedar Apps, may I share an example of our release checklist editor?",
+      "code_point_count": 140,
+      "provenance": "edited"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "52574488-8b63-4488-bf7c-8b2216a9a3ca",
+      "revision_id": "c903f1d8-19fb-4afd-a985-ea65aca77b10",
+      "status": "block",
+      "result": {
+        "id": "52574488-8b63-4488-bf7c-8b2216a9a3ca",
+        "status": "block",
+        "findings": [
+          {
+            "id": "F001",
+            "code": "INCOMPLETE_OR_INCOHERENT_TEXT",
+            "factIds": ["8873f9ab-eae1-4eaa-8c0c-5d1167eab1d4"],
+            "message": "The message ends with incomplete/incoherent text ('Open to a\u77ed'), so the CTA is not clearly expressed and the message is not ready to send.",
+            "severity": "blocking"
+          }
+        ],
+        "identity": {
+          "slot": "note",
+          "draftId": "48903861-2d27-4149-88f4-4169099c844b",
+          "contextId": "7c304f84-a5ac-49c9-90ce-0938fb07d184",
+          "workspaceId": "fb0ead30-e31d-47bb-b249-34921d269faa",
+          "textRevisionId": "c903f1d8-19fb-4afd-a985-ea65aca77b10",
+          "validatorVersion": "outbound-semantic-en-v3:03bc8a7a6b9a4606e20a7be63c278640",
+          "contextReviewVersion": 1,
+          "precedingRevisionIds": []
+        },
+        "mappings": [
+          {
+            "claim": "Jamie",
+            "factIds": ["d4b8e28b-98a2-4f7e-9417-6fdbebbb2bbc"]
+          },
+          {
+            "claim": "I\u2019m Alex, founder of Release Notes.",
+            "factIds": ["9643746b-accf-423c-a90c-aff0e565d8ea"]
+          },
+          {
+            "claim": "I work on a release checklist editor for engineering teams.",
+            "factIds": ["34cb857d-bc34-4743-b94e-05edbc8c5696"]
+          },
+          {
+            "claim": "your Engineering Manager role at Cedar Apps",
+            "factIds": [
+              "4bebf1bf-1440-43e3-99ca-1b772ef2b715",
+              "6d04f915-00f2-4650-9018-12c0a3ac3967"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "87fefc2a-6843-40ca-9d27-2920436321ed",
+      "revision_id": "9c6648a4-a271-4d44-b2f8-d2ba7edcacb5",
+      "status": "block",
+      "result": {
+        "id": "87fefc2a-6843-40ca-9d27-2920436321ed",
+        "status": "block",
+        "findings": [
+          {
+            "id": "F001",
+            "code": "UNSUPPORTED_PROSPECT_FACT",
+            "factIds": [
+              "4bebf1bf-1440-43e3-99ca-1b772ef2b715",
+              "6d04f915-00f2-4650-9018-12c0a3ac3967",
+              "34cb857d-bc34-4743-b94e-05edbc8c5696"
+            ],
+            "message": "The phrase \"for engineering teams like yours at Cedar Apps\" makes an unsupported claim about the recipient having or representing an engineering team at Cedar Apps. The confirmed facts establish Jamie's role as Engineering manager at Cedar Apps, but do not confirm team ownership or that Cedar Apps fits this specific description.",
+            "severity": "blocking"
+          }
+        ],
+        "identity": {
+          "slot": "note",
+          "draftId": "48903861-2d27-4149-88f4-4169099c844b",
+          "contextId": "7c304f84-a5ac-49c9-90ce-0938fb07d184",
+          "workspaceId": "fb0ead30-e31d-47bb-b249-34921d269faa",
+          "textRevisionId": "9c6648a4-a271-4d44-b2f8-d2ba7edcacb5",
+          "validatorVersion": "outbound-semantic-en-v3:03bc8a7a6b9a4606e20a7be63c278640",
+          "contextReviewVersion": 1,
+          "precedingRevisionIds": []
+        },
+        "mappings": [
+          {
+            "claim": "Jamie",
+            "factIds": ["d4b8e28b-98a2-4f7e-9417-6fdbebbb2bbc"]
+          },
+          {
+            "claim": "I\u2019m Alex at Release Notes",
+            "factIds": ["9643746b-accf-423c-a90c-aff0e565d8ea"]
+          },
+          {
+            "claim": "Our release checklist editor",
+            "factIds": ["34cb857d-bc34-4743-b94e-05edbc8c5696"]
+          },
+          {
+            "claim": "May I share an example?",
+            "factIds": ["8873f9ab-eae1-4eaa-8c0c-5d1167eab1d4"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "6d12ab9f-5f9c-4ee3-ab96-1a8401fe162b",
+      "revision_id": "f5d091ee-657a-4af3-b0b9-161d554e4017",
+      "status": "pass",
+      "result": {
+        "id": "6d12ab9f-5f9c-4ee3-ab96-1a8401fe162b",
+        "status": "pass",
+        "findings": [],
+        "identity": {
+          "slot": "note",
+          "draftId": "48903861-2d27-4149-88f4-4169099c844b",
+          "contextId": "7c304f84-a5ac-49c9-90ce-0938fb07d184",
+          "workspaceId": "fb0ead30-e31d-47bb-b249-34921d269faa",
+          "textRevisionId": "f5d091ee-657a-4af3-b0b9-161d554e4017",
+          "validatorVersion": "outbound-semantic-en-v3:03bc8a7a6b9a4606e20a7be63c278640",
+          "contextReviewVersion": 1,
+          "precedingRevisionIds": []
+        },
+        "mappings": [
+          {
+            "claim": "Jamie is the recipient.",
+            "factIds": ["d4b8e28b-98a2-4f7e-9417-6fdbebbb2bbc"]
+          },
+          {
+            "claim": "The sender is Alex at Release Notes.",
+            "factIds": ["9643746b-accf-423c-a90c-aff0e565d8ea"]
+          },
+          {
+            "claim": "Jamie has an engineering manager role at Cedar Apps.",
+            "factIds": [
+              "4bebf1bf-1440-43e3-99ca-1b772ef2b715",
+              "6d04f915-00f2-4650-9018-12c0a3ac3967"
+            ]
+          },
+          {
+            "claim": "The offer is a release checklist editor.",
+            "factIds": ["34cb857d-bc34-4743-b94e-05edbc8c5696"]
+          },
+          {
+            "claim": "The message asks to share an example.",
+            "factIds": [
+              "8873f9ab-eae1-4eaa-8c0c-5d1167eab1d4",
+              "34cb857d-bc34-4743-b94e-05edbc8c5696"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "providerSourceCommit": "25da855d07249e3d221ba20ac26dde71c9e1bc3c",
+  "note": "Browser exercised UI6f29f85b with unchanged generatorv4/reviewerv3 provider source from25da855d. Synthetic disposable local data."
+}
