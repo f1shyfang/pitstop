@@ -60,7 +60,7 @@ try {
     const link = page.getByRole("link", { name, exact: true });
     const href = await link.getAttribute("href");
     const expected =
-      route === "/sign-up" ? "/sign-up?redirect_url=%2Fhome" : "/sign-in";
+      route === "/sign-up" ? "/sign-up?redirect_url=%2Fhome%2Fnew" : "/sign-in";
     if (href !== expected) throw new Error(`Unexpected ${name} href: ${href}`);
     actions.push({ action: "click", role: "link", name, href });
     await link.click();
