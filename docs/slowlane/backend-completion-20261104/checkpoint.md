@@ -53,3 +53,12 @@ Atomic order head292ee1b9 integrates current main. Independent review requires p
 
 
 Authority conflict found during browser diagnosis: recovery/mvp-flow-program-20261029.md explicitly defers commercial payments, supplier purchasing and advanced Identity, while the full feature-planning packages were authored earlier (later merged as preserved artifacts). Original authority reconciliation did not resolve this conflict. Root asked an asynchronous scope clarification: does current entire approved backend plan reactivate those features? Do not silently remove or implement new deferred scope pending reply. Preserve atomic/telemetry bounded work; shared essential auth and verification continue. Current UI static Billing/API and existing-account setup expectations must match reviewed pilot source; backend API safety coverage remains required. Main advanced tod6633fbc (#86 Relay polling); recheck before integration.
+
+
+## Binding user scope correction
+
+User explicitly answered **Keep the later MVP deferrals**. Current completion scope is the included MVP program/manifest; commercial payments, supplier purchasing and advanced Identity remain deferred. The134 full-plan criteria remain historical detail, NOT the current completion denominator. A fresh scope/dependency mapper is producing /tmp/backend-mvp-reconciliation-20261105.json/md. Preserve all prior work. Do not merge deferred product enhancements merely because tests pass.
+
+Atomic worker stopped at292ee1b9 with five uncommitted paths preserved; typed/PGlite and3native default-route atomicity tests pass, repository native fixture correction is unrerun. Delivery worker stopped atb06fa3c with uncommitted telemetry/parser/tests/docs;25focused and13native tests plus types passed BEFORE final untested startedCount addition (runner consumption incomplete). Both worktrees intentionally remain deferred and must not be swept into current merges.
+
+Root will extract essential API401/signout failure fixes from PR83, preserve its deferred invitation branch, and validate a focused MVP-auth PR. Harness worker corrects stale pilot UI assertions; independent auth reviewer checks extraction and18ad2e9e type fix. No full-plan or MVP completion claimed.
