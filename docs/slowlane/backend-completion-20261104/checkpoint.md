@@ -109,3 +109,8 @@ Workspace grant worker fixes independent review findings: old native/portable fi
 
 
 GitHub Actions incident xr3myzj7ms51 began2026-11-04T16:05:31Z (official https://www.githubstatus.com/incidents/xr3myzj7ms51); finalPR94 threechecks remainqueued. Earlier0504a6a6 qualityrun shows allstepssuccessful but job/run stillinprogress, consistent with service status delay; it is not finalhead acceptance. Currentheadwatch52835 logs /tmp/pr94-checks-2eeba363-20261105.log. Do not merge based on predecessor or step statuses, cancel unrelatedruns, or mark wholeprogramblocked. Localcapacity/workspace verification and existinggrantrecovery planning continue independently.
+
+
+Migration-only independent reviewPASS0191a2a5:15canonicalmigrations fresh ownschema, exacttargetfunction/body and immutabletablecatalogs verified; ownschema cleaned. Existing oldgrant recovery plan now retained for fresh design review, NOT productGO: currentinventory must not be mislabeled originalcutover, and global-latest-header guard would strand unchangedstorage. Proposed fixedcompetitor successor and latest-applicable-meter rule requires substantive forwardSQL; do not implement without review/lease.
+
+Parallelcollector testing now owned by Luna mvp_competitor_collector_tests in capacitycheckout, exact newfile pilot-capacity-evidence.test.ts and reproduced-only collector/sourcehashfix lease. Maincapacityworker retains runtime/native proofs/receipt/COMMIT/concurrency. Workspaceworker reports native3route+2isolatedfailure cases pass, with actual lock-observed create/create and create/enroll races; provenance native guard adaptation remains. These are interim reports, not final review/merge acceptance.
