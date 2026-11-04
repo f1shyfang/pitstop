@@ -111,11 +111,11 @@ export async function createInvitation(
             gt(identityInvitations.createdAt, windowStart),
           ),
         )
-        .orderBy(asc(identityInvitations.createdAt))
+        .orderBy(desc(identityInvitations.createdAt))
         .limit(20);
       if (recentCreations.length >= 20) {
         const retryAt = new Date(
-          recentCreations[0].createdAt.getTime() + 60 * 60 * 1000,
+          recentCreations[19].createdAt.getTime() + 60 * 60 * 1000,
         );
         throw new IdentityError(
           "RATE_LIMITED",

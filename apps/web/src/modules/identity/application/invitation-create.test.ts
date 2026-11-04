@@ -725,6 +725,54 @@ describe("createInvitation membership verification", () => {
         .where(eq(identityInvitations.workspaceId, f.workspaceId)),
     ).toHaveLength(20);
   });
+
+  it("returns the first admissible retry time when history already exceeds the cap", async () => {
+    const f = await fixture();
+    process.env.INVITATION_SIGNING_KEYS = JSON.stringify({
+      test: "B".repeat(43),
+    });
+    process.env.INVITATION_ACTIVE_KEY_ID = "test";
+    const now = Date.now();
+    const createdAt = Array.from(
+      { length: 21 },
+      (_, index) => new Date(now - (21 - index) * 60_000),
+    );
+    await applicationDb.insert(identityInvitations).values(
+      createdAt.map((created, index) => ({
+        id: crypto.randomUUID(),
+        workspaceId: f.workspaceId,
+        email: `prior-${index}@example.test`,
+        createdBy: f.actor.userId,
+        keyId: "test",
+        nonce: `prior-nonce-${index}`,
+        tokenHash: String(index).padStart(64, "0"),
+        status: "revoked" as const,
+        createdAt: created,
+        expiresAt: new Date(created.getTime() + 14 * 24 * 60 * 60 * 1000),
+        revokedAt: created,
+      })),
+    );
+    const expectedRetryAt = new Date(createdAt[1].getTime() + 60 * 60 * 1000);
+    let rateLimitError: unknown;
+    try {
+      await createInvitation(f.actor, f.workspaceId, "after-cap@example.test", {
+        hasVerifiedMemberEmail: async () => false,
+      });
+    } catch (error) {
+      rateLimitError = error;
+    }
+    expect(rateLimitError).toMatchObject({
+      code: "RATE_LIMITED",
+      fields: { retryAt: expectedRetryAt.toISOString() },
+    });
+
+    vi.setSystemTime(expectedRetryAt);
+    await expect(
+      createInvitation(f.actor, f.workspaceId, "after-cap@example.test", {
+        hasVerifiedMemberEmail: async () => false,
+      }),
+    ).resolves.toMatchObject({ outcome: "created" });
+  });
 });
 
 const nativeDatabaseUrl = process.env.SLOWLANE_IDENTITY_NOOP_DATABASE_URL;
