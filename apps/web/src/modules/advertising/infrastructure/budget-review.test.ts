@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as identitySchema from "@/lib/db/schema";
 import { userId } from "@/modules/identity/domain/ids";
+import { setupPgliteTestPool } from "@/test/pglite-pool";
 import {
   reviewSnapshotHash,
   sha256,
@@ -25,6 +26,8 @@ import {
 } from "./operations-repository";
 import { getCampaign, updateCampaign } from "./repository";
 import * as schema from "./schema";
+
+const databases = setupPgliteTestPool();
 
 type PgliteResult = { rows: unknown[] };
 
@@ -71,7 +74,7 @@ async function readMigration(file: string) {
 }
 
 async function fixture(budgetMode: "daily" | "lifetime" = "daily") {
-  const client = new PGlite();
+  const client = await databases.acquire();
   for (const file of [
     "0000_create_users.sql",
     "0001_sudden_salo.sql",
@@ -421,7 +424,7 @@ describe("Advertising locked budget review persistence (embedded PGlite adapter)
         }
         expect((await counts(f.client, f.workspace))?.audits).toBe("1");
       } finally {
-        await f.client.close();
+        databases.release(f.client);
       }
     },
   );
@@ -484,7 +487,7 @@ describe("Advertising locked budget review persistence (embedded PGlite adapter)
         });
         expect(await counts(f.client, f.workspace)).toEqual(beforeCounts);
       } finally {
-        await f.client.close();
+        databases.release(f.client);
       }
     },
   );
@@ -523,7 +526,7 @@ describe("Advertising locked budget review persistence (embedded PGlite adapter)
       expect(reviewRows.rows[0]?.invalidated_at).toBeNull();
       expect(await counts(f.client, f.workspace)).toEqual(beforeCounts);
     } finally {
-      await f.client.close();
+      databases.release(f.client);
     }
   });
 
@@ -621,7 +624,7 @@ describe("Advertising locked budget review persistence (embedded PGlite adapter)
         ).rows.length,
       ).toBeGreaterThan(0);
     } finally {
-      await f.client.close();
+      databases.release(f.client);
     }
   });
 
@@ -636,7 +639,7 @@ describe("Advertising locked budget review persistence (embedded PGlite adapter)
       await expect(f.createReview(mismatched)).rejects.toThrow();
       expect(await counts(f.client, f.workspace)).toEqual(before);
     } finally {
-      await f.client.close();
+      databases.release(f.client);
     }
   });
 
@@ -675,7 +678,7 @@ describe("Advertising locked budget review persistence (embedded PGlite adapter)
       ).rejects.toThrow();
       expect(await counts(f.client, f.workspace)).toEqual(before);
     } finally {
-      await f.client.close();
+      databases.release(f.client);
     }
   });
 });

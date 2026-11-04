@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
+import { setupPgliteTestPool } from "@/test/pglite-pool";
 import * as schema from "../infrastructure/schema";
 import type {
   PlacementCancelRequest,
@@ -13,6 +14,8 @@ import type {
 } from "../scheduling-contracts";
 import type { CreativePort, CreativeReadyMedia } from "./ports";
 import { createSchedulingService, expirePlacementReviews } from "./scheduling";
+
+const databases = setupPgliteTestPool();
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const otherWorkspaceId = "00000000-0000-4000-8000-000000000099";
@@ -28,7 +31,6 @@ const migrationPaths = [
   "../../../../drizzle/0015_publishing_scheduling.sql",
   "../../../../drizzle/0016_publishing_review_authors.sql",
 ].map((path) => fileURLToPath(new URL(path, import.meta.url)));
-const openDatabases: PGlite[] = [];
 
 const context = (userId = authorId, wid = workspaceId) =>
   ({
@@ -38,8 +40,7 @@ const context = (userId = authorId, wid = workspaceId) =>
   }) as never;
 
 async function createDatabase() {
-  const client = new PGlite();
-  openDatabases.push(client);
+  const client = await databases.acquire();
   await client.exec(`
     CREATE TABLE users(id uuid PRIMARY KEY);
     CREATE TABLE identity_workspaces(id uuid PRIMARY KEY, owner_user_id uuid NOT NULL);
@@ -66,10 +67,6 @@ async function createDatabase() {
   );
   return { client, db: drizzle(client, { schema }) };
 }
-
-afterEach(async () => {
-  await Promise.all(openDatabases.splice(0).map((client) => client.close()));
-});
 
 const readyMedia: CreativeReadyMedia = {
   workspaceId,
