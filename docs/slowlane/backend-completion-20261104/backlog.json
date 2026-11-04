@@ -4770,7 +4770,17 @@
         },
         "acceptanceEvidence": [],
         "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
-      }
+      },
+      "increment_evidence": [
+        {
+          "candidate_pr": 91,
+          "runtime_source": "23583632",
+          "test_only_followup": "30c35e18",
+          "result": "bounded_browser_and_focused_regression_pass; current_head_CI_pending",
+          "evidence": "mvp-auth-browser-evidence-20261105.md",
+          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance."
+        }
+      ]
     },
     {
       "id": "Identity-I2",
@@ -4929,7 +4939,17 @@
         },
         "acceptanceEvidence": [],
         "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
-      }
+      },
+      "increment_evidence": [
+        {
+          "candidate_pr": 91,
+          "runtime_source": "23583632",
+          "test_only_followup": "30c35e18",
+          "result": "bounded_browser_and_focused_regression_pass; current_head_CI_pending",
+          "evidence": "mvp-auth-browser-evidence-20261105.md",
+          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance."
+        }
+      ]
     },
     {
       "id": "Identity-I5",
@@ -4987,7 +5007,17 @@
         },
         "acceptanceEvidence": [],
         "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
-      }
+      },
+      "increment_evidence": [
+        {
+          "candidate_pr": 91,
+          "runtime_source": "23583632",
+          "test_only_followup": "30c35e18",
+          "result": "bounded_browser_and_focused_regression_pass; current_head_CI_pending",
+          "evidence": "mvp-auth-browser-evidence-20261105.md",
+          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance."
+        }
+      ]
     },
     {
       "id": "Identity-I6",
@@ -5056,7 +5086,17 @@
         },
         "acceptanceEvidence": [],
         "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
-      }
+      },
+      "increment_evidence": [
+        {
+          "candidate_pr": 91,
+          "runtime_source": "23583632",
+          "test_only_followup": "30c35e18",
+          "result": "bounded_browser_and_focused_regression_pass; current_head_CI_pending",
+          "evidence": "mvp-auth-browser-evidence-20261105.md",
+          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance."
+        }
+      ]
     },
     {
       "id": "Settings-S01",
@@ -5126,7 +5166,17 @@
           "Member/outsider denial; workspace switch/signout clears old editor; rename never resets pilot slots/usage."
         ],
         "acceptanceQualification": "Visible retained owner rename was not covered by essential Identity-I1 through I6; it is not silently deferred as administration."
-      }
+      },
+      "increment_evidence": [
+        {
+          "candidate_pr": 91,
+          "runtime_source": "23583632",
+          "test_only_followup": "30c35e18",
+          "result": "bounded_browser_and_focused_regression_pass; current_head_CI_pending",
+          "evidence": "mvp-auth-browser-evidence-20261105.md",
+          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance."
+        }
+      ]
     },
     {
       "id": "Settings-S02",
@@ -7736,7 +7786,8 @@
         "Pilot-G03"
       ],
       "dependencies": "Real Clerk session, current membership/AppTx, signout quarantine, atomic persistent grant/capacity; no invitations/commercial subscriptions.",
-      "next": "Audit current pilot runtime first; extract PR83 essential proxy401 + explicit failed-signout recovery without taking deferred invitation delivery."
+      "next": "Audit current pilot runtime first; extract PR83 essential proxy401 + explicit failed-signout recovery without taking deferred invitation delivery.",
+      "active_increment": "PR91 essential auth awaiting corrected-head CI; new-workspace atomic grant remains incomplete."
     },
     {
       "id": "MVP-W02",
@@ -7760,7 +7811,8 @@
         "Brand-B08"
       ],
       "dependencies": "W01 + real storage/decoder + quota + source revision/context.",
-      "next": "Audit merged Brand/Creative changes; open54/60/52/46 historical drafts overlap same files, never overlay stale whole hooks. Complete upload/reload/private preview/recovery and durable real extractor."
+      "next": "Audit merged Brand/Creative changes; open54/60/52/46 historical drafts overlap same files, never overlay stale whole hooks. Complete upload/reload/private preview/recovery and durable real extractor.",
+      "active_increment": "Reviewed existing-ready media recovery implementation plus actual native route journey in isolated media branch."
     },
     {
       "id": "MVP-W03",
@@ -7788,7 +7840,8 @@
         "Planning-P09"
       ],
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
-      "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief."
+      "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
+      "active_increment": "Reviewed first-owner competitor finite capacity create/edit/archive implementation; root-reserved candidate0020; historical unavailable-grant recovery remains next required workflow."
     },
     {
       "id": "MVP-W04",

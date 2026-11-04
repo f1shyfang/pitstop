@@ -74,3 +74,12 @@ Separate active othercheckout fastlane-brand-pr64-20261104 is implementing gener
 
 
 PR91 finalhead23583632 realClerkTESTbrowser now6passed,1explicitdeferredinvitation skip, exit0. Fixturescleaned,app93817stopped,port3200free. FinalindependentreviewPASS. NativePostgres+imagebuild CIpassed; qualitypending. Do notmergeuntilcurrentcommitallrequiredCIpass. Browserevidencecommittedseparately. Capacityplanreviewrequires ordinarycreate/edit/archive proofversionrepair; plannerrevising. Mediareviewinvalidated initialmock/request-onlyred; workerfixingfixture anduserobservablereproductionbefore productGO. Backlogscopeconformance reviewrunning.
+
+
+## Latest integrated checkpoint
+
+PR92 merged5e6f0c327a642e08192458ee941844a350fb2995 after exacthead6452f840 native andquality CIpassed plus independent112-obligation conformance review. Root checkpoint branch is nowMichaelF/backend-mvp-checkpoint-20261105 from thatmain. NewrepoAGENTS/pstackadapter/verification skill read; futurebrowserverification follows repositoryskill isolation/optins.
+
+PR91 head30c35e18 fixes the only failedCIfile's missing useClerk mock. Focused14/14tests+lintpassed; source runtime unchanged from realbrowser23583632 pass. FreshCIwatch95424 at/tmp/pr91-checks-30c35e18.log. Final mockdelta independent review pending available slot. Do notmergeold failedrun.
+
+Activeworkers: competitor capacity implementation in fastlane-cancel-native-20261104; media client recovery and separatelyowned native combined journey in fastlane-backend-next-20261104. Detailed capacityplan/DBreservation checkpoint committed theree943470b. Rootinstalled14canonicalmigrations in dedicatedtest_mvp_capacity_20261105 OID44704; candidate0020notinstalled. Media dedicatedDB44703 actualcanonicalnative9passed plusBrand6/Creative1 and92portable; combinednativejourney beingadded. Bothworktrees haveproperfrozenpnpm.
