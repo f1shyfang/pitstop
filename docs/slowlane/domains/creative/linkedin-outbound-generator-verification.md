@@ -1,3 +1,5 @@
+> Nov 5 current checkpoint: reviewer v5 constrains provider output to the existing domain bounds and input fact namespaces. Its exact validator is `outbound-semantic-en-v5:a43b89e448bcd20504509e64138d916e`; generator v8 remains unchanged. The first v8/v4 validation preflight failed and a separate traced nine-trial diagnostic passed; both are retained in the audit directory. Exact cause of the first schema failure remains inconclusive. Fresh v5 validation and the complete release gate remain pending; release attestation is false. Main through `6825373b` is integrated; outbound migration is `0020`, journal index 14.
+
 # Current completion run — 5 November 2026
 
 PR #26 targets main. The implementation now includes the canonical additive migration, workspace-scoped persisted resources and revisions, durable admission/worker recovery, real Billing settlement and restricted cleanup, configured provider adapters, authorized APIs, resumable Studio editing, semantic review, exact acceptance and identity-bound approved export.

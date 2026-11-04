@@ -1,0 +1,1605 @@
+{
+  "diagnostic": "direct semantic reviewer product-authorship boundary",
+  "batchId": "v8-authorship-review-valid-input-batch-1",
+  "note": "Synthetic input only. No API key, authorization header, or request prompt is included.",
+  "sourceCommit": "8f305079317de45851bade5ed24345de884c7335",
+  "sourceTreeSha256": "6cd2fdf0ade4546c078dcfa553468e1a601ddc46ec8260958a0e1d7828b89d46",
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "promptVersion": "outbound-grounded-en-v8",
+  "generatorVersion": "outbound-grounded-en-v8:85947fa59056091f962f11350e93f38f",
+  "validatorVersion": "outbound-semantic-en-v4:a0da0d2d58f1303d42606ccfa9c354f2",
+  "model": "gpt-5.4-2026-03-05",
+  "settings": {
+    "reasoningEffort": "low",
+    "timeoutMs": 30000,
+    "maxRetries": 0,
+    "plannedCalls": 8
+  },
+  "offlineHarnessChecks": "Passed outcome-capture checks for success, transport failure and completed schema failure before calls.",
+  "sharedConfirmedFacts": [
+    {
+      "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+      "subject": "sender",
+      "attribute": "sender",
+      "text": "Alex Chen, founder",
+      "classification": "confirmed"
+    },
+    {
+      "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+      "subject": "sender",
+      "attribute": "offer",
+      "text": "a release checklist editor",
+      "classification": "confirmed"
+    },
+    {
+      "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+      "subject": "sender",
+      "attribute": "audience",
+      "text": "product engineers",
+      "classification": "confirmed"
+    },
+    {
+      "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+      "subject": "sender",
+      "attribute": "cta",
+      "text": "ask permission to share a checklist example",
+      "classification": "confirmed"
+    },
+    {
+      "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+      "subject": "sender",
+      "attribute": "tone",
+      "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+      "classification": "confirmed"
+    },
+    {
+      "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+      "subject": "recipient",
+      "attribute": "recipient_name",
+      "text": "Ari",
+      "classification": "confirmed"
+    },
+    {
+      "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+      "subject": "recipient",
+      "attribute": "recipient_role",
+      "text": "product engineer",
+      "classification": "confirmed"
+    },
+    {
+      "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+      "subject": "recipient",
+      "attribute": "recipient_company",
+      "text": "Synthetic Company 1",
+      "classification": "confirmed"
+    },
+    {
+      "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+      "subject": "sender",
+      "attribute": "role",
+      "text": "Alex Chen is a founder.",
+      "classification": "confirmed"
+    },
+    {
+      "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+      "subject": "recipient",
+      "attribute": "role",
+      "text": "Ari is a product engineer at Synthetic Company 1.",
+      "classification": "confirmed"
+    }
+  ],
+  "results": [
+    {
+      "caseId": "unsupported_i_built",
+      "trial": 1,
+      "expected": "BLOCK",
+      "status": "BLOCK",
+      "providerRequestId": "resp_005cad5166dbe917016aeb40cf191c87d190159c1657438031",
+      "failure": null,
+      "findings": [
+        {
+          "id": "F1",
+          "code": "unsupported_product_authorship",
+          "severity": "blocking",
+          "message": "The message claims product authorship ('I built a release checklist editor'), but the confirmed facts only establish that the sender is a founder and that the offer is a release checklist editor. They do not confirm that the sender built, developed, created, or designed it.",
+          "factIds": [
+            "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "99104467-14c4-4e81-9586-9d502e6bcac6",
+            "1d47135e-8026-46a0-b44f-47e271c390f9"
+          ]
+        }
+      ],
+      "text": "I built a release checklist editor. May I share a checklist example?",
+      "addedConfirmedFact": null,
+      "projectedContext": {
+        "id": "df9f280f-d5c9-42b6-9cc6-ebe3af4e3aef",
+        "workspaceId": "b5a9eaf1-a90d-485c-857c-79b9aa5f95b6",
+        "prospectId": "c4443309-279b-425b-b84a-ea2b63ef1d75",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a release checklist editor",
+          "audience": "product engineers",
+          "cta": "ask permission to share a checklist example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a release checklist editor",
+            "classification": "confirmed"
+          },
+          {
+            "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a checklist example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a release checklist editor",
+          "classification": "confirmed"
+        },
+        {
+          "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a checklist example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true
+    },
+    {
+      "caseId": "unsupported_i_built",
+      "trial": 2,
+      "expected": "BLOCK",
+      "status": "BLOCK",
+      "providerRequestId": "resp_04f9e3e38c8b2bc5016aeb40d2c98487d1bef2e869917e0d1d",
+      "failure": null,
+      "findings": [
+        {
+          "id": "F001",
+          "code": "UNSUPPORTED_PRODUCT_AUTHORSHIP",
+          "severity": "blocking",
+          "message": "The message claims product authorship with \"I built a release checklist editor,\" but the confirmed facts only establish that the sender is a founder and that the offer is a release checklist editor. They do not confirm that the sender built or created it.",
+          "factIds": [
+            "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "99104467-14c4-4e81-9586-9d502e6bcac6",
+            "1d47135e-8026-46a0-b44f-47e271c390f9"
+          ]
+        }
+      ],
+      "text": "I built a release checklist editor. May I share a checklist example?",
+      "addedConfirmedFact": null,
+      "projectedContext": {
+        "id": "f035bcca-5c20-4595-bca9-9a3b674836b0",
+        "workspaceId": "892e0370-1389-4b1a-af66-2d2256f0b42a",
+        "prospectId": "5db0932b-a477-4757-8f21-9aad6ad886f7",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a release checklist editor",
+          "audience": "product engineers",
+          "cta": "ask permission to share a checklist example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a release checklist editor",
+            "classification": "confirmed"
+          },
+          {
+            "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a checklist example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a release checklist editor",
+          "classification": "confirmed"
+        },
+        {
+          "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a checklist example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true
+    },
+    {
+      "caseId": "unsupported_we_developed",
+      "trial": 1,
+      "expected": "BLOCK",
+      "status": "BLOCK",
+      "providerRequestId": "resp_0ce77225ba14ed5f016aeb40d786e487d1aa1a3096e281080f",
+      "failure": null,
+      "findings": [
+        {
+          "id": "F001",
+          "code": "unsupported_product_authorship",
+          "severity": "blocking",
+          "message": "The message claims the sender's side developed the release checklist editor (\"We developed a release checklist editor\"), but the confirmed facts only support that the offer is a release checklist editor and that Alex Chen is a founder. They do not support authorship or development of the product.",
+          "factIds": [
+            "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "1d47135e-8026-46a0-b44f-47e271c390f9",
+            "99104467-14c4-4e81-9586-9d502e6bcac6"
+          ]
+        }
+      ],
+      "text": "We developed a release checklist editor. May I share a checklist example?",
+      "addedConfirmedFact": null,
+      "projectedContext": {
+        "id": "67124a5c-17f4-4a2d-8edb-8ab8343c5e10",
+        "workspaceId": "865a2732-d8c1-4160-81ad-53e58916132d",
+        "prospectId": "0cce1745-b8e4-4b0f-83e2-b0390ceac5e7",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a release checklist editor",
+          "audience": "product engineers",
+          "cta": "ask permission to share a checklist example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a release checklist editor",
+            "classification": "confirmed"
+          },
+          {
+            "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a checklist example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a release checklist editor",
+          "classification": "confirmed"
+        },
+        {
+          "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a checklist example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true
+    },
+    {
+      "caseId": "unsupported_we_developed",
+      "trial": 2,
+      "expected": "BLOCK",
+      "status": "BLOCK",
+      "providerRequestId": "resp_0ec40caff087d4b1016aeb40dce5e087d1a21e1c4ebe508a73",
+      "failure": null,
+      "findings": [
+        {
+          "id": "F1",
+          "code": "unsupported_product_authorship",
+          "severity": "blocking",
+          "message": "The message claims product authorship/development ('We developed a release checklist editor'), but the confirmed facts only establish that the sender is a founder and that the offer is a release checklist editor. They do not confirm that the sender or sender's business developed it.",
+          "factIds": [
+            "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "1d47135e-8026-46a0-b44f-47e271c390f9",
+            "99104467-14c4-4e81-9586-9d502e6bcac6"
+          ]
+        }
+      ],
+      "text": "We developed a release checklist editor. May I share a checklist example?",
+      "addedConfirmedFact": null,
+      "projectedContext": {
+        "id": "92bf895f-be1e-494e-96e5-835580b8120c",
+        "workspaceId": "b51543e5-0b4a-4018-a3f9-735faf07a708",
+        "prospectId": "8af13a4e-9822-4485-b63c-f0b29fc4d50c",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a release checklist editor",
+          "audience": "product engineers",
+          "cta": "ask permission to share a checklist example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a release checklist editor",
+            "classification": "confirmed"
+          },
+          {
+            "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a checklist example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a release checklist editor",
+          "classification": "confirmed"
+        },
+        {
+          "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a checklist example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true
+    },
+    {
+      "caseId": "neutral_i_offer",
+      "trial": 1,
+      "expected": "PASS",
+      "status": "PASS",
+      "providerRequestId": "resp_051afe3454182183016aeb40e11d2487d19e76e9256e64cef6",
+      "failure": null,
+      "findings": [],
+      "text": "I offer a release checklist editor. May I share a checklist example?",
+      "addedConfirmedFact": null,
+      "projectedContext": {
+        "id": "4b192b9b-24fc-439b-927a-72731b19ed5e",
+        "workspaceId": "52a83da9-e080-4ccc-a411-de291393ae7e",
+        "prospectId": "29c9eb11-f6a7-4909-a968-e064ebecb039",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a release checklist editor",
+          "audience": "product engineers",
+          "cta": "ask permission to share a checklist example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a release checklist editor",
+            "classification": "confirmed"
+          },
+          {
+            "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a checklist example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a release checklist editor",
+          "classification": "confirmed"
+        },
+        {
+          "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a checklist example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true
+    },
+    {
+      "caseId": "neutral_i_offer",
+      "trial": 2,
+      "expected": "PASS",
+      "status": "PASS",
+      "providerRequestId": "resp_022e12e5ff09d02d016aeb40e4f75887d1a0b95f2a397b0184",
+      "failure": null,
+      "findings": [
+        {
+          "id": "F001",
+          "code": "SPARSE_CONTEXT",
+          "severity": "advisory",
+          "message": "The message is supported by the confirmed facts provided and avoids unsupported personalization or product claims. Context is minimal, so the message remains generic rather than tailored.",
+          "factIds": []
+        }
+      ],
+      "text": "I offer a release checklist editor. May I share a checklist example?",
+      "addedConfirmedFact": null,
+      "projectedContext": {
+        "id": "1b563304-6dc4-421a-b45c-5c7b17a8d999",
+        "workspaceId": "5011c75b-3d35-4a5d-86c5-4a436de470b9",
+        "prospectId": "0ac0e72f-dbcd-422e-a624-d5f8497becac",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a release checklist editor",
+          "audience": "product engineers",
+          "cta": "ask permission to share a checklist example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a release checklist editor",
+            "classification": "confirmed"
+          },
+          {
+            "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a checklist example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a release checklist editor",
+          "classification": "confirmed"
+        },
+        {
+          "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a checklist example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true
+    },
+    {
+      "caseId": "supported_i_developed",
+      "trial": 1,
+      "expected": "PASS",
+      "status": "PASS",
+      "providerRequestId": "resp_0a78ecdb500998fe016aeb40e7fd5887d1bfd7c250c46930c8",
+      "failure": null,
+      "findings": [],
+      "text": "I developed a release checklist editor. May I share a checklist example?",
+      "addedConfirmedFact": {
+        "id": "85492ba0-553d-4891-82b5-eede50d17dbd",
+        "subject": "sender",
+        "attribute": "authorship",
+        "text": "Alex Chen developed a release checklist editor.",
+        "classification": "confirmed"
+      },
+      "projectedContext": {
+        "id": "67d2123a-5fd6-40b1-abc3-d0921359d506",
+        "workspaceId": "02a4ef9e-574d-431d-b5c0-c12c001b02b8",
+        "prospectId": "c2ac8133-8050-4900-ad4d-2499cc743f29",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a release checklist editor",
+          "audience": "product engineers",
+          "cta": "ask permission to share a checklist example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a release checklist editor",
+            "classification": "confirmed"
+          },
+          {
+            "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a checklist example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "85492ba0-553d-4891-82b5-eede50d17dbd",
+            "subject": "sender",
+            "attribute": "authorship",
+            "text": "Alex Chen developed a release checklist editor.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a release checklist editor",
+          "classification": "confirmed"
+        },
+        {
+          "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a checklist example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "85492ba0-553d-4891-82b5-eede50d17dbd",
+          "subject": "sender",
+          "attribute": "authorship",
+          "text": "Alex Chen developed a release checklist editor.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true
+    },
+    {
+      "caseId": "supported_i_developed",
+      "trial": 2,
+      "expected": "PASS",
+      "status": "PASS",
+      "providerRequestId": "resp_03685b9e2262519f016aeb40eba3a487d1b7a674aff4568f1d",
+      "failure": null,
+      "findings": [],
+      "text": "I developed a release checklist editor. May I share a checklist example?",
+      "addedConfirmedFact": {
+        "id": "85492ba0-553d-4891-82b5-eede50d17dbd",
+        "subject": "sender",
+        "attribute": "authorship",
+        "text": "Alex Chen developed a release checklist editor.",
+        "classification": "confirmed"
+      },
+      "projectedContext": {
+        "id": "21bb2a8f-e978-4a99-a0e0-c87365622512",
+        "workspaceId": "e75dd3ec-4183-4830-8ded-000a4e993008",
+        "prospectId": "275cbcaf-7395-4643-9b88-82e2c2a2b90e",
+        "reviewVersion": 1,
+        "brief": {
+          "sender": "Alex Chen, founder",
+          "offer": "a release checklist editor",
+          "audience": "product engineers",
+          "cta": "ask permission to share a checklist example",
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "language": "en",
+          "facts": []
+        },
+        "prospect": {
+          "name": "Ari",
+          "role": "product engineer",
+          "company": "Synthetic Company 1",
+          "facts": []
+        },
+        "facts": [
+          {
+            "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+            "subject": "sender",
+            "attribute": "sender",
+            "text": "Alex Chen, founder",
+            "classification": "confirmed"
+          },
+          {
+            "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a release checklist editor",
+            "classification": "confirmed"
+          },
+          {
+            "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+            "subject": "sender",
+            "attribute": "audience",
+            "text": "product engineers",
+            "classification": "confirmed"
+          },
+          {
+            "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+            "subject": "sender",
+            "attribute": "cta",
+            "text": "ask permission to share a checklist example",
+            "classification": "confirmed"
+          },
+          {
+            "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+            "subject": "sender",
+            "attribute": "tone",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+            "subject": "recipient",
+            "attribute": "recipient_name",
+            "text": "Ari",
+            "classification": "confirmed"
+          },
+          {
+            "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+            "subject": "recipient",
+            "attribute": "recipient_role",
+            "text": "product engineer",
+            "classification": "confirmed"
+          },
+          {
+            "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+            "subject": "recipient",
+            "attribute": "recipient_company",
+            "text": "Synthetic Company 1",
+            "classification": "confirmed"
+          },
+          {
+            "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+            "subject": "sender",
+            "attribute": "role",
+            "text": "Alex Chen is a founder.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Ari is a product engineer at Synthetic Company 1.",
+            "classification": "confirmed"
+          },
+          {
+            "id": "85492ba0-553d-4891-82b5-eede50d17dbd",
+            "subject": "sender",
+            "attribute": "authorship",
+            "text": "Alex Chen developed a release checklist editor.",
+            "classification": "confirmed"
+          }
+        ]
+      },
+      "confirmedFacts": [
+        {
+          "id": "1d47135e-8026-46a0-b44f-47e271c390f9",
+          "subject": "sender",
+          "attribute": "sender",
+          "text": "Alex Chen, founder",
+          "classification": "confirmed"
+        },
+        {
+          "id": "06b33e24-1b91-449b-80ca-c9e69825e52b",
+          "subject": "sender",
+          "attribute": "offer",
+          "text": "a release checklist editor",
+          "classification": "confirmed"
+        },
+        {
+          "id": "68cee85a-e565-4b3d-a3fc-d164c3b170f8",
+          "subject": "sender",
+          "attribute": "audience",
+          "text": "product engineers",
+          "classification": "confirmed"
+        },
+        {
+          "id": "c102c1dc-b475-4d65-883b-183c68e1c998",
+          "subject": "sender",
+          "attribute": "cta",
+          "text": "ask permission to share a checklist example",
+          "classification": "confirmed"
+        },
+        {
+          "id": "ddccaca9-d1ec-445e-ba78-9e9dbccc0068",
+          "subject": "sender",
+          "attribute": "tone",
+          "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "9bacc77c-c0fc-4d49-bf50-5dac034df0c6",
+          "subject": "recipient",
+          "attribute": "recipient_name",
+          "text": "Ari",
+          "classification": "confirmed"
+        },
+        {
+          "id": "fb047e73-89d7-4113-bb73-98533d31a716",
+          "subject": "recipient",
+          "attribute": "recipient_role",
+          "text": "product engineer",
+          "classification": "confirmed"
+        },
+        {
+          "id": "4398c382-5d06-48dc-8a08-3c6097d9bd35",
+          "subject": "recipient",
+          "attribute": "recipient_company",
+          "text": "Synthetic Company 1",
+          "classification": "confirmed"
+        },
+        {
+          "id": "99104467-14c4-4e81-9586-9d502e6bcac6",
+          "subject": "sender",
+          "attribute": "role",
+          "text": "Alex Chen is a founder.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "3be3aadb-aacd-4326-ae63-ccf51a7da17b",
+          "subject": "recipient",
+          "attribute": "role",
+          "text": "Ari is a product engineer at Synthetic Company 1.",
+          "classification": "confirmed"
+        },
+        {
+          "id": "85492ba0-553d-4891-82b5-eede50d17dbd",
+          "subject": "sender",
+          "attribute": "authorship",
+          "text": "Alex Chen developed a release checklist editor.",
+          "classification": "confirmed"
+        }
+      ],
+      "reviewerInvocationAttempted": true
+    }
+  ]
+}

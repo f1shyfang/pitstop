@@ -185,7 +185,7 @@ describe("outbound strict provider boundary", () => {
       "outbound-grounded-en-v8:85947fa59056091f962f11350e93f38f",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v4:a0da0d2d58f1303d42606ccfa9c354f2",
+      "outbound-semantic-en-v5:a43b89e448bcd20504509e64138d916e",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -372,6 +372,144 @@ describe("outbound strict provider boundary", () => {
       }
     },
   );
+  it("constrains review evidence to the correct input namespace and domain bounds", async () => {
+    const input = request();
+    const hypothesisId = randomUUID();
+    const review = {
+      context: {
+        ...input.context,
+        facts: [
+          ...input.context.facts,
+          {
+            id: hypothesisId,
+            subject: "recipient",
+            text: "Unconfirmed",
+            classification: "hypothesis" as const,
+          },
+        ],
+      },
+      confirmedFacts: input.context.facts,
+      text: "May I share an overview?",
+      precedingTexts: [],
+      validatorVersion: outboundValidatorVersion("configured-reviewer"),
+      attemptKey: input.attemptKey,
+      deadline: input.deadline,
+      signal: input.signal,
+    };
+    const empty = { conflicts: [], findings: [], mappings: [] };
+    generate.mockResolvedValue({
+      output: empty,
+      response: { id: "review-schema" },
+    });
+    expect((await adapter().reviewer.review(review)).ok).toBe(true);
+    const schema = generate.mock.calls[0][0].output.schema as z.ZodType;
+    const mapping = (factIds: string[]) => ({
+      ...empty,
+      mappings: [{ claim: "A supported claim", factIds }],
+    });
+    expect(schema.safeParse(mapping([id])).success).toBe(true);
+    expect(schema.safeParse(mapping([hypothesisId])).success).toBe(false);
+    expect(schema.safeParse(mapping([randomUUID()])).success).toBe(false);
+    expect(schema.safeParse(mapping([])).success).toBe(false);
+    expect(
+      schema.safeParse({
+        ...empty,
+        conflicts: [
+          {
+            id: "conflict",
+            reason: "Contradiction",
+            factIds: [id, hypothesisId],
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      schema.safeParse({
+        ...empty,
+        conflicts: [{ id: "conflict", reason: "Contradiction", factIds: [id] }],
+      }).success,
+    ).toBe(false);
+    const finding = {
+      id: "finding",
+      code: "unsupported",
+      message: "Unsupported claim",
+      severity: "blocking",
+      factIds: [],
+    };
+    expect(schema.safeParse({ ...empty, findings: [finding] }).success).toBe(
+      true,
+    );
+    expect(
+      schema.safeParse({
+        ...empty,
+        findings: [{ ...finding, factIds: [hypothesisId] }],
+      }).success,
+    ).toBe(true);
+    expect(
+      schema.safeParse({
+        ...empty,
+        findings: [{ ...finding, factIds: [randomUUID()] }],
+      }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({ ...empty, findings: [{ ...finding, message: " " }] })
+        .success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({
+        ...empty,
+        findings: [{ ...finding, message: "x".repeat(1001) }],
+      }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({ ...empty, findings: Array(51).fill(finding) }).success,
+    ).toBe(false);
+    const json = z.toJSONSchema(schema);
+    expect(JSON.stringify(json)).toContain(id);
+    expect(JSON.stringify(json)).toContain(hypothesisId);
+  });
+  it("does not permit sentinel evidence when review facts are empty", async () => {
+    const input = request();
+    generate.mockResolvedValue({
+      output: { conflicts: [], findings: [], mappings: [] },
+      response: { id: "empty-review" },
+    });
+    await adapter().reviewer.review({
+      context: { ...input.context, facts: [] },
+      confirmedFacts: [],
+      precedingTexts: [],
+      validatorVersion: outboundValidatorVersion("configured-reviewer"),
+      attemptKey: input.attemptKey,
+      deadline: input.deadline,
+      signal: input.signal,
+    });
+    const schema = generate.mock.calls[0][0].output.schema as z.ZodType;
+    expect(
+      schema.safeParse({ conflicts: [], findings: [], mappings: [] }).success,
+    ).toBe(true);
+    expect(
+      schema.safeParse({
+        conflicts: [],
+        findings: [],
+        mappings: [{ claim: "Claim", factIds: ["__no_fact_reference__"] }],
+      }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({
+        conflicts: [],
+        findings: [
+          {
+            id: "F",
+            code: "C",
+            severity: "blocking",
+            message: "Unsupported",
+            factIds: ["__no_fact_reference__"],
+          },
+        ],
+        mappings: [],
+      }).success,
+    ).toBe(false);
+  });
   it("does not dispatch expired or mismatched versions", async () => {
     expect(
       (
@@ -501,7 +639,7 @@ it.each([undefined, "Would a checklist example be useful?"])(
       expect(sent.system).toContain("missing text is expected");
       expect(sent.system).not.toContain("Product authorship claims");
     } else {
-      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v4");
+      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v5");
       expect(sent.system).toContain("Product authorship claims");
       expect(sent.system).toContain(
         "When reviewing message text, block unsupported product-authorship claims",
