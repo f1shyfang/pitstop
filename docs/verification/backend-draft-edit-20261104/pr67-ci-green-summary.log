@@ -1,0 +1,10 @@
+quality	Run pnpm test	2026-11-04T10:47:09.2476081Z packages/datasets test:       Tests  8 passed (8)
+quality	Run pnpm test	2026-11-04T10:47:09.2605899Z packages/env test:       Tests  10 passed (10)
+quality	Run pnpm test	2026-11-04T10:47:23.6725993Z packages/datasets-infrastructure test:       Tests  43 passed (43)
+quality	Run pnpm test	2026-11-04T10:56:41.5016041Z apps/web test:       Tests  1727 passed | 210 skipped | 11 todo (1948)
+quality	Run pnpm build	2026-11-04T10:57:04.4847360Z ✓ Compiled successfully in 22.1s
+quality	Run pnpm build	2026-11-04T10:57:36.6898498Z   Generating static pages using 1 worker (0/39) ...
+quality	Run pnpm build	2026-11-04T10:57:36.8048583Z   Generating static pages using 1 worker (9/39) 
+quality	Run pnpm build	2026-11-04T10:57:36.8065776Z   Generating static pages using 1 worker (19/39) 
+quality	Run pnpm build	2026-11-04T10:57:36.8090760Z   Generating static pages using 1 worker (29/39) 
+quality	Run pnpm build	2026-11-04T10:57:36.8625910Z ✓ Generating static pages using 1 worker (39/39) in 173ms

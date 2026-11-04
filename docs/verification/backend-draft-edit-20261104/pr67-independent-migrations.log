@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-reschedule-20261104/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  21:45:12
+   Duration  3.68s (transform 15ms, setup 0ms, import 243ms, tests 3.36s, environment 0ms)
+

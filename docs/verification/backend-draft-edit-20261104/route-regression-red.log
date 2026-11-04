@@ -1,0 +1,26 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-draft-edit-20261104/apps/web
+
+ ❯ src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts [ src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts ]
+Error: Cannot find package '@/app/api/publishing/workspaces/[workspaceId]/drafts/[draftId]/route' imported from /Users/mf/dev/fastlane-draft-edit-20261104/apps/web/src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts
+ ❯ src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts:20:1
+     18| }));
+     19|
+     20| import { PATCH as draftPatch } from "@/app/api/publishing/workspaces/[…
+       | ^
+     21| import { POST as draftsPost } from "@/app/api/publishing/workspaces/[w…
+     22| import { editDraft } from "../composition";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  21:48:29
+   Duration  326ms (transform 20ms, setup 0ms, import 0ms, tests 0ms, environment 0ms)
+
+exit_code=1

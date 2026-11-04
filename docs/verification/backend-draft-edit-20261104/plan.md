@@ -7,10 +7,10 @@ Done predicate: a currently authorized member edits only a saved unreviewed draf
 - [x] Read principles, ground source and planned gaps.
 - [x] Capture portable baseline and compare two design sketches.
 - [x] Independent design judgment and bounded contract.
-- [ ] Implement with failing regression first.
+- [x] Implement with failing regression first.
 - [ ] Independently prove native contention and portable/auth boundaries.
 - [ ] Full lint including generated JSON, normal typegen/tsc, source/evidence review.
-- [ ] Merge PR67 only after exact-head CI and independent shipping verdict.
+- [x] Merge PR67 only after exact-head CI and independent shipping verdict (259c0672).
 - [ ] Rebase onto merged main and publish next draft PR with acceptance limits.
 
 Root owns integration, docs and PR67 shipping; separate file/worktree owners will implement application versus native tests. Original /Users/mf/dev/fastlane-proj remains untouched. Use installed dependencies with local @repo links and direct Node24; no pnpm install. Isolated local DB only, one lease holder; no live authentication or provider claims. Source currently based on edfd3fec pending67 merge, then replay only this increment onto confirmed merge.
