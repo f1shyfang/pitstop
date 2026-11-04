@@ -37,6 +37,8 @@ python3 scripts/sync-pstack-skills.py --apply
 
 The first command checks without writing. The second creates only missing files and the relative verification link. Identical files are skipped. A content/mode conflict or destination symlink is reported before any write; no files are deleted. Destination-only files and the canonical verification skill are preserved. Source upgrades and intentional repository edits require manual conflict review rather than an overwrite flag. Source directories and the license can be supplied through `--skills-source`, `--runtime-source` and `--license-source`; see `--help`. The importer is for the adapted installation, not unadapted upstream skills. After a deliberate package update, review and regenerate its manifest through the import workflow.
 
+The existing actor-provisioning fixture's tracked-repository hash helper now hashes symlink target text rather than dereferencing links. CI exposed its former file-only assumption (`EISDIR` on the verification directory link). Regular tracked files retain their existing hash behavior; tracked files beneath the canonical verification directory remain independently covered.
+
 ## Machine dependencies and open choices
 
 - The verification skill retains its existing `/opt/homebrew/opt/postgresql@17/bin` default and example `/Users/mf/...` Node, Playwright and Chromium paths. Use `VERIFY_NODE`, `VERIFY_PGBIN`, `PLAYWRIGHT_MODULE`, `CHROMIUM_EXECUTABLE_PATH` and `VERIFY_TOOLS_DIR` as documented there. Node 24.22.1, pnpm 12.14.0, PostgreSQL 17 with vector, installed workspace dependencies, `ps`/`lsof` and Chromium are verification prerequisites. The default shell Node on this machine is 22.23.2, so the live check used the documented bundled Node 24 binary.
