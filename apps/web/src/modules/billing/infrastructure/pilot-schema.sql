@@ -1340,6 +1340,8 @@ DECLARE
   allocation_row billing_pilot_resource_allocations%ROWTYPE;
   generation_row billing_pilot_allocation_generations%ROWTYPE;
   prior_effect billing_pilot_capacity_effects%ROWTYPE;
+  prior_binding billing_pilot_capacity_request_bindings%ROWTYPE;
+  prior_audit identity_audit_events%ROWTYPE;
   audit_row identity_audit_events%ROWTYPE;
   domain_row intelligence_competitors%ROWTYPE;
   receipt_row intelligence_mutation_receipts%ROWTYPE;
@@ -1375,7 +1377,21 @@ BEGIN
     ELSE
       SELECT * INTO prior_effect FROM billing_pilot_capacity_effects
       WHERE id=generation_row.current_effect_id AND allocation_id=NEW.allocation_id AND generation=NEW.generation AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter;
-      IF prior_effect.id IS NULL OR prior_effect.after_state IS DISTINCT FROM 'used' OR prior_effect.current_resource_version IS DISTINCT FROM NEW.previous_resource_version THEN
+      IF NEW.producer='intelligence' AND NEW.meter='intelligence.competitors' AND NEW.domain_operation='intelligence.competitor.archive' THEN
+        IF prior_effect.id IS NULL OR prior_effect.effect IS DISTINCT FROM 'create' OR prior_effect.domain_operation IS DISTINCT FROM 'intelligence.competitor.create' OR prior_effect.after_state IS DISTINCT FROM 'used' OR prior_effect.before_state IS DISTINCT FROM 'held' OR prior_effect.previous_resource_version IS NOT NULL OR prior_effect.current_resource_version<>1 OR prior_effect.units<>1 OR NEW.previous_resource_version IS NULL OR prior_effect.current_resource_version>NEW.previous_resource_version THEN
+          RAISE EXCEPTION 'pilot competitor archive does not extend its immutable used create lineage' USING ERRCODE='23514';
+        END IF;
+        SELECT * INTO prior_binding FROM billing_pilot_capacity_request_bindings
+        WHERE effect_id=prior_effect.id AND allocation_id=NEW.allocation_id AND generation=NEW.generation
+          AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND actor_id=prior_effect.actor_id
+          AND domain_operation='intelligence.competitor.create' AND request_key=prior_effect.request_key
+          AND request_digest=prior_effect.request_digest AND resource_id=allocation_row.resource_id
+          AND operation_id=prior_effect.operation_id AND audit_id=prior_effect.audit_id AND state='committed';
+        SELECT * INTO prior_audit FROM identity_audit_events WHERE id=prior_effect.audit_id;
+        IF prior_binding.id IS NULL OR prior_audit.id IS NULL OR prior_audit.workspace_id IS DISTINCT FROM NEW.workspace_id OR prior_audit.actor_user_id IS DISTINCT FROM prior_effect.actor_id OR prior_audit.actor_kind IS DISTINCT FROM 'user' OR prior_audit.action IS DISTINCT FROM 'intelligence.competitor.created' OR prior_audit.target_type IS DISTINCT FROM 'competitor' OR prior_audit.target_id IS DISTINCT FROM allocation_row.resource_id::text OR prior_audit.metadata IS DISTINCT FROM jsonb_build_object('outcome','created') THEN
+          RAISE EXCEPTION 'pilot competitor archive create predecessor lacks its permanent request and audit lineage' USING ERRCODE='23514';
+        END IF;
+      ELSIF prior_effect.id IS NULL OR prior_effect.after_state IS DISTINCT FROM 'used' OR prior_effect.current_resource_version IS DISTINCT FROM NEW.previous_resource_version THEN
         RAISE EXCEPTION 'pilot archive effect does not extend the current used effect' USING ERRCODE='23514';
       END IF;
     END IF;

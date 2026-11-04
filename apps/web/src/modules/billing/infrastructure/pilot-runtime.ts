@@ -1,6 +1,8 @@
 import "server-only";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
 import { type AppTx, getDb } from "@/lib/db";
 import type {
+  PilotFirstOwnerCapacityPorts,
   PilotOpeningCollectorRegistry,
   PilotOwnerCapacityRegistry,
   PilotPorts,
@@ -14,6 +16,7 @@ import {
   reservePilotActionInTransaction,
   settlePilotActionInTransaction,
   unboundVerifier,
+  withPilotFirstOwnerCapacityInTransaction,
 } from "./pilot-repository";
 
 export function createPilotRuntime(
@@ -79,4 +82,13 @@ export async function withDefaultPilotTransaction<T>(
 ): Promise<T> {
   const runtime = createPilotRuntime();
   return getDb().transaction((tx) => run(tx, runtime));
+}
+
+/** The sole executable Intelligence owner binding; callbacks stay inside the supplied AppTx. */
+export function withIntelligencePilotOwnerCapacityInTransaction<T>(
+  tx: AppTx,
+  current: WorkspaceContext,
+  run: (ports: PilotFirstOwnerCapacityPorts) => Promise<T>,
+): Promise<T> {
+  return withPilotFirstOwnerCapacityInTransaction(tx, current, run);
 }

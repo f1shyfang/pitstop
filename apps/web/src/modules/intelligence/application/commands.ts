@@ -29,6 +29,31 @@ export async function addCompetitor(
   context: TrustedWorkspace,
   input: CompetitorInput,
 ): Promise<CompetitorDto> {
+  return addCompetitorWithId(tx, context, input, randomUUID());
+}
+
+/** Uses the UUID issued by the same-transaction Billing owner preparation. */
+export async function addPreparedCompetitor(
+  tx: IntelligenceTransaction,
+  context: TrustedWorkspace,
+  input: CompetitorInput,
+  preparedResourceId: string,
+): Promise<CompetitorDto> {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
+      preparedResourceId,
+    )
+  )
+    throw new IntelligenceError("unavailable", "pilot_resource_id_invalid");
+  return addCompetitorWithId(tx, context, input, preparedResourceId);
+}
+
+async function addCompetitorWithId(
+  tx: IntelligenceTransaction,
+  context: TrustedWorkspace,
+  input: CompetitorInput,
+  id: string,
+): Promise<CompetitorDto> {
   if (context.role !== "owner")
     throw new IntelligenceError("conflict", "owner_required");
   const name = normalizeName(input.name);
@@ -48,7 +73,7 @@ export async function addCompetitor(
   )
     throw new IntelligenceError("conflict", "duplicate_website");
   const row: CompetitorDto = {
-    id: randomUUID(),
+    id,
     name,
     website,
     description,

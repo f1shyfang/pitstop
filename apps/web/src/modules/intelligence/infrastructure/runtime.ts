@@ -1,13 +1,22 @@
 import { guardMutation } from "@/lib/api/route";
-import { appendAudit, registerAuditActions } from "@/lib/audit";
+import {
+  appendAudit,
+  appendAuditReturningId,
+  registerAuditActions,
+} from "@/lib/audit";
 import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
-import type { IntelligenceRuntime } from "../presentation/handlers";
+import { withIntelligencePilotOwnerCapacityInTransaction } from "@/modules/billing/infrastructure/pilot-runtime";
+import type {
+  IntelligencePilotOwnerWorkflowPorts,
+  IntelligenceRuntime,
+} from "../presentation/handlers";
 import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "./drizzle-repository";
+import { readIntelligencePilotCapacityEvidenceInTransaction } from "./pilot-capacity-evidence";
 import { researchProviderConfigRevision } from "./provider-config";
 
 registerAuditActions("intelligence", {
@@ -106,11 +115,63 @@ export function getIntelligenceRuntime(): IntelligenceRuntime | null {
               role: context.role,
             },
             tx as unknown as AppTxExecutor,
+            context,
           ),
       );
     },
     guardMutation,
     repository,
+    withPilotOwnerCapacity(tx, current, run) {
+      return withIntelligencePilotOwnerCapacityInTransaction(
+        tx as unknown as AppTx,
+        current,
+        async (ports) => {
+          const workflow: IntelligencePilotOwnerWorkflowPorts = Object.freeze({
+            prepare: (input) =>
+              ports.prepareOwnerCapacityInTransaction(
+                tx as unknown as AppTx,
+                current,
+                input,
+              ),
+            inspect: (prepared) =>
+              ports.inspectPreparedOwnerCapacityInTransaction(
+                tx as unknown as AppTx,
+                current,
+                prepared,
+              ),
+            readEvidence: (prepared) =>
+              readIntelligencePilotCapacityEvidenceInTransaction(
+                tx as unknown as AppTx,
+                current,
+                prepared,
+              ),
+            verify: (prepared, evidence, auditId) =>
+              ports.verifyPreparedOwnerCapacityInTransaction(
+                tx as unknown as AppTx,
+                current,
+                prepared,
+                evidence,
+                auditId,
+              ),
+            commit: (prepared, proof) =>
+              ports.commitPilotOwnerCapacityInTransaction(
+                tx as unknown as AppTx,
+                current,
+                prepared,
+                proof,
+              ),
+            release: (prepared, proof) =>
+              ports.releasePilotOwnerCapacityInTransaction(
+                tx as unknown as AppTx,
+                current,
+                prepared,
+                proof,
+              ),
+          });
+          return run(workflow);
+        },
+      );
+    },
     researchConfigRevision: researchProviderConfigRevision,
     idempotencySecret: process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY,
     config: {
@@ -146,6 +207,26 @@ export function getIntelligenceRuntime(): IntelligenceRuntime | null {
       },
     ) =>
       appendAudit(tx as AppTx, {
+        workspaceId: event.workspaceId as never,
+        actorUserId: event.actorUserId as never,
+        actorKind: "user",
+        action: `intelligence.${event.action}`,
+        targetType: event.targetType,
+        targetId: event.targetId,
+        metadata: { outcome: event.outcome },
+      }),
+    appendAuditReturningId: async (
+      tx: AppTxExecutor,
+      event: {
+        workspaceId: string;
+        actorUserId: string;
+        action: string;
+        targetType: string;
+        targetId: string;
+        outcome: string;
+      },
+    ) =>
+      appendAuditReturningId(tx as AppTx, {
         workspaceId: event.workspaceId as never,
         actorUserId: event.actorUserId as never,
         actorKind: "user",

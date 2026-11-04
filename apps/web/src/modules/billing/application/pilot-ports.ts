@@ -245,9 +245,10 @@ export type PilotOwnerPreparationResult =
       currentResourceVersion: number;
       active: boolean;
     }>
+  | Readonly<{ state: "conflict"; reason: "digest_mismatch" }>
   | Readonly<{
-      state: "conflict";
-      reason: "digest_mismatch" | "scrubbed";
+      state: "blocked";
+      reason: "scrubbed" | "capacity_exhausted";
     }>;
 export type PilotIntelligenceCapacityEvidence = Readonly<{
   resourceId: string;
@@ -576,6 +577,7 @@ export interface PilotFirstOwnerCapacityPorts {
     current: WorkspaceContext,
     prepared: PilotPreparedOwnerCapacity,
     evidence: PilotIntelligenceCapacityEvidence,
+    actualAuditId: string,
   ): Promise<PilotSealedOwnerCapacityProof>;
   commitPilotOwnerCapacityInTransaction(
     tx: AppTx,

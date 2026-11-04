@@ -1,5 +1,19 @@
 import { z } from "zod";
-import { addCompetitor, type CompetitorInput } from "../application/commands";
+import type { WorkspaceContext } from "@/lib/auth/workspace";
+import type {
+  PilotIntelligenceCapacityEvidence,
+  PilotOwnerPreparationInput,
+  PilotOwnerPreparationResult,
+  PilotPreparedOwnerCapacity,
+  PilotPreparedOwnerCapacityView,
+  PilotSealedOwnerCapacityProof,
+} from "@/modules/billing/application/pilot-ports";
+import { canonicalJson } from "@/modules/billing/domain/pilot-policy";
+import {
+  addPreparedCompetitor,
+  type CompetitorInput,
+  requestDigest,
+} from "../application/commands";
 import { executeIdempotently } from "../application/idempotency";
 import type { TrustedWorkspace } from "../application/ports";
 import {
@@ -20,13 +34,51 @@ export type IntelligenceActor = {
   clerkUserId: string;
   sessionId: string;
 };
+export type PilotOwnerTransactionResult<T> =
+  | Readonly<{ kind: "pilot-owner-result-v1"; state: "completed"; value: T }>
+  | Readonly<{
+      kind: "pilot-owner-result-v1";
+      state: "denied";
+      reason: "scrubbed";
+    }>;
+export type IntelligencePilotOwnerWorkflowPorts = Readonly<{
+  prepare(
+    input: PilotOwnerPreparationInput,
+  ): Promise<PilotOwnerPreparationResult>;
+  inspect(prepared: PilotPreparedOwnerCapacity): PilotPreparedOwnerCapacityView;
+  readEvidence(
+    prepared: PilotPreparedOwnerCapacityView,
+  ): Promise<PilotIntelligenceCapacityEvidence>;
+  verify(
+    prepared: PilotPreparedOwnerCapacity,
+    evidence: PilotIntelligenceCapacityEvidence,
+    actualAuditId: string,
+  ): Promise<PilotSealedOwnerCapacityProof>;
+  commit(
+    prepared: PilotPreparedOwnerCapacity,
+    proof: PilotSealedOwnerCapacityProof,
+  ): Promise<Readonly<{ state: "captured" }>>;
+  release(
+    prepared: PilotPreparedOwnerCapacity,
+    proof: PilotSealedOwnerCapacityProof,
+  ): Promise<Readonly<{ state: "released" }>>;
+}>;
 export interface IntelligenceRuntime {
   requireActor(request: Request): Promise<IntelligenceActor>;
   withWorkspace<T>(
     actor: IntelligenceActor,
     workspaceId: string,
     required: "member" | "owner",
-    run: (context: TrustedWorkspace, tx: AppTxExecutor) => Promise<T>,
+    run: (
+      context: TrustedWorkspace,
+      tx: AppTxExecutor,
+      current?: WorkspaceContext,
+    ) => Promise<T>,
+  ): Promise<T>;
+  withPilotOwnerCapacity?<T>(
+    tx: AppTxExecutor,
+    current: WorkspaceContext,
+    run: (ports: IntelligencePilotOwnerWorkflowPorts) => Promise<T>,
   ): Promise<T>;
   guardMutation(request: Request): void;
   repository: IntelligenceRepository;
@@ -70,6 +122,17 @@ export interface IntelligenceRuntime {
       outcome: string;
     },
   ): Promise<void>;
+  appendAuditReturningId?(
+    tx: AppTxExecutor,
+    event: {
+      workspaceId: string;
+      actorUserId: string;
+      action: string;
+      targetType: string;
+      targetId: string;
+      outcome: string;
+    },
+  ): Promise<string>;
 }
 
 const competitorInput = z
@@ -178,6 +241,30 @@ function idempotencyKey(request: Request) {
   return key;
 }
 
+function isPilotOwnerDenied(
+  value: unknown,
+): value is Extract<PilotOwnerTransactionResult<never>, { state: "denied" }> {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      (value as { kind?: unknown }).kind === "pilot-owner-result-v1" &&
+      (value as { state?: unknown }).state === "denied" &&
+      (value as { reason?: unknown }).reason === "scrubbed",
+  );
+}
+
+function isPilotOwnerCompleted<T>(
+  value: unknown,
+): value is Extract<PilotOwnerTransactionResult<T>, { state: "completed" }> {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      (value as { kind?: unknown }).kind === "pilot-owner-result-v1" &&
+      (value as { state?: unknown }).state === "completed" &&
+      Object.hasOwn(value, "value"),
+  );
+}
+
 async function authenticated<T>(
   runtime: IntelligenceRuntime | null,
   request: Request,
@@ -187,6 +274,7 @@ async function authenticated<T>(
     context: TrustedWorkspace,
     tx: AppTxExecutor,
     actor: IntelligenceActor,
+    current?: WorkspaceContext,
   ) => Promise<T>,
   status = 200,
 ) {
@@ -205,9 +293,15 @@ async function authenticated<T>(
       actor,
       workspaceId,
       required,
-      (context, tx) => work(context, tx, actor),
+      (context, tx, current) => work(context, tx, actor, current),
     );
-    return success(data, rid, status);
+    if (isPilotOwnerDenied(data))
+      throw new IntelligenceError("conflict", "idempotency_receipt_redacted");
+    return success(
+      isPilotOwnerCompleted(data) ? data.value : data,
+      rid,
+      status,
+    );
   } catch (error) {
     return toFailure(error, rid);
   }
@@ -531,51 +625,101 @@ export function createIntelligenceHandlers(
         request,
         workspaceId,
         "owner",
-        async (ctx, tx, actor) => {
-          if (!repo || !runtime?.idempotencySecret)
+        async (ctx, tx, actor, current) => {
+          if (
+            !repo ||
+            !runtime?.idempotencySecret ||
+            !runtime.withPilotOwnerCapacity ||
+            !runtime.appendAuditReturningId ||
+            !current
+          )
             throw new IntelligenceError(
               "unavailable",
-              "intelligence_composition_incomplete",
+              "pilot_owner_binding_unavailable",
             );
+          const ownerCapacity = runtime.withPilotOwnerCapacity;
+          const appendAuditReturningId = runtime.appendAuditReturningId;
           const key = idempotencyKey(request);
-          const receiptStore = createReceiptStore(repo, tx);
-          return executeIdempotently({
-            store: receiptStore,
-            key: {
+          if (!/^[\x21-\x7e]{16,128}$/u.test(key))
+            throw new IntelligenceError(
+              "validation",
+              "invalid_idempotency_key",
+            );
+          const digest = requestDigest(input, runtime.idempotencySecret);
+          const operation = "intelligence.competitor.create" as const;
+          const canonicalIntent = canonicalJson({
+            protocol: "intelligence-pilot-owner-v1",
+            domainOperation: operation,
+            requestDigest: digest,
+          });
+          return ownerCapacity(tx, current, async (ports) => {
+            const preparation = await ports.prepare({
+              domainOperation: operation,
+              requestKey: key,
+              canonicalIntent,
+            });
+            if (
+              preparation.state === "blocked" &&
+              preparation.reason === "scrubbed"
+            )
+              return {
+                kind: "pilot-owner-result-v1",
+                state: "denied",
+                reason: "scrubbed",
+              } satisfies PilotOwnerTransactionResult<never>;
+            if (preparation.state === "blocked")
+              throw new IntelligenceError(
+                "unavailable",
+                "competitor_capacity_exhausted",
+              );
+            if (preparation.state === "conflict")
+              throw new IntelligenceError("conflict", "idempotency_key_reused");
+            if (preparation.state === "replay") {
+              const retained = await repo.getRetainedPilotCompetitor(
+                tx,
+                ctx.workspaceId,
+                preparation.resourceId,
+              );
+              return {
+                kind: "pilot-owner-result-v1",
+                state: "completed",
+                value: retained,
+              } satisfies PilotOwnerTransactionResult<typeof retained>;
+            }
+            const prepared = preparation.prepared;
+            const view = ports.inspect(prepared);
+            const row = await addPreparedCompetitor(
+              repoTransaction(repo, tx),
+              ctx,
+              input,
+              view.resourceId,
+            );
+            const actualAuditId = await appendAuditReturningId(tx, {
+              workspaceId: ctx.workspaceId,
+              actorUserId: actor.userId,
+              action: "competitor.created",
+              targetType: "competitor",
+              targetId: row.id,
+              outcome: "created",
+            });
+            await repo.saveReceipt(tx, {
               workspaceId: ctx.workspaceId,
               actorId: actor.userId,
               operation: "competitor.create",
               key,
-            },
-            body: input,
-            digestKey: runtime.idempotencySecret,
-            execute: async (innerTx) => {
-              const row = await addCompetitor(
-                repoTransaction(repo, innerTx),
-                ctx,
-                input,
-              );
-              await runtime.appendAudit(innerTx, {
-                workspaceId: ctx.workspaceId,
-                actorUserId: actor.userId,
-                action: "competitor.created",
-                targetType: "competitor",
-                targetId: row.id,
-                outcome: "created",
-              });
-              return {
-                result: row,
-                receiptMetadata: {
-                  id: row.id,
-                  version: row.version,
-                  outcome: "created",
-                },
-              };
-            },
-            saveSources: async (innerTx, receiptKey, sources) =>
-              repo.saveReceiptSources(innerTx, receiptKey, sources),
-            replay: async (innerTx, metadata) =>
-              repo.getCompetitor(innerTx, ctx.workspaceId, String(metadata.id)),
+              digest,
+              state: "committed",
+              result: { id: row.id, version: row.version, outcome: "created" },
+              expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            });
+            const evidence = await ports.readEvidence(view);
+            const proof = await ports.verify(prepared, evidence, actualAuditId);
+            await ports.commit(prepared, proof);
+            return {
+              kind: "pilot-owner-result-v1",
+              state: "completed",
+              value: row,
+            } satisfies PilotOwnerTransactionResult<typeof row>;
           });
         },
         201,
@@ -668,7 +812,11 @@ export function createIntelligenceHandlers(
       try {
         body = await strictJson(
           request,
-          z.object({ expectedVersion: z.number().int().positive() }).strict(),
+          z
+            .object({
+              expectedVersion: z.number().int().positive().max(2_147_483_647),
+            })
+            .strict(),
         );
       } catch (error) {
         return toFailure(error, requestId(request));
@@ -678,64 +826,135 @@ export function createIntelligenceHandlers(
         request,
         workspaceId,
         "owner",
-        async (ctx, tx, actor) => {
-          if (!repo || !runtime?.idempotencySecret)
+        async (ctx, tx, actor, current) => {
+          if (
+            !repo ||
+            !runtime?.idempotencySecret ||
+            !runtime.withPilotOwnerCapacity ||
+            !runtime.appendAuditReturningId ||
+            !current
+          )
             throw new IntelligenceError(
               "unavailable",
-              "intelligence_composition_incomplete",
+              "pilot_owner_binding_unavailable",
             );
+          const ownerCapacity = runtime.withPilotOwnerCapacity;
+          const appendAuditReturningId = runtime.appendAuditReturningId;
           const key = idempotencyKey(request);
-          const receiptStore = createReceiptStore(repo, tx);
-          return executeIdempotently({
-            store: receiptStore,
-            key: {
+          if (!/^[\x21-\x7e]{16,128}$/u.test(key))
+            throw new IntelligenceError(
+              "validation",
+              "invalid_idempotency_key",
+            );
+          const archiveVersion = body.expectedVersion + 1;
+          if (archiveVersion > 2_147_483_647)
+            throw new IntelligenceError("conflict", "version_conflict");
+          const receiptBody = { competitorId, ...body };
+          const digest = requestDigest(receiptBody, runtime.idempotencySecret);
+          const operation = "intelligence.competitor.archive" as const;
+          const canonicalIntent = canonicalJson({
+            protocol: "intelligence-pilot-owner-v1",
+            domainOperation: operation,
+            requestDigest: digest,
+            resourceId: competitorId,
+            expectedResourceVersion: body.expectedVersion,
+          });
+          return ownerCapacity(tx, current, async (ports) => {
+            const preparation = await ports.prepare({
+              domainOperation: operation,
+              requestKey: key,
+              canonicalIntent,
+            });
+            if (
+              preparation.state === "blocked" &&
+              preparation.reason === "scrubbed"
+            )
+              return {
+                kind: "pilot-owner-result-v1",
+                state: "denied",
+                reason: "scrubbed",
+              } satisfies PilotOwnerTransactionResult<never>;
+            if (preparation.state === "blocked")
+              throw new IntelligenceError(
+                "unavailable",
+                "competitor_capacity_unavailable",
+              );
+            if (preparation.state === "conflict")
+              throw new IntelligenceError("conflict", "idempotency_key_reused");
+            if (preparation.state === "replay") {
+              const retained = await repo.getRetainedPilotCompetitor(
+                tx,
+                ctx.workspaceId,
+                preparation.resourceId,
+              );
+              return {
+                kind: "pilot-owner-result-v1",
+                state: "completed",
+                value: {
+                  id: retained.id,
+                  version: retained.version,
+                  archived: !retained.archivedAt ? false : true,
+                },
+              } satisfies PilotOwnerTransactionResult<{
+                id: string;
+                version: number;
+                archived: boolean;
+              }>;
+            }
+            const prepared = preparation.prepared;
+            const view = ports.inspect(prepared);
+            if (view.resourceId !== competitorId)
+              throw new IntelligenceError("conflict", "version_conflict");
+            const result = await repo.archiveCompetitor(
+              tx,
+              ctx.workspaceId,
+              competitorId,
+              body.expectedVersion,
+            );
+            for (const jobId of result.cancelledResearchJobIds)
+              await runtime.appendAudit(tx, {
+                workspaceId: ctx.workspaceId,
+                actorUserId: actor.userId,
+                action: "research.cancelled",
+                targetType: "research_job",
+                targetId: jobId,
+                outcome: "cancelled",
+              });
+            const actualAuditId = await appendAuditReturningId(tx, {
+              workspaceId: ctx.workspaceId,
+              actorUserId: actor.userId,
+              action: "competitor.archived",
+              targetType: "competitor",
+              targetId: competitorId,
+              outcome: "archived",
+            });
+            const response = {
+              id: result.id,
+              version: result.version,
+              archived: true,
+            };
+            await repo.saveReceipt(tx, {
               workspaceId: ctx.workspaceId,
               actorId: actor.userId,
               operation: "competitor.archive",
               key,
-            },
-            body: { competitorId, ...body },
-            digestKey: runtime.idempotencySecret,
-            execute: async (innerTx) => {
-              const result = await repo.archiveCompetitor(
-                innerTx,
-                ctx.workspaceId,
-                competitorId,
-                body.expectedVersion,
-              );
-              for (const jobId of result.cancelledResearchJobIds)
-                await runtime.appendAudit(innerTx, {
-                  workspaceId: ctx.workspaceId,
-                  actorUserId: actor.userId,
-                  action: "research.cancelled",
-                  targetType: "research_job",
-                  targetId: jobId,
-                  outcome: "cancelled",
-                });
-              await runtime.appendAudit(innerTx, {
-                workspaceId: ctx.workspaceId,
-                actorUserId: actor.userId,
-                action: "competitor.archived",
-                targetType: "competitor",
-                targetId: competitorId,
+              digest,
+              state: "committed",
+              result: {
+                id: result.id,
+                version: result.version,
                 outcome: "archived",
-              });
-              return {
-                result: {
-                  id: result.id,
-                  version: result.version,
-                  archived: true,
-                },
-                receiptMetadata: {
-                  id: competitorId,
-                  version: body.expectedVersion + 1,
-                  outcome: "archived",
-                },
-              };
-            },
-            saveSources: async (innerTx, receiptKey, sources) =>
-              repo.saveReceiptSources(innerTx, receiptKey, sources),
-            replay: async (_innerTx, metadata) => metadata,
+              },
+              expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            });
+            const evidence = await ports.readEvidence(view);
+            const proof = await ports.verify(prepared, evidence, actualAuditId);
+            await ports.release(prepared, proof);
+            return {
+              kind: "pilot-owner-result-v1",
+              state: "completed",
+              value: response,
+            } satisfies PilotOwnerTransactionResult<typeof response>;
           });
         },
       );

@@ -113,6 +113,67 @@ export class IntelligenceRepository
     };
   }
 
+  /** Owner-capacity replay may need the retained row after an archive. */
+  async getRetainedPilotCompetitor(
+    tx: AppTxExecutor,
+    workspaceId: string,
+    id: string,
+  ): Promise<CompetitorDto> {
+    const [r] = await rows<{
+      id: string;
+      name: string;
+      normalized_website: string | null;
+      description: string;
+      version: number;
+      archived_at: Date | null;
+      meta_page_id: string | null;
+    }>(
+      tx,
+      sql`SELECT id,name,normalized_website,description,version,archived_at,meta_page_id FROM intelligence_competitors WHERE workspace_id=${workspaceId}::uuid AND id=${id}::uuid`,
+    );
+    if (!r) throw new IntelligenceError("not_found");
+    return {
+      id: r.id,
+      name: r.name,
+      website: r.normalized_website,
+      description: r.description,
+      metaPageId: r.meta_page_id,
+      version: r.version,
+      archivedAt: r.archived_at ? new Date(r.archived_at).toISOString() : null,
+    };
+  }
+
+  /** Permanent pilot preflight must see committed and scrubbed rows past ordinary expiry. */
+  async findPilotOwnerReceiptRegardlessOfExpiry(
+    tx: AppTxExecutor,
+    key: ReceiptKey,
+  ): Promise<Receipt | null> {
+    const [row] = await rows<{
+      workspace_id: string;
+      actor_id: string;
+      operation: string;
+      key: string;
+      input_digest: string | null;
+      state: "committed" | "scrubbed";
+      result: Record<string, unknown> | null;
+      expires_at: Date;
+    }>(
+      tx,
+      sql`SELECT workspace_id,actor_id,operation,key,input_digest,state,result,expires_at FROM intelligence_mutation_receipts WHERE workspace_id=${key.workspaceId}::uuid AND actor_id=${key.actorId}::uuid AND operation=${key.operation} AND key=${key.key} FOR UPDATE`,
+    );
+    if (!row) return null;
+    return {
+      workspaceId: row.workspace_id,
+      actorId: row.actor_id,
+      operation: row.operation,
+      key: row.key,
+      digest: row.input_digest,
+      state: row.state,
+      result: row.result,
+      expiresAt: row.expires_at,
+    };
+  }
+
   async insertCompetitor(
     workspaceId: string,
     row: CompetitorDto,
