@@ -602,7 +602,27 @@
         },
         "acceptanceEvidence": [],
         "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
-      }
+      },
+      "increment_evidence": [
+        {
+          "pr": 94,
+          "head": "2eeba3639f4fd8e58091bd0b4296cb2205f19665",
+          "status": "implemented_reviewed_ci_pending",
+          "verified": [
+            "Native actual enrollment/upload-finalize/list/association/replay/reload/versioned preview/tenant denial with deterministic Clerk and storage/probe substitutes",
+            "Real Clerk browser empty-picker state: unchanged revision/media count, no media mutation attempts, exact fixture cleanup",
+            "Independent product and final helper reviews pass; integrated31 tests and TypeScript pass"
+          ],
+          "limits": [
+            "Live object storage and full ready-media browser association/reload not run",
+            "Group remains unaccepted until all manifest actions and boundaries verified"
+          ],
+          "evidence": [
+            "mvp-media-browser-evidence-20261105.md",
+            "mvp-media-browser-helper-review-20261105.md"
+          ]
+        }
+      ]
     },
     {
       "id": "Brand-B12",
