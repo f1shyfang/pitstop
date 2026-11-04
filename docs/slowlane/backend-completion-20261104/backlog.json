@@ -7841,8 +7841,8 @@
         "Pilot-G03"
       ],
       "dependencies": "Real Clerk session, current membership/AppTx, signout quarantine, atomic persistent grant/capacity; no invitations/commercial subscriptions.",
-      "next": "Audit current pilot runtime first; extract PR83 essential proxy401 + explicit failed-signout recovery without taking deferred invitation delivery.",
-      "active_increment": "PR91 essential auth awaiting corrected-head CI; new-workspace atomic grant remains incomplete."
+      "next": "Finish atomic new-workspace grants, native failure/concurrency/replay gates, existing caller fixture integration and browser regression; retain explicit enrollment and no advanced Identity.",
+      "active_increment": "PR91 essential auth merged91d97a85 after exact-head CI and independent/browser verification. Atomic new-workspace grant implementation under review fixes; actual two-slot policy and historical read-only replay retained."
     },
     {
       "id": "MVP-W02",
@@ -7867,7 +7867,7 @@
       ],
       "dependencies": "W01 + real storage/decoder + quota + source revision/context.",
       "next": "Audit merged Brand/Creative changes; open54/60/52/46 historical drafts overlap same files, never overlay stale whole hooks. Complete upload/reload/private preview/recovery and durable real extractor.",
-      "active_increment": "Reviewed existing-ready media recovery implementation plus actual native route journey in isolated media branch."
+      "active_increment": "PR94 finalhead2eeba363: independent product/helper reviews and bounded realClerk empty-picker browser pass; exact-head CI queued. Full ready-media browser/live storage remains unverified."
     },
     {
       "id": "MVP-W03",
@@ -7896,7 +7896,7 @@
       ],
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
-      "active_increment": "Reviewed first-owner competitor finite capacity create/edit/archive implementation; root-reserved candidate0020; historical unavailable-grant recovery remains next required workflow."
+      "active_increment": "Competitor capacity implementationb00dbe02 integratedmain727ceb2d; migrationmetadata0191a2a5 independently verified including fresh15-migration rehearsal. Product review requires narrow expected503 mapping and mandatory tombstone/rollback/opening/capability/concurrency proof. Existing-unavailable-grant recovery planning follows."
     },
     {
       "id": "MVP-W04",
