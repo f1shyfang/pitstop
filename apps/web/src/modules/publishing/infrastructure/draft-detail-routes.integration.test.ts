@@ -17,13 +17,18 @@ const fixture = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db", () => ({ getDb: () => fixture.db }));
 vi.mock("@clerk/nextjs/server", () => ({
-  auth: async () => ({ userId: fixture.clerkUserId, sessionId: "session-test" }),
+  auth: async () => ({
+    userId: fixture.clerkUserId,
+    sessionId: "session-test",
+  }),
   currentUser: async () => null,
 }));
 
-import { GET as draftDetailGet } from "@/app/api/publishing/workspaces/[workspaceId]/drafts/[draftId]/route";
+import {
+  GET as draftDetailGet,
+  PATCH as draftPatch,
+} from "@/app/api/publishing/workspaces/[workspaceId]/drafts/[draftId]/route";
 import { POST as draftsPost } from "@/app/api/publishing/workspaces/[workspaceId]/drafts/route";
-import { PATCH as draftPatch } from "@/app/api/publishing/workspaces/[workspaceId]/drafts/[draftId]/route";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const actorId = "00000000-0000-4000-8000-000000000002";
@@ -31,10 +36,16 @@ const migrationPath = fileURLToPath(
   new URL("../../../../drizzle/0007_publishing.sql", import.meta.url),
 );
 const schedulingMigrationPath = fileURLToPath(
-  new URL("../../../../drizzle/0015_publishing_scheduling.sql", import.meta.url),
+  new URL(
+    "../../../../drizzle/0015_publishing_scheduling.sql",
+    import.meta.url,
+  ),
 );
 const authorMigrationPath = fileURLToPath(
-  new URL("../../../../drizzle/0016_publishing_review_authors.sql", import.meta.url),
+  new URL(
+    "../../../../drizzle/0016_publishing_review_authors.sql",
+    import.meta.url,
+  ),
 );
 let engine: PGlite | undefined;
 
@@ -68,7 +79,12 @@ function postDraft(caption: string) {
   );
 }
 
-function editDraft(path: string, requestKey: string, expectedRevision: number, caption: string) {
+function editDraft(
+  path: string,
+  requestKey: string,
+  expectedRevision: number,
+  caption: string,
+) {
   return new Request(`https://app.example.test${path}`, {
     method: "PATCH",
     headers: {
@@ -124,7 +140,11 @@ function schedulingService() {
         status: "connected" as const,
         grantedScopes: ["video.publish"],
         capabilities: [
-          { mode: "tiktok_direct" as const, available: true, reason: "ready" as const },
+          {
+            mode: "tiktok_direct" as const,
+            available: true,
+            reason: "ready" as const,
+          },
         ],
         sourceVersion: "connection-v1",
       },
@@ -145,7 +165,13 @@ async function withAuthorizedWorkspace<T>(
 ): Promise<T> {
   const db = fixture.db as AppDb | undefined;
   if (!db) throw new Error("Test database is not initialized.");
-  return withWorkspaceMutationInDb(db, await requireActor(), workspaceId, "member", run);
+  return withWorkspaceMutationInDb(
+    db,
+    await requireActor(),
+    workspaceId,
+    "member",
+    run,
+  );
 }
 
 beforeEach(async () => {
@@ -292,7 +318,10 @@ describe("bound saved draft detail", () => {
       revision: 2,
       caption: "Reviewed caption",
     });
-    const persisted = await database().query<{ caption: string; revision: number }>(
+    const persisted = await database().query<{
+      caption: string;
+      revision: number;
+    }>(
       `SELECT s.caption,p.current_revision AS revision
        FROM publishing_placements p
        JOIN publishing_placement_snapshots s
@@ -300,11 +329,15 @@ describe("bound saved draft detail", () => {
         AND s.revision=p.current_revision
        WHERE p.id='${reviewed.placementId}'`,
     );
-    expect(persisted.rows).toEqual([{ caption: "Reviewed caption", revision: 2 }]);
+    expect(persisted.rows).toEqual([
+      { caption: "Reviewed caption", revision: 2 },
+    ]);
   });
 
   it("reads a saved caption with job-only history while PATCH remains denied", async () => {
-    const created = await draftsPost(postDraft("Saved with operational history"));
+    const created = await draftsPost(
+      postDraft("Saved with operational history"),
+    );
     const draftId = (await data(created)).data?.id as string;
     await database().exec(`
       INSERT INTO publishing_jobs(workspace_id,placement_id,initiator_user_id,not_before)

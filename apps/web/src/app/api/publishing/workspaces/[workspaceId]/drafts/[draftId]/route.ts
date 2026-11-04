@@ -5,9 +5,7 @@ import {
   draftEditHandler,
 } from "@/modules/publishing/presentation/handlers";
 
-export const GET = identityRoute(
-  withPublishingErrors(draftDetailHandler),
-);
+export const GET = identityRoute(withPublishingErrors(draftDetailHandler));
 
 export const PATCH = identityRoute(
   withPublishingErrors(async (request) => {

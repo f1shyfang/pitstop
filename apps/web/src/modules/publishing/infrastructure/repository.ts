@@ -141,10 +141,7 @@ export class PublishingRepository {
         publishingPlacementSnapshots,
         and(
           eq(publishingPlacementSnapshots.workspaceId, this.workspaceId),
-          eq(
-            publishingPlacementSnapshots.placementId,
-            publishingPlacements.id,
-          ),
+          eq(publishingPlacementSnapshots.placementId, publishingPlacements.id),
           eq(
             publishingPlacementSnapshots.revision,
             publishingPlacements.currentRevision,
@@ -159,8 +156,7 @@ export class PublishingRepository {
       )
       .limit(1);
 
-    if (!row)
-      throw new PublishingError("NOT_FOUND", "Draft was not found.");
+    if (!row) throw new PublishingError("NOT_FOUND", "Draft was not found.");
 
     const validStates = new Set<PublicationState>([
       "draft",
