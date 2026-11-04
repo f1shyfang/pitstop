@@ -155,6 +155,26 @@ describe("permission-scoped Relay answers (embedded PostgreSQL)", () => {
       ]),
     ).toEqual([{ calls: 1 }]);
   });
+  it("reads the authorized effective allowance without spending or exposing it to outsiders", async () => {
+    const before = await s.usage("consumer", workspace);
+    expect(before.used).toBe(1);
+    expect(before.remaining).toBe(before.limit - 1);
+    await expect(s.usage("outsider", workspace)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    const originalLimit = s.callLimit;
+    try {
+      s.callLimit = 0;
+      expect(await s.usage("consumer", workspace)).toEqual({
+        used: 1,
+        limit: 0,
+        remaining: 0,
+      });
+    } finally {
+      s.callLimit = originalLimit;
+    }
+    expect(await s.usage("consumer", workspace)).toEqual(before);
+  });
   it("does not spend for blank, unauthorized, empty or wrong-platform questions", async () => {
     answer.mockClear();
     await expect(
