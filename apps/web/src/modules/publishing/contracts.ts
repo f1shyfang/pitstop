@@ -105,3 +105,17 @@ export type PublishingCalendarPage = Readonly<{
   items: readonly PublishingCalendarItem[];
   nextCursor: string | null;
 }>;
+
+export type DraftEditRequest = Readonly<{
+  requestKey: string;
+  expectedRevision: number;
+  caption: string;
+  creativeVersionId: null;
+  mediaId: null;
+}>;
+
+export type DraftEditResult = Readonly<{
+  id: string;
+  state: "draft";
+  revision: number;
+}>;

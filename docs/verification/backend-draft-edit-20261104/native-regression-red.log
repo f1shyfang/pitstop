@@ -1,0 +1,25 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-draft-edit-native-20261104/apps/web
+
+ ❯ src/modules/publishing/infrastructure/draft-edit.postgres.integration.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/infrastructure/draft-edit.postgres.integration.test.ts [ src/modules/publishing/infrastructure/draft-edit.postgres.integration.test.ts ]
+Error: Cannot find module '../application/draft-edit' imported from /Users/mf/dev/fastlane-draft-edit-native-20261104/apps/web/src/modules/publishing/infrastructure/draft-edit.postgres.integration.test.ts
+ ❯ src/modules/publishing/infrastructure/draft-edit.postgres.integration.test.ts:11:1
+      9| import type { AppTx } from "@/lib/db";
+     10| import type { DraftEditIntent } from "../application/draft-edit";
+     11| import { editUnscheduledDraft } from "../application/draft-edit";
+       | ^
+     12| import { PublishingRepository } from "./repository";
+     13| import * as schema from "./schema";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  21:46:14
+   Duration  468ms (transform 118ms, setup 0ms, import 0ms, tests 0ms, environment 0ms)
+
