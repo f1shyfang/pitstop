@@ -20,6 +20,7 @@ import { createOAuthConnectionService } from "./application/oauth-connections";
 import type { BillingPort } from "./application/ports";
 import type {
   Capability,
+  DraftDetail,
   DraftEditRequest,
   DraftEditResult,
   PublishingCalendarPage,
@@ -398,6 +399,15 @@ export async function listPlacements(workspaceId: string) {
   ensurePublishingAuditActionsRegistered();
   return repositoryInWorkspace(workspaceId, async (repository) =>
     repository.listPlacements(),
+  )();
+}
+
+export async function getDraftDetail(
+  workspaceId: string,
+  draftId: string,
+): Promise<DraftDetail> {
+  return repositoryInWorkspace(workspaceId, (repository) =>
+    repository.getDraftDetail(draftId),
   )();
 }
 

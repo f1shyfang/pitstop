@@ -9,6 +9,7 @@ import {
   denyOAuthConnection,
   disconnectOAuthConnection,
   editDraft,
+  getDraftDetail,
   finishOAuthConnection,
   listAccounts,
   listOAuthCandidates,
@@ -169,6 +170,25 @@ export async function draftEditHandler(request: Request) {
     creativeVersionId: null,
     mediaId: null,
   });
+}
+
+export async function draftDetailHandler(request: Request) {
+  const [rawWorkspaceId, rawDraftId] = pathParts(
+    request,
+    /\/workspaces\/([^/]+)\/drafts\/([^/]+)$/,
+  );
+  const pathSchema = z
+    .string()
+    .uuid()
+    .transform((value) => value.toLowerCase());
+  const workspaceId = pathSchema.safeParse(rawWorkspaceId);
+  const draftId = pathSchema.safeParse(rawDraftId);
+  if (!workspaceId.success || !draftId.success)
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "Workspace and draft ids must be UUIDs.",
+    );
+  return getDraftDetail(workspaceId.data, draftId.data);
 }
 
 export async function platformRequestHandler(request: Request) {
