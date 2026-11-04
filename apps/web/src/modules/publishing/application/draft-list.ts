@@ -45,7 +45,12 @@ function canonicalWorkspaceId(value: string): string {
 }
 
 function isCanonicalInstant(value: string): boolean {
-  if (!instantPattern.test(value) || value.startsWith("0000")) return false;
+  if (
+    typeof value !== "string" ||
+    !instantPattern.test(value) ||
+    value.startsWith("0000")
+  )
+    return false;
   try {
     return (
       Temporal.Instant.from(value).toString({ fractionalSecondDigits: 6 }) ===
@@ -139,9 +144,11 @@ export function makeDraftListPage(
     return unavailable();
   for (const row of rows) {
     if (
+      typeof row.id !== "string" ||
       !uuidPattern.test(row.id) ||
+      typeof row.state !== "string" ||
       !Object.hasOwn(states, row.state) ||
-      row.updatedAt === null ||
+      typeof row.updatedAt !== "string" ||
       !isCanonicalInstant(row.updatedAt)
     )
       return unavailable();
