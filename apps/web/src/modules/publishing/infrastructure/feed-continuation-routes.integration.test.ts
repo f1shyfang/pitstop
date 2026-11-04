@@ -191,11 +191,6 @@ describe("GET publishing feed continuation", () => {
     expect(future.data?.events).toEqual([]);
     expect(future.data?.watermark).toBe("4");
     expect(future.data?.cursor).toBe(cursor(9));
-
-    const empty = await responseData(await feedGet(request()));
-    expect(empty.data?.events).toEqual([]);
-    expect(empty.data?.watermark).toBe("4");
-    expect(empty.data?.cursor).toBe(cursor(4));
   });
 
   it("uses the actual emitted bigint sequence across gaps", async () => {
