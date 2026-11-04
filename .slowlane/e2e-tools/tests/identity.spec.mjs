@@ -83,15 +83,42 @@ async function expectOk(response, label) {
 
 function captureSafePageFailures(page) {
 	const failures = []
-	const expectedSupplierUnavailable = []
+	const deferredCommercialRequests = []
 	const billingSummaryDiagnostics = []
 	const billingSummaryDiagnosticReads = []
 	const billingSummarySuccessByWorkspace = new Set()
+	const setupRoutes = new Set([
+		'/settings/account-setup',
+		'/settings/integrations',
+		'/settings/warmed',
+		'/settings/warmed-accounts',
+	])
+	page.on('request', (request) => {
+		try {
+			const url = new URL(request.url())
+			if (url.origin !== 'http://127.0.0.1:3200') return
+			if (!setupRoutes.has(new URL(page.url()).pathname)) return
+			if (
+				!/^\/api\/provisioning(?:\/|$)/u.test(url.pathname) &&
+				!/^\/api\/billing\/workspaces\/[^/]+\/checkouts(?:\/|$)/u.test(url.pathname) &&
+				!/^\/api\/(?:payments?|checkouts?|suppliers?|orders?)(?:\/|$)/u.test(url.pathname)
+			)
+				return
+			const safePath = url.pathname.split('/').map((part) => {
+				if (part.includes('@') || part.includes('%40')) return ':redacted'
+				if (/^[0-9a-f-]{16,}$/i.test(part) || part.length > 48) return ':id'
+				return part
+			}).join('/')
+			deferredCommercialRequests.push(`${request.method()} ${safePath}`)
+		} catch {
+			deferredCommercialRequests.push(`${request.method()} [local request]`)
+		}
+	})
 	const safePagePhases = new Set([
 		'/brand', '/brand/products', '/brand/competitors', '/radar', '/strategy', '/strategy/new',
 		'/strategy/calendar', '/studio', '/studio/library', '/analytics', '/settings/api',
 		'/settings/billing', '/settings/integrations', '/settings/integrations/ad-account',
-		'/settings/warmed-accounts',
+		'/settings/account-setup', '/settings/warmed', '/settings/warmed-accounts',
 	])
 	page.on('response', (response) => {
 		try {
@@ -122,16 +149,6 @@ function captureSafePageFailures(page) {
 				if (/^[0-9a-f-]{16,}$/i.test(part) || part.length > 48) return ':id'
 				return part
 			}).join('/')
-			if (/^\/api\/provisioning\/[^/]+\/offers$/u.test(url.pathname)) {
-				void response.json().then((body) => {
-					if (response.status() === 503 && body?.error?.code === 'PROVIDER_UNAVAILABLE') {
-						expectedSupplierUnavailable.push({ status: 503, code: 'PROVIDER_UNAVAILABLE' })
-					} else {
-						failures.push(`Unexpected HTTP ${response.status()} ${safePath}`)
-					}
-				}).catch(() => failures.push(`Unparseable HTTP ${response.status()} ${safePath}`))
-				return
-			}
 			if (response.status() < 500) return
 			failures.push(`HTTP ${response.status()} ${safePath}`)
 		} catch {
@@ -151,7 +168,7 @@ function captureSafePageFailures(page) {
 	})
 	return {
 		failures,
-		expectedSupplierUnavailable,
+		deferredCommercialRequests,
 		billingSummaryDiagnostics,
 		settleBillingSummaryDiagnostics: async () => {
 			let timeout
@@ -267,6 +284,7 @@ test('a separate signed-in actor cannot read or rename another actor workspace',
 })
 
 test('owner invites a verified member, member access is limited, and owner revocation takes effect', async ({ browser }) => {
+	test.skip(true, 'Invitation creation, acceptance, member removal, and replay are deferred by the current MVP flow program.')
 	const [owner, member] = await users()
 	const ownerContext = await browser.newContext()
 	const ownerPage = await ownerContext.newPage()
@@ -339,7 +357,7 @@ test('owner invites a verified member, member access is limited, and owner revoc
 test('authenticated workspace switch and domain pages load scoped read views', async ({ page }) => {
 	const [owner] = await users()
 	await signIn(page, owner)
-	const { failures, expectedSupplierUnavailable, billingSummaryDiagnostics, settleBillingSummaryDiagnostics } = captureSafePageFailures(page)
+	const { failures, deferredCommercialRequests, billingSummaryDiagnostics, settleBillingSummaryDiagnostics } = captureSafePageFailures(page)
 	const actor = await expectOk(await browserApi(page, '/api/identity/me'), 'read actor workspace')
 	const workspaces = await expectOk(await browserApi(page, '/api/identity/workspaces'), 'list actor workspaces')
 	const currentWorkspace = workspaces.items.find((item) => item.id === actor.selectedWorkspaceId)
@@ -388,9 +406,11 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 		{ path: '/settings/integrations', heading: 'Where Relay posts' },
 		{ path: '/settings/integrations/ad-account', heading: 'Paid advertising' },
 		{ path: '/analytics', heading: 'Observed performance' },
-		{ path: '/settings/billing', heading: 'Your spend' },
-		{ path: '/settings/api', heading: 'API access' },
-		{ path: '/settings/warmed-accounts', heading: 'Supplier catalogue' },
+		{ path: '/settings/billing', heading: 'Settings' },
+		{ path: '/settings/api', heading: 'Settings' },
+		{ path: '/settings/account-setup', heading: 'Account setup' },
+		{ path: '/settings/warmed', heading: 'Account setup' },
+		{ path: '/settings/warmed-accounts', heading: 'Account setup' },
 	]
 	for (const { path, heading } of pages) {
 		await page.goto(path)
@@ -405,7 +425,7 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 
 	await page.goto('/settings/api')
 	await expect(page.getByRole('heading', { name: 'API access', exact: true, level: 2 })).toBeVisible()
-	await expect(page.getByText('API access could not be verified right now.', { exact: true })).toBeVisible()
+	await expect(page.getByText('This feature is unavailable during the pilot.', { exact: true })).toBeVisible()
 
 	await page.goto('/strategy/calendar')
 	await expect(page.locator('.calendar-toolbar h2')).toBeVisible()
@@ -413,16 +433,20 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 
 	await page.goto('/settings/integrations')
 	await expect(page.getByText(/Website tracking is unavailable until the Performance settings component is integrated/)).toBeVisible()
+	await expect(page.getByText('Provider connections become available when administrator credentials and required permissions are configured.', { exact: true })).toBeVisible()
 	await page.goto('/settings/integrations/ad-account')
 	await expect(page.getByText(/Meta account connection is unavailable until approved server credentials/)).toBeVisible()
 	await page.goto('/settings/billing')
-	await expect(page.getByRole('heading', { name: 'Plan and spend', exact: true })).toBeVisible()
-	await expect(page.getByRole('heading', { name: 'Workspace access', exact: true })).toBeVisible()
-	await page.goto('/settings/warmed-accounts')
-	await expect(page.getByRole('heading', { name: 'Workspace orders and accounts', exact: true })).toBeVisible()
-	await expect(page.getByText('Supplier catalogue is unavailable. Persisted workspace orders and assignments remain visible.', { exact: true })).toBeVisible()
-	await expect.poll(() => expectedSupplierUnavailable.length, { timeout: 15_000 }).toBeGreaterThan(0)
-	expect(expectedSupplierUnavailable.every((item) => item.status === 503 && item.code === 'PROVIDER_UNAVAILABLE')).toBe(true)
+	await expect(page.getByRole('heading', { name: 'Billing', exact: true, level: 2 })).toBeVisible()
+	await expect(page.getByText('This feature is unavailable during the pilot.', { exact: true })).toBeVisible()
+	for (const path of ['/settings/account-setup', '/settings/warmed', '/settings/warmed-accounts']) {
+		await page.goto(path)
+		await expect(page.getByRole('heading', { name: 'Connect accounts you already own', exact: true })).toBeVisible()
+		await expect(page.getByText('Supplier purchasing is deferred during the pilot.', { exact: true })).toBeVisible()
+		await expect(page.getByText('Provider connections become available when administrator credentials and required permissions are configured.', { exact: true })).toBeVisible()
+		expect(deferredCommercialRequests, `${path} must not call supplier, order, checkout, or payment APIs`).toEqual([])
+	}
+	expect(deferredCommercialRequests, 'setup routes must not call supplier, order, checkout, or payment APIs').toEqual([])
 
 	await settleBillingSummaryDiagnostics()
 	expect(failures, `safe summary of unexpected local 5xx responses and uncaught page errors; billing summary diagnostics ${JSON.stringify(billingSummaryDiagnostics)}`).toEqual([])
