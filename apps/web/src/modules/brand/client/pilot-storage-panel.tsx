@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import type { PilotCompetitorRecoveryResult } from "@/modules/billing/application/pilot-ports";
 import type { PilotSummaryDto } from "@/modules/billing/presentation/pilot-summary";
 
 type QueryState =
@@ -20,17 +21,6 @@ type EnrollmentResponse = Exclude<
     actorSlots: { used: number; remaining: number; limit: number };
   };
 };
-type CompetitorRecoveryResponse = Readonly<{
-  delivery: "accepted" | "replayed";
-  receipt: {
-    evidenceId: string;
-    workspaceId: string;
-    grantId: string;
-    observedAt: string;
-    activeCompetitors: string;
-    archivedCompetitors: string;
-  };
-}>;
 
 const pilotPath = "/api/billing/workspaces/:workspaceId/pilot";
 const competitorRecoveryPath = `${pilotPath}/competitor-recovery`;
@@ -79,7 +69,7 @@ export function PilotStoragePanel() {
   const [recoveryError, setRecoveryError] = useState("");
   const [recoveryReceipt, setRecoveryReceipt] = useState<{
     scope: string;
-    value: CompetitorRecoveryResponse;
+    value: PilotCompetitorRecoveryResult;
   } | null>(null);
   const requestSequence = useRef(0);
 
@@ -209,7 +199,7 @@ export function PilotStoragePanel() {
     setRecoveryError("");
     setRefreshError("");
     try {
-      const result = await request<CompetitorRecoveryResponse>(
+      const result = await request<PilotCompetitorRecoveryResult>(
         competitorRecoveryPath,
         {
           method: "POST",

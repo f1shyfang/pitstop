@@ -5,24 +5,12 @@ import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import { getDb } from "@/lib/db";
 import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
+import type { PilotCompetitorRecoveryResult } from "@/modules/billing/application/pilot-ports";
 import { PilotPersistenceError } from "@/modules/billing/infrastructure/pilot-repository";
 import { PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION } from "../application/pilot-recovery";
 
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-export type PilotCompetitorRecoveryReceipt = Readonly<{
-  evidenceId: string;
-  workspaceId: string;
-  grantId: string;
-  observedAt: string;
-  activeCompetitors: string;
-  archivedCompetitors: string;
-}>;
-export type PilotCompetitorRecoveryResult = Readonly<{
-  delivery: "accepted" | "replayed";
-  receipt: PilotCompetitorRecoveryReceipt;
-}>;
 
 /** One Identity-owned transaction from current-owner fence to Billing's committed command. */
 export async function recoverPilotCompetitorCapacity(
