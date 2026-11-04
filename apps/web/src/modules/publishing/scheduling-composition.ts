@@ -28,6 +28,7 @@ import { PublishingRepository } from "./infrastructure/repository";
 import type {
   PlacementCancelRequest,
   PlacementConfirmRequest,
+  PlacementRescheduleReviewRequest,
   PlacementReviewRequest,
   SchedulingOptions,
 } from "./scheduling-contracts";
@@ -238,6 +239,20 @@ export async function confirmPlacement(
   return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
     service().commands.confirm(tx, context, input),
   );
+}
+export async function reviewPlacementReschedule(
+  workspaceId: string,
+  input: PlacementRescheduleReviewRequest,
+) {
+  const actor = await requireActor();
+  return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) => {
+    if (process.env.PUBLISHING_RESCHEDULE_ENABLED !== "true")
+      throw new PublishingError(
+        "FORBIDDEN",
+        "Placement rescheduling is not enabled for this workspace yet.",
+      );
+    return service().commands.reviewReschedule(tx, context, input);
+  });
 }
 export async function cancelPlacement(
   workspaceId: string,
