@@ -104,30 +104,87 @@ const runId = randomUUID().slice(0, 8),
   results = [],
   network = [],
   errors = [];
-let browser, context, page;
+let browser, context, page, secondSessionContext, secondSessionPage;
 const primaryName = `Brand primary ${runId}`,
   secondaryName = `Brand empty ${runId}`;
-async function capture(name) {
-  await expect(page.locator("button.workspace-select")).toContainText(/\S+/);
-  await expect(page.locator("body")).not.toContainText(
-    /Loading (?:workspaces|your workspace|your products)…/,
+async function capture(name, targetPage = page, expectedBrand) {
+  await expect(targetPage.locator("button.workspace-select")).toContainText(
+    /\S+/,
   );
-  await page.screenshot({
+  await expect(targetPage.locator("body")).not.toContainText(
+    /Loading (?:workspaces|your workspace|your products|your brand profile)…/,
+  );
+  if (new URL(targetPage.url()).pathname === "/brand") {
+    const brandName = targetPage
+        .locator("button.brand-field")
+        .filter({ has: targetPage.getByText("Name", { exact: true }) })
+        .first(),
+      pronunciationSection = targetPage.locator("section").filter({
+        has: targetPage.getByRole("heading", {
+          name: "How Relay says your names",
+          exact: true,
+        }),
+      }),
+      confirmButton = pronunciationSection.getByRole("button", {
+        name: "Yes, that’s right",
+        exact: true,
+      });
+    await expect(brandName).toBeVisible();
+    await expect(pronunciationSection).toBeVisible();
+    await expect(confirmButton).toBeVisible();
+    if (expectedBrand) {
+      await expect(brandName).toContainText(expectedBrand.name);
+      await expect(
+        pronunciationSection.getByText(
+          expectedBrand.pronunciation || "No pronunciation saved.",
+          { exact: true },
+        ),
+      ).toBeVisible();
+      if (expectedBrand.confirmed) {
+        await expect(
+          pronunciationSection.getByText(
+            "Confirmed for the currently available text and audio.",
+            { exact: true },
+          ),
+        ).toBeVisible();
+        await expect(confirmButton).toBeDisabled();
+      } else {
+        await expect(
+          pronunciationSection.getByText(
+            "Confirmed for the currently available text and audio.",
+            { exact: true },
+          ),
+        ).toHaveCount(0);
+        if (expectedBrand.pronunciation)
+          await expect(confirmButton).toBeEnabled();
+        else await expect(confirmButton).toBeDisabled();
+      }
+    }
+  }
+  await targetPage.screenshot({
     path: path.join(out, `${name}.png`),
     fullPage: true,
   });
   await writeFile(
     path.join(out, `${name}.aria.txt`),
-    await page.locator("body").ariaSnapshot(),
+    await targetPage.locator("body").ariaSnapshot(),
   );
 }
-async function action(label, fn) {
-  events.push({ label, phase: "before", path: new URL(page.url()).pathname });
+async function action(label, fn, targetPage = page) {
+  events.push({
+    label,
+    phase: "before",
+    path: new URL(targetPage.url()).pathname,
+  });
   await fn();
-  events.push({ label, phase: "after", path: new URL(page.url()).pathname });
+  events.push({
+    label,
+    phase: "after",
+    path: new URL(targetPage.url()).pathname,
+  });
 }
-async function api(url) {
-  const r = await page.evaluate(async (u) => {
+async function api(url, targetPage = page) {
+  const r = await targetPage.evaluate(async (u) => {
     const x = await fetch(u, { cache: "no-store" });
     return { status: x.status, body: await x.json() };
   }, url);
@@ -306,6 +363,221 @@ try {
         .filter({ has: page.getByText(savedName, { exact: true }) }),
     ).toBeVisible();
     await capture("brand-profile-saved-reloaded");
+    const pronunciationSection = page.locator("section").filter({
+      has: page.getByRole("heading", {
+        name: "How Relay says your names",
+        exact: true,
+      }),
+    });
+    const pronunciation = `zee-ya ${runId}`;
+    const savePronunciationResponse = page.waitForResponse(
+      (r) =>
+        r.request().method() === "PUT" &&
+        new URL(r.url()).pathname.endsWith("/pronunciation"),
+    );
+    await action("save pronunciation text", async () => {
+      await pronunciationSection
+        .getByRole("button", { name: "Edit", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", { name: "Pronunciation" });
+      await dialog
+        .getByRole("textbox", { name: "Pronunciation", exact: true })
+        .fill(pronunciation);
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      const response = await savePronunciationResponse;
+      if (!response.ok())
+        throw Error(`Pronunciation save returned HTTP ${response.status()}`);
+    });
+    await expect(
+      page.getByText("Brand details saved.", { exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    let pronunciationState = await api(profilePath);
+    if (
+      pronunciationState.pronunciation?.text?.value !== pronunciation ||
+      pronunciationState.pronunciation?.confirmedFingerprint !== null ||
+      pronunciationState.pronunciation?.confirmedAt !== null
+    )
+      throw Error("Pronunciation text did not persist as unconfirmed");
+    await capture("brand-pronunciation-text-saved-reloaded", page, {
+      name: savedName,
+      pronunciation,
+      confirmed: false,
+    });
+
+    const confirmPronunciationResponse = page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" &&
+        new URL(r.url()).pathname.endsWith("/pronunciation"),
+    );
+    await action("confirm pronunciation text", async () => {
+      await page
+        .getByRole("button", { name: "Yes, that’s right", exact: true })
+        .click();
+      const response = await confirmPronunciationResponse;
+      if (!response.ok())
+        throw Error(
+          `Pronunciation confirmation returned HTTP ${response.status()}`,
+        );
+    });
+    await expect(
+      pronunciationSection.getByText(
+        "Confirmed for the currently available text and audio.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await page.reload();
+    pronunciationState = await api(profilePath);
+    if (
+      pronunciationState.pronunciation?.confirmedFingerprint === null ||
+      !pronunciationState.pronunciation?.confirmedAt
+    )
+      throw Error("Pronunciation confirmation did not persist after reload");
+    await expect(
+      page.getByText("Confirmed for the currently available text and audio.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await capture("brand-pronunciation-confirmed-reloaded", page, {
+      name: savedName,
+      pronunciation,
+      confirmed: true,
+    });
+
+    const revisedPronunciation = `zee-yah ${runId}`;
+    const revisePronunciationResponse = page.waitForResponse(
+      (r) =>
+        r.request().method() === "PUT" &&
+        new URL(r.url()).pathname.endsWith("/pronunciation"),
+    );
+    await action("edit confirmed pronunciation text", async () => {
+      await pronunciationSection
+        .getByRole("button", { name: "Edit", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", { name: "Pronunciation" });
+      await dialog
+        .getByRole("textbox", { name: "Pronunciation", exact: true })
+        .fill(revisedPronunciation);
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      const response = await revisePronunciationResponse;
+      if (!response.ok())
+        throw Error(`Pronunciation edit returned HTTP ${response.status()}`);
+    });
+    await page.reload();
+    pronunciationState = await api(profilePath);
+    if (
+      pronunciationState.pronunciation?.text?.value !== revisedPronunciation ||
+      pronunciationState.pronunciation?.confirmedFingerprint !== null ||
+      pronunciationState.pronunciation?.confirmedAt !== null
+    )
+      throw Error("Editing pronunciation did not invalidate confirmation");
+    await expect(
+      page.getByText("Confirmed for the currently available text and audio.", {
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await capture("brand-pronunciation-edit-invalidated", page, {
+      name: savedName,
+      pronunciation: revisedPronunciation,
+      confirmed: false,
+    });
+
+    const reconfirmPronunciationResponse = page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" &&
+        new URL(r.url()).pathname.endsWith("/pronunciation"),
+    );
+    await action("reconfirm revised pronunciation", async () => {
+      await page
+        .getByRole("button", { name: "Yes, that’s right", exact: true })
+        .click();
+      const response = await reconfirmPronunciationResponse;
+      if (!response.ok())
+        throw Error(
+          `Pronunciation reconfirmation returned HTTP ${response.status()}`,
+        );
+    });
+    await expect(
+      page.getByText("Confirmed for the currently available text and audio.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    const renameBrandResponse = page.waitForResponse(
+      (r) =>
+        r.request().method() === "PATCH" &&
+        new URL(r.url()).pathname.endsWith("/profile"),
+    );
+    await action(
+      "change Brand name after pronunciation confirmation",
+      async () => {
+        await page
+          .locator("button.brand-field")
+          .filter({ has: page.getByText(savedName, { exact: true }) })
+          .click();
+        const dialog = page.getByRole("dialog", { name: "Name" });
+        await dialog
+          .getByRole("textbox", { name: "Name", exact: true })
+          .fill(`Renamed Brand ${runId}`);
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        const response = await renameBrandResponse;
+        if (!response.ok())
+          throw Error(`Brand name save returned HTTP ${response.status()}`);
+      },
+    );
+    await page.reload();
+    pronunciationState = await api(profilePath);
+    if (
+      pronunciationState.fields.name?.value !== `Renamed Brand ${runId}` ||
+      pronunciationState.pronunciation?.text?.value !== revisedPronunciation ||
+      pronunciationState.pronunciation?.confirmedFingerprint !== null ||
+      pronunciationState.pronunciation?.confirmedAt !== null
+    )
+      throw Error(
+        "Changing Brand name did not invalidate pronunciation confirmation",
+      );
+    await capture("brand-name-edit-invalidated-pronunciation", page, {
+      name: `Renamed Brand ${runId}`,
+      pronunciation: revisedPronunciation,
+      confirmed: false,
+    });
+
+    const restoreBrandNameResponse = page.waitForResponse(
+      (r) =>
+        r.request().method() === "PATCH" &&
+        new URL(r.url()).pathname.endsWith("/profile"),
+    );
+    await action("restore Brand name", async () => {
+      await page
+        .locator("button.brand-field")
+        .filter({
+          has: page.getByText(`Renamed Brand ${runId}`, { exact: true }),
+        })
+        .click();
+      const dialog = page.getByRole("dialog", { name: "Name" });
+      await dialog
+        .getByRole("textbox", { name: "Name", exact: true })
+        .fill(savedName);
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      const response = await restoreBrandNameResponse;
+      if (!response.ok())
+        throw Error(`Brand name restore returned HTTP ${response.status()}`);
+    });
+    await page.reload();
+    pronunciationState = await api(profilePath);
+    if (
+      pronunciationState.fields.name?.value !== savedName ||
+      pronunciationState.pronunciation?.confirmedFingerprint !== null ||
+      pronunciationState.pronunciation?.confirmedAt !== null
+    )
+      throw Error(
+        "Restoring Brand name unexpectedly restored pronunciation confirmation",
+      );
+    await capture("brand-name-restored-pronunciation-unconfirmed", page, {
+      name: savedName,
+      pronunciation: revisedPronunciation,
+      confirmed: false,
+    });
+
     const serviceText = `Service text ${runId}`;
     await page.goto(`${state.url}/brand/products`);
     await page.getByRole("button", { name: "A service", exact: true }).click();
@@ -600,6 +872,153 @@ try {
       ),
     );
   });
+
+  if (!primaryId || !profilePath) {
+    results.push({
+      id: "brand-second-session",
+      status: "blocked",
+      error: "Primary workspace setup did not complete.",
+    });
+  } else {
+    await test("brand-second-session", async () => {
+      secondSessionContext = await browser.newContext({
+        viewport: { width: 1440, height: 1000 },
+      });
+      secondSessionPage = await secondSessionContext.newPage();
+      secondSessionPage.setDefaultTimeout(45000);
+      secondSessionPage.on("pageerror", (e) => errors.push(e.message));
+      secondSessionPage.on("response", (r) => {
+        const u = new URL(r.url());
+        if (
+          u.origin === state.url &&
+          /^\/api\/(?:brand|identity)\//.test(u.pathname)
+        )
+          network.push({
+            method: r.request().method(),
+            path: u.pathname,
+            status: r.status(),
+            session: "second",
+          });
+      });
+      await setupClerkTestingToken({ page: secondSessionPage });
+      await action(
+        "sign in again through a second browser context",
+        async () => {
+          await secondSessionPage.goto(`${state.url}/sign-in`);
+          await secondSessionPage
+            .getByRole("textbox", { name: /email address/i })
+            .fill(email);
+          await secondSessionPage
+            .getByRole("button", { name: "Continue", exact: true })
+            .click();
+          await secondSessionPage
+            .getByRole("textbox", { name: /password/i })
+            .fill(password);
+          await secondSessionPage
+            .getByRole("button", { name: /^(Continue|Sign in)$/i })
+            .click();
+          const secondOtp = secondSessionPage.getByRole("textbox", {
+            name: "Enter verification code",
+            exact: true,
+          });
+          await expect
+            .poll(
+              async () =>
+                !new URL(secondSessionPage.url()).pathname.startsWith(
+                  "/sign-in",
+                ) ||
+                (await secondOtp.isVisible().catch(() => false)) ||
+                (await secondSessionPage
+                  .getByText(org.name, { exact: true })
+                  .isVisible()
+                  .catch(() => false)),
+            )
+            .toBeTruthy();
+          if (await secondOtp.isVisible().catch(() => false)) {
+            await secondSessionPage.waitForFunction(() => {
+              const verification =
+                globalThis.Clerk?.client?.signIn?.secondFactorVerification;
+              return (
+                verification?.strategy === "email_code" &&
+                verification.status === "unverified" &&
+                verification.error === null
+              );
+            });
+            await secondOtp.fill("424242");
+          }
+          await expect
+            .poll(
+              async () =>
+                !new URL(secondSessionPage.url()).pathname.startsWith(
+                  "/sign-in",
+                ) ||
+                (await secondSessionPage
+                  .getByText(org.name, { exact: true })
+                  .isVisible()
+                  .catch(() => false)),
+            )
+            .toBeTruthy();
+          if (new URL(secondSessionPage.url()).pathname.startsWith("/sign-in"))
+            await secondSessionPage
+              .getByText(org.name, { exact: true })
+              .click();
+          await secondSessionPage.waitForURL(
+            (u) => !u.pathname.startsWith("/sign-in"),
+          );
+        },
+        secondSessionPage,
+      );
+      await secondSessionPage.goto(`${state.url}/brand`);
+      await expect(
+        secondSessionPage.locator("button.workspace-select"),
+      ).toContainText(primaryName);
+      const secondSessionProfile = await api(profilePath, secondSessionPage);
+      if (
+        secondSessionProfile.fields.name?.value !== `Saved Brand ${runId}` ||
+        secondSessionProfile.pronunciation?.text?.value !==
+          `zee-yah ${runId}` ||
+        secondSessionProfile.pronunciation?.confirmedFingerprint !== null ||
+        secondSessionProfile.pronunciation?.confirmedAt !== null
+      )
+        throw Error(
+          "A fresh authorized session did not read the saved unconfirmed Brand pronunciation state",
+        );
+      await expect(
+        secondSessionPage.getByText(
+          "Confirmed for the currently available text and audio.",
+          { exact: true },
+        ),
+      ).toHaveCount(0);
+      await expect(
+        secondSessionPage.getByRole("button", {
+          name: "Yes, that’s right",
+          exact: true,
+        }),
+      ).toBeEnabled();
+      await capture(
+        "brand-second-session-pronunciation-unconfirmed",
+        secondSessionPage,
+        {
+          name: `Saved Brand ${runId}`,
+          pronunciation: `zee-yah ${runId}`,
+          confirmed: false,
+        },
+      );
+      await writeFile(
+        path.join(out, "brand-second-session-read.json"),
+        JSON.stringify(
+          {
+            workspaceId: primaryId,
+            profile: secondSessionProfile,
+            authorizedSession:
+              "fresh Clerk sign-in for the same disposable test user",
+          },
+          null,
+          2,
+        ),
+      );
+    });
+  }
 } catch (e) {
   results.push({ id: "brand-setup", status: "failed", error: e.message });
   await writeFile(
@@ -615,6 +1034,7 @@ try {
     path.join(out, "brand-browser-errors.json"),
     JSON.stringify(errors, null, 2),
   );
+  await secondSessionContext?.close().catch(() => {});
   await context?.close().catch(() => {});
   await browser?.close().catch(() => {});
   await cleanupAuth();

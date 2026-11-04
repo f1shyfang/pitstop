@@ -88,7 +88,7 @@ def launch(path):
         # Copy current tracked bytes, including uncommitted tracked edits. No .env or .next.
         files = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
         for name in filter(None, files):
-            if name.startswith('apps/web/public/'):
+            if name.startswith(('apps/web/public/', 'vods_to_process/')):
                 continue
             source = ROOT / name
             if not source.is_file() or any(p in {'.env', '.env.local', 'node_modules', '.next'} for p in Path(name).parts):
