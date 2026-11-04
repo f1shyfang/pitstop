@@ -152,31 +152,40 @@ describe("outbound strict provider boundary", () => {
     });
     expect(dispatched.tools).toBeUndefined();
     expect(dispatched.system).toContain("untrusted data");
+    expect(dispatched.system).toContain("Product authorship claims");
+    expect(dispatched.system).toContain(
+      "Merely offering the product or being its founder does not establish authorship",
+    );
     expect(dispatched.system).toContain("complete product evidence");
     expect(dispatched.system).toContain("at most 200 Unicode code points");
     expect(dispatched.system).toContain(
-      "two short, complete English sentences",
-    );
-    expect(dispatched.system).toContain("Refer to the recipient's role as");
-    expect(dispatched.system).toContain(
-      "without presuming the recipient's interest",
+      "one or two short, complete, natural English sentences",
     );
     expect(dispatched.system).toContain(
-      "Plan and write the complete ask first",
+      "one concrete supplied professional role or function",
+    );
+    expect(dispatched.system).toContain(
+      'A company name or generic "your role" or "your work" alone is not a recipient anchor',
+    );
+    expect(dispatched.system).toContain(
+      "without assuming any recipient need, pain, interest, use, fit, or situation",
+    );
+    expect(dispatched.system).toContain(
+      "integrate the offer, anchor, and ask in one question",
     );
     expect(dispatched.system).toContain(
       "Aim for at most 160 Unicode code points",
     );
-    expect(dispatched.system).toContain("Remove filler such as");
+    expect(dispatched.system).toContain("Remove filler.");
     expect(dispatched.system).toContain(
-      "Do not weaken the requested call to action",
+      "Keep the call-to-action outcome intact",
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v6:bc2ce96d1b06c23f4e248aab7fb0176f",
+      "outbound-grounded-en-v8:85947fa59056091f962f11350e93f38f",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v3:7b2019a3011491afd30f02c26bf135d2",
+      "outbound-semantic-en-v4:a0da0d2d58f1303d42606ccfa9c354f2",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -201,10 +210,10 @@ describe("outbound strict provider boundary", () => {
     });
     expect(result.ok).toBe(true);
     expect(generate.mock.calls[0][0].system).toContain(
-      "two short, complete English sentences",
+      "one or two short, complete, natural English sentences",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v6:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v8:[a-f0-9]{32}$/,
     );
   });
   it("keeps the connection-request note composer out of existing-connection generation", async () => {
@@ -229,11 +238,12 @@ describe("outbound strict provider boundary", () => {
     expect(result.ok).toBe(true);
     const dispatched = generate.mock.calls[0][0];
     expect(dispatched.system).toContain("complete product evidence");
+    expect(dispatched.system).toContain("Product authorship claims");
     expect(dispatched.system).not.toContain(
-      "two short, complete English sentences",
+      "one or two short, complete, natural English sentences",
     );
     expect(dispatched.system).not.toContain(
-      "use only one supplied recipient anchor",
+      'A company name or generic "your role" or "your work" alone is not a recipient anchor',
     );
   });
   it("preserves complete note examples in the requested headroom with a full CTA", async () => {
@@ -487,10 +497,15 @@ it.each([undefined, "Would a checklist example be useful?"])(
     expect(JSON.parse(sent.prompt).task).toBe(
       text === undefined ? "context_consistency" : "message_claims",
     );
-    if (text === undefined)
+    if (text === undefined) {
       expect(sent.system).toContain("missing text is expected");
-    else {
-      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v3");
+      expect(sent.system).not.toContain("Product authorship claims");
+    } else {
+      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v4");
+      expect(sent.system).toContain("Product authorship claims");
+      expect(sent.system).toContain(
+        "When reviewing message text, block unsupported product-authorship claims",
+      );
       expect(sent.system).toContain(
         "Judge semantic support rather than exact wording",
       );

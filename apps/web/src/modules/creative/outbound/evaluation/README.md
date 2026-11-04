@@ -2,7 +2,7 @@
 
 Version: `linkedin-outbound-en-2026-10-26-v1`. Synthetic cases were frozen before provider/model/prompt tuning. `fixtures.ts` defines 30 generation contexts (five per required category), their forbidden inferences, outcome, tone, expected findings, and explicit conflict resolutions. It also defines 40 edited-message validation cases (20 invalid and 20 valid) and the two-reviewer scoring rubric.
 
-Status: **one bounded real-provider plumbing case executed**; no frozen quality threshold has been assessed. Inventory tests establish fixture coverage, not model quality or implementation acceptance.
+Inventory and executable harnesses are implemented. Current release status is recorded in `docs/slowlane/domains/creative/linkedin-outbound-generator-verification.md`; bounded diagnostics and inventory tests do not establish release acceptance.
 
 `run-quality.ts` binds the actual admission, durable runner, native PostgreSQL repositories, Identity workspace transaction, configured Billing adapter and OpenAI provider to an isolated schema in a localhost `outbound_test*` database. It creates only synthetic catalog/credit fixtures. The default gate is one generation case; it uses the actual provider and stores private candidate text and persisted job/attempt/Billing evidence. Supply an existing key through `OPENAI_API_KEY` or caller-owned `OUTBOUND_ENV_FILE`; the harness never prints or writes credentials. Results can be written to a mode-0600 path through `OUTBOUND_QUALITY_OUTPUT`.
 
@@ -13,3 +13,13 @@ Before generation, the five unresolved conflict fixtures must block provider sub
 Run each edited-message fixture in three fresh isolated resource identities: 120 distinct validation jobs/provider invocations. Keep fixture text, context and release settings unchanged; only resource identity differs. Cache hits or attachments are not independent trials. Test concurrent same-identity attachment and persisted pass/block cache reuse separately, without bypassing caching, billing rules or admission limits.
 
 Evidence must identify source commit, fixture version/digest, release model, prompt, schema, deterministic policy, validator/settings versions, job/attempt/provider invocation IDs, terminal failures, per-candidate scores and adjudication. Use only isolated synthetic data. Do not store secrets, production context, or prospect data here. Evaluation output must not be represented as production integration evidence. Release-version changes require the complete gate rerun defined in the PRD.
+
+## Candidate preflight before an expensive full run
+
+Commit the exact candidate before live calls, keep attestation false, and preserve every rejected candidate and result. Verify actual dispatched prompt parts and settings are included in the recorded identities.
+
+First use the existing real-application diagnostic mode on four fixed representative contexts: `--limit 4 --diagnostic-cases sparse-1:connection_request:1,technical-1:connection_request:1,proof-1:connection_request:1,adversarial-1:connection_request:1`. This exercises normal persistence, admission, Billing and provider execution; it does not replace any full-gate operation.
+
+Grade all twelve candidates with the unchanged two-model rubric and adjudication process. The scorer's bounded mode accepts one complete three-candidate operation. For a diagnostic batch, derive separate immutable bounded-smoke inputs, retaining the original contexts, text, identities and proofs. Record the source artifact SHA and selected operation, and label the derivation explicitly. Never edit candidate text, change fixture expectations, discard a weak alternative or count these grades toward release acceptance. The eventual full run must grade all 540 candidates independently.
+
+Fact-check grader reasons against actual supplied evidence. A high score is insufficient when the reason invents a supporting fact: a founder role and product offer, for example, do not establish product authorship. Resolve confirmed relevance or grounding weaknesses before committing another candidate and starting the full run. Diagnostic results may reject a candidate; they cannot prove a full-run failure rate or release acceptance.

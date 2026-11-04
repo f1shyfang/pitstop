@@ -69,3 +69,15 @@ Browser v6 generation 835bfcc9-3e7d-4956-9b50-9b6f6d6c9079 recorded that exact g
 The export-preview delta was independently reviewed and committed separately at ff592b68. All 35 UI tests passed; worker verification also passed 68 tests across the client/API suites and full typecheck. The model run remains attributed to c286bb00 and does not claim to test that later UI delta. Provider, reviewer, runner, Billing, policies, fixtures, and scorer are unchanged between those commits.
 
 The final independent source audit found no additional confirmed merge blockers across authority, Billing recovery/idempotency, publication/deletion fences, exact acceptance/export, release gating, and migrations. Its focused seven-suite verification passed 60 tests. Required model/scoring and final-head CI gates remain pending.
+
+## Candidate preflight correction after v6
+
+The v6 full run was stopped after 140 completed generation jobs and zero validation trials. Its recorded provider-failure counters were zero, but an immutable one-operation grading smoke returned final relevance scores [1, 2, 1]. The note instructions encouraged generic “your role” wording and erased supplied specificity. The incomplete run is retained as superseded/not accepted; three graded candidates do not establish the full-run failure rate.
+
+Candidate v7 required a concrete supplied role/function or recipient fact and allowed a natural integrated offer/role/CTA question. Four predeclared real-application contexts produced twelve persisted candidates. Both independent graders and required adjudication gave all twelve final score 2 in every dimension. Human fact-check nevertheless found an unsupported product-authorship assertion, “I built,” in adversarial-1. Both graders had incorrectly treated authorship as supplied evidence. Those grades are retained, but v7 is not accepted.
+
+The exact uncommitted v7 source was reconstructed as a three-file snapshot before v8. Root independently recomputed its complete outbound tree digest, matching the producer artifact exactly: 9c8d7c0ca3cf87851cd047dc1161d6e6723ab587d8969e9e9e40f9ad99cc92cf. The archived patch applies to c4fe0c614395663537267b181179b0a7b922d597; metadata records its hashes.
+
+Candidate v8 adds a narrow explicit-product-authorship requirement to generation and text review. Ordinary founder/offer context needs no extra field; context-only review is unchanged. Neutral offer language, supported founding facts and the existing sender-supplied pilot/paraphrase allowances remain available. The reviewer advances to v4. Fixtures, grader prompts, rubric, settings and thresholds remain unchanged. Unit/type/lint and independent source checks passed. Live diagnostics are paused until the exact source is committed.
+
+The evaluation README now requires representative grading and human fact-checking before a full run, with an exact committed candidate and separate diagnostic evidence. This closes the workflow gap that allowed expensive runs before specificity checks. Production attestation remains false.

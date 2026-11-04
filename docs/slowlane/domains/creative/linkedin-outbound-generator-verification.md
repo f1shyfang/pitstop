@@ -1,12 +1,20 @@
-# Current completion run — 30 October 2026
+# Current completion run — 5 November 2026
 
-PR #26 now targets main. Current implementation adds the canonical outbound migration, durable repositories/admission/worker, real Billing settlement and restricted financial cleanup, strict configured provider adapters, authorized APIs, resumable Studio editing and regression tests. The former canonical-metadata HOLD and unregistered-preview statements below describe the historical foundation checkpoint.
+PR #26 targets main. The implementation now includes the canonical additive migration, workspace-scoped persisted resources and revisions, durable admission/worker recovery, real Billing settlement and restricted cleanup, configured provider adapters, authorized APIs, resumable Studio editing, semantic review, exact acceptance and identity-bound approved export.
 
-Implementation checks on this run: repository lint passed; web typecheck passed; focused outbound/Billing/Identity suite passed 160 tests across 24 files against isolated PostgreSQL, with one deliberately opt-in real-evaluation test skipped. Those checks are not full release acceptance.
+Main e95f246f is reconciled. Its relay migration and historical snapshot/journal are preserved; outbound is `0018_linkedin_outbound`, journal index 12, snapshot 0012. Canonical migration tests passed 3/3 and serial native persistence/content/Billing tests passed 19/19. Independent source review found no additional confirmed blockers and passed 60 focused tests. Provider/runtime tests passed 34/34; final export UI review passed 35/35. Typecheck and scoped lint passed. These are implementation checks, not the full model gate.
 
-**Do not merge yet.** The complete frozen 180-generation/540-candidate and 120-independent-validation gates, independent scoring, browser acceptance and final CI remain pending. Production generation stays hard-disabled until source acceptance is recorded. No production database migration, deployment or live price configuration occurred.
+Browser verification covered queued-job reload/resumption, one reservation/provider attempt, zero-credit review, advisory acknowledgment and exact acceptance, context adoption/invalidation, bounded GET-only status recovery, cross-workspace isolation and unavailable-resource handling. The approved preview's native selection/copy/paste path matched a distinct 147-character accepted revision exactly; local edits hid the preview. Automatic clipboard readback in the in-app host remains inconclusive and is not reported as a pass. The selectable preview is available regardless of clipboard success or denial.
 
-Current decision trail and acceptance plan: `docs/verification/linkedin-outbound-ready-20261030/`. Private synthetic evaluation artifacts remain outside Git; their eventual sanitized acceptance summary will identify source/version hashes and all failures.
+The v6 model candidate c286bb00 is superseded. Its full run was stopped after 140 completed generation jobs and zero validation trials when a separate bounded grading smoke exposed weak specificity. That sample does not establish a full-run failure rate. V7 representative outputs received top grades, but human fact-check found an unsupported product-authorship assertion that both graders missed. Both candidates and their negative evidence are retained.
+
+Candidate v8 addresses that narrow origin-claim gap in generation and text review, while preserving context-only review, grounded paraphrases and sender-supplied pilot ownership. It requires new bounded semantic checks and representative grading before a fresh full run. No fixture, grader prompt, rubric, setting or threshold is changed.
+
+**Do not merge yet.** The complete 180-generation/540-candidate and 120-independent-validation gate must run from clean committed candidate source, then all 540 candidates must pass the unchanged two-independent-grader/adjudication protocol and required thresholds. Required CI must pass on the final head. Production attestation remains false until the release gates pass.
+
+Earlier incomplete runs, malformed-copy examples and bounded diagnostics are retained. Diagnostics are not acceptance evidence. A browser-generated v6 relevance assertion was blocked by semantic review; the later manual correction/export proof does not replace grading generated candidates. No negative is relabeled as a pass.
+
+Current plan, decisions and evidence: `docs/verification/linkedin-outbound-ready-20261030/`, especially `resume-nov4.md`. Full runtime artifacts are being written under `/Users/mf/.codex/verification/linkedin-outbound/` and will be recorded in the final acceptance summary. The current status above supersedes the historical checkpoint below.
 
 ## Historical foundation checkpoint
 

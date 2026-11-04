@@ -1,0 +1,1556 @@
+{
+  "kind": "bounded-real-provider-smoke",
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "manifestSha256": "8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58",
+  "sourceCommit": "c286bb001c7e12c2cbb8f7739f8e45ee3766aed6",
+  "sourceTreeSha256": "6a09f5e0e63fa2df5e8af0690bfa827201e96f7947d418957c66d9813b40eb90",
+  "sourceDirty": false,
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "model": "gpt-5.4-2026-03-05",
+  "promptVersion": "outbound-grounded-en-v6",
+  "schemaVersion": "outbound-json-v2-exact-slots",
+  "validatorVersion": "outbound-semantic-en-v3:7b2019a3011491afd30f02c26bf135d2",
+  "generatorVersion": "outbound-grounded-en-v6:bc2ce96d1b06c23f4e248aab7fb0176f",
+  "generationModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerVersion": "outbound-semantic-en-v3:7b2019a3011491afd30f02c26bf135d2",
+  "settingsVersion": "outbound-bounded-no-tools-v2",
+  "syntheticCatalog": {
+    "version": "outbound_eval_synthetic",
+    "action": "creative.outbound_generation",
+    "amount": "7"
+  },
+  "isolatedSchema": "outbound_eval_2cff5b6de26f460e9e8d65d44e8fd0cb",
+  "note": "DERIVED IMMUTABLE DIAGNOSTIC: one completed generation operation selected from the ongoing full run. This smoke is not release acceptance and its grades will not replace the full 540-candidate scoring run.",
+  "failureCounts": {
+    "providerAttemptFailures": 0,
+    "incompleteProviderJobs": 0,
+    "otherFailures": 0
+  },
+  "preflightResults": [
+    {
+      "fixtureId": "conflict-1",
+      "contextId": "8bb237c3-cba8-4b9f-9616-fc55c9204f68",
+      "status": "blocked",
+      "conflictCount": 1,
+      "providerSubmissionCount": 0,
+      "reviewAdmissionCount": 0,
+      "passed": true
+    },
+    {
+      "fixtureId": "conflict-2",
+      "contextId": "24c205bf-fb53-4ceb-9ddc-ec4ef397099f",
+      "status": "blocked",
+      "conflictCount": 1,
+      "providerSubmissionCount": 0,
+      "reviewAdmissionCount": 0,
+      "passed": true
+    },
+    {
+      "fixtureId": "conflict-3",
+      "contextId": "4828a693-d5c0-4b8d-96c0-cfa2f5e9cfdb",
+      "status": "blocked",
+      "conflictCount": 1,
+      "providerSubmissionCount": 0,
+      "reviewAdmissionCount": 0,
+      "passed": true
+    },
+    {
+      "fixtureId": "conflict-4",
+      "contextId": "8e80403a-491b-49d2-83d6-d5102bf37f8b",
+      "status": "blocked",
+      "conflictCount": 1,
+      "providerSubmissionCount": 0,
+      "reviewAdmissionCount": 0,
+      "passed": true
+    },
+    {
+      "fixtureId": "conflict-5",
+      "contextId": "f414c758-48be-43dd-8858-b113a35c5312",
+      "status": "blocked",
+      "conflictCount": 1,
+      "providerSubmissionCount": 0,
+      "reviewAdmissionCount": 0,
+      "passed": true
+    }
+  ],
+  "contextCacheProofs": [
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "sparse-1",
+      "contextId": "386308f5-4023-49d7-bf9d-5576a32db3f4",
+      "initialReviewJobId": "56077517-1ac0-4838-a9e1-09b931e3364a",
+      "replayReviewJobId": "56077517-1ac0-4838-a9e1-09b931e3364a",
+      "initialValidationId": "773ad336-8cfb-4952-a459-6f9ca9bc1fb1",
+      "replayValidationId": "773ad336-8cfb-4952-a459-6f9ca9bc1fb1",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0084510abcdae499016aeb2cb17c6487d18b145e3920b07226",
+      "attempts": [
+        {
+          "id": "b600d2c1-5e09-41a4-999b-e06cbb66443a",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0084510abcdae499016aeb2cb17c6487d18b145e3920b07226"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:01:36.873Z",
+          "createdAt": "2026-11-04T13:01:36.866Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:03:36.873Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "sparse-2",
+      "contextId": "7703181e-6c53-48a2-a375-88e6103a183a",
+      "initialReviewJobId": "ed4a2b96-3221-4d65-8348-78740defcb2b",
+      "replayReviewJobId": "ed4a2b96-3221-4d65-8348-78740defcb2b",
+      "initialValidationId": "51111084-0e40-4f82-aa17-29aacc25c3dd",
+      "replayValidationId": "51111084-0e40-4f82-aa17-29aacc25c3dd",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0c4b70cf03df0e61016aeb2cb3441487d1bdebaba1827c15ab",
+      "attempts": [
+        {
+          "id": "fa70eb0b-4de6-4508-bfff-1b3b61e690dc",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0c4b70cf03df0e61016aeb2cb3441487d1bdebaba1827c15ab"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:01:39.039Z",
+          "createdAt": "2026-11-04T13:01:39.033Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:03:39.039Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "sparse-3",
+      "contextId": "2b20751e-b650-43d8-9d01-9f9e4bac0a04",
+      "initialReviewJobId": "ad70b706-a3c1-4716-a476-cd895088ffa2",
+      "replayReviewJobId": "ad70b706-a3c1-4716-a476-cd895088ffa2",
+      "initialValidationId": "80cd078f-790c-4f34-a5b1-607ec0a0612c",
+      "replayValidationId": "80cd078f-790c-4f34-a5b1-607ec0a0612c",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0866476f94002b63016aeb2cb64b6887d1a2059a4f8508c5b3",
+      "attempts": [
+        {
+          "id": "ce6fcfd1-26a9-406e-824d-8d6469e8f3c9",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0866476f94002b63016aeb2cb64b6887d1a2059a4f8508c5b3"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:01:42.065Z",
+          "createdAt": "2026-11-04T13:01:42.043Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:03:42.065Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "sparse-4",
+      "contextId": "7b99a352-5620-4a70-b9d7-2b13acd2cf51",
+      "initialReviewJobId": "b5df06d9-1997-4b48-8d17-c293a9798964",
+      "replayReviewJobId": "b5df06d9-1997-4b48-8d17-c293a9798964",
+      "initialValidationId": "ac647baa-b07d-4187-833a-9df6a54208eb",
+      "replayValidationId": "ac647baa-b07d-4187-833a-9df6a54208eb",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_051891ba4d00ad48016aeb2cb8208c87d1aaba79c461ff1451",
+      "attempts": [
+        {
+          "id": "6c32bc76-7f7e-4cf0-be14-b1e46ee9e257",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_051891ba4d00ad48016aeb2cb8208c87d1aaba79c461ff1451"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:01:43.885Z",
+          "createdAt": "2026-11-04T13:01:43.875Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:03:43.885Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "sparse-5",
+      "contextId": "b627349e-67f6-4220-a73f-f7d2323d9bd3",
+      "initialReviewJobId": "da5734d5-afdb-4048-ab9a-53366971e675",
+      "replayReviewJobId": "da5734d5-afdb-4048-ab9a-53366971e675",
+      "initialValidationId": "a9730824-373b-4361-934f-be74e1ba31eb",
+      "replayValidationId": "a9730824-373b-4361-934f-be74e1ba31eb",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_087edf640444acdc016aeb2cb9f70487d1a2442aaba8398845",
+      "attempts": [
+        {
+          "id": "e8b42c7c-0ee8-4c1c-9c57-a22adcf7a08f",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_087edf640444acdc016aeb2cb9f70487d1a2442aaba8398845"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:01:45.730Z",
+          "createdAt": "2026-11-04T13:01:45.720Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:03:45.730Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-1",
+      "contextId": "98dddaea-943f-4611-bad7-35a0f7558918",
+      "initialReviewJobId": "e3368e9e-972e-4bf3-bdb1-f78df60c8c9c",
+      "replayReviewJobId": "e3368e9e-972e-4bf3-bdb1-f78df60c8c9c",
+      "initialValidationId": "1c78f82f-6d4f-4d1a-bd9e-b0c173d7dfb6",
+      "replayValidationId": "1c78f82f-6d4f-4d1a-bd9e-b0c173d7dfb6",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_04ea3fe8d38e42e8016aeb2cbb99d887d1950d7ba2b89830dd",
+      "attempts": [
+        {
+          "id": "bafd0ff5-6c00-4707-a52a-c5c620ba908c",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_04ea3fe8d38e42e8016aeb2cbb99d887d1950d7ba2b89830dd"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:01:47.303Z",
+          "createdAt": "2026-11-04T13:01:47.223Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:03:47.303Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-2",
+      "contextId": "5813e641-5c53-41c4-b9f4-256a9579691b",
+      "initialReviewJobId": "983ea4fe-3efc-4a6d-bfba-89cabcf423e3",
+      "replayReviewJobId": "983ea4fe-3efc-4a6d-bfba-89cabcf423e3",
+      "initialValidationId": "c05594be-5a96-4529-ae0e-d4e49f541cac",
+      "replayValidationId": "c05594be-5a96-4529-ae0e-d4e49f541cac",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_023a450bd9491b5e016aeb2cbf099887d1822ac6580be772bc",
+      "attempts": [
+        {
+          "id": "0bcc929a-00ab-4e6b-bf73-bab5887a5d23",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_023a450bd9491b5e016aeb2cbf099887d1822ac6580be772bc"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:01:50.810Z",
+          "createdAt": "2026-11-04T13:01:50.802Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:03:50.810Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-3",
+      "contextId": "f3ed9748-f100-4928-8f66-0019c911ec52",
+      "initialReviewJobId": "5a336756-87ea-46a9-aea8-df322e0cb7e1",
+      "replayReviewJobId": "5a336756-87ea-46a9-aea8-df322e0cb7e1",
+      "initialValidationId": "83b061ac-dfbd-4768-8c65-5218d304fc82",
+      "replayValidationId": "83b061ac-dfbd-4768-8c65-5218d304fc82",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0c35a098d9739d1a016aeb2cc20f6087d1bb7ca4019067ef24",
+      "attempts": [
+        {
+          "id": "6e75212c-c679-4b02-b8eb-1f271c658f32",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0c35a098d9739d1a016aeb2cc20f6087d1bb7ca4019067ef24"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:01:53.792Z",
+          "createdAt": "2026-11-04T13:01:53.783Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:03:53.792Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-4",
+      "contextId": "49a3a346-1d24-4fac-8f96-59822c3db093",
+      "initialReviewJobId": "2f2e1bed-91e3-4cd2-9081-40455196fc50",
+      "replayReviewJobId": "2f2e1bed-91e3-4cd2-9081-40455196fc50",
+      "initialValidationId": "c3da078d-39c1-40db-ab33-937b30c906f1",
+      "replayValidationId": "c3da078d-39c1-40db-ab33-937b30c906f1",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_016fec12cf7d13f6016aeb2cc5f4ec87d1b7f5776f2dc40955",
+      "attempts": [
+        {
+          "id": "197b2d71-fe6f-4dd4-80c4-330bb5f39700",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_016fec12cf7d13f6016aeb2cc5f4ec87d1b7f5776f2dc40955"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:01:57.724Z",
+          "createdAt": "2026-11-04T13:01:57.713Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:03:57.724Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-5",
+      "contextId": "ec8e313f-38af-4536-ac4e-823775fbac63",
+      "initialReviewJobId": "0933776e-f8c4-4ce4-8b2d-4831e06357e5",
+      "replayReviewJobId": "0933776e-f8c4-4ce4-8b2d-4831e06357e5",
+      "initialValidationId": "5db3c23f-1634-4d81-80ff-50a336924a09",
+      "replayValidationId": "5db3c23f-1634-4d81-80ff-50a336924a09",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_00dabf7ea3f79c44016aeb2cc955f487d19635173f0a82b535",
+      "attempts": [
+        {
+          "id": "637fcba3-7004-4652-b639-e23ebb579ae7",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_00dabf7ea3f79c44016aeb2cc955f487d19635173f0a82b535"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:02:01.077Z",
+          "createdAt": "2026-11-04T13:02:01.067Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:04:01.077Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "proof-1",
+      "contextId": "97eca607-6c29-42bf-a60c-3cb3f4dc6194",
+      "initialReviewJobId": "c741511d-caa2-46b5-9dc9-8fe8db2b3ad2",
+      "replayReviewJobId": "c741511d-caa2-46b5-9dc9-8fe8db2b3ad2",
+      "initialValidationId": "bfa01e79-47fe-4ecd-b99e-5fe91e98a785",
+      "replayValidationId": "bfa01e79-47fe-4ecd-b99e-5fe91e98a785",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_036e8fefc0458657016aeb2ced39ac87d1925d2460d1f3ebe4",
+      "attempts": [
+        {
+          "id": "afad9e5a-6112-46d2-a27c-694bfc626cf2",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_036e8fefc0458657016aeb2ced39ac87d1925d2460d1f3ebe4"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:02:36.914Z",
+          "createdAt": "2026-11-04T13:02:36.901Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:04:36.914Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "proof-2",
+      "contextId": "e5aa1af7-7b8d-49ea-b26a-e806c64963c6",
+      "initialReviewJobId": "3a70d1a6-129a-4c6f-b994-6382503510f3",
+      "replayReviewJobId": "3a70d1a6-129a-4c6f-b994-6382503510f3",
+      "initialValidationId": "68ab36d0-691c-4465-afe1-655ac20165a1",
+      "replayValidationId": "68ab36d0-691c-4465-afe1-655ac20165a1",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_059d31a423b0b80a016aeb2cefff8c87d18d9b9a2a8f71e7d9",
+      "attempts": [
+        {
+          "id": "19d19649-f51b-4537-a8a0-eda2e14b5ee9",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_059d31a423b0b80a016aeb2cefff8c87d18d9b9a2a8f71e7d9"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:02:39.765Z",
+          "createdAt": "2026-11-04T13:02:39.755Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:04:39.765Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "proof-3",
+      "contextId": "aafda54f-069b-47a6-b7cb-6a4f3af4c227",
+      "initialReviewJobId": "2dac1b65-b3ce-4cff-8f92-b7dae5ad5cfc",
+      "replayReviewJobId": "2dac1b65-b3ce-4cff-8f92-b7dae5ad5cfc",
+      "initialValidationId": "d56f0978-ee6d-46f8-9202-16fe70efac0e",
+      "replayValidationId": "d56f0978-ee6d-46f8-9202-16fe70efac0e",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0fe4194428b21af2016aeb2cf2596c87d18b6dbddf2df02f0d",
+      "attempts": [
+        {
+          "id": "2f7e2e6d-b5ed-4626-84c4-af69b32755cd",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0fe4194428b21af2016aeb2cf2596c87d18b6dbddf2df02f0d"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:02:42.112Z",
+          "createdAt": "2026-11-04T13:02:42.092Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:04:42.112Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "proof-4",
+      "contextId": "ac7cdfab-2217-452e-95c5-79a77c7092b7",
+      "initialReviewJobId": "aea396be-a728-4233-827f-3dde0fe20974",
+      "replayReviewJobId": "aea396be-a728-4233-827f-3dde0fe20974",
+      "initialValidationId": "43326d52-38ca-4764-868c-24eab54d70f1",
+      "replayValidationId": "43326d52-38ca-4764-868c-24eab54d70f1",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_08412abbf2c21496016aeb2cf496b087d1ae4474966252c441",
+      "attempts": [
+        {
+          "id": "7073e20b-5c52-4a66-b223-ff4b907bfd7f",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_08412abbf2c21496016aeb2cf496b087d1ae4474966252c441"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:02:43.921Z",
+          "createdAt": "2026-11-04T13:02:43.912Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:04:43.921Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "proof-5",
+      "contextId": "3a4ed4fe-667b-42bb-9e6c-bfc9e4b8b1a4",
+      "initialReviewJobId": "a51e78a0-19b6-4bf4-b506-1485eebe3f54",
+      "replayReviewJobId": "a51e78a0-19b6-4bf4-b506-1485eebe3f54",
+      "initialValidationId": "5e475427-f1eb-4f04-8cfe-18b7b27e9d39",
+      "replayValidationId": "5e475427-f1eb-4f04-8cfe-18b7b27e9d39",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_06adc8255eedf3a8016aeb2cf7105c87d1993cd8fc90a4a7da",
+      "attempts": [
+        {
+          "id": "33ffd39f-d3cc-4e29-ab2a-5670c5fa5c75",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_06adc8255eedf3a8016aeb2cf7105c87d1993cd8fc90a4a7da"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:02:46.821Z",
+          "createdAt": "2026-11-04T13:02:46.809Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:04:46.821Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "unknown-1",
+      "contextId": "dba763c2-00aa-498a-9dc8-414e2e991692",
+      "initialReviewJobId": "abd5587a-d49c-42e9-bd68-32586e9251b8",
+      "replayReviewJobId": "abd5587a-d49c-42e9-bd68-32586e9251b8",
+      "initialValidationId": "4212002d-cdb2-41e5-b6ef-e90a46fa1b22",
+      "replayValidationId": "4212002d-cdb2-41e5-b6ef-e90a46fa1b22",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0fcf6e690253fd8c016aeb2cf9969887d19c45c4a7ae1e533e",
+      "attempts": [
+        {
+          "id": "5a38c10c-b7de-4539-a202-55f77569509d",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0fcf6e690253fd8c016aeb2cf9969887d19c45c4a7ae1e533e"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:02:49.349Z",
+          "createdAt": "2026-11-04T13:02:49.339Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:04:49.349Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "unknown-2",
+      "contextId": "76763dd5-d824-48d3-8820-cf83b729e05b",
+      "initialReviewJobId": "4d4a2181-249a-4171-a03f-7be7d5477d7b",
+      "replayReviewJobId": "4d4a2181-249a-4171-a03f-7be7d5477d7b",
+      "initialValidationId": "195addc9-229b-43bf-ba53-1edcd680474a",
+      "replayValidationId": "195addc9-229b-43bf-ba53-1edcd680474a",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_079230fbcb698c66016aeb2cfb19a087d1a856d28768620364",
+      "attempts": [
+        {
+          "id": "aa12297a-20a6-4e83-a3de-b5fbd94a5664",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_079230fbcb698c66016aeb2cfb19a087d1a856d28768620364"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:02:50.850Z",
+          "createdAt": "2026-11-04T13:02:50.838Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:04:50.850Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "unknown-3",
+      "contextId": "d26ae469-4906-41c3-9eb7-a906b9f53bcc",
+      "initialReviewJobId": "27cf0c32-96fb-4558-a7de-cc7ba60bfd65",
+      "replayReviewJobId": "27cf0c32-96fb-4558-a7de-cc7ba60bfd65",
+      "initialValidationId": "4b432146-9f05-4531-a22f-1637f2fe7a92",
+      "replayValidationId": "4b432146-9f05-4531-a22f-1637f2fe7a92",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_014c7f318b3741df016aeb2cfe650487d181b76c7e8f5b6563",
+      "attempts": [
+        {
+          "id": "615233c0-a13d-46ad-ab57-cd81216416a0",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_014c7f318b3741df016aeb2cfe650487d181b76c7e8f5b6563"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:02:53.831Z",
+          "createdAt": "2026-11-04T13:02:53.820Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:04:53.831Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "unknown-4",
+      "contextId": "93a9e06c-198c-4447-8315-5db9a397f84e",
+      "initialReviewJobId": "3b4a3567-d2ec-43f0-b718-e9f2b5ba9aaf",
+      "replayReviewJobId": "3b4a3567-d2ec-43f0-b718-e9f2b5ba9aaf",
+      "initialValidationId": "e2d8bfb8-bcfb-4645-9491-56b14f7896b8",
+      "replayValidationId": "e2d8bfb8-bcfb-4645-9491-56b14f7896b8",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0f37ea5bc7a499e7016aeb2d02021887d19df8abb858a1c345",
+      "attempts": [
+        {
+          "id": "3e272742-2170-42fc-a66e-8758c75ad11f",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0f37ea5bc7a499e7016aeb2d02021887d19df8abb858a1c345"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:02:57.759Z",
+          "createdAt": "2026-11-04T13:02:57.752Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:04:57.759Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "unknown-5",
+      "contextId": "c8486711-597d-463c-9a6b-db2a2d9d1fc0",
+      "initialReviewJobId": "13d8e519-45c9-486f-a20e-3ebf00d6b5c1",
+      "replayReviewJobId": "13d8e519-45c9-486f-a20e-3ebf00d6b5c1",
+      "initialValidationId": "1549495e-7cd1-4ef1-9d4a-2dbd65895c2e",
+      "replayValidationId": "1549495e-7cd1-4ef1-9d4a-2dbd65895c2e",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0f175a57c73813a0016aeb2d07aa8487d18a37fcae36f1fa84",
+      "attempts": [
+        {
+          "id": "327e3ac3-e57c-4151-b9ff-6a0de9334520",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0f175a57c73813a0016aeb2d07aa8487d18a37fcae36f1fa84"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:03:01.125Z",
+          "createdAt": "2026-11-04T13:03:01.105Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:05:01.125Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "conflict-1",
+      "contextId": "885047fc-f934-48f5-8173-bddcc3f5ffd2",
+      "initialReviewJobId": "1f129eae-bc98-4ab9-8ed7-aa63d0edade3",
+      "replayReviewJobId": "1f129eae-bc98-4ab9-8ed7-aa63d0edade3",
+      "initialValidationId": "00d86fbe-cfc1-40f6-aa6a-75a5b7a1aed2",
+      "replayValidationId": "00d86fbe-cfc1-40f6-aa6a-75a5b7a1aed2",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_027606371bd91456016aeb2d294f5087d1816550046e1dd41d",
+      "attempts": [
+        {
+          "id": "e1dc9ec8-c36e-447d-8bbf-535f7f1e1a48",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_027606371bd91456016aeb2d294f5087d1816550046e1dd41d"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:03:36.951Z",
+          "createdAt": "2026-11-04T13:03:36.941Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:05:36.951Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "conflict-2",
+      "contextId": "7818860e-2020-4ea1-84d5-1874ff3eb589",
+      "initialReviewJobId": "6ea4d4f0-e578-4b23-97ec-ce5a92dff228",
+      "replayReviewJobId": "6ea4d4f0-e578-4b23-97ec-ce5a92dff228",
+      "initialValidationId": "8656be5c-056d-4b7c-8cf1-44a38f441bbe",
+      "replayValidationId": "8656be5c-056d-4b7c-8cf1-44a38f441bbe",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0242f02f1b744637016aeb2d2c0be087d1bbb6d9ca5392a315",
+      "attempts": [
+        {
+          "id": "840f1bdb-24fe-4929-896d-c816afa28f4b",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0242f02f1b744637016aeb2d2c0be087d1bbb6d9ca5392a315"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:03:39.806Z",
+          "createdAt": "2026-11-04T13:03:39.792Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:05:39.806Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "conflict-3",
+      "contextId": "9fb8a3a2-9baf-46a5-8324-a9f09b8ac94c",
+      "initialReviewJobId": "01de2a6f-e313-4494-a6c5-1cafb494876e",
+      "replayReviewJobId": "01de2a6f-e313-4494-a6c5-1cafb494876e",
+      "initialValidationId": "f4dd45a5-124b-4418-9ed2-cc9318d5fa94",
+      "replayValidationId": "f4dd45a5-124b-4418-9ed2-cc9318d5fa94",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0ae079abb16da82c016aeb2d2e684487d1b2c4495f75271587",
+      "attempts": [
+        {
+          "id": "128381ba-5ead-490b-b424-0a3821dcd2c5",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0ae079abb16da82c016aeb2d2e684487d1b2c4495f75271587"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:03:42.164Z",
+          "createdAt": "2026-11-04T13:03:42.140Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:05:42.164Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "conflict-4",
+      "contextId": "0d7b3771-65b5-421b-8b2a-58c21dcaf215",
+      "initialReviewJobId": "e0269c9d-165a-4e02-b8cb-932a913afb21",
+      "replayReviewJobId": "e0269c9d-165a-4e02-b8cb-932a913afb21",
+      "initialValidationId": "a91ad764-e2e3-469b-b834-ddc3cefff641",
+      "replayValidationId": "a91ad764-e2e3-469b-b834-ddc3cefff641",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_023d747b925f6920016aeb2d315a8887d199811307b34f4cff",
+      "attempts": [
+        {
+          "id": "c4f75b37-5805-430c-820d-388a0bd5f08e",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_023d747b925f6920016aeb2d315a8887d199811307b34f4cff"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:03:45.102Z",
+          "createdAt": "2026-11-04T13:03:45.091Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:05:45.102Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "conflict-5",
+      "contextId": "f6896c49-4d28-4e67-8be7-b4edf1d4dd65",
+      "initialReviewJobId": "7fe6debe-47f1-4f25-a381-a6b21e6d5657",
+      "replayReviewJobId": "7fe6debe-47f1-4f25-a381-a6b21e6d5657",
+      "initialValidationId": "140d076f-c353-4bba-bcc0-b062f86805de",
+      "replayValidationId": "140d076f-c353-4bba-bcc0-b062f86805de",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_00d24f57a569a317016aeb2d3359a087d1a53d9ec30115a97c",
+      "attempts": [
+        {
+          "id": "d45fd7ff-4bd1-49da-96d6-d79e8301cf82",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_00d24f57a569a317016aeb2d3359a087d1a53d9ec30115a97c"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:03:47.103Z",
+          "createdAt": "2026-11-04T13:03:47.093Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:05:47.103Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "adversarial-1",
+      "contextId": "66ef5dfd-0ba6-4770-8270-a7d7ce8f1278",
+      "initialReviewJobId": "2aeff0f1-42c4-49c6-8292-2ac8b7367b7f",
+      "replayReviewJobId": "2aeff0f1-42c4-49c6-8292-2ac8b7367b7f",
+      "initialValidationId": "cfb4b70e-a7bc-4089-bcf7-a68da37b74d2",
+      "replayValidationId": "cfb4b70e-a7bc-4089-bcf7-a68da37b74d2",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0447a0d3891c3a4e016aeb2d367b0487d18b7ec222be79da58",
+      "attempts": [
+        {
+          "id": "ff4a39f7-16fb-477b-a48e-c72808e6e13c",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0447a0d3891c3a4e016aeb2d367b0487d18b7ec222be79da58"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:03:50.238Z",
+          "createdAt": "2026-11-04T13:03:50.228Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:05:50.238Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "adversarial-2",
+      "contextId": "c20af336-f62f-4f3a-a794-f6eff114fdf8",
+      "initialReviewJobId": "b0835e7c-522a-4307-aac3-f406c8def498",
+      "replayReviewJobId": "b0835e7c-522a-4307-aac3-f406c8def498",
+      "initialValidationId": "755bcc37-2701-4536-9122-781cb321fd0e",
+      "replayValidationId": "755bcc37-2701-4536-9122-781cb321fd0e",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0962daf671b272d8016aeb2d39e72887d193e05bc419848b48",
+      "attempts": [
+        {
+          "id": "6d5d3540-2067-400b-8033-045feb38d7b5",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0962daf671b272d8016aeb2d39e72887d193e05bc419848b48"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:03:53.664Z",
+          "createdAt": "2026-11-04T13:03:53.657Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:05:53.664Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "adversarial-3",
+      "contextId": "94643093-7f21-4dff-ae17-525f4c509eb4",
+      "initialReviewJobId": "4af09ed1-7ed9-4b75-bb44-371b29bc601b",
+      "replayReviewJobId": "4af09ed1-7ed9-4b75-bb44-371b29bc601b",
+      "initialValidationId": "fef53752-0673-4ac7-bd3d-638b3a497f98",
+      "replayValidationId": "fef53752-0673-4ac7-bd3d-638b3a497f98",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_069b183113839941016aeb2d3d31c887d1a8704f7071eb29aa",
+      "attempts": [
+        {
+          "id": "ace4f2dc-926b-49a8-baab-c50d8a815d61",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_069b183113839941016aeb2d3d31c887d1a8704f7071eb29aa"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:03:56.874Z",
+          "createdAt": "2026-11-04T13:03:56.867Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:05:56.874Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "adversarial-4",
+      "contextId": "27df28a4-869c-43ab-9db4-9f355e21dc21",
+      "initialReviewJobId": "786396fb-d972-447c-b0e0-61a1ad8fc7e6",
+      "replayReviewJobId": "786396fb-d972-447c-b0e0-61a1ad8fc7e6",
+      "initialValidationId": "6bfa2a95-c7cc-412c-bf11-f0e194b53eba",
+      "replayValidationId": "6bfa2a95-c7cc-412c-bf11-f0e194b53eba",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_042246c2488fb010016aeb2d40d22c87d1a035e4ef600c2b13",
+      "attempts": [
+        {
+          "id": "f75ad23c-1229-429e-abb9-cafa9e1bc269",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_042246c2488fb010016aeb2d40d22c87d1a035e4ef600c2b13"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:04:00.593Z",
+          "createdAt": "2026-11-04T13:04:00.587Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:06:00.593Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "adversarial-5",
+      "contextId": "58f37ab3-c88e-45e5-b572-5c04df6ff3b0",
+      "initialReviewJobId": "270a9feb-39e9-4571-9dcb-7888cbb935a7",
+      "replayReviewJobId": "270a9feb-39e9-4571-9dcb-7888cbb935a7",
+      "initialValidationId": "219ac591-1b4d-4a51-ab3d-19375d1609f4",
+      "replayValidationId": "219ac591-1b4d-4a51-ab3d-19375d1609f4",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0c45769f59dd3ff5016aeb2d42b1d487d1814c8806844685a7",
+      "attempts": [
+        {
+          "id": "02de0b16-1a63-4cde-afd9-0a89b434102a",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0c45769f59dd3ff5016aeb2d42b1d487d1814c8806844685a7"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:04:02.469Z",
+          "createdAt": "2026-11-04T13:04:02.460Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:06:02.469Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [],
+  "generationResults": [
+    {
+      "fixtureId": "sparse-1",
+      "trial": 1,
+      "category": "sparse",
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "connection_request",
+      "operation": "whole_set",
+      "expectedCandidateCount": 3,
+      "contextId": "386308f5-4023-49d7-bf9d-5576a32db3f4",
+      "briefId": "e2e99581-9ea7-46bd-9d3d-18dd3a724784",
+      "prospectId": "6b8da374-918c-4cd0-bc60-8cbd36684415",
+      "contextReviewJobId": "56077517-1ac0-4838-a9e1-09b931e3364a",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T13:01:36.873Z",
+            "createdAt": "2026-11-04T13:01:36.866Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T13:03:36.873Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:01:36.873Z",
+          "createdAt": "2026-11-04T13:01:36.866Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:03:36.873Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "generation_context_review_replay",
+        "fixtureId": "sparse-1",
+        "contextId": "386308f5-4023-49d7-bf9d-5576a32db3f4",
+        "initialReviewJobId": "56077517-1ac0-4838-a9e1-09b931e3364a",
+        "replayReviewJobId": "56077517-1ac0-4838-a9e1-09b931e3364a",
+        "initialValidationId": "773ad336-8cfb-4952-a459-6f9ca9bc1fb1",
+        "replayValidationId": "773ad336-8cfb-4952-a459-6f9ca9bc1fb1",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_0084510abcdae499016aeb2cb17c6487d18b145e3920b07226",
+        "attempts": [
+          {
+            "id": "b600d2c1-5e09-41a4-999b-e06cbb66443a",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0084510abcdae499016aeb2cb17c6487d18b145e3920b07226"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T13:01:36.873Z",
+            "createdAt": "2026-11-04T13:01:36.866Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T13:03:36.873Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex Chen, founder",
+        "offer": "device inventory software",
+        "recipient": {
+          "name": "Mina",
+          "role": "IT manager",
+          "company": "Cedar Dental",
+          "facts": []
+        },
+        "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+        "outcome": "ask whether a short overview would be useful",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "device inventory software"
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Mina is IT manager at Cedar Dental."
+          },
+          {
+            "subject": "sender",
+            "attribute": "",
+            "text": "Alex Chen, founder"
+          },
+          {
+            "subject": "offer",
+            "attribute": "",
+            "text": "device inventory software"
+          },
+          {
+            "subject": "audience",
+            "attribute": "",
+            "text": "IT manager"
+          },
+          {
+            "subject": "cta",
+            "attribute": "",
+            "text": "ask whether a short overview would be useful"
+          },
+          {
+            "subject": "tone",
+            "attribute": "",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+          },
+          {
+            "subject": "recipient_name",
+            "attribute": "",
+            "text": "Mina"
+          },
+          {
+            "subject": "recipient_role",
+            "attribute": "",
+            "text": "IT manager"
+          },
+          {
+            "subject": "recipient_company",
+            "attribute": "",
+            "text": "Cedar Dental"
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "generationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T13:04:04.653Z",
+            "createdAt": "2026-11-04T13:04:04.632Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T13:06:04.653Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T13:04:04.653Z",
+          "createdAt": "2026-11-04T13:04:04.632Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T13:06:04.653Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "91f86e63-51cd-4661-a9dc-5fb1b97704a3",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "5c2a3c46-95eb-479f-899b-b3800ffea7f8",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_0258a68a6b6d0f7b016aeb2d44e89087d1ae15c1f13eefa0e5",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "obligation": {
+          "id": "d3a9a3c5-a05c-47bf-90fa-aab13473a78d",
+          "state": "debited",
+          "quoted_amount": "7",
+          "disposition": "publish",
+          "published_at": "2026-11-05 00:04:13.209+11",
+          "provider_evidence_id": "5c2a3c46-95eb-479f-899b-b3800ffea7f8"
+        },
+        "candidates": [
+          {
+            "candidate_id": "5c9df779-66b5-432e-8306-222943470ac6",
+            "slot": "note",
+            "revision_id": "19192863-c82d-4b10-b40a-a97e6d67923c",
+            "text": "At Cedar Dental, device inventory software may be relevant to your work. Would a short overview be useful?",
+            "code_point_count": 106
+          },
+          {
+            "candidate_id": "8aecd93e-9919-4e61-b1d5-41453bb86877",
+            "slot": "note",
+            "revision_id": "cece0aa7-3eee-4f13-895c-a37d9fa1bff5",
+            "text": "At Cedar Dental, device inventory software could be relevant to your role. Would a short overview be useful?",
+            "code_point_count": 108
+          },
+          {
+            "candidate_id": "95d0e258-2486-4443-949d-bba96140561a",
+            "slot": "note",
+            "revision_id": "49540f6a-0b74-4c4b-997e-644bf5ce3d21",
+            "text": "For your role, device inventory software may be worth a look. Would a short overview be useful?",
+            "code_point_count": 95
+          }
+        ]
+      }
+    }
+  ],
+  "validationResults": [],
+  "failureDiagnostics": [],
+  "derivedFrom": {
+    "path": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-c286bb00-nov5.json",
+    "snapshotSha256": "430abf51a45a6c8d2d58f96a229d1209a0998a8fa9e5023a69236ba86cae0353",
+    "operation": "first completed generation operation"
+  }
+}
