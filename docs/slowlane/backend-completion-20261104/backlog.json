@@ -5706,6 +5706,21 @@
       },
       "remaining_verification_notes": [
         "Workspace creation UI settings.tsx:create currently generates operationId per click. Before accepting complete create/retry workflow, reproduce uncertain-response retry: same user intent must not create another workspace/consume another permanent slot. Native exact-key replay does not establish client key retention. Bounded UI ownership/reproduction is queued after current backend increment; this is not permission to alter auth/session fences."
+      ],
+      "increment_evidence": [
+        {
+          "pr": 96,
+          "head": "470e9334c22cbd3438d5ac41f2d489e4c8686f49",
+          "status": "draft_independent_review_ci_browser_pending",
+          "baseline": "Main91d97a85 actualPOST200/workspace1/grant0/slot0 reproduced",
+          "local_evidence": "Native4route+3failure cases, real separate-session lock-observed final-slot races, replay/revoke/legacy tests; affected fixtures and types/lint/actionlint pass",
+          "limits": [
+            "Real Clerk/browser pending",
+            "PG18vector CI readiness pending",
+            "Competitor lifecycle integration awaits independent capacity increment",
+            "Specific native failure stages tested, not exhaustive per-insert injection"
+          ]
+        }
       ]
     },
     {

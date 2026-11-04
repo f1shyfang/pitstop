@@ -120,3 +120,8 @@ PR94 MERGED2bc2c0b6b5d36aa9100d8a220e00b05fd64f34c2 at2026-11-04T16:29:02Z, exac
 
 
 PR95 newlyopened generated-output terminal work is a sharedmigration dependency: claims0020/snapshot0014/journal14. Capacitycurrentcandidate0191a2a5 stayslocal/tested; rootwillrenumberonlyunappliedfunction+metadata afterserialized95adoption, likely0021/idx15. Preserveotherownerstate. No write/send tootheruserchat or PRcomment performed. Mediaworktreeclean switched to MichaelF/backend-workspace-create-retry-20261105 frommain2bc2c0b6, no productedits; boundedretryplan /tmp/mvp-workspace-create-retry-plan-20261105.md queued forreview/worker.
+
+
+PR96 DRAFT opened on470e9334c22cbd3438d5ac41f2d489e4c8686f49: new-workspace atomicgrant95472cd8 +reviewfixes48cb4787 +main2bc2c0b6 integration. Local route4/failure3 pass; final independentreview dispatchwaits authorreport/slot. Browsernotrun. CIqueued. Sourceworker narrowedprovenanceguard to exactoldretiredtarget or allocated126576, no broadtest_*target. Nativebaseline actual91d POST200/workspace1/grant0/slot0 retained. Source clean/pushed. Do notmerge draftuntilreview/currentCI/browsergates; no wholecriterionclosed.
+
+Collectorworker reproduced unknowndriverresult silentlycertifying0 with actualissuedpermit, fixedfailclosedsource+hash f89ecb0c3008a26c3b2bb32e9f268f31aa63d485e12a54d71b648f1cf3d0a453, native3/3 andexact200/201pageprobes. Rootrequested stronger actualnonempty redfixture beforecommit; narrow3pathcommitlease onlycollector, capacityworkerwaitsgitindex. Capacityworker reports20focusedpluscommitfailure/proofcases; finalmissinggate matrix stillrequired. Disk transiently123MiB recovered1.1GiB withoutrootdeletion; preservealluserfiles.
