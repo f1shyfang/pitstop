@@ -167,6 +167,12 @@ type PendingQuote = {
   amount: string;
   expiresAt: string;
 };
+type ExportArtifact = {
+  identityKey: string;
+  text: string;
+  copied: boolean;
+  clipboardUnavailable: boolean;
+};
 export function OutboundStudio({
   path,
   notify,
@@ -274,8 +280,9 @@ export function OutboundStudio({
     "selected_note" | "step" | "sequence"
   >("sequence");
   const [exportSlot, setExportSlot] = useState<Slot>("initial");
-  const [copied, setCopied] = useState(false);
-  const [copyFallback, setCopyFallback] = useState("");
+  const [exportArtifact, setExportArtifact] = useState<ExportArtifact | null>(
+    null,
+  );
   const observedSearch = useRef(search);
   const searchRef = useRef(search);
   if (observedSearch.current !== search) {
@@ -291,6 +298,45 @@ export function OutboundStudio({
   ]);
   const routeScopeRef = useRef(routeScope);
   routeScopeRef.current = routeScope;
+  const exportIdentityKey = JSON.stringify({
+    routeScope,
+    search,
+    draftId: draftLoad?.draft.id ?? null,
+    draftVersion: draftLoad?.draft.version ?? null,
+    draftContextId: draftLoad?.draft.contextId ?? null,
+    selectedRevisions: Object.entries(draftLoad?.draft.selected ?? {}).map(
+      ([slot, revision]) => [slot, revision?.id ?? null],
+    ),
+    draftContext: draftLoad?.context
+      ? [
+          draftLoad.context.id,
+          draftLoad.context.reviewVersion,
+          draftLoad.context.reviewerVersion,
+          draftLoad.context.confirmedReviewVersion,
+        ]
+      : null,
+    currentContext: context
+      ? [
+          context.id,
+          context.reviewVersion,
+          context.reviewerVersion,
+          context.confirmedReviewVersion,
+        ]
+      : null,
+    localText: messageText,
+    validatorVersion: capabilities?.validatorVersion ?? null,
+    exportScope,
+    exportSlot,
+  });
+  const currentExportIdentity = useRef(exportIdentityKey);
+  currentExportIdentity.current = exportIdentityKey;
+  const visibleExportArtifact =
+    exportArtifact?.identityKey === exportIdentityKey ? exportArtifact : null;
+  useEffect(() => {
+    setExportArtifact((current) =>
+      current?.identityKey === exportIdentityKey ? current : null,
+    );
+  }, [exportIdentityKey]);
 
   const fresh = useCallback(() => mounted.current && isCurrent(api), [api]);
   const hasPendingJob = Boolean(
@@ -1669,6 +1715,11 @@ export function OutboundStudio({
 
   const exportDraft = async () => {
     if (!draftLoad) return;
+    const identityKey = exportIdentityKey;
+    const requestRouteScope = routeScopeRef.current;
+    const isCurrentExport = () =>
+      fresh() && currentExportIdentity.current === identityKey;
+    setExportArtifact(null);
     setBusy(true);
     setError("");
     try {
@@ -1680,26 +1731,41 @@ export function OutboundStudio({
           ...(exportScope === "step" ? { step: exportSlot } : {}),
         },
       );
-      if (!fresh()) return;
+      if (!isCurrentExport()) return;
+      setExportArtifact({
+        identityKey,
+        text: result.text,
+        copied: false,
+        clipboardUnavailable: false,
+      });
       try {
         await navigator.clipboard.writeText(result.text);
-        if (!fresh()) return;
-        setCopied(true);
-        setCopyFallback("");
-        setTimeout(() => setCopied(false), 2500);
-        setNotice("Approved text copied to clipboard.");
-      } catch {
-        if (fresh()) {
-          setCopyFallback(result.text);
-          setNotice(
-            "Clipboard is unavailable. Select the approved text below and copy it.",
+        if (!isCurrentExport()) return;
+        setExportArtifact((current) =>
+          current?.identityKey === identityKey
+            ? { ...current, copied: true }
+            : current,
+        );
+        setTimeout(() => {
+          setExportArtifact((current) =>
+            current?.identityKey === identityKey
+              ? { ...current, copied: false }
+              : current,
           );
-        }
+        }, 2500);
+      } catch {
+        if (!isCurrentExport()) return;
+        setExportArtifact((current) =>
+          current?.identityKey === identityKey
+            ? { ...current, clipboardUnavailable: true }
+            : current,
+        );
       }
     } catch (cause) {
-      if (fresh()) setError(errorText(cause));
+      if (isCurrentExport()) setError(errorText(cause));
     } finally {
-      if (fresh()) setBusy(false);
+      if (fresh() && routeScopeRef.current === requestRouteScope)
+        setBusy(false);
     }
   };
 
@@ -2653,13 +2719,24 @@ export function OutboundStudio({
               >
                 Copy approved export
               </Button>
-              {copied && <span role="status">Copied</span>}
+              {visibleExportArtifact?.copied && (
+                <span role="status">Copied</span>
+              )}
             </div>
-            {copyFallback && (
-              <label className={styles.field}>
-                Approved export text
-                <textarea readOnly value={copyFallback} />
-              </label>
+            {visibleExportArtifact && (
+              <>
+                <p role="status">
+                  {visibleExportArtifact.clipboardUnavailable
+                    ? "Clipboard is unavailable. Select the approved text below and copy it."
+                    : visibleExportArtifact.copied
+                      ? "Approved text copied to clipboard. The approved preview remains available below."
+                      : "Approved export is ready. Select the preview below if automatic copy did not reach your clipboard."}
+                </p>
+                <label className={styles.field}>
+                  Approved export text
+                  <textarea readOnly value={visibleExportArtifact.text} />
+                </label>
+              </>
             )}
           </section>
           <section className={styles.panel}>

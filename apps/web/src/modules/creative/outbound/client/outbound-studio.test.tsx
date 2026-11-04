@@ -26,7 +26,13 @@ const { request, push, replace, router, scope, api } = vi.hoisted(() => {
     push,
     replace,
     router: { push, replace },
-    scope: { value: 1, query: "", current: true },
+    scope: {
+      value: 1,
+      query: "",
+      current: true,
+      actorId: "actor-1",
+      workspaceId: "workspace-1",
+    },
     api: {} as {
       request: (
         path: string,
@@ -47,8 +53,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/modules/creative/client/workspace-client", () => ({
   useWorkspace: () => ({
     status: "ready",
-    actorId: "actor-1",
-    id: "workspace-1",
+    actorId: scope.actorId,
+    id: scope.workspaceId,
     name: "Workspace",
     generation: scope.value,
   }),
@@ -177,6 +183,8 @@ beforeEach(() => {
   scope.value = 1;
   scope.query = "";
   scope.current = true;
+  scope.actorId = "actor-1";
+  scope.workspaceId = "workspace-1";
   request.mockImplementation(async (path) => {
     if (path.endsWith("/capabilities"))
       return {
@@ -193,6 +201,18 @@ beforeEach(() => {
       return { items: [draft], nextCursor: null };
     if (path.endsWith("/drafts/draft-1")) return draftLoad;
     if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+    if (path.endsWith("/drafts/draft-1/exports"))
+      return { text: "Server-approved export text" };
+    if (path.endsWith("/drafts/draft-2"))
+      return {
+        ...draftLoad,
+        draft: { ...draftLoad.draft, id: "draft-2" },
+      };
+    if (path.endsWith("/drafts/draft-2/history?limit=30")) return history;
+    if (path.endsWith("/drafts/draft-2/exports"))
+      return { text: "Other draft approved text" };
+    if (path.endsWith("/contexts/context-2"))
+      return { ...context, id: "context-2" };
     throw new Error(`Unexpected request ${path}`);
   });
 });
@@ -465,6 +485,293 @@ describe("outbound Studio client", () => {
         screen.queryByText("Approved text copied to clipboard."),
       ).toBeNull();
       expect(screen.queryByText("Copied")).toBeNull();
+    } finally {
+      if (previousClipboard)
+        Object.defineProperty(navigator, "clipboard", previousClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  it.each(["route", "workspace"] as const)(
+    "ignores a late approved export after the %s changes",
+    async (change) => {
+      let resolveExport: ((value: { text: string }) => void) | undefined;
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      const previousClipboard = Object.getOwnPropertyDescriptor(
+        navigator,
+        "clipboard",
+      );
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText },
+      });
+      request.mockImplementation(async (path) => {
+        if (path.endsWith("/drafts/draft-1/exports"))
+          return new Promise((resolve) => {
+            resolveExport = resolve;
+          });
+        if (path.endsWith("/capabilities"))
+          return {
+            generationEnabled: false,
+            reviewEnabled: false,
+            missing: [],
+            validatorVersion: "validator-v1",
+          };
+        if (
+          path.endsWith("/briefs?limit=20") ||
+          path.endsWith("/prospects?limit=20")
+        )
+          return { items: [], nextCursor: null };
+        if (path.endsWith("/drafts?limit=20"))
+          return { items: [draft], nextCursor: null };
+        if (path.endsWith("/drafts/draft-1")) return draftLoad;
+        if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+        if (path.endsWith("/drafts/draft-2"))
+          return {
+            ...draftLoad,
+            draft: { ...draftLoad.draft, id: "draft-2" },
+          };
+        if (path.endsWith("/drafts/draft-2/history?limit=30")) return history;
+        throw new Error(`Unexpected request ${path}`);
+      });
+      try {
+        const view = render(
+          <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+        );
+        fireEvent.click(
+          await screen.findByRole("button", { name: "Copy approved export" }),
+        );
+        await waitFor(() => expect(resolveExport).toBeDefined());
+
+        if (change === "route") {
+          view.rerender(
+            <OutboundStudio path="/studio/outbound/draft-2" notify={vi.fn()} />,
+          );
+          await waitFor(() =>
+            expect(
+              request.mock.calls.some(([path]) =>
+                String(path).endsWith("/drafts/draft-2"),
+              ),
+            ).toBe(true),
+          );
+        } else {
+          scope.workspaceId = "workspace-2";
+          scope.actorId = "actor-2";
+          scope.value += 1;
+          view.rerender(
+            <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+          );
+        }
+
+        await act(async () => {
+          resolveExport?.({ text: "late approval from previous identity" });
+          await Promise.resolve();
+        });
+
+        expect(writeText).not.toHaveBeenCalled();
+        expect(screen.queryByLabelText("Approved export text")).toBeNull();
+      } finally {
+        if (previousClipboard)
+          Object.defineProperty(navigator, "clipboard", previousClipboard);
+        else Reflect.deleteProperty(navigator, "clipboard");
+      }
+    },
+  );
+
+  it("always shows the exact approved preview after successful export and copy", async () => {
+    const approvedText =
+      "Server-approved first message\n\nServer-approved follow-up";
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const previousClipboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    request.mockImplementation(async (path) => {
+      if (path.endsWith("/drafts/draft-1/exports"))
+        return { text: approvedText };
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return draftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      throw new Error(`Unexpected request ${path}`);
+    });
+    try {
+      render(
+        <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Copy approved export" }),
+      );
+
+      const preview = (await screen.findByLabelText(
+        "Approved export text",
+      )) as HTMLTextAreaElement;
+      expect(preview.value).toBe(approvedText);
+      expect(writeText).toHaveBeenCalledWith(approvedText);
+      expect(
+        await screen.findByText(
+          "Approved text copied to clipboard. The approved preview remains available below.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText("Copied")).toBeTruthy();
+    } finally {
+      if (previousClipboard)
+        Object.defineProperty(navigator, "clipboard", previousClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  it("keeps a manual preview and denied-clipboard guidance after export succeeds", async () => {
+    const approvedText = "Approved without system clipboard";
+    const writeText = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValue(new Error("Clipboard denied"));
+    const previousClipboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    request.mockImplementation(async (path) => {
+      if (path.endsWith("/drafts/draft-1/exports"))
+        return { text: approvedText };
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return draftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      throw new Error(`Unexpected request ${path}`);
+    });
+    try {
+      render(
+        <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Copy approved export" }),
+      );
+
+      expect(
+        (
+          (await screen.findByLabelText(
+            "Approved export text",
+          )) as HTMLTextAreaElement
+        ).value,
+      ).toBe(approvedText);
+      expect(
+        await screen.findByText(
+          "Clipboard is unavailable. Select the approved text below and copy it.",
+        ),
+      ).toBeTruthy();
+      expect(writeText).toHaveBeenCalledWith(approvedText);
+    } finally {
+      if (previousClipboard)
+        Object.defineProperty(navigator, "clipboard", previousClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  it("hides the approved preview when editor text or export scope changes", async () => {
+    const previousClipboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    try {
+      render(
+        <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+      );
+      const exportButton = await screen.findByRole("button", {
+        name: "Copy approved export",
+      });
+      fireEvent.click(exportButton);
+      expect(await screen.findByLabelText("Approved export text")).toBeTruthy();
+
+      fireEvent.change(screen.getByLabelText("Export scope"), {
+        target: { value: "step" },
+      });
+      expect(screen.queryByLabelText("Approved export text")).toBeNull();
+
+      fireEvent.change(screen.getByLabelText("Export scope"), {
+        target: { value: "sequence" },
+      });
+      fireEvent.click(exportButton);
+      expect(await screen.findByLabelText("Approved export text")).toBeTruthy();
+
+      fireEvent.change(
+        screen.getByRole("textbox", { name: /Initial message text/ }),
+        { target: { value: "Edited after approval" } },
+      );
+      expect(screen.queryByLabelText("Approved export text")).toBeNull();
+    } finally {
+      if (previousClipboard)
+        Object.defineProperty(navigator, "clipboard", previousClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  it("hides the approved preview when the selected context changes", async () => {
+    const previousClipboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    try {
+      const view = render(
+        <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Copy approved export" }),
+      );
+      expect(await screen.findByLabelText("Approved export text")).toBeTruthy();
+
+      scope.query = "contextId=context-2";
+      view.rerender(
+        <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+      );
+
+      await waitFor(() =>
+        expect(
+          request.mock.calls.some(([path]) =>
+            String(path).endsWith("/contexts/context-2"),
+          ),
+        ).toBe(true),
+      );
+      expect(screen.queryByLabelText("Approved export text")).toBeNull();
     } finally {
       if (previousClipboard)
         Object.defineProperty(navigator, "clipboard", previousClipboard);
