@@ -27,7 +27,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d test_fastlane && psql -U postgres -d test_fastlane -tAc 'CREATE EXTENSION IF NOT EXISTS vector' >/dev/null"
+          --health-cmd "pg_isready -U postgres -d test_fastlane && psql -U postgres -d test_fastlane -v ON_ERROR_STOP=1 -tAc 'CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public' >/dev/null"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10

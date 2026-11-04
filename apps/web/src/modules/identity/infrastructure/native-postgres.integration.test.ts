@@ -61,9 +61,15 @@ const native = describe.skipIf(!connectionString)(
         );
       const url = new URL(connectionString);
       const databaseName = url.pathname.slice(1);
+      const githubPostgresService =
+        process.env.GITHUB_ACTIONS === "true" &&
+        url.hostname === "localhost" &&
+        url.port === "5432" &&
+        databaseName === "test_fastlane" &&
+        decodeURIComponent(url.username) === "postgres";
       if (
         !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
-        !/^test_[a-z0-9_]+$/i.test(databaseName)
+        (!/^test_[a-z0-9_]+$/i.test(databaseName) && !githubPostgresService)
       )
         throw new Error(
           "Native identity tests require an explicitly allocated loopback test_ database.",
@@ -91,11 +97,13 @@ const native = describe.skipIf(!connectionString)(
       if (
         identity.database !== databaseName ||
         identity.role !== decodeURIComponent(url.username) ||
-        !["127.0.0.1", "::1"].includes(identity.address) ||
+        (githubPostgresService
+          ? !identity.address
+          : !["127.0.0.1", "::1"].includes(identity.address)) ||
         identity.port !== Number(url.port)
       )
         throw new Error(
-          "Native identity test database identity did not match its explicit loopback allocation.",
+          `Native identity test database identity did not match its explicit allocation: ${JSON.stringify(identity)}.`,
         );
       if (
         databaseName === "test_identitycanonical_20261105" &&

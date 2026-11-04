@@ -69,10 +69,19 @@ setup('prepare isolated Clerk test authentication', async () => {
 	await clerkSetup()
 	const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY })
 	const runId = randomUUID().replaceAll('-', '').slice(0, 24)
+	const fixtureEmails = activePurposes.map((_, index) =>
+		`slowlane-${index}-${runId}+clerk_test@example.com`,
+	)
+	if (
+		fixtureEmails.some((email) => Buffer.byteLength(email.split('@')[0], 'utf8') > 64) ||
+		new Set(fixtureEmails).size !== activePurposes.length
+	) {
+		throw new Error('Synthetic Clerk TEST email local parts must be unique and at most 64 bytes.')
+	}
 	const users = []
 	try {
-		for (const purpose of activePurposes) {
-			const email = `slowlane-e2e-${purpose}-${runId}+clerk_test@example.com`
+		for (const [index, purpose] of activePurposes.entries()) {
+			const email = fixtureEmails[index]
 			const password = `E2e-${randomUUID()}-Aa9!`
 			const user = await clerk.users.createUser({
 				emailAddress: [email],
