@@ -1,6 +1,5 @@
 "use client";
 
-import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -40,7 +39,6 @@ const toastScope = (state: WorkspaceState) =>
 
 export default function Slowlane() {
   const path = usePathname();
-  const clerk = useClerk();
   const identity = useWorkspace();
   const [dark, setDark] = useStored("dark", false);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
@@ -96,19 +94,7 @@ export default function Slowlane() {
   const workspace = identity.selectedWorkspace?.name ?? "No workspace";
   const actorName =
     identity.actor?.displayName || identity.actor?.email || "Account";
-  const signOut = async () => {
-    identity.clear();
-    try {
-      await clerk.signOut();
-    } catch (error) {
-      await identity.refresh();
-      notify(
-        error instanceof Error
-          ? error.message
-          : "Sign out could not be completed.",
-      );
-    }
-  };
+  const signOut = () => identity.signOut();
   return (
     <div className={`app-shell ${dark ? "dark-theme" : ""}`}>
       <a className="skip-link" href="#v2-main">
@@ -350,6 +336,23 @@ export default function Slowlane() {
               <Button href="/settings/account">Account</Button>
             </div>
           </section>
+        ) : identity.signOutFailure ? (
+          <section className="surface section-space" role="alert">
+            <h1>Sign out could not be completed.</h1>
+            <p>
+              Your workspace content remains cleared. Retry sign out or sign in
+              again.
+            </p>
+            <div className="modal-actions">
+              <Button
+                disabled={identity.signOutPending}
+                onClick={() => void identity.signOut()}
+              >
+                {identity.signOutPending ? "Signing out…" : "Retry sign out"}
+              </Button>
+              <Button href="/sign-in">Sign in</Button>
+            </div>
+          </section>
         ) : identity.status === "loading" ? (
           <p role="status">Loading your workspace…</p>
         ) : identity.status === "signed_out" ? (
@@ -357,6 +360,7 @@ export default function Slowlane() {
             <h1>Sign in to continue</h1>
             <p>Your workspace content appears after your account is loaded.</p>
             <Button href="/sign-in">Sign in</Button>
+            {identity.signOutPending && <p role="status">Signing out…</p>}
           </section>
         ) : (
           <section className="surface section-space" role="alert">

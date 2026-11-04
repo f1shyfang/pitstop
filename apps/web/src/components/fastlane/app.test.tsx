@@ -57,6 +57,7 @@ const fixture = vi.hoisted(() => {
       selectWorkspace: vi.fn(async () => undefined),
       refresh: vi.fn(async () => undefined),
       clear: vi.fn(),
+      signOut: () => fixture.signOut(),
       current: () => fixture.state,
     },
     planningCalls,

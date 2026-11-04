@@ -20,6 +20,7 @@ type ClerkState = {
 
 const { clerk } = vi.hoisted(() => ({
   clerk: {
+    signOut: vi.fn(async () => undefined),
     state: {
       isLoaded: true,
       isSignedIn: true,
@@ -34,7 +35,10 @@ const { clerk } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@clerk/nextjs", () => ({ useAuth: () => clerk.state }));
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => clerk.state,
+  useClerk: () => ({ signOut: clerk.signOut }),
+}));
 
 type DeferredFetch = {
   url: string;
