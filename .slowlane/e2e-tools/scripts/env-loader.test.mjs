@@ -62,7 +62,7 @@ test('rejects a different physical cwd before reading env data or mutating proce
 	}
 })
 
-test('loads injected TEST-only data from the harness path and preserves existing env values', () => {
+test('loads only Clerk TEST keys from an explicit env file and preserves existing env values', () => {
 	const priorCwd = process.cwd()
 	process.chdir(harnessDirectory)
 	try {
@@ -83,6 +83,8 @@ test('loads injected TEST-only data from the harness path and preserves existing
 					'DATABASE_URL=from-env-file-db-url',
 					'DATABASE_URL_UNPOOLED=from-env-file-unpooled-url',
 					'APP_ORIGIN=http://example.test',
+					'PAYMENTS_SECRET_KEY=sk_live_fixture_must_not_load',
+					'UNRELATED_API_TOKEN=fixture-must-not-load',
 					'PROVISIONING_SUPPLIER_BASE_URL=https://should-not-overwrite.example',
 					'PROVISIONING_SUPPLIER_API_KEY=should-not-overwrite',
 				].join('\n')
@@ -94,8 +96,10 @@ test('loads injected TEST-only data from the harness path and preserves existing
 			assert.equal(process.env.CLERK_SECRET_KEY.startsWith('sk_test_'), true)
 			assert.equal(process.env.CLERK_PUBLISHABLE_KEY.startsWith('pk_test_'), true)
 			assert.equal(process.env.DATABASE_URL, 'already-configured-db-url')
-			assert.equal(process.env.DATABASE_URL_UNPOOLED, 'from-env-file-unpooled-url')
-			assert.equal(process.env.APP_ORIGIN, 'http://example.test')
+			assert.equal(Object.hasOwn(process.env, 'DATABASE_URL_UNPOOLED'), false)
+			assert.equal(Object.hasOwn(process.env, 'APP_ORIGIN'), false)
+			assert.equal(Object.hasOwn(process.env, 'PAYMENTS_SECRET_KEY'), false)
+			assert.equal(Object.hasOwn(process.env, 'UNRELATED_API_TOKEN'), false)
 			assert.equal(process.env.PROVISIONING_SUPPLIER_BASE_URL, '')
 			assert.equal(process.env.PROVISIONING_SUPPLIER_API_KEY, '')
 		})
