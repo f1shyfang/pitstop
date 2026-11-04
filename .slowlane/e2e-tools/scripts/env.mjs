@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 const modulePath = realpathSync(fileURLToPath(import.meta.url))
 const harnessDirectory = realpathSync(resolve(dirname(modulePath), '..'))
-const envFile = resolve(harnessDirectory, '../../apps/web/.env.local')
+const defaultEnvFile = resolve(harnessDirectory, '../../apps/web/.env.local')
 
 function assertHarnessWorkingDirectory() {
 	if (realpathSync(process.cwd()) !== harnessDirectory) {
@@ -14,6 +14,7 @@ function assertHarnessWorkingDirectory() {
 
 export function loadAppEnvironment({ readFile = readFileSync } = {}) {
 	assertHarnessWorkingDirectory()
+	const envFile = process.env.SLOWLANE_E2E_CLERK_ENV_FILE || defaultEnvFile
 	try {
 		const contents = readFile(envFile, 'utf8')
 		for (const line of contents.split(/\r?\n/u)) {

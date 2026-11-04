@@ -322,6 +322,11 @@ test('owner invites a verified member, member access is limited, and owner revoc
 	})
 	expect(deniedRead.status).toBe(404)
 	expect(deniedRename.status).toBe(404)
+	const removedMemberReplay = await browserApi(memberPage, '/api/identity/invitations/accept', {
+		method: 'POST', data: { token },
+	})
+	expect(removedMemberReplay.status).toBe(422)
+	expect(removedMemberReplay.body.error.code).toBe('INVITATION_INVALID')
 	await memberPage.goto('/settings/workspaces')
 	await expect(memberPage.getByRole('heading', { name: 'No workspaces', exact: true })).toBeVisible()
 	await expect(memberPage.getByRole('button', { name: 'New workspace', exact: true })).toBeVisible()

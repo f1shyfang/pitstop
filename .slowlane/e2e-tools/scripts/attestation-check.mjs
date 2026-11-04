@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { resolve } from 'node:path'
 import { assertRunnerOwnership } from './runner-attestation.mjs'
+import { runnerTarget } from './runner-target.mjs'
 
 const cwd = process.cwd()
 const runnerScript = resolve(cwd, 'scripts/start-app.mjs')
@@ -22,10 +23,13 @@ function commandFor(pid) {
 try {
 	await Promise.all([waitForSpawn(correct), waitForSpawn(unrelated)])
 	const common = {
-		origin: 'http://127.0.0.1:3200',
-		database: 'test_slowlane_backend_20261025',
-		host: '127.0.0.1',
-		port: 3200,
+		origin: runnerTarget.origin,
+		database: runnerTarget.database,
+		databaseOid: runnerTarget.databaseOid,
+		databaseHost: runnerTarget.host,
+		databasePort: runnerTarget.port,
+		host: runnerTarget.appHost,
+		port: runnerTarget.appPort,
 	}
 	assert.equal(assertRunnerOwnership({ ...common, pid: correct.pid }, {
 		cwd,
