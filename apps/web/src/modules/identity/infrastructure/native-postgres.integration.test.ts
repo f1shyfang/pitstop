@@ -15,6 +15,7 @@ import {
   serviceCapabilityForCli,
   tryWithServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import { installPilotPolicyInTransaction } from "@/modules/billing/application/pilot-service";
 import {
   bootstrapWithDb,
   createWorkspaceWithDb,
@@ -59,25 +60,80 @@ const native = describe.skipIf(!connectionString)(
           "Native identity tests require TEST_DATABASE_URL_UNPOOLED.",
         );
       const url = new URL(connectionString);
+      const databaseName = url.pathname.slice(1);
       if (
-        /neon\.tech$/i.test(url.hostname) ||
-        /production|prod/i.test(url.pathname)
+        !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+        !/^test_[a-z0-9_]+$/i.test(databaseName)
       )
         throw new Error(
-          "Native identity tests require the isolated TEST_DATABASE_URL_UNPOOLED database.",
+          "Native identity tests require an explicitly allocated loopback test_ database.",
         );
       admin = postgres(connectionString, {
         max: 1,
         prepare: false,
         connect_timeout: 10,
       });
+      const [identity] = await admin<
+        {
+          database: string;
+          role: string;
+          address: string;
+          port: number;
+          oid: string;
+        }[]
+      >`
+        select current_database() as database,
+               current_user as role,
+               host(inet_server_addr()) as address,
+               inet_server_port() as port,
+               (select oid from pg_database where datname=current_database())::text as oid
+      `;
+      if (
+        identity.database !== databaseName ||
+        identity.role !== decodeURIComponent(url.username) ||
+        !["127.0.0.1", "::1"].includes(identity.address) ||
+        identity.port !== Number(url.port)
+      )
+        throw new Error(
+          "Native identity test database identity did not match its explicit loopback allocation.",
+        );
+      if (
+        databaseName === "test_identitycanonical_20261105" &&
+        (identity.role !== "backend_test" ||
+          identity.port !== 55484 ||
+          identity.oid !== "126576")
+      )
+        throw new Error(
+          "Allocated identity canonical test database no longer matches its recorded local identity.",
+        );
+      const installedExtensions = await admin<
+        {
+          extname: string;
+          schema: string;
+        }[]
+      >`
+        select e.extname, n.nspname as schema
+          from pg_extension e join pg_namespace n on n.oid=e.extnamespace
+         where e.extname in ('vector','pgcrypto')
+      `;
+      if (
+        !["vector", "pgcrypto"].every((name) =>
+          installedExtensions.some(
+            (extension) =>
+              extension.extname === name && extension.schema === "public",
+          ),
+        )
+      )
+        throw new Error(
+          "Native identity test database must have pgcrypto and vector installed in public.",
+        );
       await admin.unsafe(`create schema "${schema}"`);
       db = postgres(connectionString, {
         max: 4,
         prepare: false,
         connect_timeout: 10,
         connection: {
-          search_path: schema,
+          search_path: `${schema},public`,
           statement_timeout: 10_000,
           lock_timeout: 5_000,
         },
@@ -87,15 +143,27 @@ const native = describe.skipIf(!connectionString)(
           new URL(`../../../../drizzle/${name}`, import.meta.url),
           "utf8",
         );
-      await runMigration(await read("0000_create_users.sql"));
-      await runMigration(await read("0001_sudden_salo.sql"));
-      await db`insert into users (id,email) values (${firstLegacy},'legacy@example.test')`;
-      let migration = await read("0003_identity_foundation.sql");
-      migration = migration.replaceAll('"public".', `"${schema}".`);
-      await runMigration(migration);
-      await db.unsafe(
-        "ALTER TABLE identity_operations ADD COLUMN purpose varchar(32) NOT NULL DEFAULT 'workspace_create'",
+      const journal = JSON.parse(
+        await readFile(
+          new URL("../../../../drizzle/meta/_journal.json", import.meta.url),
+          "utf8",
+        ),
+      ) as { entries: Array<{ tag: string }> };
+      const migrations = await Promise.all(
+        journal.entries.map(
+          async ({ tag }) => [tag, await read(`${tag}.sql`)] as const,
+        ),
       );
+      await runMigration(migrations[0][1]);
+      await runMigration(migrations[1][1]);
+      await db`insert into users (id,email) values (${firstLegacy},'legacy@example.test')`;
+      for (const [, canonicalMigration] of migrations.slice(2)) {
+        await runMigration(
+          canonicalMigration
+            .replaceAll('"public".', `"${schema}".`)
+            .replaceAll("public.", `"${schema}".`),
+        );
+      }
       await db`insert into users (id,email) values (${secondLegacy},'legacy@example.test')`;
       await db`insert into users (id,clerk_user_id,email) values (${owner},'user_owner_test','owner@example.test')`;
       const options = {
@@ -103,7 +171,7 @@ const native = describe.skipIf(!connectionString)(
         prepare: false,
         connect_timeout: 10,
         connection: {
-          search_path: schema,
+          search_path: `${schema},public`,
           statement_timeout: 10_000,
           lock_timeout: 5_000,
         },
@@ -112,13 +180,34 @@ const native = describe.skipIf(!connectionString)(
       serviceClientTwo = postgres(connectionString, options);
       serviceDbOne = drizzle(serviceClientOne, { schema: schemaExports });
       serviceDbTwo = drizzle(serviceClientTwo, { schema: schemaExports });
+      await serviceDbOne.transaction((tx) =>
+        installPilotPolicyInTransaction(tx),
+      );
     }, 30_000);
     async function runMigration(sqlText: string) {
-      for (const statement of sqlText
+      const statements = sqlText
         .split(/-->\s*statement-breakpoint/g)
         .map((part) => part.trim())
-        .filter(Boolean))
-        await db.unsafe(statement);
+        .filter(Boolean);
+      await db.begin(async (tx) => {
+        for (const statement of statements) await tx.unsafe(statement);
+      });
+    }
+    async function createLegacyWorkspaceFixture(actor: Actor, name: string) {
+      const id = crypto.randomUUID();
+      await db.begin(async (tx) => {
+        await tx`insert into identity_preferences (user_id)
+          values (${actor.userId}) on conflict (user_id) do nothing`;
+        await tx`insert into identity_workspaces (id,name,owner_user_id)
+          values (${id},${name},${actor.userId})`;
+        await tx`insert into identity_memberships (workspace_id,user_id)
+          values (${id},${actor.userId})`;
+        await tx`insert into identity_workspace_preferences (workspace_id)
+          values (${id})`;
+        await tx`insert into identity_member_preferences (workspace_id,user_id)
+          values (${id},${actor.userId})`;
+      });
+      return { id };
     }
     afterAll(async () => {
       if (serviceClientOne) await serviceClientOne.end({ timeout: 5 });
@@ -527,13 +616,9 @@ const native = describe.skipIf(!connectionString)(
         clerkUserId: "user_foreign_owner",
         sessionId: "session_foreign_owner",
       } as Actor;
-      const targetWorkspace = await createWorkspaceWithDb(
-        serviceDbOne,
+      const targetWorkspace = await createLegacyWorkspaceFixture(
         ownerActor,
-        {
-          name: "Transfer removal race",
-          operationId: "30000000-0000-4000-8000-000000000061",
-        },
+        "Transfer removal race",
       );
       await serviceDbOne
         .insert(schemaExports.identityMemberships)
@@ -691,10 +776,10 @@ const native = describe.skipIf(!connectionString)(
         name: "Page workspace two",
         operationId: "30000000-0000-4000-8000-000000000072",
       });
-      const thirdWorkspace = await createWorkspaceWithDb(serviceDbTwo, actor, {
-        name: "Page workspace three",
-        operationId: "30000000-0000-4000-8000-000000000073",
-      });
+      const thirdWorkspace = await createLegacyWorkspaceFixture(
+        actor,
+        "Page workspace three",
+      );
       // PostgreSQL stores timestamptz at microsecond precision. JS Date alone
       // would erase the final three digits and make the next tuple page repeat
       // or skip rows sharing this timestamp.
@@ -850,14 +935,14 @@ const native = describe.skipIf(!connectionString)(
         clerkUserId: "user_owner_test",
         sessionId: "session_test",
       } as Actor;
-      const busy = await createWorkspaceWithDb(serviceDbOne, actor, {
-        name: "Busy runner workspace",
-        operationId: "30000000-0000-4000-8000-000000000021",
-      });
-      const free = await createWorkspaceWithDb(serviceDbTwo, actor, {
-        name: "Free runner workspace",
-        operationId: "30000000-0000-4000-8000-000000000022",
-      });
+      const busy = await createLegacyWorkspaceFixture(
+        actor,
+        "Busy runner workspace",
+      );
+      const free = await createLegacyWorkspaceFixture(
+        actor,
+        "Free runner workspace",
+      );
       const busyInvite = "40000000-0000-4000-8000-000000000021";
       const freeInvite = "40000000-0000-4000-8000-000000000022";
       await db`insert into identity_invitations
@@ -936,13 +1021,9 @@ const native = describe.skipIf(!connectionString)(
         clerkUserId: "user_owner_test",
         sessionId: "session_test",
       } as Actor;
-      const deliveryWorkspace = await createWorkspaceWithDb(
-        serviceDbOne,
+      const deliveryWorkspace = await createLegacyWorkspaceFixture(
         actor,
-        {
-          name: "Concurrent worker fence",
-          operationId: "30000000-0000-4000-8000-000000000041",
-        },
+        "Concurrent worker fence",
       );
       const invitationId = "40000000-0000-4000-8000-000000000041";
       const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -1148,10 +1229,10 @@ const native = describe.skipIf(!connectionString)(
           clerkUserId: "user_owner_test",
           sessionId: "session_test",
         } as Actor;
-        const workspace = await createWorkspaceWithDb(serviceDbOne, actor, {
-          name: "Same transaction service workspace",
-          operationId: "30000000-0000-4000-8000-000000000081",
-        });
+        const workspace = await createLegacyWorkspaceFixture(
+          actor,
+          "Same transaction service workspace",
+        );
         const job = { workspaceId: workspace.id, initiatorUserId: owner };
         const context = await serviceDbOne.transaction((tx) =>
           requireServiceWorkspaceInTransaction(tx, capability, job, "owner"),
@@ -1260,10 +1341,10 @@ const native = describe.skipIf(!connectionString)(
         clerkUserId: "user_owner_test",
         sessionId: "session_test",
       } as Actor;
-      const workspace = await createWorkspaceWithDb(serviceDbOne, actor, {
-        name: "Service skip locked workspace",
-        operationId: "30000000-0000-4000-8000-000000000101",
-      });
+      const workspace = await createLegacyWorkspaceFixture(
+        actor,
+        "Service skip locked workspace",
+      );
       let releaseHolder!: () => void;
       let signalHeld!: () => void;
       const held = new Promise<void>((resolve) => {
@@ -1325,10 +1406,10 @@ const native = describe.skipIf(!connectionString)(
         clerkUserId: "user_owner_test",
         sessionId: "session_test",
       } as Actor;
-      const workspace = await createWorkspaceWithDb(serviceDbOne, actor, {
-        name: "Audit receipt workspace",
-        operationId: "30000000-0000-4000-8000-000000000091",
-      });
+      const workspace = await createLegacyWorkspaceFixture(
+        actor,
+        "Audit receipt workspace",
+      );
       const event = {
         workspaceId: workspaceId(workspace.id),
         actorUserId: userId(owner),

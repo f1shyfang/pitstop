@@ -1,23 +1,37 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
-import { PILOT_POLICY_VERSION } from "@/modules/billing/domain/pilot-policy";
+import {
+  PILOT_POLICY_HASH,
+  PILOT_POLICY_VERSION,
+} from "@/modules/billing/domain/pilot-policy";
 
 vi.mock("@/lib/auth/actor", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/auth/actor")>();
-  return { ...actual, requireActor: vi.fn() };
+  return { ...actual, requireActor: vi.fn(), provisionActor: vi.fn() };
 });
 
 const connectionString = process.env.PILOT_IDENTITY_WORKSPACE_TEST_DATABASE_URL;
 const native = describe.skipIf(!connectionString)(
   "atomic workspace creation through the default route and pilot composition",
   () => {
+    function targetConnectionString() {
+      if (!connectionString)
+        throw new Error("Missing explicit pilot workspace test database.");
+      return connectionString;
+    }
     let admin: ReturnType<typeof postgres>;
     let post: typeof import("@/app/api/identity/workspaces/route").POST;
+    let bootstrapPost: typeof import("@/app/api/identity/bootstrap/route").POST;
     let list: typeof import("@/app/api/identity/workspaces/route").GET;
     let pilotSummary: typeof import("@/app/api/billing/workspaces/[workspaceId]/pilot/route").GET;
     let closeDb: typeof import("@/lib/db").closeDb;
+    let getDb: typeof import("@/lib/db").getDb;
+    let actorModule: typeof import("@/lib/auth/actor");
+    let enroll: typeof import("@/app/api/billing/workspaces/[workspaceId]/pilot/route").POST;
+    let transferOwnership: typeof import("@/modules/identity/application/workspaces").transferOwnershipWithDb;
+    let removeMember: typeof import("@/modules/identity/application/workspaces").removeMemberWithDb;
     let originalDatabaseUrl: string | undefined;
     let originalDatabaseUrlUnpooled: string | undefined;
     let originalAppOrigin: string | undefined;
@@ -105,15 +119,26 @@ const native = describe.skipIf(!connectionString)(
       process.env.DATABASE_URL = connectionString;
       delete process.env.DATABASE_URL_UNPOOLED;
       process.env.APP_ORIGIN = "http://localhost:3000";
-      const actorModule = await import("@/lib/auth/actor");
+      actorModule = await import("@/lib/auth/actor");
       vi.mocked(actorModule.requireActor).mockResolvedValue(actor);
+      vi.mocked(actorModule.provisionActor).mockResolvedValue(actor);
       ({ POST: post, GET: list } = await import(
         "@/app/api/identity/workspaces/route"
       ));
       ({ GET: pilotSummary } = await import(
         "@/app/api/billing/workspaces/[workspaceId]/pilot/route"
       ));
-      ({ closeDb } = await import("@/lib/db"));
+      ({ POST: enroll } = await import(
+        "@/app/api/billing/workspaces/[workspaceId]/pilot/route"
+      ));
+      ({ POST: bootstrapPost } = await import(
+        "@/app/api/identity/bootstrap/route"
+      ));
+      ({ closeDb, getDb } = await import("@/lib/db"));
+      ({
+        transferOwnershipWithDb: transferOwnership,
+        removeMemberWithDb: removeMember,
+      } = await import("@/modules/identity/application/workspaces"));
     }, 30_000);
 
     afterAll(async () => {
@@ -144,7 +169,89 @@ const native = describe.skipIf(!connectionString)(
       return post(createRequest(name, operationId));
     }
 
+    async function registerActor(): Promise<Actor> {
+      const id = randomUUID();
+      const clerkUserId = `user_workspace_create_test_${randomUUID()}`;
+      await admin`
+        insert into users (id, clerk_user_id, email)
+        values (${id}, ${clerkUserId}, ${`${clerkUserId}@example.test`})
+      `;
+      return {
+        userId: id as Actor["userId"],
+        clerkUserId,
+        sessionId: `session_${randomUUID()}`,
+      } as Actor;
+    }
+
+    function authenticateAs(nextActor: Actor) {
+      vi.mocked(actorModule.requireActor).mockResolvedValue(nextActor);
+    }
+
+    async function createLegacyWorkspace(nextActor: Actor, name: string) {
+      const id = randomUUID();
+      await admin.begin(async (tx) => {
+        await tx`insert into identity_preferences (user_id)
+          values (${nextActor.userId}) on conflict (user_id) do nothing`;
+        await tx`insert into identity_workspaces (id,name,owner_user_id)
+          values (${id},${name},${nextActor.userId})`;
+        await tx`insert into identity_memberships (workspace_id,user_id)
+          values (${id},${nextActor.userId})`;
+        await tx`insert into identity_workspace_preferences (workspace_id)
+          values (${id})`;
+        await tx`insert into identity_member_preferences (workspace_id,user_id)
+          values (${id},${nextActor.userId})`;
+      });
+      return id;
+    }
+
+    function enrollRequest(workspaceId: string, operationId: string) {
+      return new Request(
+        `http://localhost/api/billing/workspaces/${workspaceId}/pilot`,
+        {
+          method: "POST",
+          headers: {
+            origin: "http://localhost:3000",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ operationId }),
+        },
+      );
+    }
+
+    async function waitForActorLockWaiters(expected: number) {
+      const deadline = Date.now() + 10_000;
+      while (Date.now() < deadline) {
+        const [row] = await admin<{ waiters: number }[]>`
+          select count(*)::int as waiters
+            from pg_stat_activity
+           where datname=current_database()
+             and wait_event_type='Lock'
+             and query ilike '%identity_preferences%'
+        `;
+        if (row.waiters >= expected) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error(`Expected ${expected} observed actor-lock waiters.`);
+    }
+
     it("persists each new grant atomically, replays at the two-slot cap, and rolls a third create back", async () => {
+      const bootstrapResponse = await bootstrapPost(
+        new Request("http://localhost/api/identity/bootstrap", {
+          method: "POST",
+          headers: {
+            origin: "http://localhost:3000",
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+          },
+          body: "{}",
+        }),
+      );
+      expect(bootstrapResponse.status).toBe(200);
+      expect(
+        await admin`select workspace_id from billing_pilot_actor_slots where actor_id=${actorId}`,
+      ).toHaveLength(0);
+
       const firstOperation = randomUUID();
       const firstName = `workspace pilot first ${randomUUID()}`;
       const concurrent = await Promise.all([
@@ -241,6 +348,14 @@ const native = describe.skipIf(!connectionString)(
           opening_audits: number;
           usage_rows: number;
           financial_accounts: number;
+          owner_memberships: number;
+          audit_orphans: number;
+          subscriptions: number;
+          ledger_rows: number;
+          credit_lots: number;
+          payment_rows: number;
+          purchase_effects: number;
+          adjustments: number;
         }[]
       >`
         select
@@ -261,7 +376,15 @@ const native = describe.skipIf(!connectionString)(
            where w.owner_user_id=${actorId} and a.action='billing.pilot.opening_recorded') as opening_audits,
           (select count(*)::int from billing_pilot_usage u
             join identity_workspaces w on w.id=u.workspace_id where w.owner_user_id=${actorId}) as usage_rows,
-          (select count(*)::int from billing_accounts b where b.owner_actor_id=${actorId}) as financial_accounts
+          (select count(*)::int from billing_accounts b where b.owner_actor_id=${actorId}) as financial_accounts,
+          (select count(*)::int from identity_memberships m join identity_workspaces w on w.id=m.workspace_id where w.owner_user_id=${actorId} and m.user_id=${actorId}) as owner_memberships,
+          (select count(*)::int from identity_audit_events a where a.actor_user_id=${actorId} and a.action='identity.workspace.created' and not exists(select 1 from identity_workspaces w where w.id::text=a.target_id)) as audit_orphans,
+          (select count(*)::int from billing_subscriptions s join billing_accounts b on b.id=s.account_id where b.owner_actor_id=${actorId}) as subscriptions,
+          (select count(*)::int from billing_ledger l join billing_accounts b on b.id=l.account_id where b.owner_actor_id=${actorId}) as ledger_rows,
+          (select count(*)::int from billing_credit_lots c join billing_accounts b on b.id=c.account_id where b.owner_actor_id=${actorId}) as credit_lots,
+          (select count(*)::int from billing_purchase_payments p where p.initiator_user_id=${actorId}) as payment_rows,
+          (select count(*)::int from billing_purchase_effects e where e.initiator_user_id=${actorId}) as purchase_effects,
+          (select count(*)::int from billing_adjustments a join billing_accounts b on b.id=a.account_id where b.owner_actor_id=${actorId}) as adjustments
       `;
       expect(persistedFacts[0]).toMatchObject({
         workspace_preferences: 2,
@@ -271,6 +394,14 @@ const native = describe.skipIf(!connectionString)(
         opening_headers: 2,
         opening_audits: 2,
         financial_accounts: 0,
+        owner_memberships: 2,
+        audit_orphans: 0,
+        subscriptions: 0,
+        ledger_rows: 0,
+        credit_lots: 0,
+        payment_rows: 0,
+        purchase_effects: 0,
+        adjustments: 0,
       });
       expect(persistedFacts[0].usage_rows).toBeGreaterThan(0);
 
@@ -301,7 +432,249 @@ const native = describe.skipIf(!connectionString)(
         );
         expect(summary.status).toBe(200);
         expect(summary.headers.get("cache-control")).toBe("private, no-store");
+        const body = await summary.json();
+        expect(body.data).toMatchObject({
+          state: "active",
+          policyVersion: PILOT_POLICY_VERSION,
+          policyHash: PILOT_POLICY_HASH,
+          meters: {
+            "storage.bytes": {
+              kind: "capacity",
+              totals: { state: "verified", used: "0", held: "0" },
+            },
+            "publishing.connections": {
+              kind: "capacity",
+              totals: { state: "unavailable", used: null, held: null },
+            },
+          },
+        });
       }
+      const afterReads = await admin<{ grants: number; slots: number }[]>`
+        select
+          (select count(*)::int from billing_pilot_grants where issued_by=${actorId}) as grants,
+          (select count(*)::int from billing_pilot_actor_slots where actor_id=${actorId}) as slots
+      `;
+      expect(afterReads[0]).toEqual({ grants: 2, slots: 2 });
+
+      // Revocation is durable: an exact create replay stays read-only and does
+      // not silently reactivate the original entitlement.
+      await admin`update billing_pilot_grants set state='revoked', revoked_at=now()
+        where workspace_id=${firstId} and state='active'`;
+      const revokedReplay = await create(firstName, firstOperation);
+      expect(revokedReplay.status).toBe(200);
+      expect((await revokedReplay.json()).data.workspace.id).toBe(firstId);
+      const revokedSummary = await pilotSummary(
+        new Request(`http://localhost/api/billing/workspaces/${firstId}/pilot`),
+        { params: Promise.resolve({ workspaceId: firstId }) },
+      );
+      expect((await revokedSummary.json()).data.state).toBe("revoked");
+      const revoked = await admin<{ state: string; slots: number }[]>`
+        select g.state, (select count(*)::int from billing_pilot_actor_slots s where s.workspace_id=g.workspace_id) as slots
+          from billing_pilot_grants g where g.workspace_id=${firstId}
+      `;
+      expect(revoked[0]).toEqual({ state: "revoked", slots: 1 });
+      const freshAfterRevocation = await create(
+        `workspace after revoke ${randomUUID()}`,
+        randomUUID(),
+      );
+      expect(freshAfterRevocation.status).toBe(409);
+      const permanentSlots = await admin<{ count: number }[]>`
+        select count(*)::int as count from billing_pilot_actor_slots where actor_id=${actorId}
+      `;
+      expect(permanentSlots).toEqual([{ count: 2 }]);
+    }, 60_000);
+
+    it("replays historical ungranted creates only for current members and never backfills slots", async () => {
+      const legacyActor = await registerActor();
+      const name = `legacy workspace ${randomUUID()}`;
+      const legacyWorkspaceId = await createLegacyWorkspace(legacyActor, name);
+      const operationId = randomUUID();
+      const payloadHash = createHash("sha256")
+        .update(name.trim().normalize("NFKC"))
+        .digest("hex");
+      await admin`insert into identity_operations(actor_user_id,operation_id,purpose,payload_hash,result_workspace_id)
+        values (${legacyActor.userId},${operationId},'workspace_create',${payloadHash},${legacyWorkspaceId})`;
+      authenticateAs(legacyActor);
+      const historicalReplay = await create(name, operationId);
+      expect(historicalReplay.status).toBe(200);
+      expect((await historicalReplay.json()).data.workspace.id).toBe(
+        legacyWorkspaceId,
+      );
+      expect(
+        await admin`select id from billing_pilot_grants where workspace_id=${legacyWorkspaceId}`,
+      ).toHaveLength(0);
+      expect(
+        await admin`select actor_id from billing_pilot_actor_slots where actor_id=${legacyActor.userId}`,
+      ).toHaveLength(0);
+
+      const successor = await registerActor();
+      await admin.begin(async (tx) => {
+        await tx`insert into identity_preferences(user_id) values (${successor.userId}) on conflict do nothing`;
+        await tx`insert into identity_memberships(workspace_id,user_id) values (${legacyWorkspaceId},${successor.userId})`;
+        await tx`insert into identity_member_preferences(workspace_id,user_id) values (${legacyWorkspaceId},${successor.userId})`;
+      });
+      const transferred = await transferOwnership(
+        getDb(),
+        legacyActor,
+        legacyWorkspaceId,
+        successor.userId,
+        1,
+      );
+      expect(transferred).toBeTruthy();
+      authenticateAs(legacyActor);
+      const memberReplay = await create(name, operationId);
+      expect(memberReplay.status).toBe(200);
+      expect((await memberReplay.json()).data.workspace.role).toBe("member");
+      expect(
+        await admin`select actor_id from billing_pilot_actor_slots where actor_id=${legacyActor.userId}`,
+      ).toHaveLength(0);
+
+      authenticateAs(successor);
+      const explicitEnrollment = await enroll(
+        enrollRequest(legacyWorkspaceId, randomUUID()),
+        { params: Promise.resolve({ workspaceId: legacyWorkspaceId }) },
+      );
+      expect(explicitEnrollment.status).toBe(200);
+      expect(
+        await admin`select actor_id from billing_pilot_actor_slots where actor_id=${successor.userId}`,
+      ).toHaveLength(1);
+
+      await removeMember(
+        getDb(),
+        successor,
+        legacyWorkspaceId,
+        legacyActor.userId,
+      );
+      authenticateAs(legacyActor);
+      const denied = await create(name, operationId);
+      expect(denied.status).toBe(409);
+      expect(
+        await admin`select actor_id from billing_pilot_actor_slots where actor_id=${legacyActor.userId}`,
+      ).toHaveLength(0);
+    }, 30_000);
+
+    it("rejects workspace-create reuse of an owner-enrollment operation key without writes", async () => {
+      const wrongPurposeActor = await registerActor();
+      const workspaceName = `wrong-purpose workspace ${randomUUID()}`;
+      const operationId = randomUUID();
+      const payloadHash = createHash("sha256")
+        .update(workspaceName.trim().normalize("NFKC"))
+        .digest("hex");
+      await admin`insert into identity_operations(actor_user_id,operation_id,purpose,payload_hash)
+        values (${wrongPurposeActor.userId},${operationId},'pilot_owner_enrollment',${payloadHash})`;
+      authenticateAs(wrongPurposeActor);
+      const response = await create(workspaceName, operationId);
+      expect(response.status).toBe(409);
+      expect(
+        await admin`select id from identity_workspaces where owner_user_id=${wrongPurposeActor.userId}`,
+      ).toHaveLength(0);
+      expect(
+        await admin`select actor_id from billing_pilot_actor_slots where actor_id=${wrongPurposeActor.userId}`,
+      ).toHaveLength(0);
+    }, 15_000);
+
+    it("serializes competing final-slot create operations and create versus explicit enrollment", async () => {
+      const runCreateCompetition = async () => {
+        const raceActor = await registerActor();
+        authenticateAs(raceActor);
+        expect(
+          (await create(`race seed ${randomUUID()}`, randomUUID())).status,
+        ).toBe(200);
+        const blocker = postgres(targetConnectionString(), {
+          max: 1,
+          prepare: false,
+          connection: {
+            application_name: `pilot-create-race-blocker-${randomUUID()}`,
+          },
+        });
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let locked!: () => void;
+        const acquired = new Promise<void>((resolve) => {
+          locked = resolve;
+        });
+        const lockTransaction = blocker.begin(async (tx) => {
+          await tx`select user_id from identity_preferences where user_id=${raceActor.userId} for update`;
+          locked();
+          await held;
+        });
+        await acquired;
+        const first = create(`race candidate ${randomUUID()}`, randomUUID());
+        await waitForActorLockWaiters(1);
+        const second = create(`race candidate ${randomUUID()}`, randomUUID());
+        await waitForActorLockWaiters(2);
+        release();
+        const responses = await Promise.all([first, second]);
+        await lockTransaction;
+        await blocker.end({ timeout: 5 });
+        expect(responses.map((response) => response.status).sort()).toEqual([
+          200, 409,
+        ]);
+        const slots = await admin<{ count: number }[]>`
+          select count(*)::int as count from billing_pilot_actor_slots where actor_id=${raceActor.userId}
+        `;
+        expect(slots[0].count).toBe(2);
+      };
+      const runObservedRace = async (firstKind: "create" | "enroll") => {
+        const raceActor = await registerActor();
+        authenticateAs(raceActor);
+        const seed = await create(`race seed ${randomUUID()}`, randomUUID());
+        expect(seed.status).toBe(200);
+        const legacyWorkspace = await createLegacyWorkspace(
+          raceActor,
+          `legacy enrollment ${randomUUID()}`,
+        );
+        const blocker = postgres(targetConnectionString(), {
+          max: 1,
+          prepare: false,
+          connection: {
+            application_name: `pilot-race-blocker-${randomUUID()}`,
+          },
+        });
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let locked!: () => void;
+        const acquired = new Promise<void>((resolve) => {
+          locked = resolve;
+        });
+        const lockTransaction = blocker.begin(async (tx) => {
+          await tx`select user_id from identity_preferences where user_id=${raceActor.userId} for update`;
+          locked();
+          await held;
+        });
+        await acquired;
+        const createOne = () =>
+          create(`race candidate ${randomUUID()}`, randomUUID());
+        const enrollOne = () =>
+          enroll(enrollRequest(legacyWorkspace, randomUUID()), {
+            params: Promise.resolve({ workspaceId: legacyWorkspace }),
+          });
+        const startFirst = firstKind === "create" ? createOne : enrollOne;
+        const startSecond = firstKind === "create" ? enrollOne : createOne;
+        const first = startFirst();
+        await waitForActorLockWaiters(1);
+        const second = startSecond();
+        await waitForActorLockWaiters(2);
+        release();
+        const responses = await Promise.all([first, second]);
+        await lockTransaction;
+        await blocker.end({ timeout: 5 });
+        expect(responses.map((response) => response.status).sort()).toEqual([
+          200, 409,
+        ]);
+        const slots = await admin<{ count: number }[]>`
+          select count(*)::int as count from billing_pilot_actor_slots where actor_id=${raceActor.userId}
+        `;
+        expect(slots[0].count).toBe(2);
+      };
+
+      await runCreateCompetition();
+      await runObservedRace("create");
+      await runObservedRace("enroll");
     }, 60_000);
   },
 );
