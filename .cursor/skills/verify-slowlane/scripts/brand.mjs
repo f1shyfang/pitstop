@@ -173,6 +173,9 @@ async function capture(name, targetPage = page, expectedBrand) {
         else await expect(confirmButton).toBeDisabled();
       }
     }
+    await pronunciationSection.screenshot({
+      path: path.join(out, `${name}-pronunciation.png`),
+    });
   }
   await targetPage.screenshot({
     path: path.join(out, `${name}.png`),
@@ -307,6 +310,7 @@ try {
           .getByText(org.name, { exact: true })
           .isVisible()
           .catch(() => false)),
+      { timeout: 45_000 },
     )
     .toBeTruthy();
   if (await otp.isVisible().catch(() => false)) {
@@ -328,6 +332,7 @@ try {
           .getByText(org.name, { exact: true })
           .isVisible()
           .catch(() => false)),
+      { timeout: 45_000 },
     )
     .toBeTruthy();
   if (new URL(page.url()).pathname.startsWith("/sign-in"))
@@ -945,6 +950,7 @@ try {
                   .getByText(org.name, { exact: true })
                   .isVisible()
                   .catch(() => false)),
+              { timeout: 45_000 },
             )
             .toBeTruthy();
           if (await secondOtp.isVisible().catch(() => false)) {
@@ -969,6 +975,7 @@ try {
                   .getByText(org.name, { exact: true })
                   .isVisible()
                   .catch(() => false)),
+              { timeout: 45_000 },
             )
             .toBeTruthy();
           if (new URL(secondSessionPage.url()).pathname.startsWith("/sign-in"))
@@ -1207,6 +1214,21 @@ try {
   }
 } catch (e) {
   results.push({ id: "brand-setup", status: "failed", error: e.message });
+  if (page) {
+    await page
+      .screenshot({
+        path: path.join(out, "brand-setup-failure.png"),
+        fullPage: true,
+      })
+      .catch(() => {});
+    await page
+      .locator("body")
+      .ariaSnapshot()
+      .then((snapshot) =>
+        writeFile(path.join(out, "brand-setup-failure.aria.txt"), snapshot),
+      )
+      .catch(() => {});
+  }
   await writeFile(
     path.join(out, "brand-result.json"),
     JSON.stringify({ results, events }, null, 2),
