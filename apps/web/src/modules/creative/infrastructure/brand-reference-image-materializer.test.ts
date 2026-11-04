@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { deriveStableMediaUploadId } from "../application/media-service";
 import { createBrandReferenceImageMaterializer } from "./brand-reference-image-materializer";
 import type { CreativeSql } from "./postgres-creative-repository";
 import {
@@ -124,6 +125,25 @@ function fixture() {
 }
 afterEach(() => vi.unstubAllEnvs());
 describe("worker-only captured Brand image materialization", () => {
+  it("materializes the version-8 asset IDs produced by idempotent uploads", async () => {
+    const f = fixture();
+    const uploadedId = deriveStableMediaUploadId(workspaceId, actorId, assetId);
+    f.snapshot.references.brand.media.assets[0].assetId = uploadedId;
+    expect(
+      f.materializer.canPrepare({
+        workspaceId,
+        operation: "image",
+        model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+        modeKey: "ai:image",
+        capabilityVersion: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+        sources: f.snapshot.references,
+      }),
+    ).toBe(true);
+    await expect(f.materializer.materialize(f.command)).resolves.toMatchObject({
+      referenceImage: { assetId: uploadedId, version: "2" },
+    });
+    expect(f.readImmutable).toHaveBeenCalledOnce();
+  });
   it("passes the actual materialized asset version through the pinned provider mapping", async () => {
     const f = fixture();
     const materialized = await f.materializer.materialize(f.command);

@@ -189,18 +189,33 @@ export async function uploadCreativeMedia(
     | { status: "ready"; media: CreativeMediaRecord }
     | UploadSession;
   let result: BeginUploadResult;
-  try {
-    result = await api.request<BeginUploadResult>(
+  const beginUpload = (key: string) =>
+    api.request<BeginUploadResult>(
       "/api/workspaces/:workspaceId/creative/media/uploads",
       {
         method: "POST",
-        headers: { "Idempotency-Key": activeIntentKey },
+        headers: { "Idempotency-Key": key },
         body: JSON.stringify({ context, declaredBytes: file.size }),
       },
     );
-  } catch (error) {
-    assertCurrentScope();
-    throw error;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      result = await beginUpload(activeIntentKey);
+      break;
+    } catch (error) {
+      assertCurrentScope();
+      // Only confirmed terminal cleanup permits a new intent. Timeouts and
+      // pending reconciliation retain the key to avoid duplicate quota holds.
+      const ended =
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "UPLOAD_SESSION_ENDED";
+      if (ended)
+        clearUploadIntentKey(scope, api, file, context, activeIntentKey);
+      if (!ended || attempt > 0) throw error;
+      activeIntentKey = getUploadIntentKey(scope, api, file, context);
+    }
   }
   assertCurrentScope();
   if ("status" in result && result.status === "ready") {

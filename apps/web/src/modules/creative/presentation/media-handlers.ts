@@ -34,6 +34,7 @@ import {
   BoundedBodyError,
   errorResponse as httpError,
   readBoundedJson,
+  sharedBillingErrorResponse,
   sharedIdentityErrorResponse,
   successResponse,
 } from "./http-utils";
@@ -62,6 +63,8 @@ const setMemberSchema = z
 function mapError(error: unknown, logError?: (error: unknown) => void) {
   const identityError = sharedIdentityErrorResponse(error);
   if (identityError) return identityError;
+  const billingError = sharedBillingErrorResponse(error);
+  if (billingError) return billingError;
   if (
     error instanceof SyntaxError ||
     error instanceof RangeError ||
@@ -87,7 +90,8 @@ function mapError(error: unknown, logError?: (error: unknown) => void) {
           : error.code.includes("in_progress") ||
               error.code === "not_finalizable" ||
               error.code === "idempotency_conflict" ||
-              error.code === "upload_session_pending"
+              error.code === "upload_session_pending" ||
+              error.code === "upload_session_ended"
             ? 409
             : 400;
     return httpError(error.code.toUpperCase(), error.message, status);
@@ -605,6 +609,27 @@ export function createMediaHandlers(dependencies: {
                   targetType: "media",
                   targetId: intent.uploadId,
                 });
+              }
+              const existing = intent.existing;
+              if (
+                existing?.status === "rejected" &&
+                existing.uploadState === "complete" &&
+                (existing.quotaState === "released" ||
+                  existing.quotaState === "deleted")
+              ) {
+                const terminal = await quota.lookup({
+                  workspaceId: principal.workspaceId,
+                  reservationId: existing.reservationId ?? undefined,
+                  reservationKey: intent.reservationKey,
+                });
+                if (
+                  terminal.state === existing.quotaState &&
+                  terminal.reservationId === existing.reservationId
+                )
+                  throw new MediaValidationError(
+                    "upload_session_ended",
+                    "This upload session has ended. Start a new upload to retry this file.",
+                  );
               }
               if (intent.existing?.status === "ready") {
                 const quota = await (await bindQuota(tx, principal)).lookup({

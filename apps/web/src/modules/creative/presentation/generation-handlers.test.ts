@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  BillingError,
+  type BillingErrorCode,
+} from "@/modules/billing/domain/contracts";
 import type {
   CreativeIdentityPort,
   CreativePrincipal,
@@ -98,6 +102,54 @@ function makeHandler(input: { order: string[]; idempotencyKey?: string }) {
 }
 
 describe("Brand quote handler", () => {
+  it.each([
+    ["INSUFFICIENT_CREDITS", 409],
+    ["ENTITLEMENT_DENIED", 409],
+    ["CONFIGURATION_UNAVAILABLE", 503],
+    ["RECONCILIATION_PENDING", 409],
+    ["IDEMPOTENCY_CONFLICT", 409],
+    ["INVALID_INPUT", 400],
+    ["FORBIDDEN", 403],
+    ["UNAUTHENTICATED", 401],
+  ] as const)(
+    "preserves Billing %s at both quote and approval boundaries",
+    async (code: BillingErrorCode, status) => {
+      const { handler, service, identity } = makeHandler({ order: [] });
+      const failure = new BillingError(code, "Actionable billing reason");
+      service.issueQuote.mockRejectedValueOnce(failure);
+      const quoted = await handler.POSTQuote(request());
+      expect(quoted.status).toBe(status);
+      expect((await quoted.json()).error).toMatchObject({
+        code,
+        message: failure.message,
+      });
+      expect(service.persistQuote).not.toHaveBeenCalled();
+      const approve = vi.fn().mockRejectedValueOnce(failure);
+      const approvalHandler = createGenerationHandlers({
+        identity,
+        service: { ...service, approve } as never,
+      });
+      const approved = await approvalHandler.POSTJob(
+        new Request(
+          `https://app.test/api/workspaces/${workspaceId}/creative/jobs`,
+          {
+            method: "POST",
+            headers: { "Idempotency-Key": "billing-denial-approval" },
+            body: JSON.stringify({
+              quoteId: "80000000-0000-4000-8000-000000000001",
+              approved: true,
+            }),
+          },
+        ),
+      );
+      expect(approve).toHaveBeenCalledOnce();
+      expect(approved.status).toBe(status);
+      expect((await approved.json()).error).toMatchObject({
+        code,
+        message: failure.message,
+      });
+    },
+  );
   it("persists preparation before Billing and finalizes the same quote in a fresh authorized transaction", async () => {
     const order: string[] = [];
     const { handler, service } = makeHandler({ order });

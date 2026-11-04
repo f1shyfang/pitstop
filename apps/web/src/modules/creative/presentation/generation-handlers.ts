@@ -15,6 +15,7 @@ import type {
 import {
   errorResponse,
   readBoundedJson,
+  sharedBillingErrorResponse,
   sharedIdentityErrorResponse,
   successResponse,
 } from "./http-utils";
@@ -488,6 +489,8 @@ export function createGenerationHandlers(dependencies: {
 function mapError(error: unknown, logError?: (error: unknown) => void) {
   const sharedError = sharedIdentityErrorResponse(error);
   if (sharedError) return sharedError;
+  const billingError = sharedBillingErrorResponse(error);
+  if (billingError) return billingError;
   if (error instanceof GenerationValidationError)
     return errorResponse("VALIDATION_ERROR", error.message, 400);
   if (error instanceof GenerationConflictError)

@@ -1,4 +1,5 @@
 import { IdentityError } from "@/lib/api/errors";
+import { BillingError } from "@/modules/billing/domain/contracts";
 
 export class BoundedBodyError extends Error {
   constructor() {
@@ -105,4 +106,21 @@ export function sharedIdentityErrorResponse(
       headers: { "Cache-Control": "no-store", Vary: "Cookie" },
     },
   );
+}
+
+export function sharedBillingErrorResponse(
+  error: unknown,
+): Response | undefined {
+  if (!(error instanceof BillingError)) return undefined;
+  const status =
+    error.code === "UNAUTHENTICATED"
+      ? 401
+      : error.code === "FORBIDDEN"
+        ? 403
+        : error.code === "INVALID_INPUT"
+          ? 400
+          : error.code === "CONFIGURATION_UNAVAILABLE"
+            ? 503
+            : 409;
+  return errorResponse(error.code, error.message, status);
 }

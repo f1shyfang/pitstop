@@ -40,6 +40,7 @@ import {
   createGenerationRunner,
   createGenerationService,
 } from "../application/generation-jobs";
+import { deriveStableMediaUploadId } from "../application/media-service";
 import type { CreativeTransaction } from "../domain/contracts";
 import { appendCreativeAudit } from "./audit";
 import { createBrandReferenceImageMaterializer } from "./brand-reference-image-materializer";
@@ -659,7 +660,11 @@ describe.skipIf(!enabled)(
       vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
       try {
         const capability = serviceCapabilityForCli("creative.jobs.run");
-        const imageId = randomUUID();
+        const imageId = deriveStableMediaUploadId(
+          workspaceId,
+          actorId,
+          randomUUID(),
+        );
         const bytes = Buffer.from(
           "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE2kAAAAASUVORK5CYII=",
           "base64",

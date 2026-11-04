@@ -63,6 +63,53 @@ afterEach(() => {
 });
 
 describe("Creative upload idempotency", () => {
+  it("starts a new intent only after the server confirms the old session ended", async () => {
+    const file = makeFile();
+    const request = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("response was lost"))
+      .mockRejectedValueOnce(
+        Object.assign(new Error("cleanup pending"), {
+          code: "UPLOAD_SESSION_PENDING",
+        }),
+      )
+      .mockRejectedValueOnce(
+        Object.assign(new Error("session ended"), {
+          code: "UPLOAD_SESSION_ENDED",
+        }),
+      )
+      .mockResolvedValueOnce({ status: "ready", media: readyMedia });
+    const api = makeApi(request as CreativeWorkspaceApi["request"]);
+    await expect(uploadCreativeMedia(api, file, "library")).rejects.toThrow(
+      "response was lost",
+    );
+    await expect(uploadCreativeMedia(api, file, "library")).rejects.toThrow(
+      "cleanup pending",
+    );
+    await expect(uploadCreativeMedia(api, file, "library")).resolves.toEqual(
+      readyMedia,
+    );
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(idempotencyKey(request, 1)).toBe(idempotencyKey(request, 0));
+    expect(idempotencyKey(request, 2)).toBe(idempotencyKey(request, 0));
+    expect(idempotencyKey(request, 3)).not.toBe(idempotencyKey(request, 0));
+  });
+
+  it("bounds automatic restarts if the server repeatedly reports an ended session", async () => {
+    const request = vi.fn().mockRejectedValue(
+      Object.assign(new Error("session ended"), {
+        code: "UPLOAD_SESSION_ENDED",
+      }),
+    );
+    await expect(
+      uploadCreativeMedia(
+        makeApi(request as CreativeWorkspaceApi["request"]),
+        makeFile(),
+        "library",
+      ),
+    ).rejects.toThrow("session ended");
+    expect(request).toHaveBeenCalledTimes(2);
+  });
   it("reuses the file key after a lost begin response", async () => {
     const file = makeFile();
     const request = vi

@@ -1020,6 +1020,76 @@ for (const backend of ["pglite", "native"] as const) {
         expect(fixture.resume).toHaveBeenCalledTimes(1);
       });
 
+      it("ends an expired intent only after provider cleanup and quota release are confirmed", async () => {
+        const oldKey = randomUUID();
+        const fixture = controlledStorage();
+        const handlers = createUploadHandlers(fixture.storage);
+        const request = (key = oldKey) =>
+          new Request(
+            `https://test.invalid/api/workspaces/${workspaceId}/creative/uploads`,
+            {
+              method: "POST",
+              headers: { "Idempotency-Key": key },
+              body: JSON.stringify({ context: "library", declaredBytes: 10 }),
+            },
+          );
+        const started = await handlers.uploads.POST(request());
+        expect(started.status).toBe(201);
+        const session = (await started.json()).data;
+        await exec(
+          "UPDATE creative_media SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+          [session.uploadId],
+        );
+        const pending = await handlers.uploads.POST(request());
+        expect(pending.status).toBe(409);
+        expect((await pending.json()).error.code).toBe(
+          "UPLOAD_SESSION_PENDING",
+        );
+        // A terminal media projection alone cannot authorize a new hold while
+        // Billing still accounts for the old upload.
+        await exec(
+          "UPDATE creative_media SET status='rejected',upload_state='complete',quota_state='released' WHERE id=$1",
+          [session.uploadId],
+        );
+        const unconfirmed = await handlers.uploads.POST(request());
+        expect(unconfirmed.status).toBe(409);
+        expect((await unconfirmed.json()).error.code).toBe(
+          "UPLOAD_SESSION_PENDING",
+        );
+        await exec(
+          "UPDATE creative_media SET status='staging',upload_state='multipart_uploading',quota_state='reserved' WHERE id=$1",
+          [session.uploadId],
+        );
+        const row = await claimed(session.uploadId);
+        const recovery = repository();
+        const runner = createMediaRecoveryRunner({
+          repository: { ...recovery, listRecoverable: async () => [row] },
+          storage: fixture.storage,
+        });
+        await expect(runner.run()).resolves.toMatchObject({
+          cleaned: 1,
+          failed: 0,
+        });
+        const ended = await handlers.uploads.POST(request());
+        expect(ended.status).toBe(409);
+        expect((await ended.json()).error.code).toBe("UPLOAD_SESSION_ENDED");
+        expect(fixture.begin).toHaveBeenCalledTimes(1);
+        expect(fixture.resume).not.toHaveBeenCalled();
+        await expect(
+          quota.lookup({
+            workspaceId,
+            reservationId: row.reservationId!,
+            reservationKey: row.reservationKey,
+          }),
+        ).resolves.toMatchObject({ state: "released" });
+        const restarted = await handlers.uploads.POST(request(randomUUID()));
+        expect(restarted.status).toBe(201);
+        expect((await restarted.json()).data.uploadId).not.toBe(
+          session.uploadId,
+        );
+        expect(fixture.begin).toHaveBeenCalledTimes(2);
+      });
+
       it("does not start a second MPU while the first idempotent begin is initializing", async () => {
         const idempotencyKey = randomUUID();
         let signalStarted!: () => void;
