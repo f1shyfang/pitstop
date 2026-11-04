@@ -235,6 +235,7 @@ export function OutboundStudio({
   const [briefDirty, setBriefDirty] = useState(false);
   const [prospectDirty, setProspectDirty] = useState(false);
   const [draftLoad, setDraftLoad] = useState<DraftLoad | null>(null);
+  const [draftLoadError, setDraftLoadError] = useState("");
   const [messageText, setMessageText] = useState<Partial<Record<Slot, string>>>(
     {},
   );
@@ -307,7 +308,10 @@ export function OutboundStudio({
     return true;
   };
   const get = useCallback(
-    <T,>(pathValue: string) => api.request<T>(`${API}${pathValue}`),
+    <T,>(pathValue: string) =>
+      api.request<T>(`${API}${pathValue}`, undefined, {
+        refreshOnNotFound: false,
+      }),
     [api],
   );
   const post = useCallback(
@@ -416,6 +420,7 @@ export function OutboundStudio({
   const loadLists = useCallback(
     async (append = false) => {
       const requestId = ++listRequestNumber.current;
+      setError("");
       setBusy(true);
       try {
         const queries = ["briefs", "prospects", "drafts"] as const;
@@ -452,7 +457,6 @@ export function OutboundStudio({
         setBriefCursor(briefPage.nextCursor);
         setProspectCursor(prospectPage.nextCursor);
         setDraftCursor(draftPage.nextCursor);
-        setError("");
       } catch (cause) {
         if (requestId === listRequestNumber.current && fresh())
           setError(errorText(cause));
@@ -466,6 +470,7 @@ export function OutboundStudio({
   useEffect(() => {
     const requestId = ++listRequestNumber.current;
     let active = true;
+    setError("");
     Promise.all([
       get<Capabilities>("/capabilities"),
       get<CursorPage<Resource<Brief>>>("/briefs?limit=20"),
@@ -482,7 +487,6 @@ export function OutboundStudio({
         setBriefCursor(briefPage.nextCursor);
         setProspectCursor(prospectPage.nextCursor);
         setDraftCursor(draftPage.nextCursor);
-        setError("");
       })
       .catch((cause) => {
         if (active && requestId === listRequestNumber.current && fresh())
@@ -503,12 +507,14 @@ export function OutboundStudio({
   useEffect(() => {
     if (!draftId) {
       setDraftLoad(null);
+      setDraftLoadError("");
       setHistory([]);
       setMessageText({});
       return;
     }
     const requestId = ++draftRequestNumber.current;
     let active = true;
+    setDraftLoadError("");
     setBusy(true);
     Promise.all([
       get<DraftLoad>(`/drafts/${draftId}`),
@@ -539,11 +545,14 @@ export function OutboundStudio({
         setValidationStatus(null);
         setValidationCycle(1);
         setAcknowledged([]);
+        setDraftLoadError("");
         setError("");
       })
       .catch((cause) => {
-        if (active && requestId === draftRequestNumber.current && fresh())
+        if (active && requestId === draftRequestNumber.current && fresh()) {
+          setDraftLoadError(errorText(cause));
           setError(errorText(cause));
+        }
       })
       .finally(() => {
         if (active && requestId === draftRequestNumber.current && fresh())
@@ -2681,7 +2690,7 @@ export function OutboundStudio({
         </section>
       ) : (
         <section className={styles.panel} role="status">
-          Loading saved draft…
+          {draftLoadError ? "Saved draft unavailable." : "Loading saved draft…"}
         </section>
       )}
     </main>

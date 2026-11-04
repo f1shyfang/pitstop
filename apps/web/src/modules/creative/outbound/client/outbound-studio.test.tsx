@@ -15,18 +15,29 @@ const { request, push, replace, router, scope, api } = vi.hoisted(() => {
   const push = vi.fn();
   const replace = vi.fn();
   return {
-    request: vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(),
+    request:
+      vi.fn<
+        (
+          path: string,
+          init?: RequestInit,
+          options?: { refreshOnNotFound?: boolean },
+        ) => Promise<unknown>
+      >(),
     push,
     replace,
     router: { push, replace },
     scope: { value: 1, query: "", current: true },
     api: {} as {
-      request: (path: string, init?: RequestInit) => Promise<unknown>;
+      request: (
+        path: string,
+        init?: RequestInit,
+        options?: { refreshOnNotFound?: boolean },
+      ) => Promise<unknown>;
       isCurrent: () => boolean;
     },
   };
 });
-api.request = (path, init) => request(path, init);
+api.request = (path, init, options) => request(path, init, options);
 api.isCurrent = () => scope.current;
 
 vi.mock("next/navigation", () => ({
@@ -564,10 +575,114 @@ describe("outbound Studio client", () => {
         "This saved context is unavailable in the current workspace.",
       ),
     ).toBeTruthy();
+    expect(
+      request.mock.calls.find(([path]) =>
+        String(path).endsWith("/contexts/foreign-context"),
+      )?.[2],
+    ).toEqual({ refreshOnNotFound: false });
     expect(screen.queryByText("Context review · clear")).toBeNull();
     expect(replace).toHaveBeenCalledWith("/studio/outbound", {
       scroll: false,
     });
+  });
+
+  it("shows an unavailable saved draft without retrying workspace bootstrap", async () => {
+    request.mockImplementation(async (path) => {
+      if (String(path).endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        String(path).endsWith("/briefs?limit=20") ||
+        String(path).endsWith("/prospects?limit=20") ||
+        String(path).endsWith("/drafts?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (
+        String(path).endsWith("/drafts/foreign-draft") ||
+        String(path).endsWith("/drafts/foreign-draft/history?limit=30")
+      )
+        throw Object.assign(new Error("Not found"), { status: 404 });
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    render(
+      <OutboundStudio path="/studio/outbound/foreign-draft" notify={vi.fn()} />,
+    );
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Not found",
+    );
+    expect(await screen.findByText("Saved draft unavailable.")).toBeTruthy();
+    expect(screen.queryByText("Loading saved draft…")).toBeNull();
+    await waitFor(() => {
+      const draftReads = request.mock.calls.filter(([path]) =>
+        String(path).includes("/drafts/foreign-draft"),
+      );
+      expect(draftReads).toHaveLength(2);
+      expect(
+        draftReads.every(([, , options]) =>
+          Boolean(options && options.refreshOnNotFound === false),
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it("keeps a draft 404 visible when the initial lists resolve afterward", async () => {
+    let resolveLists!: () => void;
+    const listsReady = new Promise<void>((resolve) => {
+      resolveLists = resolve;
+    });
+    request.mockImplementation(async (path) => {
+      if (String(path).endsWith("/capabilities")) {
+        await listsReady;
+        return {
+          generationEnabled: false,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      }
+      if (
+        String(path).endsWith("/briefs?limit=20") ||
+        String(path).endsWith("/prospects?limit=20") ||
+        String(path).endsWith("/drafts?limit=20")
+      ) {
+        await listsReady;
+        return { items: [], nextCursor: null };
+      }
+      if (
+        String(path).endsWith("/drafts/foreign-draft") ||
+        String(path).endsWith("/drafts/foreign-draft/history?limit=30")
+      )
+        throw Object.assign(new Error("Not found"), { status: 404 });
+      throw new Error(`Unexpected request ${path}`);
+    });
+
+    render(
+      <OutboundStudio path="/studio/outbound/foreign-draft" notify={vi.fn()} />,
+    );
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Not found",
+    );
+    expect(await screen.findByText("Saved draft unavailable.")).toBeTruthy();
+    expect(screen.queryByText("Loading saved draft…")).toBeNull();
+
+    await act(async () => resolveLists());
+
+    await waitFor(() =>
+      expect(screen.queryByText("Saving or checking workspace…")).toBeNull(),
+    );
+    expect(screen.getByRole("alert").textContent).toContain("Not found");
+    expect(screen.getByText("Saved draft unavailable.")).toBeTruthy();
+    expect(screen.queryByText("Loading saved draft…")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "All outbound drafts" }),
+    ).toBeTruthy();
   });
 
   it("shows the server quote and requires a separate generation confirmation", async () => {

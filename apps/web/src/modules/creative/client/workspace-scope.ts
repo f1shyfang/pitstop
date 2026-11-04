@@ -1,5 +1,11 @@
+import type { ApiRequestOptions } from "@/lib/client/api-fetch";
+
 export type CreativeWorkspaceApi = {
-  request<T>(path: string, init?: RequestInit): Promise<T>;
+  request<T>(
+    path: string,
+    init?: RequestInit,
+    options?: ApiRequestOptions,
+  ): Promise<T>;
   /** True only while the actor/workspace generation that created this API is current. */
   isCurrent?(): boolean;
   /** Aborted when the owning actor/workspace generation changes or unmounts. */
