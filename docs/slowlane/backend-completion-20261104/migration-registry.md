@@ -17,4 +17,11 @@ PR77merged18020e5a and nowcanonical0018_relay_pricing_validation.sql+meta0012;la
 
 ## Collision resolved on current main
 
-PR64 merged as da84cfe5 with0019_generated_output_capacity.sql and metadata0013, following canonical0018Relay. Main1823004c includes both. No new backend-program reservation exists; refresh latest main before allocating0020 or later.
+PR64 merged as da84cfe5 with 0019_generated_output_capacity.sql and metadata 0013, following canonical 0018 Relay. Main1823004c includes both. No new reservation existed at that checkpoint.
+
+## Competitor capacity reservation, 5 November 2026
+
+Fresh origin/main91d97a85 inventory ends at 0019_generated_output_capacity and journal index13. Root reserves **0020_pilot_competitor_archive_lineage.sql**, journal index14, for the independently reviewed revision1 competitor capacity plan. This replaces only billing_pilot_validate_capacity_effect; applied migrations and table/model shapes remain intact. The worker owns the new SQL and that function region in the pilot-schema.sql mirror. Root owns final journal/snapshot integration. The independent Brand terminal work owns other generated-output schema regions; preserve and reconcile them before merge. If another canonical migration lands first, re-inventory and renumber only this unapplied candidate. No production migration is authorized.
+
+
+PR95 merged972bbe4158b536bee2a90175852b7e16b679079f with0020_generated_output_terminal/index14/snapshot0014. The unapplied competitor function migration is now0021_pilot_competitor_archive_lineage/index15/snapshot0015. Terminal snapshot0014 is preserved byte-for-byte; successor0015 changes only identity/ancestry, preserving the terminal logical shape. Combined fresh/upgrade/native verification remains required before PR97 merge. Dedicated old candidate test DB44704 retains earlier installed function as historical fixture; no applied production history was rewritten.
