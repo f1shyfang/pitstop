@@ -185,15 +185,15 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v12:2334886dae89331c5cb934ecee385a50",
+      "outbound-grounded-en-v13:0076f1ef71024bddb3eeaf619ed924d8",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v7:249e94174d8271e259fbd2734bb4b44b",
+      "outbound-semantic-en-v7:53048244aa9b0295709648d850bb37c0",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
   });
-  it("dispatches pinned medium generation reasoning while keeping review low", async () => {
+  it("dispatches pinned low reasoning and distinct generation/review token budgets", async () => {
     const model = "gpt-5.4-2026-03-05";
     const provider = createOutboundOpenAIProvider({
       apiKey: "synthetic-test-key",
@@ -216,7 +216,7 @@ describe("outbound strict provider boundary", () => {
     expect(generate.mock.calls[0][0]).toMatchObject({
       maxRetries: 0,
       maxOutputTokens: 3000,
-      providerOptions: { openai: { store: false, reasoningEffort: "medium" } },
+      providerOptions: { openai: { store: false, reasoningEffort: "low" } },
     });
     generate.mockResolvedValueOnce({
       output: { conflicts: [], findings: [], mappings: [] },
@@ -261,7 +261,7 @@ describe("outbound strict provider boundary", () => {
       "one or two short, complete, natural English sentences",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v12:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v13:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(

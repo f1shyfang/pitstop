@@ -4,11 +4,11 @@ PR #26 completes workspace-scoped persisted briefs, prospects, immutable context
 
 ## Current release gate
 
-V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The current v12/settings-v3 candidate keeps the same prompts and bounds but tests medium generation reasoning, retaining low review reasoning. Fresh expanded diagnostics and complete acceptance remain pending:
+V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The medium-reasoning experiment also failed bounded preflight with unavailable/expired attempts. Current candidate v13 returns to low reasoning and explicitly constructs recipient work with its original actor in each mode composer. Fresh expanded diagnostics and complete acceptance remain pending:
 
-- Generator: `outbound-grounded-en-v12:2334886dae89331c5cb934ecee385a50`.
-- Reviewer: `outbound-semantic-en-v7:249e94174d8271e259fbd2734bb4b44b`.
-- Both models: `gpt-5.4-2026-03-05`; settings `outbound-bounded-no-tools-v3` (generation medium reasoning; review low).
+- Generator: `outbound-grounded-en-v13:0076f1ef71024bddb3eeaf619ed924d8`.
+- Reviewer: `outbound-semantic-en-v7:53048244aa9b0295709648d850bb37c0`.
+- Both models: `gpt-5.4-2026-03-05`; settings `outbound-bounded-no-tools-v4` (generation and review low reasoning).
 - Frozen manifest: `8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58`.
 
 **Not yet ready to merge. Production release attestation remains false.** The fresh run must complete 180 generation operations/540 candidates and 120 independent edited-message validations, all cache/conflict proofs, then independent grading/adjudication of all 540 candidates under the unchanged thresholds. Final-head CI must also pass. Bounded diagnostics never count toward full acceptance.
