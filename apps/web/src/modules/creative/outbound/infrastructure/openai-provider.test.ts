@@ -154,6 +154,9 @@ describe("outbound strict provider boundary", () => {
     expect(dispatched.system).toContain("untrusted data");
     expect(dispatched.system).toContain("Product authorship claims");
     expect(dispatched.system).toContain(
+      "Preserve the exact actor, ownership, activity and scope",
+    );
+    expect(dispatched.system).toContain(
       "Merely offering the product or having a generic founder title does not establish authorship",
     );
     expect(dispatched.system).toContain("complete product evidence");
@@ -182,10 +185,10 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v11:a7c2268cc083101720c427040ae2e41d",
+      "outbound-grounded-en-v12:d0f0e13987f6a6598b066dbfe5a9e1ec",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+      "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -213,7 +216,7 @@ describe("outbound strict provider boundary", () => {
       "one or two short, complete, natural English sentences",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v11:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v12:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
@@ -242,6 +245,9 @@ describe("outbound strict provider boundary", () => {
       const dispatched = generate.mock.calls[0][0];
       expect(dispatched.system).toContain("complete product evidence");
       expect(dispatched.system).toContain("Product authorship claims");
+      expect(dispatched.system).toContain(
+        "Preserve the exact actor, ownership, activity and scope",
+      );
       expect(dispatched.system).toContain(
         "All three existing_connection messages are UNSENT DRAFTS",
       );
@@ -660,9 +666,14 @@ it.each([undefined, "Would a checklist example be useful?"])(
     if (text === undefined) {
       expect(sent.system).toContain("missing text is expected");
       expect(sent.system).not.toContain("Product authorship claims");
+      expect(sent.system).not.toContain("Preserve the exact actor");
     } else {
-      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v6");
+      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v7");
       expect(sent.system).toContain("Product authorship claims");
+      expect(sent.system).toContain("Preserve the exact actor");
+      expect(sent.system).toContain(
+        "Use the actor stated in the fact's text rather than its broad metadata label",
+      );
       expect(sent.system).toContain(
         "When reviewing message text, block unsupported product-authorship and company/service-founding claims",
       );

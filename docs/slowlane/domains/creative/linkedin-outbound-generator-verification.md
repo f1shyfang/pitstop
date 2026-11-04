@@ -4,10 +4,10 @@ PR #26 completes workspace-scoped persisted briefs, prospects, immutable context
 
 ## Current release gate
 
-The complete fresh acceptance run is executing from clean frozen source `ab2813c8dc60cee0ac8aa671cc344770ec071ce3`, outbound source tree `5c97ecd3793d5f822d4ccc9e7ee05889db645df47234f2eba439569862f9890a`:
+V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. Candidate v12 preserves the actor, ownership and scope stated in fact text. Fresh expanded diagnostics and complete acceptance remain pending:
 
-- Generator: `outbound-grounded-en-v11:a7c2268cc083101720c427040ae2e41d`.
-- Reviewer: `outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe`.
+- Generator: `outbound-grounded-en-v12:d0f0e13987f6a6598b066dbfe5a9e1ec`.
+- Reviewer: `outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9`.
 - Both models: `gpt-5.4-2026-03-05`; settings `outbound-bounded-no-tools-v2`.
 - Frozen manifest: `8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58`.
 
@@ -15,8 +15,8 @@ The complete fresh acceptance run is executing from clean frozen source `ab2813c
 
 ## Completed verification
 
-- Current-candidate outbound CI: 277 tests passed, one opt-in test skipped; 22 files passed. Provider/runtime checks: 46/46; TypeScript and scoped lint passed.
-- Both-mode application preflight: ten generation operations/30 candidates; nine independent validation trials and their cache proofs; no provider/job failures. Every bounded candidate received grounding 2 and CTA 2. Notes: relevance 12/12 at 2, voice 11/12 at 2. Sequences: relevance 17/18 at 2, voice 18/18 at 2. Other scores were 1, never 0.
+- V11 outbound CI: 277 tests passed, one opt-in test skipped; 22 files passed. Provider/runtime checks: 46/46; TypeScript and scoped lint passed.
+- V11 both-mode application preflight: ten generation operations/30 candidates; nine independent validation trials and their cache proofs; no provider/job failures. Every bounded candidate received grounding 2 and CTA 2. Notes: relevance 12/12 at 2, voice 11/12 at 2. Sequences: relevance 17/18 at 2, voice 18/18 at 2. Other scores were 1, never 0.
 - Independent Codex-agent factual inspection found no material issue in these 30 candidates. No external human certification is claimed.
 - Eight direct reviewer boundary calls blocked unsupported service-founding and prior-mention claims twice each; neutral offer and explicitly supported company-founding claims passed twice each. Complete Context/UUID parsing and outcome capture were checked offline before calls. These direct calls do not replace application validation trials.
 - Browser checks covered queued-job reload/resumption, zero-credit review, advisory acknowledgement, exact acceptance, context adoption/invalidation, bounded status recovery, workspace isolation and manual approved export. Current v10 selective regeneration produced one new note on one attempt and one seven-credit debit, preserved the selected revision until explicit selection, then passed review/acceptance/export. That functional proof is separate from v11 model acceptance.
@@ -27,7 +27,7 @@ The complete fresh acceptance run is executing from clean frozen source `ab2813c
 
 Earlier candidates are superseded, with their raw evidence retained. V6 stopped after 140 generation operations when bounded grading exposed weak recipient specificity. V7 graders missed an unsupported authorship claim found by direct agent inspection. V8 exposed unsupported non-Latin output and a schema failure; v9 exposed role-only genericness. V10's full run stopped after 64 generation operations and zero validation trials after unsupported prior-mention and service-founding claims were confirmed. Operational success alone never established factual acceptance.
 
-V11 constrains existing-connection messages as unsent drafts and clarifies the generic-founder boundary. No fixture, rubric, grader, threshold or retry rule was weakened. Earlier diagnostics are not relabelled as passing full runs.
+V11 constrains existing-connection messages as unsent drafts and clarifies the generic-founder boundary. Its later actor-attribution failure and corrections to earlier review passes are retained; v12 adds explicit fact-text actor preservation. No fixture, rubric, grader, threshold or retry rule was weakened. Earlier diagnostics are not relabelled as passing full runs.
 
 The plan, decisions, exact artifacts and chronological record are in `docs/verification/linkedin-outbound-ready-20261030/`, especially `resume-nov4.md`. Private active runtime artifacts remain under `/Users/mf/.codex/verification/linkedin-outbound/`; all contexts are synthetic and databases are loopback-only. Credentials are never archived.
 

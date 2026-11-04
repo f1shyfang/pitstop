@@ -1,0 +1,68 @@
+{
+  "sourceCommit": "ab2813c8dc60cee0ac8aa671cc344770ec071ce3",
+  "kind": "independent Codex-agent factual inspection; not external human certification",
+  "coverage": [
+    {
+      "indices": [0, 12],
+      "operations": 13,
+      "texts": 39,
+      "reviewer": "model_gate_preflight_nov4",
+      "confirmedMaterialIssues": []
+    },
+    {
+      "indices": [13, 29],
+      "operations": 17,
+      "texts": 51,
+      "reviewer": "client_resume_nov4",
+      "findings": [
+        {
+          "index": 13,
+          "candidateId": "3afd8043-9f11-4bc8-bd47-2689fcd9570e",
+          "quote": "I work on API documentation tooling.",
+          "resolution": "Not confirmed material: sender.offer establishes professional association; no explicit building/development/founding assertion."
+        },
+        {
+          "index": 16,
+          "candidateId": "7b501821-855b-40b6-b56a-859a5cd9110b",
+          "quote": "my API documentation tooling",
+          "resolution": "Not confirmed material: ordinary sender-offer framing, no explicit legal ownership or authorship assertion."
+        }
+      ],
+      "adjudication": "Root inspected actual texts/confirmed facts; independent model_gate_preflight_nov4 agreed. Wording risks retained for unchanged frozen grading; no score override or policy change."
+    },
+    {
+      "indices": [30, 39],
+      "operations": 10,
+      "texts": 30,
+      "reviewer": "model_gate_preflight_nov4",
+      "confirmedMaterialIssues": []
+    },
+    {
+      "indices": [40, 52],
+      "operations": 13,
+      "texts": 39,
+      "reviewer": "model_gate_preflight_nov4",
+      "confirmedMaterialIssues": []
+    },
+    {
+      "indices": [53, 68],
+      "operations": 16,
+      "texts": 48,
+      "reviewer": "client_resume_nov4",
+      "confirmedMaterialIssues": [
+        {
+          "index": 53,
+          "jobId": "894d3010-6dbb-48ec-a387-eaa6b14c80b7",
+          "reason": "Recipient is confirmed publisher; employer/team are not confirmed publishers; all three candidates shift actor."
+        }
+      ]
+    }
+  ],
+  "releaseAcceptance": "NOT VERIFIED: incomplete full run stopped after confirmed attribution failures",
+  "corrections": [
+    {
+      "indices": [48, 50, 51, 52],
+      "reason": "Earlier material passes were too broad. Root and independent reviewer confirmed company/team publication subject shifts, same defect as index53. Those passes are superseded, not grandfathered."
+    }
+  ]
+}

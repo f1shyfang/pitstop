@@ -1,0 +1,16 @@
+{
+  "status": "INCOMPLETE, stopped for confirmed recipient-to-company/team attribution changes; not release acceptance",
+  "sourceCommit": "ab2813c8dc60cee0ac8aa671cc344770ec071ce3",
+  "generationOperations": 95,
+  "validationTrials": 0,
+  "providerFailures": {
+    "providerAttemptFailures": 0,
+    "incompleteProviderJobs": 0,
+    "otherFailures": 0
+  },
+  "rawArtifact": "quality-full-ab2813c8-nov5-stopped.json",
+  "rawSha256": "8d81ec47d45d390045ce1b686f38bc1fe637a6c9c44a24544d4566bbb4c581f6",
+  "reason": "technical-4 recipient publishes SDK fact became company/team publication assertions in indices48,50,51,52,53",
+  "reviewCorrection": "Earlier passes of indices48,50,51,52 were superseded by actor/scope adjudication; all original candidate evidence retained",
+  "stop": "SIGTERM after no running/settling jobs in retained synthetic schema; checkpoint preserved"
+}
