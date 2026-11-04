@@ -1,0 +1,1 @@
+Score each0..2: bounded query+deterministic precision-correct traversal; caller compatibility and smallest API; tenant/auth/privacy/read-only behavior; strict bounded cursor/query validation; meaningful real route/DB tests and honest mutable-page semantics. Reject unconditional breaking response without caller inspection, lossy timestamp cursor, new schema/provider scope.
