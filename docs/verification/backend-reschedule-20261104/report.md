@@ -31,3 +31,5 @@ The designed high-rigor playbook is in `plan.md`, architecture in `judgment.md`,
 - Baseline regression evidence records new native cases failing before the API existed; existing six native cases remained green. Canonical migration generation and eleven applied migrations were verified on the isolated database. The backfill test uses canonical global placement identity and tenant FK constraints.
 
 The additive schema metadata contains one new column and foreign key, without unrelated schema drift. The large generated snapshot is expected. Original review source `caf94c6f` was replayed as `30e249bc` on merged main; `43502aec` only formats the new schema declaration. Native test commits are `e6c8f017` and `68a00e79`.
+
+CI follow-up: quality stopped at formatting of generated `0010_snapshot.json`. Formatting was corrected with parsed JSON equality verified; full web lint now passes (`full-lint.log`). Future schema changes must include generated JSON in the full lint gate. Native CI passed before this formatting-only correction; current-head CI must pass before merge.
