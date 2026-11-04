@@ -409,7 +409,15 @@ export async function indexCorpus(
         signal ?? new AbortController().signal,
         AbortSignal.timeout(60000),
       ]);
-      const result = await service.ai.embedMany(texts, requestSignal);
+      const result = await service
+        .intelligence(workspaceId)
+        .embedMany?.(texts, requestSignal);
+      if (!result)
+        throw new DatasetError(
+          "AI_NOT_CONFIGURED",
+          503,
+          "Batch embedding is unavailable.",
+        );
       if (
         result.model !== service.embeddingModel ||
         result.vectors.length !== texts.length ||

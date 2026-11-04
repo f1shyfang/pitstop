@@ -30,6 +30,7 @@ import {
   loadGenerationExamples,
   rankGenerationExamples,
 } from "./generation";
+import { ROUTING_RESERVE, spendingUsage } from "./spending";
 import { type ObjectStore, parseRange } from "./storage";
 
 export const manifest = "dataset-v1";
@@ -112,6 +113,10 @@ export class DatasetService {
     public embeddingModel: string,
     public callLimit: number,
   ) {}
+
+  intelligence(workspace: string) {
+    return this.ai.forWorkspace?.(workspace) ?? this.ai;
+  }
 
   async authorize(
     db: Database,
@@ -733,7 +738,12 @@ export class DatasetService {
         Number(budget?.call_limit ?? this.callLimit),
         this.callLimit,
       );
-      return { used, limit, remaining: Math.max(0, limit - used) };
+      return {
+        used,
+        limit,
+        remaining: Math.max(0, limit - used),
+        dollars: await spendingUsage(db, workspace),
+      };
     });
   }
   async reserveCall(db: Database, workspace: string) {
@@ -778,10 +788,20 @@ export class DatasetService {
           "Configure Relay's answer model.",
         );
       signal.throwIfAborted();
+      if (
+        this.ai.forWorkspace &&
+        (await spendingUsage(db, workspaceId)).remainingMicrousd <
+          ROUTING_RESERVE
+      )
+        throw new DatasetError(
+          "AI_SPEND_EXHAUSTED",
+          429,
+          "Relay stopped before sending a paid request: not enough dollar budget remains to safely cover it.",
+        );
       await this.reserveCall(db, workspaceId);
     });
     const plan = relayPlanSchema.parse(
-      await this.ai.planChat?.(history, signal),
+      await this.intelligence(workspaceId).planChat?.(history, signal),
     );
     signal.throwIfAborted();
     await this.authorize(this.db, user, workspaceId, "consumer");
@@ -887,7 +907,10 @@ export class DatasetService {
         ? prepared.rows.filter((row) => row.keyword_match)
         : prepared.rows;
     if (semantic) {
-      const embedding = await this.ai.embed(query, abort);
+      const embedding = await this.intelligence(data.workspaceId).embed(
+        query,
+        abort,
+      );
       if (embedding.model !== this.embeddingModel)
         throw new DatasetError(
           "INVALID_VECTOR",
@@ -959,7 +982,7 @@ export class DatasetService {
       };
     });
     abort.throwIfAborted();
-    const result = await this.ai.answer?.(
+    const result = await this.intelligence(data.workspaceId).answer?.(
       data.question,
       sources,
       abort,
@@ -1084,7 +1107,8 @@ export class DatasetService {
       await this.scope(user, data.workspaceId, "consumer", (db) =>
         this.reserveCall(db, data.workspaceId),
       );
-      vector = (await this.ai.embed(data.query)).vector;
+      vector = (await this.intelligence(data.workspaceId).embed(data.query))
+        .vector;
     }
     return this.scope(user, data.workspaceId, "consumer", async (db) => {
       const filterParams = [

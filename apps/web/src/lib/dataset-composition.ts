@@ -3,6 +3,7 @@ import {
   connect,
   createOpenAIIntelligence,
   DatasetService,
+  DEFAULT_USD_LIMIT,
   localStore,
   s3Store,
 } from "@repo/datasets-infrastructure";
@@ -50,6 +51,11 @@ export function datasetService(
     classify: unavailable,
     embed: unavailable,
   };
+  const { db } = connect(
+    useDirectConnection
+      ? (env.DATABASE_URL_UNPOOLED ?? env.DATABASE_URL)
+      : env.DATABASE_URL,
+  );
   if (
     !options.cleanupOnly &&
     config.openAiKey &&
@@ -64,14 +70,11 @@ export function datasetService(
       embeddingId: config.embeddingModel,
       answerId: config.answerModel,
       enabled: true,
+      spending: { db, ceilingMicrousd: DEFAULT_USD_LIMIT },
     });
   }
   const instance = new DatasetService(
-    connect(
-      useDirectConnection
-        ? (env.DATABASE_URL_UNPOOLED ?? env.DATABASE_URL)
-        : env.DATABASE_URL,
-    ).db,
+    db,
     storage,
     ai,
     config.embeddingModel ?? "",
