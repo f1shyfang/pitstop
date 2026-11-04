@@ -196,8 +196,10 @@ async function createViaUi(name, expectedStatus = 200) {
     if (!workspace || workspace.role !== 'owner') throw new Error('Created workspace was not listed with owner membership.');
     return workspace;
   }
-  const alert = page.getByRole('alert');
-  await expect(alert).toContainText(/used both free pilot workspace slots/i);
+  const alert = page.getByRole('alert').filter({ hasText: /used both free pilot workspace slots/i });
+  await expect(alert).toHaveCount(1);
+  await expect(alert).toBeVisible();
+  await expect(alert).toHaveText('This actor has used both free pilot workspace slots.');
   const list = await browserRead('/api/identity/workspaces');
   if (list.status !== 200 || list.body?.data?.items?.some((item) => item.name === name)) throw new Error('Denied third workspace appeared in the persisted workspace list.');
   return null;
