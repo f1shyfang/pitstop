@@ -293,7 +293,15 @@ DECLARE
   receipt_row intelligence_mutation_receipts%ROWTYPE;
   domain_row intelligence_competitors%ROWTYPE;
   header_row billing_pilot_opening_headers%ROWTYPE;
+  recovery_snapshot billing_pilot_opening_meter_snapshots%ROWTYPE;
 BEGIN
+  SELECT * INTO header_row FROM billing_pilot_opening_headers WHERE id=NEW.header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
+  IF header_row.provenance->>'protocol'='mvp-current-competitor-v1' THEN
+    SELECT * INTO recovery_snapshot FROM billing_pilot_opening_meter_snapshots WHERE header_id=NEW.header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter;
+    IF recovery_snapshot.header_id IS NULL OR NEW.entry_ordinal<0 OR NEW.entry_ordinal>=recovery_snapshot.entry_count THEN
+      RAISE EXCEPTION 'recovery entry ordinal is outside its immutable snapshot' USING ERRCODE='23514';
+    END IF;
+  END IF;
   IF jsonb_typeof(NEW.backing_provenance) IS DISTINCT FROM 'object' OR
      (SELECT count(*) FROM jsonb_object_keys(NEW.backing_provenance))<>21 OR
      NOT (NEW.backing_provenance ?& ARRAY['protocol','kind','reason','allocation_id','generation','reservation_id','reservation_operation_id','reservation_line_version','opening_header_id','opening_entry_ordinal','opening_audit_id','current_effect_id','effect_operation_id','effect_audit_id','request_binding_id','domain_receipt_id','domain_operation_id','domain_audit_id','resource_version','backing_state','backing_quantity']) OR
@@ -442,6 +450,14 @@ BEGIN
     target_header := NEW.header_id;
   END IF;
   SELECT * INTO recovery_header FROM billing_pilot_opening_headers WHERE id=target_header;
+  IF recovery_header.provenance->>'protocol'='mvp-current-competitor-v1' AND TG_TABLE_NAME='billing_pilot_opening_entries' AND TG_OP='INSERT' THEN
+    SELECT * INTO snapshot_row FROM billing_pilot_opening_meter_snapshots WHERE header_id=target_header AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter;
+    IF snapshot_row.header_id IS NULL OR NEW.entry_ordinal<0 OR NEW.entry_ordinal>=snapshot_row.entry_count THEN
+      RAISE EXCEPTION 'recovery entry ordinal is outside its immutable snapshot' USING ERRCODE='23514';
+    END IF;
+    -- Header, snapshot, and final entry events each validate the complete immutable set.
+    IF NEW.entry_ordinal<snapshot_row.entry_count-1 THEN RETURN NULL; END IF;
+  END IF;
   IF (SELECT count(*) FROM billing_pilot_opening_meter_snapshots WHERE header_id=target_header)<>(CASE WHEN recovery_header.provenance->>'protocol'='mvp-current-competitor-v1' THEN 1 ELSE 5 END) THEN
     RAISE EXCEPTION 'opening header must contain all five capacity meter snapshots' USING ERRCODE='23514';
   END IF;

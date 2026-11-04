@@ -4137,9 +4137,15 @@ export async function recoverPilotCompetitorCapacityInTransaction(
     collectorVersion: source.id,
     sourceSummaryHash: scan.sourceSummaryHash,
   });
-  if (scan.entries.length)
+  const entryInsertBatchSize = 250;
+  for (
+    let offset = 0;
+    offset < scan.entries.length;
+    offset += entryInsertBatchSize
+  ) {
+    const batch = scan.entries.slice(offset, offset + entryInsertBatchSize);
     await tx.insert(billingPilotOpeningEntries).values(
-      scan.entries.map((entry) => ({
+      batch.map((entry) => ({
         headerId,
         workspaceId: current.workspaceId,
         grantId: grant.id,
@@ -4160,6 +4166,7 @@ export async function recoverPilotCompetitorCapacityInTransaction(
         backingHash: entry.backingHash,
       })),
     );
+  }
   for (const entry of scan.entries) {
     if (entry.classification !== "used") continue;
     const allocationId = randomUUID();
