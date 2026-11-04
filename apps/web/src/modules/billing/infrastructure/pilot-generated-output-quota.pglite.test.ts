@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import { createCreativePilotStorageEvidenceBinding } from "@/modules/creative/infrastructure/media/pilot-storage-evidence";
 import { createCreativePilotStorageOpeningCollector } from "@/modules/creative/infrastructure/media/pilot-storage-opening";
 import { createCreativePilotGeneratedOutputEvidenceBinding } from "@/modules/creative/infrastructure/pilot-generated-output-evidence";
@@ -17,6 +18,10 @@ import {
   PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
   recordPilotOwnerEnrollmentIntentInTransaction,
 } from "@/modules/identity/application/pilot-enrollment";
+import type {
+  GeneratedOutputClaim,
+  GeneratedOutputTerminalProof,
+} from "../application/generated-output-terminal";
 import { beginPilotEnrollmentInTransaction } from "../application/pilot-service";
 import {
   PILOT_POLICY_HASH,
@@ -37,6 +42,287 @@ describe("Pilot generated-output hold on shared storage.bytes usage", () => {
   const quota = createBillingPilotGeneratedOutputQuota(
     createCreativePilotGeneratedOutputEvidenceBinding(),
   );
+  let terminalProof: GeneratedOutputTerminalProof | null = null;
+  type FixtureReceipt = {
+    id: string;
+    type: string;
+    attempt: string | null;
+    providerKey: string | null;
+    clientRef: string | null;
+    externalId: string | null;
+    objectKey: string | null;
+    objectVersion: string | null;
+    providerRequestId: string | null;
+    payload: Record<string, unknown>;
+    hash: string;
+    sequence: number;
+  };
+  const fixtureReceipts = new Map<string, FixtureReceipt[]>();
+  let nextFixtureReceiptSequence = 0;
+  const terminalQuota = createBillingPilotGeneratedOutputQuota(
+    createCreativePilotGeneratedOutputEvidenceBinding(),
+    {
+      lockTerminal: async (tx, _capability, claim, outcome) => {
+        if (!terminalProof)
+          throw new Error("terminal proof fixture unavailable");
+        if (terminalProof.claim.jobId !== claim.jobId)
+          throw new Error("claim mismatch in terminal test fixture");
+        void outcome;
+        const proof = terminalProof;
+        const provider = "provider" in proof ? proof.provider : null;
+        const object = "object" in proof ? proof.object : null;
+        await (tx as unknown as AppTx).execute(sql`
+          UPDATE creative_jobs SET reservation_id=${proof.billingOperationId},
+            claim_fence=${claim.fence},lease_token=${claim.leaseToken},
+            lease_until=clock_timestamp()+interval '1 hour',
+            provider_key=${"provider" in proof ? proof.provider.provider : null},
+            provider_external_id=${"provider" in proof ? proof.provider.providerJobId : null}
+          WHERE workspace_id=${proof.intent.workspaceId} AND id=${proof.intent.jobId}
+        `);
+        const key = `${proof.intent.workspaceId}:${proof.intent.jobId}`;
+        const sourceRows = [...(fixtureReceipts.get(key) ?? [])];
+        const newRows: FixtureReceipt[] = [];
+        const sourceBase = {
+          workspaceId: proof.intent.workspaceId,
+          jobId: proof.intent.jobId,
+          actorId: proof.intent.actorId,
+          inputHash: proof.intent.inputHash,
+          operation: proof.intent.operation,
+        };
+        if (proof.kind === "never_dispatched" && sourceRows.length === 0) {
+          newRows.push({
+            id: proof.dispatchExclusionReceiptId,
+            type: "never_dispatched",
+            attempt: null,
+            providerKey: null,
+            clientRef: null,
+            externalId: null,
+            objectKey: null,
+            objectVersion: null,
+            providerRequestId: null,
+            payload: sourceBase,
+            hash: "",
+            sequence: 0,
+          });
+        } else if (provider) {
+          const dispatchId = randomUUID();
+          if (!sourceRows.some((row) => row.type === "dispatch_intent")) {
+            newRows.push({
+              id: dispatchId,
+              type: "dispatch_intent",
+              attempt: "dispatch:1",
+              providerKey: provider.provider,
+              clientRef: provider.clientReference,
+              externalId: null,
+              objectKey: null,
+              objectVersion: null,
+              providerRequestId: null,
+              payload: {
+                ...sourceBase,
+                clientReference: provider.clientReference,
+                modelVersion: provider.modelVersion,
+              },
+              hash: "",
+              sequence: 0,
+            });
+            newRows.push({
+              id: provider.receiptId,
+              type: "provider_observation",
+              attempt: "provider:terminal:1",
+              providerKey: provider.provider,
+              clientRef: provider.clientReference,
+              externalId: provider.providerJobId,
+              objectKey: null,
+              objectVersion: null,
+              providerRequestId: provider.providerJobId,
+              payload: {
+                ...sourceBase,
+                authenticated: true,
+                modelVersion: provider.modelVersion,
+                status:
+                  proof.kind === "terminal_no_output" ? "failed" : "succeeded",
+                outputCount: proof.kind === "terminal_no_output" ? 0 : 1,
+                observedAt: "2026-11-05T00:00:00.000Z",
+              },
+              hash: "",
+              sequence: 0,
+            });
+          }
+          if (
+            object &&
+            !sourceRows.some((row) => row.type === "output_put_confirmed")
+          ) {
+            const intentId = randomUUID();
+            const attemptKey = `put:${proof.intent.jobId}:1`;
+            newRows.push({
+              id: intentId,
+              type: "output_put_intent",
+              attempt: attemptKey,
+              providerKey: null,
+              clientRef: null,
+              externalId: null,
+              objectKey: object.objectKey,
+              objectVersion: null,
+              providerRequestId: null,
+              payload: {
+                ...sourceBase,
+                assetId: object.assetId,
+                objectKey: object.objectKey,
+                checksumSha256: object.checksumSha256,
+                byteSize: Number(object.byteSize),
+                writeAttemptKey: attemptKey,
+              },
+              hash: "",
+              sequence: 0,
+            });
+            newRows.push({
+              id: object.writeReceiptId,
+              type: "output_put_confirmed",
+              attempt: attemptKey,
+              providerKey: null,
+              clientRef: null,
+              externalId: null,
+              objectKey: object.objectKey,
+              objectVersion: object.objectVersion,
+              providerRequestId: null,
+              payload: {
+                ...sourceBase,
+                intentReceiptId: intentId,
+                assetId: object.assetId,
+                checksumSha256: object.checksumSha256,
+                byteSize: Number(object.byteSize),
+                writeAttemptKey: attemptKey,
+              },
+              hash: "",
+              sequence: 0,
+            });
+          }
+          if (proof.kind === "deleted_output" && object) {
+            const attemptKey = `put:${proof.intent.jobId}:1`;
+            const deleteIntentId = randomUUID();
+            const deleteId = proof.deletionReceiptIds[0];
+            newRows.push({
+              id: deleteIntentId,
+              type: "output_delete_intent",
+              attempt: attemptKey,
+              providerKey: null,
+              clientRef: null,
+              externalId: null,
+              objectKey: object.objectKey,
+              objectVersion: object.objectVersion,
+              providerRequestId: null,
+              payload: {
+                ...sourceBase,
+                objectKey: object.objectKey,
+                objectVersion: object.objectVersion,
+              },
+              hash: "",
+              sequence: 0,
+            });
+            newRows.push({
+              id: deleteId,
+              type: "output_delete_confirmed",
+              attempt: attemptKey,
+              providerKey: null,
+              clientRef: null,
+              externalId: null,
+              objectKey: object.objectKey,
+              objectVersion: object.objectVersion,
+              providerRequestId: `delete:${deleteId}`,
+              payload: {
+                ...sourceBase,
+                deleteIntentReceiptId: deleteIntentId,
+                outcome: "deleted",
+              },
+              hash: "",
+              sequence: 0,
+            });
+          }
+        }
+        for (const row of newRows) {
+          nextFixtureReceiptSequence += 1;
+          row.sequence = nextFixtureReceiptSequence;
+          row.hash =
+            row.type === "provider_observation" && provider
+              ? provider.receiptHash
+              : nextFixtureReceiptSequence.toString(16).padStart(64, "0");
+          await (tx as unknown as AppTx).execute(sql`
+            INSERT INTO creative_generation_receipts(
+              id,workspace_id,job_id,receipt_type,attempt_key,claim_fence,claim_token,
+              provider_key,provider_client_ref,provider_external_id,object_key,object_version,
+              provider_request_id,payload,receipt_hash,receipt_sequence
+            ) VALUES (
+              ${row.id},${proof.intent.workspaceId},${proof.intent.jobId},${row.type},${row.attempt},
+              ${proof.receiptFence},${proof.claim.leaseToken},${row.providerKey},${row.clientRef},
+              ${row.externalId},${row.objectKey},${row.objectVersion},${row.providerRequestId},
+              ${JSON.stringify(row.payload)}::jsonb,${row.hash},${row.sequence}
+            ) ON CONFLICT(id) DO NOTHING
+          `);
+        }
+        sourceRows.push(...newRows);
+        sourceRows.sort((left, right) => left.sequence - right.sequence);
+        fixtureReceipts.set(key, sourceRows);
+        const sourceReceiptHashes = sourceRows.map((row) => row.hash);
+        const terminalPayload = {
+          kind: proof.kind,
+          outcome:
+            proof.kind === "captured_output"
+              ? "captured"
+              : proof.kind === "deleted_output"
+                ? "storage_deleted"
+                : "released",
+          workspaceId: proof.intent.workspaceId,
+          jobId: proof.intent.jobId,
+          actorId: proof.intent.actorId,
+          inputHash: proof.intent.inputHash,
+          operation: proof.intent.operation,
+          billingOperationId: proof.billingOperationId,
+          outputReservationId: proof.intent.reservationId,
+          dispatchReceiptId:
+            sourceRows.find((row) => row.type === "dispatch_intent")?.id ??
+            null,
+          providerReceiptId: provider?.receiptId ?? null,
+          outputReceiptId: object?.writeReceiptId ?? null,
+          provider: provider ?? null,
+          providerKey: provider?.provider ?? null,
+          providerJobId: provider?.providerJobId ?? null,
+          clientReference: provider?.clientReference ?? null,
+          modelVersion: provider?.modelVersion ?? null,
+          dispatchExclusionReceiptId:
+            proof.kind === "never_dispatched"
+              ? proof.dispatchExclusionReceiptId
+              : null,
+          deletionReceiptIds:
+            "deletionReceiptIds" in proof ? proof.deletionReceiptIds : [],
+          sourceReceiptIds: sourceRows.map((row) => row.id),
+          sourceReceiptHashes,
+          object: object ?? null,
+        };
+        await (tx as unknown as AppTx).execute(sql`
+          INSERT INTO creative_generation_receipts(
+            id,workspace_id,job_id,receipt_type,attempt_key,claim_fence,claim_token,
+            provider_key,provider_client_ref,provider_external_id,object_key,
+            object_version,provider_request_id,payload,receipt_hash,receipt_sequence
+          ) VALUES (
+            ${proof.receiptId},${proof.intent.workspaceId},${proof.intent.jobId},'terminal_proof',
+            ${`terminal:${terminalPayload.outcome}:${proof.kind}`},
+            ${claim.fence},${proof.claim.leaseToken},
+            ${provider?.provider ?? null},${provider?.clientReference ?? null},
+            ${provider?.providerJobId ?? null},${object?.objectKey ?? null},
+            ${object?.objectVersion ?? null},${provider?.providerJobId ?? null},
+            ${JSON.stringify(terminalPayload)}::jsonb,${proof.receiptHash},${++nextFixtureReceiptSequence}
+          ) ON CONFLICT(workspace_id,job_id,id) DO NOTHING
+        `);
+        return terminalProof;
+      },
+      projectTerminal: async (tx, proof, state) => {
+        await (tx as unknown as AppTx).execute(sql`
+          UPDATE creative_jobs SET output_quota_state=${state}
+          WHERE workspace_id=${proof.intent.workspaceId} AND id=${proof.intent.jobId}
+        `);
+      },
+    },
+  );
   const uploadQuota = createBillingPilotStorageQuota(
     createCreativePilotStorageEvidenceBinding(),
   );
@@ -53,7 +339,70 @@ describe("Pilot generated-output hold on shared storage.bytes usage", () => {
     const migrationsFolder = fileURLToPath(
       new URL("../../../../drizzle/", import.meta.url),
     );
-    await migrate(db, { migrationsFolder });
+    const journal = JSON.parse(
+      await readFile(`${migrationsFolder}/meta/_journal.json`, "utf8"),
+    ) as { entries: { tag: string }[] };
+    const terminalIndex = journal.entries.findIndex(
+      (entry) => entry.tag === "0020_generated_output_terminal",
+    );
+    if (terminalIndex < 0)
+      throw new Error(
+        "Canonical generated-output terminal migration is missing",
+      );
+    // This focused Billing fixture intentionally stops at 0019, before the real
+    // Creative receipt guards in 0020. The fallback below installs a documented
+    // trusted-producer boundary mock for Billing-only quota behavior.
+    for (const entry of journal.entries.slice(0, terminalIndex))
+      await client.exec(
+        await readFile(`${migrationsFolder}/${entry.tag}.sql`, "utf8"),
+      );
+    const terminalDdlInstalled = await client.query<{ present: boolean }>(
+      `SELECT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='billing_pilot_generated_output_terminal_receipt_fk') AS present`,
+    );
+    if (!terminalDdlInstalled.rows[0]?.present) {
+      // Isolated Billing fixture: Creative terminal-receipt DDL is intentionally
+      // mocked here, but the worker claim fields read by Billing's SQL guard are real.
+      await client.exec(`
+        ALTER TABLE creative_jobs
+          ADD COLUMN IF NOT EXISTS claim_fence bigint NOT NULL DEFAULT 0
+            CHECK (claim_fence >= 0);
+        DO $$ BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conname='creative_jobs_terminal_fixture_lease_pair_check'
+          ) THEN
+            ALTER TABLE creative_jobs
+              ADD CONSTRAINT creative_jobs_terminal_fixture_lease_pair_check
+              CHECK ((lease_token IS NULL) = (lease_until IS NULL));
+          END IF;
+        END $$;
+      `);
+      const receiptTable = await client.query<{ present: boolean }>(
+        `SELECT to_regclass('creative_generation_receipts') IS NOT NULL AS present`,
+      );
+      if (!receiptTable.rows[0]?.present)
+        await client.exec(`
+          CREATE TABLE creative_generation_receipts(
+            id uuid NOT NULL, workspace_id uuid NOT NULL, job_id uuid NOT NULL,
+            receipt_type varchar(32) NOT NULL, attempt_key text,
+            claim_fence bigint NOT NULL, claim_token text NOT NULL,
+            provider_key text, provider_client_ref text, provider_external_id text,
+            object_key text, object_version text, provider_request_id text,
+            payload jsonb NOT NULL, receipt_hash varchar(64) NOT NULL,
+            receipt_sequence bigint NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+            PRIMARY KEY(id), UNIQUE(workspace_id,job_id,id),
+            CHECK(receipt_hash ~ '^[0-9a-f]{64}$')
+          )
+        `);
+      await client.exec(
+        await readFile(
+          fileURLToPath(
+            new URL("./pilot-generated-output-terminal.sql", import.meta.url),
+          ),
+          "utf8",
+        ),
+      );
+    }
     expect(
       (
         await client.query<{ present: boolean }>(
@@ -172,6 +521,138 @@ describe("Pilot generated-output hold on shared storage.bytes usage", () => {
       ],
     );
     return jobId;
+  }
+
+  function outputProof(
+    workspaceId: string,
+    jobId: string,
+    actorId: string,
+    claim: GeneratedOutputClaim,
+    reservationId: string,
+    byteSize = "2048",
+  ): GeneratedOutputTerminalProof {
+    return {
+      authority: "creative_generated_output_receipt_v1",
+      kind: "captured_output",
+      intent: {
+        workspaceId,
+        jobId,
+        actorId,
+        inputHash: "a".repeat(64),
+        operation: "image",
+        executionState: "output_verified",
+        settlementState: "capture_pending",
+        reservationId,
+        reservationKey: `creative:pilot-output:${jobId}`,
+        reservationBytes: "10485760",
+        quotaState: "reserved",
+      },
+      claim,
+      billingOperationId: randomUUID(),
+      receiptId: randomUUID(),
+      receiptHash: "b".repeat(64),
+      receiptFence: claim.fence,
+      provider: {
+        provider: "fixture-provider",
+        providerJobId: randomUUID(),
+        clientReference: `creative:${jobId}`,
+        modelVersion: "fixture-model@1",
+        receiptId: randomUUID(),
+        receiptHash: "c".repeat(64),
+      },
+      object: {
+        assetId: randomUUID(),
+        objectKey: `creative/private/${workspaceId}/generated/${jobId}/attempt-1`,
+        objectVersion: "version-1",
+        checksumSha256: "d".repeat(64),
+        byteSize,
+        writeReceiptId: randomUUID(),
+      },
+    };
+  }
+
+  function neverDispatchedProof(
+    workspaceId: string,
+    jobId: string,
+    actorId: string,
+    claim: GeneratedOutputClaim,
+    reservationId: string,
+  ): GeneratedOutputTerminalProof {
+    return {
+      authority: "creative_generated_output_receipt_v1",
+      kind: "never_dispatched",
+      intent: {
+        workspaceId,
+        jobId,
+        actorId,
+        inputHash: "a".repeat(64),
+        operation: "image",
+        executionState: "failed_definitive",
+        settlementState: "release_pending",
+        reservationId,
+        reservationKey: `creative:pilot-output:${jobId}`,
+        reservationBytes: "10485760",
+        quotaState: "reserved",
+      },
+      claim,
+      billingOperationId: randomUUID(),
+      receiptId: randomUUID(),
+      receiptHash: "e".repeat(64),
+      receiptFence: claim.fence,
+      dispatchExclusionReceiptId: randomUUID(),
+    };
+  }
+
+  function terminalNoOutputProof(
+    workspaceId: string,
+    jobId: string,
+    actorId: string,
+    claim: GeneratedOutputClaim,
+    reservationId: string,
+  ): GeneratedOutputTerminalProof {
+    const success = outputProof(
+      workspaceId,
+      jobId,
+      actorId,
+      claim,
+      reservationId,
+    );
+    if (!("provider" in success))
+      throw new Error("successful output fixture lost provider evidence");
+    return {
+      authority: success.authority,
+      kind: "terminal_no_output",
+      intent: {
+        ...success.intent,
+        executionState: "failed_definitive",
+        settlementState: "release_pending",
+      },
+      claim,
+      billingOperationId: success.billingOperationId,
+      receiptId: randomUUID(),
+      receiptHash: "f".repeat(64),
+      receiptFence: claim.fence,
+      provider: success.provider,
+      deletionReceiptIds: [],
+    };
+  }
+
+  function deletedOutputProof(
+    success: Extract<GeneratedOutputTerminalProof, { kind: "captured_output" }>,
+  ): GeneratedOutputTerminalProof {
+    return {
+      authority: success.authority,
+      kind: "deleted_output",
+      intent: { ...success.intent, settlementState: "storage_delete_pending" },
+      claim: success.claim,
+      billingOperationId: success.billingOperationId,
+      receiptId: randomUUID(),
+      receiptHash: "9".repeat(64),
+      receiptFence: success.receiptFence,
+      provider: success.provider,
+      object: success.object,
+      deletionReceiptIds: [randomUUID()],
+    };
   }
 
   async function hold(
@@ -358,11 +839,12 @@ describe("Pilot generated-output hold on shared storage.bytes usage", () => {
     ).rejects.toThrow();
     await expect(hold(fixture, randomUUID())).rejects.toThrow();
     await hold(fixture, jobId);
-    await client.query(`UPDATE creative_jobs SET input_hash=$2 WHERE id=$1`, [
-      jobId,
-      "c".repeat(64),
-    ]);
-    await expect(hold(fixture, jobId)).rejects.toThrow(/binding|replay/i);
+    await expect(
+      client.query(`UPDATE creative_jobs SET input_hash=$2 WHERE id=$1`, [
+        jobId,
+        "c".repeat(64),
+      ]),
+    ).rejects.toThrow(/projection/i);
   });
 
   it("rejects terminal states and fabricated output or no-output receipts", async () => {
@@ -441,7 +923,7 @@ describe("Pilot generated-output hold on shared storage.bytes usage", () => {
           ],
         ),
       ).rejects.toThrow(
-        /billing_pilot_generated_output_effects_hold_only_check/i,
+        /verified aggregate receipt|billing_pilot_generated_output_effects_transition_check/i,
       );
     }
 
@@ -600,12 +1082,304 @@ describe("Pilot generated-output hold on shared storage.bytes usage", () => {
     );
   });
 
-  it("keeps terminal settlement absent until Creative writes fenced provider and deletion effects", async () => {
+  it("captures exact measured bytes, frees the unused hold, and replays only identical receipts", async () => {
+    vi.stubEnv("INTERNAL_JOB_TOKEN", "a".repeat(32));
+    vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+    const capability = serviceCapabilityForCli("creative.jobs.run");
     const fixture = await workspace();
-    const jobId = await job(fixture, { operation: "video" });
+    const uploadLocator = await media(fixture.id, fixture.owner, 1048576);
+    await holdUpload(fixture, uploadLocator);
+    const jobId = await job(fixture);
     const held = await hold(fixture, jobId);
-    expect(held.requestedBytes).toBe("52428800");
-    expect(quota).not.toHaveProperty("captureVerifiedInTransaction");
-    expect(quota).not.toHaveProperty("releaseVerifiedInTransaction");
+    const claim: GeneratedOutputClaim = {
+      workspaceId: fixture.id,
+      jobId,
+      leaseToken: randomUUID(),
+      fence: 1,
+    };
+    const successfulProof = outputProof(
+      fixture.id,
+      jobId,
+      fixture.owner.userId,
+      claim,
+      held.reservationId,
+    );
+    terminalProof = successfulProof;
+    await db.transaction(async (tx) => {
+      const appTx = tx as unknown as AppTx;
+      await terminalQuota.lockScopeInTransaction(appTx, capability, claim);
+      await terminalQuota.captureInTransaction(appTx, capability, claim);
+    });
+    const usage = await client.query<{ used: string; held: string }>(
+      `SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=$1 AND meter='storage.bytes'`,
+      [fixture.id],
+    );
+    expect(usage.rows[0]).toEqual({ used: "2048", held: "1048576" });
+    const allocation = await client.query<{
+      state: string;
+      actual_bytes: string;
+    }>(
+      `SELECT state,actual_bytes::text FROM billing_pilot_generated_output_allocations WHERE job_id=$1`,
+      [jobId],
+    );
+    expect(allocation.rows[0]).toEqual({ state: "used", actual_bytes: "2048" });
+    const line = await client.query<{
+      held: string;
+      committed: string;
+      released: string;
+    }>(
+      `SELECT held::text,committed::text,released::text FROM billing_pilot_reservation_lines WHERE reservation_id=$1 AND meter='storage.bytes'`,
+      [held.reservationId],
+    );
+    expect(line.rows[0]).toEqual({
+      held: "0",
+      committed: "2048",
+      released: "10483712",
+    });
+    await expect(
+      db.transaction((tx) =>
+        terminalQuota.captureInTransaction(
+          tx as unknown as AppTx,
+          capability,
+          claim,
+        ),
+      ),
+    ).resolves.toMatchObject({ state: "used", actualBytes: "2048" });
+    terminalProof = {
+      ...successfulProof,
+      receiptHash: "f".repeat(64),
+    };
+    await expect(
+      db.transaction((tx) =>
+        terminalQuota.captureInTransaction(
+          tx as unknown as AppTx,
+          capability,
+          claim,
+        ),
+      ),
+    ).rejects.toThrow(/Conflicting generated-output terminal evidence/);
+    terminalProof = successfulProof;
+    await expect(
+      db.transaction((tx) =>
+        terminalQuota.releaseInTransaction(
+          tx as unknown as AppTx,
+          capability,
+          claim,
+        ),
+      ),
+    ).rejects.toThrow(/Successful output evidence cannot release/);
+    vi.unstubAllEnvs();
+  });
+
+  it("releases a held output only with durable never-dispatched proof", async () => {
+    vi.stubEnv("INTERNAL_JOB_TOKEN", "b".repeat(32));
+    vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+    const capability = serviceCapabilityForCli("creative.jobs.run");
+    const fixture = await workspace();
+    const jobId = await job(fixture);
+    const held = await hold(fixture, jobId);
+    const claim: GeneratedOutputClaim = {
+      workspaceId: fixture.id,
+      jobId,
+      leaseToken: randomUUID(),
+      fence: 1,
+    };
+    terminalProof = neverDispatchedProof(
+      fixture.id,
+      jobId,
+      fixture.owner.userId,
+      claim,
+      held.reservationId,
+    );
+    await db.transaction(async (tx) => {
+      const appTx = tx as unknown as AppTx;
+      await terminalQuota.releaseInTransaction(appTx, capability, claim);
+    });
+    const usage = await client.query<{ used: string; held: string }>(
+      `SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=$1 AND meter='storage.bytes'`,
+      [fixture.id],
+    );
+    expect(usage.rows[0]).toEqual({ used: "0", held: "0" });
+    const effect = await client.query<{ kind: string; after_state: string }>(
+      `SELECT kind,after_state FROM billing_pilot_generated_output_effects WHERE job_id=$1 ORDER BY created_at DESC LIMIT 1`,
+      [jobId],
+    );
+    expect(effect.rows[0]).toEqual({
+      kind: "release_held",
+      after_state: "released",
+    });
+    await expect(
+      db.transaction((tx) =>
+        terminalQuota.releaseInTransaction(
+          tx as unknown as AppTx,
+          capability,
+          claim,
+        ),
+      ),
+    ).resolves.toMatchObject({ state: "released" });
+    await expect(
+      db.transaction((tx) =>
+        terminalQuota.captureInTransaction(
+          tx as unknown as AppTx,
+          capability,
+          claim,
+        ),
+      ),
+    ).rejects.toThrow(/Conflicting generated-output terminal evidence/);
+    vi.unstubAllEnvs();
+  });
+
+  it("releases a held reservation after authenticated failed-provider evidence", async () => {
+    vi.stubEnv("INTERNAL_JOB_TOKEN", "c".repeat(32));
+    vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+    const capability = serviceCapabilityForCli("creative.jobs.run");
+    const fixture = await workspace();
+    const jobId = await job(fixture);
+    const held = await hold(fixture, jobId);
+    const claim: GeneratedOutputClaim = {
+      workspaceId: fixture.id,
+      jobId,
+      leaseToken: randomUUID(),
+      fence: 1,
+    };
+    terminalProof = terminalNoOutputProof(
+      fixture.id,
+      jobId,
+      fixture.owner.userId,
+      claim,
+      held.reservationId,
+    );
+    await db.transaction((tx) =>
+      terminalQuota.releaseInTransaction(
+        tx as unknown as AppTx,
+        capability,
+        claim,
+      ),
+    );
+    const effect = await client.query<{
+      kind: string;
+      provider_request_id: string | null;
+    }>(
+      `SELECT kind,provider_request_id FROM billing_pilot_generated_output_effects WHERE job_id=$1 AND kind='release_held'`,
+      [jobId],
+    );
+    expect(effect.rows[0]).toEqual({
+      kind: "release_held",
+      provider_request_id: (
+        terminalProof as Extract<
+          GeneratedOutputTerminalProof,
+          { kind: "terminal_no_output" }
+        >
+      ).provider.providerJobId,
+    });
+    const usage = await client.query<{ used: string; held: string }>(
+      `SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=$1 AND meter='storage.bytes'`,
+      [fixture.id],
+    );
+    expect(usage.rows[0]).toEqual({ used: "0", held: "0" });
+    await expect(
+      db.transaction((tx) =>
+        terminalQuota.releaseInTransaction(
+          tx as unknown as AppTx,
+          capability,
+          claim,
+        ),
+      ),
+    ).resolves.toMatchObject({ state: "released" });
+    await expect(
+      db.transaction((tx) =>
+        terminalQuota.captureInTransaction(
+          tx as unknown as AppTx,
+          capability,
+          claim,
+        ),
+      ),
+    ).rejects.toThrow(/Conflicting generated-output terminal evidence/);
+    vi.unstubAllEnvs();
+  });
+
+  it("releases captured bytes only after the exact immutable output version is deleted", async () => {
+    vi.stubEnv("INTERNAL_JOB_TOKEN", "d".repeat(32));
+    vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+    const capability = serviceCapabilityForCli("creative.jobs.run");
+    const fixture = await workspace();
+    const jobId = await job(fixture);
+    const held = await hold(fixture, jobId);
+    const claim: GeneratedOutputClaim = {
+      workspaceId: fixture.id,
+      jobId,
+      leaseToken: randomUUID(),
+      fence: 1,
+    };
+    const captured = outputProof(
+      fixture.id,
+      jobId,
+      fixture.owner.userId,
+      claim,
+      held.reservationId,
+      "4096",
+    );
+    terminalProof = captured;
+    await db.transaction((tx) =>
+      terminalQuota.captureInTransaction(
+        tx as unknown as AppTx,
+        capability,
+        claim,
+      ),
+    );
+    await client.query(
+      `UPDATE creative_jobs SET settlement_state='captured' WHERE id=$1`,
+      [jobId],
+    );
+    terminalProof = deletedOutputProof(
+      captured as Extract<
+        GeneratedOutputTerminalProof,
+        { kind: "captured_output" }
+      >,
+    );
+    await db.transaction((tx) =>
+      terminalQuota.releaseInTransaction(
+        tx as unknown as AppTx,
+        capability,
+        claim,
+      ),
+    );
+    const usage = await client.query<{ used: string; held: string }>(
+      `SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=$1 AND meter='storage.bytes'`,
+      [fixture.id],
+    );
+    expect(usage.rows[0]).toEqual({ used: "0", held: "0" });
+    const line = await client.query<{
+      held: string;
+      committed: string;
+      released: string;
+    }>(
+      `SELECT held::text,committed::text,released::text FROM billing_pilot_reservation_lines WHERE reservation_id=$1 AND meter='storage.bytes'`,
+      [held.reservationId],
+    );
+    expect(line.rows[0]).toEqual({
+      held: "0",
+      committed: "0",
+      released: "10485760",
+    });
+    await expect(
+      db.transaction((tx) =>
+        terminalQuota.releaseInTransaction(
+          tx as unknown as AppTx,
+          capability,
+          claim,
+        ),
+      ),
+    ).resolves.toMatchObject({ state: "released", actualBytes: "4096" });
+    await expect(
+      db.transaction((tx) =>
+        terminalQuota.captureInTransaction(
+          tx as unknown as AppTx,
+          capability,
+          claim,
+        ),
+      ),
+    ).rejects.toThrow(/Conflicting generated-output terminal evidence/);
+    vi.unstubAllEnvs();
   });
 });

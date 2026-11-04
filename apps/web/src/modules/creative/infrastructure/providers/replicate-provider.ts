@@ -20,7 +20,7 @@ import type {
 import { downloadReplicateArtifact } from "./replicate-artifact";
 
 const API_ORIGIN = "https://api.replicate.com/v1";
-const MAX_RESPONSE_BYTES = 256 * 1024;
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_OUTPUT_URLS = 20;
 
 export type ReplicateModelConfig = {
@@ -77,6 +77,81 @@ export class ReplicateGenerationProvider implements GenerationProvider {
       model: model.key,
       operation: model.operation,
     }));
+  }
+
+  preflight(input: ProviderSubmitInput) {
+    if (!this.token) return { ok: false, errorCode: "PROVIDER_NOT_CONFIGURED" };
+    if (!this.manualUncertaintyReconciliation)
+      return { ok: false, errorCode: "MANUAL_RECONCILIATION_NOT_ENABLED" };
+    const model = this.configuredModels.find(
+      (entry) =>
+        entry.key === input.model && entry.operation === input.operation,
+    );
+    if (!model) return { ok: false, errorCode: "MODEL_NOT_CONFIGURED" };
+    if (input.brandReferenceImage && !isPinnedBrandReferenceModel(model))
+      return { ok: false, errorCode: "BRAND_REFERENCE_UNSUPPORTED" };
+    const prompt = assembleBrandPrompt(input.prompt, input.brandContext);
+    if (
+      !isBoundedText(input.clientReference, 200) ||
+      !isBoundedText(prompt, PROVIDER_INPUT_STRING_MAX)
+    )
+      return { ok: false, errorCode: "INVALID_PROVIDER_INPUT" };
+    const modelOptions: Record<string, unknown> = { ...(input.options ?? {}) };
+    if (isPinnedBrandReferenceModel(model)) {
+      const publicRatio = Object.hasOwn(modelOptions, "aspectRatio");
+      const providerRatio = Object.hasOwn(modelOptions, "aspect_ratio");
+      if (
+        (publicRatio && providerRatio) ||
+        Object.keys(modelOptions).some(
+          (key) => !["aspectRatio", "aspect_ratio", "seed"].includes(key),
+        )
+      )
+        return { ok: false, errorCode: "INVALID_PROVIDER_INPUT" };
+      const ratio = publicRatio
+        ? modelOptions.aspectRatio
+        : modelOptions.aspect_ratio;
+      if (
+        ratio !== undefined &&
+        !["9:16", "1:1", "16:9"].includes(String(ratio))
+      )
+        return { ok: false, errorCode: "INVALID_PROVIDER_INPUT" };
+      if (
+        modelOptions.seed !== undefined &&
+        (!Number.isSafeInteger(modelOptions.seed) ||
+          Number(modelOptions.seed) < 0 ||
+          Number(modelOptions.seed) > 2_147_483_647)
+      )
+        return { ok: false, errorCode: "INVALID_PROVIDER_INPUT" };
+      if (publicRatio) {
+        modelOptions.aspect_ratio = modelOptions.aspectRatio;
+        delete modelOptions.aspectRatio;
+      }
+    }
+    const promptField = model.promptField ?? "prompt";
+    if (
+      Object.hasOwn(modelOptions, promptField) ||
+      Object.hasOwn(modelOptions, "input_image")
+    )
+      return { ok: false, errorCode: "INVALID_PROVIDER_INPUT" };
+    const inputBody: Record<string, unknown> = {
+      ...modelOptions,
+      [promptField]: prompt,
+    };
+    if (
+      !isSafeOptions(
+        inputBody,
+        new Set([...(model.allowedOptionKeys ?? []), promptField]),
+      )
+    )
+      return { ok: false, errorCode: "INVALID_PROVIDER_INPUT" };
+    if (input.brandReferenceImage) {
+      const validated = validateProviderReferenceImage(
+        input.brandReferenceImage,
+      );
+      if (!validated)
+        return { ok: false, errorCode: "INVALID_BRAND_REFERENCE_IMAGE" };
+    }
+    return { ok: true, modelVersion: model.version };
   }
 
   async submit(input: ProviderSubmitInput): Promise<ProviderJobSnapshot> {
@@ -199,13 +274,14 @@ export class ReplicateGenerationProvider implements GenerationProvider {
     if (!body || typeof body.id !== "string" || body.id.length > 200) {
       return snapshot("unknown", undefined, "SUBMIT_RESPONSE_UNREADABLE");
     }
-    return mapPrediction(body, input.brandReferenceImage ? 1 : MAX_OUTPUT_URLS);
+    return mapPrediction(body, model.version);
   }
 
   async get(
     _clientReference: string,
     providerJobId?: string,
     timeoutMs?: number,
+    expected?: { model: string; modelVersion: string },
   ): Promise<ProviderJobSnapshot> {
     if (!this.token)
       return snapshot("unknown", providerJobId, "PROVIDER_NOT_CONFIGURED");
@@ -217,7 +293,22 @@ export class ReplicateGenerationProvider implements GenerationProvider {
         "LOOKUP_BY_CLIENT_REFERENCE_UNSUPPORTED",
       );
     }
-    return this.requestPrediction(providerJobId, "GET", timeoutMs);
+    if (
+      expected &&
+      !this.configuredModels.some(
+        (entry) =>
+          entry.key === expected.model &&
+          entry.version === expected.modelVersion,
+      )
+    )
+      return snapshot("unknown", providerJobId, "MODEL_VERSION_NOT_CONFIGURED");
+    return this.requestPrediction(
+      providerJobId,
+      "GET",
+      timeoutMs,
+      providerJobId,
+      expected?.modelVersion,
+    );
   }
 
   async cancel(
@@ -256,6 +347,8 @@ export class ReplicateGenerationProvider implements GenerationProvider {
     path: string,
     method: "GET" | "POST",
     timeoutMs?: number,
+    expectedId?: string,
+    expectedVersion?: string,
   ): Promise<ProviderJobSnapshot> {
     try {
       const response = await this.fetchImpl(
@@ -277,7 +370,7 @@ export class ReplicateGenerationProvider implements GenerationProvider {
       }
       const body = await readJson(response);
       return body
-        ? mapPrediction(body)
+        ? mapPrediction(body, expectedVersion, expectedId)
         : snapshot("unknown", undefined, "PROVIDER_RESPONSE_UNREADABLE");
     } catch {
       return snapshot(
@@ -388,25 +481,44 @@ async function readJson(
 
 function mapPrediction(
   body: Record<string, unknown>,
-  maxOutputUrls = MAX_OUTPUT_URLS,
+  expectedVersion?: string,
+  expectedId?: string,
 ): ProviderJobSnapshot {
   const id =
     typeof body.id === "string" && body.id.length <= 200 ? body.id : undefined;
   const status = body.status;
-  if (status === "starting") return snapshot("accepted", id);
-  if (status === "processing") return snapshot("running", id);
+  const version = typeof body.version === "string" ? body.version : undefined;
+  if (
+    !isProviderJobId(id) ||
+    (expectedId && id !== expectedId) ||
+    (expectedVersion !== undefined &&
+      version !== undefined &&
+      version !== expectedVersion)
+  )
+    return snapshot("unknown", id, "PROVIDER_ID_OR_VERSION_MISMATCH");
+  const observation =
+    expectedVersion && version === expectedVersion
+      ? {
+          authenticated: true as const,
+          modelVersion: expectedVersion,
+          responseId: id,
+          observedAt: new Date().toISOString(),
+        }
+      : undefined;
+  const observed = (value: ProviderJobSnapshot): ProviderJobSnapshot =>
+    observation ? { ...value, verifiedObservation: observation } : value;
+  if (status === "starting") return observed(snapshot("accepted", id));
+  if (status === "processing") return observed(snapshot("running", id));
   if (status === "succeeded") {
     const outputs = extractHttpsOutputs(body.output);
-    if (outputs.count > maxOutputUrls)
-      return snapshot("failed", id, "PROVIDER_OUTPUT_LIMIT_EXCEEDED");
-    return {
+    return observed({
       ...snapshot("succeeded", id, undefined, undefined, outputs.urls),
       outputCount: outputs.count,
-    };
+    });
   }
   if (status === "failed")
-    return snapshot("failed", id, "PROVIDER_GENERATION_FAILED");
-  if (status === "canceled") return snapshot("canceled", id);
+    return observed(snapshot("failed", id, "PROVIDER_GENERATION_FAILED"));
+  if (status === "canceled") return observed(snapshot("canceled", id));
   return snapshot("unknown", id, "PROVIDER_STATUS_UNRECOGNIZED");
 }
 
@@ -418,8 +530,9 @@ function extractHttpsOutputs(value: unknown): {
   const uniqueUrls = new Set<string>();
   let count = 0;
   const visit = (item: unknown, depth: number): void => {
-    if (count >= MAX_OUTPUT_URLS + 1 || depth > 8) return;
+    if (depth > 8) return;
     if (typeof item === "string") {
+      count += 1;
       try {
         const url = new URL(item);
         if (
@@ -427,7 +540,6 @@ function extractHttpsOutputs(value: unknown): {
           url.username === "" &&
           url.password === ""
         ) {
-          count += 1;
           const canonical = url.toString();
           if (!uniqueUrls.has(canonical) && urls.length < MAX_OUTPUT_URLS) {
             uniqueUrls.add(canonical);

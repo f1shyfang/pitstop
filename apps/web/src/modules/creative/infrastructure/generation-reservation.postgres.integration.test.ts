@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -65,6 +66,9 @@ const migrationPaths = [
   "0010_billing.sql",
   "0013_brand_demo_refresh_admission.sql",
 ];
+const claimFenceFixturePath = fileURLToPath(
+  new URL("./creative-claim-fence-test.sql", import.meta.url),
+);
 const connectionString =
   process.env.TEST_DATABASE_URL_UNPOOLED ?? process.env.TEST_DATABASE_URL;
 const enabled = Boolean(connectionString);
@@ -193,6 +197,7 @@ describe.skipIf(!enabled)(
         );
         await connection.unsafe(isolatedMigration);
       }
+      await connection.unsafe(await readFile(claimFenceFixturePath, "utf8"));
       appDb = drizzle(connection, { schema: dbSchema }) as unknown as AppDb;
       const brandDb = drizzle(connection, {
         schema: {
