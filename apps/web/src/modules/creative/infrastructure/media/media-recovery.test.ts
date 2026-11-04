@@ -977,7 +977,7 @@ describe("persisted media upload recovery", () => {
     }
   });
 
-  it("invokes the terminal-reconcile component after a synthetic receipt without claiming quota settlement", async () => {
+  it("rolls back cleanup when a synthetic terminal reconciler does not settle quota", async () => {
     const previousToken = process.env.INTERNAL_JOB_TOKEN;
     const previousScopes = process.env.INTERNAL_JOB_SCOPES;
     process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
@@ -1017,6 +1017,9 @@ describe("persisted media upload recovery", () => {
             actualBytes: 123,
             outcome: "deleted",
           });
+          throw new Error(
+            "Synthetic reconciler intentionally does not settle quota.",
+          );
         },
       );
       const bindings = productionRecoveryBindings(db, terminalReconcile);
@@ -1024,12 +1027,12 @@ describe("persisted media upload recovery", () => {
         repository: bindings.repository,
         ...external,
       });
-      const result = await runner.run();
-      expect(result).toMatchObject({
+      expect(await runner.run()).toMatchObject({
         visited: 1,
         ready: 0,
         cleaned: 0,
-        deferred: 1,
+        deferred: 0,
+        failed: 1,
       });
       expect(external.storage.remove).toHaveBeenCalledOnce();
       expect(external.storage.remove).toHaveBeenCalledWith(

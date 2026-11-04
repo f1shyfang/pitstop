@@ -126,11 +126,18 @@ describe("R2 multipart session resume", () => {
     expect(resumed.objectKey).toBe(objectKey);
     expect(resumed.multipartUploadId).toBe("known-r2-multipart");
     expect(resumed.parts).toHaveLength(1);
-    expect(resumed.parts[0]?.headers["Content-Length"]).toBe("9");
-    expect(new URL(resumed.parts[0]!.url).origin).toBe(endpoint);
-    expect(new URL(resumed.parts[0]!.url).searchParams.get("uploadId")).toBe(
-      "known-r2-multipart",
+    const [part] = resumed.parts;
+    if (!part) throw new Error("Expected a resumed upload part.");
+    expect(part.headers).toEqual({
+      "Content-Type": "application/octet-stream",
+    });
+    const partUrl = new URL(part.url);
+    expect(partUrl.origin).toBe(endpoint);
+    expect(partUrl.searchParams.get("X-Amz-SignedHeaders")).toBe(
+      "content-length;host",
     );
+    expect(partUrl.searchParams.get("partNumber")).toBe("1");
+    expect(partUrl.searchParams.get("uploadId")).toBe("known-r2-multipart");
     expect(resumed.uploadTokenHash).toMatch(/^[0-9a-f]{64}$/);
   });
 });

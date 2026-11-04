@@ -152,6 +152,7 @@ describe("Creative upload idempotency", () => {
 
   it("reuses a lost-response key across fresh API wrappers in the same scope", async () => {
     const file = makeFile();
+    const intentScope = {};
     const request = vi
       .fn()
       .mockRejectedValueOnce(new TypeError("response was lost"))
@@ -166,11 +167,11 @@ describe("Creative upload idempotency", () => {
     );
 
     await expect(
-      uploadCreativeMedia(firstApi, file, "library"),
+      uploadCreativeMedia(firstApi, file, "library", undefined, intentScope),
     ).rejects.toThrow("response was lost");
     const key = idempotencyKey(request, 0);
     await expect(
-      uploadCreativeMedia(retryApi, file, "library"),
+      uploadCreativeMedia(retryApi, file, "library", undefined, intentScope),
     ).resolves.toEqual(readyMedia);
     expect(idempotencyKey(request, 1)).toBe(key);
   });
