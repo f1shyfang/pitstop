@@ -119,3 +119,11 @@ export type DraftEditResult = Readonly<{
   state: "draft";
   revision: number;
 }>;
+
+export type DraftDetail = Readonly<{
+  id: string;
+  state: PublicationState;
+  revision: number;
+  caption: string;
+  updatedAt: string;
+}>;

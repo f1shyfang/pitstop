@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getSortedRoutes } from "next/dist/shared/lib/router/utils/sorted-routes";
@@ -50,5 +50,19 @@ describe("Publishing App Router inventory", () => {
         ),
       ),
     ).toBe(false);
+  });
+
+  it("keeps draft detail GET alongside the existing PATCH route", async () => {
+    const route = await readFile(
+      fileURLToPath(
+        new URL(
+          "../../../app/api/publishing/workspaces/[workspaceId]/drafts/[draftId]/route.ts",
+          import.meta.url,
+        ),
+      ),
+      "utf8",
+    );
+    expect(route).toMatch(/export const GET\s*=/);
+    expect(route).toMatch(/export const PATCH\s*=/);
   });
 });
