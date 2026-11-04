@@ -3,6 +3,7 @@ import { z } from "zod";
 import { notFound } from "@/lib/api/errors";
 import { readJson } from "@/lib/api/validation";
 import { parsePublishingCalendarQuery } from "../application/calendar";
+import { parseDraftListQuery } from "../application/draft-list";
 import {
   createDraft,
   createPlatformRequest,
@@ -12,8 +13,8 @@ import {
   finishOAuthConnection,
   getDraftDetail,
   listAccounts,
+  listDrafts,
   listOAuthCandidates,
-  listPlacements,
   listPolicies,
   listPublishingCalendar,
   listPublishingFeed,
@@ -119,7 +120,11 @@ export async function feedHandler(request: Request) {
 
 export async function draftsHandler(request: Request) {
   const workspaceId = workspaceFrom(request);
-  if (request.method === "GET") return listPlacements(workspaceId);
+  if (request.method === "GET") {
+    return listDrafts(
+      parseDraftListQuery(new URL(request.url).searchParams, workspaceId),
+    );
+  }
   const input = await readJson(
     request,
     z

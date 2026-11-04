@@ -112,7 +112,10 @@ describe("bound Publishing routes through real Identity helpers and Drizzle AppT
       ),
     );
     expect(listing.status).toBe(200);
-    expect((await responseData(listing)).data).toHaveLength(1);
+    expect((await responseData(listing)).data).toMatchObject({
+      items: [{ state: "draft" }],
+      nextCursor: null,
+    });
     const audit = await engine?.query<{ action: string }>(
       "SELECT action FROM identity_audit_events",
     );
