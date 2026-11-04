@@ -607,7 +607,7 @@
         {
           "pr": 94,
           "head": "2eeba3639f4fd8e58091bd0b4296cb2205f19665",
-          "status": "implemented_reviewed_ci_pending",
+          "status": "merged_verified_increment_group_still_open",
           "verified": [
             "Native actual enrollment/upload-finalize/list/association/replay/reload/versioned preview/tenant denial with deterministic Clerk and storage/probe substitutes",
             "Real Clerk browser empty-picker state: unchanged revision/media count, no media mutation attempts, exact fixture cleanup",
@@ -620,7 +620,10 @@
           "evidence": [
             "mvp-media-browser-evidence-20261105.md",
             "mvp-media-browser-helper-review-20261105.md"
-          ]
+          ],
+          "merge_commit": "2bc2c0b6b5d36aa9100d8a220e00b05fd64f34c2",
+          "merged_at": "2026-11-04T16:29:02Z",
+          "ci": "All3 checksSUCCESS on exact2eeba363; web1943passed222skipped11TODO; dataset61passed6skipped. NativePostgres andimagebuildpassed."
         }
       ]
     },
@@ -7870,7 +7873,7 @@
       ],
       "dependencies": "W01 + real storage/decoder + quota + source revision/context.",
       "next": "Audit merged Brand/Creative changes; open54/60/52/46 historical drafts overlap same files, never overlay stale whole hooks. Complete upload/reload/private preview/recovery and durable real extractor.",
-      "active_increment": "PR94 finalhead2eeba363: independent product/helper reviews and bounded realClerk empty-picker browser pass; exact-head CI queued. Full ready-media browser/live storage remains unverified."
+      "active_increment": "PR94 merged2bc2c0b6 after exact-head all3CI and independentproduct/helper reviews; bounded realClerk empty-picker and nativeactualroutejourney pass. Full ready-media browser/live storage remains unverified; wholeworkflow open."
     },
     {
       "id": "MVP-W03",
