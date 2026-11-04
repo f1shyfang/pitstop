@@ -62,3 +62,12 @@ User explicitly answered **Keep the later MVP deferrals**. Current completion sc
 Atomic worker stopped at292ee1b9 with five uncommitted paths preserved; typed/PGlite and3native default-route atomicity tests pass, repository native fixture correction is unrerun. Delivery worker stopped atb06fa3c with uncommitted telemetry/parser/tests/docs;25focused and13native tests plus types passed BEFORE final untested startedCount addition (runner consumption incomplete). Both worktrees intentionally remain deferred and must not be swept into current merges.
 
 Root will extract essential API401/signout failure fixes from PR83, preserve its deferred invitation branch, and validate a focused MVP-auth PR. Harness worker corrects stale pilot UI assertions; independent auth reviewer checks extraction and18ad2e9e type fix. No full-plan or MVP completion claimed.
+
+
+## Included MVP continuation
+
+Canonical backlog now112 included obligations, original inventory source records retained; full134 historical criteria archived separately. PR83 closed unmerged after user scope decision; its branch remains preserved. Essential auth and safe browser harness extracted onto currentmain6825373b as83658715, PR91. Fresh independent extraction reviewPASS,74rootfocused tests andfullTypeScriptpass. RealClerkTEST run:5passed,1deferredinvitation skip,1staleMetaUItext failure. Actualauth401/isolation/Brand checks pass; worker correcting only staleMetaassertion, thenbrowser/CIrerun. Appsession93817active, browser93122completedexit1. CurrentheadCIwatch16333.
+
+Current runtime audit shows explicit owner enrollment/storage alreadyimplemented; defaultFirstOwner capacity producer missing. Competitorcreate/archive currentlybypasses finitepilot lifecycle. Rootassigned concrete producer/callerplan at/tmp/mvp-competitor-capacity-plan-20261105.md (notyetGO). Mediaaudit foundpotential ready-upload-before-association reloadorphan; Luna reproducingonly in /Users/mf/dev/fastlane-backend-next-20261104 branchMichaelF/backend-mvp-media-recovery-20261105. Actual frozeninstallpass after preserving oldlinkeddeps in/tmp/mvp-media-deps-backup-20261105; firstinstallfailure retained. No productfixbefore red/planreview.
+
+Separate active othercheckout fastlane-brand-pr64-20261104 is implementing generated-outputterminal evidence (dirtyBilling/Creative files, branchMichaelF/brand-kit-terminal-settlement-20261105). Preserve/avoidduplicate; sharedpilot-schema ownership mustreconcile beforeanymigration. Existing0019 ishold-only, so outputQuota nullcannotbesafelyfixedbywiringalone.

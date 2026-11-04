@@ -73,7 +73,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B01",
+        "domain": "Brand",
+        "title": "Sidebar Brand \u2192 `/brand`; navigate away/back, reload, switch workspace, second session",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B01"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B02",
@@ -114,7 +128,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B02",
+        "domain": "Brand",
+        "title": "Each field edit modal: Name, What you do, Country, What you sell, Price point, Why they choose you, Who buys, Niche, Reviews, Figures, Stock/dates, Logo, Colours, Other links, Assets; Save, Cancel, failed save, stale/rebase/retry",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B02"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B03",
@@ -143,7 +171,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B03",
+        "domain": "Brand",
+        "title": "Do/Don't add and remove, ordered list, duplicate/cap errors, reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B03"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B04",
@@ -173,7 +215,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B04",
+        "domain": "Brand",
+        "title": "Promotion exact text/date \u2192 save; No offer \u2192 clear; reload; active/expired display",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B04"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B05",
@@ -203,7 +259,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B05",
+        "domain": "Brand",
+        "title": "Pronunciation Edit \u2192 Save \u2192 Yes confirm exact text \u2192 change name/text invalidates; reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B05"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B06",
@@ -256,7 +326,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B06",
+        "domain": "Brand",
+        "title": "Pronunciation Record/file selection \u2192 progress \u2192 Creative ready upload \u2192 attach/replace/remove \u2192 playback \u2192 confirm \u2192 reload/revocation",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B06"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B07",
@@ -305,7 +389,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B07",
+        "domain": "Brand",
+        "title": "Website Edit/Save, Refresh brand profile, poll/Stop checking/Check status, retry, choose suggestions, Apply selected/Dismiss",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B07"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B08",
@@ -335,7 +433,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B08",
+        "domain": "Brand",
+        "title": "`/brand/products` Products/A service mode; service description Save; switch modes/back, reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B08"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B09",
@@ -376,7 +488,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B09",
+        "domain": "Brand",
+        "title": "Add product name/description/display-price, optional photos, submit/Cancel, failed upload retry/remove, archive product, reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B09"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B10",
@@ -406,7 +532,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B10",
+        "domain": "Brand",
+        "title": "Product Photos manager \u2192 main image / move up/down \u2192 Save order \u2192 reload/fallback after revoke",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B10"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B11",
@@ -448,7 +588,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B11",
+        "domain": "Brand",
+        "title": "`/brand/demo-videos` Upload videos and `/brand/photos` Choose files \u2192 ready preview/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B11"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B12",
@@ -489,7 +643,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B12",
+        "domain": "Brand",
+        "title": "General/demo preview removal and usage classification/correction, reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B12"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Brand-B13",
@@ -520,7 +688,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Brand-B13",
+        "domain": "Brand",
+        "title": "Future Planning/Creative uses latest approved Brand context; prior generated/brief snapshot survives new edit/archive/offer expiry",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "B13"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Intelligence-I01",
@@ -550,7 +732,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Intelligence-I01",
+        "domain": "Intelligence",
+        "title": "Brand \u2192 Competitors; Radar Your competitors/Add competitor; shared list/count, create/edit/Cancel/archive, reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "I01"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Intelligence-I02",
@@ -593,7 +789,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Intelligence-I02",
+        "domain": "Intelligence",
+        "title": "Radar Research audiences drawer \u2192 add/name/description/rename/reorder/remove \u2192 Done or close/discard \u2192 reopen/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "I02"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Intelligence-I03",
@@ -636,7 +846,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Intelligence-I03",
+        "domain": "Intelligence",
+        "title": "Strategy Your audiences/add/archive/select \u2192 campaign uses same audience ID after rename; archived/foreign ID unavailable",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "I03"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Intelligence-I04",
@@ -667,7 +891,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Intelligence-I04",
+        "domain": "Intelligence",
+        "title": "`/radar` initial read, empty/unconfigured/stale previous results/failure, refresh read/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "I04"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Intelligence-I05",
@@ -723,7 +961,21 @@
         "Backup/retention disclosure and lawful provider rights/config needed before live customer evidence/discovery activation."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Intelligence-I05",
+        "domain": "Intelligence",
+        "title": "Radar Refresh ads \u2192 accepted queue \u2192 actual worker \u2192 sourced observations/zero/partial \u2192 reload; failure/cancel/retry",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "I05"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Intelligence-I06",
@@ -767,7 +1019,21 @@
         "Backup/retention disclosure and lawful provider rights/config needed before live customer evidence/discovery activation."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Intelligence-I06",
+        "domain": "Intelligence",
+        "title": "Customer-source/trend-source research query \u2192 job \u2192 sourced findings \u2192 reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "I06"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Intelligence-I07",
@@ -798,7 +1064,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Intelligence-I07",
+        "domain": "Intelligence",
+        "title": "Derive customer/trend insights from real cited evidence; review/edit/accept/archive and reopen",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "I07"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Intelligence-I08",
@@ -854,7 +1134,21 @@
         "Backup/retention disclosure and lawful provider rights/config needed before live customer evidence/discovery activation."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Intelligence-I08",
+        "domain": "Intelligence",
+        "title": "Manual customer evidence add/read/correct/redact, citations and downstream invalidation/ack; prevent old job/replay resurrection",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "I08"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Intelligence-I09",
@@ -897,7 +1191,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Intelligence-I09",
+        "domain": "Intelligence",
+        "title": "Research jobs status/cancel, member loss/input edit/archive/config change, stale completion and unknown result",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "I09"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P01",
@@ -927,7 +1235,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P01",
+        "domain": "Planning",
+        "title": "Strategy/Home read same goal; Change goal preset/free text \u2192 Save goal \u2192 reload/reopen/other session",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P01"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P02",
@@ -957,7 +1279,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P02",
+        "domain": "Planning",
+        "title": "Strategy audience card Start campaign/Open planner; campaign list/resume/navigation",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P02"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P03",
@@ -999,7 +1335,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P03",
+        "domain": "Planning",
+        "title": "Step 1 add manual angle name/description \u2192 automatic selection \u2192 at least five distinct active selections \u2192 continue/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P03"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P04",
@@ -1041,7 +1391,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P04",
+        "domain": "Planning",
+        "title": "Older angles Load more/Retry; preserve every selected ID/order through partial page data/Review/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P04"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P05",
@@ -1084,7 +1448,23 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": "docs/slowlane/recovery/cloud-evidence/planning-p05-manual-angle-lifecycle-checkpoint-20261030.json",
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P05",
+        "domain": "Planning",
+        "title": "Angle remove/rename/edit/archive and deselect; retain historical brief",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P05"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group.",
+        "sourceCheckpoint": "docs/slowlane/recovery/cloud-evidence/planning-p05-manual-angle-lifecycle-checkpoint-20261030.json",
+        "sourceQualification": "Bounded source/portable/type/build PASS; publication and CI pending. Native concurrency, actual Identity/Intelligence, real browser and review/approval composition acceptance remain OPEN."
+      }
     },
     {
       "id": "Planning-P06",
@@ -1128,7 +1508,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P06",
+        "domain": "Planning",
+        "title": "Suggest 5 angles \u2192 durable request/status \u2192 five editable suggestions \u2192 accept selected \u2192 reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P06"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P07",
@@ -1172,7 +1566,21 @@
         "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P07",
+        "domain": "Planning",
+        "title": "Step2 Organic/Paid/Both \u2192 actual connected accounts \u2192 select \u2192 Save/Back/continue/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P07"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P08",
@@ -1213,7 +1621,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P08",
+        "domain": "Planning",
+        "title": "Step3 format mix/video/slideshow; Step4 pace and spoken captions; step navigation/Back/save",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P08"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P09",
@@ -1243,7 +1665,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P09",
+        "domain": "Planning",
+        "title": "Step5 Review all ordered choices \u2192 Save draft \u2192 campaigns list \u2192 resume/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P09"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P10",
@@ -1274,7 +1710,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P10",
+        "domain": "Planning",
+        "title": "Explicit Submit for review \u2192 immutable brief detail \u2192 Review queue/Home navigation/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P10"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P11",
@@ -1305,7 +1755,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P11",
+        "domain": "Planning",
+        "title": "Owner Approve exact brief \u2192 reload approved \u2192 Revise \u2192 old approval rejected \u2192 Archive/read-only",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P11"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P12",
@@ -1360,7 +1824,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P12",
+        "domain": "Planning",
+        "title": "Approved brief used by Creative/downstream; current references revoked/source corrected after snapshot",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P12"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P13",
@@ -1403,7 +1881,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P13",
+        "domain": "Planning",
+        "title": "Strategy Calendar previous/next/Today/Key/day drawer/Library; undated review queue",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P13"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P14",
@@ -1446,7 +1938,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P14",
+        "domain": "Planning",
+        "title": "Settings preferences save/reload and Relay place policy daily limit/enable/disable",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P14"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P15",
@@ -1487,7 +1993,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P15",
+        "domain": "Planning",
+        "title": "Analytics recommendation \u2192 explicit accept \u2192 one Planning draft \u2192 navigate/resume/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P15"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P16",
@@ -1517,7 +2037,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P16",
+        "domain": "Planning",
+        "title": "Home Ask Relay/new chat \u2192 choose general/Campaign/Image/Video/Script intent \u2192 send \u2192 recent chats \u2192 thread reload/rename/copy protected link/older messages",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P16"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P17",
@@ -1561,7 +2095,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P17",
+        "domain": "Planning",
+        "title": "Relay real answer/status/poll \u2192 retry/cancel \u2192 reload; timeout/unknown recovery/member loss",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P17"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P18",
@@ -1603,7 +2151,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P18",
+        "domain": "Planning",
+        "title": "Composer attach real media \u2192 preview/reference survives reload \u2192 submit authorized context",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P18"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Planning-P19",
@@ -1658,7 +2220,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Planning-P19",
+        "domain": "Planning",
+        "title": "Relay Campaign proposal \u2192 view \u2192 edit/accept/reject \u2192 exactly one draft; generated creative intents handed to actual Creative workflow",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-content-journey-inventory-20261029.md",
+          "commit": "1630e3ee4e1b18359018a77e880b194424ad4b70",
+          "row": "P19"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C01",
@@ -1700,7 +2276,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C01",
+        "domain": "Creative",
+        "title": "Studio latest/library, search/status/format and Show more; switch workspace/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C01"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C02",
@@ -1749,7 +2339,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C02",
+        "domain": "Creative",
+        "title": "catalog and builder format/mode/model/options discovery",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C02"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C03",
@@ -1780,7 +2384,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C03",
+        "domain": "Creative",
+        "title": "Save draft, variant/remix/edit input, return/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C03"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C04",
@@ -1811,7 +2429,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C04",
+        "domain": "Creative",
+        "title": "upload from library, builder/reference/product/slideshow/persona/Composer/custom; Brand demo/audio consumes same asset pipeline",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C04"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C05",
@@ -1854,7 +2486,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C05",
+        "domain": "Creative",
+        "title": "library preview/download/private access, generated result refresh",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C05"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C06",
@@ -1897,7 +2543,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C06",
+        "domain": "Creative",
+        "title": "upload failure/abandonment, late multipart completion, cleanup/retention holds",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C06"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C07",
@@ -1928,7 +2588,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C07",
+        "domain": "Creative",
+        "title": "create/inspect/rename/order/change/archive sets; pick set members in builder",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C07"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C08",
@@ -1959,7 +2633,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C08",
+        "domain": "Creative",
+        "title": "edit script revision, caption and feedback; conflict; archive creative",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C08"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C09",
@@ -2013,7 +2701,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C09",
+        "domain": "Creative",
+        "title": "request approval and generate image/video, cancel/retry, restart and result",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C09"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C10",
@@ -2044,7 +2746,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C10",
+        "domain": "Creative",
+        "title": "persona draft create/edit/upload or gallery base/review/reload/archive",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C10"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C11",
@@ -2098,7 +2814,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C11",
+        "domain": "Creative",
+        "title": "separately approve generated persona base, inspect; approve training, resume ready model",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C11"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Creative-C12",
@@ -2153,7 +2883,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-C12",
+        "domain": "Creative",
+        "title": "Schedule existing creative / see placement outcome",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "C12"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Publishing-P01",
@@ -2186,7 +2930,21 @@
         "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Publishing-P01",
+        "domain": "Publishing",
+        "title": "Integrations list, connect/reconnect, callback, discover/select account, reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "P01"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Publishing-P02",
@@ -2232,7 +2990,21 @@
         "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Publishing-P02",
+        "domain": "Publishing",
+        "title": "Refresh account health/token, expiry/revocation, reconnect/disconnect, key rotation",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "P02"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Publishing-P03",
@@ -2263,7 +3035,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Publishing-P03",
+        "domain": "Publishing",
+        "title": "create/edit media-linked placement draft, select account/mode/caption/campaign",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "P03"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Publishing-P04",
@@ -2319,7 +3105,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Publishing-P04",
+        "domain": "Publishing",
+        "title": "review/approve schedule, date/time/DST/visibility/labels; reschedule/cancel",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "P04"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Publishing-P05",
@@ -2351,7 +3151,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Publishing-P05",
+        "domain": "Publishing",
+        "title": "Calendar month/day/Today/timezone/status/cursor/reload",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "P05"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Publishing-P06",
@@ -2396,7 +3210,21 @@
         "Live publication proof needs separately authorized safe accounts; no public effects during tests."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Publishing-P06",
+        "domain": "Publishing",
+        "title": "due execution, multi-destination partial failure, processing/public/inbox result",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "P06"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Publishing-P07",
@@ -2441,7 +3269,21 @@
         "Live publication proof needs separately authorized safe accounts; no public effects during tests."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Publishing-P07",
+        "domain": "Publishing",
+        "title": "retry, cancellation races, unknown outcome read-only reconciliation, final result after restart",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "P07"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Publishing-P08",
@@ -2472,7 +3314,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Publishing-P08",
+        "domain": "Publishing",
+        "title": "Agent automation daily limit and labels settings",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "P08"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Publishing-P09",
@@ -2504,7 +3360,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Publishing-P09",
+        "domain": "Publishing",
+        "title": "unsupported platform request",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-media-journey-inventory-20261029.md",
+          "commit": "c581c021681cbf00991eeebc8c0785f455140fc8",
+          "row": "P09"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Advertising-A1",
@@ -2537,7 +3407,21 @@
         "Real Meta app/scopes/account approval needed only for live proof; configurable binding code still incomplete."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Advertising-A1",
+        "domain": "Advertising",
+        "title": "Connect/reconnect Meta; choose account; disconnect",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "A1"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Advertising-A2",
@@ -2568,7 +3452,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Advertising-A2",
+        "domain": "Advertising",
+        "title": "Create/open/name/archive campaign",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "A2"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Advertising-A3",
@@ -2611,7 +3509,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Advertising-A3",
+        "domain": "Advertising",
+        "title": "Audience/placement and hierarchy",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "A3"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Advertising-A4",
@@ -2642,7 +3554,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Advertising-A4",
+        "domain": "Advertising",
+        "title": "Budget and schedule",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "A4"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Advertising-A5",
@@ -2685,7 +3611,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Advertising-A5",
+        "domain": "Advertising",
+        "title": "Pick ready Creative media; copy/page/destination",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "A5"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Advertising-A6",
@@ -2716,7 +3656,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Advertising-A6",
+        "domain": "Advertising",
+        "title": "Review/confirm paused creation",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "A6"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Advertising-A7",
@@ -2771,7 +3725,21 @@
         "Official configured Meta pause/readback guarantees require implementation-time documentation verification; credentials block live proof only."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Advertising-A7",
+        "domain": "Advertising",
+        "title": "Explicit activation/launch",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "A7"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Advertising-A8",
@@ -2838,7 +3806,21 @@
         "Official configured Meta pause/readback guarantees require implementation-time documentation verification; credentials block live proof only."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Advertising-A8",
+        "domain": "Advertising",
+        "title": "Operation tracking, reconcile, cancel and performance result",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "A8"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Performance-P1",
@@ -2903,7 +3885,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Performance-P1",
+        "domain": "Performance",
+        "title": "Open Analytics/Home and filter/refresh",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "P1"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Performance-P2",
@@ -2949,7 +3945,21 @@
         "Authorized YouTube/Meta credentials and verified source metadata required only for live protocol proof; deterministic binding work remains."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Performance-P2",
+        "domain": "Performance",
+        "title": "Connect source then Queue sync / refresh status",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "P2"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Performance-P3",
@@ -2994,7 +4004,21 @@
         "Authorized YouTube/Meta credentials and verified source metadata required only for live protocol proof; deterministic binding work remains."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Performance-P3",
+        "domain": "Performance",
+        "title": "Read organic and paid providers",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "P3"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Performance-P4",
@@ -3025,7 +4049,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Performance-P4",
+        "domain": "Performance",
+        "title": "Consent on/off; website collection",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "P4"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Performance-P5",
@@ -3067,7 +4105,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Performance-P5",
+        "domain": "Performance",
+        "title": "Verified conversions, adjustments and touchpoints \u2192 attribution",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "P5"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Performance-P6",
@@ -3098,7 +4150,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Performance-P6",
+        "domain": "Performance",
+        "title": "Retention/erasure",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "P6"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Performance-P7",
@@ -3150,7 +4216,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Performance-P7",
+        "domain": "Performance",
+        "title": "Learning \u2192 accept/dismiss \u2192 Planning draft",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "P7"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Performance-P8",
@@ -3193,7 +4273,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Performance-P8",
+        "domain": "Performance",
+        "title": "Reports/results sharing and recovery",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "P8"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Provisioning-E1",
@@ -3252,7 +4346,21 @@
         "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Provisioning-E1",
+        "domain": "Provisioning",
+        "title": "Open existing-account setup / choose provider",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "E1"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Provisioning-E2",
@@ -3311,7 +4419,21 @@
         "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Provisioning-E2",
+        "domain": "Provisioning",
+        "title": "Connect existing account and select provider subject",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "E2"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Provisioning-E3",
@@ -3370,7 +4492,21 @@
         "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Provisioning-E3",
+        "domain": "Provisioning",
+        "title": "Reconnect / expired or revoked credential",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "E3"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Provisioning-E4",
@@ -3429,7 +4565,21 @@
         "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Provisioning-E4",
+        "domain": "Provisioning",
+        "title": "Inspect readiness for Planning/Publishing/Performance",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "E4"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Provisioning-E5",
@@ -3488,7 +4638,21 @@
         "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Provisioning-E5",
+        "domain": "Provisioning",
+        "title": "Disconnect / revoke / reconnect after disconnect",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "E5"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Provisioning-E6",
@@ -3547,7 +4711,21 @@
         "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Provisioning-E6",
+        "domain": "Provisioning",
+        "title": "Refresh, retry and workspace isolation",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-operations-journey-inventory-20261029.md",
+          "commit": "c53dc9899917b2fd56fe164e8bf21584be14800c",
+          "row": "E6"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Identity-I1",
@@ -3578,7 +4756,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Identity-I1",
+        "domain": "Identity",
+        "title": "Sign in / session establishment",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-identity-journey-inventory-20261029.md",
+          "commit": "792b8b79584580baa73de8c8ed7fc5d366249c6e",
+          "row": "I1"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Identity-I2",
@@ -3633,7 +4825,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Identity-I2",
+        "domain": "Identity",
+        "title": "First visit and returning actor",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-identity-journey-inventory-20261029.md",
+          "commit": "792b8b79584580baa73de8c8ed7fc5d366249c6e",
+          "row": "I2"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Identity-I3",
@@ -3664,7 +4870,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Identity-I3",
+        "domain": "Identity",
+        "title": "Zero-workspace onboarding",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-identity-journey-inventory-20261029.md",
+          "commit": "792b8b79584580baa73de8c8ed7fc5d366249c6e",
+          "row": "I3"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Identity-I4",
@@ -3695,7 +4915,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Identity-I4",
+        "domain": "Identity",
+        "title": "List and select owned/member workspace",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-identity-journey-inventory-20261029.md",
+          "commit": "792b8b79584580baa73de8c8ed7fc5d366249c6e",
+          "row": "I4"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Identity-I5",
@@ -3739,7 +4973,21 @@
         "Controlled live Clerk configuration/identity not verified in this read-only audit; this is an unverified prerequisite, not a proven absent credential."
       ],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Identity-I5",
+        "domain": "Identity",
+        "title": "Session-safe switch and signout",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-identity-journey-inventory-20261029.md",
+          "commit": "792b8b79584580baa73de8c8ed7fc5d366249c6e",
+          "row": "I5"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Identity-I6",
@@ -3794,7 +5042,21 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Identity-I6",
+        "domain": "Identity",
+        "title": "Backend membership access",
+        "included": true,
+        "status": "OPEN",
+        "inventory": {
+          "path": "docs/slowlane/recovery/mvp-identity-journey-inventory-20261029.md",
+          "commit": "792b8b79584580baa73de8c8ed7fc5d366249c6e",
+          "row": "I6"
+        },
+        "acceptanceEvidence": [],
+        "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      }
     },
     {
       "id": "Settings-S01",
@@ -3844,7 +5106,27 @@
       "manifest_source_paths": [
         "apps/web/src/modules/identity/client/settings.tsx",
         "apps/web/src/app/api/identity/workspaces/[workspaceId]/route.ts"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Settings-S01",
+        "domain": "Identity",
+        "title": "Retained workspace Rename / Save / Cancel / reload",
+        "sourcePaths": [
+          "apps/web/src/modules/identity/client/settings.tsx",
+          "apps/web/src/app/api/identity/workspaces/[workspaceId]/route.ts"
+        ],
+        "requiredLeafCoverage": [
+          "Owner loads exact workspace version, edits/saves name and sees it in list/shell after reload.",
+          "Cancel, empty/invalid name, stale-version conflict/reload and failed-save retention.",
+          "Member/outsider denial; workspace switch/signout clears old editor; rename never resets pilot slots/usage."
+        ],
+        "acceptanceQualification": "Visible retained owner rename was not covered by essential Identity-I1 through I6; it is not silently deferred as administration."
+      }
     },
     {
       "id": "Settings-S02",
@@ -3882,7 +5164,28 @@
       "manifest_source_paths": [
         "apps/web/src/modules/identity/client/settings.tsx",
         "apps/web/src/app/api/identity/workspaces/[workspaceId]/preferences/route.ts"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Settings-S02",
+        "domain": "Identity",
+        "title": "Workspace writing-language preference and real downstream use",
+        "sourcePaths": [
+          "apps/web/src/modules/identity/client/settings.tsx",
+          "apps/web/src/app/api/identity/workspaces/[workspaceId]/preferences/route.ts"
+        ],
+        "requiredLeafCoverage": [
+          "Real member/owner changes supported language with exact workspace version; reload and second session read same persisted preference.",
+          "Conflict/error/loading and workspace-switch/foreign-resource denial.",
+          "New Creative/Relay content uses the accepted writing-language default or explicit request override, with provenance; old approved content stays unchanged.",
+          "Document actual supported language mappings; UI16-language list versus Creative en/es/fr/de options cannot be treated as equivalent support."
+        ],
+        "acceptanceQualification": "Preference persistence and actual consumer behavior are separate leaf gates; no successful language generation is inferred from a PATCH."
+      }
     },
     {
       "id": "Settings-S03",
@@ -3919,7 +5222,27 @@
       "manifest_source_paths": [
         "apps/web/src/modules/identity/client/settings.tsx",
         "apps/web/src/app/api/identity/workspaces/[workspaceId]/preferences/route.ts"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Settings-S03",
+        "domain": "Identity",
+        "title": "Workspace notification preferences: owner-managed intent",
+        "sourcePaths": [
+          "apps/web/src/modules/identity/client/settings.tsx",
+          "apps/web/src/app/api/identity/workspaces/[workspaceId]/preferences/route.ts"
+        ],
+        "requiredLeafCoverage": [
+          "Owner saves notificationEmailEnabled, failedPosts and disclosureReview; refresh/current-version conflict/retry.",
+          "Member cannot mutate owner-only workspace settings; outsider and stale-scope reads/writes denied.",
+          "Copy remains preference intent only; no email delivery promised or fabricated by save."
+        ],
+        "acceptanceQualification": "Identity PRD defines persistence separately from notification delivery; this does not invent a notification service or claim sent/scheduled email."
+      }
     },
     {
       "id": "Settings-S04",
@@ -3956,7 +5279,27 @@
       "manifest_source_paths": [
         "apps/web/src/modules/identity/client/settings.tsx",
         "apps/web/src/app/api/identity/workspaces/[workspaceId]/preferences/route.ts"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Settings-S04",
+        "domain": "Identity",
+        "title": "Personal notification preferences within workspace",
+        "sourcePaths": [
+          "apps/web/src/modules/identity/client/settings.tsx",
+          "apps/web/src/app/api/identity/workspaces/[workspaceId]/preferences/route.ts"
+        ],
+        "requiredLeafCoverage": [
+          "Save readyToReview, dailyDigest, urgentDecisions, unfinishedWork, usageCap and socialAccounts with memberVersion.",
+          "Reload own actor-in-workspace values; other member and other workspace isolation; conflict/error/retry.",
+          "Keep device/browser permission distinct from persisted preferences; no delivery claim without separately included configured consumer evidence."
+        ],
+        "acceptanceQualification": "Preference UI does not establish delivery; no external message is authorized by this row."
+      }
     },
     {
       "id": "Settings-S05",
@@ -3980,7 +5323,27 @@
       "manifest_source_paths": [
         "apps/web/src/components/fastlane/app.tsx",
         "apps/web/src/components/fastlane/ui.tsx"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Settings-S05",
+        "domain": "Shell",
+        "title": "Device theme toggle and persistence",
+        "sourcePaths": [
+          "apps/web/src/components/fastlane/app.tsx",
+          "apps/web/src/components/fastlane/ui.tsx"
+        ],
+        "requiredLeafCoverage": [
+          "Settings/Home theme switch changes actual theme and accessible state; reload retains the device preference.",
+          "Storage failure/unsupported storage is truthful and does not break workspace/signout.",
+          "No security/tenant authority or server persistence is inferred from local theme."
+        ],
+        "acceptanceQualification": "Device-local behavior is the advertised result, so no backend theme system is invented."
+      }
     },
     {
       "id": "Settings-S06",
@@ -4003,7 +5366,26 @@
       "historical_checkpoint": null,
       "manifest_source_paths": [
         "apps/web/src/components/fastlane/settings.tsx"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Settings-S06",
+        "domain": "Shell",
+        "title": "Settings tour: Replay / Next / Done / close / section links",
+        "sourcePaths": [
+          "apps/web/src/components/fastlane/settings.tsx"
+        ],
+        "requiredLeafCoverage": [
+          "Replay starts first of five steps; Next/Done and close work with keyboard/focus.",
+          "Each Open page link resolves to the advertised actual section; reopening resets appropriately.",
+          "Workspace change/signout cannot leave prior scoped content visible."
+        ],
+        "acceptanceQualification": "Tour/navigation behavior only; no invented onboarding completion or business operation."
+      }
     },
     {
       "id": "Support-S01",
@@ -4026,7 +5408,26 @@
       "historical_checkpoint": null,
       "manifest_source_paths": [
         "apps/web/src/components/fastlane/extras.tsx"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Support-S01",
+        "domain": "Support",
+        "title": "Support contact links",
+        "sourcePaths": [
+          "apps/web/src/components/fastlane/extras.tsx"
+        ],
+        "requiredLeafCoverage": [
+          "Discord link targets the intended public support destination; email link opens user mail composer for the advertised address.",
+          "Link accessibility/new-window behavior and failure guidance are truthful.",
+          "No claim of delivered email, joined server, shared inbox or response-time promise without actual independently supported evidence."
+        ],
+        "acceptanceQualification": "Do not send a message in acceptance without separate user authority; opening the actual contact action is distinct from delivery."
+      }
     },
     {
       "id": "Support-S02",
@@ -4050,7 +5451,27 @@
       "historical_checkpoint": null,
       "manifest_source_paths": [
         "apps/web/src/components/fastlane/extras.tsx"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Support-S02",
+        "domain": "Support",
+        "title": "Feedback draft kind/text/save/reload and scope",
+        "sourcePaths": [
+          "apps/web/src/components/fastlane/extras.tsx"
+        ],
+        "requiredLeafCoverage": [
+          "Choose Bug/Idea/Question, enter text, perform the actual advertised save action and reload retained device draft.",
+          "Empty/error/storage-unavailable states; no false sent toast.",
+          "Document local actor/workspace scope and prevent a later actor seeing prior private drafts, or make any cross-session device persistence explicit without retaining sensitive content.",
+          "Current source saves feedbackDrafts locally while button says Send; support writer must align action/copy with actual behavior, not fabricate a backend inbox."
+        ],
+        "acceptanceQualification": "Included behavior is truthful device draft unless a separately reviewed real delivery contract is explicitly adopted; writer-active is not acceptance."
+      }
     },
     {
       "id": "Support-S03",
@@ -4073,7 +5494,26 @@
       "historical_checkpoint": null,
       "manifest_source_paths": [
         "apps/web/src/components/fastlane/extras.tsx"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Support-S03",
+        "domain": "Support",
+        "title": "Changelog tab and advertised details link",
+        "sourcePaths": [
+          "apps/web/src/components/fastlane/extras.tsx"
+        ],
+        "requiredLeafCoverage": [
+          "Switch Feedback/Changelog and read actual release content.",
+          "Read what is new resolves to real release details; current /home/welcome must not imply a persisted changelog if it is only a missing/fake thread.",
+          "Back/reload and accessibility preserve truthful page behavior."
+        ],
+        "acceptanceQualification": "No new changelog service is required; fix an inaccurate destination or provide the actual content under a reviewed UI change."
+      }
     },
     {
       "id": "Pilot-G01",
@@ -4135,7 +5575,27 @@
       "manifest_source_paths": [
         "apps/web/src/modules/billing/application/pilot-ports.ts",
         "apps/web/src/modules/identity/application/core.ts"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Pilot-G01",
+        "domain": "Pilot",
+        "title": "Atomic new-workspace grant and explicit existing-workspace enrollment",
+        "sourcePaths": [
+          "apps/web/src/modules/billing/application/pilot-ports.ts",
+          "apps/web/src/modules/identity/application/core.ts"
+        ],
+        "requiredLeafCoverage": [
+          "New workspace creation atomically persists owner membership, operation/audit, exactly one grant and permanent issuer slot.",
+          "Existing owner explicitly enrolls once; GET/bootstrap never grants; member/outsider/changed intent denied.",
+          "Two lifetime actor slots: replay at cap, concurrent enrollments, revoked/transferred/deleted tombstone permanence and no regrant/reset."
+        ],
+        "acceptanceQualification": "Pure contracts currently do not implement these flows; no paid subscription or financial funding is seeded."
+      }
     },
     {
       "id": "Pilot-G02",
@@ -4197,7 +5657,27 @@
       "manifest_source_paths": [
         "apps/web/src/modules/billing/application/pilot-ports.ts",
         "apps/web/src/components/fastlane/app.tsx"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Pilot-G02",
+        "domain": "Pilot",
+        "title": "Real pilot status/remaining limits and exhaustion",
+        "sourcePaths": [
+          "apps/web/src/modules/billing/application/pilot-ports.ts",
+          "apps/web/src/components/fastlane/app.tsx"
+        ],
+        "requiredLeafCoverage": [
+          "Future authenticated persisted summary DTO drives state/limits/used/held/remaining with real policy hash/version.",
+          "Missing/revoked grant, loading/unavailable/error states and workspace switch do not show fake active/zero/remaining values.",
+          "Exact-cap/cap+1, concurrent multi-meter holds, output/storage/connection/campaign lifecycle settlement and reload agree with ledger facts."
+        ],
+        "acceptanceQualification": "Current shell Usage is not available here yet is source-truthful but does not complete real usage display/admission."
+      }
     },
     {
       "id": "Pilot-G03",
@@ -4259,7 +5739,27 @@
       "manifest_source_paths": [
         "apps/web/src/modules/billing/application/pilot-ports.ts",
         "apps/web/src/lib/jobs/service.ts"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Pilot-G03",
+        "domain": "Pilot",
+        "title": "Grant revocation and already-submitted reconciliation",
+        "sourcePaths": [
+          "apps/web/src/modules/billing/application/pilot-ports.ts",
+          "apps/web/src/lib/jobs/service.ts"
+        ],
+        "requiredLeafCoverage": [
+          "Controlled authorized revocation blocks new reserve/dispatch; no new grant-management UI is invented.",
+          "Genuine producer terminal evidence settles/reconciles old accepted effects after initiator loss without redispatch/read access.",
+          "Unknown effects retain holds, stale revision/lease conflicts deny, capacity release is genuine, lifetime usage never refills."
+        ],
+        "acceptanceQualification": "Actual supplied AppTx/native/default-runtime authority required; type declarations and pure tests do not pass this leaf."
+      }
     },
     {
       "id": "Shell-S01",
@@ -4285,7 +5785,29 @@
         "apps/web/src/components/fastlane/app.tsx",
         "apps/web/src/components/fastlane/settings.tsx",
         "apps/web/src/modules/provisioning/client/existing-account-setup.tsx"
-      ]
+      ],
+      "approved_manifest_record": {
+        "included": true,
+        "status": "OPEN",
+        "acceptanceEvidence": [],
+        "coverageClass": "retained-visible-flow-addition",
+        "source": "144938c5ea82341986f49fe2d8bf0174b55bb293",
+        "id": "Shell-S01",
+        "domain": "Shell",
+        "title": "Retained navigation, setup aliases and deferred-route boundaries",
+        "sourcePaths": [
+          "apps/web/src/components/fastlane/app.tsx",
+          "apps/web/src/components/fastlane/settings.tsx",
+          "apps/web/src/modules/provisioning/client/existing-account-setup.tsx"
+        ],
+        "requiredLeafCoverage": [
+          "Real sidebar/settings/account/workspace navigation, signout/retry and mobile/keyboard controls work without payment/invite/admin entry points.",
+          "Canonical Account setup plus warmed/warmed-accounts aliases use one actual Publishing client and no supplier/order/payment calls.",
+          "No Billing/referral/Growth/plan-ended mounts; no invented command palette (none found in current source).",
+          "Scope changes suppress late data/candidates/notifications; same-scope rerender does not duplicate account/candidate requests."
+        ],
+        "acceptanceQualification": "Shell Source PASSbb567 integrated9e6f is component/source evidence only; real browser/auth/OAuth remains open."
+      }
     },
     {
       "id": "Creative-F01",
@@ -4348,7 +5870,26 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-F01",
+        "domain": "Creative",
+        "coverageClass": "required-child-of-existing-group",
+        "parentGroups": [
+          "Creative-C02",
+          "Creative-C03",
+          "Creative-C09"
+        ],
+        "title": "AI still image",
+        "catalogSlugs": [
+          "ai?tab=images"
+        ],
+        "included": true,
+        "status": "OPEN",
+        "requiredLeafCoverage": "Real still generation from prompt and authorized reference, exact model/options and verified private output.",
+        "acceptanceEvidence": [],
+        "qualification": "Every listed slug/mode keeps individual input/draft/source/result/reload/error evidence; transport reuse may share mechanics but cannot silently drop format behavior. No arbitrary user scope deferral is inferred."
+      }
     },
     {
       "id": "Creative-F02",
@@ -4411,7 +5952,26 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-F02",
+        "domain": "Creative",
+        "coverageClass": "required-child-of-existing-group",
+        "parentGroups": [
+          "Creative-C02",
+          "Creative-C03",
+          "Creative-C09"
+        ],
+        "title": "AI video",
+        "catalogSlugs": [
+          "ai?tab=videos"
+        ],
+        "included": true,
+        "status": "OPEN",
+        "requiredLeafCoverage": "Real still-to-video/reference behavior and playable output; image prediction proof is insufficient.",
+        "acceptanceEvidence": [],
+        "qualification": "Every listed slug/mode keeps individual input/draft/source/result/reload/error evidence; transport reuse may share mechanics but cannot silently drop format behavior. No arbitrary user scope deferral is inferred."
+      }
     },
     {
       "id": "Creative-F03",
@@ -4474,7 +6034,26 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-F03",
+        "domain": "Creative",
+        "coverageClass": "required-child-of-existing-group",
+        "parentGroups": [
+          "Creative-C02",
+          "Creative-C03",
+          "Creative-C09"
+        ],
+        "title": "Slideshow",
+        "catalogSlugs": [
+          "slideshow"
+        ],
+        "included": true,
+        "status": "OPEN",
+        "requiredLeafCoverage": "Ordered real ready image/set inputs, captions and actual slideshow/carousel render/output; generic video prompt is not proof.",
+        "acceptanceEvidence": [],
+        "qualification": "Every listed slug/mode keeps individual input/draft/source/result/reload/error evidence; transport reuse may share mechanics but cannot silently drop format behavior. No arbitrary user scope deferral is inferred."
+      }
     },
     {
       "id": "Creative-F04",
@@ -4540,7 +6119,29 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-F04",
+        "domain": "Creative",
+        "coverageClass": "required-child-of-existing-group",
+        "parentGroups": [
+          "Creative-C02",
+          "Creative-C03",
+          "Creative-C09"
+        ],
+        "title": "Words over a clip",
+        "catalogSlugs": [
+          "wall-of-text",
+          "cutting-fruit",
+          "on-a-walk",
+          "netflix-documentary"
+        ],
+        "included": true,
+        "status": "OPEN",
+        "requiredLeafCoverage": "Correct supplied text over actual template/generated clip, captions/timing; catalog title alone is not template rendering.",
+        "acceptanceEvidence": [],
+        "qualification": "Every listed slug/mode keeps individual input/draft/source/result/reload/error evidence; transport reuse may share mechanics but cannot silently drop format behavior. No arbitrary user scope deferral is inferred."
+      }
     },
     {
       "id": "Creative-F05",
@@ -4622,7 +6223,45 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-F05",
+        "domain": "Creative",
+        "coverageClass": "required-child-of-existing-group",
+        "parentGroups": [
+          "Creative-C02",
+          "Creative-C03",
+          "Creative-C09"
+        ],
+        "title": "Person on camera",
+        "catalogSlugs": [
+          "talking-head-ugc",
+          "ugc-reaction",
+          "product-spokesperson",
+          "unboxing",
+          "street-interview",
+          "notes-green-screen",
+          "speaking-hook",
+          "talking-head-green-screen",
+          "green-screen-mobile-app",
+          "news-anchor",
+          "ted-talk",
+          "podcast",
+          "baby-podcast",
+          "comment-reply",
+          "ask-me-a-question",
+          "casual-car-ride",
+          "yapper",
+          "three-takes",
+          "two-people-car",
+          "whiteboard-explainer"
+        ],
+        "included": true,
+        "status": "OPEN",
+        "requiredLeafCoverage": "All catalog variants including product image/demo/app prerequisites, persona/speech/captions and multi-speaker/split/composite behavior; format-specific input mapping and output evidence.",
+        "acceptanceEvidence": [],
+        "qualification": "Every listed slug/mode keeps individual input/draft/source/result/reload/error evidence; transport reuse may share mechanics but cannot silently drop format behavior. No arbitrary user scope deferral is inferred."
+      }
     },
     {
       "id": "Creative-F06",
@@ -4700,7 +6339,41 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-F06",
+        "domain": "Creative",
+        "coverageClass": "required-child-of-existing-group",
+        "parentGroups": [
+          "Creative-C02",
+          "Creative-C03",
+          "Creative-C09"
+        ],
+        "title": "Animated stories",
+        "catalogSlugs": [
+          "claymation",
+          "lego",
+          "barbie",
+          "felt",
+          "talking-objects",
+          "talking-animals",
+          "talking-puppet",
+          "skeleton",
+          "studio-ghibli",
+          "zack-d",
+          "comic",
+          "paper-cutout",
+          "chalkboard",
+          "singing-ad",
+          "pixar",
+          "pixar-green-screen"
+        ],
+        "included": true,
+        "status": "OPEN",
+        "requiredLeafCoverage": "Each catalog variant has actual animation/story/narration/caption behavior and appropriate model/render pipeline; singing requires real audio behavior.",
+        "acceptanceEvidence": [],
+        "qualification": "Every listed slug/mode keeps individual input/draft/source/result/reload/error evidence; transport reuse may share mechanics but cannot silently drop format behavior. No arbitrary user scope deferral is inferred."
+      }
     },
     {
       "id": "Creative-F07",
@@ -4764,7 +6437,27 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-F07",
+        "domain": "Creative",
+        "coverageClass": "required-child-of-existing-group",
+        "parentGroups": [
+          "Creative-C02",
+          "Creative-C03",
+          "Creative-C09"
+        ],
+        "title": "Built from existing footage",
+        "catalogSlugs": [
+          "video-hook-and-demo",
+          "character-swap"
+        ],
+        "included": true,
+        "status": "OPEN",
+        "requiredLeafCoverage": "Hook+demo stitching and character swap honor exact authorized source media/version and produce verifiable transformed output.",
+        "acceptanceEvidence": [],
+        "qualification": "Every listed slug/mode keeps individual input/draft/source/result/reload/error evidence; transport reuse may share mechanics but cannot silently drop format behavior. No arbitrary user scope deferral is inferred."
+      }
     },
     {
       "id": "Creative-F08",
@@ -4821,7 +6514,26 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-F08",
+        "domain": "Creative",
+        "coverageClass": "required-child-of-existing-group",
+        "parentGroups": [
+          "Creative-C02",
+          "Creative-C03",
+          "Creative-C09"
+        ],
+        "title": "Custom image/video",
+        "catalogSlugs": [
+          "custom"
+        ],
+        "included": true,
+        "status": "OPEN",
+        "requiredLeafCoverage": "Actual uploaded image OR video, not forced paid generation; persisted editing/preview/downstream readiness follows source intent.",
+        "acceptanceEvidence": [],
+        "qualification": "Every listed slug/mode keeps individual input/draft/source/result/reload/error evidence; transport reuse may share mechanics but cannot silently drop format behavior. No arbitrary user scope deferral is inferred."
+      }
     },
     {
       "id": "Creative-F09",
@@ -4875,7 +6587,23 @@
       ],
       "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
-      "manifest_source_paths": []
+      "manifest_source_paths": [],
+      "approved_manifest_record": {
+        "id": "Creative-F09",
+        "domain": "Creative",
+        "coverageClass": "required-child-of-existing-group",
+        "parentGroups": [
+          "Creative-C10",
+          "Creative-C11"
+        ],
+        "title": "Persona generated base and training",
+        "catalogSlugs": [],
+        "included": true,
+        "status": "OPEN",
+        "requiredLeafCoverage": "Separate approved real base-image and training jobs, actual dataset/provider/artifact and resumed ready persona; required by Creative-C11, not optional setup.",
+        "acceptanceEvidence": [],
+        "qualification": "Every listed slug/mode keeps individual input/draft/source/result/reload/error evidence; transport reuse may share mechanics but cannot silently drop format behavior. No arbitrary user scope deferral is inferred."
+      }
     }
   ],
   "full_plan_criterion_scope": [
