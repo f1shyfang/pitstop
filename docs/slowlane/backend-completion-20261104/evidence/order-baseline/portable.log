@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-publishing-continuation-20261104/apps/web
+
+
+ Test Files  37 passed | 8 skipped (45)
+      Tests  209 passed | 61 skipped (270)
+   Start at  00:14:47
+   Duration  35.14s (transform 1.13s, setup 0ms, import 11.90s, tests 18.32s, environment 704ms)
+
