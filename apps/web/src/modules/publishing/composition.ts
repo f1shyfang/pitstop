@@ -23,6 +23,7 @@ import {
 import { createOAuthConnectionService } from "./application/oauth-connections";
 import type { BillingPort } from "./application/ports";
 import type {
+  AccountSummary,
   Capability,
   DraftDetail,
   DraftEditRequest,
@@ -269,12 +270,19 @@ export async function disconnectOAuthConnection(
   return oauthConnections().disconnect(actor, workspaceId, accountId);
 }
 
-export async function listAccounts(workspaceId: string) {
+export async function listAccounts(
+  workspaceId: string,
+): Promise<AccountSummary[]> {
   ensurePublishingAuditActionsRegistered();
   return repositoryInWorkspace(workspaceId, async (repository) => {
     const accounts = await repository.listAccounts();
     return accounts.map((account) => ({
-      ...account,
+      id: account.id,
+      provider: account.provider as AccountSummary["provider"],
+      displayName: account.displayName,
+      handle: account.handle,
+      status: account.status as AccountSummary["status"],
+      grantedScopes: account.grantedScopes,
       capabilities: capabilities(
         account.provider,
         account.status,

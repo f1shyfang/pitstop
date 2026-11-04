@@ -1,0 +1,53 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-account-contract-20261104/apps/web
+
+ ❯ src/modules/publishing/infrastructure/account-summary-routes.integration.test.ts (1 test | 1 failed) 962ms
+     × returns only the public account summary fields and keeps ready capabilities 961ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/infrastructure/account-summary-routes.integration.test.ts > bound Publishing account summaries > returns only the public account summary fields and keeps ready capabilities
+AssertionError: expected [ { …(11) } ] to deeply equal [ { …(7) } ]
+
+- Expected
++ Received
+
+@@ -10,15 +10,22 @@
+          "available": false,
+          "mode": "tiktok_inbox",
+          "reason": "unsupported",
+        },
+      ],
++     "credentialExpiresAt": "2040-01-01T00:00:00.000Z",
++     "credentialKeyId": "account-test-key",
++     "credentialRevokedAt": null,
+      "displayName": "Studio",
+      "grantedScopes": [
+        "video.publish",
+      ],
+      "handle": "@studio",
+      "id": "10000000-0000-4000-8000-000000000001",
++     "modeCapabilities": {
++       "private_account_projection_sentinel": "do-not-return",
++       "tiktok_direct": true,
++     },
+      "provider": "tiktok",
+      "status": "connected",
+    },
+  ]
+
+ ❯ src/modules/publishing/infrastructure/account-summary-routes.integration.test.ts:101:18
+     99|       Record<string, unknown>
+    100|     >;
+    101|     expect(data).toEqual([
+       |                  ^
+    102|       {
+    103|         id: accountId,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  23:32:30
+   Duration  1.54s (transform 171ms, setup 0ms, import 497ms, tests 962ms, environment 0ms)

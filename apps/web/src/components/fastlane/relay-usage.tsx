@@ -78,6 +78,13 @@ export function RelayUsage({ busy }: { busy: boolean }) {
           Neither allowance resets automatically.
         </p>
       )}
+      {money?.pricing && (
+        <p role={money.pricing.status === "verified" ? undefined : "status"}>
+          {money.pricing.status === "verified"
+            ? `Pricing verified automatically${money.pricing.checkedAt ? ` on ${new Date(money.pricing.checkedAt).toLocaleString()}` : ""}. Checked daily and before paid requests when due; the US$5 cap and low-cost models stay fixed.`
+            : "Pricing has not been verified. Paid requests are blocked until verification succeeds."}
+        </p>
+      )}
       {money && money.remainingMicrousd < money.minimumRequestMicrousd && (
         <p role="status">
           Dollar budget too low for another request. Relay will stop before

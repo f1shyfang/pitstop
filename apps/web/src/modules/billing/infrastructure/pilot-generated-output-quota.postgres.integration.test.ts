@@ -119,7 +119,7 @@ suite("native PostgreSQL generated-output storage holds", () => {
       "create extension if not exists vector with schema public; create extension if not exists pgcrypto with schema public;",
     );
     for (const entry of journal.entries) {
-      if (entry.tag === "0018_generated_output_capacity") continue;
+      if (entry.tag === "0019_generated_output_capacity") continue;
       try {
         await client.unsafe(
           (await readFile(`${folder}/${entry.tag}.sql`, "utf8"))
@@ -159,7 +159,7 @@ suite("native PostgreSQL generated-output storage holds", () => {
     preUpgradeUploadState = await uploadState(priorUploadLocator);
 
     const generatedOutputMigration = await readFile(
-      `${folder}/0018_generated_output_capacity.sql`,
+      `${folder}/0019_generated_output_capacity.sql`,
       "utf8",
     );
     await client.unsafe(

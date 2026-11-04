@@ -30,6 +30,7 @@ import {
   loadGenerationExamples,
   rankGenerationExamples,
 } from "./generation";
+import { ensurePricing } from "./pricing";
 import { ROUTING_RESERVE, spendingUsage } from "./spending";
 import { type ObjectStore, parseRange } from "./storage";
 
@@ -780,6 +781,10 @@ export class DatasetService {
         400,
         "Conversation context is too long.",
       );
+    if (this.ai.forWorkspace) {
+      await this.authorize(this.db, user, workspaceId, "consumer");
+      await ensurePricing(this.db);
+    }
     await this.scope(user, workspaceId, "consumer", async (db) => {
       if (!this.ai.planChat)
         throw new DatasetError(
@@ -1049,7 +1054,12 @@ export class DatasetService {
     workspaceId: string,
     answer: DatasetAnswer,
   ): Promise<DatasetAnswer> {
-    return this.scope(user, workspaceId, "consumer", async (db) => {
+    return this.db.transaction(async (db) => {
+      await db.query(
+        "SELECT id FROM dataset_workspaces WHERE id=$1 FOR SHARE",
+        [workspaceId],
+      );
+      await this.authorize(db, user, workspaceId, "consumer");
       const rows = await db.query(
         `WITH eligible AS (${generationEligibleSql}) SELECT * FROM eligible WHERE workspace_id=$1 AND id=ANY($2::uuid[])`,
         [workspaceId, answer.sources.map((s) => s.postId)],

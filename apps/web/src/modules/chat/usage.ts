@@ -8,6 +8,14 @@ export type RelayUsage = {
     committedMicrousd: number;
     remainingMicrousd: number;
     minimumRequestMicrousd: number;
+    pricing?: {
+      status: "verified" | "unverified" | "review_required";
+      checkedAt: string | null;
+      validUntil: string | null;
+      nextCheckAt: string | null;
+      automatic: true;
+      lastError: string | null;
+    };
   };
 };
 
