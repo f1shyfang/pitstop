@@ -14,3 +14,7 @@ No new migration allocated by backend completion program. Before allocating or m
 ## Main advancement (5 November2026)
 
 PR77merged18020e5a and nowcanonical0018_relay_pricing_validation.sql+meta0012;latestmainadae660c. PR64unmergedclaimmustreconciletoanewunappliednumber/snapshot beforeadmission;refreshitscurrentheadfirst. No newprogramreservationallocated. Preservecanonical0018history.
+
+## Collision resolved on current main
+
+PR64 merged as da84cfe5 with0019_generated_output_capacity.sql and metadata0013, following canonical0018Relay. Main1823004c includes both. No new backend-program reservation exists; refresh latest main before allocating0020 or later.
