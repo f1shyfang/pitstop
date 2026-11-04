@@ -1,0 +1,8 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-account-contract-20261104/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  23:39:27
+   Duration  5.37s (transform 453ms, setup 0ms, import 971ms, tests 4.26s, environment 0ms)
