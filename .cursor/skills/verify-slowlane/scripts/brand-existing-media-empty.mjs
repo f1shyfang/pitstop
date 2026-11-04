@@ -131,6 +131,7 @@ let page;
 let workspaceId;
 let result;
 let phase = "initializing";
+let completedEmailOtp = false;
 
 async function capture(name) {
   await page.screenshot({
@@ -253,6 +254,15 @@ try {
   page = await context.newPage();
   page.setDefaultTimeout(45000);
   page.on("pageerror", (error) => browserErrors.push(error.message));
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) {
+      events.push({
+        label: "main-frame navigation",
+        phase: "observed",
+        path: new URL(frame.url()).pathname,
+      });
+    }
+  });
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (url.origin !== state.url || !url.pathname.startsWith("/api/")) return;
@@ -327,8 +337,14 @@ try {
       );
     });
     await otp.fill("424242");
+    completedEmailOtp = true;
   }
-  phase = "wait for Clerk organization choice or completed sign-in";
+  // Clerk's real test-email OTP can be accepted before its client-trust
+  // server action finishes routing. The observed flow spent just over the
+  // default 5s expect.poll window on /sign-in/client-trust, then navigated to
+  // /home/new. Bound only this observed post-OTP transition explicitly; other
+  // waits retain their normal timeouts and no auth state is bypassed.
+  phase = "wait up to 30s for Clerk organization choice or completed sign-in";
   await expect
     .poll(
       async () =>
@@ -338,7 +354,7 @@ try {
           .isVisible()
           .catch(() => false)),
     )
-    .toBeTruthy();
+    .toBeTruthy({ timeout: completedEmailOtp ? 30000 : undefined });
   if (new URL(page.url()).pathname.startsWith("/sign-in"))
     await page.getByText(organization.name, { exact: true }).click();
   phase = "wait for authenticated app navigation";
@@ -522,6 +538,44 @@ try {
   await saveEvidence();
   console.log("PASS empty-picker-only");
 } catch (error) {
+  const authDiagnostics = page
+    ? await page
+        .evaluate(() => {
+          const signIn = globalThis.Clerk?.client?.signIn;
+          const verification = (factor) =>
+            factor
+              ? {
+                  strategy: factor.strategy ?? null,
+                  status: factor.status ?? null,
+                  errorCode: factor.error?.code ?? null,
+                }
+              : null;
+          const controls = Array.from(
+            document.querySelectorAll("input, button"),
+          )
+            .filter((element) => {
+              const rect = element.getBoundingClientRect();
+              return rect.width > 0 && rect.height > 0;
+            })
+            .map((element) => ({
+              tag: element.tagName.toLowerCase(),
+              type: element.getAttribute("type"),
+              label:
+                element.getAttribute("aria-label") ??
+                element.getAttribute("placeholder") ??
+                element.textContent?.trim().slice(0, 80) ??
+                null,
+            }))
+            .filter((control) => !control.label?.includes("@"));
+          return {
+            signInStatus: signIn?.status ?? null,
+            firstFactor: verification(signIn?.firstFactorVerification),
+            secondFactor: verification(signIn?.secondFactorVerification),
+            controls,
+          };
+        })
+        .catch(() => null)
+    : null;
   const failurePageState = page
     ? {
         path: new URL(page.url()).pathname,
@@ -534,6 +588,7 @@ try {
     scope: "empty-picker-only",
     phase,
     page: failurePageState,
+    authDiagnostics,
     error: String(error?.message ?? error),
     existingReadySelectionAssociationAndReload: "not-run",
   };
