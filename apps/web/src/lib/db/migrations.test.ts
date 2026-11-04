@@ -55,7 +55,7 @@ async function applyMainMigrations(database: PGlite, count = 7) {
 describe("reconciled migration history", () => {
   it("creates every domain from a fresh database and safely reruns", async () => {
     expect(journal.entries.map((entry) => entry.idx)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
     ]);
     expect(journal.entries.map((entry) => entry.tag)).toEqual([
       "0000_create_users",
@@ -70,6 +70,7 @@ describe("reconciled migration history", () => {
       "0015_publishing_scheduling",
       "0016_publishing_review_authors",
       "0017_relay_spending",
+      "0018_relay_pricing_validation",
     ]);
     expect(journal.entries[7].when).toBeGreaterThan(journal.entries[6].when);
     const database = new PGlite({ extensions: { vector, pgcrypto } });

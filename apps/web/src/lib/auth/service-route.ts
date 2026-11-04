@@ -1,4 +1,5 @@
 const serviceRoutes = new Set([
+  "/api/internal/relay/pricing",
   "/api/internal/creative/runner",
   "/api/internal/creative/media-recovery",
   "/api/internal/brand/refresh-jobs",
