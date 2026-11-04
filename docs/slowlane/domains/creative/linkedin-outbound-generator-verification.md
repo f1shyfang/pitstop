@@ -4,7 +4,7 @@ PR #26 completes workspace-scoped persisted briefs, prospects, immutable context
 
 ## Current release gate
 
-V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The medium-reasoning experiment also failed bounded preflight with unavailable/expired attempts. Current candidate v13 returns to low reasoning and explicitly constructs recipient work with its original actor in each mode composer. Fresh expanded diagnostics and complete acceptance remain pending:
+V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The medium-reasoning experiment also failed bounded preflight with unavailable/expired attempts. Current candidate v13 returns to low reasoning and explicitly constructs recipient work with its original actor in each mode composer. Expanded diagnostics now cover 48 texts with no confirmed material factual defect; complete fresh acceptance remains pending:
 
 - Generator: `outbound-grounded-en-v13:0076f1ef71024bddb3eeaf619ed924d8`.
 - Reviewer: `outbound-semantic-en-v7:53048244aa9b0295709648d850bb37c0`.
@@ -14,6 +14,9 @@ V11 source `ab2813c8` was stopped at 95 generation operations and zero validatio
 **Not yet ready to merge. Production release attestation remains false.** The fresh run must complete 180 generation operations/540 candidates and 120 independent edited-message validations, all cache/conflict proofs, then independent grading/adjudication of all 540 candidates under the unchanged thresholds. Final-head CI must also pass. Bounded diagnostics never count toward full acceptance.
 
 ## Completed verification
+
+- Current native outbound suite: 314 passed, one skipped, 23 files; TypeScript passed. V13 preflight: 21 notes and 27 sequence texts independently graded and fact-checked. All grounding scores were 2; per-mode relevance, voice and CTA top-score rates exceeded 90%. One historical grader overload remains recorded as incomplete; no diagnostic scores count toward full acceptance.
+- The isolated scoring transport policy now retains audited bounded HTTP 429/5xx recovery. No semantic scoring configuration changed; unknown or unresolved history and actual weak grades cannot reroll. Initial validation transport failure and separately labelled recovery evidence are preserved.
 
 - V11 outbound CI: 277 tests passed, one opt-in test skipped; 22 files passed. Provider/runtime checks: 46/46; TypeScript and scoped lint passed.
 - V11 both-mode application preflight: ten generation operations/30 candidates; nine independent validation trials and their cache proofs; no provider/job failures. Every bounded candidate received grounding 2 and CTA 2. Notes: relevance 12/12 at 2, voice 11/12 at 2. Sequences: relevance 17/18 at 2, voice 18/18 at 2. Other scores were 1, never 0.
@@ -27,7 +30,7 @@ V11 source `ab2813c8` was stopped at 95 generation operations and zero validatio
 
 Earlier candidates are superseded, with their raw evidence retained. V6 stopped after 140 generation operations when bounded grading exposed weak recipient specificity. V7 graders missed an unsupported authorship claim found by direct agent inspection. V8 exposed unsupported non-Latin output and a schema failure; v9 exposed role-only genericness. V10's full run stopped after 64 generation operations and zero validation trials after unsupported prior-mention and service-founding claims were confirmed. Operational success alone never established factual acceptance.
 
-V11 constrains existing-connection messages as unsent drafts and clarifies the generic-founder boundary. Its later actor-attribution failure and corrections to earlier review passes are retained; v12 adds explicit fact-text actor preservation. No fixture, rubric, grader, threshold or retry rule was weakened. Earlier diagnostics are not relabelled as passing full runs.
+V11 constrains existing-connection messages as unsent drafts and clarifies the generic-founder boundary. Its later actor-attribution failure and corrections to earlier review passes are retained; v12 adds explicit fact-text actor preservation. No fixture, rubric, grader or threshold was weakened; evaluator-only transport recovery is separately audited as described above. Earlier diagnostics are not relabelled as passing full runs.
 
 The plan, decisions, exact artifacts and chronological record are in `docs/verification/linkedin-outbound-ready-20261030/`, especially `resume-nov4.md`. Private active runtime artifacts remain under `/Users/mf/.codex/verification/linkedin-outbound/`; all contexts are synthetic and databases are loopback-only. Credentials are never archived.
 
