@@ -1,3 +1,5 @@
+> Latest Nov 5 checkpoint: v8/v5 passed nine application validation trials but a representative note contained an unsupported Korean ending; that candidate was rejected by human review. Candidate v9 generalizes the non-Latin script guard and requests shorter complete questions without optional proof summaries. All negatives remain retained. Release attestation is false; fresh diagnostics and full acceptance remain pending.
+
 > Nov 5 current checkpoint: reviewer v5 constrains provider output to the existing domain bounds and input fact namespaces. Its exact validator is `outbound-semantic-en-v5:a43b89e448bcd20504509e64138d916e`; generator v8 remains unchanged. The first v8/v4 validation preflight failed and a separate traced nine-trial diagnostic passed; both are retained in the audit directory. Exact cause of the first schema failure remains inconclusive. Fresh v5 validation and the complete release gate remain pending; release attestation is false. Main through `6825373b` is integrated; outbound migration is `0020`, journal index 14.
 
 # Current completion run — 5 November 2026

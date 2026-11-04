@@ -28,3 +28,4 @@ ts	phase	decision	why	evidence	result
 2026-11-04T13:59:06.676793+00:00	workflow	Commit candidates and grade representative outputs before full runs	Prevent unarchived source and long runs on known weak wording	evaluation/README.md candidate preflight gate	Required execution workflow
 
 2026-11-05	reviewer-schema	Tighten requested reviewer structure to unchanged domain bounds and evidence namespaces; keep terminal failures and frozen acceptance rules	Original failure inconclusive; separate traced 9/9 diagnostic retained; full gate pending
+2026-11-05	english-output	Reject v8/v5 bounded output with Hangul; generalize script guard and shorten note composition without losing concrete recipient anchor or requested CTA	New v9 candidate; full gate pending

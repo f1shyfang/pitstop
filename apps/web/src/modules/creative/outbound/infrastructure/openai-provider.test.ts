@@ -174,7 +174,7 @@ describe("outbound strict provider boundary", () => {
       "integrate the offer, anchor, and ask in one question",
     );
     expect(dispatched.system).toContain(
-      "Aim for at most 160 Unicode code points",
+      "aiming for at most 140 Unicode code points",
     );
     expect(dispatched.system).toContain("Remove filler.");
     expect(dispatched.system).toContain(
@@ -182,10 +182,10 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v8:85947fa59056091f962f11350e93f38f",
+      "outbound-grounded-en-v9:54f68fc40cc20b4284a151cca6d0b8a9",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v5:a43b89e448bcd20504509e64138d916e",
+      "outbound-semantic-en-v5:c8da5dbc87c3090fc6e34ad58cafe5bd",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -213,7 +213,7 @@ describe("outbound strict provider boundary", () => {
       "one or two short, complete, natural English sentences",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v8:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v9:[a-f0-9]{32}$/,
     );
   });
   it("keeps the connection-request note composer out of existing-connection generation", async () => {
@@ -272,60 +272,15 @@ describe("outbound strict provider boundary", () => {
       }
     }
   });
-  it("rejects newly introduced CJK ideographs after schema validation", async () => {
-    generate.mockResolvedValue({
-      output: {
-        candidates: [
-          {
-            slot: "note",
-            text: "Hi Sam, this is a 短 note. May I share more?",
-            factIds: [],
-          },
-          {
-            slot: "note",
-            text: "Would a short overview be useful?",
-            factIds: [],
-          },
-          {
-            slot: "note",
-            text: "May I send a brief introduction?",
-            factIds: [],
-          },
-        ],
-        conflicts: [],
-      },
-      response: { id: "unsupported-script" },
-    });
-    const result = await adapter().generator.generate(request());
-    expect(result).toMatchObject({
-      ok: false,
-      failure: {
-        kind: "terminal",
-        safeCode: "MODEL_OUTPUT_UNSUPPORTED_IDEOGRAPH",
-        evidence: { providerRequestId: "unsupported-script" },
-      },
-    });
-  });
-  it.each(["context name", "preceding text"])(
-    "allows a supplied CJK proper name from %s",
-    async (source) => {
-      const original = request();
-      const input =
-        source === "context name"
-          ? {
-              ...original,
-              context: {
-                ...original.context,
-                prospect: { ...original.context.prospect, name: "李小龍" },
-              },
-            }
-          : { ...original, precedingTexts: ["Earlier note to 李小龍."] };
+  it.each(["短", "보고", "текст", "κείμενο", "نص"])(
+    "rejects newly introduced non-Latin text %s after schema validation",
+    async (word) => {
       generate.mockResolvedValue({
         output: {
           candidates: [
             {
               slot: "note",
-              text: "Hi 李小龍, may I share an overview?",
+              text: `Hi Sam, this is a ${word} note. May I share more?`,
               factIds: [],
             },
             {
@@ -341,12 +296,64 @@ describe("outbound strict provider boundary", () => {
           ],
           conflicts: [],
         },
-        response: { id: "supplied-name" },
+        response: { id: "unsupported-script" },
       });
-      const result = await adapter().generator.generate(input);
-      expect(result.ok).toBe(true);
+      const result = await adapter().generator.generate(request());
+      expect(result).toMatchObject({
+        ok: false,
+        failure: {
+          kind: "terminal",
+          safeCode: "MODEL_OUTPUT_UNSUPPORTED_SCRIPT",
+          evidence: { providerRequestId: "unsupported-script" },
+        },
+      });
     },
   );
+  it.each([
+    ["context name", "李小龍"],
+    ["preceding text", "李小龍"],
+    ["context name", "김민수"],
+    ["preceding text", "Αλέξης"],
+    ["context name", "Алексей"],
+    ["context name", "نور"],
+  ])("allows a supplied proper name from %s: %s", async (source, name) => {
+    const original = request();
+    const input =
+      source === "context name"
+        ? {
+            ...original,
+            context: {
+              ...original.context,
+              prospect: { ...original.context.prospect, name },
+            },
+          }
+        : { ...original, precedingTexts: [`Earlier note to ${name}.`] };
+    generate.mockResolvedValue({
+      output: {
+        candidates: [
+          {
+            slot: "note",
+            text: `Hi ${name}, may I share an overview?`,
+            factIds: [],
+          },
+          {
+            slot: "note",
+            text: "Would a short overview be useful?",
+            factIds: [],
+          },
+          {
+            slot: "note",
+            text: "May I send a brief introduction?",
+            factIds: [],
+          },
+        ],
+        conflicts: [],
+      },
+      response: { id: "supplied-name" },
+    });
+    const result = await adapter().generator.generate(input);
+    expect(result.ok).toBe(true);
+  });
   it.each(["unknown_evidence", "over_limit", "missing_candidate"])(
     "rejects %s before staging",
     async (kind) => {
