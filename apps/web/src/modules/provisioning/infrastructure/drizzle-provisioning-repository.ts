@@ -17,13 +17,14 @@ import {
 } from "drizzle-orm";
 import { type AppDb, type AppTx, getDb } from "@/lib/db";
 import { identityMemberships, identityWorkspaces } from "@/lib/db/schema";
+import { createBillingPurchaseOrderAuthority } from "../adapters/purchase-order-authority";
 import type { ProvisioningRepository } from "../application/ports";
 import type {
   ProvisioningJob,
   ProvisioningRunnerStore,
 } from "../application/runner";
 import { stableOperationId } from "../application/validation";
-import { conflict, notFound } from "../domain/errors";
+import { conflict, notFound, ProvisioningError } from "../domain/errors";
 import type {
   ActorContext,
   CursorPage,
@@ -262,7 +263,13 @@ export function createDrizzleProvisioningRepository(
             throw conflict(
               "This idempotency key was already used for a different request",
             );
-          if (!existing.resourceId)
+          if (
+            !existing.resourceId ||
+            existing.resourceId !== input.orderId ||
+            existing.status !== "completed" ||
+            !existing.result ||
+            (existing.result as JsonRecord).orderId !== input.orderId
+          )
             throw conflict(
               "The original order request is still being reconciled",
             );
@@ -283,14 +290,105 @@ export function createDrizzleProvisioningRepository(
           return { order: mapOrder(existingOrder), replayed: true };
         }
 
+        // Exact replay is deliberately above every mutable admission dependency. The caller's
+        // workspace fence still runs first, while supplier/Billing outages cannot turn a saved
+        // result into a second order or prevent its owner from reading it.
+        if (!input.supplierReady())
+          throw new ProvisioningError(
+            "provider_unavailable",
+            "Supplier integration is not configured.",
+            503,
+          );
+        if (!input.purchaseAdmission.supportsAtomicIntent)
+          throw new ProvisioningError(
+            "billing_unavailable",
+            "Atomic purchase intent admission is not configured.",
+            503,
+          );
+        const supplierPolicy =
+          await input.purchaseAdmission.resolveSupplierPolicyOnAppTx(
+            tx,
+            input.supplierId,
+          );
+        if (!supplierPolicy.policyVersion || !supplierPolicy.reason)
+          throw new ProvisioningError(
+            "provider_unavailable",
+            "Approved supplier policy is unavailable.",
+            503,
+          );
+        if (supplierPolicy.decision === "denied")
+          throw new ProvisioningError(
+            "provider_unavailable",
+            "This supplier is not approved for purchase admission.",
+            503,
+          );
+        if (supplierPolicy.decision !== "allowed")
+          throw new ProvisioningError(
+            "provider_unavailable",
+            "Approved supplier policy is unavailable.",
+            503,
+          );
+        const entitlement =
+          await input.purchaseAdmission.resolveEntitlementOnAppTx(tx, {
+            workspaceId: input.actor.workspaceId,
+            actorId: input.actor.actorId,
+          });
+        if (!entitlement.policyVersion || !entitlement.reason)
+          throw new ProvisioningError(
+            "billing_unavailable",
+            "Purchase entitlement policy is unavailable.",
+            503,
+          );
+        if (entitlement.decision === "denied")
+          throw new ProvisioningError(
+            "entitlement_denied",
+            "This workspace is not eligible for purchase admission.",
+            403,
+          );
+        if (entitlement.decision !== "allowed")
+          throw new ProvisioningError(
+            "billing_unavailable",
+            "Purchase entitlement policy is unavailable.",
+            503,
+          );
+        const currencyDecision =
+          await input.purchaseAdmission.resolveCurrencyOnAppTx(
+            tx,
+            input.currency,
+          );
+        if (!currencyDecision.policyVersion || !currencyDecision.reason)
+          throw new ProvisioningError(
+            "billing_unavailable",
+            "Supported purchase currency policy is unavailable.",
+            503,
+          );
+        if (currencyDecision.decision === "denied")
+          throw new ProvisioningError(
+            "entitlement_denied",
+            "This currency is not supported for purchase admission.",
+            403,
+          );
+        if (currencyDecision.decision !== "allowed")
+          throw new ProvisioningError(
+            "billing_unavailable",
+            "Supported purchase currency policy is unavailable.",
+            503,
+          );
+
         const [offer] = await tx
           .select()
           .from(provisioningOffers)
-          .where(eq(provisioningOffers.id, input.offerId))
+          .where(
+            and(
+              eq(provisioningOffers.id, input.offerId),
+              eq(provisioningOffers.active, true),
+              lte(provisioningOffers.verifiedAt, sql`now()`),
+              gt(provisioningOffers.validUntil, sql`now()`),
+            ),
+          )
           .for("update")
           .limit(1);
-        if (!offer?.active || offer.validUntil.getTime() <= Date.now())
-          throw conflict("This offer is no longer available");
+        if (!offer) throw conflict("This offer is no longer available");
         if (
           offer.version !== input.offerVersion ||
           offer.priceMinor !== input.quotedPriceMinor ||
@@ -300,6 +398,8 @@ export function createDrizzleProvisioningRepository(
             "Offer price or version changed. Refresh the catalogue and try again.",
           );
         }
+        if (!Number.isSafeInteger(offer.priceMinor) || offer.priceMinor <= 0)
+          throw conflict("Purchase quote amount must be positive");
 
         const id = orderId;
         const [order] = await tx
@@ -324,7 +424,7 @@ export function createDrizzleProvisioningRepository(
               validUntil: offer.validUntil.toISOString(),
               sourceEvidenceRef: offer.sourceEvidenceRef,
             },
-            billingAuthorizationRef: input.billingAuthorizationRef,
+            billingAuthorizationRef: null,
           })
           .returning();
         if (!order) throw new Error("Could not create provisioning order");
@@ -395,6 +495,18 @@ export function createDrizzleProvisioningRepository(
           action: "order.created",
           targetType: "provisioning_order",
           targetId: id,
+        });
+        await input.purchaseAdmission.reservePurchaseIntentOnAppTx({
+          tx,
+          actor: input.identityActor,
+          binding: {
+            operationId: input.billingOperationId,
+            workspaceId: input.actor.workspaceId,
+            orderId: id,
+            amountMinor: String(input.quotedPriceMinor),
+            currency: input.currency,
+          },
+          orderAuthority: createBillingPurchaseOrderAuthority(),
         });
         await tx
           .update(provisioningRequests)
@@ -1455,6 +1567,40 @@ export function createDrizzleProvisioningRunnerStore(
           topic: "provisioning.supplier.submit",
           idempotencyKey: `supplier-submit:${nextOperationId}`,
           payload: { operationId: nextOperationId },
+        });
+      });
+    },
+
+    async recordPaymentPending(job, evidenceRef) {
+      await withWorkspaceMutation(job, async (tx) => {
+        const { order, operation, outbox } = await lockJob(tx, job, [
+          "payment.reserve",
+          "payment.lookup",
+        ]);
+        await tx
+          .update(provisioningOperations)
+          .set({
+            dispatchStatus: "confirmed",
+            evidenceRef,
+            leaseOwner: null,
+            leaseUntil: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(provisioningOperations.id, operation.id));
+        // A pending Billing checkout is a committed intent, not an unknown authorization. Keep
+        // the order's payment projection pending and do not enqueue supplier submission.
+        await tx
+          .update(provisioningOrders)
+          .set({ payment: "pending", updatedAt: new Date() })
+          .where(eq(provisioningOrders.id, order.id));
+        await finishOutbox(tx, outbox.id);
+        await appendProvisioningAudit({
+          tx,
+          workspaceId: order.workspaceId,
+          actorUserId: null,
+          action: "payment.checkout_pending",
+          targetType: "provisioning_order",
+          targetId: order.id,
         });
       });
     },

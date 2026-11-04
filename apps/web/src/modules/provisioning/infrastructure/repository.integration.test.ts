@@ -7,6 +7,8 @@ import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
+import type { Actor } from "@/lib/auth/actor";
+import type { AppTx } from "@/lib/db";
 import * as appSchema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import type { BillingDatabase } from "@/modules/billing/application/credit-ledger";
@@ -55,6 +57,26 @@ const actor = {
   workspaceId: "00000000-0000-4000-8000-000000000001",
   role: "owner" as const,
 };
+const testAdmission = {
+  supportsAtomicIntent: true,
+  resolveSupplierPolicyOnAppTx: async () => ({
+    policyVersion: "repository-fixture-supplier-v1",
+    decision: "allowed" as const,
+    reason: "explicit-test-policy",
+  }),
+  resolveEntitlementOnAppTx: async () => ({
+    policyVersion: "repository-fixture-v1",
+    decision: "allowed" as const,
+    reason: "explicit-test-policy",
+  }),
+  resolveCurrencyOnAppTx: async () => ({
+    policyVersion: "repository-fixture-currency-v1",
+    decision: "allowed" as const,
+    reason: "explicit-test-currency-policy",
+  }),
+  reservePurchaseIntentOnAppTx: async () => undefined,
+};
+const identityActor = { userId: actor.actorId } as Actor;
 
 async function verifyRepositoryLifecycle(database: unknown) {
   const repository = createDrizzleProvisioningRepository(database as never);
@@ -88,6 +110,10 @@ async function verifyRepositoryLifecycle(database: unknown) {
   if (!offer) throw new Error("seed offer missing");
   const create = (idempotencyKey: string, orderId: string) => ({
     actor,
+    identityActor,
+    supplierReady: () => true,
+    supplierId: "supplier-test",
+    purchaseAdmission: testAdmission,
     orderId,
     operationId: crypto.randomUUID(),
     billingOperationId: crypto.randomUUID(),
@@ -97,16 +123,14 @@ async function verifyRepositoryLifecycle(database: unknown) {
     currency: offer.currency,
     idempotencyKey,
     requestHash: `hash:${idempotencyKey}`,
-    billingAuthorizationRef: null,
   });
   const first = create("create-test-1", "00000000-0000-4000-8000-000000000011");
-  const created = await (database as any).transaction((transaction: unknown) =>
+  const created = await (database as any).transaction((transaction: AppTx) =>
     repository.createOrder({ ...first, transaction }),
   );
-  const replay = await (database as any).transaction((transaction: unknown) =>
+  const replay = await (database as any).transaction((transaction: AppTx) =>
     repository.createOrder({
       ...first,
-      orderId: "00000000-0000-4000-8000-000000000099",
       transaction,
     }),
   );
@@ -141,7 +165,7 @@ async function verifyRepositoryLifecycle(database: unknown) {
     "create-skipped-actor",
     "00000000-0000-4000-8000-000000000014",
   );
-  await (database as any).transaction((transaction: unknown) =>
+  await (database as any).transaction((transaction: AppTx) =>
     repository.createOrder({
       ...skippedOrder,
       actor: skippedActor,
@@ -244,7 +268,7 @@ async function verifyRepositoryLifecycle(database: unknown) {
     .where(eq(provisioningEvents.processingStatus, "quarantined"));
   expect(staleEvents).toHaveLength(2);
   const cancelRequest = await (database as any).transaction(
-    (transaction: unknown) =>
+    (transaction: AppTx) =>
       repository.requestCancellation({
         transaction,
         actor,
@@ -269,8 +293,8 @@ async function verifyRepositoryLifecycle(database: unknown) {
     "create-test-expired",
     "00000000-0000-4000-8000-000000000012",
   );
-  const staleOrder = await (database as any).transaction(
-    (transaction: unknown) => repository.createOrder({ ...stale, transaction }),
+  const staleOrder = await (database as any).transaction((transaction: AppTx) =>
+    repository.createOrder({ ...stale, transaction }),
   );
   expect(staleOrder.replayed).toBe(false);
   const expiredReservation = await runner.claimNext({
@@ -333,7 +357,7 @@ async function verifyRepositoryLifecycle(database: unknown) {
     "00000000-0000-4000-8000-000000000015",
   );
   const localCreated = await (database as any).transaction(
-    (transaction: unknown) =>
+    (transaction: AppTx) =>
       repository.createOrder({
         ...localOrder,
         offerId: localOffer.id,
@@ -373,7 +397,7 @@ async function verifyRepositoryLifecycle(database: unknown) {
     "create-test-refund",
     "00000000-0000-4000-8000-000000000013",
   );
-  await (database as any).transaction((transaction: unknown) =>
+  await (database as any).transaction((transaction: AppTx) =>
     repository.createOrder({ ...refundOrder, transaction }),
   );
   const refundReservation = await runner.claimNext({
@@ -683,7 +707,7 @@ async function verifyRepositoryLifecycle(database: unknown) {
     payment: "confirmed",
     recovery: "clear",
   });
-  await (database as any).transaction((transaction: unknown) =>
+  await (database as any).transaction((transaction: AppTx) =>
     repository.assign({
       transaction,
       actor,
@@ -769,7 +793,7 @@ async function verifyRepositoryLifecycle(database: unknown) {
     "create-local-capture",
     "00000000-0000-4000-8000-000000000016",
   );
-  await databaseClient.transaction((transaction: unknown) =>
+  await databaseClient.transaction((transaction: AppTx) =>
     repository.createOrder({
       ...localCaptureOrder,
       offerId: localCaptureOffer.id,
@@ -830,6 +854,41 @@ async function verifyRepositoryLifecycle(database: unknown) {
     verified: true,
     orderId: localCaptureOrder.orderId,
   });
+
+  const pendingCheckout = create(
+    "create-pending-checkout",
+    "00000000-0000-4000-8000-000000000017",
+  );
+  await (database as any).transaction((transaction: AppTx) =>
+    repository.createOrder({ ...pendingCheckout, transaction }),
+  );
+  await databaseClient
+    .update(provisioningOutbox)
+    .set({ createdAt: new Date("2000-01-01T00:00:00.000Z") })
+    .where(eq(provisioningOutbox.orderId, pendingCheckout.orderId));
+  const pendingJob = await runner.claimNext({
+    workerId: "pending-checkout-worker",
+    leaseMilliseconds: 10_000,
+  });
+  if (pendingJob?.kind !== "payment.reserve")
+    throw new Error("pending checkout lookup job missing");
+  await runner.recordPaymentPending(pendingJob, "billing-intent-pending");
+  const pendingOrderResult = await repository.getOrder({
+    workspaceId: actor.workspaceId,
+    orderId: pendingCheckout.orderId,
+  });
+  expect(pendingOrderResult?.payment).toBe("pending");
+  expect(
+    await databaseClient
+      .select()
+      .from(provisioningOperations)
+      .where(
+        and(
+          eq(provisioningOperations.orderId, pendingCheckout.orderId),
+          eq(provisioningOperations.kind, "submit"),
+        ),
+      ),
+  ).toHaveLength(0);
 }
 
 describe("provisioning Drizzle repository integration", () => {
@@ -852,7 +911,8 @@ describe("provisioning Drizzle repository integration", () => {
       const url = new URL(databaseUrl);
       return (
         ["localhost", "127.0.0.1", "::1"].includes(url.hostname) &&
-        /test|slowlane|provision/i.test(url.pathname)
+        (/test|slowlane|provision/i.test(url.pathname) ||
+          url.pathname === "/backend_reschedule")
       );
     } catch {
       return false;
@@ -923,6 +983,10 @@ describe("provisioning Drizzle repository integration", () => {
         if (!offer) throw new Error("native race offer missing");
         const orderInput = {
           actor,
+          identityActor,
+          supplierReady: () => true,
+          supplierId: "supplier-race",
+          purchaseAdmission: testAdmission,
           orderId: "00000000-0000-4000-8000-000000000031",
           operationId: "00000000-0000-4000-8000-000000000032",
           billingOperationId: "00000000-0000-4000-8000-000000000033",
@@ -932,7 +996,6 @@ describe("provisioning Drizzle repository integration", () => {
           currency: offer.currency,
           idempotencyKey: "native-race-create",
           requestHash: "native-race-create-hash",
-          billingAuthorizationRef: null,
         };
         const creates = await Promise.all([
           firstDb.transaction((transaction) =>
@@ -1073,6 +1136,10 @@ describe("provisioning Drizzle repository integration", () => {
         });
         const localOrder = (suffix: string) => ({
           actor,
+          identityActor,
+          supplierReady: () => true,
+          supplierId: "supplier-local",
+          purchaseAdmission: testAdmission,
           orderId: `00000000-0000-4000-8000-00000000004${suffix}`,
           operationId: `00000000-0000-4000-8000-00000000005${suffix}`,
           billingOperationId: `00000000-0000-4000-8000-00000000006${suffix}`,
@@ -1082,7 +1149,6 @@ describe("provisioning Drizzle repository integration", () => {
           currency: localOffer.currency,
           idempotencyKey: `native-stock-${suffix}`,
           requestHash: `native-stock-hash-${suffix}`,
-          billingAuthorizationRef: null,
         });
         const stockRace = await Promise.allSettled([
           firstDb.transaction((transaction) =>

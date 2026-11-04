@@ -3,9 +3,13 @@ import type { SupplierPort } from "../adapters/supplier";
 import type {
   ProvisioningIdentityPort,
   ProvisioningRepository,
-  PurchasePaymentPort,
+  PurchaseAdmissionPort,
 } from "../application/ports";
-import { forbidden, unauthenticated } from "../domain/errors";
+import {
+  forbidden,
+  ProvisioningError,
+  unauthenticated,
+} from "../domain/errors";
 import type { ActorContext, ProvisioningOrder } from "../domain/model";
 import { createProvisioningHttpHandlers } from "./http-handlers";
 
@@ -44,7 +48,26 @@ function createHarness(
     getOffer: vi.fn(),
     hasAvailableUnit: vi.fn(),
     synchronizeSupplierOffers: vi.fn(),
-    createOrder: vi.fn(),
+    createOrder: vi.fn(
+      async (input: {
+        supplierReady: () => boolean;
+        purchaseAdmission: PurchaseAdmissionPort;
+      }) => {
+        if (!input.supplierReady())
+          throw new ProvisioningError(
+            "provider_unavailable",
+            "supplier unavailable",
+            503,
+          );
+        if (!input.purchaseAdmission.supportsAtomicIntent)
+          throw new ProvisioningError(
+            "billing_unavailable",
+            "billing unavailable",
+            503,
+          );
+        return { order, replayed: false };
+      },
+    ),
     requestCancellation: vi.fn(),
     assign: vi.fn(),
     release: vi.fn(),
@@ -84,15 +107,25 @@ function createHarness(
         ),
       ),
   };
-  const purchasePayment = {
-    supportsAtomicAuthorization: overrides.atomicAuthorization ?? false,
-    reservePurchase: vi.fn(),
-    cancelOrRefundPurchase: vi.fn(),
-    captureVerifiedPurchase: vi.fn(),
-    lookupPurchaseOperation: vi.fn(),
-    lookupCancellationOperation: vi.fn(),
-    lookupCaptureOperation: vi.fn(),
-  } as unknown as PurchasePaymentPort;
+  const purchaseAdmission: PurchaseAdmissionPort = {
+    supportsAtomicIntent: overrides.atomicAuthorization ?? false,
+    resolveSupplierPolicyOnAppTx: vi.fn().mockResolvedValue({
+      policyVersion: "test-supplier-v1",
+      decision: "allowed",
+      reason: "test-approved",
+    }),
+    resolveEntitlementOnAppTx: vi.fn().mockResolvedValue({
+      policyVersion: "test-v1",
+      decision: "allowed",
+      reason: "test-approved",
+    }),
+    resolveCurrencyOnAppTx: vi.fn().mockResolvedValue({
+      policyVersion: "test-currency-v1",
+      decision: "allowed",
+      reason: "test-approved",
+    }),
+    reservePurchaseIntentOnAppTx: vi.fn(),
+  };
   const supplier = {
     isConfigured: () => overrides.supplierConfigured ?? false,
     listOffers: vi.fn(),
@@ -103,14 +136,13 @@ function createHarness(
   return {
     handlers: createProvisioningHttpHandlers({
       identity,
-      purchasePayment,
+      purchaseAdmission,
       repository,
       supplier,
       supplierId: "configured-http",
     }),
     repository,
     identity,
-    purchasePayment,
     supplier,
   };
 }
@@ -134,7 +166,7 @@ describe("provisioning HTTP boundaries", () => {
   });
 
   it("rejects member mutations inside the shared workspace lock before creating orders", async () => {
-    const { handlers, repository, purchasePayment } = createHarness({
+    const { handlers, repository } = createHarness({
       withWorkspaceMutation: vi.fn().mockRejectedValue(forbidden()),
     });
     const response = await handlers.createOrder(
@@ -161,11 +193,12 @@ describe("provisioning HTTP boundaries", () => {
 
     expect(response.status).toBe(403);
     expect(repository.createOrder).not.toHaveBeenCalled();
-    expect(purchasePayment.reservePurchase).not.toHaveBeenCalled();
   });
 
-  it("fails closed before order writes when atomic purchase authorization is unavailable", async () => {
-    const { handlers, repository } = createHarness();
+  it("passes new requests to the transaction owner, which rejects unavailable atomic admission", async () => {
+    const { handlers, repository } = createHarness({
+      supplierConfigured: true,
+    });
     const response = await handlers.createOrder(
       new Request(
         `https://app.example/api/provisioning/${workspaceId}/orders`,
@@ -190,10 +223,10 @@ describe("provisioning HTTP boundaries", () => {
 
     expect(response.status).toBe(503);
     expect((await response.json()).error.code).toBe("PROVIDER_UNAVAILABLE");
-    expect(repository.createOrder).not.toHaveBeenCalled();
+    expect(repository.createOrder).toHaveBeenCalledOnce();
   });
 
-  it("fails before order writes when supplier credentials are missing even with payment ready", async () => {
+  it("checks supplier readiness within the transaction owner after replay lookup", async () => {
     const { handlers, repository } = createHarness({
       atomicAuthorization: true,
       supplierConfigured: false,
@@ -222,7 +255,44 @@ describe("provisioning HTTP boundaries", () => {
 
     expect(response.status).toBe(503);
     expect((await response.json()).error.code).toBe("PROVIDER_UNAVAILABLE");
-    expect(repository.createOrder).not.toHaveBeenCalled();
+    expect(repository.createOrder).toHaveBeenCalledOnce();
+  });
+
+  it("replays a committed request before checking current supplier or Billing availability", async () => {
+    const { handlers, repository } = createHarness({
+      atomicAuthorization: false,
+      supplierConfigured: false,
+    });
+    vi.mocked(repository.createOrder).mockResolvedValue({
+      order,
+      replayed: true,
+    });
+
+    const response = await handlers.createOrder(
+      new Request(
+        `https://app.example/api/provisioning/${workspaceId}/orders`,
+        {
+          method: "POST",
+          headers: {
+            origin: "https://app.example",
+            "content-type": "application/json",
+            "idempotency-key": "already-committed",
+          },
+          body: JSON.stringify({
+            offerId: order.offerId,
+            offerVersion: 1,
+            quotedPriceMinor: 5000,
+            currency: "USD",
+            quantity: 1,
+          }),
+        },
+      ),
+      workspaceId,
+    );
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.replayed).toBe(true);
+    expect(repository.createOrder).toHaveBeenCalledOnce();
   });
 
   it("redacts workspace and payment references from the order DTO", async () => {

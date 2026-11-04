@@ -1,3 +1,9 @@
+import type { Actor } from "@/lib/auth/actor";
+import type { AppTx } from "@/lib/db";
+import type {
+  PurchaseBinding,
+  PurchaseOrderAuthority,
+} from "@/modules/billing/application/purchase-payments";
 import type {
   ActorContext,
   CursorPage,
@@ -9,13 +15,9 @@ import type {
 
 export interface ProvisioningIdentityPort {
   guardMutation(request: Request): void;
-  requireActor(): Promise<{
-    userId: string;
-    clerkUserId: string;
-    sessionId: string;
-  }>;
+  requireActor(): Promise<Actor>;
   requireWorkspace(
-    actor: { userId: string; clerkUserId: string; sessionId: string },
+    actor: Actor,
     workspaceId: string,
     required?: "member" | "owner",
   ): Promise<{
@@ -24,14 +26,14 @@ export interface ProvisioningIdentityPort {
     role: "owner" | "member";
   }>;
   withWorkspaceMutation<T>(
-    actor: { userId: string; clerkUserId: string; sessionId: string },
+    actor: Actor,
     workspaceId: string,
     required: "member" | "owner",
     run: (
-      transaction: unknown,
+      transaction: AppTx,
       context: {
         workspaceId: string;
-        actor: { userId: string; clerkUserId: string; sessionId: string };
+        actor: Actor;
         role: "owner" | "member";
       },
     ) => Promise<T>,
@@ -39,8 +41,6 @@ export interface ProvisioningIdentityPort {
 }
 
 export interface PurchasePaymentPort {
-  /** True only when authorization can be reserved idempotently in the same AppTx as the order/outbox. */
-  supportsAtomicAuthorization: boolean;
   reservePurchase(input: {
     workspaceId: string;
     initiatorUserId: string;
@@ -56,6 +56,7 @@ export interface PurchasePaymentPort {
         evidenceRef: string;
       }
     | { status: "rejected"; evidenceRef: string }
+    | { status: "pending"; evidenceRef: string }
     | { status: "unknown" }
   >;
   cancelOrRefundPurchase(input: {
@@ -99,6 +100,40 @@ export interface PurchasePaymentPort {
   }): ReturnType<PurchasePaymentPort["captureVerifiedPurchase"]>;
 }
 
+/** Explicit, versioned policy result. Missing policy is unavailable, never implicitly allowed. */
+export type PurchaseAdmissionEntitlement = {
+  policyVersion: string;
+  decision: "allowed" | "denied" | "unavailable";
+  reason: string;
+};
+
+/**
+ * Billing-owned purchase admission boundary. The resolver and intent writer receive the exact
+ * owner AppTx used for Provisioning rows; the production resolver remains unavailable until an
+ * approved purchase-plan mapping is bound.
+ */
+export interface PurchaseAdmissionPort {
+  supportsAtomicIntent: boolean;
+  resolveSupplierPolicyOnAppTx(
+    tx: AppTx,
+    supplierId: string,
+  ): Promise<PurchaseAdmissionEntitlement>;
+  resolveEntitlementOnAppTx(
+    tx: AppTx,
+    scope: { workspaceId: string; actorId: string },
+  ): Promise<PurchaseAdmissionEntitlement>;
+  resolveCurrencyOnAppTx(
+    tx: AppTx,
+    currency: string,
+  ): Promise<PurchaseAdmissionEntitlement>;
+  reservePurchaseIntentOnAppTx(input: {
+    tx: AppTx;
+    actor: Actor;
+    binding: PurchaseBinding;
+    orderAuthority: PurchaseOrderAuthority;
+  }): Promise<unknown>;
+}
+
 export interface ProvisioningRepository {
   getOffer(input: { offerId: string }): Promise<ProvisioningOffer | null>;
   hasAvailableUnit(input: { platform: ProvisioningPlatform }): Promise<boolean>;
@@ -112,32 +147,33 @@ export interface ProvisioningRepository {
     >;
   }): Promise<ProvisioningOffer[]>;
   listOffers(input: {
-    transaction?: unknown;
+    transaction?: AppTx;
     supplierId?: string;
     platform?: ProvisioningPlatform;
     limit: number;
     cursor?: string;
   }): Promise<CursorPage<ProvisioningOffer>>;
   listOrders(input: {
-    transaction?: unknown;
+    transaction?: AppTx;
     workspaceId: string;
     limit: number;
     cursor?: string;
   }): Promise<CursorPage<ProvisioningOrder>>;
   listAssignments(input: {
-    transaction?: unknown;
+    transaction?: AppTx;
     workspaceId: string;
     limit: number;
     cursor?: string;
   }): Promise<CursorPage<ProvisioningAssignment>>;
   getOrder(input: {
-    transaction?: unknown;
+    transaction?: AppTx;
     workspaceId: string;
     orderId: string;
   }): Promise<ProvisioningOrder | null>;
   createOrder(input: {
-    transaction: unknown;
+    transaction: AppTx;
     actor: ActorContext;
+    identityActor: Actor;
     orderId: string;
     operationId: string;
     billingOperationId: string;
@@ -147,10 +183,12 @@ export interface ProvisioningRepository {
     currency: string;
     idempotencyKey: string;
     requestHash: string;
-    billingAuthorizationRef: string | null;
+    supplierReady: () => boolean;
+    supplierId: string;
+    purchaseAdmission: PurchaseAdmissionPort;
   }): Promise<{ order: ProvisioningOrder; replayed: boolean }>;
   requestCancellation(input: {
-    transaction: unknown;
+    transaction: AppTx;
     actor: ActorContext;
     operationId: string;
     orderId: string;
@@ -165,7 +203,7 @@ export interface ProvisioningRepository {
     replayed: boolean;
   }>;
   assign(input: {
-    transaction: unknown;
+    transaction: AppTx;
     actor: ActorContext;
     orderId: string;
     expectedVersion: number;
@@ -173,7 +211,7 @@ export interface ProvisioningRepository {
     requestHash: string;
   }): Promise<{ assignment: ProvisioningAssignment; replayed: boolean }>;
   release(input: {
-    transaction: unknown;
+    transaction: AppTx;
     actor: ActorContext;
     assignmentId: string;
     expectedVersion: number;

@@ -86,11 +86,10 @@ function setup(initial = evidence(), sameAppTxCaptureVerifier = false) {
 }
 
 describe("Billing purchase payment adapter", () => {
-  it("keeps order creation disabled until Billing can reserve in the order AppTx", async () => {
+  it("maps a pending Billing checkout to a truthful pending purchase result", async () => {
     const { port, actions } = setup(
       evidence({ state: "pending", authorizedMinor: "0" }),
     );
-    expect(port.supportsAtomicAuthorization).toBe(false);
     await expect(
       port.reservePurchase({
         workspaceId,
@@ -100,7 +99,7 @@ describe("Billing purchase payment adapter", () => {
         currency: "USD",
         operationId: paymentId,
       }),
-    ).resolves.toEqual({ status: "unknown" });
+    ).resolves.toEqual({ status: "pending", evidenceRef: eventId });
     expect(actions.reservePurchase).toHaveBeenCalledWith(
       expect.any(Object),
       expect.objectContaining({ operationId: paymentId, amountMinor: "2500" }),

@@ -3,8 +3,9 @@ import type { SupplierPort } from "@/modules/provisioning/adapters/supplier";
 import type {
   ProvisioningIdentityPort,
   ProvisioningRepository,
-  PurchasePaymentPort,
+  PurchaseAdmissionPort,
 } from "@/modules/provisioning/application/ports";
+import { ProvisioningError } from "@/modules/provisioning/domain/errors";
 import { createProvisioningHttpHandlers } from "@/modules/provisioning/presentation/http-handlers";
 import { GET, POST } from "./route";
 
@@ -40,7 +41,20 @@ vi.mock("@/modules/provisioning/presentation/runtime", async (loadActual) => {
 
 describe("bound create route supplier gate", () => {
   const listOrders = vi.fn();
-  const createOrder = vi.fn();
+  const createOrder = vi.fn(
+    async (input: {
+      supplierReady: () => boolean;
+      purchaseAdmission: PurchaseAdmissionPort;
+    }) => {
+      if (!input.supplierReady())
+        throw new ProvisioningError(
+          "provider_unavailable",
+          "supplier unavailable after replay lookup",
+          503,
+        );
+      return { order: {} as never, replayed: false };
+    },
+  );
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -71,21 +85,36 @@ describe("bound create route supplier gate", () => {
       listOrders,
       createOrder,
     } as unknown as ProvisioningRepository;
-    const purchasePayment = {
-      supportsAtomicAuthorization: true,
-      reservePurchase: vi.fn(),
-    } as unknown as PurchasePaymentPort;
+    const purchaseAdmission: PurchaseAdmissionPort = {
+      supportsAtomicIntent: true,
+      resolveSupplierPolicyOnAppTx: vi.fn().mockResolvedValue({
+        policyVersion: "test-supplier-v1",
+        decision: "allowed",
+        reason: "test",
+      }),
+      resolveEntitlementOnAppTx: vi.fn().mockResolvedValue({
+        policyVersion: "test-v1",
+        decision: "allowed",
+        reason: "test",
+      }),
+      resolveCurrencyOnAppTx: vi.fn().mockResolvedValue({
+        policyVersion: "test-currency-v1",
+        decision: "allowed",
+        reason: "test",
+      }),
+      reservePurchaseIntentOnAppTx: vi.fn(),
+    };
     const supplier = { isConfigured: () => false } as unknown as SupplierPort;
     boundHandlers.current = createProvisioningHttpHandlers({
       identity,
-      purchasePayment,
+      purchaseAdmission,
       repository,
       supplier,
       supplierId: "unconfigured",
     });
   });
 
-  it("keeps persisted reads working and rejects create before order writes", async () => {
+  it("keeps persisted reads working and performs mutable readiness checks after repository replay lookup", async () => {
     const read = await GET(
       new Request(`https://app.example/api/provisioning/${workspaceId}/orders`),
       { params: Promise.resolve({ workspaceId }) },
@@ -118,7 +147,7 @@ describe("bound create route supplier gate", () => {
     const body = await response.json();
     expect(response.status).toBe(503);
     expect(body.error.code).toBe("PROVIDER_UNAVAILABLE");
-    expect(createOrder).not.toHaveBeenCalled();
+    expect(createOrder).toHaveBeenCalledOnce();
     expect(listOrders).toHaveBeenCalledOnce();
   });
 });

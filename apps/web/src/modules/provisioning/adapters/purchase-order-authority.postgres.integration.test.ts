@@ -7,27 +7,15 @@ import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
-import { requireActor } from "@/lib/auth/actor";
-import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { BillingError } from "@/modules/billing/domain/contracts";
 import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import { createBillingIdentityRuntime } from "@/modules/billing/infrastructure/identity-runtime";
 import { stableOperationId } from "../application/validation";
-import { getProvisioningHandlers } from "../presentation/runtime";
 import { createBillingPurchaseOrderAuthority } from "./purchase-order-authority";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/auth/actor", () => ({ requireActor: vi.fn() }));
-vi.mock("@/lib/auth/workspace", () => ({
-  requireWorkspace: vi.fn(),
-  withWorkspaceMutation: vi.fn(),
-}));
-vi.mock("@/lib/api/route", () => ({
-  guardMutation: vi.fn(),
-  identityRoute: vi.fn(),
-}));
 
 const ownerId = "10000000-0000-4000-8000-000000000001";
 const memberId = "10000000-0000-4000-8000-000000000002";
@@ -210,42 +198,6 @@ describe("PGlite bridge for Billing's actual consumer runtime", () => {
     expect(outbound).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
     await client.close();
-  });
-
-  it("keeps default Provisioning HTTP admission unavailable and makes no outbound call", async () => {
-    const before = await persistedCounts();
-    vi.mocked(requireActor).mockResolvedValue(authenticatedActor);
-    vi.mocked(withWorkspaceMutation).mockImplementation(
-      async (_actor, requestedWorkspaceId, _role, run) =>
-        run({} as AppTx, {
-          workspaceId: requestedWorkspaceId as never,
-          actor: authenticatedActor,
-          role: "owner",
-        }),
-    );
-    const response = await getProvisioningHandlers().createOrder(
-      new Request(`http://127.0.0.1/api/provisioning/${workspaceId}/orders`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "idempotency-key": "default-http-admission-unavailable",
-        },
-        body: JSON.stringify({
-          offerId: "70000000-0000-4000-8000-000000000001",
-          offerVersion: 1,
-          quotedPriceMinor: 12500,
-          currency: "USD",
-          quantity: 1,
-        }),
-      }),
-      workspaceId,
-    );
-    expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({
-      error: { code: "PROVIDER_UNAVAILABLE" },
-    });
-    expect(outbound).not.toHaveBeenCalled();
-    expect(await persistedCounts()).toEqual(before);
   });
 
   it("commits the verified tuple, intent, and checkout outbox on the caller transaction", async () => {

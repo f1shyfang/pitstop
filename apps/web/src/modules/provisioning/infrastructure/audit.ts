@@ -24,6 +24,10 @@ registerAuditActions("provisioning", {
     targetType: "provisioning_order",
     metadata: {},
   },
+  "payment.checkout_pending": {
+    targetType: "provisioning_order",
+    metadata: {},
+  },
   "payment.reservation_rejected": {
     targetType: "provisioning_order",
     metadata: {},

@@ -87,6 +87,8 @@ export function createBillingPurchasePaymentPort(input: {
     }
     if (evidence.state === "canceled")
       return { status: "rejected" as const, evidenceRef: evidence.evidenceId };
+    if (evidence.state === "pending")
+      return { status: "pending" as const, evidenceRef: evidence.evidenceId };
     return { status: "unknown" as const };
   }
 
@@ -117,7 +119,6 @@ export function createBillingPurchasePaymentPort(input: {
   }
 
   return {
-    supportsAtomicAuthorization: false,
     async reservePurchase(request) {
       const paymentId = paymentOperationId(request.orderId);
       const context = await input.serviceContext({

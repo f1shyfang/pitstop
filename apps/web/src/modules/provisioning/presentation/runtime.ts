@@ -12,6 +12,7 @@ import {
 } from "@/lib/jobs/service";
 import type { BillingDatabase } from "@/modules/billing/application/credit-ledger";
 import { createPurchasePaymentActions } from "@/modules/billing/application/purchase-payments";
+import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import { createPostgresPurchasePaymentRepository } from "@/modules/billing/infrastructure/postgres-purchase-repository";
 import { StripeAdapter } from "@/modules/billing/infrastructure/stripe-adapter";
 import { stripeConfigFromEnvironment } from "@/modules/billing/infrastructure/stripe-environment";
@@ -26,10 +27,10 @@ import { supplierFromEnvironment } from "../adapters/supplier";
 import { runCaptureProjectionBatch } from "../application/capture-projection-runner";
 import type {
   ProvisioningRepository,
+  PurchaseAdmissionPort,
   PurchasePaymentPort,
 } from "../application/ports";
 import { runProvisioningJobBatch } from "../application/runner";
-import { unavailable } from "../domain/errors";
 import { createDrizzleCaptureProjectionStore } from "../infrastructure/capture-projection-store";
 import {
   createDrizzleProvisioningRepository,
@@ -54,21 +55,40 @@ function configuredSupplier(): SupplierPort {
   };
 }
 
-function unavailablePurchasePayment(): PurchasePaymentPort {
-  const fail = async (): Promise<never> => {
-    throw unavailable(
-      "billing_unavailable",
-      "Purchase payment service is not integrated",
-    );
-  };
+function atomicPurchaseAdmission(): PurchaseAdmissionPort {
   return {
-    supportsAtomicAuthorization: false,
-    reservePurchase: fail,
-    lookupPurchaseOperation: fail,
-    cancelOrRefundPurchase: fail,
-    lookupCancellationOperation: fail,
-    captureVerifiedPurchase: fail,
-    lookupCaptureOperation: fail,
+    // The existing supplied-AppTx producer is available, but the approved purchase-plan mapping
+    // is not. Replay remains available; new admissions stay closed until Billing binds policy.
+    supportsAtomicIntent: true,
+    resolveSupplierPolicyOnAppTx: async () => ({
+      policyVersion: "provisioning-supplier/unconfigured-v1",
+      decision: "unavailable",
+      reason: "approved_supplier_mapping_missing",
+    }),
+    resolveEntitlementOnAppTx: async () => ({
+      policyVersion: "provisioning-purchase/unconfigured-v1",
+      decision: "unavailable",
+      reason: "approved_purchase_entitlement_mapping_missing",
+    }),
+    resolveCurrencyOnAppTx: async () => ({
+      policyVersion: "billing-currency/unconfigured-v1",
+      decision: "unavailable",
+      reason: "approved_purchase_currency_registry_missing",
+    }),
+    reservePurchaseIntentOnAppTx: async ({
+      tx,
+      actor,
+      binding,
+      orderAuthority,
+    }) => {
+      const billing = createBillingConsumerRuntime({});
+      return billing.reservePurchaseIntentOnAppTx(
+        tx,
+        { kind: "identity", actor, workspaceId: binding.workspaceId },
+        binding,
+        orderAuthority,
+      );
+    },
   };
 }
 
@@ -133,7 +153,7 @@ export function getProvisioningHandlers() {
           }),
         ),
     },
-    purchasePayment: unavailablePurchasePayment(),
+    purchaseAdmission: atomicPurchaseAdmission(),
     repository: lazyProvisioningRepository(),
     supplier: configuredSupplier(),
     supplierId,

@@ -140,6 +140,13 @@ export interface ProvisioningRunnerStore {
       evidenceRef: string;
     },
   ): Promise<void>;
+  recordPaymentPending(
+    job: Extract<
+      ProvisioningJob,
+      { kind: "payment.reserve" | "payment.lookup" }
+    >,
+    evidenceRef: string,
+  ): Promise<void>;
   recordPaymentCancellation(
     job: Extract<
       ProvisioningJob,
@@ -214,17 +221,16 @@ export async function runProvisioningJobBatch(input: {
           orderId: job.orderId,
           operationId: job.operationId,
         };
+        // Billing's checkout outbox is the only creator of a purchase intent. Provisioning's
+        // queue reconciles that immutable intent and can never reserve a second provider intent.
         const result =
-          job.kind === "payment.reserve"
-            ? await input.purchasePayment.reservePurchase({
-                ...request,
-                amountMinor: job.amountMinor,
-                currency: job.currency,
-              })
-            : await input.purchasePayment.lookupPurchaseOperation(request);
+          await input.purchasePayment.lookupPurchaseOperation(request);
         if (result.status === "unknown") {
           await input.store.markUnknown(job, "payment_response");
           unknown += 1;
+        } else if (result.status === "pending") {
+          await input.store.recordPaymentPending(job, result.evidenceRef);
+          completed += 1;
         } else if (result.status === "rejected") {
           await input.store.markDefiniteFailure(job, "payment_rejected");
           failed += 1;

@@ -6,6 +6,7 @@ export type ProvisioningErrorCode =
   | "conflict"
   | "provider_unavailable"
   | "billing_unavailable"
+  | "entitlement_denied"
   | "dependency_unavailable"
   | "internal_error";
 

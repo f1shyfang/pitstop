@@ -1,9 +1,10 @@
 import { IdentityError } from "@/lib/api/errors";
 import type { SupplierPort } from "../adapters/supplier";
+import { createOrderOnAppTx } from "../application/create-order";
 import type {
   ProvisioningIdentityPort,
   ProvisioningRepository,
-  PurchasePaymentPort,
+  PurchaseAdmissionPort,
 } from "../application/ports";
 import {
   canonicalRequestHash,
@@ -27,7 +28,7 @@ import type {
 
 type Dependencies = {
   identity: ProvisioningIdentityPort;
-  purchasePayment: PurchasePaymentPort;
+  purchaseAdmission: PurchaseAdmissionPort;
   repository: ProvisioningRepository;
   supplier: SupplierPort;
   supplierId: string;
@@ -189,18 +190,6 @@ export function createProvisioningHttpHandlers(
           "owner",
           async (transaction, context) => {
             const actor = toActorContext(context);
-            if (!dependencies.purchasePayment.supportsAtomicAuthorization)
-              throw new ProvisioningError(
-                "billing_unavailable",
-                "Purchase authorization is not configured for this service.",
-                503,
-              );
-            if (!dependencies.supplier.isConfigured())
-              throw new ProvisioningError(
-                "provider_unavailable",
-                "Supplier integration is not configured.",
-                503,
-              );
             const orderId = stableOperationId(
               `${actor.workspaceId}:${actor.actorId}:order:${idempotencyKey}`,
             );
@@ -210,20 +199,26 @@ export function createProvisioningHttpHandlers(
             const supplierOperationId = stableOperationId(
               `supplier-submit:${orderId}`,
             );
-            const result = await dependencies.repository.createOrder({
+            const result = await createOrderOnAppTx(
               transaction,
-              actor,
-              orderId,
-              operationId: supplierOperationId,
-              billingOperationId,
-              offerId: body.offerId,
-              offerVersion: body.offerVersion,
-              quotedPriceMinor: body.quotedPriceMinor,
-              currency: body.currency,
-              idempotencyKey,
-              requestHash,
-              billingAuthorizationRef: null,
-            });
+              dependencies.repository,
+              {
+                actor,
+                identityActor: user,
+                orderId,
+                operationId: supplierOperationId,
+                billingOperationId,
+                offerId: body.offerId,
+                offerVersion: body.offerVersion,
+                quotedPriceMinor: body.quotedPriceMinor,
+                currency: body.currency,
+                idempotencyKey,
+                requestHash,
+                supplierReady: () => dependencies.supplier.isConfigured(),
+                supplierId: dependencies.supplierId,
+                purchaseAdmission: dependencies.purchaseAdmission,
+              },
+            );
             return json(
               { ...toOrderDto(result.order), replayed: result.replayed },
               result.replayed ? 200 : 201,
@@ -444,6 +439,7 @@ function json(value: unknown, status = 200): Response {
           conflict: "CONFLICT",
           provider_unavailable: "PROVIDER_UNAVAILABLE",
           billing_unavailable: "PROVIDER_UNAVAILABLE",
+          entitlement_denied: "FORBIDDEN",
           dependency_unavailable: "PROVIDER_UNAVAILABLE",
           internal_error: "INTERNAL_ERROR",
         } as Record<string, string>
