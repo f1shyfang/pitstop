@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as identitySchema from "@/lib/db/schema";
 import { userId } from "@/modules/identity/domain/ids";
+import { setupPgliteTestPool } from "@/test/pglite-pool";
 import {
   createReviewState,
   sha256,
@@ -18,6 +19,8 @@ import type { CampaignSnapshot } from "../domain/advertising";
 import { createMetaProvider } from "./meta-provider";
 import { enqueueAdvertisingOperation } from "./operations-repository";
 import * as schema from "./schema";
+
+const databases = setupPgliteTestPool();
 
 const fixedNow = () => new Date();
 
@@ -29,7 +32,7 @@ async function readMigration(file: string) {
 }
 
 async function fixture() {
-  const client = new PGlite();
+  const client = await databases.acquire();
   for (const file of [
     "0000_create_users.sql",
     "0001_sudden_salo.sql",
@@ -409,7 +412,7 @@ describe("advertising confirmation persistence parent binding", () => {
         ),
       ).toEqual(before);
     } finally {
-      await f.client.close();
+      databases.release(f.client);
     }
   });
 
@@ -462,7 +465,7 @@ describe("advertising confirmation persistence parent binding", () => {
       expect(afterFirst.steps.length).toBeGreaterThan(0);
       expect(afterFirst.audits).toHaveLength(1);
     } finally {
-      await f.client.close();
+      databases.release(f.client);
     }
   });
 
@@ -514,7 +517,7 @@ describe("advertising confirmation persistence parent binding", () => {
       expect(after.steps).toEqual(before.steps);
       expect(after.audits).toEqual(before.audits);
     } finally {
-      await f.client.close();
+      databases.release(f.client);
     }
   });
 
@@ -575,7 +578,7 @@ describe("advertising confirmation persistence parent binding", () => {
         ),
       ).toEqual(before);
     } finally {
-      await f.client.close();
+      databases.release(f.client);
     }
   });
 
@@ -642,7 +645,7 @@ describe("advertising confirmation persistence parent binding", () => {
         ),
       ).toEqual(before);
     } finally {
-      await f.client.close();
+      databases.release(f.client);
     }
   });
 
@@ -699,7 +702,7 @@ describe("advertising confirmation persistence parent binding", () => {
           ),
         ).toEqual(before);
       } finally {
-        await f.client.close();
+        databases.release(f.client);
       }
     },
   );

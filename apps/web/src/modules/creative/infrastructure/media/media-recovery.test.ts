@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it, vi } from "vitest";
 import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { setupPgliteTestPool } from "@/test/pglite-pool";
 import {
   createMediaRecoveryRunner as createScopedMediaRecoveryRunner,
   type MediaRecoveryAction,
@@ -33,6 +34,8 @@ import {
 } from "./postgres-media-repository";
 
 vi.mock("server-only", () => ({}));
+
+const databases = setupPgliteTestPool();
 
 const migrationPath = fileURLToPath(
   new URL("../../../../../drizzle/0006_creative.sql", import.meta.url),
@@ -345,7 +348,7 @@ function withoutRecoveryClaim(row: Record<string, unknown> | undefined) {
 
 describe("persisted media upload recovery", () => {
   it("does not claim or expire an active multipart session while its owner is uploading", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyRecoveryMigration(db);
       const tx: MediaSqlTx = {
@@ -401,12 +404,12 @@ describe("persisted media upload recovery", () => {
         await repo.getStaging({ workspaceId, uploadId: id }),
       ).toMatchObject({ uploadState: "multipart_uploading" });
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("recovers completion plus quota commit from a fresh runner and repository", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyRecoveryMigration(db);
       const tx: MediaSqlTx = {
@@ -486,7 +489,7 @@ describe("persisted media upload recovery", () => {
         storageVersion: "immutable-v1",
       });
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
@@ -495,7 +498,7 @@ describe("persisted media upload recovery", () => {
     const previousScopes = process.env.INTERNAL_JOB_SCOPES;
     process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyProductionRecoverySchema(db);
       const currentWorkspaceId = randomUUID();
@@ -646,7 +649,7 @@ describe("persisted media upload recovery", () => {
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
       if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-      await db.close();
+      databases.release(db);
     }
   });
 
@@ -656,7 +659,7 @@ describe("persisted media upload recovery", () => {
     process.env.INTERNAL_JOB_TOKEN =
       "creative-recovery-final-fence-synthetic-token";
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyProductionRecoverySchema(db);
       const currentWorkspaceId = randomUUID();
@@ -745,7 +748,7 @@ describe("persisted media upload recovery", () => {
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
       if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-      await db.close();
+      databases.release(db);
     }
   });
 
@@ -754,7 +757,7 @@ describe("persisted media upload recovery", () => {
     const previousScopes = process.env.INTERNAL_JOB_SCOPES;
     process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyProductionRecoverySchema(db);
       const currentWorkspaceId = randomUUID();
@@ -865,7 +868,7 @@ describe("persisted media upload recovery", () => {
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
       if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-      await db.close();
+      databases.release(db);
     }
   });
 
@@ -874,7 +877,7 @@ describe("persisted media upload recovery", () => {
     const previousScopes = process.env.INTERNAL_JOB_SCOPES;
     process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyProductionRecoverySchema(db);
       const currentWorkspaceId = randomUUID();
@@ -931,7 +934,7 @@ describe("persisted media upload recovery", () => {
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
       if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-      await db.close();
+      databases.release(db);
     }
   });
 
@@ -940,7 +943,7 @@ describe("persisted media upload recovery", () => {
     const previousScopes = process.env.INTERNAL_JOB_SCOPES;
     process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyProductionRecoverySchema(db);
       const currentWorkspaceId = randomUUID();
@@ -1014,12 +1017,12 @@ describe("persisted media upload recovery", () => {
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
       if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("leaves an ambiguous quota outcome pending without marking the row ready", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyRecoveryMigration(db);
       const tx: MediaSqlTx = {
@@ -1102,12 +1105,12 @@ describe("persisted media upload recovery", () => {
         quotaState: "unknown",
       });
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("keeps a committed quota cleanup durable without deleting bytes or claiming completion", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyRecoveryMigration(db);
       const tx: MediaSqlTx = {
@@ -1169,7 +1172,7 @@ describe("persisted media upload recovery", () => {
         uploadState: "multipart_uploading",
       });
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
@@ -1178,7 +1181,7 @@ describe("persisted media upload recovery", () => {
     const previousScopes = process.env.INTERNAL_JOB_SCOPES;
     process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyProductionRecoverySchema(db);
       const currentWorkspaceId = randomUUID();
@@ -1379,7 +1382,7 @@ describe("persisted media upload recovery", () => {
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
       if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-      await db.close();
+      databases.release(db);
     }
   });
 
@@ -1388,7 +1391,7 @@ describe("persisted media upload recovery", () => {
     const previousScopes = process.env.INTERNAL_JOB_SCOPES;
     process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyProductionRecoverySchema(db);
       const workspaceId = randomUUID();
@@ -1543,7 +1546,7 @@ describe("persisted media upload recovery", () => {
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
       if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-      await db.close();
+      databases.release(db);
     }
   });
 
@@ -1553,7 +1556,7 @@ describe("persisted media upload recovery", () => {
     process.env.INTERNAL_JOB_TOKEN =
       "creative-recovery-nil-uuid-synthetic-token";
     process.env.INTERNAL_JOB_SCOPES = "creative.jobs.run";
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyProductionRecoverySchema(db);
       const nil = "00000000-0000-0000-0000-000000000000";
@@ -1578,7 +1581,7 @@ describe("persisted media upload recovery", () => {
       else process.env.INTERNAL_JOB_TOKEN = previousToken;
       if (previousScopes === undefined) delete process.env.INTERNAL_JOB_SCOPES;
       else process.env.INTERNAL_JOB_SCOPES = previousScopes;
-      await db.close();
+      databases.release(db);
     }
   });
 });

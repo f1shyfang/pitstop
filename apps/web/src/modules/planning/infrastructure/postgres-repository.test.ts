@@ -1,14 +1,17 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { describe, expect, it, vi } from "vitest";
 import type { BrandConsumerSnapshotV2 } from "@/modules/brand/domain/consumer-snapshot";
+import { setupPgliteTestPool } from "@/test/pglite-pool";
 import { createCampaignReviewService } from "../application/campaign-review";
 import { PlanningError } from "../domain/contracts";
 import type { BriefSnapshot } from "../domain/model";
 import { createPlanningSqlConnection } from "./planning-sql-connection";
 import { PlanningPostgresRepository } from "./postgres-repository";
+
+const databases = setupPgliteTestPool();
 
 async function applyPlanningSchema(db: PGlite) {
   await db.exec("SET TIME ZONE 'UTC'");
@@ -45,7 +48,7 @@ async function applyPlanningSchema(db: PGlite) {
 
 describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
   it("replays a campaign review by stable command identity without snapshot recapture", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyPlanningSchema(db);
       const workspaceId = "10000000-0000-4000-8000-000000000001";
@@ -105,12 +108,12 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
         }),
       ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("commits a campaign brief and replays the frozen snapshot after a lost response", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyPlanningSchema(db);
       const workspaceId = "10000000-0000-4000-8000-000000000001";
@@ -233,12 +236,12 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
         },
       ]);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("persists initial writes, exact replays original results, rejects key reuse and rolls back", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyPlanningSchema(db);
       const workspaceId = "10000000-0000-4000-8000-000000000001";
@@ -513,12 +516,12 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
       expect(cancelled.changed).toBe(true);
       expect(cancelReplay.changed).toBe(false);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("preserves JSON receipt objects through the production Drizzle SQL adapter", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyPlanningSchema(db);
       const database = drizzle(db);
@@ -547,12 +550,12 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
         JSON.parse(JSON.stringify(result.first)),
       );
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("persists manual angles, paginates at exact timestamp precision, and gates campaign progression", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
@@ -781,14 +784,14 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
         angleIds: [],
       });
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 });
 
 describe("Planning campaign organic account references", () => {
   it("validates changed sets, preserves retained versions, and bypasses owner reads on replay or partial saves", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
@@ -945,12 +948,12 @@ describe("Planning campaign organic account references", () => {
         })),
       });
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("rejects duplicate, stale, missing, unready, and paid references before applying", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
@@ -1060,12 +1063,12 @@ describe("Planning campaign organic account references", () => {
         await repo.getCampaignDetails(workspaceId, campaign.id),
       ).toMatchObject({ version: 1, accountRefs: [] });
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("keeps omitted and empty-reference legacy request hashes unchanged", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
@@ -1123,12 +1126,12 @@ describe("Planning campaign organic account references", () => {
       }
       expect(appliedCalls).toBe(2);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("rolls back campaign, account joins, receipt, and audit together", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await db.exec("SET TIME ZONE 'UTC'");
       await db.exec(
@@ -1199,14 +1202,14 @@ describe("Planning campaign organic account references", () => {
         (await db.query("SELECT campaign_id FROM test_campaign_audit")).rows,
       ).toHaveLength(0);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 });
 
 describe("Planning brief reads", () => {
   it("returns only workspace-owned current briefs in the review queue", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     try {
       await applyPlanningSchema(db);
       const workspaceId = "10000000-0000-4000-8000-000000000011";
@@ -1293,7 +1296,7 @@ describe("Planning brief reads", () => {
       expect(await repo.getBrief(workspaceId, otherBriefId)).toBeNull();
       expect(await repo.listReviewQueue(workspaceId)).toHaveLength(1);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 });

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { IdentityError } from "@/lib/api/errors";
+import { setupPgliteTestPool } from "@/test/pglite-pool";
 import type { RelaySettlement } from "../application/relay-worker";
 import { createPlanningSqlConnection } from "./planning-sql-connection";
 import {
@@ -17,6 +17,8 @@ import {
   type RelayJobCandidate,
 } from "./postgres-relay-store";
 import type { PlanningSqlConnection } from "./postgres-repository";
+
+const databases = setupPgliteTestPool();
 
 const testUrl = process.env.TEST_DATABASE_URL;
 if (testUrl && testUrl === process.env.DATABASE_URL) {
@@ -493,7 +495,7 @@ async function seedRunningSuggestion(
 
 describe("PostgresRelayJobStore revoked-expiry routing", () => {
   it("counts closed rows once and sends only current members to legacy recovery", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -559,14 +561,14 @@ describe("PostgresRelayJobStore revoked-expiry routing", () => {
         candidates[1].id,
       ]);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 });
 
 describe("PostgresRelayJobStore settlement outbox SQL", () => {
   it("defers only the observed revoked request and reaches the next dispatch candidate", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -609,12 +611,12 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       const rediscovered = await restarted.claim(1, 60_000);
       expect(rediscovered).toEqual([]);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("applies the five-second settlement age, persists deferral, and resumes after reconstruction", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -699,12 +701,12 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       expect(resumed.rows[0]?.state).toBe("running");
       expect(resumed.rows[0]?.lease_token).toBeTruthy();
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("writes worker JSON through the production Drizzle adapter without object coercion", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -766,12 +768,12 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
         ],
       );
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("rolls back completion, JSON rows, outbox and audit when the second same-AppTx append fails", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -831,12 +833,12 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       expect(outbox.rows).toHaveLength(0);
       expect(audits.rows).toHaveLength(0);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("claims, settles, replays idempotently, and audits each committed transition", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -882,12 +884,12 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
         { state: "succeeded", phase: "settlement_captured" },
       ]);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("schedules, claims, and reschedules only the exact persisted reconciliation attempt", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -984,12 +986,12 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       });
       expect(auditEvents).toHaveLength(auditCount);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("rolls back attempt recovery when the request transition fails after its attempt update", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -1055,12 +1057,12 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       );
       expect(auditRows.rows).toHaveLength(0);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("finishes a claimed settlement without candidate rediscovery and checks the persisted proof", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -1105,12 +1107,12 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       expect(outbox.rows[0]?.state).toBe("succeeded");
       baseDatabase.listSettlementCandidates = originalDiscovery;
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("binds a late reservation once and rejects a different reservation without an outbox row", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -1143,12 +1145,12 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       expect(rows.rows).toEqual([{ reservation_id: "late-reservation-r1" }]);
       expect(auditEvents).toHaveLength(1);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 
   it("rolls back a settlement lease and outbox state when the same-transaction audit append fails", async () => {
-    const db = new PGlite();
+    const db = await databases.acquire();
     const auditEvents: RelayAuditEvent[] = [];
     try {
       await applyMigration(db);
@@ -1190,7 +1192,7 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
       expect(rows.rows[0]).toEqual({ state: "pending", lease_token: null });
       expect(audits.rows).toHaveLength(0);
     } finally {
-      await db.close();
+      databases.release(db);
     }
   });
 });

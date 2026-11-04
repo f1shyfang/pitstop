@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requireActor } from "@/lib/auth/actor";
@@ -9,7 +9,10 @@ import {
   withWorkspaceMutationInDb,
 } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
+import { setupPgliteTestPool } from "@/test/pglite-pool";
 import { createSchedulingService } from "../application/scheduling";
+
+const databases = setupPgliteTestPool();
 
 const fixture = vi.hoisted(() => ({
   db: undefined as unknown,
@@ -192,7 +195,7 @@ async function withAuthorizedWorkspace<T>(
 }
 
 beforeEach(async () => {
-  engine = new PGlite();
+  engine = await databases.acquire();
   fixture.db = drizzle(engine);
   fixture.clerkUserId = "clerk-owner";
   process.env.APP_ORIGIN = "https://app.example.test";
@@ -213,7 +216,7 @@ beforeEach(async () => {
 afterEach(async () => {
   fixture.db = undefined;
   fixture.clerkUserId = "clerk-owner";
-  await engine?.close();
+  if (engine) databases.release(engine);
   engine = undefined;
 });
 
