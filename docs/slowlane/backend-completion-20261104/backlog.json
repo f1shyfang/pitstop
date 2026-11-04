@@ -5779,6 +5779,19 @@
             "PR97 defaultcollectorintegrationpending",
             "fullG01existinggrantrecoveryunfinished"
           ]
+        },
+        {
+          "pr": 98,
+          "head": "9cb697cfa0aecf0cf3ddbc56450ff3716f5d311d",
+          "merge_commit": "f7234fd22a49b04c0d1dac0c5101845afeca6333",
+          "status": "merged_after_independent_review_and_current_head_all_ci_pass",
+          "evidence": "mvp-workspace-create-retry-final-review-20261105.md",
+          "quality_tests": {
+            "passed": 1976,
+            "skipped": 236,
+            "todo": 11
+          },
+          "accepted_whole_obligation": false
         }
       ]
     },
@@ -8176,13 +8189,12 @@
     "Essential auth PR83 split and real current Clerk/session/browser proof"
   ],
   "latest_execution_checkpoint": {
-    "main": "972bbe4158b536bee2a90175852b7e16b679079f",
+    "main": "f7234fd22a49b04c0d1dac0c5101845afeca6333",
     "evidence": "checkpoint.md#current-actionable-checkpoint--5-november-0430-sydney",
     "accepted_group_delta": 0,
     "pending_verified_increments": [
-      "PR96 freshcanonicalbrowser/currenthelperCI",
-      "PR97 currentCI afterindependentcombinedmigrationPASS",
-      "PR98 currentCI aftermainintegration12tests/typesPASS"
+      "PR96 finalCI thencompositionwith97/98",
+      "PR97 currentCIcheckfinalsync afterindependentproduct/migrationPASS"
     ],
     "required_open_workflow": "same-workspace unavailablecompetitor grant recovery; architecturearena ongoing",
     "terminal_infrastructure": "PR95 merged; historicalcredit settlement doesnot establish freepilotgeneration or liveprovider acceptance"
