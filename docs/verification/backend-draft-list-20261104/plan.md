@@ -4,9 +4,9 @@
 - [x] Independently verify and merge71 after exact-head CI passes.
 - [x] Capture unchanged baseline and compare two pagination designs.
 - [x] Approve precise response/cursor contract before implementation.
-- [ ] Implement with red-first route regression; independent boundary tests in a separate worktree.
-- [ ] Run integrated tests, types, lint and any required native precision check.
-- [ ] Independent source and evidence audit; publish next draft PR.
+- [x] Implement with red-first route regression; independent boundary tests in a separate worktree.
+- [x] Run integrated tests, types, lint and any required native precision check.
+- [ ] Independent source and evidence audit; publish the next PR.
 
 Predicate: current members can traverse fixed draft-list fixtures in bounded deterministic pages without duplicates or omissions, including timestamp ties and submillisecond values; malformed or cross-workspace cursors fail safely; missing/foreign membership cannot expose content; GET has no durable effects. Explicitly document weak consistency across mutations. Preserve settled POST/PATCH/detail and reviewed caption authority. No UI/schema/provider changes.
 

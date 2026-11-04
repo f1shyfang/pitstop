@@ -1,0 +1,46 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-backend-next-20261104/apps/web
+
+ ❯ src/modules/publishing/infrastructure/bound-routes.integration.test.ts (6 tests | 1 failed | 5 skipped) 995ms
+     × reads persisted accounts and drafts with provider configuration absent 994ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/infrastructure/bound-routes.integration.test.ts > bound Publishing routes through real Identity helpers and Drizzle AppTx > reads persisted accounts and drafts with provider configuration absent
+AssertionError: expected [ { …(4) } ] to match object { items: [ { state: 'draft' } ], …(1) }
+
+- Expected:
+{
+  "items": [
+    {
+      "state": "draft",
+    },
+  ],
+  "nextCursor": null,
+}
+
++ Received:
+[
+  {
+    "id": "1b26db61-0c1c-4ec6-a745-67ce87e477dd",
+    "reason": null,
+    "state": "draft",
+    "updatedAt": "2026-11-04T12:05:11.120Z",
+  },
+]
+
+ ❯ src/modules/publishing/infrastructure/bound-routes.integration.test.ts:115:48
+    113|     );
+    114|     expect(listing.status).toBe(200);
+    115|     expect((await responseData(listing)).data).toMatchObject({
+       |                                                ^
+    116|       items: [{ state: "draft" }],
+    117|       nextCursor: null,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 5 skipped (6)
+   Start at  23:05:09
+   Duration  1.63s (transform 187ms, setup 0ms, import 552ms, tests 995ms, environment 0ms)
