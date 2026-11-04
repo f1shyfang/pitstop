@@ -8,8 +8,8 @@ Done predicate: a currently authorized member edits only a saved unreviewed draf
 - [x] Capture portable baseline and compare two design sketches.
 - [x] Independent design judgment and bounded contract.
 - [x] Implement with failing regression first.
-- [ ] Independently prove native contention and portable/auth boundaries.
-- [ ] Full lint including generated JSON, normal typegen/tsc, source/evidence review.
+- [x] Independently prove native contention and portable/auth boundaries.
+- [x] Full lint including generated JSON, normal typegen/tsc, source review (final artifact audit pending).
 - [x] Merge PR67 only after exact-head CI and independent shipping verdict (259c0672).
 - [ ] Rebase onto merged main and publish next draft PR with acceptance limits.
 

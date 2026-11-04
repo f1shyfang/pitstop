@@ -1,1 +1,38 @@
-{"baseRefName":"main","headRefOid":"6b1acaa1f405b01da4bac677f67a23599c3ab556","isDraft":true,"state":"OPEN","statusCheckRollup":[{"__typename":"CheckRun","completedAt":"2026-11-04T10:48:18Z","conclusion":"SUCCESS","detailsUrl":"https://github.com/f1shyfang/fastlane-proj/actions/runs/41816334712/job/126527901089","name":"native-postgres","startedAt":"2026-11-04T10:45:58Z","status":"COMPLETED","workflowName":"Brand Kit native PostgreSQL"},{"__typename":"CheckRun","completedAt":"2026-11-04T11:00:46Z","conclusion":"SUCCESS","detailsUrl":"https://github.com/f1shyfang/fastlane-proj/actions/runs/41816334639/job/126527902162","name":"quality","startedAt":"2026-11-04T10:45:58Z","status":"COMPLETED","workflowName":"CI"},{"__typename":"CheckRun","completedAt":"2026-11-04T10:57:41Z","conclusion":"SUCCESS","detailsUrl":"https://github.com/f1shyfang/fastlane-proj/actions/runs/41816323511/job/126527862045","name":"quality","startedAt":"2026-11-04T10:45:52Z","status":"COMPLETED","workflowName":"CI"}]}
+{
+  "baseRefName": "main",
+  "headRefOid": "6b1acaa1f405b01da4bac677f67a23599c3ab556",
+  "isDraft": true,
+  "state": "OPEN",
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-11-04T10:48:18Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/f1shyfang/fastlane-proj/actions/runs/41816334712/job/126527901089",
+      "name": "native-postgres",
+      "startedAt": "2026-11-04T10:45:58Z",
+      "status": "COMPLETED",
+      "workflowName": "Brand Kit native PostgreSQL"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-11-04T11:00:46Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/f1shyfang/fastlane-proj/actions/runs/41816334639/job/126527902162",
+      "name": "quality",
+      "startedAt": "2026-11-04T10:45:58Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-11-04T10:57:41Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/f1shyfang/fastlane-proj/actions/runs/41816323511/job/126527862045",
+      "name": "quality",
+      "startedAt": "2026-11-04T10:45:52Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    }
+  ]
+}
