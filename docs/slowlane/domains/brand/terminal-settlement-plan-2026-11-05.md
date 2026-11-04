@@ -1,16 +1,19 @@
-# Brand terminal settlement — Build plan
-Branch: MichaelF/brand-kit-terminal-settlement-20261105
-Root: /Users/mf/dev/fastlane-brand-pr64-20261104
-Base: main da84cfe5, PR64 merged. Follow-up PR required.
-Status: contract/plan Solmedium PASS; Creative/Billing implementation CURRENT; explicit user request authorizes execution and follow-up delivery.
+# Brand terminal settlement — implementation and delivery plan
 
-## Stages
-- [x] Contract + independent Sol medium plan review PASS (4 concrete findings fixed).
-- [ ] Creative durable producer receipts and monotonic lease fencing (Luna high), Sol medium review CURRENT.
-- [ ] Billing terminal storage/credit integration (Luna high), Sol medium review.
-- [ ] Composition, additive canonical migration and real PostgreSQL cross-ledger verification; Sol medium integration review.
-- [ ] Signed-in browser/media/refresh/provider verification; fix findings and Sol medium re-review.
-- [ ] Latest-main reconciliation, full quality/native CI and follow-up PR linked64.
+Branch: `MichaelF/brand-kit-terminal-settlement-20261105`
+
+Base: main `91d97a85`. PR #64 was merged; delivery is one follow-up PR referencing it.
+
+Status: local implementation and independent source reviews pass; final browser conflict coverage and hosted delivery are current.
+
+## Delivery stages
+
+- [x] Specify original-credit, Pilot capacity, durable evidence and claim-fence contracts; independent Sol medium plan review.
+- [x] Luna high: Creative receipts, exact-version S3 storage, provider/runner/materializer integration and atomic negative decisions. Sol medium review findings fixed and re-reviewed.
+- [x] Luna high: shared Pilot terminal quota, original-credit settlement and account-before-operation locking. Sol medium review passed.
+- [x] Compose same-AppTx quota/credit/visibility settlement, additive 0020 migration and generated metadata; verify real PostgreSQL old-state upgrade, fresh migration and rerun. Sol medium migration/visibility review passed.
+- [ ] **Current:** finish the remaining stale-edit website-refresh browser case. Brand CORE, pronunciation and fresh-session persistence, and selective website refresh already passed against real Clerk and an isolated app.
+- [ ] Record final evidence, commit reviewed work, push one draft follow-up PR and complete hosted checks.
 
 ## Fixed contract / safety invariants
 - Reuse original Billing credit operation and original period bucket; never create another ledger. Extend CreativeBillingTerminalEvidence to discriminated captured-output / terminal-no-output / never-dispatched arms. Never-dispatched has genuine internal dispatch-exclusion receipt and no fabricated provider identity; existing nonempty-provider checks must be replaced per arm while retaining all scope/unit bindings.
@@ -25,19 +28,33 @@ Status: contract/plan Solmedium PASS; Creative/Billing implementation CURRENT; e
 - Coordinator must prelock the real Billing account/operation before resolving Creative evidence; existing settleCreative currently resolves evidence too early and needs explicit account-before-Creative lock integration/refactor. Billing owns terminal evidence port contract; implementation reloads locked Creative facts on same AppTx. No HTTP caller can supply trusted terminal evidence, bytes, object identity or fence.
 - Existing legacy ports remain failclosed where terminal composition unavailable. Do not claim unavailable provider or paid live test as acceptance. No production writes/deploy/merge or paid external provider calls without explicit authorization.
 
-## Ownership
-Root: shared contract decisions, canonical SQL journal/snapshots, runtime composition and cross-ledger native verification, plan/evidence/PR.
-Luna Creative: generation-jobs.ts+tests, postgres-generation-repository.ts, output-materializer.ts+tests, provider contracts/replicateadapter+tests, Creative schema and new receipt/evidence infrastructure, and generation-specific exact-version storage adapter/API under media (preserve upload remove behavior); no canonical metadata or Billing files.
-Luna Billing: generated-output-quota.ts/Pilot implementation+SQL+tests, Pilot Drizzle schema/fullmirror, new service credit adapter/resolver integration as agreed; no Creative producer or canonical metadata.
-Luna verification: browser harness/media/refresh tests in .cursor/skills/verify-slowlane after implementation contract stabilizes; no production code.
+## Reviewed implementation
 
-## Required verification
-Real native same-AppTx success capture, exact actual-byte accounting, definitive no-dispatch/failedprovider release, confirmed immutable-version cleanup, unknown/lostresponse retains holds, staleclaim/receipt replay/conflicts, member revocation, originalperiodcreditsettlement, concurrentquota conservation, rollback injected betweenquota+credit writes, olduploadmigrationpreservation and fresh/rerun canonicalmigrations.
-Realbrowser media upload+reload/association/pronunciation/privatepreview, secondsession/revocation, refresh selectiveapply preservingmanualfields, terminal outputvisibleonlyafterbothledgers settled. Provider controlled authenticatedHTTP/bytes tests labeltransport; realpaidprovider acceptance cannotbe claimed absentpaidcallauthorization.
+Approval reserves one generated object on the shared Pilot meter and the original commercial credit operation. Capture persists the inspected manifest while capacity is held, then settles bytes, credits and readable media/variant state together. Deferred guards bind ready objects to the immutable capture effect and exact PUT receipt, including asset, key, version, checksum and measured bytes.
 
-## Progress checkpoint
-Producer foundation under 7-finding Sol batch-fix; Billing terminals/aggregate FK and original-credit locks in progress. Root authored generation-terminal-runtime.ts atomic coordinator; awaits canonical/native and source review. Browser harness pronunciation and same-user second session source re-review PASS; real run pending schema/disk. User credential search found Clerk development keys only; Vercel project metadata via CLI has no development Replicate/storage/decoder settings. No production secrets retrieved. Old owned PG cluster and generated Next cache removed; all prior evidence retained. All native/browser processes stopped. STOP parallel tests: filesystem oscillates and ENOSPC interrupts writers. Root will permit one Vitest file, one worker at a time.
+`never_dispatched`, authenticated terminal provider observations and explicit output rejection decisions commit together with failed job/variant state and release/cleanup outbox work. A reclaimed worker finishes these original decisions without another provider request. Successful zero-output observations remain valid no-output evidence without requiring a separate rejection receipt. Positive but unusable output requires bound rejection or confirmed deletion.
 
-Refresh harness source: Sol re-review PASS after fixing copied-scheduler source pin. New VERIFY_BRAND_REFRESH mode owns real local periodic loopback runner with generated Brand-only capability, exact PID/start cleanup, and UI selective apply preserving manual fields. Source only, not run yet. Storage adapter source re-review PASS after eliminating injected retry strategies; revised SDK transport test pending serial gate. Billing source re-review found only fixture claim column gap, now fixed by Luna; rerun pending. Producer foundation source re-review found real migration check naming and two replay issues, Luna fixing/testing exclusively one PGlite file. New owned nativePG18 at /tmp/brand-terminal-verification-20261105/pgdata port56464 rolebrand_pr64 DBtest_brand_terminal_ci; actual baseline Drizzle migrate succeeded, old unnamed generated check is creative_media_check.
+Cleanup reloads an existing exact deletion confirmation and its intent before issuing another DELETE. A crash after confirmation cannot introduce a different request ID into the immutable receipt. Unknown PUTs still block both capture and release, including after a claim changes. Used-output deletion releases storage while retaining captured credits.
 
-Storage stage: Sol source re-review PASS and root actual revised SDK suite13/13PASS (real SDK serialization/control transport, single retry count, exact-version receipt scope). S3 versioned first; R2 generated output explicitly unavailable, existing R2 inputs/uploads unchanged. Billing isolated14/14PASS. Producer foundation4/4PASS including variant finalizer replay after fix; Sol source PASS. Root real atomic native tests reached both public reservations and durable no-dispatch proof, found/fixed actual UUID-text projection mismatch and released-state proof reload during same transaction. Latest native rerun pending. Canonical0020 built via lexical statement splitting from owned source SQLs plus root generated-output-visibility.sql; actual Drizzle upgrade applied successfully,15 migrations. Root visibility guard requires original captured credits+used bytes+exact manifest before readable generated media; preserves captured credits on exact deletion.
+Source review covered correctness/state, security/commercial integrity, architecture/rollout, migration metadata, browser evidence and changed comments. Confirmed findings were repaired and reviewed again. No unresolved source finding remains at this checkpoint.
+
+## Verification completed locally
+
+- Node 24.22.2, pnpm 12.14.0; repository TypeScript and Biome checks pass.
+- Focused Billing/Brand and Creative/canonical regression runs establish 770 passing cases after targeted fixture/expectation corrections. Optional native suites skipped by default are not counted as passes.
+- Actual PostgreSQL 18: 13 terminal pipeline/replay cases, four capacity/old-state upgrade cases, two credit-lock contention cases and seven legacy generation/SQL bridge cases pass. The terminal pipeline uses controlled Replicate HTTP, real S3 SDK serialization with a controlled transport, and a controlled probe; it does not establish live provider/storage/decoder acceptance.
+- Canonical Drizzle runner applied all 15 migrations to a fresh owned database and safely reran after final SQL recomposition. A real pre-0020 generated hold and active lease survive upgrade; fencing initializes at zero, increments on reclaim and rejects the old token. A preexisting upload and capacity contention assertions remain intact.
+- Metadata was freshly generated against unchanged main snapshot 0013. Only the receipt table and four expected existing tables change. All 24 new/changed constraint names exist in native PostgreSQL; inherited main constraint-name drift is outside this delta.
+- Real isolated browser: Brand CORE, pronunciation confirmation/invalidation, fresh sign-in persistence, and selective `example.com` refresh pass. Dedicated pronunciation captures were visually inspected. Clerk fixtures and owned local processes were cleaned up.
+
+## Acceptance boundaries
+
+Development credential search found Clerk configuration only. No Replicate token was configured in the Vercel project; available storage/decoder settings were production-only and were not retrieved. Paid/live provider execution, live media upload/private preview, decoder acceptance and pronunciation audio remain blocked by missing development configuration.
+
+Distinct-member browser revocation cannot be demonstrated through the current pilot invitation UI; backend revoked-member settlement is covered by genuine native Identity checks. A second session is the same user and is reported as such. The local periodic Brand runner is not evidence of deployed scheduling.
+
+Production migration, activation, deployment and merge are outside this execution. The [runtime contract and deployment order](../creative/generated-output-terminal-runtime.md) require paused old workers, matching application deployment and forward repair. No production price is introduced; native pricing is an explicitly synthetic seven-unit baseline.
+
+## Evidence
+
+Local evidence is retained at `/tmp/brand-terminal-verification-20261105/`, including native logs, full/targeted regression logs, final migration/type/lint logs and browser JSON/screenshots. The final PR records portable result summaries and remaining gates.

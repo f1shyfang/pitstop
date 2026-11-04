@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  bigserial,
   check,
   foreignKey,
   index,
@@ -207,8 +208,8 @@ export const creativeMedia = pgTable(
     partSize: integer("part_size").default(8388608).notNull(),
     expectedParts: integer("expected_parts").default(1).notNull(),
     reservationId: text("reservation_id"),
-    quotaLedgerFamily: varchar("quota_ledger_family", { length: 8 }).$type<
-      "legacy" | "pilot"
+    quotaLedgerFamily: varchar("quota_ledger_family", { length: 16 }).$type<
+      "legacy" | "pilot" | "generated" | null
     >(),
     context: varchar("context", { length: 32 }).notNull(),
     originalName: varchar("original_name", { length: 255 }),
@@ -242,7 +243,7 @@ export const creativeMedia = pgTable(
     unique("creative_media_workspace_id_uq").on(table.workspaceId, table.id),
     check(
       "creative_media_quota_ledger_family_check",
-      sql`${table.quotaLedgerFamily} IS NULL OR ${table.quotaLedgerFamily} IN ('legacy', 'pilot')`,
+      sql`${table.quotaLedgerFamily} IS NULL OR ${table.quotaLedgerFamily} IN ('legacy', 'pilot', 'generated')`,
     ),
     check(
       "creative_media_context_check",
@@ -250,7 +251,7 @@ export const creativeMedia = pgTable(
     ),
     check(
       "creative_media_generated_output_check",
-      sql`${table.context} <> 'generated_output' OR (${table.sourceJobId} IS NOT NULL AND ${table.reservationId} IS NOT NULL AND ${table.quotaState} = 'committed')`,
+      sql`${table.context} <> 'generated_output' OR (${table.sourceJobId} IS NOT NULL AND ${table.reservationId} IS NOT NULL AND ((${table.quotaState} = 'committed' AND ${table.status} = 'ready') OR (${table.quotaState} = 'deleted' AND ${table.status} = 'archived')))`,
     ),
     check(
       "creative_media_byte_size_check",
@@ -622,6 +623,8 @@ export const creativeJobs = pgTable(
       .notNull(),
     leaseToken: uuid("lease_token"),
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    /** Monotonic generation claim fence; never reset when the token is cleared. */
+    claimFence: bigint("claim_fence", { mode: "number" }).default(0).notNull(),
     attempts: integer("attempts").default(0).notNull(),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
       .defaultNow()
@@ -656,6 +659,11 @@ export const creativeJobs = pgTable(
       "creative_jobs_result_check",
       sql`(${table.executionState} = 'output_verified') = (${table.resultManifest} IS NOT NULL)`,
     ),
+    check("creative_jobs_claim_fence_check", sql`${table.claimFence} >= 0`),
+    check(
+      "creative_jobs_lease_pair_check",
+      sql`(${table.leaseToken} IS NULL) = (${table.leaseUntil} IS NULL)`,
+    ),
     check(
       "creative_jobs_materialization_intents_check",
       sql`jsonb_typeof(${table.materializationIntents}) = 'object'`,
@@ -671,6 +679,101 @@ export const creativeJobs = pgTable(
     check(
       "creative_jobs_output_quota_reservation_check",
       sql`${table.outputQuotaState} NOT IN ('reserved','commit_pending','committed') OR ${table.outputQuotaReservationId} IS NOT NULL`,
+    ),
+  ],
+);
+
+/** Append-only provider/storage observations used as terminal quota evidence. */
+export const creativeGenerationReceipts = pgTable(
+  "creative_generation_receipts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    jobId: uuid("job_id").notNull(),
+    receiptType: varchar("receipt_type", { length: 32 }).notNull(),
+    attemptKey: varchar("attempt_key", { length: 220 }),
+    claimFence: bigint("claim_fence", { mode: "number" }).notNull(),
+    claimToken: uuid("claim_token").notNull(),
+    providerKey: varchar("provider_key", { length: 80 }),
+    providerClientRef: text("provider_client_ref"),
+    providerExternalId: text("provider_external_id"),
+    objectKey: text("object_key"),
+    objectVersion: text("object_version"),
+    providerRequestId: varchar("provider_request_id", { length: 200 }),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    receiptHash: varchar("receipt_hash", { length: 64 }).notNull(),
+    receiptSequence: bigserial("receipt_sequence", {
+      mode: "number",
+    }).notNull(),
+    createdAt: time("created_at"),
+  },
+  (table) => [
+    unique("creative_generation_receipts_workspace_id_uq").on(
+      table.workspaceId,
+      table.id,
+    ),
+    unique("creative_generation_receipts_scope_id_uq").on(
+      table.workspaceId,
+      table.jobId,
+      table.id,
+    ),
+    unique("creative_generation_receipts_receipt_sequence_key").on(
+      table.receiptSequence,
+    ),
+    foreignKey({
+      name: "creative_generation_receipts_job_fk",
+      columns: [table.workspaceId, table.jobId],
+      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+    }),
+    index("creative_generation_receipts_job_type_idx").on(
+      table.workspaceId,
+      table.jobId,
+      table.receiptType,
+      table.createdAt,
+    ),
+    uniqueIndex("creative_generation_receipts_attempt_event_uq")
+      .on(table.workspaceId, table.jobId, table.receiptType, table.attemptKey)
+      .where(sql`${table.attemptKey} IS NOT NULL`),
+    uniqueIndex("creative_generation_receipts_dispatch_exclusion_uq")
+      .on(table.workspaceId, table.jobId, table.receiptType)
+      .where(
+        sql`${table.receiptType} IN ('dispatch_intent','never_dispatched')`,
+      ),
+    check(
+      "creative_generation_receipts_type_check",
+      sql`${table.receiptType} IN ('dispatch_intent','provider_observation','never_dispatched','output_rejected','output_put_intent','output_put_confirmed','output_put_failed','output_put_unknown','output_delete_intent','output_delete_confirmed','terminal_proof')`,
+    ),
+    check(
+      "creative_generation_receipts_fence_check",
+      sql`${table.claimFence} > 0`,
+    ),
+    check(
+      "creative_generation_receipts_hash_check",
+      sql`${table.receiptHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "creative_generation_receipts_payload_check",
+      sql`jsonb_typeof(${table.payload}) = 'object'`,
+    ),
+    check(
+      "creative_generation_receipts_never_dispatched_check",
+      sql`${table.receiptType} <> 'never_dispatched' OR (${table.providerKey} IS NULL AND ${table.providerClientRef} IS NULL AND ${table.providerExternalId} IS NULL AND ${table.attemptKey} IS NULL)`,
+    ),
+    check(
+      "creative_generation_receipts_attempt_check",
+      sql`${table.receiptType} NOT IN ('output_rejected','output_put_intent','output_put_confirmed','output_put_failed','output_put_unknown','output_delete_intent','output_delete_confirmed','provider_observation') OR (${table.attemptKey} IS NOT NULL AND length(${table.attemptKey}) BETWEEN 1 AND 220)`,
+    ),
+    check(
+      "creative_generation_receipts_provider_observation_check",
+      sql`${table.receiptType} <> 'provider_observation' OR (${table.providerKey} IS NOT NULL AND ${table.providerClientRef} IS NOT NULL AND ${table.providerExternalId} IS NOT NULL)`,
+    ),
+    check(
+      "creative_generation_receipts_output_rejected_check",
+      sql`${table.receiptType} <> 'output_rejected' OR (${table.providerKey} IS NOT NULL AND ${table.providerClientRef} IS NOT NULL AND ${table.providerExternalId} IS NOT NULL AND ${table.attemptKey} IS NOT NULL)`,
+    ),
+    check(
+      "creative_generation_receipts_terminal_attempt_check",
+      sql`${table.receiptType} <> 'terminal_proof' OR ${table.attemptKey} IS NOT NULL`,
     ),
   ],
 );

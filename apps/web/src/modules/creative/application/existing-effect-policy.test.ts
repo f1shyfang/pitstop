@@ -35,6 +35,35 @@ describe("revoked initiator existing-effect policy", () => {
     );
   });
 
+  it("only completes a failed original dispatch after durable terminal evidence exists", () => {
+    const failed = job({
+      execution_state: "failed_definitive",
+      settlement_state: "release_pending",
+      has_terminal_failure_receipt: true,
+    });
+    const originalDispatch = work("dispatch", "creative:job:dispatch");
+    expect(
+      existingEffectIsEligible(failed, originalDispatch, "outbox_complete"),
+    ).toBe(true);
+    expect(
+      existingEffectIsEligible(failed, originalDispatch, "provider_result"),
+    ).toBe(false);
+    expect(
+      existingEffectIsEligible(
+        { ...failed, has_terminal_failure_receipt: false },
+        originalDispatch,
+        "outbox_complete",
+      ),
+    ).toBe(false);
+    expect(
+      existingEffectIsEligible(
+        failed,
+        work("dispatch", "creative:other-job:dispatch"),
+        "outbox_complete",
+      ),
+    ).toBe(false);
+  });
+
   it("requires the matching persisted provider operation before polling or recording output", () => {
     const submitted = job({
       execution_state: "running",

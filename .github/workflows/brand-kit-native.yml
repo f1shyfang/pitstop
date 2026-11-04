@@ -127,11 +127,13 @@ jobs:
           PILOT_STORAGE_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
           PILOT_CREATIVE_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
           PILOT_GENERATED_OUTPUT_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          CREATIVE_TERMINAL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: >-
           pnpm --filter @repo/web exec vitest run
           src/modules/billing/infrastructure/pilot-storage-quota.postgres.integration.test.ts
           src/modules/billing/infrastructure/pilot-generated-output-quota.postgres.integration.test.ts
           src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts
+          src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts
           --no-file-parallelism
       - name: Planning PostgreSQL repository and relay regressions
         run: >-

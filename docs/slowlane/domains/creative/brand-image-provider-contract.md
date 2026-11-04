@@ -1,12 +1,12 @@
 # Brand reference image provider contract
 
-Status: provider contract slice only. The feature remains disabled by default and has no live acceptance evidence.
+Status: the bounded image contract is composed through the [job-bound terminal runtime](generated-output-terminal-runtime.md). It remains unavailable without all explicit provider/storage/decoder/runner gates and has no live provider acceptance evidence.
 
 ## Pinned provider capability
 
 Replicate's official immutable `black-forest-labs/flux-kontext-pro` version is pinned to `64734fe9bb527757ee720f64e35cf8266a8f48449f6ee7722fb2dec26a7a0476`. Its documented input uses `prompt`, `input_image`, `aspect_ratio`, and `seed`, and returns one output URI. The adapter maps the prompt and options through the existing configured-version path, and maps a materialized image only to `input.input_image`.
 
-The capability is opt-in using `allowBrandReference: true` for the exact `replicate-brand-image` key, image operation, and pinned version. The environment factory registers that model only when `CREATIVE_REPLICATE_BRAND_REFERENCE_ENABLED=enabled`; no arbitrary model/version can enable media. Existing image and video configurations remain text-only. Pinned image submission rejects predictions that return more than one output URI. Poll lookup has no model context in this adapter, so the runner must enforce the one-output envelope before materializing a polled result.
+The capability is opt-in using `allowBrandReference: true` for the exact `replicate-brand-image` key, image operation, and pinned version. The environment factory registers that model only when `CREATIVE_REPLICATE_BRAND_REFERENCE_ENABLED=enabled`; no arbitrary model/version can enable media. Existing image and video configurations remain text-only. The adapter preserves authenticated provider success and the raw output count, while the runner rejects any prediction that does not have exactly one usable URI before PUT. Poll lookup has no model context in this adapter, so the runner applies the same one-output check before materializing a polled result.
 
 ## Transient reference DTO and bounds
 

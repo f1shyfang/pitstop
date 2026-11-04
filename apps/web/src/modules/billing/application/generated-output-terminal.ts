@@ -77,6 +77,7 @@ export interface GeneratedOutputTerminalEvidenceBinding {
     claim: GeneratedOutputClaim,
     outcome: "capture" | "release",
   ): Promise<GeneratedOutputTerminalProof>;
+  /** Project only the job byte-quota state; delivery and credits are finalized later on the same AppTx. */
   projectTerminal(
     tx: AppTx,
     proof: GeneratedOutputTerminalProof,

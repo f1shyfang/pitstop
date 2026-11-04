@@ -1,7 +1,9 @@
 import { createHash, createHmac } from "node:crypto";
 import {
   DeleteObjectCommand,
+  type DeleteObjectCommandOutput,
   PutObjectCommand,
+  type PutObjectCommandOutput,
   S3Client,
   type S3ClientConfig,
 } from "@aws-sdk/client-s3";
@@ -165,16 +167,18 @@ export function createS3GeneratedOutputStorage(
     return `${STORAGE_PREFIX}/${input.workspaceId}/generated-output/${identity}`;
   }
 
-  async function sendOnce<T>(
+  async function sendOnce(
     command: PutObjectCommand | DeleteObjectCommand,
-  ): Promise<T> {
+  ): Promise<PutObjectCommandOutput | DeleteObjectCommandOutput> {
     const controller = new AbortController();
     const timeout = setTimeout(
       () => controller.abort(new Error("Storage request timed out.")),
       REQUEST_TIMEOUT_MS,
     );
     try {
-      return (await s3.send(command, { abortSignal: controller.signal })) as T;
+      return (await s3.send(command, { abortSignal: controller.signal })) as
+        | PutObjectCommandOutput
+        | DeleteObjectCommandOutput;
     } finally {
       clearTimeout(timeout);
     }
@@ -208,7 +212,7 @@ export function createS3GeneratedOutputStorage(
       const checksum = createHash("sha256").update(input.bytes).digest("hex");
       if (checksum !== input.checksumSha256)
         validation("Generated output checksum does not match its bytes.");
-      let result: Awaited<ReturnType<typeof s3.send>>;
+      let result: PutObjectCommandOutput | DeleteObjectCommandOutput;
       try {
         result = await sendOnce(
           new PutObjectCommand({
@@ -282,7 +286,7 @@ export function createS3GeneratedOutputStorage(
         validation(
           "Generation object key, workspace, attempt, and version token do not match.",
         );
-      let result: Awaited<ReturnType<typeof s3.send>>;
+      let result: PutObjectCommandOutput | DeleteObjectCommandOutput;
       try {
         result = await sendOnce(
           new DeleteObjectCommand({
