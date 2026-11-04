@@ -5767,6 +5767,18 @@
             "controlledtransport/durablemap is not native orbrowserresponse-loss proof",
             "no reload/remount/crosstab guarantee"
           ]
+        },
+        {
+          "pr": 96,
+          "head": "1be3a5609cb5922163c2769761854b077d0fa54c",
+          "status": "fresh_browser_pass_current_ci_pending",
+          "evidence": "mvp-workspace-grant-browser-summary-20261105.md",
+          "local_evidence": "fresh0workspace/15migration realClerkTEST UI2creates/rename/switch/reload/third409,exactSQL2grants/slots/provenance;allcleanupPASS",
+          "limits": [
+            "specificnativefailurestagesnotexhaustive",
+            "PR97 defaultcollectorintegrationpending",
+            "fullG01existinggrantrecoveryunfinished"
+          ]
         }
       ]
     },
