@@ -2,10 +2,11 @@
 
 - [x] Read principles and ground the next backend gap.
 - [x] Capture baseline and freeze cursor semantics with independent review.
-- [ ] Reproduce skipped events through the actual bound feed route.
-- [ ] Correct continuation cursor without changing SQL, authentication or response shape.
+- [x] Reproduce skipped events through the actual bound feed route.
+- [x] Correct continuation cursor without changing SQL, authentication or response shape.
 - [ ] Independently verify traversal, append, empty polling and retention behavior.
-- [ ] Merge76 after exact-head CI passes; rebase onto the confirmed main merge.
+- [x] Merge76 after exact-head CI passes.
+- [ ] Rebase onto confirmed main merge and complete fresh review/CI.
 - [ ] Run integrated regressions/types/lint, independent artifact audit and publish.
 
 Predicate: five events requested with limit2 are delivered as [1,2], [3,4], [5] without skipping; watermark remains observed head while cursor advances only through emitted events. Empty normal pages retain the input position. Legacy resync snapshots retain watermark cursor semantics. Current membership, tenant scope, private headers and no durable GET effects remain valid.
