@@ -55,6 +55,8 @@ let radarExcerpt: string | null = null;
 let failRadarAccess = false;
 let holdNextRadarRead = false;
 let releaseHeldRadar: (() => void) | null = null;
+let bootstrapDelay = 0;
+let audienceReadDelay = 0;
 
 function response(data: unknown, status = 200) {
   return new Response(JSON.stringify({ data, meta: { requestId: "test" } }), {
@@ -84,6 +86,8 @@ beforeEach(() => {
   failRadarAccess = false;
   holdNextRadarRead = false;
   releaseHeldRadar = null;
+  bootstrapDelay = 0;
+  audienceReadDelay = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -92,7 +96,9 @@ beforeEach(() => {
       const body = typeof init?.body === "string" ? init.body : "";
       const headers = new Headers(init?.headers);
       calls.push({ path, method, body, key: headers.get("Idempotency-Key") });
-      if (path === "/api/identity/bootstrap")
+      if (path === "/api/identity/bootstrap") {
+        if (bootstrapDelay)
+          await new Promise((resolve) => setTimeout(resolve, bootstrapDelay));
         return response({
           actor,
           workspaces: workspaceRows,
@@ -100,6 +106,7 @@ beforeEach(() => {
           preferenceVersion: 1,
           nextWorkspaceCursor: null,
         });
+      }
       if (path === "/api/identity/me/preferences")
         return response({ preferences: { version: 2 } });
       if (
@@ -189,8 +196,13 @@ beforeEach(() => {
         );
         return response({ id, archived: true });
       }
-      if (path.endsWith("/audiences") && method === "GET")
+      if (path.endsWith("/audiences") && method === "GET") {
+        if (audienceReadDelay)
+          await new Promise((resolve) =>
+            setTimeout(resolve, audienceReadDelay),
+          );
         return response({ setVersion: 1, items: audiences.get(workspaceId) });
+      }
       if (path.endsWith("/audiences") && method === "PUT") {
         const input = JSON.parse(body) as {
           items: Array<Record<string, unknown>>;
@@ -497,48 +509,70 @@ describe("workspace-backed Intelligence clients", () => {
     expect(screen.queryByText("Pre-redaction excerpt")).toBeNull();
   });
 
-  it("keeps audience edits as a draft until one atomic Done and supports discard", async () => {
-    const notify = vi.fn();
-    renderClient(<AudienceClient notify={notify} />);
-    await screen.findByLabelText("New audience");
-    fireEvent.change(screen.getByLabelText("New audience"), {
-      target: { value: "Working draft" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
-    expect(
-      (screen.getByLabelText("Audience name") as HTMLInputElement).value,
-    ).toBe("Working draft");
-    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-    expect(screen.queryByLabelText("Audience name")).toBeNull();
-    expect(
-      calls.some(
-        (call) => call.method === "PUT" && call.path.endsWith("/audiences"),
-      ),
-    ).toBe(false);
-
-    fireEvent.change(screen.getByLabelText("New audience"), {
-      target: { value: "Audience one" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
-    fireEvent.change(screen.getByLabelText("New audience"), {
-      target: { value: "Audience two" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    await waitFor(() =>
+  it.each([
+    [0, 0],
+    [50, 0],
+    [0, 50],
+    [50, 50],
+  ])(
+    "keeps audience edits as a draft until one atomic Done and supports discard (bootstrap %ims, audience read %ims)",
+    async (bootstrapLatency, audienceLatency) => {
+      bootstrapDelay = bootstrapLatency;
+      audienceReadDelay = audienceLatency;
+      const notify = vi.fn();
+      renderClient(<AudienceClient notify={notify} />);
+      // The form briefly appears after the pre-bootstrap request is rejected.
+      // Wait for the authenticated audience read before making draft edits.
+      await waitFor(() => {
+        expect(screen.getByTestId("workspace-status").textContent).toBe(
+          "ready",
+        );
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(
+          (screen.getByLabelText("New audience") as HTMLInputElement).disabled,
+        ).toBe(false);
+      });
+      fireEvent.change(screen.getByLabelText("New audience"), {
+        target: { value: "Working draft" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
       expect(
-        calls.filter(
+        (screen.getByLabelText("Audience name") as HTMLInputElement).value,
+      ).toBe("Working draft");
+      fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+      expect(screen.queryByLabelText("Audience name")).toBeNull();
+      expect(
+        calls.some(
           (call) => call.method === "PUT" && call.path.endsWith("/audiences"),
         ),
-      ).toHaveLength(1),
-    );
-    expect(
-      JSON.parse(
-        calls.find((call) => call.method === "PUT")?.body ?? "{}",
-      ).items.map((item: { name: string }) => item.name),
-    ).toEqual(["Audience one", "Audience two"]);
-    expect(notify).toHaveBeenCalledWith("Audiences saved");
-  });
+      ).toBe(false);
+
+      fireEvent.change(screen.getByLabelText("New audience"), {
+        target: { value: "Audience one" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+      fireEvent.change(screen.getByLabelText("New audience"), {
+        target: { value: "Audience two" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Done" }));
+      await waitFor(() =>
+        expect(
+          calls.filter(
+            (call) => call.method === "PUT" && call.path.endsWith("/audiences"),
+          ),
+        ).toHaveLength(1),
+      );
+      expect(
+        JSON.parse(
+          calls.find((call) => call.method === "PUT")?.body ?? "{}",
+        ).items.map((item: { name: string }) => item.name),
+      ).toEqual(["Audience one", "Audience two"]);
+      await waitFor(() =>
+        expect(notify).toHaveBeenCalledWith("Audiences saved"),
+      );
+    },
+  );
 
   it("discards a late workspace-A response after switching to workspace B", async () => {
     holdWorkspaceA = true;

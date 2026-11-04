@@ -1,0 +1,1 @@
+Score each0-2:1 exact unreviewed-only domain boundary;2 fresh auth+actor/intent replay+tenant isolation;3 transactional CAS/history/rollback concurrency;4 minimal deep interface compatible current conventions;5 meaningful bounded portable/native proof. Compare whole shapes, choose one base and explicit grafts; avoid new frameworks/schema.

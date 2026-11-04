@@ -4,9 +4,11 @@ import { readJson } from "@/lib/api/validation";
 import { publishingModes } from "../contracts";
 import { PublishingError } from "../domain/errors";
 import {
+  cancelPlacement,
   confirmPlacement,
   placementSchedulingOptions,
   reviewPlacement,
+  reviewPlacementReschedule,
 } from "../scheduling-composition";
 
 function workspaceId(request: Request) {
@@ -76,6 +78,42 @@ export async function placementConfirmHandler(request: Request) {
           placementId: z.string().uuid(),
           expectedRevision: z.number().int().positive(),
           reviewDigest: z.string().regex(/^[a-f0-9]{64}$/),
+        })
+        .strict(),
+    ),
+  );
+}
+export async function placementRescheduleReviewHandler(request: Request) {
+  return reviewPlacementReschedule(
+    workspaceId(request),
+    await readJson(
+      request,
+      z
+        .object({
+          requestKey: z.string().uuid(),
+          placementId: z.string().uuid(),
+          expectedRevision: z.number().int().positive(),
+          localDateTime: z.string().min(16).max(40),
+          timeZone: z.string().min(1).max(64),
+          chosenOffset: z
+            .string()
+            .regex(/^[+-][0-9]{2}:[0-9]{2}$/)
+            .optional(),
+        })
+        .strict(),
+    ),
+  );
+}
+export async function placementCancelHandler(request: Request) {
+  return cancelPlacement(
+    workspaceId(request),
+    await readJson(
+      request,
+      z
+        .object({
+          requestKey: z.string().uuid(),
+          placementId: z.string().uuid(),
+          expectedRevision: z.number().int().positive(),
         })
         .strict(),
     ),

@@ -53,10 +53,31 @@ export type PlacementConfirmRequest = {
   expectedRevision: number;
   reviewDigest: string;
 };
+export type PlacementRescheduleReviewRequest = {
+  requestKey: string;
+  placementId: string;
+  expectedRevision: number;
+  localDateTime: string;
+  timeZone: string;
+  chosenOffset?: string;
+};
+export type PlacementRescheduleReviewResult = PlacementReviewResult & {
+  state: "draft";
+};
 export type PlacementConfirmResult = {
   placementId: string;
   revision: number;
   state: "scheduled";
   scheduledAt: string;
   jobId: string;
+};
+export type PlacementCancelRequest = {
+  requestKey: string;
+  placementId: string;
+  expectedRevision: number;
+};
+export type PlacementCancelResult = {
+  placementId: string;
+  revision: number;
+  state: "cancelled";
 };

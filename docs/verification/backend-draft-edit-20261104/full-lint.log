@@ -1,0 +1,339 @@
+src/app/api/brand/[workspaceId]/context/route.ts:37:26 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    35 │           const page = await mediaService.list({
+    36 │             workspaceId: authorizedId,
+  > 37 │             transaction: transaction!,
+       │                          ^^^^^^^^^^^^
+    38 │           });
+    39 │           media = page.items;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/context/route.ts:43:57 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    41 │           pronunciationMedia = (
+    42 │             await mediaService.list(
+  > 43 │               { workspaceId: authorizedId, transaction: transaction! },
+       │                                                         ^^^^^^^^^^^^
+    44 │               { usage: "pronunciation", limit: 1 },
+    45 │             )
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/media/[linkId]/route.ts:45:24 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    43 │       return mediaService.classify(
+    44 │         {
+  > 45 │           transaction: transaction!,
+       │                        ^^^^^^^^^^^^
+    46 │           workspaceId: authorizedId,
+    47 │           actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/media/[linkId]/route.ts:90:24 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    88 │       return mediaService.detach(
+    89 │         {
+  > 90 │           transaction: transaction!,
+       │                        ^^^^^^^^^^^^
+    91 │           workspaceId: authorizedId,
+    92 │           actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/media/order/route.ts:44:24 lint/style/noNonNullAssertion ━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    42 │       return mediaService.order(
+    43 │         {
+  > 44 │           transaction: transaction!,
+       │                        ^^^^^^^^^^^^
+    45 │           workspaceId: authorizedId,
+    46 │           actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/media/route.ts:47:51 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    45 │         throw new BrandError("validation", "Media filter is invalid.", 400);
+    46 │       return mediaService.list(
+  > 47 │         { workspaceId: authorizedId, transaction: transaction! },
+       │                                                   ^^^^^^^^^^^^
+    48 │         query.data,
+    49 │       );
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/media/route.ts:88:24 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    86 │       return mediaService.attach(
+    87 │         {
+  > 88 │           transaction: transaction!,
+       │                        ^^^^^^^^^^^^
+    89 │           workspaceId: authorizedId,
+    90 │           actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/pronunciation/route.ts:48:22 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    46 │         );
+    47 │       const context = {
+  > 48 │         transaction: transaction!,
+       │                      ^^^^^^^^^^^^
+    49 │         workspaceId: authorizedId,
+    50 │         actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/pronunciation/route.ts:135:22 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    133 │         idempotencyKey: key,
+    134 │         expectedRevision: parsed.data.expectedRevision,
+  > 135 │         transaction: transaction!,
+        │                      ^^^^^^^^^^^^
+    136 │       };
+    137 │       const confirmationReceipt =
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/refresh/[jobId]/route.ts:41:61 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    39 │           503,
+    40 │         );
+  > 41 │       const job = await extraction.get(authorizedId, jobId, transaction!);
+       │                                                             ^^^^^^^^^^^^
+    42 │       return {
+    43 │         id: job.id,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/refresh/[jobId]/route.ts:99:51 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+     97 │         selectedSuggestionIds: parsed.data.selectedSuggestionIds,
+     98 │       };
+   > 99 │       const replay = await extraction.findReceipt(transaction!, {
+        │                                                   ^^^^^^^^^^^^
+    100 │         workspaceId: authorizedId,
+    101 │         actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/refresh/[jobId]/route.ts:109:61 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    107 │       if (replay)
+    108 │         return { ...(replay as Record<string, unknown>), replayed: true };
+  > 109 │       const job = await extraction.get(authorizedId, jobId, transaction!);
+        │                                                             ^^^^^^^^^^^^
+    110 │       if (
+    111 │         job.status !== "succeeded" ||
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/refresh/[jobId]/route.ts:153:38 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    151 │       });
+    152 │       if (!result.replayed)
+  > 153 │         await extraction.markApplied(transaction!, {
+        │                                      ^^^^^^^^^^^^
+    154 │           workspaceId: authorizedId,
+    155 │           jobId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/refresh/[jobId]/route.ts:199:51 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    197 │       const key = idempotencyKey(request);
+    198 │       const payload = { jobId, jobRevision: parsed.data.jobRevision };
+  > 199 │       const replay = await extraction.findReceipt(transaction!, {
+        │                                                   ^^^^^^^^^^^^
+    200 │         workspaceId: authorizedId,
+    201 │         actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/refresh/[jobId]/route.ts:209:61 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    207 │       if (replay)
+    208 │         return { ...(replay as Record<string, unknown>), replayed: true };
+  > 209 │       const job = await extraction.get(authorizedId, jobId, transaction!);
+        │                                                             ^^^^^^^^^^^^
+    210 │       if (job.jobRevision !== parsed.data.jobRevision)
+    211 │         throw conflictError(
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/refresh/[jobId]/route.ts:221:32 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    219 │           "Brand knowledge changed. Reload before dismissing.",
+    220 │         );
+  > 221 │       await extraction.dismiss(transaction!, {
+        │                                ^^^^^^^^^^^^
+    222 │         workspaceId: authorizedId,
+    223 │         jobId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/refresh/[jobId]/route.ts:232:37 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    230 │         replayed: false,
+    231 │       };
+  > 232 │       await extraction.storeReceipt(transaction!, {
+        │                                     ^^^^^^^^^^^^
+    233 │         workspaceId: authorizedId,
+    234 │         actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/refresh/route.ts:49:22 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    47 │         expectedRevision: parsed.data.expectedRevision,
+    48 │         idempotencyKey: idempotencyKey(request),
+  > 49 │         transaction: transaction!,
+       │                      ^^^^^^^^^^^^
+    50 │       });
+    51 │       if (result.decision.admitted)
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/globals.css:279:1 lint/style/noDescendingSpecificity ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Descending specificity selector found. This selector specificity is (0, 1, 0)
+  
+    277 │   font-size: 13px;
+    278 │ }
+  > 279 │ .tag {
+        │ ^^^^
+    280 │   display: inline-flex;
+    281 │   align-items: center;
+  
+  i This selector specificity is (0, 2, 0)
+  
+    260 │   color: var(--accent);
+    261 │ }
+  > 262 │ .nav-link .tag {
+        │ ^^^^^^^^^^^^^^
+    263 │   margin-left: auto;
+    264 │   font-size: 11px;
+  
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+src/app/globals.css:451:1 lint/style/noDescendingSpecificity ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Descending specificity selector found. This selector specificity is (0, 1, 1)
+  
+    449 │   overflow-wrap: anywhere;
+    450 │ }
+  > 451 │ .account-menu > svg {
+        │ ^^^^^^^^^^^^^^^^^^^
+    452 │   margin-left: auto;
+    453 │ }
+  
+  i This selector specificity is (0, 2, 1)
+  
+    257 │   background: #f1eee8;
+    258 │ }
+  > 259 │ .nav-link.active > svg {
+        │ ^^^^^^^^^^^^^^^^^^^^^^
+    260 │   color: var(--accent);
+    261 │ }
+  
+  i Descending specificity selector may not be applied. Consider rearranging the order of the selectors. See MDN web docs for more details.
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 733.
+Checked 943 files in 775ms. No fixes applied.
+Found 727 warnings.
+Found 26 infos.
