@@ -1,6 +1,6 @@
 # Account summary verification
 
-Status: VERIFIED locally; final artifact audit and publication pending. New-head CI/build remains pending.
+Status: VERIFIED locally; published as PR76 (https://github.com/f1shyfang/fastlane-proj/pull/76). New-head CI/build remains pending.
 
 ## Result
 
@@ -24,7 +24,7 @@ The independent final suite passed four cases (contract-green.log): exact seven-
 
 The implementation worker passed 48 focused tests covering the new regression, existing bound routes, Planning account options and scheduling (fix-focused.log). Root Next type generation and TypeScript passed (root-types.log); full web Biome passed 959 files with727 existing warnings and 26 infos (root-lint.log). Generated next-env.d.ts was restored. Initial worker checks without generated route types could not resolve RouteContext; normal typegen resolved that prerequisite without source changes.
 
-Independent gpt-6.1-sol exact source/test review passed 5a5399f7, including the 12-line source diff and 313-line bound regression suite. Root affected-suite verification passed 232 tests in 34 files, with 15 skipped and 4 TODOs (root-portable.log). Skips are not passes. Final artifact audit pending. Retained logs are actual command output, with trailing whitespace trimmed only.
+Independent gpt-6.1-sol exact source/test review passed 5a5399f7, including the 12-line source diff and 313-line bound regression suite. Root affected-suite verification passed 232 tests in 34 files, with 15 skipped and 4 TODOs (root-portable.log). Skips are not passes. Independent gpt-6.1-sol artifact audit passed with notes at 60f7d1ca. Retained logs are actual command output, with trailing whitespace trimmed only.
 
 ## Proof boundaries and remaining work
 

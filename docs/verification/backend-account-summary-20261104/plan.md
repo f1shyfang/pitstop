@@ -7,7 +7,7 @@
 - [x] Independently verify capability reasons, tenant admission, privacy and read-only behavior.
 - [x] Merge74 only after exact-head CI passes; rebase this increment onto confirmed main.
 - [x] Run integrated regressions, types and lint.
-- [ ] Complete independent evidence audit and publish.
+- [x] Complete independent evidence audit and publish PR76.
 
 Predicate: authenticated account-list responses contain exactly id/provider/displayName/handle/status/grantedScopes/capabilities, with no modeCapabilities or vault key/expiry/revocation metadata. Existing capabilities, array contract, current-member admission and internal scheduling/Planning consumers remain valid. No new storage effects. No pagination/UI/schema/provider changes.
 
