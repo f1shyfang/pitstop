@@ -353,8 +353,9 @@ try {
           .getByText(organization.name, { exact: true })
           .isVisible()
           .catch(() => false)),
+      { timeout: completedEmailOtp ? 30000 : 5000 },
     )
-    .toBeTruthy({ timeout: completedEmailOtp ? 30000 : undefined });
+    .toBeTruthy();
   if (new URL(page.url()).pathname.startsWith("/sign-in"))
     await page.getByText(organization.name, { exact: true }).click();
   phase = "wait for authenticated app navigation";
