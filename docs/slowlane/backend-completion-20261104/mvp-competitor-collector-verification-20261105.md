@@ -17,13 +17,16 @@ New `pilot-capacity-evidence.test.ts` covers the production collector under the 
 
 ## Red/green evidence
 
-The first native run before the source change had the injected unsupported-result case **resolve successfully** with a committed opening meter showing `state=verified`, `used=0`, `held=0` for the empty test workspace. That reproduced the false-empty defect through the issued central-runner permit. The other failure in that run was a test assertion using camelCase instead of the persisted snake_case provenance field and was corrected.
+The baseline was made concrete with one genuine competitor row in the tested workspace. The test asserted that row existed immediately before the central runner call, then replaced only the competitor SELECT result with `{ unexpectedDriverResult: true }` while the runner's real permit was live.
 
-After the fail-closed fix, the focused native test command passed **1 file / 3 tests, no skips**. After adding exact 200/201 source-page boundary probes and correcting the test typing, it passed again.
+For the red reproduction only, I temporarily restored the original `rows()` fallback (`return []`) and its original manifest SHA-256 `262f88cf4b83c8eea1b7501cf69183745fed0962a5f76357e2db9a0590e24bc0`, and changed the temporary assertion to expect one used unit. The focused native case failed with `actual source row count=1: expected '0' to be '1'` (received used total `0`). This shows a real source row was omitted and certified empty. I then restored the fail-closed behavior, manifest hash, and committed-test assertion.
+
+With the fix restored, the same unsupported result shape rejects with `intelligence_pilot_source_result_invalid` and the transaction leaves zero grant/header/enrollment-intent rows. The final full native test file passed **1 file / 3 tests, no skips**. The other initial assertion issue (camelCase versus persisted snake_case provenance) was corrected before the final runs.
 
 ## Commands and results
 
-- From `apps/web`: `PILOT_COMPETITOR_CAPACITY_TEST_DATABASE_URL='postgresql://backend_test@127.0.0.1:55484/test_identitycanonical_20261105' ./node_modules/.bin/vitest run src/modules/intelligence/infrastructure/pilot-capacity-evidence.test.ts` — **passed, 1 file / 3 tests, no skips**, final run 11.09s.
+- From `apps/web`: `PILOT_COMPETITOR_CAPACITY_TEST_DATABASE_URL='postgresql://backend_test@127.0.0.1:55484/test_identitycanonical_20261105' ./node_modules/.bin/vitest run src/modules/intelligence/infrastructure/pilot-capacity-evidence.test.ts` — **passed, 1 file / 3 tests, no skips**, final seeded-red/green run 7.18s.
+- For the temporary baseline only, same environment and Vitest file with `-t 'fails closed when a central-runner-issued collector query returns an unsupported driver shape'` — **expected red, 1 failed / 2 skipped**, showing source count 1 but used count 0; the current fail-closed source and matching hash were immediately restored after the baseline run.
 - From `apps/web`: `../../node_modules/.bin/biome check src/modules/intelligence/infrastructure/pilot-capacity-evidence.test.ts src/modules/intelligence/infrastructure/pilot-capacity-source.json` — **passed**.
 - From `apps/web`: `./node_modules/.bin/tsc --noEmit --pretty false` — **passed**.
 - From `apps/web`: `git diff --check` over the three owned paths — **passed**.

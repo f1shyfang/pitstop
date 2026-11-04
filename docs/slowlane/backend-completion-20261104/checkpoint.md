@@ -128,3 +128,10 @@ Collectorworker reproduced unknowndriverresult silentlycertifying0 with actualis
 
 
 Workspaceauthorfinalreport complete; root stopped nowidleauthor turn to free4slotlimit. Fresh Sol reviewer mvp_workspace_grant_fresh_review now active on470e9334/PR96. Capacitycollector owns3filecommitlease and rootrequested nonemptyunknownresultred (priorfixtureempty); capacityfixworker retains runtime/nativefiles and noindexlease. Nextafterreview: realbrowser focusedcreation/2slots/thirddeny +fulllegacyidentity-smoke sixactors, withsource/runtimeattestation; uncertain-responseclientretryplan awaits review+worker in preparedcleanbranch.
+
+
+PR96 exact470e9334 CIquality FAILED (nativefixture actualserveraddress identitycheck underDocker); image/nativebrandchecksPASS. /tmp/pr96-quality-470e9334-failed-20261105.log retained; finalindependentreview alsofound CIhealthmustinstall BOTH vector+pgcrypto public beforefixturepreflight and syntheticemaillocalparts70–78bytes. Authorfixesownedci.yml/setup.spec.mjs/nativeIdentityfixture guard with exactGITHUB_ACTIONS service exception; no broadremoteallowlist orskips. Rootstoppedoldwatch43277 exit1. Freshdelta review/currentCIrequiredafterfix.
+
+BrowserLuna mvp_workspace_browser_verification active, reviewedplanGO for NEW workspace-pilot-create.mjs implementationonly, runGO awaitingfinalintegratedpin. JourneyA freshcanonicalcontrol isolation; JourneyB exactlegacyrunner DB31226 confirmedrootread-only (29retainedworkspaces,0grants,1policy,publicextensions). Port3200free atcheck. Approvednew6purposeactors andownedattestedstart only; preserveold29rows andlabelpersistentdedicatedDB notgloballyempty. No targetguardedits/fakeattestation.
+
+Collector final66d2cea6 committed3ownedpaths; strengthened red actualsource1 butoldcollectorused0, thenfixedgreen3/3/no skips, exact200/201 and205multipage, sourcehashf89ecb...a453 coherent. Capacitywriter nowownsgitindexlease forremaining3files; freshreviewawaitsfinalfinitecoverage matrix.
