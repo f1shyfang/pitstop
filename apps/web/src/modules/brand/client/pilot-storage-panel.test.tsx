@@ -474,7 +474,8 @@ describe("pilot storage panel", () => {
       return Promise.resolve(missingCompetitorBinding);
     });
 
-    const view = render(<PilotStoragePanel />);
+    const notify = vi.fn();
+    const view = render(<Brand path="/brand" notify={notify} />);
     await screen.findByRole("heading", {
       name: "Restore competitor capacity tracking",
     });
@@ -489,9 +490,9 @@ describe("pilot storage panel", () => {
 
     harness.workspace.status = "loading";
     harness.workspace.generation += 1;
-    view.rerender(<PilotStoragePanel />);
+    view.rerender(<Brand path="/brand" notify={notify} />);
     harness.workspace.status = "ready";
-    view.rerender(<PilotStoragePanel />);
+    view.rerender(<Brand path="/brand" notify={notify} />);
     await screen.findByRole("heading", {
       name: "Restore competitor capacity tracking",
     });

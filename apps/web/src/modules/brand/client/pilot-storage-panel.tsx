@@ -58,6 +58,8 @@ export function PilotStoragePanel() {
   const { request } = useWorkspaceApi();
   const workspaceId = workspace.selectedWorkspace?.id ?? "";
   const workspaceRole = workspace.selectedWorkspace?.role;
+  const actorId = workspace.actor?.id ?? "";
+  const intentScope = JSON.stringify([actorId, workspaceId]);
   const scope = `${workspace.generation}:${workspace.actor?.id ?? ""}:${workspaceId}`;
   const enabled = workspace.status === "ready" && Boolean(workspaceId);
   const [query, setQuery] = useState<QueryState>({
@@ -65,10 +67,10 @@ export function PilotStoragePanel() {
     status: enabled ? "loading" : "unavailable",
   });
   const [acknowledged, setAcknowledged] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingScope, setSubmittingScope] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [refreshError, setRefreshError] = useState("");
-  const operationId = useRef<string | null>(null);
+  const enrollmentOperations = useRef(new Map<string, string>());
   const recoveryOperations = useRef(new Map<string, string>());
   const [recoveryAcknowledged, setRecoveryAcknowledged] = useState(false);
   const [recoveryPendingAttempt, setRecoveryPendingAttempt] = useState<{
@@ -83,12 +85,16 @@ export function PilotStoragePanel() {
   const [recoveryConflictIntentScope, setRecoveryConflictIntentScope] =
     useState<string | null>(null);
   const requestSequence = useRef(0);
+  const submitting = submittingScope === scope;
 
   useEffect(() => {
     let active = true;
     const sequence = ++requestSequence.current;
+    setAcknowledged(false);
     setRecoveryAcknowledged(false);
     setRecoveryError("");
+    setSubmitError("");
+    setRefreshError("");
     if (!enabled) {
       setQuery({ scope, status: "unavailable" });
       return () => {
@@ -96,8 +102,6 @@ export function PilotStoragePanel() {
       };
     }
     setQuery({ scope, status: "loading" });
-    setSubmitError("");
-    setRefreshError("");
     request<PilotSummaryDto>(pilotPath)
       .then((summary) => {
         if (active && requestSequence.current === sequence)
@@ -129,7 +133,7 @@ export function PilotStoragePanel() {
         workspace.current().selectedWorkspace?.id === workspaceId
       ) {
         setQuery({ scope, status: "ready", summary });
-        operationId.current = null;
+        enrollmentOperations.current.delete(intentScope);
       }
     } catch (error) {
       if (
@@ -142,15 +146,17 @@ export function PilotStoragePanel() {
       )
         setRefreshError("Pilot status could not be refreshed. Try again.");
     }
-  }, [request, scope, workspace, workspaceId]);
+  }, [intentScope, request, scope, workspace, workspaceId]);
 
   const enroll = useCallback(async () => {
     if (!enabled || workspaceRole !== "owner" || !acknowledged || submitting)
       return;
-    const operation = operationId.current ?? globalThis.crypto.randomUUID();
-    operationId.current = operation;
+    const operation =
+      enrollmentOperations.current.get(intentScope) ??
+      globalThis.crypto.randomUUID();
+    enrollmentOperations.current.set(intentScope, operation);
     const sequence = ++requestSequence.current;
-    setSubmitting(true);
+    setSubmittingScope(scope);
     setSubmitError("");
     setRefreshError("");
     try {
@@ -165,7 +171,7 @@ export function PilotStoragePanel() {
         const summary = await request<PilotSummaryDto>(pilotPath);
         if (requestSequence.current === refreshSequence) {
           setQuery({ scope, status: "ready", summary });
-          operationId.current = null;
+          enrollmentOperations.current.delete(intentScope);
         }
       } catch (error) {
         if (!isAbortError(error) && requestSequence.current === refreshSequence)
@@ -179,9 +185,17 @@ export function PilotStoragePanel() {
           "Enrollment could not be confirmed. Retry to safely check the same request.",
         );
     } finally {
-      setSubmitting(false);
+      setSubmittingScope((current) => (current === scope ? "" : current));
     }
-  }, [acknowledged, enabled, request, scope, submitting, workspaceRole]);
+  }, [
+    acknowledged,
+    enabled,
+    intentScope,
+    request,
+    scope,
+    submitting,
+    workspaceRole,
+  ]);
 
   const currentQuery = query.scope === scope ? query : null;
   const summary =
@@ -191,8 +205,6 @@ export function PilotStoragePanel() {
       ? summary.meters?.["storage.bytes"]
       : undefined;
   const isOwner = workspaceRole === "owner";
-  const actorId = workspace.actor?.id ?? "";
-  const intentScope = JSON.stringify([actorId, workspaceId]);
   const competitorMeter =
     summary?.state === "active"
       ? summary.meters["intelligence.competitors"]
