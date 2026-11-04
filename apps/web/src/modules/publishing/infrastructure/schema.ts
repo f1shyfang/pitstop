@@ -198,6 +198,7 @@ export const publishingPlacementSnapshots = pgTable(
     campaignVersion: integer("campaign_version"),
     campaignBriefId: uuid("campaign_brief_id"),
     reviewExpiresAt: timestamp("review_expires_at", { withTimezone: true }),
+    reviewAuthorUserId: uuid("review_author_user_id").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
