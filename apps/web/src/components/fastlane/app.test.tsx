@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -100,6 +101,7 @@ vi.mock("./studio", () => ({ Studio: () => null }));
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   fixture.path = "/home";
   fixture.state.status = "ready";
   fixture.state.actor = {
@@ -129,6 +131,107 @@ beforeEach(() => {
 });
 
 describe("MVP shell", () => {
+  it("creates a first workspace at the Relay entry and opens the console only after bootstrap is ready", async () => {
+    fixture.path = "/home/new";
+    fixture.state.selectedWorkspace = null;
+    fixture.state.workspaces = [];
+    let finishRefresh!: () => void;
+    fixture.state.refresh.mockImplementationOnce(
+      () =>
+        new Promise<undefined>((resolve) => {
+          finishRefresh = () => resolve(undefined);
+        }),
+    );
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify({
+            data: { workspace: { id: "first-workspace", name: "My studio" } },
+          }),
+          {
+            status: 201,
+            headers: { "content-type": "application/json" },
+          },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const view = render(<Slowlane />);
+    expect(
+      screen.getByRole("heading", { name: "Set up your workspace" }),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "My studio" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(fixture.state.refresh).toHaveBeenCalledOnce());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/identity/workspaces",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      name: "My studio",
+      operationId: expect.any(String),
+    });
+
+    fixture.state.status = "loading";
+    view.rerender(<Slowlane />);
+    expect(screen.queryByRole("textbox", { name: "Message Relay" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(
+      "Loading your workspace…",
+    );
+
+    await act(async () => {
+      fixture.state.status = "ready";
+      fixture.state.generation += 2;
+      fixture.state.selectedWorkspace = {
+        id: "first-workspace",
+        name: "My studio",
+        role: "owner",
+      };
+      fixture.state.workspaces = [fixture.state.selectedWorkspace];
+      finishRefresh();
+    });
+    view.rerender(<Slowlane />);
+    expect(
+      screen.getByRole("heading", { name: "What should we work on?" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Message Relay" })).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Set up your workspace" }),
+    ).toBeNull();
+    expect(fixture.path).toBe("/home/new");
+  });
+
+  it("keeps workspace setup visible when creation fails", async () => {
+    fixture.path = "/home/new";
+    fixture.state.selectedWorkspace = null;
+    fixture.state.workspaces = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: {
+                code: "CONFLICT",
+                message: "Try another workspace name.",
+              },
+            }),
+            { status: 409 },
+          ),
+      ),
+    );
+    render(<Slowlane />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "My studio" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await screen.findByText("Try another workspace name.");
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Message Relay" })).toBeNull();
+    expect(fixture.state.refresh).not.toHaveBeenCalled();
+  });
+
   it("removes Billing and referral sales UI while keeping account, workspace and pilot copy", () => {
     render(<Slowlane />);
     expect(screen.getByText("FREE pilot")).toBeTruthy();

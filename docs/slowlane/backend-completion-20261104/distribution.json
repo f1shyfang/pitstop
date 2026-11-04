@@ -1,0 +1,1259 @@
+{
+  "source_pin": "40bf2b62a65cf4f9e2710d49426d1a42ebc3616a",
+  "inspection_date": "2026-11-05 Australia/Sydney",
+  "scope": [
+    "publishing",
+    "advertising",
+    "intelligence",
+    "performance"
+  ],
+  "method": "Read-only pinned git source/spec/migration/caller/test inventory and live read-only PR list; no tests, installs, DB, provider calls or source edits. Tests listed are coverage candidates, not runtime proof. Source-level defects must be reproduced before fixes.",
+  "criteria": [
+    {
+      "id": "PUBLISHING-P1",
+      "domain": "publishing",
+      "approved_ref": "docs/slowlane/feature-planning/publishing/prd.md:15",
+      "acceptance": "**P1 Connections and capabilities.** Owners connect through provider OAuth, choose verified candidate account, reconnect and disconnect; members read redacted summaries. Four providers/five modes: TikTok direct/inbox, Instagram Reels, YouTube Shorts, LinkedIn video. Capability distinguishes missing config, missing connection, expired/revoked grant, insufficient scope, unsupported mode and plan restriction. Real grant expiry replaces fixed 60-day claims. Reconnect same provider identity does not consume duplicate capacity; concurrent new connections cannot exceed Billing allowance. Disconnect prevents new dispatch immediately and reports pending best-effort revocation honestly. Acceptance: reload persists scoped real accounts; candidate substitution/state replay/foreign workspace/removed owner fail, same identity reconnect counts once, missing config does not disable unrelated drafts.",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "OAuth/capacity/vault implemented; credential maintenance worker and full current native/browser/live evidence remain. Public summary subset has independent PR76 evidence reported by root; this does not verify whole P1.",
+      "evidence": [
+        "apps/web/src/modules/publishing/composition.ts:219",
+        "apps/web/src/modules/publishing/composition.ts:273",
+        "apps/web/src/modules/publishing/application/oauth-maintenance.ts"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "BILLING"
+      ],
+      "plan_slices": [
+        1,
+        2
+      ],
+      "external_blocker": "Live OAuth requires authorized provider app/grants/test account; deterministic tests remain possible."
+    },
+    {
+      "id": "PUBLISHING-P2",
+      "domain": "publishing",
+      "approved_ref": "docs/slowlane/feature-planning/publishing/prd.md:17",
+      "acceptance": "**P2 Draft and placement review.** Members save/edit drafts, choose one or more available accounts/modes and immutable ready Creative version, caption, disclosures, public visibility (direct) or explicitly user-controlled final audience (inbox), future date/time/zone/offset. Confirmation displays all fields and current restrictions. The complete multi-destination confirmation validates atomically; later outcomes remain independent. Approval is a human-approved immutable placement revision, not creative approval or campaign approval. Changes to media/version/caption/account/mode/audience/labels/time/provider options or provenance policy invalidate review. Acceptance: stale review or changed snapshot cannot dispatch; source edits cannot mutate scheduled bytes, active media is retained, another workspace's nested references fail.",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Manual immutable review/confirm exists; verify all approval fields and full batch semantics, durable expiry cleanup, edited draft linkage. createDraft rejects Creative-linked drafts, so persisted source-linked draft journey incomplete.",
+      "evidence": [
+        "apps/web/src/modules/publishing/application/scheduling.ts:125",
+        "apps/web/src/modules/publishing/scheduling-composition.ts:225",
+        "apps/web/src/modules/publishing/composition.ts:562"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "CREATIVE",
+        "PLANNING",
+        "BILLING"
+      ],
+      "plan_slices": [
+        1,
+        3,
+        4
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PUBLISHING-P3",
+      "domain": "publishing",
+      "approved_ref": "docs/slowlane/feature-planning/publishing/prd.md:19",
+      "acceptance": "**P3 Time and calendar.** UTC instant plus original IANA zone and chosen offset survive reload. Reject nonexistent DST local times; require explicit ambiguous offset; confirmation accepts only future time up to366 days. Calendar uses half-open month/day ranges in display zone, real Today, dated planned drafts and publication rows; unscheduled drafts remain Library. Display timezone changes do not reschedule. Acceptance: DST spring/fall, month edges, selected-day filtering and real current date tests; planned drafts distinguish no dispatch authority from Scheduled.",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Time/calendar implementation exists; plannedDrafts explicitly unavailable. Current browser/native acceptance not established by this reconciliation.",
+      "evidence": [
+        "apps/web/src/modules/publishing/domain/time.ts",
+        "apps/web/src/modules/publishing/application/calendar.ts",
+        "apps/web/src/modules/publishing/composition.ts:452",
+        "apps/web/src/modules/publishing/client/calendar-client.tsx"
+      ],
+      "dependencies": [
+        "PLANNING",
+        "PUBLISHING-P2"
+      ],
+      "plan_slices": [
+        4
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PUBLISHING-P4",
+      "domain": "publishing",
+      "approved_ref": "docs/slowlane/feature-planning/publishing/prd.md:21",
+      "acceptance": "**P4 Lifecycle and user control.** States: draft\u2192scheduled\u2192dispatching\u2192processing/awaiting_user_action/published/failed/outcome_unknown; blocked and cancelled are explicit. Published requires authoritative provider public evidence and external ID; upload acceptance or inbox delivery never counts. Cancellation/reschedule wins before claim via version check; after claim show too-late/conflict and reconcile, never imply remote deletion. Retry only a definite safely retryable failed destination, under fresh admission/approval and same immutable intent; successful destinations remain untouched. Acceptance: repeated command same key/payload replays; changed payload conflicts; races never execute old scheduled revision; per-destination failures do not relabel all destinations.",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Manual cancel/reschedule and repository claim/finish primitives exist; no production publication runner or safe retry/reconciliation journey binds them.",
+      "evidence": [
+        "apps/web/src/modules/publishing/scheduling-composition.ts:243",
+        "apps/web/src/modules/publishing/scheduling-composition.ts:257",
+        "apps/web/src/modules/publishing/infrastructure/repository.ts:750"
+      ],
+      "dependencies": [
+        "PUBLISHING-P2",
+        "PUBLISHING-P5"
+      ],
+      "plan_slices": [
+        4,
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PUBLISHING-P5",
+      "domain": "publishing",
+      "approved_ref": "docs/slowlane/feature-planning/publishing/prd.md:23",
+      "acceptance": "**P5 Durable execution and uncertainty.** No early dispatch; approved execution window ends scheduledAt+15minutes. Overdue work blocks for review, never catch-up bursts. Durable bounded worker claims, restart recovery and safe transient retries are required. Ambiguous submission enters outcome_unknown with read-only reconciliation and no blind resend. Exhaustion remains outcome_unknown with needs-attention reason; reconnect or request bounded evidence check is allowed, generic reset is not. A distinct new placement requires explicit duplicate-risk acknowledgement and new operation identity while original evidence/allowance remains intact. Acceptance: competing workers/stale fences/crashes before and after effect marker tested; reconciliation cannot fabricate failure/publication; no public posts occur during tests.",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Implement bounded real dispatch runner, durable effect marker, safe retries and lookup-only unknown reconciliation; repository primitives and transport adapters alone do not execute scheduled jobs. git grep finds claimJob only in repository/tests.",
+      "evidence": [
+        "apps/web/src/modules/publishing/infrastructure/repository.ts:750",
+        "apps/web/src/modules/publishing/infrastructure/providers",
+        "apps/web/src/modules/publishing/infrastructure/transport.ts"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "CREATIVE",
+        "BILLING",
+        "PUBLISHING-P1",
+        "PUBLISHING-P2",
+        "PUBLISHING-P6"
+      ],
+      "plan_slices": [
+        6
+      ],
+      "external_blocker": "Live publication proof needs separately authorized safe accounts; no public effects during tests."
+    },
+    {
+      "id": "PUBLISHING-P6",
+      "domain": "publishing",
+      "approved_ref": "docs/slowlane/feature-planning/publishing/prd.md:25",
+      "acceptance": "**P6 Automation and disclosures.** Owner explicitly enables account/mode policy and integer daily limit1..10 in selected policy timezone (default1 only through confirmed choice). Toggle allows execution only of fully human-approved placements, individually or explicit fully specified batch. Relay never chooses new time/caption/destination/labels by itself. Atomically reserved daily delivery allowance counts inbox handoff and unknown submission; release only definitive pre-submission failure. Timezone/limit changes cannot reset consumed allowance; turning off blocks unclaimed automated work without cancelling manual schedules. Optional defaults affect new drafts only; required Creative/platform AI/commercial disclosures stay enabled and immutable in approval. Unknown required capability blocks confirmation. Warmed provenance comes from Provisioning, not account name. Acceptance: invalid API limits fail; disclosure overrides cannot disable mandatory labels; policy changes fence stale automated dispatch; one authoritative policy bridges Planning Agent/PostLabels.",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Publishing policy persistence exists; Planning still rejects enabling policy as account compatibility not bound. Canonical bridge, automated approval/dispatch and allowance lifecycle remain incomplete.",
+      "evidence": [
+        "apps/web/src/modules/publishing/composition.ts:489",
+        "apps/web/src/modules/publishing/domain/policy.ts",
+        "apps/web/src/modules/planning/infrastructure/identity-runtime.ts:1482"
+      ],
+      "dependencies": [
+        "PLANNING",
+        "PROVISIONING",
+        "CREATIVE",
+        "PUBLISHING-P2"
+      ],
+      "plan_slices": [
+        5,
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PUBLISHING-P7",
+      "domain": "publishing",
+      "approved_ref": "docs/slowlane/feature-planning/publishing/prd.md:27",
+      "acceptance": "**P7 Authorization, storage and audit.** Current membership scopes reads and member draft/manual-placement commands. Owners alone mutate connections, policy/defaults and account-scoped automation. All dispatch rechecks current initiator authority, approved revision, entitlement, grant and capability. Revocation prevents new effects; narrow service reconciliation may settle only already-submitted bound operations. Encrypt provider credentials server-side, no secrets in browser/log/audit/errors. Record redacted actor, revision, policy, attempt and evidence transitions. Acceptance: unauthenticated/foreign IDs/removed member/role downgrade and stale workspace browser responses fail closed; revoked initiator cannot redispatch; evidence reconciliation remains possible without impersonation.",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Current scoped routes and encrypted vault exist; production dispatch/revoked terminal binding, redacted observability and retention lifecycle remain required.",
+      "evidence": [
+        "apps/web/src/modules/publishing/composition.ts:173",
+        "apps/web/src/modules/publishing/infrastructure/credential-vault.ts",
+        "apps/web/src/modules/publishing/infrastructure/job-finish-lease.test.ts"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "PUBLISHING-P5"
+      ],
+      "plan_slices": [
+        1,
+        2,
+        6,
+        7
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PUBLISHING-P8",
+      "domain": "publishing",
+      "approved_ref": "docs/slowlane/feature-planning/publishing/prd.md:29",
+      "acceptance": "**P8 Integration, limitations and requests.** Persist bounded platform requests and state 'saved; nothing sent'. Creative owns version/readiness/provenance/retention/media bytes; Planning owns campaigns and consumes account/calendar interfaces; Billing owns publishing entitlement and social connection capacity; ordinary organic publication has no invented credit price. Performance owns metrics/website consent; Advertising owns ads; Provisioning owns supplied accounts. Preserve UI visual structure, replace fixture/localStorage authority without importing fixture data. Acceptance: Integrations, Calendar, Studio schedule/status, Agent and PostLabels use scoped persistent state with loading/empty/error/retry states, keyboard-accessible validation and focus handling; website and paid sections use owner components/links with truthful readiness.",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Scoped Integrations/Calendar/Studio modules and platform request persistence exist; Agent policy bridge, planned draft calendar, complete consumer/operational/browser evidence missing. Feed continuation defect already being fixed by root.",
+      "evidence": [
+        "apps/web/src/modules/publishing/composition.ts:632",
+        "apps/web/src/modules/publishing/composition.ts:462",
+        "apps/web/src/modules/publishing/client/schedule-placement.tsx",
+        "apps/web/src/modules/planning/infrastructure/identity-runtime.ts:1482"
+      ],
+      "dependencies": [
+        "CREATIVE",
+        "PLANNING",
+        "PERFORMANCE",
+        "PUBLISHING-P5"
+      ],
+      "plan_slices": [
+        1,
+        4,
+        5,
+        7
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "ADVERTISING-R1",
+      "domain": "advertising",
+      "approved_ref": "docs/slowlane/feature-planning/advertising/PRD.md:12",
+      "acceptance": "|R1|Settings ad-account shows unavailable/connecting/connected/expired/error/disconnected. Owner OAuth uses actor/workspace-bound expiring single-use state; discovery/select verifies fresh access. Reconnect cannot move another workspace account. Disconnect locally prevents future dispatch, preserves IDs/history and warns remote spend continues. No credentials exposed.|",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Meta OAuth account/vault lifecycle code exists; worker production credentials remain unavailable. Current account lifecycle native/browser/live acceptance unverified.",
+      "evidence": [
+        "apps/web/src/modules/advertising/application/meta-connections.ts",
+        "apps/web/src/modules/advertising/infrastructure/meta-connection-runtime.ts",
+        "apps/web/src/modules/advertising/application/server-composition.ts:1188"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "PUBLISHING-P1"
+      ],
+      "plan_slices": [
+        0,
+        3
+      ],
+      "external_blocker": "Real Meta app/scopes/account approval needed only for live proof; configurable binding code still incomplete."
+    },
+    {
+      "id": "ADVERTISING-R2",
+      "domain": "advertising",
+      "approved_ref": "docs/slowlane/feature-planning/advertising/PRD.md:13",
+      "acceptance": "|R2|Paid list/detail reachable from Settings, optionally Planning handoff. Save incomplete campaign\u2192ad set\u2192ad, reload exact fields, edit with revision conflict handling and archive only unsent drafts. No provider mutation on saving. Validate full parent/workspace chain; no fixture/localStorage import.|",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Persistent campaign/ad-set/ad CRUD and parent schema exist; native full hierarchy/revision/cancel schema acceptance not yet established.",
+      "evidence": [
+        "apps/web/src/modules/advertising/infrastructure/repository.ts",
+        "apps/web/src/modules/advertising/infrastructure/schema.ts",
+        "apps/web/src/modules/advertising/presentation/routes.ts"
+      ],
+      "dependencies": [
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        1,
+        2
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "ADVERTISING-R3",
+      "domain": "advertising",
+      "approved_ref": "docs/slowlane/feature-planning/advertising/PRD.md:14",
+      "acceptance": "|R3|Campaign-only daily OR lifetime integer minor units, account currency/precision and verified provider limits; exact positive input maximum 999999999999 minor units. Future explicit start/end, end later, max 366 days and IANA timezone; reject DST ambiguous/nonexistent entry. No silent rounding/date shifting; daily is not hard total cap. Valid objectives/targeting/placements, HTTPS destination and immutable approved ready creative required for external creation.|",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Snapshot review/queue and Creative port exist; full reachable draft-review journey and exact current dependency/provider readiness verification remain.",
+      "evidence": [
+        "apps/web/src/modules/advertising/presentation/operation-routes.ts",
+        "apps/web/src/modules/advertising/infrastructure/creative-assets.ts",
+        "apps/web/src/modules/advertising/infrastructure/operations-repository.ts"
+      ],
+      "dependencies": [
+        "CREATIVE",
+        "PLANNING",
+        "ADVERTISING-R1"
+      ],
+      "plan_slices": [
+        2,
+        4
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "ADVERTISING-R4",
+      "domain": "advertising",
+      "approved_ref": "docs/slowlane/feature-planning/advertising/PRD.md:15",
+      "acceptance": "|R4|Owner reviews exact immutable revision/account/hierarchy/assets/budget/schedule, expires after 10 minutes. Separate Create paused confirmation creates durable operation; 202 means queued. Rechecks authorization and prerequisites before dispatch. Changes/revocation/expiry invalidate review. Concurrent/replayed same-key confirms yield same operation; changed key payload conflicts. Paused creation cannot authorize spending activation.|",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Paused-create runner/provider primitives exist but production runner binds unavailable credentials/Planning/Billing. Bind genuine producer authority and verify no blind retry/late result behavior.",
+      "evidence": [
+        "apps/web/src/modules/advertising/application/server-composition.ts:1188",
+        "apps/web/src/modules/advertising/application/runner.ts",
+        "apps/web/src/modules/advertising/infrastructure/meta-provider.ts"
+      ],
+      "dependencies": [
+        "PUBLISHING",
+        "PLANNING",
+        "BILLING",
+        "CREATIVE"
+      ],
+      "plan_slices": [
+        1,
+        4
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "ADVERTISING-R5",
+      "domain": "advertising",
+      "approved_ref": "docs/slowlane/feature-planning/advertising/PRD.md:16",
+      "acceptance": "|R5|Separate Review activation\u2192Activate confirms spending risk for fully reconciled accepted paused hierarchy only. Fresh full paginated remote membership, exact fingerprints/parentage and budget/schedule must match; incomplete inventory/drift blocks. Children activate before campaign; unknown/partial results freeze further activation. Acceptance and delivery remain separate. External provider races prevent atomic no-spend guarantee and must be disclosed.|",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Separate activate operation implemented, but stop prerequisite absent and production dependencies unavailable. Keep effects disabled until R6/R7 safety verified.",
+      "evidence": [
+        "apps/web/src/modules/advertising/application/activation.ts",
+        "apps/web/src/modules/advertising/application/operations.ts:10",
+        "apps/web/src/modules/advertising/application/server-composition.ts:1188"
+      ],
+      "dependencies": [
+        "ADVERTISING-R4",
+        "ADVERTISING-R6",
+        "ADVERTISING-R7"
+      ],
+      "plan_slices": [
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "ADVERTISING-R6",
+      "domain": "advertising",
+      "approved_ref": "docs/slowlane/feature-planning/advertising/PRD.md:17",
+      "acceptance": "|R6|Owner may request Pause on known accepted campaign even when creation/activation is uncertain, provided remote campaign ID/account are verified. Review shows exact target, current observed status and possible ongoing spend; explicit confirmation requests campaign PAUSED. Pause never needs creative readiness, future schedule or paid entitlement, but requires current owner and usable authorized account/provider capability. Success requires readback configured PAUSED; effective delivery/spend lag is shown. Unavailable credentials exposes provider-console guidance and no success claim. No resume in scope.|",
+      "implementation_status": "missing",
+      "verification_status": "unverified",
+      "remaining": "No pause/stop operation kind, stop routes or generation/quiescence axis found. Implement explicit owner stop review, pause request and post-quiescence PAUSED readback; verify current official protocol before adapter changes.",
+      "evidence": [
+        "apps/web/src/modules/advertising/application/operations.ts:10",
+        "apps/web/src/modules/advertising/infrastructure/schema.ts:246"
+      ],
+      "dependencies": [
+        "ADVERTISING-R1",
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        1,
+        5
+      ],
+      "external_blocker": "Official configured Meta pause/readback guarantees require implementation-time documentation verification; credentials block live proof only."
+    },
+    {
+      "id": "ADVERTISING-R7",
+      "domain": "advertising",
+      "approved_ref": "docs/slowlane/feature-planning/advertising/PRD.md:18",
+      "acceptance": "|R7|Cancel unsent queued work atomically prevents new dispatch; if a request was already reserved/sent, cancel means stop remaining steps and reconcile, never undo effects. For any remotely created campaign, cancel also requests separately explicit owner-authorized pause when supported; otherwise shows remote stop required. Preserve partial IDs/history, never hard-delete or claim refund/no spend. Cancellation is terminal for this campaign execution and blocks its late activation/new launch; it does not lock the account. A distinct new local campaign may be prepared, but cannot reference/reuse the cancelled remote hierarchy; ambiguous prior effects remain visibly unresolved and must not be hidden by duplication; uncertain in-flight writes remain visibly unresolved.|",
+      "implementation_status": "missing",
+      "verification_status": "unverified",
+      "remaining": "No cancel execution/stop generation operation found. Implement local unsent cancellation, remote stop required states, late ACTIVE precedence and idempotent coalescing.",
+      "evidence": [
+        "apps/web/src/modules/advertising/application/operations.ts:10",
+        "apps/web/src/modules/advertising/infrastructure/schema.ts:246"
+      ],
+      "dependencies": [
+        "ADVERTISING-R6"
+      ],
+      "plan_slices": [
+        1,
+        5
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "ADVERTISING-R8",
+      "domain": "advertising",
+      "approved_ref": "docs/slowlane/feature-planning/advertising/PRD.md:19",
+      "acceptance": "|R8|Timeout/partial creation/lost response/expired worker becomes reconciliation-required, no blind retry or automatic rollback. Exact known IDs/statuses and observation time survive reload. Manual unresolved state remains blocked if provider cannot prove outcome. Narrow genuine job capability may record existing terminal evidence after initiator revocation, never initiate new writes.|",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Durable operation leases/reservations/unknown states present; production narrow terminal binding and cancellation/late dispatch quiescence remain incomplete.",
+      "evidence": [
+        "apps/web/src/modules/advertising/application/runner.ts",
+        "apps/web/src/modules/advertising/infrastructure/operations-repository.ts",
+        "apps/web/src/modules/advertising/application/server-composition.ts"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "ADVERTISING-R4",
+        "ADVERTISING-R6",
+        "ADVERTISING-R7"
+      ],
+      "plan_slices": [
+        4,
+        5
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "ADVERTISING-R9",
+      "domain": "advertising",
+      "approved_ref": "docs/slowlane/feature-planning/advertising/PRD.md:20",
+      "acceptance": "|R9|Every API read/mutation scopes tenant and complete parent chain; nonmember fails without disclosure, members cannot mutate even via direct API. Loading/empty/validation/conflict/forbidden/unavailable/reconnect states preserve draft and explain safe next action. Workspace switch aborts stale responses.|",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Scoped hierarchy routes and paid-settings client exist; stop/cancel reachable controls absent and whole owner/member/workspace browser verification outstanding.",
+      "evidence": [
+        "apps/web/src/modules/advertising/presentation/routes.ts",
+        "apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx",
+        "apps/web/src/components/fastlane/settings.tsx:635"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "ADVERTISING-R6",
+        "ADVERTISING-R7"
+      ],
+      "plan_slices": [
+        2,
+        3,
+        5,
+        7
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "ADVERTISING-R10",
+      "domain": "advertising",
+      "approved_ref": "docs/slowlane/feature-planning/advertising/PRD.md:21",
+      "acceptance": "|R10|Audit owner confirmation, snapshot, request/operation IDs, dispatch reservations, safe errors, state transitions and observations. Show requested vs provider-confirmed budget vs Performance actual spend, unknown distinctly. No fabricated active/spend totals. Measure duplicate dispatch incidents (target zero in deterministic tests), unauthorized effects (zero), draft reload fidelity (100% acceptance cases), and reconciliation age/unresolved count; production baselines unset.|",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Audit and operation-status evidence code exists; stop age/reconciliation alerts and complete requested/provider/actual-spend distinctions need integrated acceptance.",
+      "evidence": [
+        "apps/web/src/modules/advertising/application/audit.ts",
+        "apps/web/src/modules/advertising/application/performance-lookup.ts",
+        "apps/web/src/modules/advertising/infrastructure/operation-status-read.integration.test.ts"
+      ],
+      "dependencies": [
+        "PERFORMANCE",
+        "ADVERTISING-R4",
+        "ADVERTISING-R6"
+      ],
+      "plan_slices": [
+        0,
+        4,
+        7
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC1",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:32",
+      "acceptance": "| AC1 | Every read/status/relationship/consumer lookup authenticates Clerk and current membership atomically with resource scope. Members read; only owners mutate/dispatch/accept/redact. Foreign IDs/cursors cannot reveal existence. Service purpose capabilities do not permit new dispatch after initiator revocation. Verify A/B tenant, owner/member/signed-out/revoked scenarios. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Scoped runtime and owner mutation fences present; service-bound research and consumer acceptance not verified.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/runtime.ts:112",
+        "apps/web/src/modules/intelligence/presentation/handlers.ts:216"
+      ],
+      "dependencies": [
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        1,
+        3,
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC2",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:33",
+      "acceptance": "| AC2 | Competitor create/edit/cancel/archive is durable, shared Brand/Radar, versioned and validates name/site/page identity. Reject duplicate normalized active websites; preserve description. Saving never fetches a URL. Historical batches retain captured competitor versions and stale labels after edits/archive. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Competitor durable CRUD exists and Brand/Radar mounts share it; native persistence/revision/duplicate acceptance outstanding.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:59",
+        "apps/web/src/modules/intelligence/presentation/client.tsx:326"
+      ],
+      "dependencies": [
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        1
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC3",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:34",
+      "acceptance": "| AC3 | All commands are bounded, strict, idempotent and conflict-safe; audience Done is atomic including ordering/name swaps. Same key/body replays once; changed body conflicts. No lost updates/duplicate active records; restart and second-client persistence, workspace-switch isolation and failed-save draft retention demonstrated. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Idempotency and atomic audience replacement exist; evidence/jobs/insights lists are unbounded and paged contract incomplete.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/application/idempotency.ts",
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:272",
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:372"
+      ],
+      "dependencies": [
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        1,
+        2,
+        3
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC4",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:35",
+      "acceptance": "| AC4 | Radar differentiates no competitors, never run, unavailable, queued/running, failed/interrupted/cancelled, succeeded zero, partial and observations. Latest job and prior successful batch are separate; failed refresh preserves prior results. Source/capture/observation time and coverage limits are visible. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Radar status/current-prior batch repository exists; actual configured refresh unavailable through hard-coded Billing readiness and full UI states unverified.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:1390",
+        "apps/web/src/modules/intelligence/presentation/client.tsx:708",
+        "apps/web/src/modules/intelligence/infrastructure/runtime.ts:163"
+      ],
+      "dependencies": [
+        "INTELLIGENCE-AC10"
+      ],
+      "plan_slices": [
+        1,
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC5",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:36",
+      "acceptance": "| AC5 | Owners capture/read/correct/redact manual customer review or trend evidence in the Radar research panel. Discovery excerpts remain distinct from actual manual reviews. All evidence carries origin, source reference, capturedAt and nullable observedAt, provider/version/external identity where known. No fabricated reviews, metrics/confidence, timestamps or personal identities. Unknowns stay unknown. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Manual evidence endpoints and revision storage exist; Radar research Reviews/sources/Trends UI missing (client exports only competitor/audience/Radar).",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:392",
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:433",
+        "apps/web/src/modules/intelligence/presentation/client.tsx"
+      ],
+      "dependencies": [
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        3
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC6",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:37",
+      "acceptance": "| AC6 | Owner drafts/edits/accepts/archives customer/trend insights with \u22651 valid same-workspace citation at an exact revision. Stale/redacted citations block acceptance; correction invalidates prior acceptance. Trend insights carry window and limitations, unsupported quantitative/sentiment claims are not labelled verified. Accepted customer insight may explicitly link to an active audience with version; removal/correction invalidates the link's use. No automatic cross-domain writes. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Insight create/edit/accept/archive repository exists; insight editor/citation research UI and opportunity-to-audience workflow missing.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:504",
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:566",
+        "apps/web/src/modules/intelligence/presentation/client.tsx"
+      ],
+      "dependencies": [
+        "INTELLIGENCE-AC5",
+        "INTELLIGENCE-AC11"
+      ],
+      "plan_slices": [
+        3,
+        4
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC7",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:38",
+      "acceptance": "| AC7 | Explicit owner redaction removes source content/identifying metadata from every revision, derived text, linked job input/output, content-bearing receipts/caches and opportunity link content. Minimal tombstones/audit remain. Key replay, repeated ingestion and late completions cannot resurrect it. Expose local completion and pending/acknowledged downstream erasure separately; backup limits disclosed before customer evidence activation. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Source revisions/insights/receipt scrub and generation/outbox exist; downstream consumer null and research job inputs/output complete scrub/retention requires conformance verification.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:1528",
+        "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts:47"
+      ],
+      "dependencies": [
+        "PLANNING",
+        "INTELLIGENCE-AC12"
+      ],
+      "plan_slices": [
+        4
+      ],
+      "external_blocker": "Backup/retention disclosure and lawful provider rights/config needed before live customer evidence/discovery activation."
+    },
+    {
+      "id": "INTELLIGENCE-AC8",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:39",
+      "acceptance": "| AC8 | Owner-only explicit research acceptance checks real adapter/config/rights/target mappings, runtime, budget and applicable privacy/consumer readiness. Missing prerequisite returns safe unavailable and creates no job/reservation/effect. Public discovery does not require Performance attribution consent. Separate source discovery from unavailable automated synthesis. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Admission fails closed but runtime billingReady/privacyReady hard-coded false; bind real readiness without incorrectly coupling public discovery to attribution consent. Automated synthesis remains explicitly excluded/unavailable.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/runtime.ts:163",
+        "apps/web/src/modules/intelligence/presentation/handlers.ts:396"
+      ],
+      "dependencies": [
+        "BILLING",
+        "INTELLIGENCE-AC10"
+      ],
+      "plan_slices": [
+        5,
+        6
+      ],
+      "external_blocker": "Backup/retention disclosure and lawful provider rights/config needed before live customer evidence/discovery activation."
+    },
+    {
+      "id": "INTELLIGENCE-AC9",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:40",
+      "acceptance": "| AC9 | Accepted jobs have durable IDs/input versions/config/generation, active-scope dedupe, bounded lease/timeout/cancel/recovery. Commit results atomically only behind current fences; changed/archive/redacted inputs and stale lease cannot attach evidence. No implicit redispatch after an ambiguous provider call. Genuine zero/partial are recorded; invalid output preserves previous success. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Durable lease/fence/dedupe/terminal primitives and real discovery adapters exist; runtime Billing null blocks actual workflow; current full concurrency/recovery evidence absent.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:1052",
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:1137",
+        "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts:44"
+      ],
+      "dependencies": [
+        "INTELLIGENCE-AC10"
+      ],
+      "plan_slices": [
+        5,
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC10",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:41",
+      "acceptance": "| AC10 | Same-transaction Billing reserve+job acceptance and fenced result/settlement; no client prices or assumed free provider. Valid unmetered observations may commit with settlement unknown; neither capture nor release nor repeat dispatch follows unknown usage. Existing effect reconciliation after revocation is narrow and cannot issue new work or expose content to a revoked user. Known non-dispatch releases use real persisted proof, never invented request IDs/leases. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Production getBillingPort returns null and runtime billingReady false. Implement supplied-AppTx reservation/terminal adapter with unknown usage and revoked-terminal proof.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts:44",
+        "apps/web/src/modules/intelligence/infrastructure/runtime.ts:163",
+        "apps/web/src/modules/intelligence/infrastructure/research-terminal.ts"
+      ],
+      "dependencies": [
+        "BILLING",
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC11",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:42",
+      "acceptance": "| AC11 | Audience set supports empty/add/rename/reorder/remove with persistent UUIDs/versions and unique active normalized names. Planning mounts the client and rejects missing/archive selections, records snapshots and consumes opportunity links only when current. Segment is an audience, never a Creative persona. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Stable audience UUID atomic replacement and AudienceClient exist; Planning mounting/version consumption and missing/archive behavior need full verification.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:242",
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:272",
+        "apps/web/src/modules/intelligence/presentation/client.tsx:510"
+      ],
+      "dependencies": [
+        "PLANNING"
+      ],
+      "plan_slices": [
+        2
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC12",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:43",
+      "acceptance": "| AC12 | Accepted insight export is permission/current-revision checked and blocked until the requesting consumer's invalidation/ack contract is bound. Correction/redaction emits content-free durable events; absent/failed consumers stay pending and cannot continue stale use. Public discovery/manual local work remains usable independently. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Invalidation outbox exists but getPrivacyConsumer returns null; bind Planning same-transaction consumer/acks before accepting exports.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts:47",
+        "apps/web/src/modules/intelligence/infrastructure/worker-runtime.ts:176",
+        "apps/web/src/modules/intelligence/infrastructure/drizzle-repository.ts:912"
+      ],
+      "dependencies": [
+        "PLANNING",
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        4,
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC13",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:44",
+      "acceptance": "| AC13 | Secrets/provider errors/raw excerpts never enter logs, audit or public caches. Untrusted text is escaped; safe links only, no arbitrary fetch. Mutation origin/body controls and current shared envelope used. Observable safe IDs/codes distinguish unavailable, failed, unknown settlement and invalidation backlog; plan restrictions preserved using Billing's decision. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Allowlisted audit and strict handlers exist; runtime plan/readiness binding and operational backlog/unknown-state observability incomplete.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/runtime.ts:14",
+        "apps/web/src/modules/intelligence/presentation/handlers.ts"
+      ],
+      "dependencies": [
+        "BILLING",
+        "INTELLIGENCE-AC10",
+        "INTELLIGENCE-AC12"
+      ],
+      "plan_slices": [
+        1,
+        5,
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC14",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:45",
+      "acceptance": "| AC14 | Recovery blockers INT-BIND-01\u201305 reconciled against current root correctives before implementation admission. Fresh and existing-schema migration paths independently tested on disposable native PostgreSQL with real Drizzle/postgres.js serialization and same-AppTx bindings; root owns metadata/prefix allocation. No historical tests relabelled current. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Source/terminal PGlite/native tests exist; new pin fresh/upgrade/catalog/concurrency acceptance not executed here, historical blocker list must be reconciled against corrected runtime.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/infrastructure/terminal-persistence.postgres.integration.test.ts",
+        "apps/web/src/modules/intelligence/infrastructure/database.integration.test.ts"
+      ],
+      "dependencies": [
+        "ROOT-MIGRATION-REGISTRY",
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        0,
+        7
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "INTELLIGENCE-AC15",
+      "domain": "intelligence",
+      "approved_ref": "docs/slowlane/feature-planning/intelligence/prd.md:46",
+      "acceptance": "| AC15 | Release checklist distinguishes baseline (manual workflows, persistence, honest unavailable states) from configured discovery and automated synthesis. Native concurrency, actual authenticated UI journeys, typecheck/lint/test/build and independent code review required for implementation acceptance. Missing live credentials/browser/migration/consumer proof recorded blocked, never passed. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Manual UI incomplete, configured research unbound; no whole-domain current native/browser/independent acceptance established by this audit.",
+      "evidence": [
+        "apps/web/src/modules/intelligence/presentation/client.integration.test.tsx",
+        "apps/web/src/modules/intelligence/infrastructure/bound-routes.integration.test.ts"
+      ],
+      "dependencies": [
+        "INTELLIGENCE-AC1\u2013AC14"
+      ],
+      "plan_slices": [
+        7
+      ],
+      "external_blocker": "Backup/retention disclosure and lawful provider rights/config needed before live customer evidence/discovery activation."
+    },
+    {
+      "id": "PERFORMANCE-P1",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:56",
+      "acceptance": "| P1 | Resolve authenticated actor and workspace membership on every operation; enforce entitlement and action permission server-side. | Foreign workspace resource/filter IDs disclose no data; membership revocation and downgrade block pending privileged work. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Identity/AppTx and Billing entitlement binding present; verify every operation and queued revocation boundary on current pin.",
+      "evidence": [
+        "apps/web/src/modules/performance/infrastructure/identity-runtime.ts:130",
+        "apps/web/src/modules/performance/infrastructure/billing-entitlement.ts"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "BILLING"
+      ],
+      "plan_slices": [
+        1
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P2",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:57",
+      "acceptance": "| P2 | Open Analytics with UTC `[from,to)` range up to 366 days and supported platform, account, format, avatar and campaign filters. | Totals/series use identical selected evidence; unsupported filters fail validation; unmapped metadata is visible. Refresh preserves persisted results. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Persisted analytics range/filter/evidence logic exists; no owner source setup path or working production sync means configured workflow incomplete.",
+      "evidence": [
+        "apps/web/src/modules/performance/infrastructure/repository.ts:243",
+        "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx"
+      ],
+      "dependencies": [
+        "PERFORMANCE-P11",
+        "PERFORMANCE-P4"
+      ],
+      "plan_slices": [
+        1,
+        3
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P3",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:58",
+      "acceptance": "| P3 | Read views, likes, comments and available paid metrics without mixing definitions or currencies. | Unknown is null, measured zero is zero. Cumulative observations are differenced only with valid boundaries; currencies are separate. Every result exposes coverage, freshness, definition and provenance. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Coverage/cumulative/currency/null logic present; native provider evidence/pagination/corrections acceptance not run here.",
+      "evidence": [
+        "apps/web/src/modules/performance/domain/cumulative.ts",
+        "apps/web/src/modules/performance/infrastructure/repository.ts:131",
+        "apps/web/src/modules/performance/infrastructure/provider-adapter.ts"
+      ],
+      "dependencies": [
+        "PERFORMANCE-P4"
+      ],
+      "plan_slices": [
+        1,
+        3
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P4",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:59",
+      "acceptance": "| P4 | Refresh data from configured upstream-owned adapters. | Concurrent/repeated deliveries do not inflate totals. Corrections and out-of-order deliveries select the provider-authoritative revision, never last arrival. Unavailable, failed and partial imports preserve honest prior evidence. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Provider adapters and fenced sync/page persistence exist, but production jobs handler binds unavailablePerformanceConnections. Bind actual owner credentials/configuration then verify protocols/retries.",
+      "evidence": [
+        "apps/web/src/modules/performance/presentation/jobs.ts:123",
+        "apps/web/src/modules/performance/infrastructure/repository.ts:1941",
+        "apps/web/src/modules/performance/infrastructure/worker.ts"
+      ],
+      "dependencies": [
+        "PUBLISHING",
+        "ADVERTISING",
+        "PERFORMANCE-P11"
+      ],
+      "plan_slices": [
+        3
+      ],
+      "external_blocker": "Authorized YouTube/Meta credentials and verified source metadata required only for live protocol proof; deterministic binding work remains."
+    },
+    {
+      "id": "PERFORMANCE-P5",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:60",
+      "acceptance": "| P5 | Import server-verified signup/purchase conversions and linked revenue adjustments. | Scoped source/event IDs deduplicate. Same revision with different payload conflicts. Refunds change revenue, never signup/purchase count. Minimal pseudonymous linkage only; no raw identities/secrets. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Signed source import route, source authority, nonce+business supplied-AppTx primitives exist; source registration/configuration and complete native replay/revision/adjustment acceptance outstanding.",
+      "evidence": [
+        "apps/web/src/modules/performance/presentation/signed-import-route.ts",
+        "apps/web/src/modules/performance/infrastructure/import-authority.ts",
+        "apps/web/src/modules/performance/infrastructure/repository.ts:716"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "PERFORMANCE-P11"
+      ],
+      "plan_slices": [
+        5
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P6",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:61",
+      "acceptance": "| P6 | Inspect explicit last-click attribution and its limitations. | Model v1 matches the most recent eligible same-workspace, same-token click in inclusive `[conversion-7d,conversion]`, tie by stable ID. Complete history with no match is unattributed; missing/deleted history is unknown-history, never asserted as no match. Provider attribution stays separate. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Attribution algorithm, persisted jobs and epoch logic exist; current bound import-to-attribution/native history/late race verification outstanding.",
+      "evidence": [
+        "apps/web/src/modules/performance/domain/attribution.ts",
+        "apps/web/src/modules/performance/infrastructure/repository.ts:1459"
+      ],
+      "dependencies": [
+        "PERFORMANCE-P5",
+        "PERFORMANCE-P9",
+        "PERFORMANCE-P12"
+      ],
+      "plan_slices": [
+        5
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P7",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:62",
+      "acceptance": "| P7 | Read learning evidence and decide whether to hand it to Planning. | Compare only compatible, fresh, complete metrics with at least 1,000 impressions and 20 engagements per candidate; show numerator/denominator and label as heuristic, not causal/statistical proof. Unsupported/insufficient evidence produces no winner. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Learning calculation/threshold storage exists; exact complete server-built candidate set/rational ranking and invalidation conformance need tests against approved spec.",
+      "evidence": [
+        "apps/web/src/modules/performance/infrastructure/repository.ts:2223",
+        "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx"
+      ],
+      "dependencies": [
+        "PERFORMANCE-P2",
+        "PERFORMANCE-P3",
+        "PERFORMANCE-P4"
+      ],
+      "plan_slices": [
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P8",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:63",
+      "acceptance": "| P8 | Accept/dismiss a proposed decision. | Stale/corrected evidence blocks acceptance. Only a durable Planning acknowledgment changes accepted to handed_off; retries deliver the same request once semantically. Planning receives a draft suggestion, never an execution instruction. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Real Planning adapter exists; acceptance calls it synchronously and records already-acknowledged outbox, contrary to approved queued accepted\u2192worker\u2192ack workflow. Implement durable pending handoff/recovery.",
+      "evidence": [
+        "apps/web/src/modules/performance/infrastructure/repository.ts:2454",
+        "apps/web/src/modules/performance/infrastructure/planning-adapter.ts"
+      ],
+      "dependencies": [
+        "PLANNING",
+        "PERFORMANCE-P7",
+        "PERFORMANCE-P14"
+      ],
+      "plan_slices": [
+        6
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P9",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:64",
+      "acceptance": "| P9 | Disable attribution according to finalized consent ownership. | Erase saved click/linkage, increment consent generation, cancel pending matching work and invalidate attributable linkage; a racing worker cannot restore erased results. Aggregate product metrics remain available. Previously sent external events cannot be recalled. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Consent disable scrubs linkage, but handler uses entitlement-required resolve default; downgraded owner cannot disable. Enable lacks verified source/purge-complete checks. Reproduce before fixing.",
+      "evidence": [
+        "apps/web/src/modules/performance/presentation/handlers.ts:460",
+        "apps/web/src/modules/performance/presentation/handlers.ts:175",
+        "apps/web/src/modules/performance/infrastructure/repository.ts:2167"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "PERFORMANCE-P11",
+        "PERFORMANCE-P12"
+      ],
+      "plan_slices": [
+        4
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P10",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:65",
+      "acceptance": "| P10 | View Analytics, Home and Settings through real workspace context. | Loading, observed-empty, missing, unavailable, partial, stale, failed/retry, forbidden and plan-required states are distinct; switching workspace clears old data and aborts requests. Home counts/spend come from owner-domain facts. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Analytics/Home client components exist; full source/privacy owner settings journey not wired, all unavailable/member/switch/browser states require current acceptance.",
+      "evidence": [
+        "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx",
+        "apps/web/src/modules/performance/client/HomeSummary.tsx",
+        "apps/web/src/modules/performance/client/AttributionConsent.tsx"
+      ],
+      "dependencies": [
+        "PERFORMANCE-P11",
+        "PERFORMANCE-P9"
+      ],
+      "plan_slices": [
+        1,
+        7
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P11",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:33",
+      "acceptance": "| P11 | Owner source setup records provider/protocol/upstream account/namespace/capabilities and verified owner revision; invalid/foreign/expired credentials fail closed. Same request replays; concurrent configuration update conflicts. Successor config cannot contribute old current totals. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Immutable binding schemas/checks exist, but no source setup API/UI/persistence workflow found in route inventory; implement owner authorized config/CAS/revoke and authorized account selection.",
+      "evidence": [
+        "apps/web/src/modules/performance/infrastructure/source-configuration.ts",
+        "apps/web/src/modules/performance/infrastructure/source-connection.ts",
+        "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx"
+      ],
+      "dependencies": [
+        "PUBLISHING",
+        "ADVERTISING",
+        "IDENTITY"
+      ],
+      "plan_slices": [
+        2
+      ],
+      "external_blocker": "Authorized YouTube/Meta credentials and verified source metadata required only for live protocol proof; deterministic binding work remains."
+    },
+    {
+      "id": "PERFORMANCE-P12",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:34",
+      "acceptance": "| P12 | Retention and Identity erasure durably invalidate dependent attribution/learnings/pending handoffs and prevent racing workers restoring linkage. Expired old imports remain countable but unknown-history. Privacy operations are not entitlement-gated. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Retention/erase functions exist; retention jobs use current-owner fence, so revoked initiator cannot complete privacy sweep. No narrowly authorized delete-only privacy capability or complete durable purge/re-enable workflow.",
+      "evidence": [
+        "apps/web/src/modules/performance/presentation/jobs.ts:79",
+        "apps/web/src/modules/performance/infrastructure/repository.ts:1615",
+        "apps/web/src/modules/performance/infrastructure/repository.ts:1886"
+      ],
+      "dependencies": [
+        "IDENTITY",
+        "PERFORMANCE-P9"
+      ],
+      "plan_slices": [
+        4
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P13",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:35",
+      "acceptance": "| P13 | Every unavailable capability has a user-visible reason and safe next step; no fabricated metrics or provider success. Source failures retain previously verified evidence at original freshness. Owner can retry failed sync; bounded retries expose terminal reason. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Safe source errors and old persisted evidence exist; unsupported UI/source setup/real retry readiness remain incomplete with unavailable production connection port.",
+      "evidence": [
+        "apps/web/src/modules/performance/infrastructure/provider-adapter.ts:562",
+        "apps/web/src/modules/performance/presentation/jobs.ts:123",
+        "apps/web/src/modules/performance/client/AnalyticsDashboard.tsx"
+      ],
+      "dependencies": [
+        "PERFORMANCE-P4",
+        "PERFORMANCE-P11"
+      ],
+      "plan_slices": [
+        1,
+        2,
+        3,
+        7
+      ],
+      "external_blocker": null
+    },
+    {
+      "id": "PERFORMANCE-P14",
+      "domain": "performance",
+      "approved_ref": "docs/slowlane/feature-planning/performance/prd.md:36",
+      "acceptance": "| P14 | Source changes, consent disable, authorization revocation and evidence change fence acceptance and draft handoff atomically; already acknowledged draft remains historical with invalidation metadata. No automatic downstream effects. |",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "remaining": "Source fencing tests and evidence validation exist; durable pending handoff/config/privacy invalidation remains incomplete.",
+      "evidence": [
+        "apps/web/src/modules/performance/infrastructure/source-state-fencing.postgres.integration.test.ts",
+        "apps/web/src/modules/performance/infrastructure/repository.ts:2454"
+      ],
+      "dependencies": [
+        "PERFORMANCE-P8",
+        "PERFORMANCE-P9",
+        "PERFORMANCE-P11",
+        "PERFORMANCE-P12"
+      ],
+      "plan_slices": [
+        6
+      ],
+      "external_blocker": null
+    }
+  ],
+  "open_pr_inventory": [
+    {
+      "headRefName": "codex/vod-20261104-dataset",
+      "headRefOid": "ec5f75751c26d0cf606ee1aa181e7e061d4998f3",
+      "number": 80,
+      "title": "Add November 4 X VOD dataset and Relay admission evidence",
+      "relevant_files": [],
+      "direct_four_domain_product_overlap": false
+    },
+    {
+      "headRefName": "MichaelF/publishing-feed-continuation-20261104",
+      "headRefOid": "7b8fd0440ce197e5fbb459f735ba75275a50c1a3",
+      "number": 79,
+      "title": "fix(publishing): preserve unread outcome feed events",
+      "relevant_files": [
+        "apps/web/src/modules/publishing/composition.ts",
+        "apps/web/src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts"
+      ],
+      "direct_four_domain_product_overlap": true
+    },
+    {
+      "headRefName": "MichaelF/relay-chat-switch-latency",
+      "headRefOid": "2ebad7fbb40ecc84a571db1142c7765f53418515",
+      "number": 78,
+      "title": "perf(relay): allow concurrent citation history reads",
+      "relevant_files": [],
+      "direct_four_domain_product_overlap": false
+    },
+    {
+      "headRefName": "MichaelF/relay-pricing-refresh",
+      "headRefOid": "04c889a0434a472d3dcfe5e8417b2652d9098f43",
+      "number": 77,
+      "title": "Refresh Relay pricing automatically while preserving hard spending caps",
+      "relevant_files": [
+        "apps/web/drizzle/0018_relay_pricing_validation.sql",
+        "apps/web/drizzle/meta/0012_snapshot.json",
+        "apps/web/drizzle/meta/_journal.json"
+      ],
+      "direct_four_domain_product_overlap": false
+    },
+    {
+      "headRefName": "codex/relay-chat-uncommitted",
+      "headRefOid": "9d95158361857c80100b32d43416900d168482c9",
+      "number": 72,
+      "title": "Add canonical X corpus source and validation guidance",
+      "relevant_files": [],
+      "direct_four_domain_product_overlap": false
+    },
+    {
+      "headRefName": "MichaelF/brand-kit-current-integration-20261030",
+      "headRefOid": "9246d0fe69d5e4559eb23edc6f534deaa0271974",
+      "number": 64,
+      "title": "Brand Kit checkpoint: reviewed media consumers, shared quota and verification",
+      "relevant_files": [
+        "apps/web/drizzle/0018_generated_output_capacity.sql",
+        "apps/web/drizzle/meta/0012_snapshot.json",
+        "apps/web/drizzle/meta/_journal.json"
+      ],
+      "direct_four_domain_product_overlap": false
+    },
+    {
+      "headRefName": "MichaelF/brand-kit-current-20261030",
+      "headRefOid": "9b25517b38fd7aa750d432640f6b6166e5451a93",
+      "number": 60,
+      "title": "Bind Brand media retries and saved-context approvals to shared Billing transactions",
+      "relevant_files": [],
+      "direct_four_domain_product_overlap": false
+    },
+    {
+      "headRefName": "MichaelF/brand-kit-media-atomic-v2-20261030",
+      "headRefOid": "4ec6dcf1f8cbf223648dadf5c0d5ab8362140348",
+      "number": 54,
+      "title": "Make Brand media quota, cleanup, and upload retries atomic",
+      "relevant_files": [],
+      "direct_four_domain_product_overlap": false
+    },
+    {
+      "headRefName": "MichaelF/brand-kit-media-quota-20261030",
+      "headRefOid": "62babd9327414e423929bdfd4076cc15968b050e",
+      "number": 52,
+      "title": "feat: bind Creative uploads to transactional Billing quota",
+      "relevant_files": [],
+      "direct_four_domain_product_overlap": false
+    },
+    {
+      "headRefName": "MichaelF/brand-kit-native-upgrade-20261030",
+      "headRefOid": "0a85cc51950b33eb0bc11eb108418ddb0aaf607f",
+      "number": 46,
+      "title": "test: verify Brand upgrades with existing media and refresh jobs",
+      "relevant_files": [],
+      "direct_four_domain_product_overlap": false
+    },
+    {
+      "headRefName": "MichaelF/linkedin-outbound-generator",
+      "headRefOid": "c286bb001c7e12c2cbb8f7739f8e45ee3766aed6",
+      "number": 26,
+      "title": "LinkedIn outbound: persisted Studio workflow and durable generation",
+      "relevant_files": [
+        "apps/web/drizzle/0018_linkedin_outbound.sql",
+        "apps/web/drizzle/meta/0012_snapshot.json",
+        "apps/web/drizzle/meta/_journal.json"
+      ],
+      "direct_four_domain_product_overlap": false
+    }
+  ],
+  "migration_note": "Pin contains0017_relay_spending; open PR77 and64 both reserve0018 and meta0012, requiring root serialization/reconciliation. Canonical journal must be inspected; duplicate historic filenames do not imply each is active.",
+  "global_verification_limit": "No row is marked verified merely because code/tests exist. PR76 summary subset independent verification and feed in-progress evidence are root-reported and must be attached separately; full P1\u2013P8 remain open.",
+  "priority_workflows": [
+    {
+      "domain": "publishing",
+      "order": 1,
+      "workflow": "Finish already active feed fix, then safe human-approved schedule\u2192bounded dispatch\u2192authoritative result/unknown recovery with real producer bindings.",
+      "criteria": [
+        "P2",
+        "P4",
+        "P5",
+        "P7"
+      ],
+      "reason": "Scheduling already persists jobs but no production runner executes them; advancing CRUD alone cannot complete publication."
+    },
+    {
+      "domain": "intelligence",
+      "order": 2,
+      "workflow": "Manual review evidence\u2192cited insight\u2192accepted current audience opportunity with research UI, paging, invalidation/erasure acknowledgement.",
+      "criteria": [
+        "AC3",
+        "AC5",
+        "AC6",
+        "AC7",
+        "AC11",
+        "AC12"
+      ],
+      "reason": "Useful complete non-paid workflow independent of live discovery credentials; bind consumer before export."
+    },
+    {
+      "domain": "performance",
+      "order": 3,
+      "workflow": "Privacy disable after downgrade + delete-only purge first; then owner source setup\u2192sync\u2192truthful analytics, followed by durable recommendation handoff.",
+      "criteria": [
+        "P9",
+        "P12",
+        "P11",
+        "P4",
+        "P8"
+      ],
+      "reason": "Privacy defect should be reproduced promptly; unavailable connection stub prevents all configured sync."
+    },
+    {
+      "domain": "advertising",
+      "order": 4,
+      "workflow": "Stop/cancel generation and quiescence safety before activating; then real producer composition and full draft\u2192paused create\u2192activation\u2192stop workflow.",
+      "criteria": [
+        "R6",
+        "R7",
+        "R4",
+        "R5"
+      ],
+      "reason": "Activation implementation exists without required stop controls; keep effects unavailable until safety acceptance."
+    }
+  ],
+  "excluded": [
+    "Automated Intelligence customer-analysis/trend synthesis",
+    "Public browser tracker",
+    "New organic providers/formats",
+    "Live spending/publication/procurement during verification",
+    "LinkedIn Outbound PR26 standalone scope",
+    "Production deployment/migration"
+  ]
+}

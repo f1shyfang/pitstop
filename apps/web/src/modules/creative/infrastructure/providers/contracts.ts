@@ -15,10 +15,24 @@ export type ProviderSubmitInput = {
   prompt: string;
   /** Immutable server-captured Brand text context. Media is deliberately excluded until supported. */
   brandContext?: ProviderBrandContext;
+  /** Ephemeral server-materialized Brand image. Never read this from request JSON. */
+  brandReferenceImage?: ProviderReferenceImage;
   /** Model-specific scalar settings resolved and validated by Creative. */
   options?: Record<string, unknown>;
   /** Remaining worker budget; adapters clamp it to their configured upper bound. */
   timeoutMs?: number;
+};
+
+/**
+ * One transient, verified image reference for the narrowly pinned Brand model.
+ * The server materializer is responsible for authorizing and reading the source
+ * asset; the adapter rechecks this transport DTO before sending it upstream.
+ */
+export type ProviderReferenceImage = {
+  assetId: string;
+  version: string;
+  mime: "image/jpeg" | "image/png" | "image/webp";
+  dataUri: string;
 };
 
 export type ProviderJobState =
@@ -35,6 +49,8 @@ export type ProviderJobSnapshot = {
   providerJobId?: string;
   /** HTTPS outputs only; caller must fetch through its allowlisted, bounded verifier. */
   outputUrls: string[];
+  /** Raw valid HTTPS output occurrences before URL deduplication, when known. */
+  outputCount?: number;
   /** Stable, non-sensitive machine code. Provider error bodies are never forwarded. */
   errorCode?: string;
   retryAfterMs?: number;

@@ -17,6 +17,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import {
+  creativeJobs,
   creativeMedia,
   creativeMediaEffects,
 } from "@/modules/creative/infrastructure/schema";
@@ -30,8 +31,10 @@ const usageOpeningSnapshotRef: AnyPgColumn[] = [];
 const allocationCurrentGenerationRef: AnyPgColumn[] = [];
 const generationCurrentEffectRef: AnyPgColumn[] = [];
 const generationCurrentStorageEffectRef: AnyPgColumn[] = [];
-// These three cyclic constraints are DEFERRABLE INITIALLY DEFERRED in pilot-schema.sql;
-// Drizzle's ForeignKeyBuilder has no deferrability API, so the SQL fixture is authoritative.
+const generatedOutputCurrentEffectRef: AnyPgColumn[] = [];
+// The cyclic constraints, including the generated-output current-effect FK, are
+// DEFERRABLE INITIALLY DEFERRED in pilot-schema.sql. Drizzle's ForeignKeyBuilder
+// has no deferrability API; these SQL-only attributes are verified by PGlite.
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
@@ -1188,4 +1191,181 @@ generationCurrentStorageEffectRef.push(
   billingPilotStorageEffects.workspaceId,
   billingPilotStorageEffects.grantId,
   billingPilotStorageEffects.meter,
+);
+
+/** Job allocation on the existing storage.bytes meter; it is not a media/upload row. */
+export const billingPilotGeneratedOutputAllocations = pgTable(
+  "billing_pilot_generated_output_allocations",
+  {
+    id: uuid("id").primaryKey(),
+    reservationId: uuid("reservation_id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    grantId: uuid("grant_id").notNull(),
+    jobId: uuid("job_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    inputHash: varchar("input_hash", { length: 64 }).notNull(),
+    operation: varchar("operation", { length: 24 }).notNull(),
+    requestedBytes: bigint("requested_bytes", { mode: "bigint" }).notNull(),
+    actualBytes: bigint("actual_bytes", { mode: "bigint" }),
+    state: varchar("state", { length: 16 }).notNull(),
+    bindingHash: varchar("binding_hash", { length: 64 }).notNull(),
+    currentEffectId: uuid("current_effect_id"),
+    version: bigint("version", { mode: "bigint" }).notNull().default(sql`0`),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("billing_pilot_generated_output_allocations_reservation_uq").on(
+      t.reservationId,
+    ),
+    unique("billing_pilot_generated_output_allocations_job_uq").on(
+      t.workspaceId,
+      t.grantId,
+      t.jobId,
+    ),
+    unique("billing_pilot_generated_output_allocations_scope_uq").on(
+      t.id,
+      t.reservationId,
+      t.workspaceId,
+      t.grantId,
+      t.jobId,
+    ),
+    foreignKey({
+      columns: [t.workspaceId, t.jobId],
+      foreignColumns: [creativeJobs.workspaceId, creativeJobs.id],
+      name: "billing_pilot_generated_output_allocations_job_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.grantId, t.workspaceId],
+      foreignColumns: [billingPilotGrants.id, billingPilotGrants.workspaceId],
+      name: "billing_pilot_generated_output_allocations_grant_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.reservationId, t.workspaceId, t.grantId],
+      foreignColumns: [
+        billingPilotReservations.id,
+        billingPilotReservations.workspaceId,
+        billingPilotReservations.grantId,
+      ],
+      name: "billing_pilot_generated_output_allocations_reservation_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+      name: "billing_pilot_generated_output_allocations_actor_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.id, t.currentEffectId],
+      foreignColumns: generatedOutputCurrentEffectRef as [
+        AnyPgColumn,
+        AnyPgColumn,
+      ],
+      name: "billing_pilot_generated_output_current_effect_fk",
+    }).onDelete("restrict"),
+    check(
+      "billing_pilot_generated_output_allocations_hold_only_check",
+      sql`${t.state}='held' AND ${t.actualBytes} IS NULL`,
+    ),
+    check(
+      "billing_pilot_generated_output_allocations_bounds_check",
+      sql`${t.inputHash} ~ '^[0-9a-f]{64}$' AND ${t.bindingHash} ~ '^[0-9a-f]{64}$' AND ((${t.operation} IN ('image','persona_base') AND ${t.requestedBytes}=10485760) OR (${t.operation}='video' AND ${t.requestedBytes}=52428800)) AND (${t.actualBytes} IS NULL OR ${t.actualBytes} BETWEEN 1 AND ${t.requestedBytes}) AND ${t.state} IN ('held','used','released') AND ${t.version} BETWEEN 0 AND 9000000000000000`,
+    ),
+  ],
+);
+
+export const billingPilotGeneratedOutputEffects = pgTable(
+  "billing_pilot_generated_output_effects",
+  {
+    id: uuid("id").primaryKey(),
+    allocationId: uuid("allocation_id").notNull(),
+    reservationId: uuid("reservation_id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    grantId: uuid("grant_id").notNull(),
+    jobId: uuid("job_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    inputHash: varchar("input_hash", { length: 64 }).notNull(),
+    operation: varchar("operation", { length: 24 }).notNull(),
+    kind: varchar("kind", { length: 16 }).notNull(),
+    beforeState: varchar("before_state", { length: 16 }),
+    afterState: varchar("after_state", { length: 16 }).notNull(),
+    requestedBytes: bigint("requested_bytes", { mode: "bigint" }).notNull(),
+    actualBytes: bigint("actual_bytes", { mode: "bigint" }),
+    bindingHash: varchar("binding_hash", { length: 64 }).notNull(),
+    objectKey: text("object_key"),
+    objectVersion: text("object_version"),
+    checksumSha256: varchar("checksum_sha256", { length: 64 }),
+    outputEffectId: uuid("output_effect_id"),
+    noOutputEffectId: uuid("no_output_effect_id"),
+    deletionEffectId: uuid("deletion_effect_id"),
+    providerRequestId: text("provider_request_id"),
+    evidenceRevision: varchar("evidence_revision", { length: 128 }).notNull(),
+    jobFence: bigint("job_fence", { mode: "bigint" }).notNull(),
+    previousEffectId: uuid("previous_effect_id"),
+    previousVersion: bigint("previous_version", { mode: "bigint" }).notNull(),
+    auditId: uuid("audit_id").notNull(),
+    resultHash: varchar("result_hash", { length: 64 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("billing_pilot_generated_output_effects_kind_uq").on(
+      t.allocationId,
+      t.kind,
+    ),
+    unique("billing_pilot_generated_output_effects_audit_uq").on(t.auditId),
+    unique("billing_pilot_generated_output_effects_allocation_id_uq").on(
+      t.allocationId,
+      t.id,
+    ),
+    foreignKey({
+      columns: [
+        t.allocationId,
+        t.reservationId,
+        t.workspaceId,
+        t.grantId,
+        t.jobId,
+      ],
+      foreignColumns: [
+        billingPilotGeneratedOutputAllocations.id,
+        billingPilotGeneratedOutputAllocations.reservationId,
+        billingPilotGeneratedOutputAllocations.workspaceId,
+        billingPilotGeneratedOutputAllocations.grantId,
+        billingPilotGeneratedOutputAllocations.jobId,
+      ],
+      name: "billing_pilot_generated_output_effects_allocation_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+      name: "billing_pilot_generated_output_effects_actor_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+      name: "billing_pilot_generated_output_effects_audit_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.previousEffectId],
+      foreignColumns: [t.id],
+      name: "billing_pilot_generated_output_effects_predecessor_fk",
+    }).onDelete("restrict"),
+    check(
+      "billing_pilot_generated_output_effects_hold_only_check",
+      sql`${t.kind}='hold'`,
+    ),
+    check(
+      "billing_pilot_generated_output_effects_transition_check",
+      sql`${t.kind}='hold' AND ${t.beforeState} IS NULL AND ${t.afterState}='held' AND ${t.actualBytes} IS NULL AND ${t.objectKey} IS NULL AND ${t.objectVersion} IS NULL AND ${t.checksumSha256} IS NULL AND ${t.outputEffectId} IS NULL AND ${t.noOutputEffectId} IS NULL AND ${t.deletionEffectId} IS NULL AND ${t.providerRequestId} IS NULL AND ${t.previousEffectId} IS NULL AND ${t.previousVersion}=0`,
+    ),
+    check(
+      "billing_pilot_generated_output_effects_job_fence_check",
+      sql`${t.kind}='hold' AND ${t.jobFence}=0 AND ${t.previousVersion} BETWEEN 0 AND 9000000000000000`,
+    ),
+    check(
+      "billing_pilot_generated_output_effects_binding_check",
+      sql`${t.inputHash} ~ '^[0-9a-f]{64}$' AND ${t.bindingHash} ~ '^[0-9a-f]{64}$' AND ${t.resultHash} ~ '^[0-9a-f]{64}$' AND ((${t.operation} IN ('image','persona_base') AND ${t.requestedBytes}=10485760) OR (${t.operation}='video' AND ${t.requestedBytes}=52428800)) AND ((${t.operation} IN ('image','persona_base') AND (${t.objectKey} IS NULL OR ${t.objectKey}<>'') AND (${t.checksumSha256} IS NULL OR ${t.checksumSha256} ~ '^[0-9a-f]{64}$')) OR ${t.operation}='video')`,
+    ),
+  ],
+);
+generatedOutputCurrentEffectRef.push(
+  billingPilotGeneratedOutputEffects.allocationId,
+  billingPilotGeneratedOutputEffects.id,
 );

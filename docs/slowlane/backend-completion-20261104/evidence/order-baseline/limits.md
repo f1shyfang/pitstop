@@ -1,0 +1,1 @@
+Productpin4eb13517 Billing+Provisioning portable baseline209PASS61skipped across37passed8skippedfiles. Nativeenv deliberately unset in this portable run. Skipped61cases remain unverified, not accepted. Existing factory/unit/embedded tests cannot prove missing default atomic admission or live supplier/payment behavior.

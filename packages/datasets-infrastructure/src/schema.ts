@@ -286,6 +286,27 @@ export const idempotency = pgTable(
     primaryKey({ columns: [t.workspaceId, t.actorId, t.operation, t.key] }),
   ],
 );
+export const pricingValidation = pgTable(
+  "dataset_pricing_validation",
+  {
+    policy: text("policy").primaryKey(),
+    status: text("status").default("unverified").notNull(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    validUntil: timestamp("valid_until", { withTimezone: true }),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    fingerprint: text("fingerprint"),
+    evidence: jsonb("evidence"),
+    lastError: text("last_error"),
+    leaseToken: uuid("lease_token"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "dataset_pricing_validation_status",
+      sql`${t.status} IN ('unverified','verified','unavailable','review_required')`,
+    ),
+  ],
+);
 export const spending = pgTable(
   "dataset_spending",
   {

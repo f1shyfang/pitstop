@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { uploadCreativeMedia } from "../../creative/client/media-upload";
 import type { CreativeMediaRecord } from "../../creative/client/workspace-client";
 import type { BrandMediaView } from "../domain/media";
 import { BrandMediaLibrary } from "./brand-media-library";
@@ -293,6 +294,7 @@ describe("Brand media library", () => {
       expect.any(File),
       "library",
       expect.any(Function),
+      expect.any(Object),
     );
   });
 
@@ -383,6 +385,7 @@ describe("Brand media library", () => {
         expect.any(File),
         "demo_video",
         expect.any(Function),
+        expect.any(Object),
       );
       const post = harness.request.mock.calls.find(
         ([path, init]) => path.endsWith("/media") && init?.method === "POST",
@@ -427,6 +430,7 @@ describe("Brand media library", () => {
         expect.any(File),
         "library",
         expect.any(Function),
+        expect.any(Object),
       );
       const post = harness.request.mock.calls.find(
         ([path, init]) => path.endsWith("/media") && init?.method === "POST",
@@ -464,9 +468,20 @@ describe("Brand media library", () => {
   });
 
   it("retains a failed file and retries it without asking the user to reselect it", async () => {
-    harness.upload
-      .mockRejectedValueOnce(new Error("Temporary Creative timeout"))
-      .mockResolvedValueOnce(readyCreativeImage());
+    harness.upload.mockImplementation(uploadCreativeMedia);
+    const libraryRequest = harness.request.getMockImplementation()!;
+    let uploadAttempts = 0;
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/creative/media/uploads")) {
+          uploadAttempts += 1;
+          if (uploadAttempts === 1)
+            throw new Error("Temporary Creative timeout");
+          return { status: "ready", media: readyCreativeImage() };
+        }
+        return libraryRequest(path, init);
+      },
+    );
     renderLibrary();
     await waitForLibraryLoad();
     fireEvent.change(fileInput(), {
@@ -486,6 +501,16 @@ describe("Brand media library", () => {
     );
     await screen.findByText("Ready in Creative · not attached");
     expect(harness.upload).toHaveBeenCalledTimes(2);
+    const uploadRequests = harness.request.mock.calls.filter(([path]) =>
+      path.endsWith("/creative/media/uploads"),
+    );
+    const firstKey = new Headers(uploadRequests[0][1].headers).get(
+      "Idempotency-Key",
+    );
+    expect(firstKey).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(
+      new Headers(uploadRequests[1][1].headers).get("Idempotency-Key"),
+    ).toBe(firstKey);
     expect(screen.getByText("retry.jpg")).toBeTruthy();
   });
 

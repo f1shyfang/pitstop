@@ -237,6 +237,7 @@ describe.skipIf(!enabled)("Creative SQL bridge PostgreSQL integration", () => {
         workspaceId,
         actorId,
         quoteId,
+        billingReservationId: randomUUID(),
         idempotencyKey: `approve:${randomUUID()}`,
         requestHash: "request-hash",
         approvedAt,

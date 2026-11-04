@@ -1,11 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import type { SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AppDb } from "@/lib/db";
 import * as identitySchema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { BrandMediaService } from "@/modules/brand/application/brand-media-service";
 import { BrandService } from "@/modules/brand/application/brand-service";
+import { createCreativeReadyAssociationAdapter } from "@/modules/brand/infrastructure/creative-ready-association-adapter";
+import { DrizzleBrandMediaRepository } from "@/modules/brand/infrastructure/drizzle-brand-media-repository";
 import {
   type BrandDatabase,
   DrizzleBrandRepository,
@@ -59,6 +63,38 @@ const migrations = [
 const database = new PGlite();
 let appDb: AppDb;
 let brandService: BrandService;
+let brandMediaService: BrandMediaService;
+
+/**
+ * Adapt the embedded driver's QueryResult to the postgres-js RowList contract
+ * exposed by production AppTx.execute. Planning and Creative production
+ * adapters consume that row-list directly, so keep this bridge at the test
+ * driver boundary instead of teaching either adapter about PGlite results.
+ */
+function postgresJsAppTx(tx: object): object {
+  return new Proxy(tx, {
+    get(target, property) {
+      if (property === "execute") {
+        return async (statement: SQL) => {
+          const execute = Reflect.get(target, property, target) as (
+            statement: SQL,
+          ) => Promise<unknown>;
+          const result = await execute.call(target, statement);
+          if (Array.isArray(result)) return result;
+          if (
+            result &&
+            typeof result === "object" &&
+            "rows" in result &&
+            Array.isArray(result.rows)
+          )
+            return result.rows;
+          throw new Error("PGlite returned an unsupported execute result.");
+        };
+      }
+      return Reflect.get(target, property, target);
+    },
+  });
+}
 
 async function migrate(name: string) {
   await database.exec(
@@ -97,6 +133,39 @@ function required<T>(value: unknown): T {
   return value as T;
 }
 
+/** Seeds controlled Creative metadata for the real inspection adapter; no provider or object-store acceptance is implied. */
+async function seedReadyCreativeMedia(input: {
+  id: string;
+  context: "product_image" | "custom" | "demo_video" | "pronunciation_audio";
+  mime: string;
+  bytes: number;
+  durationMs?: number;
+}) {
+  await database.query(
+    `INSERT INTO creative_media (
+       id,workspace_id,created_by,object_key,storage_version,context,
+       declared_bytes,byte_size,mime,checksum_sha256,width,height,duration_ms,
+       status,upload_state,quota_state,expires_at
+     ) VALUES (
+       $1,$2,$3,$4,'test-version',$5,$6,$6,$7,$8,$9,$10,$11,
+       'ready','complete','committed',now() + interval '1 day'
+     )`,
+    [
+      input.id,
+      workspaceId,
+      actorId,
+      `test/brand-ready/${input.id}`,
+      input.context,
+      input.bytes,
+      input.mime,
+      "a".repeat(64),
+      input.mime.startsWith("image/") ? 640 : null,
+      input.mime.startsWith("image/") ? 480 : null,
+      input.durationMs ?? null,
+    ],
+  );
+}
+
 describe("Planning public consumer adapter with real Brand capture (PGlite)", () => {
   beforeAll(async () => {
     process.env.APP_ORIGIN = origin;
@@ -104,7 +173,25 @@ describe("Planning public consumer adapter with real Brand capture (PGlite)", ()
       "planning-test-token-with-more-than-32-characters";
     process.env.INTERNAL_JOB_SCOPES = "planning.jobs.run";
     for (const migration of migrations) await migrate(migration);
-    appDb = drizzle(database, { schema: identitySchema }) as unknown as AppDb;
+    const pgliteAppDb = drizzle(database, {
+      schema: identitySchema,
+    }) as unknown as AppDb;
+    appDb = new Proxy(pgliteAppDb, {
+      get(target, property, receiver) {
+        if (property === "transaction") {
+          return (
+            work: (tx: unknown) => Promise<unknown>,
+            ...options: [Parameters<AppDb["transaction"]>[1]?]
+          ) =>
+            Reflect.get(target, property, target).call(
+              target,
+              (tx: object) => work(postgresJsAppTx(tx)),
+              ...options,
+            );
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    }) as AppDb;
     testState.db = appDb;
     const brandDb = drizzle(database, {
       schema: {
@@ -118,6 +205,10 @@ describe("Planning public consumer adapter with real Brand capture (PGlite)", ()
     });
     brandService = new BrandService(
       new DrizzleBrandRepository(brandDb as unknown as BrandDatabase),
+    );
+    brandMediaService = new BrandMediaService(
+      new DrizzleBrandMediaRepository(),
+      createCreativeReadyAssociationAdapter(),
     );
     await database.query(
       "INSERT INTO users (id,clerk_user_id,email) VALUES ($1,'planning-brand-user','planning-brand@example.test')",
@@ -462,5 +553,274 @@ describe("Planning public consumer adapter with real Brand capture (PGlite)", ()
       billing_reservation_id: "controlled-expiry-reservation",
       settlement_state: "release_pending",
     });
+  });
+  it("captures ordered ready product photos, demo, and pronunciation; later asset loss changes only future snapshots", async () => {
+    const photoMainId = "91000000-0000-4000-8000-000000000001";
+    const photoSecondId = "91000000-0000-4000-8000-000000000002";
+    const demoId = "91000000-0000-4000-8000-000000000003";
+    const audioId = "91000000-0000-4000-8000-000000000004";
+    const logoId = "91000000-0000-4000-8000-000000000005";
+    const revocablePhotoId = "91000000-0000-4000-8000-000000000006";
+
+    for (const asset of [
+      {
+        id: photoMainId,
+        context: "product_image" as const,
+        mime: "image/jpeg",
+        bytes: 1200,
+      },
+      {
+        id: photoSecondId,
+        context: "product_image" as const,
+        mime: "image/png",
+        bytes: 1800,
+      },
+      {
+        id: demoId,
+        context: "demo_video" as const,
+        mime: "video/mp4",
+        bytes: 2400,
+        durationMs: 12_000,
+      },
+      {
+        id: audioId,
+        context: "pronunciation_audio" as const,
+        mime: "audio/mpeg",
+        bytes: 800,
+        durationMs: 3_000,
+      },
+      {
+        id: logoId,
+        context: "custom" as const,
+        mime: "image/webp",
+        bytes: 900,
+      },
+      {
+        id: revocablePhotoId,
+        context: "custom" as const,
+        mime: "image/jpeg",
+        bytes: 1000,
+      },
+    ]) {
+      await seedReadyCreativeMedia(asset);
+    }
+
+    let revision = (await brandService.getProfile(workspaceId)).revision;
+    const productsMode = await appDb.transaction((tx) =>
+      brandService.patchProfile({
+        workspaceId,
+        actorId,
+        transaction: tx,
+        idempotencyKey: "92000000-0000-4000-8000-000000000010",
+        expectedRevision: revision,
+        patch: { sellingMode: "products" },
+      }),
+    );
+    revision = productsMode.committedRevision;
+    const productCommit = await appDb.transaction((tx) =>
+      brandService.submitProduct(
+        {
+          workspaceId,
+          actorId,
+          transaction: tx,
+          idempotencyKey: "92000000-0000-4000-8000-000000000001",
+          expectedRevision: revision,
+          product: {
+            name: "Snapshot camera",
+            description: "Product with ordered media",
+            photos: [
+              { assetId: photoMainId, expectedAssetVersion: "1" },
+              { assetId: photoSecondId, expectedAssetVersion: "1" },
+            ],
+            demo: { assetId: demoId, expectedAssetVersion: "1" },
+          },
+        },
+        brandMediaService,
+      ),
+    );
+    revision = productCommit.committedRevision;
+    const productId = (productCommit.result as { id: string }).id;
+
+    const attach = async (
+      usage: "logo" | "general_photo",
+      assetId: string,
+      key: string,
+    ) => {
+      const committed = await appDb.transaction((tx) =>
+        brandMediaService.attach(
+          {
+            workspaceId,
+            actorId,
+            transaction: tx,
+            expectedRevision: revision,
+            idempotencyKey: key,
+          },
+          {
+            expectedRevision: revision,
+            usage,
+            assets: [{ assetId, expectedAssetVersion: "1" }],
+          },
+        ),
+      );
+      revision = committed.revision;
+    };
+    await attach("logo", logoId, "92000000-0000-4000-8000-000000000002");
+    await attach(
+      "general_photo",
+      revocablePhotoId,
+      "92000000-0000-4000-8000-000000000003",
+    );
+
+    const audioSet = await appDb.transaction((tx) =>
+      brandMediaService.setPronunciationAudio(
+        {
+          workspaceId,
+          actorId,
+          transaction: tx,
+          expectedRevision: revision,
+          idempotencyKey: "92000000-0000-4000-8000-000000000004",
+        },
+        {
+          expectedRevision: revision,
+          text: "camera",
+          assetId: audioId,
+          expectedAssetVersion: "1",
+        },
+      ),
+    );
+    revision = audioSet.revision;
+    const audioConfirmed = await appDb.transaction((tx) =>
+      brandMediaService.confirmPronunciationAudio(
+        {
+          workspaceId,
+          actorId,
+          transaction: tx,
+          expectedRevision: revision,
+          idempotencyKey: "92000000-0000-4000-8000-000000000005",
+        },
+        { expectedRevision: revision },
+      ),
+    );
+    revision = audioConfirmed.revision;
+
+    const createSnapshot = async (threadKey: string, messageKey: string) => {
+      const createdThread = await request(
+        "threads",
+        { title: "Brand media context", campaignId: null },
+        threadKey,
+      );
+      expect(createdThread.status).toBe(200);
+      const threadId = required<{ id: string }>(
+        (await readJson(createdThread)).data,
+      ).id;
+      const response = await request(
+        `threads/${threadId}/messages`,
+        {
+          text: "Use the current products and assets",
+          intent: "general",
+          brandRef: { kind: "current", expectedKnowledgeRevision: revision },
+        },
+        messageKey,
+      );
+      expect(response.status).toBe(202);
+      const body = await readJson(response);
+      const requestId = required<{ id: string }>(body.data?.request).id;
+      const stored = await database.query<{
+        brand_snapshot: Record<string, unknown>;
+        brand_snapshot_hash: string;
+        brand_knowledge_revision: number;
+      }>(
+        "SELECT brand_snapshot,brand_snapshot_hash,brand_knowledge_revision FROM planning_requests WHERE workspace_id=$1 AND id=$2",
+        [workspaceId, requestId],
+      );
+      expect(stored.rows).toHaveLength(1);
+      const snapshot = stored.rows[0];
+      if (!snapshot) throw new Error("Expected persisted Brand snapshot.");
+      return { requestId, snapshot };
+    };
+
+    const original = await createSnapshot(
+      "92000000-0000-4000-8000-000000000006",
+      "92000000-0000-4000-8000-000000000007",
+    );
+    const originalSnapshot = original.snapshot.brand_snapshot as {
+      media: { completeness: string; assets: Array<Record<string, unknown>> };
+      selectedMode: {
+        products: Array<{
+          id: string;
+          photos: Array<Record<string, unknown>>;
+          demo: Record<string, unknown> | null;
+        }>;
+      };
+      pronunciation: {
+        confirmed: boolean;
+        audio: Record<string, unknown> | null;
+      };
+    };
+    expect(original.snapshot.brand_knowledge_revision).toBe(revision);
+    expect(originalSnapshot.media.completeness).toBe("complete");
+    const originalAssets = originalSnapshot.media.assets;
+    expect(originalAssets.map((asset) => asset.assetId)).toEqual(
+      expect.arrayContaining([
+        photoMainId,
+        photoSecondId,
+        demoId,
+        audioId,
+        logoId,
+        revocablePhotoId,
+      ]),
+    );
+    const selectedProduct = originalSnapshot.selectedMode.products.find(
+      (product) => product.id === productId,
+    );
+    expect(selectedProduct?.photos.map((photo) => photo.assetId)).toEqual([
+      photoMainId,
+      photoSecondId,
+    ]);
+    expect(selectedProduct?.photos.map((photo) => photo.isMain)).toEqual([
+      true,
+      false,
+    ]);
+    expect(selectedProduct?.demo?.assetId).toBe(demoId);
+    expect(originalSnapshot.pronunciation.confirmed).toBe(true);
+    expect(originalSnapshot.pronunciation.audio?.assetId).toBe(audioId);
+
+    await database.query(
+      "UPDATE creative_media SET status='archived',version=version+1 WHERE workspace_id=$1 AND id=$2",
+      [workspaceId, revocablePhotoId],
+    );
+    const later = await createSnapshot(
+      "92000000-0000-4000-8000-000000000008",
+      "92000000-0000-4000-8000-000000000009",
+    );
+    const laterSnapshot = later.snapshot
+      .brand_snapshot as typeof originalSnapshot;
+    expect(later.snapshot.brand_knowledge_revision).toBe(revision);
+    expect(later.snapshot.brand_snapshot_hash).not.toBe(
+      original.snapshot.brand_snapshot_hash,
+    );
+    expect(laterSnapshot.media.completeness).toBe("complete");
+    expect(
+      laterSnapshot.media.assets.map((asset) => asset.assetId),
+    ).not.toContain(revocablePhotoId);
+    expect(
+      laterSnapshot.selectedMode.products
+        .find((product) => product.id === productId)
+        ?.photos.map((photo) => photo.assetId),
+    ).toEqual([photoMainId, photoSecondId]);
+
+    const frozen = await database.query<{
+      brand_snapshot: Record<string, unknown>;
+      brand_snapshot_hash: string;
+      brand_knowledge_revision: number;
+    }>(
+      "SELECT brand_snapshot,brand_snapshot_hash,brand_knowledge_revision FROM planning_requests WHERE workspace_id=$1 AND id=$2",
+      [workspaceId, original.requestId],
+    );
+    expect(frozen.rows[0]).toEqual(original.snapshot);
+    expect(frozen.rows[0]?.brand_snapshot).toEqual(originalSnapshot);
+    expect(frozen.rows[0]?.brand_snapshot_hash).toBe(
+      original.snapshot.brand_snapshot_hash,
+    );
   });
 });

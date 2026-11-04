@@ -33,6 +33,17 @@ import { MAX_MEDIA_UPLOAD_TOKEN_LENGTH } from "../../domain/media-upload-policy"
 
 const STORAGE_PREFIX = "creative/private";
 const PART_SIZE = 8 * 1024 * 1024;
+const UPLOAD_CONTEXTS = new Set<UploadContext>([
+  "library",
+  "composer",
+  "custom",
+  "ai_reference",
+  "persona_base",
+  "product_image",
+  "slideshow_member",
+  "demo_video",
+  "pronunciation_audio",
+]);
 const S3_REQUEST_TIMEOUT_MS = 10_000;
 class R2VersionError extends Error {
   constructor() {
@@ -110,6 +121,12 @@ function assertWorkspace(value: string) {
   if (!/^[0-9a-f-]{36}$/i.test(value))
     throw new Error("Invalid workspace identifier.");
 }
+function canonicalUploadKey(workspaceId: string, uploadId: string) {
+  assertWorkspace(workspaceId);
+  if (!/^[0-9a-f-]{36}$/i.test(uploadId))
+    throw new Error("Invalid upload identifier.");
+  return `${STORAGE_PREFIX}/${workspaceId}/uploads/${uploadId}`;
+}
 function assertTtl(value: number) {
   if (!Number.isSafeInteger(value) || value < 1 || value > 900)
     throw new Error("Signed URL lifetime must be at most 15 minutes.");
@@ -150,9 +167,13 @@ export type S3PrivateStorageConfig = {
   client?: S3Client;
 };
 
+type S3PrivateMediaStorage = PrivateObjectStoragePort & {
+  resume: NonNullable<PrivateObjectStoragePort["resume"]>;
+};
+
 export function createS3PrivateMediaStorage(
   config: S3PrivateStorageConfig,
-): PrivateObjectStoragePort {
+): S3PrivateMediaStorage {
   if (
     !config.bucket ||
     !config.region ||
@@ -583,10 +604,7 @@ export function createS3PrivateMediaStorage(
     },
 
     async begin(input) {
-      const objectKey = this.uploadKey({
-        workspaceId: input.workspaceId,
-        uploadId: input.uploadId,
-      });
+      const objectKey = canonicalUploadKey(input.workspaceId, input.uploadId);
       const expectedParts = Math.ceil(input.declaredBytes / PART_SIZE);
       if (
         expectedParts < 1 ||
@@ -654,14 +672,119 @@ export function createS3PrivateMediaStorage(
         nonce: randomBytes(32).toString("base64url"),
       };
       const uploadToken = makeToken(claim, config.sessionSecret);
-      if (uploadToken.length > MAX_MEDIA_UPLOAD_TOKEN_LENGTH)
+      if (uploadToken.length > MAX_MEDIA_UPLOAD_TOKEN_LENGTH) {
+        await send<any>(
+          new AbortMultipartUploadCommand({
+            Bucket: config.bucket,
+            Key: objectKey,
+            UploadId: created.UploadId,
+          }),
+        );
         throw new Error("Multipart upload token exceeds the session limit.");
+      }
       const storageOrigin = new URL(parts[0].url).origin;
       if (parts.some((part) => new URL(part.url).origin !== storageOrigin))
         throw new Error("S3 signer returned multiple storage origins.");
       return {
         objectKey,
         multipartUploadId: created.UploadId,
+        partSize: PART_SIZE,
+        expectedParts,
+        parts,
+        storageOrigin,
+        uploadToken,
+        uploadTokenHash: createHash("sha256").update(uploadToken).digest("hex"),
+      };
+    },
+
+    async resume(input) {
+      const objectKey = canonicalUploadKey(input.workspaceId, input.uploadId);
+      const expiresAt =
+        input.expiresAt instanceof Date
+          ? input.expiresAt.getTime()
+          : Number.NaN;
+      const expectedParts = Math.ceil(input.declaredBytes / PART_SIZE);
+      if (
+        input.objectKey !== objectKey ||
+        typeof input.multipartUploadId !== "string" ||
+        input.multipartUploadId.length < 1 ||
+        input.multipartUploadId.length > 1_024 ||
+        !/^[\x21-\x7e]+$/.test(input.multipartUploadId) ||
+        !UPLOAD_CONTEXTS.has(input.context) ||
+        !Number.isSafeInteger(input.declaredBytes) ||
+        input.declaredBytes < 1 ||
+        input.declaredBytes > 104_857_600 ||
+        expectedParts < 1 ||
+        expectedParts > 20 ||
+        input.partSize !== PART_SIZE ||
+        input.expectedParts !== expectedParts ||
+        !Number.isFinite(expiresAt) ||
+        expiresAt <= Date.now()
+      ) {
+        throw new MediaValidationError(
+          "invalid_upload_token",
+          "Persisted multipart session is invalid or expired.",
+        );
+      }
+      const expiresIn = Math.min(
+        presignSeconds,
+        Math.floor((expiresAt - Date.now()) / 1000),
+      );
+      if (expiresIn < 1)
+        throw new MediaValidationError(
+          "invalid_upload_token",
+          "Persisted multipart session is invalid or expired.",
+        );
+      const parts = await Promise.all(
+        Array.from({ length: expectedParts }, async (_, index) => {
+          const partNumber = index + 1;
+          const start = index * PART_SIZE;
+          const contentLength = Math.min(
+            PART_SIZE,
+            input.declaredBytes - start,
+          );
+          const command = new UploadPartCommand({
+            Bucket: config.bucket,
+            Key: objectKey,
+            UploadId: input.multipartUploadId,
+            PartNumber: partNumber,
+            ContentLength: contentLength,
+          });
+          const url = await getSignedUrl(s3, command, {
+            expiresIn,
+            signableHeaders: new Set(["content-length"]),
+          });
+          return {
+            partNumber,
+            url,
+            headers: {
+              "Content-Type": "application/octet-stream",
+            },
+          };
+        }),
+      );
+      const claim: SessionClaim = {
+        purpose: "upload",
+        workspaceId: input.workspaceId,
+        uploadId: input.uploadId,
+        objectKey,
+        multipartUploadId: input.multipartUploadId,
+        context: input.context,
+        declaredBytes: input.declaredBytes,
+        partSize: PART_SIZE,
+        expectedParts,
+        expiresAt,
+        nonce: randomBytes(32).toString("base64url"),
+      };
+      const uploadToken = makeToken(claim, config.sessionSecret);
+      if (uploadToken.length > MAX_MEDIA_UPLOAD_TOKEN_LENGTH)
+        throw new Error("Multipart upload token exceeds the session limit.");
+      const storageOrigin = new URL(parts[0]!.url).origin;
+      if (parts.some((part) => new URL(part.url).origin !== storageOrigin))
+        throw new Error("S3 signer returned multiple storage origins.");
+      return {
+        objectKey,
+        multipartUploadId: input.multipartUploadId,
         partSize: PART_SIZE,
         expectedParts,
         parts,
