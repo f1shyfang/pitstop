@@ -141,6 +141,7 @@ function safeRequestContext({ method, path: requestPath, origin, secFetchSite, c
     origin: normalizedOrigin,
     originMatchesRun: normalizedOrigin === expectedOrigin,
     secFetchSite: normalizedFetchSite,
+    secFetchSiteObservation: normalizedFetchSite === 'absent' ? 'unavailable-from-playwright-request-api' : 'observed',
     contentType: normalizedContentType,
   };
 }
@@ -385,9 +386,13 @@ async function createViaUiWithResponseLoss(name) {
         }
         const metadataTask = requestMetadataTasks.get(ledgerEntry);
         if (metadataTask) await withTimeout(metadataTask, 3_000, 'Actual browser request metadata capture');
-        if (!ledgerEntry.requestContext || !ledgerEntry.requestContext.originMatchesRun || ledgerEntry.requestContext.secFetchSite !== 'same-origin') {
-          throw new Error('The actual browser request metadata did not confirm a same-origin UI POST.');
+        if (!ledgerEntry.requestContext || !ledgerEntry.requestContext.originMatchesRun ||
+          (ledgerEntry.requestContext.secFetchSite !== 'absent' && ledgerEntry.requestContext.secFetchSite !== 'same-origin')) {
+          throw new Error('The actual browser request metadata did not confirm the run Origin and an allowed same-origin fetch-site observation.');
         }
+        // CDP pauses only the response and does not edit/reissue the request. A null
+        // Playwright header lookup is recorded as unavailable, not asserted absent on-wire.
+        responseLoss.requestContext = ledgerEntry.requestContext;
         if (event.request.postData !== undefined) {
           let interceptedIntent;
           try { interceptedIntent = JSON.parse(event.request.postData); }
