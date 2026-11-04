@@ -8248,13 +8248,11 @@
   ],
   "latest_execution_checkpoint": {
     "main": "3c73281c66225b10406a5506ab9d55d893204d31",
-    "evidence": "checkpoint.md#current-actionable-checkpoint--5-november-0430-sydney",
-    "accepted_group_delta": 0,
-    "pending_verified_increments": [
-      "existinggrantrecovery0022 SQL root; TS/collector/native core worker; actual Brand caller remount retry repair",
-      "real response-loss browser helper three review P2 repairs, no liveGO"
-    ],
-    "required_open_workflow": "same-workspace unavailablecompetitor grant recovery; reviewed architecture selected, implementation active",
-    "terminal_infrastructure": "PR95 merged; historicalcredit settlement doesnot establish freepilotgeneration or liveprovider acceptance"
+    "active_pr": 99,
+    "active_head": "b33554ebdb94f79db075f1b9fc3e88c19758a25f",
+    "status": "draft; confirmed large-inventory defect; fixes and final gates pending",
+    "accepted_obligations_added": 0,
+    "scope": "Keep later MVP deferrals",
+    "evidence": "checkpoint.md: PR99 draft and large-inventory regression"
   }
 }
