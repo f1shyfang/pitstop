@@ -141,3 +141,18 @@ PR96 correctiondcd4a4ad379bbbeae75d01aab6815e1794011fac pushed. Root inspectedex
 
 
 FreshSol corrective deltaPASS dcd4a4ad, then retryplanPASS withactualproviderloading/actor-null/error-resolution andstaleformintent constraints. Luna mvp_workspace_create_retry nowowns settings.tsx+focusedtests in separatecleanretrybranch main2bc2c0b6; reproduce modeledlostresponse first, preservecurrentactor/generationfences, noreload/crosstabstorage promise. Browserworker JourneyB RUN GO on dcd withreviewedfulllegacyharness/exactDB31226/ownstartattestation/sixnewactors; JourneyA helperawaitsrootreview. PR96dcd build/nativebrandCIpassqualitypending. PR95 advanced tod93ba742 (stilldraft, ownCIpending); preserveits0020priority.
+
+
+## Current actionable checkpoint — 5 November 04:30 Sydney
+
+Scope remains112 included MVP obligations and46slugs; user reconfirmed KEEP laterMVP deferrals. No groupedacceptance promoted.
+
+PR95 merged972bbe4158b536bee2a90175852b7e16b679079f from exact00d4ed4a afterall3CIpass. Root readactual independent reviewer chat conclusions (state/security fixesclosed; migrationvisibility/upgradePASS; architecturePASS; browserwordingfixed), inspectedcapture-effectSQL and retained13terminal+4upgrade native logs. This is existing-credit terminal infrastructure adoption, NOT free-pilot generation/liveprovider acceptance. Paid/liveprovider/storage/decoder configuration remains unavailable. No deployment/productionmigration performed.
+
+PR96 exactdcd4a4ad all3CI PASS; freshcorrectivedeltareviewPASS. BrowserB firstlaunchfailed missingChromium, secondfullproject5pass+1deferredskip+1whole-test45000mstimeout. Correct source/ownedapp42709/42771 verified. Diagnosticdomainjourney41.483sPASS onfreshactors, expectedtextvisibleinfailedcapture. Scoped90s budgetleasedforonlythatjourney; fullprojectrerunactive. DedicatedpersistentDB31226 prior29rows preserved; diagnostic checkpoint39workspaces/10grants/10slots, grantsallboundcorrectly. This is notgloballyemptyDB. BrowserA helperstillrequires request-event ledger/durablecleanup recovery/OTPnextstate/actorbinding/non-authfailurecapture fixesandreview beforeliveGO. Rootmustnotintegratemaininto runningbrowsercheckoutuntilBcleanupcomplete.
+
+PR97 productfreshreviewPASS3a4840f7: independent25/25 andsupplementalrealhandlerexpiredreceipt/replayafterarchiveproof withnogrowth. InitialCIqualityfailedonlyexpectedmigrationmanifest; be5c0c21 testmanifestfixpushed. Now integratingmain972bbe41: onlyunapplied competitor0020 renamed0021/index15/snapshot0015 clonedlogicalshape fromadoptedterminal0014; main0014bytepreserved. Mergependingcombinednativechecks+independentmigrationreview. Migration/collector6passandcapacity22pass; terminalcompatibility17pending. Publicfixture44704 retainsoldcandidatefunction; ownrandomschema126576 usesfullcombinedchain. No appliedhistoryrewrite.
+
+PR98 DRAFT f9f33e7e: boundedclientlostresponse retry, reproducedoriginal2UUID/2modeledworkspacebug and reviewerP2pendingrequestlockout. FreshreviewPASS12componenttests; unchangedintent retainskey, explicitnewintent/actor detachesUIownership, obsolete network requestmaystillcommitbutcannotaffectnewUI. Types/Biomepass. CurrentCIpending. No native/browserresponse-loss orreload/crosstabclaim.
+
+Recoverygroundingcomplete; two architecturecandidatesactive, isolatedartifacts, no productGO. Continuecrossjudge/synthesis/finiteacceptance afteroutputs. Priorresearchcompositionaudit stillshowsBilling/privacy/analysis unavailable; remainsrequiredafter sharedgrant/capacityworkflow.

@@ -8099,5 +8099,17 @@
     "Publishing runner/source-linked drafts and Advertising stop/cancel",
     "Intelligence actual ports/UI and Performance source/privacy/durable handoff",
     "Essential auth PR83 split and real current Clerk/session/browser proof"
-  ]
+  ],
+  "latest_execution_checkpoint": {
+    "main": "972bbe4158b536bee2a90175852b7e16b679079f",
+    "evidence": "checkpoint.md#current-actionable-checkpoint--5-november-0430-sydney",
+    "accepted_group_delta": 0,
+    "pending_verified_increments": [
+      "PR96 atomicworkspace grant browser andintegration",
+      "PR97 competitor capacity combinedmigrationreview/CI",
+      "PR98 sameintent clientretry CI"
+    ],
+    "required_open_workflow": "same-workspace unavailablecompetitor grant recovery; architecturearena ongoing",
+    "terminal_infrastructure": "PR95 merged; historicalcredit settlement doesnot establish freepilotgeneration or liveprovider acceptance"
+  }
 }
