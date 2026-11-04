@@ -127,3 +127,14 @@ export type DraftDetail = Readonly<{
   caption: string;
   updatedAt: string;
 }>;
+
+export type DraftListItem = Readonly<{
+  id: string;
+  state: PublicationState;
+  updatedAt: string;
+}>;
+
+export type DraftListPage = Readonly<{
+  items: readonly DraftListItem[];
+  nextCursor: string | null;
+}>;
