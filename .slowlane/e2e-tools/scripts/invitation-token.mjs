@@ -5,13 +5,14 @@ import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import postgres from 'postgres'
 import { assertRunnerOwnership } from './runner-attestation.mjs'
+import { assertRunnerDatabaseTarget, runnerDatabaseUrl, runnerTarget } from './runner-target.mjs'
 
-const databaseUrl = 'postgresql://mf@localhost:5432/test_slowlane_backend_20261025'
+const databaseUrl = runnerDatabaseUrl()
 
 function attestOwnedTestRunner() {
 	const cwd = process.cwd()
 	const attestation = JSON.parse(requireText(resolve(cwd, '.private/runtime-attestation.json')))
-	if (attestation.database !== 'test_slowlane_backend_20261025') {
+	if (attestation.database !== runnerTarget.database) {
 		throw new Error('Invitation token reconstruction requires the isolated local E2E database.')
 	}
 	try {
@@ -21,10 +22,7 @@ function attestOwnedTestRunner() {
 	}
 	const processCommand = execFileSync('ps', ['-p', String(attestation.pid), '-o', 'command='], { encoding: 'utf8' }).trim()
 	assertRunnerOwnership(attestation, { cwd, processCommand })
-	const parsed = new URL(databaseUrl)
-	if (parsed.hostname !== 'localhost' || parsed.port !== '5432' || parsed.pathname !== '/test_slowlane_backend_20261025') {
-		throw new Error('Invitation token reconstruction database target is not the isolated local E2E database.')
-	}
+	assertRunnerDatabaseTarget(databaseUrl, attestation.database, attestation.databaseOid)
 	return attestation
 }
 
@@ -44,8 +42,8 @@ export async function reconstructOwnedInvitationToken({ invitationId, workspaceI
 	}
 	const sql = postgres(databaseUrl, { max: 1, prepare: false, connect_timeout: 5, idle_timeout: 5 })
 	try {
-		const [database] = await sql`select current_database() as name`
-		if (database?.name !== 'test_slowlane_backend_20261025') {
+		const [database] = await sql`select current_database() as name, oid::text from pg_database where datname = current_database()`
+		if (database?.name !== runnerTarget.database || database.oid !== runnerTarget.databaseOid) {
 			throw new Error('Invitation token reconstruction connected to an unexpected database.')
 		}
 		const rows = await sql`
