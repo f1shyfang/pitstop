@@ -2,6 +2,7 @@
 import { SignInButton } from "@clerk/nextjs";
 import {
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -243,10 +244,27 @@ export function IdentityWorkspaces({
     normalizedName: string;
     operationId: string;
   } | null>(null);
-  const activeCreateAttempt = useRef<object | null>(null);
+  const activeCreateAttempt = useRef<{
+    actorId: string;
+    intent: NonNullable<typeof pendingCreateIntent.current>;
+  } | null>(null);
+  const abandonCreateAttempt = useCallback(() => {
+    if (!activeCreateAttempt.current) return;
+    activeCreateAttempt.current = null;
+    setCreatingBusy(false);
+  }, []);
   useEffect(() => {
-    if (identity.status === "signed_out") pendingCreateIntent.current = null;
-  }, [identity.status]);
+    if (identity.status === "signed_out") {
+      pendingCreateIntent.current = null;
+      abandonCreateAttempt();
+      return;
+    }
+    if (identity.status !== "ready" || !actorId) return;
+    if (pendingCreateIntent.current?.actorId !== actorId)
+      pendingCreateIntent.current = null;
+    const active = activeCreateAttempt.current;
+    if (active && active.actorId !== actorId) abandonCreateAttempt();
+  }, [abandonCreateAttempt, actorId, identity.status]);
   useEffect(() => {
     setDetail(null);
     setDetailReady(null);
@@ -358,6 +376,12 @@ export function IdentityWorkspaces({
     const intent = identity.current();
     const actorId = intent.actor?.id;
     if (intent.status !== "ready" || !actorId) return;
+    const previousAttempt = activeCreateAttempt.current;
+    if (previousAttempt && previousAttempt.actorId !== actorId) {
+      if (pendingCreateIntent.current === previousAttempt.intent)
+        pendingCreateIntent.current = null;
+      abandonCreateAttempt();
+    }
     if (activeCreateAttempt.current) return;
     const normalizedName = newName.trim().normalize("NFC");
     if (!normalizedName) return;
@@ -374,7 +398,7 @@ export function IdentityWorkspaces({
       };
       pendingCreateIntent.current = pending;
     }
-    const attempt = {};
+    const attempt = { actorId, intent: pending };
     activeCreateAttempt.current = attempt;
     const isSameAttempt = () =>
       activeCreateAttempt.current === attempt &&
@@ -580,8 +604,10 @@ export function IdentityWorkspaces({
                     pendingCreateIntent.current &&
                     pendingCreateIntent.current.normalizedName !==
                       nextName.trim().normalize("NFC")
-                  )
+                  ) {
                     pendingCreateIntent.current = null;
+                    abandonCreateAttempt();
+                  }
                   setNewName(nextName);
                 }}
                 required
@@ -593,6 +619,7 @@ export function IdentityWorkspaces({
             <Button
               onClick={() => {
                 pendingCreateIntent.current = null;
+                abandonCreateAttempt();
                 setNewName("");
                 setCreating(false);
               }}

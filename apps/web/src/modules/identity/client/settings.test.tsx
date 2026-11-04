@@ -834,4 +834,107 @@ describe("IdentityWorkspaces create retry", () => {
     expect(refreshCount).toBe(2);
     expect(activeWorkspace.selectedWorkspace?.id).toBe(created.id);
   });
+
+  it("allows a new form intent while a cancelled request remains unresolved", async () => {
+    const requests = mockFetch();
+    const notify = vi.fn();
+    render(<IdentityWorkspaces notify={notify} initialCreating />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({
+          workspace: { name: "Summary workspace name" },
+          version: 1,
+        }),
+      ),
+    );
+    const posts = () => requests.filter((request) => request.method === "POST");
+    const input = () => screen.getByRole("textbox", { name: "Name" });
+    const submit = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    fireEvent.change(input(), { target: { value: "Cancelled intent" } });
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const oldBody = JSON.parse(posts()[0].body ?? "null");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "New workspace" }));
+    fireEvent.change(input(), { target: { value: "Replacement intent" } });
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    const replacementBody = JSON.parse(posts()[1].body ?? "null");
+    expect(replacementBody.operationId).not.toBe(oldBody.operationId);
+
+    await act(async () =>
+      posts()[0].resolve(
+        jsonResponse({
+          workspace: { id: "created-old", name: "Cancelled intent" },
+        }),
+      ),
+    );
+    expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+    expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Create workspace",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    posts()[1].reject(new TypeError("Failed to fetch"));
+    await screen.findByRole("alert");
+  });
+
+  it("lets a ready replacement actor submit before the old actor request settles", async () => {
+    const requests = mockFetch();
+    const notify = vi.fn();
+    const view = render(<IdentityWorkspaces notify={notify} initialCreating />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({
+          workspace: { name: "Summary workspace name" },
+          version: 1,
+        }),
+      ),
+    );
+    const posts = () => requests.filter((request) => request.method === "POST");
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Actor scoped workspace" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const oldBody = JSON.parse(posts()[0].body ?? "null");
+
+    publishWorkspace(view, notify, {
+      actor: { id: "actor-b" },
+      generation: 2,
+      selectedWorkspace: workspaceRow("workspace-b", "Actor B workspace"),
+      workspaces: [workspaceRow("workspace-b", "Actor B workspace")],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    const actorBBody = JSON.parse(posts()[1].body ?? "null");
+    expect(actorBBody.operationId).not.toBe(oldBody.operationId);
+
+    await act(async () =>
+      posts()[0].resolve(
+        jsonResponse({
+          workspace: { id: "created-a", name: "Actor scoped workspace" },
+        }),
+      ),
+    );
+    expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+    expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Create workspace",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    posts()[1].reject(new TypeError("Failed to fetch"));
+    await screen.findByRole("alert");
+  });
 });
