@@ -32,6 +32,9 @@ describe("Publishing App Router inventory", () => {
     const sorted = getSortedRoutes(routes);
 
     expect(sorted).toContain("/api/publishing/oauth/[workspaceId]/[flowId]");
+    expect(sorted).toContain(
+      "/api/publishing/workspaces/[workspaceId]/placements/reschedule/review",
+    );
     for (const provider of ["tiktok", "instagram", "youtube", "linkedin"]) {
       expect(sorted).toContain(
         `/api/publishing/connections/${provider}/callback`,
