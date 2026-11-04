@@ -38,13 +38,17 @@ type UploadAsset = {
 };
 type SelectedMedia = {
   key: string;
-  file: File;
+  file: File | null;
   usage: LibraryUsage;
   status: SelectionStatus;
   progress: number | null;
   error: string;
   retryable: boolean;
   asset: UploadAsset | null;
+};
+type ExistingCreativeRow = {
+  asset: UploadAsset;
+  defaultUsage: LibraryUsage;
 };
 type MediaReceipt = { revision: number; result: unknown; replayed: boolean };
 type ReplacementStage = { targetId: string; newLinkId: string };
@@ -55,6 +59,9 @@ const MAX_GENERAL_VIDEO_BYTES = 50 * 1024 * 1024;
 const MAX_DEMO_BYTES = 100 * 1024 * 1024;
 const MAX_GENERAL_VIDEO_SECONDS = 180;
 const MAX_MEDIA_PAGES = 5;
+const CREATIVE_MEDIA_PAGE_SIZE = 50;
+const MAX_IMAGE_DIMENSION = 4096;
+const MAX_IMAGE_PIXELS = 40_000_000;
 const ALLOWED_LIBRARY_USAGES = new Set<LibraryUsage>([
   "logo",
   "general_photo",
@@ -230,6 +237,123 @@ function safeCreativeAsset(
   };
 }
 
+function safeExistingCreativeRow(
+  value: unknown,
+  kind: LibraryKind,
+): ExistingCreativeRow | null {
+  if (!value || typeof value !== "object") return null;
+  const media = value as Partial<CreativeMediaRecord>;
+  const expectedContext = kind === "demo" ? "demo_video" : "library";
+  if (
+    media.context !== expectedContext ||
+    media.status !== "ready" ||
+    typeof media.id !== "string" ||
+    media.id.length === 0 ||
+    !Number.isSafeInteger(media.version) ||
+    (media.version ?? 0) < 1 ||
+    !Number.isSafeInteger(media.bytes) ||
+    (media.bytes ?? 0) < 1 ||
+    typeof media.mimeType !== "string"
+  )
+    return null;
+
+  const image = isImageMime(media.mimeType);
+  const video = isVideoMime(media.mimeType);
+  if ((!image && !video) || media.mediaType !== (image ? "image" : "video"))
+    return null;
+
+  const durationMs = media.durationMs;
+  if (
+    video &&
+    (typeof durationMs !== "number" ||
+      !Number.isFinite(durationMs) ||
+      durationMs < 0)
+  )
+    return null;
+  if (
+    image &&
+    (!Number.isSafeInteger(media.width) ||
+      !Number.isSafeInteger(media.height) ||
+      (media.width ?? 0) < 1 ||
+      (media.height ?? 0) < 1 ||
+      (media.width ?? 0) > MAX_IMAGE_DIMENSION ||
+      (media.height ?? 0) > MAX_IMAGE_DIMENSION ||
+      (media.width ?? 0) * (media.height ?? 0) > MAX_IMAGE_PIXELS)
+  )
+    return null;
+
+  const mimeType = media.mimeType;
+  const bytes = media.bytes as number;
+  const seconds = video ? (durationMs as number) / 1000 : null;
+  if (image && bytes > MAX_IMAGE_BYTES) return null;
+  if (
+    video &&
+    kind === "demo" &&
+    (bytes > MAX_DEMO_BYTES || (seconds ?? 0) > 30)
+  )
+    return null;
+  if (
+    video &&
+    kind === "photos" &&
+    (bytes > MAX_GENERAL_VIDEO_BYTES ||
+      (seconds ?? 0) > MAX_GENERAL_VIDEO_SECONDS)
+  )
+    return null;
+
+  const usage: LibraryUsage =
+    kind === "demo" ? "demo" : image ? "general_photo" : "general_footage";
+  return {
+    defaultUsage: usage,
+    asset: {
+      assetId: media.id,
+      version: String(media.version),
+      mimeType,
+      measuredBytes: bytes,
+      durationSeconds: seconds,
+      creativeContext: expectedContext,
+    },
+  };
+}
+
+function validateExistingUsage(
+  asset: UploadAsset,
+  usage: LibraryUsage,
+  kind: LibraryKind,
+): string {
+  if (!usagesForMime(asset.mimeType, kind).includes(usage))
+    return "That file type cannot use the selected media purpose.";
+  if (asset.measuredBytes < 1)
+    return "Creative returned invalid measured size.";
+  if (!isImageMime(asset.mimeType) && !isVideoMime(asset.mimeType))
+    return "Creative returned an unsupported media type.";
+  if (
+    isVideoMime(asset.mimeType) &&
+    (asset.durationSeconds === null ||
+      !Number.isFinite(asset.durationSeconds) ||
+      asset.durationSeconds < 0)
+  )
+    return "Creative did not return a valid media duration.";
+  if (isImageMime(asset.mimeType) && asset.measuredBytes > MAX_IMAGE_BYTES)
+    return "Images must be 10 MiB or smaller.";
+  if (asset.mimeType.startsWith("video/")) {
+    if (usage === "demo" && asset.measuredBytes > MAX_DEMO_BYTES)
+      return "Demo videos must be 100 MiB or smaller.";
+    if (
+      usage !== "demo" &&
+      (asset.measuredBytes > MAX_GENERAL_VIDEO_BYTES ||
+        (asset.durationSeconds ?? Number.POSITIVE_INFINITY) >
+          MAX_GENERAL_VIDEO_SECONDS)
+    )
+      return "General videos must be 50 MiB or smaller and 3 minutes or shorter.";
+    if (
+      usage === "demo" &&
+      (asset.durationSeconds ?? Number.POSITIVE_INFINITY) > 30
+    )
+      return "Demo videos must be 30 seconds or shorter.";
+  }
+  return "";
+}
+
 function updateSelection(
   current: SelectedMedia[],
   key: string,
@@ -271,9 +395,17 @@ export function BrandMediaLibrary({
   const selectionSequenceRef = useRef(0);
   const listAbortRef = useRef<AbortController | null>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
+  const existingAbortRef = useRef<AbortController | null>(null);
+  const existingRequestIdRef = useRef(0);
+  const existingRequestedCursorsRef = useRef(new Set<string>());
   const replacementStageRef = useRef<ReplacementStage | null>(null);
   const [items, setItems] = useState<BrandMediaView[]>([]);
   const [selected, setSelected] = useState<SelectedMedia[]>([]);
+  const [existingPickerOpen, setExistingPickerOpen] = useState(false);
+  const [existingRows, setExistingRows] = useState<ExistingCreativeRow[]>([]);
+  const [existingCursor, setExistingCursor] = useState<string | null>(null);
+  const [existingLoading, setExistingLoading] = useState(false);
+  const [existingError, setExistingError] = useState("");
   const [revision, setRevision] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -409,14 +541,112 @@ export function BrandMediaLibrary({
     [isCurrent, kind, updateReplacementStage, workspace.id, workspace.status],
   );
 
+  const loadExistingPage = useCallback(
+    async (cursor: string | null, reset: boolean) => {
+      if (workspace.status !== "ready" || !workspace.id) return;
+      existingAbortRef.current?.abort();
+      const controller = new AbortController();
+      existingAbortRef.current = controller;
+      const requestId = ++existingRequestIdRef.current;
+      const key = workspaceKey;
+      if (reset) {
+        existingRequestedCursorsRef.current.clear();
+        setExistingRows([]);
+        setExistingCursor(null);
+      } else if (cursor) {
+        existingRequestedCursorsRef.current.add(cursor);
+      }
+      setExistingLoading(true);
+      setExistingError("");
+      const isRequestCurrent = () =>
+        isCurrent(key) &&
+        apiRef.current.isCurrent?.() !== false &&
+        requestId === existingRequestIdRef.current &&
+        !controller.signal.aborted;
+      try {
+        const query = new URLSearchParams({
+          context: kind === "demo" ? "demo_video" : "library",
+          limit: String(CREATIVE_MEDIA_PAGE_SIZE),
+        });
+        if (cursor) query.set("cursor", cursor);
+        const result: unknown = await apiRef.current.request(
+          `/api/workspaces/:workspaceId/creative/media?${query.toString()}`,
+          { method: "GET", cache: "no-store", signal: controller.signal },
+        );
+        if (!isRequestCurrent()) return;
+        if (
+          !result ||
+          typeof result !== "object" ||
+          !Array.isArray((result as { media?: unknown }).media) ||
+          (result as { media: unknown[] }).media.length >
+            CREATIVE_MEDIA_PAGE_SIZE ||
+          !(
+            (result as { nextCursor?: unknown }).nextCursor === null ||
+            typeof (result as { nextCursor?: unknown }).nextCursor === "string"
+          )
+        )
+          throw new Error("Creative returned an invalid media page.");
+        const page = result as { media: unknown[]; nextCursor: string | null };
+        if (
+          page.nextCursor &&
+          existingRequestedCursorsRef.current.has(page.nextCursor)
+        )
+          throw new Error("Creative returned a repeated media cursor.");
+        const pageRows = page.media
+          .map((row) => safeExistingCreativeRow(row, kind))
+          .filter((row): row is ExistingCreativeRow => row !== null);
+        if (!isRequestCurrent()) return;
+        setExistingRows((current) => {
+          const rows = reset ? [] : current;
+          const existingIds = new Set(rows.map((row) => row.asset.assetId));
+          const uniquePageRows = pageRows.filter((row) => {
+            if (existingIds.has(row.asset.assetId)) return false;
+            existingIds.add(row.asset.assetId);
+            return true;
+          });
+          return [...rows, ...uniquePageRows];
+        });
+        setExistingCursor(page.nextCursor);
+      } catch (caught) {
+        if (isRequestCurrent()) setExistingError(errorMessage(caught));
+      } finally {
+        if (isRequestCurrent()) setExistingLoading(false);
+      }
+    },
+    [isCurrent, kind, workspace.id, workspace.status, workspaceKey],
+  );
+
+  const openExistingPicker = () => {
+    setExistingPickerOpen(true);
+    void loadExistingPage(null, true);
+  };
+
+  const closeExistingPicker = () => {
+    existingRequestIdRef.current += 1;
+    existingAbortRef.current?.abort();
+    existingAbortRef.current = null;
+    setExistingPickerOpen(false);
+    setExistingLoading(false);
+    setExistingError("");
+  };
+
   useEffect(() => {
     listAbortRef.current?.abort();
     uploadAbortRef.current?.abort();
+    existingAbortRef.current?.abort();
+    existingRequestIdRef.current += 1;
     listAbortRef.current = null;
     uploadAbortRef.current = null;
+    existingAbortRef.current = null;
+    existingRequestedCursorsRef.current.clear();
     mutationKeysRef.current.clear();
     setItems([]);
     setSelected([]);
+    setExistingPickerOpen(false);
+    setExistingRows([]);
+    setExistingCursor(null);
+    setExistingLoading(false);
+    setExistingError("");
     setRevision(null);
     setError("");
     setMessage("");
@@ -434,6 +664,8 @@ export function BrandMediaLibrary({
     return () => {
       listAbortRef.current?.abort();
       uploadAbortRef.current?.abort();
+      existingAbortRef.current?.abort();
+      existingRequestIdRef.current += 1;
     };
   }, [
     loadLibrary,
@@ -483,8 +715,82 @@ export function BrandMediaLibrary({
     setSelected((current) => [...current, ...next]);
   };
 
+  const selectExistingRow = (row: ExistingCreativeRow) => {
+    if (saving || existingLoading) return;
+    const selectedEntry = selected.find(
+      (entry) => entry.asset?.assetId === row.asset.assetId,
+    );
+    if (selectedEntry) {
+      const usage = usagesForMime(row.asset.mimeType, kind).includes(
+        selectedEntry.usage,
+      )
+        ? selectedEntry.usage
+        : row.defaultUsage;
+      const validation = validateExistingUsage(row.asset, usage, kind);
+      setSelected((current) =>
+        updateSelection(current, selectedEntry.key, {
+          asset: row.asset,
+          usage,
+          status: validation ? "failed" : "ready",
+          error: validation,
+          retryable: false,
+        }),
+      );
+      setError("");
+      setMessage(
+        "Updated the selected Creative reference to its current version.",
+      );
+      return;
+    }
+    if (selected.length >= MAX_SELECTED_FILES) {
+      setError(
+        `Choose no more than ${MAX_SELECTED_FILES} media items in one selection. Remove items or select fewer first.`,
+      );
+      return;
+    }
+    if (replaceTargetId && selected.length > 0) {
+      setError("Choose one replacement file at a time.");
+      return;
+    }
+    if (items.some((item) => item.assetId === row.asset.assetId)) {
+      setMessage("That Creative media is already selected or attached here.");
+      return;
+    }
+    const targetUsage = items.find(
+      (item) => item.id === replaceTargetId,
+    )?.usage;
+    const usage =
+      targetUsage &&
+      usagesForMime(row.asset.mimeType, kind).includes(
+        targetUsage as LibraryUsage,
+      )
+        ? (targetUsage as LibraryUsage)
+        : row.defaultUsage;
+    const validation = validateExistingUsage(row.asset, usage, kind);
+    const key = `${workspaceKey}:${Date.now()}:${selectionSequenceRef.current++}`;
+    setSelected((current) => [
+      ...current,
+      {
+        key,
+        file: null,
+        usage,
+        status: validation ? "failed" : "ready",
+        progress: null,
+        error: validation,
+        retryable: false,
+        asset: row.asset,
+      },
+    ]);
+    setError("");
+    setMessage("");
+  };
+
   const setUsage = (entry: SelectedMedia, usage: LibraryUsage) => {
-    const validation = validateSelection(entry.file, usage, kind);
+    const validation = entry.file
+      ? validateSelection(entry.file, usage, kind)
+      : entry.asset
+        ? validateExistingUsage(entry.asset, usage, kind)
+        : "Creative media is unavailable for this selection.";
     setSelected((current) =>
       updateSelection(current, entry.key, {
         usage,
@@ -512,6 +818,7 @@ export function BrandMediaLibrary({
     setMessage("");
     const work = selected.filter(
       (entry) =>
+        entry.file !== null &&
         !entry.asset &&
         (entry.status !== "failed" || entry.retryable) &&
         (!entry.error || entry.retryable),
@@ -519,6 +826,8 @@ export function BrandMediaLibrary({
     for (let index = 0; index < work.length; index += 1) {
       const entry = work[index];
       if (!entry || !isCurrent(key) || controller.signal.aborted) return;
+      const file = entry.file;
+      if (!file) continue;
       const context = entry.usage === "demo" ? "demo_video" : "library";
       setSelected((current) =>
         updateSelection(current, entry.key, {
@@ -529,12 +838,12 @@ export function BrandMediaLibrary({
         }),
       );
       setMessage(
-        `Uploading and checking ${entry.file.name} (${index + 1}/${work.length})…`,
+        `Uploading and checking ${file.name} (${index + 1}/${work.length})…`,
       );
       try {
         const media = await uploadCreativeMedia(
           apiScope,
-          entry.file,
+          file,
           context,
           (state: CreativeUploadState) => {
             if (!isCurrent(key) || controller.signal.aborted) return;
@@ -909,6 +1218,126 @@ export function BrandMediaLibrary({
               minutes. Demo video uses MP4 or MOV up to 100 MiB and 30 seconds.
               Creative verifies the actual file before Brand can attach it.
             </p>
+            {!existingPickerOpen ? (
+              <Button
+                disabled={
+                  uploading || saving || selected.length >= MAX_SELECTED_FILES
+                }
+                onClick={openExistingPicker}
+              >
+                Browse existing Creative media
+              </Button>
+            ) : (
+              <section
+                className="surface field-list"
+                aria-label="Existing Creative media"
+              >
+                <div className="split-heading">
+                  <h3>Existing Creative media</h3>
+                  <div className="inline">
+                    <Button
+                      disabled={existingLoading}
+                      onClick={() => void loadExistingPage(null, true)}
+                    >
+                      Refresh ready media
+                    </Button>
+                    <Button onClick={closeExistingPicker}>
+                      Close existing media picker
+                    </Button>
+                  </div>
+                </div>
+                <p>
+                  Select a ready item already in this workspace. Selecting it
+                  does not upload or reserve storage again.
+                </p>
+                {existingLoading && (
+                  <p role="status">Loading ready Creative media…</p>
+                )}
+                {existingError && (
+                  <div>
+                    <p role="alert">{existingError}</p>
+                    <Button
+                      disabled={existingLoading}
+                      onClick={() =>
+                        void loadExistingPage(
+                          existingCursor,
+                          existingCursor === null,
+                        )
+                      }
+                    >
+                      Retry existing media list
+                    </Button>
+                  </div>
+                )}
+                {!existingLoading &&
+                  !existingError &&
+                  existingRows.length === 0 &&
+                  existingCursor === null && (
+                    <p role="status">
+                      No ready Creative media can be attached to this Brand
+                      library.
+                    </p>
+                  )}
+                {!existingLoading &&
+                  !existingError &&
+                  existingRows.length === 0 &&
+                  existingCursor !== null && (
+                    <p role="status">
+                      No eligible items on this page. Continue to the next page
+                      to find other ready media.
+                    </p>
+                  )}
+                {existingRows.map((row) => {
+                  const alreadySelected = selected.some(
+                    (entry) => entry.asset?.assetId === row.asset.assetId,
+                  );
+                  const alreadyAttached = items.some(
+                    (item) => item.assetId === row.asset.assetId,
+                  );
+                  return (
+                    <article
+                      className="surface field-list"
+                      key={`${row.asset.assetId}:${row.asset.version}`}
+                    >
+                      <div>
+                        <strong>{row.asset.assetId}</strong>
+                        <p>
+                          Version {row.asset.version} · {row.asset.mimeType} ·{" "}
+                          {(row.asset.measuredBytes / (1024 * 1024)).toFixed(1)}{" "}
+                          MiB
+                          {row.asset.durationSeconds === null
+                            ? ""
+                            : ` · ${row.asset.durationSeconds.toFixed(1)} s`}
+                        </p>
+                      </div>
+                      <Button
+                        disabled={
+                          saving ||
+                          selected.length >= MAX_SELECTED_FILES ||
+                          (replaceTargetId !== null && selected.length > 0) ||
+                          alreadyAttached
+                        }
+                        onClick={() => selectExistingRow(row)}
+                      >
+                        {alreadyAttached
+                          ? "Already attached"
+                          : alreadySelected
+                            ? `Refresh selected asset to version ${row.asset.version}`
+                            : `Select ${row.asset.assetId} version ${row.asset.version}`}
+                      </Button>
+                    </article>
+                  );
+                })}
+                {existingCursor !== null && (
+                  <Button
+                    disabled={existingLoading || !!existingError}
+                    onClick={() => void loadExistingPage(existingCursor, false)}
+                  >
+                    Load more existing media
+                  </Button>
+                )}
+              </section>
+            )}
             {selected.length > 0 && (
               <p role="status">
                 {selected.length} selected · {readyCount} ready in Creative.
@@ -918,12 +1347,15 @@ export function BrandMediaLibrary({
               </p>
             )}
             {selected.map((entry) => {
-              const options = usagesForMime(entry.file.type, kind);
+              const mimeType = entry.asset?.mimeType ?? entry.file?.type ?? "";
+              const options = usagesForMime(mimeType, kind);
               return (
                 <article className="surface field-list" key={entry.key}>
                   <div className="split-heading">
                     <div>
-                      <strong>{entry.file.name}</strong>
+                      <strong>
+                        {entry.file?.name ?? entry.asset?.assetId}
+                      </strong>
                       <p>
                         {entry.status === "ready"
                           ? "Ready in Creative · not attached"
@@ -961,7 +1393,7 @@ export function BrandMediaLibrary({
                     >
                       {options.map((usage) => (
                         <option key={usage} value={usage}>
-                          {usageLabel(usage, entry.file.type)}
+                          {usageLabel(usage, mimeType)}
                         </option>
                       ))}
                     </select>
