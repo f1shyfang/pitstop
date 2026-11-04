@@ -9,8 +9,8 @@ Goal: merge PR66 after current-head CI and independent runtime verification, the
 - [x] Cross-judge and synthesize the contract before implementation.
 - [x] Implement additive review-author metadata and verify migration.
 - [x] Implement/test reschedule, refresh, confirmation and cancellation lifecycle.
-- [ ] Independently verify native races, final types/lint and source/evidence review.
-- [ ] Publish reviewable next increment with remaining acceptance gaps.
+- [x] Independently verify native races, final types/lint and source/evidence review.
+- [x] Publish reviewable next increment with remaining acceptance gaps (draft PR67; canonical CI pending).
 
 ## Contract and rationale
 

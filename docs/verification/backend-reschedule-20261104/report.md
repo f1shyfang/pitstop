@@ -1,6 +1,6 @@
 # Backend rescheduling verification
 
-Status: local behavioral and type gates verified at integrated source `68a00e79`; final independent artifact review and canonical CI pending.
+Status: local behavioral and type gates verified at integrated source `68a00e79`; independent source/test/artifact review PASS+NOTES at `2cef9d52`. Published as [draft PR67](https://github.com/f1shyfang/fastlane-proj/pull/67). Canonical CI remains pending and is required before merge.
 
 PR66 merged into main as `89d5a92b356bcafd37a068b9a8741f00f1e7d32c` after independent review and green CI. This increment adds time-only rescheduling that retires the old job immediately and requires fresh review and confirmation before a replacement job exists.
 
