@@ -152,6 +152,10 @@ describe("outbound strict provider boundary", () => {
     });
     expect(dispatched.tools).toBeUndefined();
     expect(dispatched.system).toContain("untrusted data");
+    expect(dispatched.system).toContain("not itself a factual conflict");
+    expect(dispatched.system).toContain(
+      "never silently resolve those contradictions",
+    );
     expect(dispatched.system).toContain("Product authorship claims");
     expect(dispatched.system).toContain(
       "Preserve the exact actor, ownership, activity and scope",
@@ -185,10 +189,10 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v13:0076f1ef71024bddb3eeaf619ed924d8",
+      "outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v7:53048244aa9b0295709648d850bb37c0",
+      "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -261,7 +265,7 @@ describe("outbound strict provider boundary", () => {
       "one or two short, complete, natural English sentences",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v13:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v14:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(

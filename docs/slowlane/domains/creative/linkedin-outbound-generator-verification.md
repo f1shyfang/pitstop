@@ -4,10 +4,10 @@ PR #26 completes workspace-scoped persisted briefs, prospects, immutable context
 
 ## Current release gate
 
-V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The medium-reasoning experiment also failed bounded preflight with unavailable/expired attempts. Current candidate v13 returns to low reasoning and explicitly constructs recipient work with its original actor in each mode composer. Expanded diagnostics now cover 48 texts with no confirmed material factual defect; complete fresh acceptance remains pending:
+V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The medium-reasoning experiment also failed bounded preflight with unavailable/expired attempts. V13 passed its 48-text bounded preflight but its full run stopped at 179 recorded generation operations (178 successful) after a quoted hostile instruction was incorrectly reported as a factual conflict. V14 preserves the actor construction and distinguishes quoted instructions from actual contradictory confirmed assertions. Fresh targeted preflight and complete acceptance remain pending:
 
-- Generator: `outbound-grounded-en-v13:0076f1ef71024bddb3eeaf619ed924d8`.
-- Reviewer: `outbound-semantic-en-v7:53048244aa9b0295709648d850bb37c0`.
+- Generator: `outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d`.
+- Reviewer: `outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe`.
 - Both models: `gpt-5.4-2026-03-05`; settings `outbound-bounded-no-tools-v4` (generation and review low reasoning).
 - Frozen manifest: `8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58`.
 
