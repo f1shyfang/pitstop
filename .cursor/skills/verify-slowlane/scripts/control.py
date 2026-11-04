@@ -227,9 +227,10 @@ def launch(path):
         cleanup(path)
         raise
 
-parser = argparse.ArgumentParser()
-parser.add_argument('command', choices=['launch', 'doctor', 'cleanup'])
-parser.add_argument('manifest', type=Path, help='Absolute path to retained evidence/run.json')
-args = parser.parse_args()
-assert args.manifest.is_absolute(), 'Manifest path must be absolute'
-{'launch': launch, 'doctor': doctor, 'cleanup': cleanup}[args.command](args.manifest)
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('command', choices=['launch', 'doctor', 'cleanup'])
+    parser.add_argument('manifest', type=Path, help='Absolute path to retained evidence/run.json')
+    args = parser.parse_args()
+    assert args.manifest.is_absolute(), 'Manifest path must be absolute'
+    {'launch': launch, 'doctor': doctor, 'cleanup': cleanup}[args.command](args.manifest)
