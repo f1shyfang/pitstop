@@ -467,10 +467,13 @@ export async function listPublishingFeed(
   ensurePublishingAuditActionsRegistered();
   return repositoryInWorkspace(workspaceId, async (repository) => {
     const page = await repository.listFeed({ after, limit });
+    const resumeSequence = page.resyncRequired
+      ? page.watermark
+      : (page.events.at(-1)?.sequence ?? after);
     return {
       ...page,
       watermark: page.watermark.toString(),
-      cursor: makeFeedCursor(workspaceId, page.watermark),
+      cursor: makeFeedCursor(workspaceId, resumeSequence),
       events: page.events.map((event) => ({
         ...event,
         sequence: event.sequence.toString(),
