@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-11-04T12:30:27.469956+00:00	frame	Prioritized public AccountSummary redaction before account pagination	Existing spread violates declaredDTO; pagination requires separate consumer contract, keepcorrectionbounded	grounding.md; contracts.ts AccountSummary; composition.ts listAccounts; /root/cancel_review	Existing7fieldcontract approved; failingruntimepending;74qualitypending
