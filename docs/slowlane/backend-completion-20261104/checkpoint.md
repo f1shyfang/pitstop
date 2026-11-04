@@ -24,3 +24,7 @@ Original /Users/mf/dev/fastlane-proj user checkout stays untouched. New branches
 ## Resume
 
 Read program.md latest authorization, authority.md, backlog.json and this checkpoint. Refresh actual main/open PR states. Finish inventory and current feed gates, then choose highest-priority dependency-ready workflow. Root owns program docs/migration registry/integration; delegate isolated implementation/test ownership and fresh independent reviews. Update this checkpoint and evidence after every merged increment. Never declare full completion from a local milestone.
+
+## Reconciliation complete at source level
+
+All ten domains mapped into134 finite approved acceptance rows, organized by the83 existing slices. Source pin40bf2b62; later main4eb13517 adds test-pool changes and merges account projection. No criterion marked runtime-verified merely from source. Priority1 invitation acceptance/delivery workflow; priority2 atomic Billing/Provisioning order workflow; priority3 scheduled Publishing dispatch. Parallel planning can proceed without overlapping product ownership. Fresh reviewer passed feedPR79 at7b8fd044, focused5/5; post-rebase broad tests/CI pending.
