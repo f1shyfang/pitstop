@@ -234,6 +234,7 @@ export type AnswerContext = {
   conversation?: string;
 };
 export interface Intelligence {
+  forWorkspace?: (workspace: string) => Intelligence;
   planChat?(history: string, signal?: AbortSignal): Promise<RelayPlan>;
   embedMany?(
     texts: string[],

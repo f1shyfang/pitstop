@@ -64,3 +64,32 @@ it("shows exhausted allowance and an honest read failure", async () => {
   );
   expect(screen.queryByText("0 of 250 AI calls remaining")).toBeNull();
 });
+
+it("shows the USD balance and blocks below the next-request reserve even with calls left", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        usage: {
+          used: 26,
+          limit: 250,
+          remaining: 224,
+          workspaceName: "Library",
+          dollars: {
+            limitMicrousd: 5_000_000,
+            committedMicrousd: 4_990_000,
+            remainingMicrousd: 10_000,
+            minimumRequestMicrousd: 578985,
+          },
+        },
+      }),
+    ),
+  );
+  render(<RelayUsage busy={false} />);
+  expect(
+    await screen.findByText("US$0.0100 budget · 224 of 250 AI calls remaining"),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(/Dollar budget too low for another request/),
+  ).toBeTruthy();
+});

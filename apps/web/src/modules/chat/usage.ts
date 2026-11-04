@@ -3,6 +3,12 @@ export type RelayUsage = {
   limit: number;
   remaining: number;
   workspaceName: string;
+  dollars?: {
+    limitMicrousd: number;
+    committedMicrousd: number;
+    remainingMicrousd: number;
+    minimumRequestMicrousd: number;
+  };
 };
 
 export function createUsageHandler(deps: {
