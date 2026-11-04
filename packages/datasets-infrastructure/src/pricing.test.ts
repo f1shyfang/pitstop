@@ -95,6 +95,13 @@ describe("automatic pricing verification without dollar or model escalation", ()
     expect(fetcher).toHaveBeenCalledTimes(4);
     expect((await pricingStatus(db)).status).toBe("verified");
   });
+  it("never treats an explicitly unverified receipt as approved", async () => {
+    await refreshPricing(db, publicDocs());
+    await db.query("UPDATE dataset_pricing_validation SET status='unverified'");
+    await expect(ensurePricing(db)).rejects.toMatchObject({
+      code: "AI_PRICING_UNVERIFIED",
+    });
+  });
   it("automatically refreshes a stale receipt before a paid request", async () => {
     await refreshPricing(db, publicDocs());
     await db.query(

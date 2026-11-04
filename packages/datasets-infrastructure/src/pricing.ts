@@ -144,7 +144,7 @@ function verified(row: Row | undefined) {
     until = ms(row?.valid_until);
   return (
     !!row &&
-    row.status !== "review_required" &&
+    (row.status === "verified" || row.status === "unavailable") &&
     /^[a-f0-9]{64}$/.test(String(row.fingerprint)) &&
     checked <= Date.now() + 300000 &&
     until <= checked + 72 * 3600000 + 1000 &&
