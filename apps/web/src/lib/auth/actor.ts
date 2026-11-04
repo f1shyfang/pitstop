@@ -10,8 +10,16 @@ export type Actor = Readonly<{
   sessionId: string;
   readonly __actor: unique symbol;
 }>;
+let clerkServerModule:
+  | Promise<typeof import("@clerk/nextjs/server")>
+  | undefined;
+function loadClerkServer() {
+  // Share module loading only; auth() still resolves each request's session.
+  if (!clerkServerModule) clerkServerModule = import("@clerk/nextjs/server");
+  return clerkServerModule;
+}
 export async function requireActor(): Promise<Actor> {
-  const { auth } = await import("@clerk/nextjs/server");
+  const { auth } = await loadClerkServer();
   const session = await auth();
   if (!session.userId || !session.sessionId)
     throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");
@@ -28,7 +36,7 @@ export async function requireActor(): Promise<Actor> {
   } as Actor;
 }
 export async function provisionActor(): Promise<Actor> {
-  const { auth, currentUser } = await import("@clerk/nextjs/server");
+  const { auth, currentUser } = await loadClerkServer();
   const session = await auth();
   if (!session.userId || !session.sessionId)
     throw new IdentityError("UNAUTHENTICATED", "Sign in to continue.");

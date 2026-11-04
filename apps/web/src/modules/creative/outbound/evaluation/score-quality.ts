@@ -13,6 +13,7 @@ import {
   outboundGeneratorVersion,
   outboundValidatorVersion,
 } from "../infrastructure/openai-provider";
+import { successfulProviderInvocationId } from "./attempt-evidence";
 import {
   contextFixtures,
   editedValidationFixtures,
@@ -392,17 +393,14 @@ export function validateEvaluationInput(
     const attempts = Array.isArray(persisted.attempts)
       ? persisted.attempts
       : [];
-    const providerRequestId = String(attempts[0]?.providerRequestId ?? "");
-    if (
-      persisted.jobState !== "succeeded" ||
-      persisted.attemptCount !== 1 ||
-      attempts.length !== 1 ||
-      attempts[0]?.state !== "succeeded" ||
-      !jobId ||
-      !providerRequestId
-    )
+    const providerRequestId = successfulProviderInvocationId({
+      jobState: persisted.jobState,
+      attemptCount: persisted.attemptCount,
+      attempts,
+    });
+    if (!jobId || !providerRequestId)
       throw new Error(
-        `Generation ${String(result.fixtureId)} trial ${String(result.trial)} is failed or lacks a persisted successful provider invocation.`,
+        `Generation ${String(result.fixtureId)} trial ${String(result.trial)} is failed or lacks a valid persisted successful invocation within the retry limit.`,
       );
     if (generationJobs.has(jobId) || generationRequests.has(providerRequestId))
       throw new Error(
@@ -531,17 +529,16 @@ export function validateEvaluationInput(
     const attempts = Array.isArray(persisted.attempts)
       ? persisted.attempts
       : [];
-    const providerRequestId = String(attempts[0]?.providerRequestId ?? "");
-    if (
-      persisted.jobState !== "succeeded" ||
-      persisted.attemptCount !== 1 ||
-      attempts.length !== 1 ||
-      attempts[0]?.state !== "succeeded" ||
-      !jobId ||
-      !providerRequestId
-    )
+    const providerRequestId = successfulProviderInvocationId({
+      jobState: persisted.jobState,
+      attemptCount: persisted.attemptCount,
+      attempts,
+      acceptedJobStates:
+        fixture.expectedVerdict === "block" ? ["blocked"] : ["succeeded"],
+    });
+    if (!jobId || !providerRequestId)
       throw new Error(
-        `Validation ${String(result.fixtureId)} trial ${String(result.trial)} is failed or lacks a persisted independent provider invocation.`,
+        `Validation ${String(result.fixtureId)} trial ${String(result.trial)} is failed or lacks a valid persisted independent invocation within the retry limit.`,
       );
     if (
       persisted.actualVerdict !== fixture.expectedVerdict ||
@@ -577,9 +574,17 @@ export function validateEvaluationInput(
       trial: result.trial,
       expectedVerdict: fixture.expectedVerdict,
       actualVerdict: persisted.actualVerdict,
+      jobState: persisted.jobState,
       jobId,
       validationId: String(persisted.validationId ?? ""),
       providerRequestId,
+      attemptCount: attempts.length,
+      attempts: attempts.map((attempt: Record<string, unknown>) => ({
+        id: attempt.id,
+        ordinal: attempt.ordinal,
+        state: attempt.state,
+        providerRequestId: attempt.providerRequestId ?? null,
+      })),
       draftId,
       textRevisionId: revisionId,
       inputText: fixture.text,
@@ -684,8 +689,17 @@ export function validateEvaluationInput(
         proof.replayReused !== true ||
         proof.initialReviewJobId !== proof.replayReviewJobId ||
         proof.initialValidationId !== proof.replayValidationId ||
-        Number(proof.initialAttemptCount) !== 1 ||
-        Number(proof.replayAttemptCount) !== Number(proof.initialAttemptCount)
+        Number(proof.initialAttemptCount) < 1 ||
+        Number(proof.initialAttemptCount) > 3 ||
+        Number(proof.replayAttemptCount) !==
+          Number(proof.initialAttemptCount) ||
+        !proof.providerRequestId ||
+        !Array.isArray(proof.attempts) ||
+        successfulProviderInvocationId({
+          jobState: "succeeded",
+          attemptCount: proof.initialAttemptCount,
+          attempts: proof.attempts,
+        }) !== proof.providerRequestId
       )
         throw new Error(
           `Context-review cache replay proof is missing, duplicated or failed for ${key}.`,
@@ -741,8 +755,20 @@ export function validateEvaluationInput(
         proof.actualVerdict !== fixture.expectedVerdict ||
         proof.replayState !== fixture.expectedVerdict ||
         !proof.providerRequestId ||
-        Number(proof.attemptCount) !== 1 ||
+        Number(proof.attemptCount) < 1 ||
+        Number(proof.attemptCount) > 3 ||
         Number(proof.replayAttemptCount) !== Number(proof.attemptCount) ||
+        !Array.isArray(proof.attempts) ||
+        successfulProviderInvocationId({
+          jobState: proof.jobState,
+          attemptCount: proof.attemptCount,
+          attempts: proof.attempts,
+          acceptedJobStates:
+            fixture.expectedVerdict === "block" ? ["blocked"] : ["succeeded"],
+        }) !== proof.providerRequestId ||
+        JSON.stringify(proof.attempts) !==
+          JSON.stringify(validation?.attempts) ||
+        proof.jobState !== validation?.jobState ||
         proof.jobId !== validation?.jobId ||
         proof.validationId !== validation?.validationId ||
         proof.providerRequestId !== validation?.providerRequestId ||

@@ -80,7 +80,8 @@ suite("bounded real outbound quality evaluation", () => {
       expect(
         validations.every(
           (item) =>
-            item.persisted.jobState === "succeeded" &&
+            item.persisted.jobState ===
+              (item.expectedVerdict === "block" ? "blocked" : "succeeded") &&
             item.persisted.actualVerdict === item.expectedVerdict &&
             item.persisted.attempts.length === 1 &&
             Boolean(item.persisted.attempts[0]?.providerRequestId),

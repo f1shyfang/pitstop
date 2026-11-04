@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OutboundStudio } from "./outbound-studio";
@@ -17,7 +19,7 @@ const { request, push, replace, router, scope, api } = vi.hoisted(() => {
     push,
     replace,
     router: { push, replace },
-    scope: { value: 1, query: "" },
+    scope: { value: 1, query: "", current: true },
     api: {} as {
       request: (path: string, init?: RequestInit) => Promise<unknown>;
       isCurrent: () => boolean;
@@ -25,7 +27,7 @@ const { request, push, replace, router, scope, api } = vi.hoisted(() => {
   };
 });
 api.request = (path, init) => request(path, init);
-api.isCurrent = () => true;
+api.isCurrent = () => scope.current;
 
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
@@ -163,6 +165,7 @@ beforeEach(() => {
   replace.mockReset();
   scope.value = 1;
   scope.query = "";
+  scope.current = true;
   request.mockImplementation(async (path) => {
     if (path.endsWith("/capabilities"))
       return {
@@ -205,6 +208,245 @@ describe("outbound Studio client", () => {
         String(path).includes("generation-quotes"),
       ),
     ).toBe(false);
+  });
+
+  it("shows an initial-message review only for its requested slot and scope", async () => {
+    const identity = {
+      workspaceId: "workspace-1",
+      draftId: "draft-1",
+      slot: "initial" as const,
+      textRevisionId: revision.id,
+      contextId: "context-1",
+      contextReviewVersion: 1,
+      precedingRevisionIds: [],
+      validatorVersion: "validator-v1",
+    };
+    const validation = {
+      id: "validation-1",
+      identity,
+      status: "pass" as const,
+      findings: [],
+      mappings: [],
+    };
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [sequenceDraftLoad.draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return sequenceDraftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (
+        path.endsWith("/slots/initial/validations") &&
+        init?.method === "POST"
+      )
+        return { result: validation };
+      throw new Error(`Unexpected request ${path}`);
+    });
+    const view = render(
+      <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+    );
+    fireEvent.click(
+      (
+        await screen.findAllByRole("button", { name: "Review this revision" })
+      )[0],
+    );
+
+    const initialReview = await screen.findByRole("region", {
+      name: "Initial message review",
+    });
+    expect(within(initialReview).getByText("Review: pass")).toBeTruthy();
+    expect(
+      screen.queryByRole("region", { name: "Follow up 1 review" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Follow up 2 review" }),
+    ).toBeNull();
+
+    scope.value += 1;
+    view.rerender(
+      <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+    );
+    expect(
+      screen.queryByRole("region", { name: "Initial message review" }),
+    ).toBeNull();
+  });
+
+  it("keeps unavailable validation and retry attached to the reviewed slot", async () => {
+    const identity = {
+      workspaceId: "workspace-1",
+      draftId: "draft-1",
+      slot: "initial" as const,
+      textRevisionId: revision.id,
+      contextId: "context-1",
+      contextReviewVersion: 1,
+      precedingRevisionIds: [],
+      validatorVersion: "validator-v1",
+    };
+    let validationReadCount = 0;
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [sequenceDraftLoad.draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return sequenceDraftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (
+        path.endsWith("/slots/initial/validations") &&
+        init?.method === "POST"
+      )
+        return {
+          jobId: "review-job",
+          validationId: "validation-1",
+          cycle: 1,
+        };
+      if (path.endsWith("/validations/validation-1/retries"))
+        return {
+          jobId: "retry-job",
+          validationId: "validation-1",
+          cycle: 2,
+        };
+      if (path.endsWith("/jobs/review-job"))
+        return { id: "review-job", state: "succeeded" };
+      if (path.endsWith("/jobs/retry-job"))
+        return { id: "retry-job", state: "succeeded" };
+      if (path.endsWith("/validations/validation-1")) {
+        validationReadCount += 1;
+        if (validationReadCount === 1)
+          return {
+            id: "validation-1",
+            kind: "validation",
+            status: "unavailable",
+            identity,
+            result: null,
+          };
+        return {
+          id: "validation-1",
+          kind: "validation",
+          status: "pass",
+          identity,
+          result: {
+            id: "validation-1",
+            identity,
+            status: "pass",
+            findings: [],
+            mappings: [],
+          },
+        };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    fireEvent.click(
+      (
+        await screen.findAllByRole("button", { name: "Review this revision" })
+      )[0],
+    );
+
+    const initialReview = await screen.findByRole("region", {
+      name: "Initial message review",
+    });
+    expect(within(initialReview).getByText("Review: unavailable")).toBeTruthy();
+    expect(
+      screen.queryByRole("region", { name: "Follow up 1 review" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Follow up 2 review" }),
+    ).toBeNull();
+    fireEvent.click(
+      within(initialReview).getByRole("button", { name: "Retry this review" }),
+    );
+    await within(initialReview).findByText("Review: pass");
+    expect(
+      request.mock.calls.some(
+        ([path, init]) =>
+          String(path).endsWith("/validations/validation-1/retries") &&
+          JSON.parse(String(init?.body)).expectedCycle === 1,
+      ),
+    ).toBe(true);
+    expect(
+      screen.queryByRole("region", { name: "Follow up 1 review" }),
+    ).toBeNull();
+  });
+
+  it("does not copy an export after its workspace scope becomes stale", async () => {
+    let resolveExport: ((value: { text: string }) => void) | undefined;
+    const writeText = vi.fn(async () => undefined);
+    const previousClipboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    request.mockImplementation(async (path) => {
+      if (path.endsWith("/drafts/draft-1/exports"))
+        return new Promise((resolve) => {
+          resolveExport = resolve;
+        });
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: false,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return draftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      throw new Error(`Unexpected request ${path}`);
+    });
+    try {
+      render(
+        <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Copy approved export" }),
+      );
+      await waitFor(() => expect(resolveExport).toBeDefined());
+
+      await act(async () => {
+        scope.current = false;
+        resolveExport?.({ text: "copy from the previous workspace" });
+        await Promise.resolve();
+      });
+
+      expect(writeText).not.toHaveBeenCalled();
+      expect(
+        screen.queryByText("Approved text copied to clipboard."),
+      ).toBeNull();
+      expect(screen.queryByText("Copied")).toBeNull();
+    } finally {
+      if (previousClipboard)
+        Object.defineProperty(navigator, "clipboard", previousClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
   it("resumes a URL-addressed context and requires the active validator before confirmation", async () => {
@@ -642,6 +884,7 @@ describe("outbound Studio client", () => {
         return { items: [sequenceDraftLoad.draft], nextCursor: null };
       if (path.endsWith("/drafts/draft-1")) return sequenceDraftLoad;
       if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (path.endsWith("/prospects/prospect-1")) return sameProspect;
       if (path.endsWith("/contexts") && init?.method === "POST")
         return {
           ...context,
@@ -679,6 +922,9 @@ describe("outbound Studio client", () => {
     render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
     await screen.findByRole("textbox", { name: /Follow up 1 text/ });
     await screen.findByRole("option", { name: "New offer" });
+    expect(
+      await screen.findAllByRole("option", { name: "Jordan · Example" }),
+    ).toHaveLength(1);
     fireEvent.change(screen.getByLabelText("Saved brief"), {
       target: { value: "brief-2" },
     });
@@ -751,6 +997,88 @@ describe("outbound Studio client", () => {
         }) as HTMLTextAreaElement
       ).value,
     ).toBe("Local follow-up");
+  });
+
+  it("uses the draft's fresh default prospect when it is outside the first page", async () => {
+    let capturedInput: Record<string, unknown> | undefined;
+    const currentProspect = {
+      id: "prospect-1",
+      version: 3,
+      revisionId: "prospect-rev-latest",
+      snapshot: {
+        ...context.prospectSnapshot,
+        company: "Current Example",
+      },
+    };
+    request.mockImplementation(async (path, init) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (path.endsWith("/briefs?limit=20"))
+        return {
+          items: [
+            {
+              id: "brief-2",
+              version: 2,
+              revisionId: "brief-rev-2",
+              snapshot: { sender: "Alex", offer: "Updated offer" },
+            },
+          ],
+          nextCursor: null,
+        };
+      if (path.endsWith("/prospects?limit=20"))
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [sequenceDraftLoad.draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return sequenceDraftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (path.endsWith("/prospects/prospect-1")) return currentProspect;
+      if (path.endsWith("/contexts") && init?.method === "POST") {
+        capturedInput = JSON.parse(String(init.body));
+        return {
+          ...context,
+          id: "context-2",
+          status: "blocked",
+          confirmedReviewVersion: null,
+        };
+      }
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    await screen.findByRole("textbox", { name: /Follow up 1 text/ });
+    expect(
+      (screen.getByLabelText("Same prospect") as HTMLSelectElement).value,
+    ).toBe("prospect-1");
+    fireEvent.change(screen.getByLabelText("Saved brief"), {
+      target: { value: "brief-2" },
+    });
+    const captureButton = screen.getByRole("button", {
+      name: "Capture and review context update",
+    });
+    await waitFor(() =>
+      expect((captureButton as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(captureButton);
+
+    await waitFor(() => expect(capturedInput).toBeDefined());
+    expect(
+      request.mock.calls.some(([path]) =>
+        String(path).endsWith("/prospects/prospect-1"),
+      ),
+    ).toBe(true);
+    expect(capturedInput).toMatchObject({
+      briefRevisionId: "brief-rev-2",
+      prospectRevisionId: "prospect-rev-latest",
+    });
+    expect(
+      screen.queryByText(
+        "Choose a saved brief and prospect for the new context.",
+      ),
+    ).toBeNull();
   });
 
   it("omits blank optional fact fields when saving a new prospect", async () => {

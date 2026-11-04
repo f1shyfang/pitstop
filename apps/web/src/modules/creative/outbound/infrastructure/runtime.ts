@@ -9,7 +9,11 @@ import {
   type ServiceCapability,
 } from "@/lib/jobs/service";
 import { BillingError } from "@/modules/billing/domain/contracts";
-import { createBillingIdentityRuntime } from "@/modules/billing/infrastructure/identity-runtime";
+import {
+  type BillingIdentityConsumerBoundary,
+  createBillingIdentityRuntime,
+} from "@/modules/billing/infrastructure/identity-runtime";
+import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import { createOutboundAdmission } from "../application/admission";
 import {
   type OutboundRunnerConfig,
@@ -206,6 +210,33 @@ export function createOutboundRuntime() {
   };
   return { workflow, billing, clock, config: runner };
 }
+
+/** Internal worker Billing authority: validates service scope and current membership on the
+ * caller AppTx without depending on a Clerk request/session. User quote/reserve remains unchanged. */
+export function createOutboundWorkerBillingPort(
+  identity: Pick<
+    BillingIdentityConsumerBoundary,
+    "authorization" | "resolveServiceContext"
+  >,
+  capability: ServiceCapability,
+) {
+  assertServiceCapability(capability, "creative.jobs.run");
+  return createOutboundBillingPort<AppTx>({
+    authorization: identity.authorization,
+    resolveAuthorizedContext: async (tx, scope) => {
+      const serviceContext = await requireServiceWorkspaceInTransaction(
+        tx,
+        capability,
+        {
+          workspaceId: workspaceId(scope.workspaceId),
+          initiatorUserId: userId(scope.actorId),
+        },
+        "member",
+      );
+      return identity.resolveServiceContext(tx, serviceContext);
+    },
+  });
+}
 function databaseIds(result: unknown): string[] {
   const rows = Array.isArray(result)
     ? result
@@ -255,6 +286,11 @@ export async function executeConfiguredOutboundJobs(
 ) {
   assertServiceCapability(capability, "creative.jobs.run");
   const runtime = createOutboundRuntime();
+  const workerIdentity = createBillingIdentityRuntime().consumer;
+  const workerBilling = createOutboundWorkerBillingPort(
+    workerIdentity,
+    capability,
+  );
   const configuration = outboundConfiguration();
   if (!configuration.reviewEnabled)
     throw new IdentityError(
@@ -271,6 +307,7 @@ export async function executeConfiguredOutboundJobs(
   return runOutboundJobs(
     {
       ...runtime,
+      billing: workerBilling,
       generationProvider: providers.generator,
       semanticReviewer: providers.reviewer,
       jobs,

@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import type { GenerationProvider } from "../application/ports";
 import {
   createOutboundOpenAIProvider,
   OUTBOUND_PROMPT_VERSION,
   OUTBOUND_SCHEMA_VERSION,
+  OUTBOUND_VALIDATOR_VERSION,
+  outboundGeneratorVersion,
 } from "./openai-provider";
 
 const { generate } = vi.hoisted(() => ({ generate: vi.fn() }));
@@ -55,6 +58,48 @@ beforeEach(() => {
   generate.mockReset();
 });
 describe("outbound strict provider boundary", () => {
+  it("constrains provider output to the exact requested slots, facts and text cap", async () => {
+    generate.mockResolvedValue({
+      output: {
+        candidates: [
+          { slot: "note", text: "One", factIds: [] },
+          { slot: "note", text: "Two", factIds: [] },
+          { slot: "note", text: "Three", factIds: [] },
+        ],
+        conflicts: [],
+      },
+      response: { id: "schema-request" },
+    });
+    await adapter().generator.generate(request());
+    const schema = z.toJSONSchema(
+      generate.mock.calls[0][0].output.schema,
+    ) as unknown as {
+      properties: {
+        candidates: {
+          minItems: number;
+          maxItems: number;
+          items: {
+            properties: {
+              slot: { enum: string[] };
+              text: { maxLength: number };
+              factIds: { items: { enum: string[] } };
+            };
+          };
+        };
+      };
+    };
+    expect(schema.properties.candidates).toMatchObject({
+      minItems: 3,
+      maxItems: 3,
+      items: {
+        properties: {
+          slot: { enum: ["note"] },
+          text: { maxLength: 200 },
+          factIds: { items: { enum: [id] } },
+        },
+      },
+    });
+  });
   it("dispatches with no tools, storage or automatic transport retries and preserves all three alternatives", async () => {
     generate.mockResolvedValue({
       output: {
@@ -76,6 +121,10 @@ describe("outbound strict provider boundary", () => {
     });
     expect(dispatched.tools).toBeUndefined();
     expect(dispatched.system).toContain("untrusted data");
+    expect(dispatched.system).toContain("complete product evidence");
+    expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
+      "outbound-grounded-en-v4:3e61bbc3ea55e7c2a90eeb42e86969ff",
+    );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
   });
@@ -94,7 +143,14 @@ describe("outbound strict provider boundary", () => {
         output: { candidates, conflicts: [] },
         response: { id: "invalid" },
       });
-      expect((await adapter().generator.generate(request())).ok).toBe(false);
+      const result = await adapter().generator.generate(request());
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.failure.kind).toBe("terminal");
+        expect(result.failure.evidence?.providerRequestId).toBe("invalid");
+        expect(result.failure.safeCode).toMatch(/^MODEL_OUTPUT_[A-Z_]+$/);
+        expect(JSON.stringify(result)).not.toContain(candidates[0].text);
+      }
     },
   );
   it("does not dispatch expired or mismatched versions", async () => {
@@ -162,5 +218,19 @@ it.each([undefined, "Would a checklist example be useful?"])(
     );
     if (text === undefined)
       expect(sent.system).toContain("missing text is expected");
+    else {
+      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v3");
+      expect(sent.system).toContain(
+        "Judge semantic support rather than exact wording",
+      );
+      expect(sent.system).toContain(
+        'ordinary first-person phrasing such as "our pilot"',
+      );
+      expect(sent.system).toContain(
+        "A generic reference to an example, method, details or information",
+      );
+      expect(sent.system).not.toContain("complete product evidence");
+      expect(sent.system).not.toContain("beyond exact wording stated");
+    }
   },
 );

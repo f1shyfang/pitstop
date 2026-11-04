@@ -3,6 +3,7 @@ import {
   outboundGeneratorVersion,
   outboundValidatorVersion,
 } from "../infrastructure/openai-provider";
+import { successfulProviderInvocationId } from "./attempt-evidence";
 import {
   contextFixtures,
   editedValidationFixtures,
@@ -94,6 +95,35 @@ function validationSet() {
 }
 
 describe("outbound independent quality scoring", () => {
+  it("uses the successful final provider invocation after at most three distinct attempts", () => {
+    expect(
+      successfulProviderInvocationId({
+        jobState: "succeeded",
+        attemptCount: 3,
+        attempts: [
+          {
+            id: "retry-1",
+            ordinal: 1,
+            state: "failed",
+            providerRequestId: "call-1",
+          },
+          {
+            id: "retry-2",
+            ordinal: 2,
+            state: "expired",
+            providerRequestId: null,
+          },
+          {
+            id: "retry-3",
+            ordinal: 3,
+            state: "succeeded",
+            providerRequestId: "call-3",
+          },
+        ],
+      }),
+    ).toBe("call-3");
+  });
+
   it("accepts the exact 540-candidate and 120-validation inventory when all dimensions meet thresholds", () => {
     const summary = summarizeQuality(completeScoreSet(), validationSet());
     expect(summary).toMatchObject({
@@ -245,7 +275,14 @@ describe("outbound independent quality scoring", () => {
             jobId: "job-1",
             jobState: "succeeded",
             attemptCount: 1,
-            attempts: [{ state: "succeeded", providerRequestId: "provider-1" }],
+            attempts: [
+              {
+                id: "attempt-1",
+                ordinal: 1,
+                state: "succeeded",
+                providerRequestId: "provider-1",
+              },
+            ],
             candidates: ["initial", "follow_up_1", "follow_up_2"].map(
               (slot, index) => ({
                 candidate_id: `candidate-${index}`,

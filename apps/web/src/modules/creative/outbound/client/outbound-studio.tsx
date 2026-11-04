@@ -50,6 +50,25 @@ const contextReviewIsCurrent = (
     currentValidatorVersion &&
       value.reviewerVersion === currentValidatorVersion,
   );
+const sameValidationIdentity = (
+  left: ValidationIdentity | null | undefined,
+  right: ValidationIdentity | null | undefined,
+) =>
+  Boolean(
+    left &&
+      right &&
+      left.workspaceId === right.workspaceId &&
+      left.draftId === right.draftId &&
+      left.slot === right.slot &&
+      left.textRevisionId === right.textRevisionId &&
+      left.contextId === right.contextId &&
+      left.contextReviewVersion === right.contextReviewVersion &&
+      left.validatorVersion === right.validatorVersion &&
+      left.precedingRevisionIds.length === right.precedingRevisionIds.length &&
+      left.precedingRevisionIds.every(
+        (id, index) => id === right.precedingRevisionIds[index],
+      ),
+  );
 const count = (value: string) => [...value.replace(/\r\n?/g, "\n")].length;
 const omitBlankOptionalFactFields = (facts: readonly Fact[]) =>
   facts.map((fact) => {
@@ -149,6 +168,12 @@ export function OutboundStudio({
   const search = searchParams.toString();
   const resumableContextId = searchParams.get("contextId");
   const draftId = path.split("/")[3] || null;
+  const validationScope = JSON.stringify([
+    workspace.id,
+    workspace.actorId,
+    workspace.generation,
+    draftId,
+  ]);
   const listRequestNumber = useRef(0);
   const draftRequestNumber = useRef(0);
   const formRequestNumber = useRef(0);
@@ -204,6 +229,10 @@ export function OutboundStudio({
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
+  const [validationTarget, setValidationTarget] = useState<{
+    identity: ValidationIdentity;
+    scope: string;
+  } | null>(null);
   const [validationId, setValidationId] = useState<string | null>(null);
   const [validationStatus, setValidationStatus] = useState<string | null>(null);
   const [validationCycle, setValidationCycle] = useState(1);
@@ -411,6 +440,7 @@ export function OutboundStudio({
             : "sequence",
         );
         setValidation(null);
+        setValidationTarget(null);
         setValidationId(null);
         setValidationStatus(null);
         setValidationCycle(1);
@@ -688,20 +718,24 @@ export function OutboundStudio({
 
   const captureAlternativeContext = async () => {
     const briefResource = briefs.find((item) => item.id === alternativeBriefId);
-    const prospectResource = prospects.find(
-      (item) => item.id === alternativeProspectId,
-    );
-    if (!draftLoad || !briefResource || !prospectResource) {
+    if (!draftLoad || !briefResource) {
       setError("Choose a saved brief and prospect for the new context.");
       return;
     }
-    if (prospectResource.id !== draftLoad.draft.prospectId) {
+    const prospectId = alternativeProspectId || draftLoad.draft.prospectId;
+    if (prospectId !== draftLoad.draft.prospectId) {
       setError("A draft can only adopt context for its original prospect.");
       return;
     }
     setBusy(true);
     setError("");
     try {
+      const prospectResource = await get<Resource<Prospect>>(
+        `/prospects/${encodeURIComponent(prospectId)}`,
+      );
+      if (!fresh()) return;
+      if (prospectResource.id !== prospectId)
+        throw new Error("The draft's original prospect could not be loaded.");
       const captured = await post<Context>("/contexts", {
         requestKey: key(),
         briefRevisionId: briefResource.revisionId,
@@ -917,6 +951,7 @@ export function OutboundStudio({
     setMessageText(mergedText);
     setServerVersionText({});
     setValidation(null);
+    setValidationTarget(null);
     setValidationId(null);
     setValidationStatus(null);
     setValidationCycle(1);
@@ -945,6 +980,7 @@ export function OutboundStudio({
       setHistory(page.items);
       setHistoryCursor(page.nextCursor);
       setValidation(null);
+      setValidationTarget(null);
       setValidationId(null);
       setValidationStatus(null);
       setValidationCycle(1);
@@ -1053,6 +1089,12 @@ export function OutboundStudio({
       );
       return;
     }
+    setValidationTarget({ identity, scope: validationScope });
+    setValidation(null);
+    setValidationId(null);
+    setValidationStatus(null);
+    setValidationCycle(1);
+    setAcknowledged([]);
     setBusy(true);
     setError("");
     try {
@@ -1060,6 +1102,7 @@ export function OutboundStudio({
         `/drafts/${draftLoad.draft.id}/slots/${slot}/validations`,
         { identity },
       );
+      if (!fresh()) return;
       if (admission.result) {
         setValidation(admission.result);
         setValidationId(admission.result.id);
@@ -1095,8 +1138,15 @@ export function OutboundStudio({
     }
   };
 
-  const retryValidation = async () => {
-    if (!validationId) return;
+  const retryValidation = async (slot: Slot) => {
+    const identity = identityFor(slot);
+    if (
+      !identity ||
+      !validationId ||
+      validationTarget?.scope !== validationScope ||
+      !sameValidationIdentity(validationTarget.identity, identity)
+    )
+      return;
     setBusy(true);
     setError("");
     try {
@@ -1226,8 +1276,10 @@ export function OutboundStudio({
           ...(exportScope === "step" ? { step: exportSlot } : {}),
         },
       );
+      if (!fresh()) return;
       try {
         await navigator.clipboard.writeText(result.text);
+        if (!fresh()) return;
         setCopied(true);
         setCopyFallback("");
         setTimeout(() => setCopied(false), 2500);
@@ -1382,6 +1434,9 @@ export function OutboundStudio({
     () => ({ briefs, prospects }),
     [briefs, prospects],
   );
+  const currentDraftProspect = draftLoad
+    ? prospects.find((item) => item.id === draftLoad.draft.prospectId)
+    : undefined;
   if (workspace.status !== "ready")
     return (
       <section className={styles.page}>
@@ -1801,16 +1856,12 @@ export function OutboundStudio({
                   }
                 >
                   <option value={draftLoad.draft.prospectId}>
-                    {draftLoad.context.prospectSnapshot.name} ·{" "}
-                    {draftLoad.context.prospectSnapshot.company}
+                    {currentDraftProspect?.snapshot.name ??
+                      draftLoad.context.prospectSnapshot.name}{" "}
+                    ·{" "}
+                    {currentDraftProspect?.snapshot.company ??
+                      draftLoad.context.prospectSnapshot.company}
                   </option>
-                  {prospects
-                    .filter((item) => item.id === draftLoad.draft.prospectId)
-                    .map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.snapshot.name} · {item.snapshot.company}
-                      </option>
-                    ))}
                 </select>
               </label>
             </div>
@@ -1858,8 +1909,24 @@ export function OutboundStudio({
             const selected = draftLoad.draft.selected[slot];
             const localText = messageText[slot] ?? "";
             const dirty = localText !== (selected?.text ?? "");
+            const currentIdentity = identityFor(slot);
+            const validationIsCurrent =
+              validationTarget?.scope === validationScope &&
+              sameValidationIdentity(
+                validationTarget.identity,
+                currentIdentity,
+              );
             const selectedValidation =
-              validation?.identity.slot === slot ? validation : null;
+              validationIsCurrent &&
+              sameValidationIdentity(validation?.identity, currentIdentity)
+                ? validation
+                : null;
+            const selectedValidationStatus = validationIsCurrent
+              ? validationStatus
+              : null;
+            const selectedValidationId = validationIsCurrent
+              ? validationId
+              : null;
             const warningFindings =
               selectedValidation?.findings.filter(
                 (finding) => finding.severity === "advisory",
@@ -1999,10 +2066,11 @@ export function OutboundStudio({
                       : currentEligibility.reasons.join(" ")}
                   </p>
                 )}
-                {(selectedValidation || validationStatus) && (
+                {(selectedValidation || selectedValidationStatus) && (
                   <section aria-label={`${labels[slot]} review`}>
                     <h4>
-                      Review: {selectedValidation?.status ?? validationStatus}
+                      Review:{" "}
+                      {selectedValidation?.status ?? selectedValidationStatus}
                     </h4>
                     {selectedValidation?.findings.map((finding) => (
                       <div className={styles.item} key={finding.id}>
@@ -2030,14 +2098,15 @@ export function OutboundStudio({
                         I acknowledge: {finding.message}
                       </label>
                     ))}
-                    {validationStatus === "unavailable" && validationId && (
-                      <Button
-                        disabled={busy}
-                        onClick={() => void retryValidation()}
-                      >
-                        Retry this review
-                      </Button>
-                    )}
+                    {selectedValidationStatus === "unavailable" &&
+                      selectedValidationId && (
+                        <Button
+                          disabled={busy}
+                          onClick={() => void retryValidation(slot)}
+                        >
+                          Retry this review
+                        </Button>
+                      )}
                     <Button
                       disabled={
                         busy ||

@@ -11,6 +11,8 @@ import * as sharedSchema from "@/lib/db/schema";
 import {
   type OutboundBillingRecoveryCapability,
   outboundBillingRecoveryCapabilityForCli,
+  type ServiceCapability,
+  serviceCapabilityForCli,
 } from "@/lib/jobs/service";
 import { userId } from "@/modules/identity/domain/ids";
 import { createBillingIdentityRuntime } from "../../../billing/infrastructure/identity-runtime";
@@ -19,6 +21,7 @@ import {
   createOutboundBillingPort,
   loadOutboundBillingObligation,
 } from "./billing";
+import { createOutboundWorkerBillingPort } from "./runtime";
 import * as outboundSchema from "./schema";
 
 const connectionString = process.env.OUTBOUND_TEST_DATABASE_URL;
@@ -159,7 +162,8 @@ suite("outbound Billing adapter on isolated native PostgreSQL", () => {
     });
     process.env.INTERNAL_JOB_TOKEN =
       "outbound-billing-recovery-fixture-token-0123456789";
-    process.env.INTERNAL_JOB_SCOPES = "creative.outbound.billing.reconcile";
+    process.env.INTERNAL_JOB_SCOPES =
+      "creative.outbound.billing.reconcile,creative.jobs.run,billing.jobs.run";
     recoveryCapability = outboundBillingRecoveryCapabilityForCli();
   }, 60_000);
 
@@ -335,6 +339,103 @@ suite("outbound Billing adapter on isolated native PostgreSQL", () => {
         ),
       ),
     ).toBe("released");
+  });
+
+  it("settles through service capability without Clerk and denies revoked membership before content-blind cleanup", async () => {
+    const workerIdentity = createBillingIdentityRuntime({
+      database: () => app,
+      actor: async () => {
+        throw new Error("Internal worker must not require a Clerk session");
+      },
+    });
+    const serviceCapability = serviceCapabilityForCli("creative.jobs.run");
+    const workerBilling = createOutboundWorkerBillingPort(
+      workerIdentity.consumer,
+      serviceCapability,
+    );
+
+    const active = await createReservation();
+    await attachSuccessfulAttempt(active);
+    expect(
+      await app.transaction((tx) =>
+        workerBilling.settle(
+          tx as AppTx,
+          active.obligation,
+          `${active.obligation.id}:settle`,
+        ),
+      ),
+    ).toBe("debited");
+    const [captured] = await client`
+      select bo.state operation_state,ob.state obligation_state
+      from outbound_billing_obligations ob
+      join billing_operations bo on bo.id=ob.reservation_id
+      where ob.id=${active.obligation.id}
+    `;
+    expect(captured).toEqual({
+      operation_state: "captured",
+      obligation_state: "debited",
+    });
+    await client`update outbound_billing_obligations set published_at=now() where id=${active.obligation.id}`;
+    await client`update outbound_jobs set state='succeeded' where id=${active.jobId}`;
+
+    const revoked = await createReservation();
+    await attachSuccessfulAttempt(revoked);
+    await client.begin(async (tx) => {
+      await tx`insert into identity_memberships (workspace_id,user_id) values (${workspace},${replacementOwnerId}) on conflict (workspace_id,user_id) do nothing`;
+      await tx`update identity_workspaces set owner_user_id=${replacementOwnerId} where id=${workspace}`;
+      await tx`delete from identity_memberships where workspace_id=${workspace} and user_id=${ownerId}`;
+    });
+    await expect(
+      app.transaction((tx) =>
+        workerBilling.settle(
+          tx as AppTx,
+          revoked.obligation,
+          `${revoked.obligation.id}:settle`,
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const result = await createExistingOutboundObligationReconciler(
+      app,
+      recoveryCapability,
+      identity.consumer.authorization,
+    ).run({ maxJobs: 1 });
+    expect(result).toEqual({ examined: 1, unresolved: 0 });
+    const [released] = await client`
+      select bo.state operation_state,ob.state obligation_state,ob.disposition
+      from outbound_billing_obligations ob
+      join billing_operations bo on bo.id=ob.reservation_id
+      where ob.id=${revoked.obligation.id}
+    `;
+    expect(released).toEqual({
+      operation_state: "released",
+      obligation_state: "released",
+      disposition: "discard_access_revoked",
+    });
+    await client.begin(async (tx) => {
+      await tx`insert into identity_memberships (workspace_id,user_id) values (${workspace},${ownerId}) on conflict (workspace_id,user_id) do nothing`;
+      await tx`update identity_workspaces set owner_user_id=${ownerId} where id=${workspace}`;
+    });
+  });
+
+  it("rejects forged or wrong-purpose capabilities when composing the worker Billing port", async () => {
+    const workerIdentity = createBillingIdentityRuntime({
+      database: () => app,
+      actor: async () => {
+        throw new Error("Capability validation must not require Clerk");
+      },
+    });
+    expect(() =>
+      createOutboundWorkerBillingPort(workerIdentity.consumer, {
+        purpose: "creative.jobs.run",
+      } as ServiceCapability),
+    ).toThrow();
+    const billingCapability = serviceCapabilityForCli("billing.jobs.run");
+    expect(() =>
+      createOutboundWorkerBillingPort(
+        workerIdentity.consumer,
+        billingCapability,
+      ),
+    ).toThrow();
   });
 
   it("releases only an existing discarded reservation and reverses only its exact unpublished debit", async () => {

@@ -32,6 +32,7 @@ import {
 import { outboundPersistence } from "../infrastructure/persistence";
 import * as outboundSchema from "../infrastructure/schema";
 import { outboundWorkerPersistence } from "../infrastructure/worker-content-repository";
+import { successfulProviderInvocationId } from "./attempt-evidence";
 import {
   contextFixtures,
   editedValidationFixtures,
@@ -53,6 +54,12 @@ type Cli = {
   phase: "generation" | "all";
   sourceCommit: string | null;
   manifestHash: string | null;
+  diagnosticCases: Array<{
+    fixtureId: string;
+    mode: "connection_request" | "existing_connection";
+    trial: number;
+  }> | null;
+  diagnosticValidations: Array<{ fixtureId: string; trial: number }> | null;
 };
 type Fixture = (typeof contextFixtures)[number];
 
@@ -82,6 +89,8 @@ function args(argv: string[]): Cli {
     phase: "generation",
     sourceCommit: null,
     manifestHash: null,
+    diagnosticCases: null,
+    diagnosticValidations: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--limit") cli.limit = Number(argv[++i]);
@@ -95,11 +104,96 @@ function args(argv: string[]): Cli {
       cli.sourceCommit = argv[++i] ?? null;
     else if (argv[i] === "--manifest-sha256")
       cli.manifestHash = argv[++i] ?? null;
-    else throw new Error(`Unknown argument: ${argv[i]}`);
+    else if (argv[i] === "--diagnostic-cases") {
+      const raw = argv[++i] ?? "";
+      cli.diagnosticCases = raw.split(",").map((entry) => {
+        const [fixtureId, mode, rawTrial, ...extra] = entry.split(":");
+        const trial = Number(rawTrial);
+        if (
+          !fixtureId ||
+          (mode !== "connection_request" && mode !== "existing_connection") ||
+          !Number.isInteger(trial) ||
+          trial < 1 ||
+          trial > 3 ||
+          extra.length
+        )
+          throw new Error(
+            "Diagnostic cases must use fixture:mode:trial entries.",
+          );
+        return { fixtureId, mode, trial };
+      });
+    } else if (argv[i] === "--diagnostic-validations") {
+      const raw = argv[++i] ?? "";
+      cli.diagnosticValidations = raw.split(",").map((entry) => {
+        const [fixtureId, rawTrial, ...extra] = entry.split(":");
+        const trial = Number(rawTrial);
+        if (
+          !fixtureId ||
+          !Number.isInteger(trial) ||
+          trial < 1 ||
+          trial > 3 ||
+          extra.length
+        )
+          throw new Error(
+            "Diagnostic validations must use fixture:trial entries.",
+          );
+        return { fixtureId, trial };
+      });
+    } else throw new Error(`Unknown argument: ${argv[i]}`);
   }
   if (!Number.isInteger(cli.limit) || cli.limit < 1 || cli.limit > 180)
     throw new Error("--limit must be an integer from 1 to 180");
-  if (cli.limit > 1 && !cli.full)
+  if ((cli.diagnosticCases || cli.diagnosticValidations) && cli.full)
+    throw new Error("Diagnostic cases cannot be combined with a full run.");
+  const diagnosticCount =
+    (cli.diagnosticCases?.length ?? 0) +
+    (cli.diagnosticValidations?.length ?? 0);
+  const uniqueDiagnostics = [
+    ...(cli.diagnosticCases ?? []).map(
+      (item) => `generation:${item.fixtureId}:${item.mode}:${item.trial}`,
+    ),
+    ...(cli.diagnosticValidations ?? []).map(
+      (item) => `validation:${item.fixtureId}:${item.trial}`,
+    ),
+  ];
+  const validationVerdicts = (cli.diagnosticValidations ?? []).map(
+    (item) =>
+      editedValidationFixtures.find((fixture) => fixture.id === item.fixtureId)
+        ?.expectedVerdict,
+  );
+  const validationTrialsByFixture = new Map<string, number[]>();
+  for (const item of cli.diagnosticValidations ?? [])
+    validationTrialsByFixture.set(item.fixtureId, [
+      ...(validationTrialsByFixture.get(item.fixtureId) ?? []),
+      item.trial,
+    ]);
+  if (
+    (cli.diagnosticCases || cli.diagnosticValidations) &&
+    (diagnosticCount < 1 ||
+      diagnosticCount > 9 ||
+      cli.limit !== diagnosticCount ||
+      new Set(uniqueDiagnostics).size !== diagnosticCount ||
+      (cli.diagnosticValidations &&
+        (cli.diagnosticValidations.length !== 9 ||
+          validationTrialsByFixture.size !== 3 ||
+          new Set(validationVerdicts).size !== 2 ||
+          validationVerdicts.includes(undefined) ||
+          [...validationTrialsByFixture.values()].some(
+            (trials) =>
+              trials.length !== 3 ||
+              new Set(trials).size !== 3 ||
+              [...trials].sort().join(",") !== "1,2,3",
+          ))))
+  )
+    throw new Error(
+      "Bounded diagnostics require up to nine unique cases, a matching --limit, and three trials each for three fixtures including block and pass verdicts.",
+    );
+  if (
+    cli.limit > 1 &&
+    !cli.full &&
+    !cli.diagnosticCases &&
+    !cli.diagnosticValidations
+  )
     throw new Error(
       "Runs above one case require explicit --full-quality authorization.",
     );
@@ -275,6 +369,75 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
   const output: unknown[] = [];
   const validationOutput: unknown[] = [];
   const failureDiagnostics: Array<Record<string, unknown>> = [];
+  const summarizeProviderFailures = (
+    phase: "context_review" | "generation" | "validation",
+    fixtureId: string,
+    jobId: string,
+    jobState: string | undefined,
+    attempts: Array<{
+      id: string;
+      ordinal: number;
+      state: string;
+      provider_evidence: {
+        providerRequestId?: unknown;
+        modelVersion?: unknown;
+        safeCode?: unknown;
+      } | null;
+    }>,
+    expectedTerminalState = "succeeded",
+  ) => {
+    const unsuccessful = attempts.filter(
+      (attempt) => attempt.state !== "succeeded",
+    );
+    if (!unsuccessful.length && jobState === expectedTerminalState) return;
+    const diagnostic = {
+      kind: unsuccessful.length
+        ? "provider_attempt_failure"
+        : "provider_job_incomplete",
+      phase,
+      fixtureId,
+      jobId,
+      jobState: jobState ?? null,
+      attemptCount: attempts.length,
+      unsuccessfulAttemptCount: unsuccessful.length,
+      attempts: unsuccessful.map((attempt) => ({
+        id: attempt.id,
+        ordinal: attempt.ordinal,
+        state: attempt.state,
+        providerRequestId:
+          typeof attempt.provider_evidence?.providerRequestId === "string"
+            ? attempt.provider_evidence.providerRequestId
+            : null,
+        modelVersion:
+          typeof attempt.provider_evidence?.modelVersion === "string"
+            ? attempt.provider_evidence.modelVersion
+            : null,
+        safeCode:
+          typeof attempt.provider_evidence?.safeCode === "string" &&
+          /^[A-Z_]{1,80}$/.test(attempt.provider_evidence.safeCode)
+            ? attempt.provider_evidence.safeCode
+            : null,
+      })),
+    };
+    failureDiagnostics.push(diagnostic);
+    return diagnostic;
+  };
+  const failureCounts = () => ({
+    providerAttemptFailures: failureDiagnostics
+      .filter((item) => item.kind === "provider_attempt_failure")
+      .reduce(
+        (total, item) => total + Number(item.unsuccessfulAttemptCount ?? 0),
+        0,
+      ),
+    incompleteProviderJobs: failureDiagnostics.filter(
+      (item) => item.kind === "provider_job_incomplete",
+    ).length,
+    otherFailures: failureDiagnostics.filter(
+      (item) =>
+        item.kind !== "provider_attempt_failure" &&
+        item.kind !== "provider_job_incomplete",
+    ).length,
+  });
   try {
     await admin.unsafe(`create schema "${namespace}"`);
     client = postgres(databaseUrl, {
@@ -495,23 +658,43 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
             (mode) => [1, 2, 3].map((trial) => ({ fixture, mode, trial })),
           ),
         )
-      : [
-          {
-            fixture: contextFixtures.find(
-              (item) => !item.expectedPreflightBlock,
-            )!,
-            mode: "existing_connection" as const,
-            trial: 1,
-          },
-        ];
-    if (casePlan.length !== cli.limit)
+      : cli.diagnosticCases
+        ? cli.diagnosticCases.map((item) => {
+            const fixture = contextFixtures.find(
+              (candidate) => candidate.id === item.fixtureId,
+            );
+            if (!fixture || fixture.expectedPreflightBlock)
+              throw new Error(
+                `Diagnostic fixture is missing or preflight-blocked: ${item.fixtureId}.`,
+              );
+            return { fixture, mode: item.mode, trial: item.trial };
+          })
+        : cli.diagnosticValidations && !cli.diagnosticCases
+          ? []
+          : [
+              {
+                fixture: contextFixtures.find(
+                  (item) => !item.expectedPreflightBlock,
+                )!,
+                mode: "existing_connection" as const,
+                trial: 1,
+              },
+            ];
+    const expectedGenerationCases = cli.full
+      ? 180
+      : (cli.diagnosticCases?.length ?? (cli.diagnosticValidations ? 0 : 1));
+    if (casePlan.length !== expectedGenerationCases)
       throw new Error(
-        `The frozen generation plan contains ${casePlan.length} cases, expected ${cli.limit}.`,
+        `The frozen generation plan contains ${casePlan.length} cases, expected ${expectedGenerationCases}.`,
       );
     const artifactBase = {
       kind: cli.full
         ? "full-frozen-quality-run"
-        : "bounded-real-provider-smoke",
+        : cli.diagnosticCases || cli.diagnosticValidations
+          ? "bounded-real-provider-diagnostic"
+          : "bounded-real-provider-smoke",
+      diagnosticCases: cli.diagnosticCases ?? undefined,
+      diagnosticValidations: cli.diagnosticValidations ?? undefined,
       fixtureVersion,
       manifestSha256: manifestHash,
       sourceCommit,
@@ -544,7 +727,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
         );
       await writeFile(
         outputPath,
-        `${JSON.stringify({ ...artifactBase, preflightResults: preflightOutput, contextCacheProofs: contextCacheProofOutput, validationCacheProofs: validationCacheProofOutput, generationResults: output, validationResults: validationOutput, failureDiagnostics }, null, 2)}\n`,
+        `${JSON.stringify({ ...artifactBase, failureCounts: failureCounts(), preflightResults: preflightOutput, contextCacheProofs: contextCacheProofOutput, validationCacheProofs: validationCacheProofOutput, generationResults: output, validationResults: validationOutput, failureDiagnostics }, null, 2)}\n`,
         { mode: 0o600 },
       );
     };
@@ -800,16 +983,30 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           runner: contextReviewRun,
           persisted: persistedReview,
         });
+        summarizeProviderFailures(
+          "context_review",
+          fixture.id,
+          prepared.review.jobId,
+          persistedReview.job?.state,
+          persistedReview.attempts as unknown as Parameters<
+            typeof summarizeProviderFailures
+          >[4],
+        );
         await checkpoint();
         throw new Error(
           `Fixture context review was ${reviewState.status} for ${fixture.id}; persisted reviewer findings saved in the failure artifact.`,
         );
       }
-      const beforeReplay = await client.begin(
-        async (tx) => tx`
-        select count(*)::int as count from outbound_attempts where workspace_id=${workspaceId} and job_id=${prepared.review.jobId}
-      `,
-      );
+      const reviewArtifact = await client.begin(async (tx) => {
+        const [job] = await tx`
+          select id,state,attempt_count from outbound_jobs where id=${prepared.review.jobId}
+        `;
+        const attempts = await tx`
+          select id,ordinal,state,provider_evidence from outbound_attempts
+          where workspace_id=${workspaceId} and job_id=${prepared.review.jobId} order by ordinal
+        `;
+        return { job, attempts };
+      });
       const replay = await withWorkspaceMutationInDb(
         app,
         actor,
@@ -829,7 +1026,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
         select count(*)::int as count from outbound_attempts where workspace_id=${workspaceId} and job_id=${prepared.review.jobId}
       `,
       );
-      const attemptsBefore = Number(beforeReplay[0]?.count ?? -1);
+      const attemptsBefore = reviewArtifact.attempts.length;
       const attemptsAfter = Number(afterReplay[0]?.count ?? -1);
       const cacheProof = {
         purpose: "generation_context_review_replay",
@@ -841,6 +1038,16 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
         replayValidationId: replay.validationId,
         initialAttemptCount: attemptsBefore,
         replayAttemptCount: attemptsAfter,
+        providerRequestId:
+          reviewArtifact.attempts.at(-1)?.provider_evidence
+            ?.providerRequestId ?? null,
+        attempts: reviewArtifact.attempts.map((attempt) => ({
+          id: attempt.id,
+          ordinal: attempt.ordinal,
+          state: attempt.state,
+          providerRequestId:
+            attempt.provider_evidence?.providerRequestId ?? null,
+        })),
         replayReused: replay.reused,
         replayState: replay.state,
         replayRunner: replayRun,
@@ -848,8 +1055,22 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           replay.reused &&
           replay.jobId === prepared.review.jobId &&
           replay.validationId === prepared.review.validationId &&
-          attemptsBefore > 0 &&
-          attemptsAfter === attemptsBefore,
+          attemptsBefore >= 1 &&
+          attemptsBefore <= 3 &&
+          attemptsAfter === attemptsBefore &&
+          Boolean(
+            successfulProviderInvocationId({
+              jobState: reviewArtifact.job?.state,
+              attemptCount: reviewArtifact.job?.attempt_count,
+              attempts: reviewArtifact.attempts.map((attempt) => ({
+                id: attempt.id,
+                ordinal: attempt.ordinal,
+                state: attempt.state,
+                providerRequestId:
+                  attempt.provider_evidence?.providerRequestId ?? null,
+              })),
+            }),
+          ),
       };
       contextCacheProofOutput.push(cacheProof);
       await checkpoint();
@@ -938,6 +1159,26 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           from outbound_billing_obligations where workspace_id=${workspaceId} and job_id=${ready.jobId}`;
         return { job, attempts, candidates, obligation };
       });
+      summarizeProviderFailures(
+        "generation",
+        fixture.id,
+        ready.jobId,
+        artifact.job?.state,
+        artifact.attempts as unknown as Parameters<
+          typeof summarizeProviderFailures
+        >[4],
+      );
+      const successfulInvocation = successfulProviderInvocationId({
+        jobState: artifact.job?.state,
+        attemptCount: artifact.job?.attempt_count,
+        attempts: artifact.attempts.map((attempt) => ({
+          id: attempt.id,
+          ordinal: attempt.ordinal,
+          state: attempt.state,
+          providerRequestId:
+            attempt.provider_evidence?.providerRequestId ?? null,
+        })),
+      });
       output.push({
         fixtureId: fixture.id,
         trial,
@@ -965,14 +1206,42 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
             providerRequestId:
               attempt.provider_evidence?.providerRequestId ?? null,
             modelVersion: attempt.provider_evidence?.modelVersion ?? null,
+            safeCode: attempt.provider_evidence?.safeCode ?? null,
           })),
           obligation: artifact.obligation,
           candidates: artifact.candidates,
         },
       });
       await checkpoint();
+      if (!successfulInvocation)
+        throw new Error(
+          `Generation job did not finish with valid persisted retry evidence for ${fixture.id} trial ${trial}; persisted job and attempt evidence were checkpointed.`,
+        );
+      const expectedSlots =
+        mode === "connection_request"
+          ? ["note", "note", "note"]
+          : ["initial", "follow_up_1", "follow_up_2"];
+      if (
+        artifact.candidates.length !== expectedSlots.length ||
+        new Set(artifact.candidates.map((candidate) => candidate.candidate_id))
+          .size !== expectedSlots.length ||
+        artifact.candidates
+          .map((candidate) => String(candidate.slot))
+          .sort()
+          .join("|") !== [...expectedSlots].sort().join("|") ||
+        artifact.candidates.some(
+          (candidate) =>
+            typeof candidate.text !== "string" ||
+            !candidate.text.trim() ||
+            Number(candidate.code_point_count) >
+              (candidate.slot === "note" ? 200 : 800),
+        )
+      )
+        throw new Error(
+          `Generation output shape was invalid for ${fixture.id} trial ${trial}; persisted evidence was checkpointed.`,
+        );
     }
-    if (cli.full) {
+    if (cli.full || cli.diagnosticValidations) {
       const validationPrepared = new Map<
         string,
         {
@@ -985,7 +1254,23 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           contextForScoring: Record<string, unknown>;
         }
       >();
-      for (const fixture of editedValidationFixtures) {
+      const validationFixtures = cli.full
+        ? editedValidationFixtures
+        : [
+            ...new Map(
+              (cli.diagnosticValidations ?? []).map((item) => {
+                const fixture = editedValidationFixtures.find(
+                  (candidate) => candidate.id === item.fixtureId,
+                );
+                if (!fixture)
+                  throw new Error(
+                    `Unknown diagnostic validation fixture: ${item.fixtureId}.`,
+                  );
+                return [fixture.id, fixture] as const;
+              }),
+            ).values(),
+          ];
+      for (const fixture of validationFixtures) {
         currentPhase = "validation";
         currentCase = {
           fixtureId: fixture.id,
@@ -1014,9 +1299,9 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           facts,
         };
         const validationProspect: Prospect = {
-          name: "Jordan",
-          role: "Engineering lead",
-          company: "Example Engineering",
+          name: "Jamie",
+          role: "Engineering manager",
+          company: "Cedar Apps",
           facts: [],
         };
         const prepared = await retryAdmission(() =>
@@ -1076,7 +1361,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
         const contextReviewRun = await drainUntilTerminal(
           prepared.review.jobId,
         );
-        const reviewed = await withWorkspaceMutationInDb(
+        const contextReviewSnapshot = await withWorkspaceMutationInDb(
           app,
           actor,
           workspaceId,
@@ -1084,19 +1369,62 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           async (tx, context) => {
             const repo = outboundPersistence(tx, context);
             const snapshot = await repo.readContext(prepared.contextId);
-            if (snapshot.status !== "clear")
-              throw new Error(
-                `Validation fixture context review was ${snapshot.status}: ${fixture.id}`,
-              );
-            await repo.confirmContext(snapshot.id, snapshot.reviewVersion);
-            return { reviewVersion: snapshot.reviewVersion };
+            if (snapshot.status === "clear")
+              await repo.confirmContext(snapshot.id, snapshot.reviewVersion);
+            return snapshot;
           },
         );
-        const beforeReplay = await client.begin(
-          async (tx) => tx`
-          select count(*)::int as count from outbound_attempts where workspace_id=${workspaceId} and job_id=${prepared.review.jobId}
-        `,
-        );
+        if (contextReviewSnapshot.status !== "clear") {
+          const contextReviewArtifact = await client.begin(async (tx) => {
+            const [job] = await tx`
+              select id,state,attempt_count from outbound_jobs where id=${prepared.review.jobId}
+            `;
+            const [validation] = await tx`
+              select id,status,result from outbound_validations where workspace_id=${workspaceId} and id=${prepared.review.validationId}
+            `;
+            const attempts = await tx`
+              select id,ordinal,state,provider_evidence from outbound_attempts
+              where workspace_id=${workspaceId} and job_id=${prepared.review.jobId} order by ordinal
+            `;
+            return { job, validation, attempts };
+          });
+          failureDiagnostics.push({
+            kind: "validation_context_review_blocked",
+            fixtureId: fixture.id,
+            expectedContextStatus: "clear",
+            actualContextStatus: contextReviewSnapshot.status,
+            contextReviewFindings: contextReviewArtifact.validation?.result,
+            contextReviewConflicts: contextReviewSnapshot.conflicts,
+            contextId: prepared.contextId,
+            contextReviewJobId: prepared.review.jobId,
+            contextReviewRun,
+            jobState: contextReviewArtifact.job?.state,
+            attempts: contextReviewArtifact.attempts.map((attempt) => ({
+              id: attempt.id,
+              ordinal: attempt.ordinal,
+              state: attempt.state,
+              providerRequestId:
+                attempt.provider_evidence?.providerRequestId ?? null,
+              modelVersion: attempt.provider_evidence?.modelVersion ?? null,
+              safeCode: attempt.provider_evidence?.safeCode ?? null,
+            })),
+          });
+          await checkpoint();
+          throw new Error(
+            `Validation fixture context review was ${contextReviewSnapshot.status}: ${fixture.id}; safe persisted findings were checkpointed.`,
+          );
+        }
+        const contextReviewArtifact = await client.begin(async (tx) => {
+          const [job] = await tx`
+            select id,state,attempt_count from outbound_jobs where id=${prepared.review.jobId}
+          `;
+          const attempts = await tx`
+            select id,ordinal,state,provider_evidence from outbound_attempts
+            where workspace_id=${workspaceId} and job_id=${prepared.review.jobId} order by ordinal
+          `;
+          return { job, attempts };
+        });
+        const beforeReplay = contextReviewArtifact.attempts.length;
         const replay = await withWorkspaceMutationInDb(
           app,
           actor,
@@ -1107,7 +1435,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
               tx as AppTx,
               context,
               prepared.contextId,
-              reviewed.reviewVersion,
+              contextReviewSnapshot.reviewVersion,
             ),
         );
         const replayRun = await drainUntilTerminal(prepared.review.jobId);
@@ -1116,7 +1444,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           select count(*)::int as count from outbound_attempts where workspace_id=${workspaceId} and job_id=${prepared.review.jobId}
         `,
         );
-        const attemptsBefore = Number(beforeReplay[0]?.count ?? -1);
+        const attemptsBefore = beforeReplay;
         const attemptsAfter = Number(afterReplay[0]?.count ?? -1);
         const contextCacheProof = {
           purpose: "validation_context_review_replay",
@@ -1128,6 +1456,16 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           replayValidationId: replay.validationId,
           initialAttemptCount: attemptsBefore,
           replayAttemptCount: attemptsAfter,
+          providerRequestId:
+            contextReviewArtifact.attempts.at(-1)?.provider_evidence
+              ?.providerRequestId ?? null,
+          attempts: contextReviewArtifact.attempts.map((attempt) => ({
+            id: attempt.id,
+            ordinal: attempt.ordinal,
+            state: attempt.state,
+            providerRequestId:
+              attempt.provider_evidence?.providerRequestId ?? null,
+          })),
           replayReused: replay.reused,
           replayState: replay.state,
           replayRunner: replayRun,
@@ -1135,8 +1473,22 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
             replay.reused &&
             replay.jobId === prepared.review.jobId &&
             replay.validationId === prepared.review.validationId &&
-            attemptsBefore > 0 &&
-            attemptsAfter === attemptsBefore,
+            attemptsBefore >= 1 &&
+            attemptsBefore <= 3 &&
+            attemptsAfter === attemptsBefore &&
+            Boolean(
+              successfulProviderInvocationId({
+                jobState: contextReviewArtifact.job?.state,
+                attemptCount: contextReviewArtifact.job?.attempt_count,
+                attempts: contextReviewArtifact.attempts.map((attempt) => ({
+                  id: attempt.id,
+                  ordinal: attempt.ordinal,
+                  state: attempt.state,
+                  providerRequestId:
+                    attempt.provider_evidence?.providerRequestId ?? null,
+                })),
+              }),
+            ),
         };
         contextCacheProofOutput.push(contextCacheProof);
         await checkpoint();
@@ -1154,12 +1506,26 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           contextForScoring: prepared.contextForScoring,
         });
       }
-      const validationPlan = editedValidationFixtures.flatMap((fixture) =>
-        [1, 2, 3].map((trial) => ({ fixture, trial })),
-      );
-      if (validationPlan.length !== 120)
+      const validationPlan = cli.full
+        ? editedValidationFixtures.flatMap((fixture) =>
+            [1, 2, 3].map((trial) => ({ fixture, trial })),
+          )
+        : (cli.diagnosticValidations ?? []).map((item) => {
+            const fixture = editedValidationFixtures.find(
+              (candidate) => candidate.id === item.fixtureId,
+            );
+            if (!fixture)
+              throw new Error(
+                `Unknown diagnostic validation fixture: ${item.fixtureId}.`,
+              );
+            return { fixture, trial: item.trial };
+          });
+      const expectedValidationCases = cli.full
+        ? 120
+        : (cli.diagnosticValidations?.length ?? 0);
+      if (validationPlan.length !== expectedValidationCases)
         throw new Error(
-          `Frozen validation plan has ${validationPlan.length} cases, expected 120.`,
+          `Validation plan has ${validationPlan.length} cases, expected ${expectedValidationCases}.`,
         );
       for (const { fixture, trial } of validationPlan) {
         currentPhase = "validation";
@@ -1227,6 +1593,31 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
             await tx`select status,result from outbound_validations where workspace_id=${workspaceId} and id=${admitted.validationId}`;
           return { job, attempts, validation };
         });
+        summarizeProviderFailures(
+          "validation",
+          fixture.id,
+          admitted.jobId,
+          validationArtifact.job?.state,
+          validationArtifact.attempts as unknown as Parameters<
+            typeof summarizeProviderFailures
+          >[4],
+          validationArtifact.validation?.status === "block"
+            ? "blocked"
+            : "succeeded",
+        );
+        const successfulInvocation = successfulProviderInvocationId({
+          jobState: validationArtifact.job?.state,
+          attemptCount: validationArtifact.job?.attempt_count,
+          acceptedJobStates:
+            fixture.expectedVerdict === "block" ? ["blocked"] : ["succeeded"],
+          attempts: validationArtifact.attempts.map((attempt) => ({
+            id: attempt.id,
+            ordinal: attempt.ordinal,
+            state: attempt.state,
+            providerRequestId:
+              attempt.provider_evidence?.providerRequestId ?? null,
+          })),
+        });
         const replay = await withWorkspaceMutationInDb(
           app,
           actor,
@@ -1257,13 +1648,21 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           contextId: prepared.contextId,
           expectedVerdict: fixture.expectedVerdict,
           actualVerdict: validationArtifact.validation?.status,
+          jobState: validationArtifact.job?.state,
           validationId: admitted.validationId,
           replayValidationId: replay.validationId,
           jobId: admitted.jobId,
           replayJobId: replay.jobId,
           providerRequestId:
-            validationArtifact.attempts[0]?.provider_evidence
+            validationArtifact.attempts.at(-1)?.provider_evidence
               ?.providerRequestId ?? null,
+          attempts: validationArtifact.attempts.map((attempt) => ({
+            id: attempt.id,
+            ordinal: attempt.ordinal,
+            state: attempt.state,
+            providerRequestId:
+              attempt.provider_evidence?.providerRequestId ?? null,
+          })),
           attemptCount: attemptsBefore,
           replayAttemptCount: attemptsAfter,
           replayReused: replay.reused,
@@ -1273,12 +1672,27 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
             replay.reused &&
             replay.jobId === admitted.jobId &&
             replay.validationId === admitted.validationId &&
-            attemptsBefore === 1 &&
+            attemptsBefore >= 1 &&
+            attemptsBefore <= 3 &&
             attemptsAfter === attemptsBefore &&
-            replay.state === fixture.expectedVerdict,
+            replay.state === fixture.expectedVerdict &&
+            Boolean(successfulInvocation),
         };
         validationCacheProofOutput.push(validationCacheProof);
         await checkpoint();
+        if (!validationCacheProof.passed)
+          failureDiagnostics.push({
+            kind: "validation_cache_proof_failed",
+            fixtureId: fixture.id,
+            trial,
+            expectedVerdict: fixture.expectedVerdict,
+            actualVerdict: validationArtifact.validation?.status,
+            expectedJobState:
+              fixture.expectedVerdict === "block" ? "blocked" : "succeeded",
+            actualJobState: validationArtifact.job?.state,
+            validationResult: validationArtifact.validation?.result,
+            validationCacheProof,
+          });
         if (!validationCacheProof.passed)
           throw new Error(
             `Validation-result cache replay proof failed for ${fixture.id} trial ${trial}.`,
@@ -1318,6 +1732,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
               providerRequestId:
                 attempt.provider_evidence?.providerRequestId ?? null,
               modelVersion: attempt.provider_evidence?.modelVersion ?? null,
+              safeCode: attempt.provider_evidence?.safeCode ?? null,
             })),
             result: validationArtifact.validation?.result,
             actualVerdict: validationArtifact.validation?.status,
@@ -1326,11 +1741,20 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           },
         });
         await checkpoint();
+        if (validationArtifact.validation?.status !== fixture.expectedVerdict)
+          throw new Error(
+            `Validation verdict did not match the frozen expected result for ${fixture.id} trial ${trial}; persisted validation evidence was checkpointed.`,
+          );
+        if (!successfulInvocation)
+          throw new Error(
+            `Validation job did not finish with valid persisted retry evidence for ${fixture.id} trial ${trial}; persisted job and attempt evidence were checkpointed.`,
+          );
       }
     }
     keepSchema = cli.full;
     result = {
       ...artifactBase,
+      failureCounts: failureCounts(),
       preflightResults: preflightOutput,
       contextCacheProofs: contextCacheProofOutput,
       validationCacheProofs: validationCacheProofOutput,
@@ -1360,7 +1784,11 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
             {
               kind: cli.full
                 ? "full-frozen-quality-run-incomplete"
-                : "bounded-real-provider-smoke-incomplete",
+                : cli.diagnosticCases || cli.diagnosticValidations
+                  ? "bounded-real-provider-diagnostic-incomplete"
+                  : "bounded-real-provider-smoke-incomplete",
+              diagnosticCases: cli.diagnosticCases ?? undefined,
+              diagnosticValidations: cli.diagnosticValidations ?? undefined,
               fixtureVersion,
               manifestSha256: manifestHash,
               sourceCommit,
@@ -1375,6 +1803,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
               reviewerVersion: VALIDATOR_VERSION,
               currentPhase,
               currentCase,
+              failureCounts: failureCounts(),
               runFailure: {
                 name: error instanceof Error ? error.name : "Error",
                 message: safeMessage,
