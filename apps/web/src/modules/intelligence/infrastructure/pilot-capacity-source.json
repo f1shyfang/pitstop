@@ -1,0 +1,5 @@
+{
+  "protocol": "intelligence.competitors.v1",
+  "path": "src/modules/intelligence/infrastructure/pilot-capacity-evidence.ts",
+  "sha256": "f89ecb0c3008a26c3b2bb32e9f268f31aa63d485e12a54d71b648f1cf3d0a453"
+}

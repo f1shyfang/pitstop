@@ -7,6 +7,7 @@ import {
   applyVerifiedPilotSettlementLine,
   lockPilotSettlementWorkspaceInTransaction,
 } from "./pilot-repository";
+import * as pilotRuntimeModule from "./pilot-runtime";
 import { createPilotRuntime } from "./pilot-runtime";
 
 describe("persistent pilot runtime", () => {
@@ -81,6 +82,43 @@ describe("persistent pilot runtime", () => {
     );
     expect(runtime).not.toHaveProperty(
       "verifyPreparedOwnerCapacityInTransaction",
+    );
+  });
+
+  it("exposes the fixed same-AppTx FirstOwner scope for Intelligence", () => {
+    expect(
+      pilotRuntimeModule.withIntelligencePilotOwnerCapacityInTransaction,
+    ).toBeTypeOf("function");
+  });
+
+  it("invalidates a captured FirstOwner handle when its transaction callback returns", async () => {
+    const current = {
+      workspaceId: "10000000-0000-4000-8000-000000000001",
+      actor: {
+        userId: "10000000-0000-4000-8000-000000000002",
+        clerkUserId: "test-owner",
+        sessionId: "test-session",
+      },
+      role: "owner",
+    } as never;
+    let captured:
+      | import("../application/pilot-ports").PilotFirstOwnerCapacityPorts
+      | undefined;
+    await pilotRuntimeModule.withIntelligencePilotOwnerCapacityInTransaction(
+      null as never,
+      current,
+      async (ports) => {
+        captured = ports;
+      },
+    );
+    await expect(
+      captured!.prepareOwnerCapacityInTransaction(null as never, current, {
+        domainOperation: "intelligence.competitor.create",
+        requestKey: "captured-handle-key-000001",
+        canonicalIntent: "{}",
+      }),
+    ).rejects.toThrowError(
+      expect.objectContaining({ code: "PILOT_VERIFIER_UNBOUND" }),
     );
   });
 

@@ -94,6 +94,7 @@ type PendingFetch = {
   body: string | undefined;
   signal: AbortSignal | null;
   resolve(response: Response): void;
+  reject(error: unknown): void;
 };
 
 let activeWorkspace: WorkspaceContext;
@@ -150,18 +151,37 @@ function mockFetch() {
     "fetch",
     vi.fn(
       (input: RequestInfo | URL, init?: RequestInit) =>
-        new Promise<Response>((resolve) => {
+        new Promise<Response>((resolve, reject) => {
           pending.push({
             path: String(input),
             method: init?.method ?? "GET",
             body: typeof init?.body === "string" ? init.body : undefined,
             signal: init?.signal ?? null,
             resolve,
+            reject,
           });
         }),
     ),
   );
   return pending;
+}
+
+function publishWorkspace(
+  view: ReturnType<typeof render>,
+  notify: (message: string) => void,
+  changes: Partial<WorkspaceContext>,
+) {
+  activeWorkspace = { ...activeWorkspace, ...changes };
+  view.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+}
+
+function workspaceRow(id: string, name: string) {
+  return {
+    id,
+    name,
+    role: "owner" as const,
+    joinedAt: "2026-01-01T00:00:00.000Z",
+  };
 }
 
 function getRenameButton() {
@@ -340,5 +360,581 @@ describe("IdentityWorkspaces rename detail readiness", () => {
     });
     view.rerender(<IdentityWorkspaces notify={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
+  });
+});
+
+describe("IdentityWorkspaces create retry", () => {
+  it("replays a lost create response and recovers through refresh failure", async () => {
+    const requests = mockFetch();
+    const notify = vi.fn();
+    const view = render(<IdentityWorkspaces notify={notify} initialCreating />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({
+          workspace: { name: "Summary workspace name" },
+          version: 1,
+        }),
+      ),
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "  Retry workspace  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    const posts = () => requests.filter((request) => request.method === "POST");
+    expect(posts()).toHaveLength(1);
+
+    const durableCreates = new Map<string, { id: string; name: string }>();
+    const commit = (request: PendingFetch) => {
+      const body = JSON.parse(request.body ?? "null") as {
+        name: string;
+        operationId: string;
+      };
+      const durableKey = `${activeWorkspace.actor?.id}:${body.operationId}`;
+      let workspace = durableCreates.get(durableKey);
+      if (!workspace) {
+        workspace = {
+          id: `created-${durableCreates.size + 1}`,
+          name: body.name,
+        };
+        durableCreates.set(durableKey, workspace);
+      }
+      return workspace;
+    };
+
+    const firstBody = JSON.parse(posts()[0].body ?? "null");
+    expect(posts()[0].path).toBe("/api/identity/workspaces");
+    expect(posts()[0].method).toBe("POST");
+    expect(firstBody).toMatchObject({ name: "Retry workspace" });
+    const firstWorkspace = commit(posts()[0]);
+    posts()[0].reject(new TypeError("Failed to fetch"));
+    expect(await screen.findByRole("alert")).not.toBeNull();
+
+    let refreshCount = 0;
+    activeWorkspace.refresh.mockImplementation(async () => {
+      refreshCount += 1;
+      const before = activeWorkspace;
+      activeWorkspace = {
+        ...before,
+        status: "loading",
+        actor: null,
+        workspaces: [],
+        selectedWorkspace: null,
+        generation: before.generation + 1,
+      };
+      view.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+      await Promise.resolve();
+      if (refreshCount === 1) {
+        activeWorkspace = {
+          ...activeWorkspace,
+          status: "error",
+          generation: before.generation + 2,
+        };
+      } else {
+        activeWorkspace = {
+          ...activeWorkspace,
+          status: "ready",
+          actor: { id: "actor-a" },
+          workspaces: [
+            workspaceRow("workspace-a", "Summary workspace name"),
+            workspaceRow(firstWorkspace.id, firstWorkspace.name),
+          ],
+          selectedWorkspace: workspaceRow(
+            "workspace-a",
+            "Summary workspace name",
+          ),
+          generation: before.generation + 2,
+        };
+      }
+      view.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+    });
+    activeWorkspace.selectWorkspace.mockImplementation(async (id: string) => {
+      const before = activeWorkspace;
+      const target = before.workspaces.find((workspace) => workspace.id === id);
+      if (!target) throw new Error("Workspace is unavailable.");
+      activeWorkspace = {
+        ...before,
+        status: "loading",
+        selectedWorkspace: target,
+        generation: before.generation + 1,
+      };
+      view.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+      await Promise.resolve();
+      activeWorkspace = {
+        ...activeWorkspace,
+        status: "ready",
+        actor: { id: "actor-a" },
+        selectedWorkspace: target,
+        generation: before.generation + 2,
+      };
+      view.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    const secondBody = JSON.parse(posts()[1].body ?? "null");
+    const secondWorkspace = commit(posts()[1]);
+    expect({
+      operationIds: [firstBody.operationId, secondBody.operationId],
+      durableCreates: [...durableCreates.values()],
+      firstWorkspace,
+      secondWorkspace,
+    }).toEqual({
+      operationIds: [firstBody.operationId, firstBody.operationId],
+      durableCreates: [firstWorkspace],
+      firstWorkspace,
+      secondWorkspace: firstWorkspace,
+    });
+
+    await act(async () =>
+      posts()[1].resolve(jsonResponse({ workspace: secondWorkspace })),
+    );
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "The workspace was created, but your account could not be refreshed. Try again to finish selecting it.",
+    );
+    expect(refreshCount).toBe(1);
+
+    publishWorkspace(view, notify, {
+      status: "ready",
+      actor: { id: "actor-a" },
+      workspaces: [workspaceRow("workspace-a", "Summary workspace name")],
+      selectedWorkspace: workspaceRow("workspace-a", "Summary workspace name"),
+      generation: activeWorkspace.generation + 1,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(posts()).toHaveLength(3));
+    const thirdBody = JSON.parse(posts()[2].body ?? "null");
+    expect(thirdBody.operationId).toBe(firstBody.operationId);
+    expect(commit(posts()[2])).toEqual(firstWorkspace);
+    await act(async () =>
+      posts()[2].resolve(jsonResponse({ workspace: firstWorkspace })),
+    );
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith("Workspace created."),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Create workspace" }),
+    ).toBeNull();
+    expect(durableCreates.size).toBe(1);
+    expect(activeWorkspace.selectedWorkspace?.id).toBe(firstWorkspace.id);
+  });
+
+  it("keeps canonical names on one intent and rotates after edit or cancel", async () => {
+    const requests = mockFetch();
+    const notify = vi.fn();
+    render(<IdentityWorkspaces notify={notify} initialCreating />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({
+          workspace: { name: "Summary workspace name" },
+          version: 1,
+        }),
+      ),
+    );
+    const posts = () => requests.filter((request) => request.method === "POST");
+    const nameInput = () => screen.getByRole("textbox", { name: "Name" });
+    const submit = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    fireEvent.change(nameInput(), { target: { value: "Cafe\u0301" } });
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const decomposedBody = JSON.parse(posts()[0].body ?? "null");
+    expect(decomposedBody.name).toBe("Café");
+    posts()[0].reject(new TypeError("Failed to fetch"));
+    await screen.findByRole("alert");
+
+    fireEvent.change(nameInput(), { target: { value: "Café" } });
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    const equivalentBody = JSON.parse(posts()[1].body ?? "null");
+    expect(equivalentBody).toMatchObject({
+      name: "Café",
+      operationId: decomposedBody.operationId,
+    });
+    posts()[1].reject(new TypeError("Failed to fetch"));
+    await screen.findByRole("alert");
+
+    fireEvent.change(nameInput(), { target: { value: "Other workspace" } });
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(3));
+    const editedBody = JSON.parse(posts()[2].body ?? "null");
+    expect(editedBody.operationId).not.toBe(decomposedBody.operationId);
+    posts()[2].reject(new TypeError("Failed to fetch"));
+    await screen.findByRole("alert");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "New workspace" }));
+    fireEvent.change(nameInput(), { target: { value: "Other workspace" } });
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(4));
+    const afterCancelBody = JSON.parse(posts()[3].body ?? "null");
+    expect(afterCancelBody.operationId).not.toBe(editedBody.operationId);
+    posts()[3].reject(new TypeError("Failed to fetch"));
+    await screen.findByRole("alert");
+  });
+
+  it("fences actor and generation changes and does not reuse another actor's key", async () => {
+    const requests = mockFetch();
+    const notify = vi.fn();
+    const view = render(<IdentityWorkspaces notify={notify} initialCreating />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({
+          workspace: { name: "Summary workspace name" },
+          version: 1,
+        }),
+      ),
+    );
+    const posts = () => requests.filter((request) => request.method === "POST");
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Actor scoped workspace" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const actorABody = JSON.parse(posts()[0].body ?? "null");
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Create workspace",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    expect(posts()).toHaveLength(1);
+
+    publishWorkspace(view, notify, {
+      actor: { id: "actor-b" },
+      generation: 2,
+      selectedWorkspace: workspaceRow("workspace-b", "Actor B workspace"),
+      workspaces: [workspaceRow("workspace-b", "Actor B workspace")],
+    });
+    await act(async () =>
+      posts()[0].resolve(
+        jsonResponse({
+          workspace: { id: "created-a", name: "Actor scoped workspace" },
+        }),
+      ),
+    );
+    expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+    expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Create workspace" }),
+    ).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    const actorBBody = JSON.parse(posts()[1].body ?? "null");
+    expect(actorBBody.operationId).not.toBe(actorABody.operationId);
+    publishWorkspace(view, notify, { generation: 3 });
+    await act(async () =>
+      posts()[1].resolve(
+        jsonResponse({
+          workspace: { id: "created-b", name: "Actor scoped workspace" },
+        }),
+      ),
+    );
+    expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+    expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("does not let a cancelled or edited in-flight form completion select a workspace", async () => {
+    const requests = mockFetch();
+    const notify = vi.fn();
+    render(<IdentityWorkspaces notify={notify} initialCreating />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({
+          workspace: { name: "Summary workspace name" },
+          version: 1,
+        }),
+      ),
+    );
+    const posts = () => requests.filter((request) => request.method === "POST");
+    const input = () => screen.getByRole("textbox", { name: "Name" });
+    const submit = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    fireEvent.change(input(), { target: { value: "Original intent" } });
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const originalBody = JSON.parse(posts()[0].body ?? "null");
+    fireEvent.change(input(), { target: { value: "Edited intent" } });
+    await act(async () =>
+      posts()[0].resolve(
+        jsonResponse({
+          workspace: { id: "created-old", name: "Original intent" },
+        }),
+      ),
+    );
+    expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+    expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    const editedBody = JSON.parse(posts()[1].body ?? "null");
+    expect(editedBody.operationId).not.toBe(originalBody.operationId);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await act(async () =>
+      posts()[1].resolve(
+        jsonResponse({
+          workspace: { id: "created-edited", name: "Edited intent" },
+        }),
+      ),
+    );
+    expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+    expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "New workspace" }),
+    ).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "New workspace" }));
+    fireEvent.change(input(), { target: { value: "Edited intent" } });
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(3));
+    expect(JSON.parse(posts()[2].body ?? "null").operationId).not.toBe(
+      editedBody.operationId,
+    );
+    posts()[2].reject(new TypeError("Failed to fetch"));
+    await screen.findByRole("alert");
+  });
+
+  it("retains the key through selection failure and its background refresh", async () => {
+    const requests = mockFetch();
+    const notify = vi.fn();
+    const view = render(<IdentityWorkspaces notify={notify} initialCreating />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({
+          workspace: { name: "Summary workspace name" },
+          version: 1,
+        }),
+      ),
+    );
+    const posts = () => requests.filter((request) => request.method === "POST");
+    const created = workspaceRow("created-selection", "Selection retry");
+    let refreshCount = 0;
+    activeWorkspace.refresh.mockImplementation(async () => {
+      refreshCount += 1;
+      const before = activeWorkspace;
+      activeWorkspace = {
+        ...before,
+        status: "loading",
+        actor: null,
+        workspaces: [],
+        selectedWorkspace: null,
+        generation: before.generation + 1,
+      };
+      view.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+      await Promise.resolve();
+      activeWorkspace = {
+        ...activeWorkspace,
+        status: "ready",
+        actor: { id: "actor-a" },
+        workspaces: [
+          workspaceRow("workspace-a", "Summary workspace name"),
+          created,
+        ],
+        selectedWorkspace: workspaceRow(
+          "workspace-a",
+          "Summary workspace name",
+        ),
+        generation: before.generation + 2,
+      };
+      view.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+    });
+    let failSelection = true;
+    activeWorkspace.selectWorkspace.mockImplementation(async (id: string) => {
+      const before = activeWorkspace;
+      const target = before.workspaces.find((workspace) => workspace.id === id);
+      if (!target) throw new Error("Workspace is unavailable.");
+      activeWorkspace = {
+        ...before,
+        status: "loading",
+        selectedWorkspace: target,
+        generation: before.generation + 1,
+      };
+      view.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+      if (failSelection) {
+        failSelection = false;
+        activeWorkspace = {
+          ...activeWorkspace,
+          status: "loading",
+          actor: null,
+          workspaces: [],
+          selectedWorkspace: null,
+          generation: before.generation + 2,
+        };
+        view.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+        throw new Error("Workspace selection failed.");
+      }
+      activeWorkspace = {
+        ...activeWorkspace,
+        status: "ready",
+        actor: { id: "actor-a" },
+        selectedWorkspace: target,
+        generation: before.generation + 2,
+      };
+      view.rerender(<IdentityWorkspaces notify={notify} initialCreating />);
+    });
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: created.name },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const originalBody = JSON.parse(posts()[0].body ?? "null");
+    await act(async () =>
+      posts()[0].resolve(
+        jsonResponse({ workspace: { id: created.id, name: created.name } }),
+      ),
+    );
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Workspace selection failed.",
+    );
+    expect(refreshCount).toBe(1);
+    publishWorkspace(view, notify, {
+      status: "error",
+      actor: null,
+      workspaces: [],
+      selectedWorkspace: null,
+      generation: activeWorkspace.generation + 1,
+    });
+    publishWorkspace(view, notify, {
+      status: "ready",
+      actor: { id: "actor-a" },
+      workspaces: [
+        workspaceRow("workspace-a", "Summary workspace name"),
+        created,
+      ],
+      selectedWorkspace: workspaceRow("workspace-a", "Summary workspace name"),
+      generation: activeWorkspace.generation + 1,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(JSON.parse(posts()[1].body ?? "null").operationId).toBe(
+      originalBody.operationId,
+    );
+    await act(async () =>
+      posts()[1].resolve(
+        jsonResponse({ workspace: { id: created.id, name: created.name } }),
+      ),
+    );
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith("Workspace created."),
+    );
+    expect(refreshCount).toBe(2);
+    expect(activeWorkspace.selectedWorkspace?.id).toBe(created.id);
+  });
+
+  it("allows a new form intent while a cancelled request remains unresolved", async () => {
+    const requests = mockFetch();
+    const notify = vi.fn();
+    render(<IdentityWorkspaces notify={notify} initialCreating />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({
+          workspace: { name: "Summary workspace name" },
+          version: 1,
+        }),
+      ),
+    );
+    const posts = () => requests.filter((request) => request.method === "POST");
+    const input = () => screen.getByRole("textbox", { name: "Name" });
+    const submit = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    fireEvent.change(input(), { target: { value: "Cancelled intent" } });
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const oldBody = JSON.parse(posts()[0].body ?? "null");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "New workspace" }));
+    fireEvent.change(input(), { target: { value: "Replacement intent" } });
+    submit();
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    const replacementBody = JSON.parse(posts()[1].body ?? "null");
+    expect(replacementBody.operationId).not.toBe(oldBody.operationId);
+
+    await act(async () =>
+      posts()[0].resolve(
+        jsonResponse({
+          workspace: { id: "created-old", name: "Cancelled intent" },
+        }),
+      ),
+    );
+    expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+    expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Create workspace",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    posts()[1].reject(new TypeError("Failed to fetch"));
+    await screen.findByRole("alert");
+  });
+
+  it("lets a ready replacement actor submit before the old actor request settles", async () => {
+    const requests = mockFetch();
+    const notify = vi.fn();
+    const view = render(<IdentityWorkspaces notify={notify} initialCreating />);
+    await act(async () =>
+      requests[0].resolve(
+        jsonResponse({
+          workspace: { name: "Summary workspace name" },
+          version: 1,
+        }),
+      ),
+    );
+    const posts = () => requests.filter((request) => request.method === "POST");
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Actor scoped workspace" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const oldBody = JSON.parse(posts()[0].body ?? "null");
+
+    publishWorkspace(view, notify, {
+      actor: { id: "actor-b" },
+      generation: 2,
+      selectedWorkspace: workspaceRow("workspace-b", "Actor B workspace"),
+      workspaces: [workspaceRow("workspace-b", "Actor B workspace")],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    const actorBBody = JSON.parse(posts()[1].body ?? "null");
+    expect(actorBBody.operationId).not.toBe(oldBody.operationId);
+
+    await act(async () =>
+      posts()[0].resolve(
+        jsonResponse({
+          workspace: { id: "created-a", name: "Actor scoped workspace" },
+        }),
+      ),
+    );
+    expect(activeWorkspace.refresh).not.toHaveBeenCalled();
+    expect(activeWorkspace.selectWorkspace).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Create workspace",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    posts()[1].reject(new TypeError("Failed to fetch"));
+    await screen.findByRole("alert");
   });
 });
