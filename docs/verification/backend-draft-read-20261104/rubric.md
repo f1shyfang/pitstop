@@ -1,0 +1,1 @@
+Score0-2each: coherent truthful caption/revision authority; currentauth/tenant/noncache/privacy; narrow reuse and no mutation or writepolicy drift; meaningful reload+PATCH+review/reschedule+malformed tests; bounded implementability/no scope expansion. Choose onebase plus specific grafts, not aggregate bothdesigns.
