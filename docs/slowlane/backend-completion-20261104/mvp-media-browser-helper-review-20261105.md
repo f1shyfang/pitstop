@@ -1,3 +1,29 @@
+# Independent helper review — PASS (bounded empty picker only)
+
+Final review: helper through `2eeba3639f4fd8e58091bd0b4296cb2205f19665`, including request-ledger correction `c236`, and retained run `/tmp/slowlane-evidence-Fvw59E`. Read-only source/evidence inspection; no browser, provider, Clerk, database, or app mutations executed by this reviewer. Only this report was updated. Node 24.22.1 syntax check passed.
+
+## Verdict
+
+**PASS for the approved empty-picker-only browser proof. No remaining substantive findings within that scope.** The earlier P2 response-versus-request gap is resolved: the helper records app API request method/path at send time, tracks finished/failed/pending requests, rejects every matching media mutation attempt regardless of response, and waits up to five seconds for outstanding matching media requests before accepting clean completion. Neither failure nor pending media attempts can silently produce a zero-mutation PASS.
+
+The final locator changes align with the actual UI: the Photos and videos heading is scoped to its media section and the disabled save button uses its accessible label. The post-OTP 30-second wait is bounded and still requires actual Clerk routing/organization completion; it does not inject authentication. Added failure diagnostics record path/verification status/control labels rather than auth state or credential values.
+
+## Retained final-run evidence checked
+
+- `run.json`: revision exactly `2eeba3639f4fd8e58091bd0b4296cb2205f19665`, Node `v24.22.1`, populated producers false, live Relay false, cleaned true, scratch path absent.
+- `doctor.json`: ready-public, 14 migrations, zero workspaces before authenticated setup. Existing doctor/process/postmaster checks remain unchanged and adequate for this approved no-media-write run, as explained in the initial review below.
+- Actions show real sign-in/factor-one/client-trust routing to the app, UI workspace creation and picker click. Identity API checks verify the visible selected workspace name and owner role.
+- Result: `passed`, `empty-picker-only`; workspace owner; Brand revision 0 before/after; saved general photos 0 before/after; actual Creative list HTTP 200 with zero items and null cursor; zero media mutation requests; no failed or pending matching media requests.
+- Request ledger independently corroborates all four matching media requests are finished GETs with HTTP 200. Overall app ledger contains aborted unrelated identity/profile/pilot reads and pending chat reads around navigation; these are disclosed rather than omitted and do not invalidate the scoped media result. Browser pageerror list is empty.
+- Picker ARIA contains the selected workspace, the existing Creative media region and exact empty-ready state, zero versioned Select row labels, and disabled upload/save actions. Screenshot and ARIA artifacts are retained and nonempty. No auth screenshots or dev-token URLs were emitted by this review.
+- Structured result/action/network/request/ARIA evidence scanned for secret keys, bearer/JWT tokens and Clerk development query token markers; no such matches found. Raw server logs/auth failure screenshots were not echoed or exposed.
+- Auth cleanup reports exact owned test user and organization deletion. `run.json` is cleaned and scratch absent while evidence remains. The source cleanup deletes only recorded exact IDs and closes its own browser contexts.
+- Six retained earlier empty-picker attempts (`q1y8Ol`, `BHh07r`, `4t9tMA`, `JYEQRY`, `OdBJrM`, `B8rCwU`) remain explicitly **failed**, each with cleaned=true, scratch absent and auth-cleanup evidence present. They were not reclassified as passing or removed.
+
+The final run does **not** prove ready-media selection, association or reload. Its result correctly keeps that journey not run because the isolated browser DB has no approved deterministic authenticated-upload fixture. Native/component evidence must retain its separate labeling.
+
+## Initial review retained for audit (finding now resolved)
+
 # Independent helper review — findings
 
 Reviewed commit `782f79467b6c9948adea62a871fb906225467ea5`, `.cursor/skills/verify-slowlane/scripts/brand-existing-media-empty.mjs`, against `/tmp/mvp-media-browser-plan-20261105.md` and the existing verify-slowlane launcher/skill. Read-only source review only; no browser, provider, DB, or Clerk actions performed. Repository unchanged. Node 24.22.1 `--check` passed.
