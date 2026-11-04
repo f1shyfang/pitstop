@@ -4,7 +4,7 @@ Branch: `MichaelF/brand-kit-terminal-settlement-20261105`
 
 Base: main `2bc2c0b6`, reconciled cleanly after PR #94. PR #64 was merged; this work is delivered in [draft PR #95](https://github.com/f1shyfang/fastlane-proj/pull/95).
 
-Status: implementation, source review and local verification pass. Hosted verification of the final PR head is current.
+Status: reviewed implementation and local verification are delivered in draft PR #95. Its [Checks tab](https://github.com/f1shyfang/fastlane-proj/pull/95/checks) is the authoritative hosted status for the current head.
 
 ## Delivery stages
 
@@ -13,7 +13,7 @@ Status: implementation, source review and local verification pass. Hosted verifi
 - [x] Luna high: shared Pilot terminal quota, original-credit settlement and account-before-operation locking. Sol medium review passed.
 - [x] Compose same-AppTx quota/credit/visibility settlement, additive 0020 migration and generated metadata; verify real PostgreSQL old-state upgrade, fresh migration and rerun. Sol medium migration/visibility review passed.
 - [x] Real Clerk browser CORE, pronunciation and fresh-session persistence, stale-review safety, normal refresh cooldown and successful selective retry; independent Sol medium browser review passed.
-- [ ] **Current:** commit the final evidence/harness update, push PR #95 and finish its hosted checks.
+- [x] Publish the reviewed implementation, final harness and delivery record in draft PR #95. Require successful current-head hosted checks before merge; their live results are linked above.
 
 ## Fixed contract and safety invariants
 
@@ -63,3 +63,8 @@ Local evidence is retained at `/tmp/brand-terminal-verification-20261105/`, incl
 ## Final browser evidence note
 
 The final run is `browser-complete3` under the retained evidence directory. It reports three passing journey groups and empty browser errors. A descriptive `mutationPath` string initially claimed a stale Apply attempt; the raw record was preserved and an explicit narrative-correction sidecar records the observed `review-discarded` outcome. Source wording is now conditional. HTTP 409 and disabled-Apply branches were not exercised in this run and are not claimed as browser passes.
+
+
+## Hosted verification record
+
+The initial reviewed backend head `c5276a4c` passed [repository quality, full tests and production build](https://github.com/f1shyfang/fastlane-proj/actions/runs/41869061198), [PostgreSQL 16 Brand native acceptance](https://github.com/f1shyfang/fastlane-proj/actions/runs/41869063928), and [dataset worker image](https://github.com/f1shyfang/fastlane-proj/actions/runs/41869060970). The current-head checks rerun after final publication; inspect the PR Checks tab rather than treating an earlier green head as current acceptance. The PR remains a draft with the explicit live-provider and invitation gates above.
