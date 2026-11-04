@@ -7,7 +7,9 @@ import {
 import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import { PilotPersistenceError } from "@/modules/billing/infrastructure/pilot-repository";
 import { withIntelligencePilotOwnerCapacityInTransaction } from "@/modules/billing/infrastructure/pilot-runtime";
+import { IntelligenceError } from "../domain/errors";
 import type {
   IntelligencePilotOwnerWorkflowPorts,
   IntelligenceRuntime,
@@ -170,7 +172,15 @@ export function getIntelligenceRuntime(): IntelligenceRuntime | null {
           });
           return run(workflow);
         },
-      );
+      ).catch((error: unknown) => {
+        if (
+          error instanceof PilotPersistenceError &&
+          (error.code === "PILOT_UNCONFIGURED" ||
+            error.code === "PILOT_BASELINE_UNAVAILABLE")
+        )
+          throw new IntelligenceError("unavailable", "pilot_owner_unavailable");
+        throw error;
+      });
     },
     researchConfigRevision: researchProviderConfigRevision,
     idempotencySecret: process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY,

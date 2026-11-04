@@ -1,13 +1,45 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { appendAuditReturningId } from "@/lib/audit";
 import type { Actor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import { type AppTx, closeDb, getDb } from "@/lib/db";
+import type {
+  PilotPreparedOwnerCapacity,
+  PilotSealedOwnerCapacityProof,
+} from "@/modules/billing/application/pilot-ports";
+import { beginPilotEnrollmentInTransaction } from "@/modules/billing/application/pilot-service";
+import {
+  canonicalJson,
+  PILOT_POLICY_HASH,
+  PILOT_POLICY_VERSION,
+} from "@/modules/billing/domain/pilot-policy";
+import { withIntelligencePilotOwnerCapacityInTransaction } from "@/modules/billing/infrastructure/pilot-runtime";
+import { createCreativePilotStorageOpeningCollector } from "@/modules/creative/infrastructure/media/pilot-storage-opening";
+import {
+  PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+  recordPilotOwnerEnrollmentIntentInTransaction,
+} from "@/modules/identity/application/pilot-enrollment";
 import { transferOwnershipWithDb } from "@/modules/identity/application/workspaces";
 import { enrollWorkspaceOwnerInFreePilot } from "@/modules/identity/infrastructure/pilot-enrollment";
-import { installPilotPolicyInTransaction } from "./pilot-repository";
+import {
+  addPreparedCompetitor,
+  requestDigest,
+} from "@/modules/intelligence/application/commands";
+import type { TrustedWorkspace } from "@/modules/intelligence/application/ports";
+import {
+  type AppTxExecutor,
+  IntelligenceRepository,
+} from "@/modules/intelligence/infrastructure/drizzle-repository";
+import { readIntelligencePilotCapacityEvidenceInTransaction } from "@/modules/intelligence/infrastructure/pilot-capacity-evidence";
+import {
+  grantPilotWorkspaceInTransaction,
+  installPilotPolicyInTransaction,
+} from "./pilot-repository";
 
 const actorState = vi.hoisted(() => ({
   userId: "",
@@ -156,6 +188,41 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
       version: number;
     };
     expect(created.version).toBe(1);
+    const createReplay = await postCompetitors(
+      new Request(collectionUrl, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://local.test",
+          "sec-fetch-site": "same-origin",
+          "idempotency-key": createKey,
+        },
+        body: JSON.stringify({
+          name: "Native capacity competitor",
+          website: "https://example.com/",
+        }),
+      }),
+      collectionContext,
+    );
+    expect(createReplay.status, await createReplay.clone().text()).toBe(201);
+    expect((await createReplay.json()).data).toMatchObject(created);
+    const changedCreateIntent = await postCompetitors(
+      new Request(collectionUrl, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://local.test",
+          "sec-fetch-site": "same-origin",
+          "idempotency-key": createKey,
+        },
+        body: JSON.stringify({ name: "Different permanent intent" }),
+      }),
+      collectionContext,
+    );
+    expect(
+      changedCreateIntent.status,
+      await changedCreateIntent.clone().text(),
+    ).toBe(409);
 
     const itemUrl = `${collectionUrl}/${created.id}`;
     const itemContext = {
@@ -353,8 +420,10 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
       (response) => response.status === 201,
     );
     expect(admittedRaceResponse).toBeDefined();
+    if (!admittedRaceResponse)
+      throw new Error("expected_one_concurrent_admission");
     admitted.push(
-      (await admittedRaceResponse!.json()).data as {
+      (await admittedRaceResponse.json()).data as {
         id: string;
         version: number;
       },
@@ -364,7 +433,8 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
       WHERE workspace_id=${workspaceId} AND meter='intelligence.competitors'
     `;
     expect(full).toMatchObject({ used: "10", held: "0" });
-    const freed = admitted[0]!;
+    const freed = admitted[0];
+    if (!freed) throw new Error("expected_capacity_fixture_competitor");
     const release = await deleteCompetitor(
       new Request(`${collectionUrl}/${freed.id}`, {
         method: "DELETE",
@@ -398,5 +468,867 @@ suite("native Intelligence FirstOwner capacity lifecycle", () => {
       WHERE workspace_id=${workspaceId} AND meter='intelligence.competitors'
     `;
     expect(refilled).toMatchObject({ used: "10", held: "0" });
+  });
+
+  it("maps an absent pilot grant to 503 at the actual create route before writes", async () => {
+    const unconfiguredOwnerId = randomUUID();
+    const unconfiguredWorkspaceId = randomUUID();
+    await admin`INSERT INTO users(id,clerk_user_id) VALUES(${unconfiguredOwnerId},${`pilot-unconfigured-${unconfiguredOwnerId}`})`;
+    await admin.begin(async (tx) => {
+      await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${unconfiguredWorkspaceId},'Unconfigured pilot',${unconfiguredOwnerId})`;
+      await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${unconfiguredWorkspaceId},${unconfiguredOwnerId})`;
+    });
+    actorState.userId = unconfiguredOwnerId;
+    const response = await postCompetitors(
+      new Request(
+        `https://local.test/api/intelligence/workspaces/${unconfiguredWorkspaceId}/competitors`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "https://local.test",
+            "sec-fetch-site": "same-origin",
+            "idempotency-key": `unconfigured-${randomUUID()}`,
+          },
+          body: JSON.stringify({ name: "Must not be written" }),
+        },
+      ),
+      { params: Promise.resolve({ workspaceId: unconfiguredWorkspaceId }) },
+    );
+    expect(response.status, await response.clone().text()).toBe(503);
+    expect(
+      await admin`SELECT count(*)::int AS count FROM intelligence_competitors WHERE workspace_id=${unconfiguredWorkspaceId}`,
+    ).toEqual([{ count: 0 }]);
+  });
+
+  it("keeps an actual storage-only legacy enrollment unavailable at the competitor create route", async () => {
+    const legacyOwnerId = randomUUID();
+    const legacyWorkspaceId = randomUUID();
+    const enrollmentOperationId = randomUUID();
+    await admin`INSERT INTO users(id,clerk_user_id) VALUES(${legacyOwnerId},${`pilot-storage-only-${legacyOwnerId}`})`;
+    await admin.begin(async (tx) => {
+      await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${legacyWorkspaceId},'Storage-only legacy grant',${legacyOwnerId})`;
+      await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${legacyWorkspaceId},${legacyOwnerId})`;
+    });
+    actorState.userId = legacyOwnerId;
+    const actor = actorState as Actor;
+    const db = getDb();
+    await db.transaction(async (tx) => {
+      const appTx = tx as unknown as AppTx;
+      const enrollmentLock = await beginPilotEnrollmentInTransaction(
+        appTx,
+        actor,
+      );
+      const owner = await requireWorkspaceInTransaction(
+        appTx,
+        actor,
+        legacyWorkspaceId,
+        "owner",
+      );
+      await recordPilotOwnerEnrollmentIntentInTransaction(
+        appTx,
+        actor,
+        legacyWorkspaceId,
+        enrollmentOperationId,
+        {
+          policyVersion: PILOT_POLICY_VERSION,
+          policyHash: PILOT_POLICY_HASH,
+          disclosureVersion: PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+        },
+      );
+      await grantPilotWorkspaceInTransaction(
+        appTx,
+        owner,
+        { operationId: enrollmentOperationId, source: "owner_enrollment" },
+        enrollmentLock,
+        { "storage.bytes": createCreativePilotStorageOpeningCollector() },
+      );
+    });
+    const [opening] = await admin`
+      SELECT totals_state FROM billing_pilot_usage WHERE workspace_id=${legacyWorkspaceId} AND meter='intelligence.competitors'
+    `;
+    expect(opening?.totals_state).toBe("unavailable");
+    const response = await postCompetitors(
+      new Request(
+        `https://local.test/api/intelligence/workspaces/${legacyWorkspaceId}/competitors`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "https://local.test",
+            "sec-fetch-site": "same-origin",
+            "idempotency-key": `legacy-unavailable-${randomUUID()}`,
+          },
+          body: JSON.stringify({ name: "Unavailable legacy competitor" }),
+        },
+      ),
+      { params: Promise.resolve({ workspaceId: legacyWorkspaceId }) },
+    );
+    expect(response.status, await response.clone().text()).toBe(503);
+    expect(
+      await admin`SELECT count(*)::int AS count FROM intelligence_competitors WHERE workspace_id=${legacyWorkspaceId}`,
+    ).toEqual([{ count: 0 }]);
+  });
+
+  it("keeps a raw expired committed Intelligence receipt unavailable instead of recycling its key", async () => {
+    const receiptWorkspaceId = randomUUID();
+    const receiptEnrollmentId = randomUUID();
+    await admin.begin(async (tx) => {
+      await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${receiptWorkspaceId},'Expired receipt pilot',${ownerId})`;
+      await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${receiptWorkspaceId},${ownerId})`;
+    });
+    actorState.userId = ownerId;
+    const enrollment = await enrollWorkspaceOwnerInFreePilot(
+      actorState as Actor,
+      receiptWorkspaceId,
+      receiptEnrollmentId,
+    );
+    expect(
+      enrollment.meters["intelligence.competitors"].mutationBindingReady,
+    ).toBe(true);
+    const key = `expired-raw-${randomUUID()}`;
+    await admin`
+      INSERT INTO intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,state,result,expires_at)
+      VALUES(${receiptWorkspaceId},${ownerId},'competitor.create',${key},${"a".repeat(64)},'committed',${admin.json({ id: randomUUID(), version: 1, outcome: "created" })},now()-interval '1 minute')
+    `;
+    const response = await postCompetitors(
+      new Request(
+        `https://local.test/api/intelligence/workspaces/${receiptWorkspaceId}/competitors`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "https://local.test",
+            "sec-fetch-site": "same-origin",
+            "idempotency-key": key,
+          },
+          body: JSON.stringify({ name: "Must not recycle expired receipt" }),
+        },
+      ),
+      { params: Promise.resolve({ workspaceId: receiptWorkspaceId }) },
+    );
+    expect(response.status, await response.clone().text()).toBe(503);
+    expect(
+      await admin`SELECT count(*)::int AS count FROM intelligence_competitors WHERE workspace_id=${receiptWorkspaceId}`,
+    ).toEqual([{ count: 0 }]);
+    expect(
+      await admin`SELECT count(*)::int AS count FROM billing_pilot_capacity_request_bindings WHERE workspace_id=${receiptWorkspaceId} AND request_key=${key}`,
+    ).toEqual([{ count: 0 }]);
+  });
+
+  it("commits one permanent scrubbed tombstone before returning 409 for both original and changed input", async () => {
+    const [currentOwner] = await admin<{ owner_user_id: string }[]>`
+      SELECT owner_user_id FROM identity_workspaces WHERE id=${workspaceId}
+    `;
+    if (!currentOwner) throw new Error("workspace_owner_missing_in_fixture");
+    const currentOwnerId = currentOwner.owner_user_id;
+    actorState.userId = currentOwnerId;
+    const key = `legacy-scrubbed-${randomUUID()}`;
+    await admin`
+      INSERT INTO intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,state,result,expires_at)
+      VALUES(${workspaceId},${currentOwnerId},'competitor.create',${key},NULL,'scrubbed',NULL,now()-interval '1 day')
+    `;
+    const send = (name: string) =>
+      postCompetitors(
+        new Request(
+          `https://local.test/api/intelligence/workspaces/${workspaceId}/competitors`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              origin: "https://local.test",
+              "sec-fetch-site": "same-origin",
+              "idempotency-key": key,
+            },
+            body: JSON.stringify({ name }),
+          },
+        ),
+        { params: Promise.resolve({ workspaceId }) },
+      );
+    const first = await send("Original scrubbed body");
+    expect(first.status, await first.clone().text()).toBe(409);
+    const afterFirst = await admin`
+      SELECT b.id,b.state,b.request_digest,b.allocation_id,b.effect_id,
+        (SELECT count(*)::int FROM identity_audit_events a WHERE a.workspace_id=b.workspace_id AND a.action='billing.pilot.request_blocked' AND a.target_id=b.id::text) AS blocked_audits
+      FROM billing_pilot_capacity_request_bindings b
+      WHERE b.workspace_id=${workspaceId} AND b.actor_id=${currentOwnerId} AND b.domain_operation='intelligence.competitor.create' AND b.request_key=${key}
+    `;
+    expect(afterFirst).toHaveLength(1);
+    const firstBinding = afterFirst[0];
+    if (!firstBinding)
+      throw new Error("scrubbed_tombstone_missing_after_first_request");
+    expect(firstBinding).toMatchObject({
+      state: "scrubbed",
+      request_digest: null,
+      allocation_id: null,
+      effect_id: null,
+      blocked_audits: 1,
+    });
+    const replay = await send("Changed scrubbed body");
+    expect(replay.status, await replay.clone().text()).toBe(409);
+    const afterReplay = await admin`
+      SELECT count(*)::int AS bindings,
+        (SELECT count(*)::int FROM identity_audit_events a WHERE a.workspace_id=${workspaceId} AND a.action='billing.pilot.request_blocked' AND a.target_id=${firstBinding.id}) AS blocked_audits
+      FROM billing_pilot_capacity_request_bindings b
+      WHERE b.workspace_id=${workspaceId} AND b.actor_id=${currentOwnerId} AND b.domain_operation='intelligence.competitor.create' AND b.request_key=${key}
+    `;
+    expect(afterReplay[0]?.bindings).toBe(1);
+    expect(afterReplay[0]?.blocked_audits).toBe(1);
+  });
+
+  it("opens actual active and archived competitor rows, then releases the active opening allocation through archive", async () => {
+    const openingOwnerId = randomUUID();
+    const openingWorkspaceId = randomUUID();
+    const activeCompetitorId = randomUUID();
+    const archivedCompetitorId = randomUUID();
+    await admin`INSERT INTO users(id,clerk_user_id) VALUES(${openingOwnerId},${`pilot-opening-${openingOwnerId}`})`;
+    await admin.begin(async (tx) => {
+      await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${openingWorkspaceId},'Nonempty opening inventory',${openingOwnerId})`;
+      await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${openingWorkspaceId},${openingOwnerId})`;
+      await tx`INSERT INTO intelligence_competitors(id,workspace_id,name,version) VALUES(${activeCompetitorId},${openingWorkspaceId},'Opening active competitor',3)`;
+      await tx`INSERT INTO intelligence_competitors(id,workspace_id,name,version,archived_at) VALUES(${archivedCompetitorId},${openingWorkspaceId},'Opening archived competitor',4,now()-interval '1 day')`;
+    });
+    actorState.userId = openingOwnerId;
+    const enrolled = await enrollWorkspaceOwnerInFreePilot(
+      actorState as Actor,
+      openingWorkspaceId,
+      randomUUID(),
+    );
+    expect(enrolled.meters["intelligence.competitors"]).toMatchObject({
+      mutationBindingReady: true,
+      remaining: "9",
+      totals: { state: "verified", used: "1", held: "0" },
+    });
+    const archived = await deleteCompetitor(
+      new Request(
+        `https://local.test/api/intelligence/workspaces/${openingWorkspaceId}/competitors/${activeCompetitorId}`,
+        {
+          method: "DELETE",
+          headers: {
+            "content-type": "application/json",
+            origin: "https://local.test",
+            "sec-fetch-site": "same-origin",
+            "idempotency-key": `opening-archive-${randomUUID()}`,
+          },
+          body: JSON.stringify({ expectedVersion: 3 }),
+        },
+      ),
+      {
+        params: Promise.resolve({
+          workspaceId: openingWorkspaceId,
+          competitorId: activeCompetitorId,
+        }),
+      },
+    );
+    expect(archived.status, await archived.clone().text()).toBe(200);
+    expect((await archived.json()).data).toEqual({
+      id: activeCompetitorId,
+      version: 4,
+      archived: true,
+    });
+    const [capacity] = await admin`
+      SELECT u.used,u.held,
+        (SELECT count(*)::int FROM billing_pilot_capacity_effects e JOIN billing_pilot_resource_allocations a ON a.id=e.allocation_id AND a.workspace_id=e.workspace_id WHERE e.workspace_id=${openingWorkspaceId} AND a.resource_id=${activeCompetitorId} AND e.effect='archive') AS archive_effects,
+        (SELECT count(*)::int FROM billing_pilot_resource_allocations a WHERE a.workspace_id=${openingWorkspaceId} AND a.resource_id=${archivedCompetitorId}) AS archived_allocations
+      FROM billing_pilot_usage u WHERE u.workspace_id=${openingWorkspaceId} AND u.meter='intelligence.competitors'
+    `;
+    expect(capacity).toMatchObject({
+      used: "0",
+      held: "0",
+      archive_effects: 1,
+      archived_allocations: 0,
+    });
+  });
+
+  it("serializes two same-key route calls only after both backend transactions reach the owner fence", async () => {
+    const concurrentOwnerId = randomUUID();
+    const concurrentWorkspaceId = randomUUID();
+    await admin`INSERT INTO users(id,clerk_user_id) VALUES(${concurrentOwnerId},${`pilot-concurrent-${concurrentOwnerId}`})`;
+    await admin.begin(async (tx) => {
+      await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${concurrentWorkspaceId},'Deterministic concurrent requests',${concurrentOwnerId})`;
+      await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${concurrentWorkspaceId},${concurrentOwnerId})`;
+    });
+    actorState.userId = concurrentOwnerId;
+    const enrolled = await enrollWorkspaceOwnerInFreePilot(
+      actorState as Actor,
+      concurrentWorkspaceId,
+      randomUUID(),
+    );
+    expect(
+      enrolled.meters["intelligence.competitors"].mutationBindingReady,
+    ).toBe(true);
+
+    let signalLocked!: () => void;
+    const lockAcquired = new Promise<void>((resolve) => {
+      signalLocked = resolve;
+    });
+    let releaseFence!: () => void;
+    const fence = new Promise<void>((resolve) => {
+      releaseFence = resolve;
+    });
+    const blocker = admin.begin(async (tx) => {
+      await tx`SELECT id FROM identity_workspaces WHERE id=${concurrentWorkspaceId} FOR UPDATE`;
+      signalLocked();
+      await fence;
+    });
+    await lockAcquired;
+
+    const key = `same-key-${randomUUID()}`;
+    const send = () =>
+      postCompetitors(
+        new Request(
+          `https://local.test/api/intelligence/workspaces/${concurrentWorkspaceId}/competitors`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              origin: "https://local.test",
+              "sec-fetch-site": "same-origin",
+              "idempotency-key": key,
+            },
+            body: JSON.stringify({
+              name: "Single result despite two submissions",
+            }),
+          },
+        ),
+        { params: Promise.resolve({ workspaceId: concurrentWorkspaceId }) },
+      );
+    const requests = [send(), send()];
+    let blocked: { pid: number; query: string }[] = [];
+    try {
+      const deadline = Date.now() + 5000;
+      do {
+        blocked = await admin<{ pid: number; query: string }[]>`
+          SELECT pid,query FROM pg_stat_activity
+          WHERE datname=current_database() AND usename=current_user
+            AND wait_event_type='Lock' AND query ILIKE '%identity_workspaces%'
+            AND pid<>pg_backend_pid()
+          ORDER BY pid
+        `;
+        if (blocked.length >= 2) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      } while (Date.now() < deadline);
+    } finally {
+      releaseFence();
+      await blocker;
+    }
+    expect(blocked.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(blocked.map((row) => row.pid)).size).toBeGreaterThanOrEqual(
+      2,
+    );
+    const responses = await Promise.all(requests);
+    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    const payloads = await Promise.all(
+      responses.map((response) => response.json()),
+    );
+    expect(payloads[0].data.id).toBe(payloads[1].data.id);
+    const [lineage] = await admin`
+      SELECT u.used,u.held,
+        (SELECT count(*)::int FROM intelligence_competitors WHERE workspace_id=${concurrentWorkspaceId}) AS competitors,
+        (SELECT count(*)::int FROM billing_pilot_capacity_request_bindings WHERE workspace_id=${concurrentWorkspaceId} AND request_key=${key}) AS bindings,
+        (SELECT count(*)::int FROM intelligence_mutation_receipts WHERE workspace_id=${concurrentWorkspaceId} AND key=${key}) AS receipts
+      FROM billing_pilot_usage u WHERE u.workspace_id=${concurrentWorkspaceId} AND u.meter='intelligence.competitors'
+    `;
+    expect(lineage).toMatchObject({
+      used: "1",
+      held: "0",
+      competitors: 1,
+      bindings: 1,
+      receipts: 1,
+    });
+  });
+
+  it("serializes archive and create at full opening capacity without over-admitting", async () => {
+    const contestedOwnerId = randomUUID();
+    const contestedWorkspaceId = randomUUID();
+    const archivedResourceId = randomUUID();
+    await admin`INSERT INTO users(id,clerk_user_id) VALUES(${contestedOwnerId},${`pilot-archive-create-${contestedOwnerId}`})`;
+    await admin.begin(async (tx) => {
+      await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${contestedWorkspaceId},'Archive/create boundary',${contestedOwnerId})`;
+      await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${contestedWorkspaceId},${contestedOwnerId})`;
+      for (let index = 0; index < 10; index += 1) {
+        await tx`INSERT INTO intelligence_competitors(id,workspace_id,name,version) VALUES(${index === 0 ? archivedResourceId : randomUUID()},${contestedWorkspaceId},${`Contested opening competitor ${index}`},1)`;
+      }
+    });
+    actorState.userId = contestedOwnerId;
+    const enrolled = await enrollWorkspaceOwnerInFreePilot(
+      actorState as Actor,
+      contestedWorkspaceId,
+      randomUUID(),
+    );
+    expect(enrolled.meters["intelligence.competitors"]).toMatchObject({
+      remaining: "0",
+      totals: { state: "verified", used: "10", held: "0" },
+    });
+
+    let signalLocked!: () => void;
+    const lockAcquired = new Promise<void>((resolve) => {
+      signalLocked = resolve;
+    });
+    let releaseFence!: () => void;
+    const fence = new Promise<void>((resolve) => {
+      releaseFence = resolve;
+    });
+    const blocker = admin.begin(async (tx) => {
+      await tx`SELECT id FROM identity_workspaces WHERE id=${contestedWorkspaceId} FOR UPDATE`;
+      signalLocked();
+      await fence;
+    });
+    await lockAcquired;
+    const archive = deleteCompetitor(
+      new Request(
+        `https://local.test/api/intelligence/workspaces/${contestedWorkspaceId}/competitors/${archivedResourceId}`,
+        {
+          method: "DELETE",
+          headers: {
+            "content-type": "application/json",
+            origin: "https://local.test",
+            "sec-fetch-site": "same-origin",
+            "idempotency-key": `contested-archive-${randomUUID()}`,
+          },
+          body: JSON.stringify({ expectedVersion: 1 }),
+        },
+      ),
+      {
+        params: Promise.resolve({
+          workspaceId: contestedWorkspaceId,
+          competitorId: archivedResourceId,
+        }),
+      },
+    );
+    const create = postCompetitors(
+      new Request(
+        `https://local.test/api/intelligence/workspaces/${contestedWorkspaceId}/competitors`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "https://local.test",
+            "sec-fetch-site": "same-origin",
+            "idempotency-key": `contested-create-${randomUUID()}`,
+          },
+          body: JSON.stringify({ name: "Concurrent capacity refill" }),
+        },
+      ),
+      { params: Promise.resolve({ workspaceId: contestedWorkspaceId }) },
+    );
+    let blocked: { pid: number; query: string }[] = [];
+    try {
+      const deadline = Date.now() + 5000;
+      do {
+        blocked = await admin<{ pid: number; query: string }[]>`
+          SELECT pid,query FROM pg_stat_activity
+          WHERE datname=current_database() AND usename=current_user
+            AND wait_event_type='Lock' AND query ILIKE '%identity_workspaces%'
+            AND pid<>pg_backend_pid()
+          ORDER BY pid
+        `;
+        if (blocked.length >= 2) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      } while (Date.now() < deadline);
+    } finally {
+      releaseFence();
+      await blocker;
+    }
+    expect(new Set(blocked.map((row) => row.pid)).size).toBeGreaterThanOrEqual(
+      2,
+    );
+    const [archiveResponse, createResponse] = await Promise.all([
+      archive,
+      create,
+    ]);
+    expect(archiveResponse.status, await archiveResponse.clone().text()).toBe(
+      200,
+    );
+    expect([201, 503]).toContain(createResponse.status);
+    const [capacity] = await admin`
+      SELECT u.used,u.held,
+        (SELECT count(*)::int FROM intelligence_competitors WHERE workspace_id=${contestedWorkspaceId} AND archived_at IS NULL) AS active_resources,
+        (SELECT count(*)::int FROM billing_pilot_capacity_effects e WHERE e.workspace_id=${contestedWorkspaceId} AND e.meter='intelligence.competitors' AND e.effect='archive') AS archive_effects,
+        (SELECT count(*)::int FROM billing_pilot_capacity_effects e WHERE e.workspace_id=${contestedWorkspaceId} AND e.meter='intelligence.competitors' AND e.effect='create') AS create_effects
+      FROM billing_pilot_usage u WHERE u.workspace_id=${contestedWorkspaceId} AND u.meter='intelligence.competitors'
+    `;
+    expect(capacity?.held).toBe("0");
+    expect(capacity?.used).toBe(createResponse.status === 201 ? "10" : "9");
+    expect(capacity?.active_resources).toBe(Number(capacity?.used));
+    expect(capacity?.archive_effects).toBe(1);
+    expect(capacity?.create_effects).toBe(
+      createResponse.status === 201 ? 1 : 0,
+    );
+  });
+
+  it("rejects a forged proof and a prepared handle retained after its real transaction scope closes", async () => {
+    const capabilityOwnerId = randomUUID();
+    const capabilityWorkspaceId = randomUUID();
+    await admin`INSERT INTO users(id,clerk_user_id) VALUES(${capabilityOwnerId},${`pilot-capability-${capabilityOwnerId}`})`;
+    await admin.begin(async (tx) => {
+      await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${capabilityWorkspaceId},'Capability misuse checks',${capabilityOwnerId})`;
+      await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${capabilityWorkspaceId},${capabilityOwnerId})`;
+    });
+    actorState.userId = capabilityOwnerId;
+    const enrollment = await enrollWorkspaceOwnerInFreePilot(
+      actorState as Actor,
+      capabilityWorkspaceId,
+      randomUUID(),
+    );
+    expect(
+      enrollment.meters["intelligence.competitors"].mutationBindingReady,
+    ).toBe(true);
+    const db = getDb();
+    const secret = "native-first-owner-hmac-key-with-32-bytes";
+    const key = `capability-${randomUUID()}`;
+    const digest = requestDigest({ name: "Capability test" }, secret);
+    const canonicalIntent = canonicalJson({
+      protocol: "intelligence-pilot-owner-v1",
+      domainOperation: "intelligence.competitor.create",
+      requestDigest: digest,
+    });
+    let retained: PilotPreparedOwnerCapacity | null = null;
+    await expect(
+      db.transaction(async (tx) => {
+        const appTx = tx as unknown as AppTx;
+        const current = await requireWorkspaceInTransaction(
+          appTx,
+          actorState as Actor,
+          capabilityWorkspaceId,
+          "owner",
+        );
+        await withIntelligencePilotOwnerCapacityInTransaction(
+          appTx,
+          current,
+          async (ports) => {
+            const preparation = await ports.prepareOwnerCapacityInTransaction(
+              appTx,
+              current,
+              {
+                domainOperation: "intelligence.competitor.create",
+                requestKey: key,
+                canonicalIntent,
+              },
+            );
+            expect(preparation.state).toBe("prepared");
+            if (preparation.state !== "prepared")
+              throw new Error("expected_prepared_owner_capacity");
+            retained = preparation.prepared;
+            const copied = Object.freeze({
+              ...preparation.prepared,
+            }) as PilotPreparedOwnerCapacity;
+            expect(() =>
+              ports.inspectPreparedOwnerCapacityInTransaction(
+                appTx,
+                current,
+                copied,
+              ),
+            ).toThrow();
+            await expect(
+              ports.commitPilotOwnerCapacityInTransaction(
+                appTx,
+                current,
+                preparation.prepared,
+                Object.freeze({}) as PilotSealedOwnerCapacityProof,
+              ),
+            ).rejects.toThrow();
+          },
+        );
+        throw new Error("rollback_capability_reservation");
+      }),
+    ).rejects.toThrow("rollback_capability_reservation");
+    expect(retained).not.toBeNull();
+    if (!retained) throw new Error("prepared_handle_was_not_captured");
+    const retainedPrepared = retained;
+    await expect(
+      db.transaction(async (tx) => {
+        const appTx = tx as unknown as AppTx;
+        const current = await requireWorkspaceInTransaction(
+          appTx,
+          actorState as Actor,
+          capabilityWorkspaceId,
+          "owner",
+        );
+        await withIntelligencePilotOwnerCapacityInTransaction(
+          appTx,
+          current,
+          async (ports) => {
+            await ports.commitPilotOwnerCapacityInTransaction(
+              appTx,
+              current,
+              retainedPrepared,
+              Object.freeze({}) as PilotSealedOwnerCapacityProof,
+            );
+          },
+        );
+      }),
+    ).rejects.toThrow();
+    const [state] = await admin`
+      SELECT u.used,u.held,
+        (SELECT count(*)::int FROM billing_pilot_reservations r WHERE r.workspace_id=${capabilityWorkspaceId}) AS reservations,
+        (SELECT count(*)::int FROM intelligence_competitors c WHERE c.workspace_id=${capabilityWorkspaceId}) AS competitors
+      FROM billing_pilot_usage u WHERE u.workspace_id=${capabilityWorkspaceId} AND u.meter='intelligence.competitors'
+    `;
+    expect(state).toMatchObject({
+      used: "0",
+      held: "0",
+      reservations: 0,
+      competitors: 0,
+    });
+
+    const created = await postCompetitors(
+      new Request(
+        `https://local.test/api/intelligence/workspaces/${capabilityWorkspaceId}/competitors`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "https://local.test",
+            "sec-fetch-site": "same-origin",
+            "idempotency-key": `audit-proof-create-${randomUUID()}`,
+          },
+          body: JSON.stringify({ name: "Actual audit-bound competitor" }),
+        },
+      ),
+      { params: Promise.resolve({ workspaceId: capabilityWorkspaceId }) },
+    );
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { id: createdCompetitorId } = (await created.json()).data as {
+      id: string;
+    };
+    const archiveKey = `wrong-audit-${randomUUID()}`;
+    const archiveDigest = requestDigest(
+      { competitorId: createdCompetitorId, expectedVersion: 1 },
+      secret,
+    );
+    const archiveIntent = canonicalJson({
+      protocol: "intelligence-pilot-owner-v1",
+      domainOperation: "intelligence.competitor.archive",
+      requestDigest: archiveDigest,
+      resourceId: createdCompetitorId,
+      expectedResourceVersion: 1,
+    });
+    await expect(
+      db.transaction(async (tx) => {
+        const appTx = tx as unknown as AppTx;
+        const current = await requireWorkspaceInTransaction(
+          appTx,
+          actorState as Actor,
+          capabilityWorkspaceId,
+          "owner",
+        );
+        await withIntelligencePilotOwnerCapacityInTransaction(
+          appTx,
+          current,
+          async (ports) => {
+            const preparation = await ports.prepareOwnerCapacityInTransaction(
+              appTx,
+              current,
+              {
+                domainOperation: "intelligence.competitor.archive",
+                requestKey: archiveKey,
+                canonicalIntent: archiveIntent,
+              },
+            );
+            expect(preparation.state).toBe("prepared");
+            if (preparation.state !== "prepared")
+              throw new Error("expected_archive_prepared");
+            const view = ports.inspectPreparedOwnerCapacityInTransaction(
+              appTx,
+              current,
+              preparation.prepared,
+            );
+            await appTx.execute(sql`
+              UPDATE intelligence_competitors SET archived_at=now(),version=version+1,updated_at=now()
+              WHERE workspace_id=${capabilityWorkspaceId}::uuid AND id=${createdCompetitorId}::uuid AND version=1
+            `);
+            const actualAuditId = await appendAuditReturningId(appTx, {
+              workspaceId: capabilityWorkspaceId as never,
+              actorUserId: capabilityOwnerId as never,
+              actorKind: "user",
+              action: "intelligence.competitor.archived",
+              targetType: "competitor",
+              targetId: createdCompetitorId,
+              metadata: { outcome: "archived" },
+            });
+            await appTx.execute(sql`
+              INSERT INTO intelligence_mutation_receipts(workspace_id,actor_id,operation,key,input_digest,state,result,expires_at)
+              VALUES(${capabilityWorkspaceId}::uuid,${capabilityOwnerId}::uuid,'competitor.archive',${archiveKey},${archiveDigest},'committed',${JSON.stringify({ id: createdCompetitorId, version: 2, outcome: "archived" })}::jsonb,now()+interval '1 day')
+            `);
+            const evidence =
+              await readIntelligencePilotCapacityEvidenceInTransaction(
+                appTx,
+                current,
+                view,
+              );
+            await expect(
+              ports.verifyPreparedOwnerCapacityInTransaction(
+                appTx,
+                current,
+                preparation.prepared,
+                { ...evidence, currentResourceVersion: 3 },
+                actualAuditId,
+              ),
+            ).rejects.toThrow();
+            await expect(
+              ports.verifyPreparedOwnerCapacityInTransaction(
+                appTx,
+                current,
+                preparation.prepared,
+                evidence,
+                randomUUID(),
+              ),
+            ).rejects.toThrow();
+          },
+        );
+        throw new Error("rollback_wrong_audit_fixture");
+      }),
+    ).rejects.toThrow("rollback_wrong_audit_fixture");
+    const [unarchived] = await admin`
+      SELECT c.version,c.archived_at,u.used,u.held,
+        (SELECT count(*)::int FROM intelligence_mutation_receipts r WHERE r.workspace_id=${capabilityWorkspaceId} AND r.key=${archiveKey}) AS archive_receipts
+      FROM intelligence_competitors c JOIN billing_pilot_usage u ON u.workspace_id=c.workspace_id AND u.meter='intelligence.competitors'
+      WHERE c.workspace_id=${capabilityWorkspaceId} AND c.id=${createdCompetitorId}
+    `;
+    expect(unarchived).toMatchObject({
+      version: 1,
+      archived_at: null,
+      used: "1",
+      held: "0",
+      archive_receipts: 0,
+    });
+
+    const consumedKey = `consumed-proof-${randomUUID()}`;
+    const consumedDigest = requestDigest(
+      { name: "Consumed proof competitor" },
+      secret,
+    );
+    const consumedIntent = canonicalJson({
+      protocol: "intelligence-pilot-owner-v1",
+      domainOperation: "intelligence.competitor.create",
+      requestDigest: consumedDigest,
+    });
+    await db.transaction(async (tx) => {
+      const appTx = tx as unknown as AppTx;
+      const executor = appTx as unknown as AppTxExecutor;
+      const current = await requireWorkspaceInTransaction(
+        appTx,
+        actorState as Actor,
+        capabilityWorkspaceId,
+        "owner",
+      );
+      await withIntelligencePilotOwnerCapacityInTransaction(
+        appTx,
+        current,
+        async (ports) => {
+          const preparation = await ports.prepareOwnerCapacityInTransaction(
+            appTx,
+            current,
+            {
+              domainOperation: "intelligence.competitor.create",
+              requestKey: consumedKey,
+              canonicalIntent: consumedIntent,
+            },
+          );
+          expect(preparation.state).toBe("prepared");
+          if (preparation.state !== "prepared")
+            throw new Error("expected_consumed_proof_preparation");
+          const view = ports.inspectPreparedOwnerCapacityInTransaction(
+            appTx,
+            current,
+            preparation.prepared,
+          );
+          const repositoryBase = new IntelligenceRepository(
+            async (_workspaceId, run) => run(executor),
+          );
+          const repository = Object.assign(
+            Object.create(repositoryBase) as IntelligenceRepository,
+            {
+              lockWorkspace: (workspaceId: string) =>
+                repositoryBase.lockWorkspace(workspaceId, executor),
+              listCompetitors: (workspaceId: string) =>
+                repositoryBase.listCompetitors(workspaceId, executor),
+              insertCompetitor: (
+                workspaceId: string,
+                row: Parameters<IntelligenceRepository["insertCompetitor"]>[1],
+              ) => repositoryBase.insertCompetitor(workspaceId, row, executor),
+            },
+          );
+          const domainRow = await addPreparedCompetitor(
+            repository,
+            {
+              workspaceId: current.workspaceId,
+              userId: capabilityOwnerId,
+              role: "owner",
+            } as TrustedWorkspace,
+            { name: "Consumed proof competitor" },
+            view.resourceId,
+          );
+          const auditId = await appendAuditReturningId(appTx, {
+            workspaceId: capabilityWorkspaceId as never,
+            actorUserId: capabilityOwnerId as never,
+            actorKind: "user",
+            action: "intelligence.competitor.created",
+            targetType: "competitor",
+            targetId: domainRow.id,
+            metadata: { outcome: "created" },
+          });
+          await repository.saveReceipt(executor, {
+            workspaceId: capabilityWorkspaceId,
+            actorId: capabilityOwnerId,
+            operation: "competitor.create",
+            key: consumedKey,
+            digest: consumedDigest,
+            state: "committed",
+            result: { id: domainRow.id, version: 1, outcome: "created" },
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          });
+          const evidence =
+            await readIntelligencePilotCapacityEvidenceInTransaction(
+              appTx,
+              current,
+              view,
+            );
+          const proof = await ports.verifyPreparedOwnerCapacityInTransaction(
+            appTx,
+            current,
+            preparation.prepared,
+            evidence,
+            auditId,
+          );
+          const copiedProof = Object.freeze({
+            ...proof,
+          }) as PilotSealedOwnerCapacityProof;
+          await expect(
+            ports.commitPilotOwnerCapacityInTransaction(
+              appTx,
+              current,
+              preparation.prepared,
+              copiedProof,
+            ),
+          ).rejects.toThrow();
+          await admin.begin(async (foreignTx) => {
+            await expect(
+              ports.commitPilotOwnerCapacityInTransaction(
+                foreignTx as unknown as AppTx,
+                current,
+                preparation.prepared,
+                proof,
+              ),
+            ).rejects.toThrow();
+          });
+          await ports.commitPilotOwnerCapacityInTransaction(
+            appTx,
+            current,
+            preparation.prepared,
+            proof,
+          );
+          await expect(
+            ports.commitPilotOwnerCapacityInTransaction(
+              appTx,
+              current,
+              preparation.prepared,
+              proof,
+            ),
+          ).rejects.toThrow();
+        },
+      );
+    });
   });
 });
