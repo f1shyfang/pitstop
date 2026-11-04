@@ -174,6 +174,7 @@ export default function DatasetWorkspace({
   useEffect(() => {
     if (!workspace) return;
     let live = true;
+    let inFlight = false;
     setDetail(null);
     setSelectedRecording(null);
     setPosts([]);
@@ -181,6 +182,8 @@ export default function DatasetWorkspace({
     setNextCursor(null);
     setCorpora([]);
     const load = async () => {
+      if (!live || inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
       try {
         const w = workspaces.find((w) => w.id === workspace);
         if (!w) return;
@@ -188,6 +191,7 @@ export default function DatasetWorkspace({
           `corpora?workspaceId=${workspace}`,
         );
         if (live) setCorpora(library.items);
+        if (!live) return;
         if (tab === "recordings" || tab === "review") {
           if (!permits(w.role, "curator")) return;
           const kind = tab === "review" ? "posts" : "recordings";
@@ -209,6 +213,8 @@ export default function DatasetWorkspace({
       } catch (e) {
         if (live)
           setError(e instanceof Error ? e.message : "Unable to load dataset.");
+      } finally {
+        inFlight = false;
       }
     };
     void load();
