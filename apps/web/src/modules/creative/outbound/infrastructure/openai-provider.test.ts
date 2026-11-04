@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { NoObjectGeneratedError } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { GenerationProvider } from "../application/ports";
@@ -12,10 +13,14 @@ import {
 } from "./openai-provider";
 
 const { generate } = vi.hoisted(() => ({ generate: vi.fn() }));
-vi.mock("ai", () => ({
-  generateText: generate,
-  Output: { object: (value: unknown) => value },
-}));
+vi.mock("ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("ai")>();
+  return {
+    ...actual,
+    generateText: generate,
+    Output: { object: (value: unknown) => value },
+  };
+});
 vi.mock("@ai-sdk/openai", () => ({
   createOpenAI: () => (model: string) => model,
 }));
@@ -55,6 +60,31 @@ const adapter = () =>
     generationModel: "configured-generator",
     reviewerModel: "configured-reviewer",
   });
+const noObjectGeneratedError = (responseId?: string) => {
+  const error = new NoObjectGeneratedError({
+    text: "private raw model output",
+    response: {
+      id: responseId ?? "temporary-response",
+      timestamp: new Date(),
+      modelId: "configured-generator",
+    },
+    usage: {
+      inputTokens: 1,
+      inputTokenDetails: {
+        noCacheTokens: 1,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      },
+      outputTokens: 1,
+      outputTokenDetails: { textTokens: 1, reasoningTokens: 0 },
+      totalTokens: 2,
+    },
+    finishReason: "length",
+  });
+  if (!responseId)
+    Object.defineProperty(error, "response", { value: undefined });
+  return error;
+};
 beforeEach(() => {
   generate.mockReset();
 });
@@ -298,6 +328,68 @@ describe("outbound strict provider boundary", () => {
         settingsVersion: "test",
       }),
     ).toBe("unknown");
+  });
+  it("classifies completed SDK output failures for generation and review", async () => {
+    const generationResponseId = "response-generation-invalid";
+    generate.mockRejectedValueOnce(
+      noObjectGeneratedError(generationResponseId),
+    );
+    const generated = await adapter().generator.generate(request());
+    expect(generated).toMatchObject({
+      ok: false,
+      failure: {
+        kind: "terminal",
+        safeCode: "MODEL_OUTPUT_SCHEMA_INVALID",
+        evidence: { providerRequestId: generationResponseId },
+      },
+    });
+    expect(JSON.stringify(generated)).not.toContain("private raw model output");
+
+    const input = request();
+    const reviewResponseId = "response-review-invalid";
+    generate.mockRejectedValueOnce(noObjectGeneratedError(reviewResponseId));
+    const reviewed = await adapter().reviewer.review({
+      context: input.context,
+      confirmedFacts: input.context.facts,
+      text: "May I share an overview?",
+      precedingTexts: [],
+      validatorVersion: outboundValidatorVersion("configured-reviewer"),
+      attemptKey: input.attemptKey,
+      deadline: input.deadline,
+      signal: input.signal,
+    });
+    expect(reviewed).toMatchObject({
+      ok: false,
+      failure: {
+        kind: "terminal",
+        safeCode: "MODEL_OUTPUT_SCHEMA_INVALID",
+        evidence: { providerRequestId: reviewResponseId },
+      },
+    });
+    expect(JSON.stringify(reviewed)).not.toContain("private raw model output");
+  });
+  it("keeps SDK errors without a completed response ID and network errors unknown", async () => {
+    generate.mockRejectedValueOnce(noObjectGeneratedError());
+    const missingId = await adapter().generator.generate(request());
+    expect(missingId).toMatchObject({
+      ok: false,
+      failure: { kind: "unknown", safeCode: "MODEL_UNAVAILABLE" },
+    });
+    if (!missingId.ok)
+      expect(missingId.failure.evidence).not.toHaveProperty(
+        "providerRequestId",
+      );
+    expect(JSON.stringify(missingId)).not.toContain("private raw model output");
+
+    generate.mockRejectedValueOnce(new Error("secret network response body"));
+    const network = await adapter().generator.generate(request());
+    expect(network).toMatchObject({
+      ok: false,
+      failure: { kind: "unknown", safeCode: "MODEL_UNAVAILABLE" },
+    });
+    expect(JSON.stringify(network)).not.toContain(
+      "secret network response body",
+    );
   });
 });
 

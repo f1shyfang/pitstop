@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, Output } from "ai";
+import { generateText, NoObjectGeneratedError, Output } from "ai";
 import { z } from "zod";
 import type {
   GenerationProvider,
@@ -210,13 +210,23 @@ export function createOutboundOpenAIProvider(config: {
         ? error.statusCode
         : undefined;
     const outputCode = outputFailureCode(error);
+    const completedResponseId = NoObjectGeneratedError.isInstance(error)
+      ? error.response?.id
+      : undefined;
+    const schemaFailure =
+      typeof completedResponseId === "string" && completedResponseId.length > 0;
+    const failureEvidence = schemaFailure
+      ? { ...proof, providerRequestId: completedResponseId }
+      : proof;
     const safeCode =
       status === 429
         ? "MODEL_RATE_LIMITED"
         : (outputCode ??
-          (proof.providerRequestId
-            ? "MODEL_OUTPUT_INVALID"
-            : "MODEL_UNAVAILABLE"));
+          (schemaFailure
+            ? "MODEL_OUTPUT_SCHEMA_INVALID"
+            : failureEvidence.providerRequestId
+              ? "MODEL_OUTPUT_INVALID"
+              : "MODEL_UNAVAILABLE"));
     return {
       ok: false,
       failure: {
@@ -225,14 +235,14 @@ export function createOutboundOpenAIProvider(config: {
             ? "transient"
             : typeof status === "number" && status >= 400
               ? "terminal"
-              : outputCode
+              : outputCode || schemaFailure
                 ? "terminal"
-                : proof.providerRequestId
+                : failureEvidence.providerRequestId
                   ? "terminal"
                   : "unknown",
         safeCode,
         evidence: {
-          ...proof,
+          ...failureEvidence,
           safeCode,
         },
       },
