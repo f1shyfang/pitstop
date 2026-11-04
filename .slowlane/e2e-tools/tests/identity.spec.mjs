@@ -235,7 +235,9 @@ test('bootstrap, workspace lifecycle, selection, persisted preferences, and sign
 
 	await page.goto('/settings/account')
 	await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-	await expect.poll(async () => (await browserApi(page, '/api/identity/me')).status).toBe(401)
+	await expect(page).toHaveURL('http://127.0.0.1:3200/')
+	const signedOutResponse = await page.goto('/api/identity/me')
+	expect(signedOutResponse?.status()).toBe(401)
 })
 
 test('a separate signed-in actor cannot read or rename another actor workspace', async ({ browser }) => {
