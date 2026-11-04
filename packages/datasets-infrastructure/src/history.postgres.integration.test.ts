@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { DatasetAnswer, Intelligence } from "@repo/datasets";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { corpusStats } from "./corpus";
 import { connect, type Database } from "./db";
 import { DatasetService } from "./service";
 import type { ObjectStore } from "./storage";
@@ -228,6 +229,74 @@ describe.skipIf(!connectionString)(
     async function drain(operations: Promise<unknown>[]) {
       await Promise.allSettled(operations);
     }
+
+    it("lets citation hydration overlap corpus statistics while permission writers still wait", async () => {
+      const fixture = await seed();
+      await db`UPDATE dataset_recordings SET metadata='{"kind":"jsonl-corpus","sourceRef":"fixture"}'::jsonb WHERE id=${fixture.recordingId}`;
+      const started = deferred(),
+        release = deferred();
+      const operations: Promise<unknown>[] = [];
+      try {
+        const statistics = corpusStats(
+          service(
+            intercept(app.db, {
+              beforeQuery: async (query) => {
+                if (query.includes("AS index_busy")) {
+                  started.resolve();
+                  await release.promise;
+                }
+              },
+            }),
+          ),
+          fixture.consumerId,
+          fixture.workspaceId,
+          fixture.recordingId,
+        );
+        operations.push(statistics);
+        await waitForSignal(
+          started.promise,
+          "statistics after its workspace lock",
+        );
+        const hydration = service().readAnswer(
+          fixture.consumerId,
+          fixture.workspaceId,
+          answer(fixture),
+        );
+        operations.push(hydration);
+        await waitForSignal(
+          hydration,
+          "citation hydration overlapping statistics",
+        );
+        const revoke = service().permissions(
+          fixture.adminId,
+          fixture.recordingId,
+          {
+            expectedVersion: 1,
+            permissions: {
+              internalReview: "allowed",
+              externalModel: "allowed",
+              downstreamUse: "denied",
+            },
+            reason: "Source use withdrawn",
+          },
+        );
+        operations.push(revoke);
+        await waitForActivity("FOR UPDATE");
+        release.resolve();
+        expect((await statistics).imported).toBe(1);
+        await revoke;
+        await expect(
+          service().readAnswer(
+            fixture.consumerId,
+            fixture.workspaceId,
+            answer(fixture),
+          ),
+        ).rejects.toMatchObject({ code: "ANSWER_STALE" });
+      } finally {
+        release.resolve();
+        await drain(operations);
+      }
+    }, 15000);
 
     it("allows concurrent authorized hydration, waits for revocation, then rejects the revoked source", async () => {
       const fixture = await seed();
