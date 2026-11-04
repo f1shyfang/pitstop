@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import type { SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AppDb } from "@/lib/db";
@@ -63,6 +64,37 @@ const database = new PGlite();
 let appDb: AppDb;
 let brandService: BrandService;
 let brandMediaService: BrandMediaService;
+
+/**
+ * Adapt the embedded driver's QueryResult to the postgres-js RowList contract
+ * exposed by production AppTx.execute. Planning and Creative production
+ * adapters consume that row-list directly, so keep this bridge at the test
+ * driver boundary instead of teaching either adapter about PGlite results.
+ */
+function postgresJsAppTx(tx: object): object {
+  return new Proxy(tx, {
+    get(target, property) {
+      if (property === "execute") {
+        return async (statement: SQL) => {
+          const execute = Reflect.get(target, property, target) as (
+            statement: SQL,
+          ) => Promise<unknown>;
+          const result = await execute.call(target, statement);
+          if (Array.isArray(result)) return result;
+          if (
+            result &&
+            typeof result === "object" &&
+            "rows" in result &&
+            Array.isArray(result.rows)
+          )
+            return result.rows;
+          throw new Error("PGlite returned an unsupported execute result.");
+        };
+      }
+      return Reflect.get(target, property, target);
+    },
+  });
+}
 
 async function migrate(name: string) {
   await database.exec(
@@ -141,7 +173,25 @@ describe("Planning public consumer adapter with real Brand capture (PGlite)", ()
       "planning-test-token-with-more-than-32-characters";
     process.env.INTERNAL_JOB_SCOPES = "planning.jobs.run";
     for (const migration of migrations) await migrate(migration);
-    appDb = drizzle(database, { schema: identitySchema }) as unknown as AppDb;
+    const pgliteAppDb = drizzle(database, {
+      schema: identitySchema,
+    }) as unknown as AppDb;
+    appDb = new Proxy(pgliteAppDb, {
+      get(target, property, receiver) {
+        if (property === "transaction") {
+          return (
+            work: (tx: unknown) => Promise<unknown>,
+            ...options: unknown[]
+          ) =>
+            Reflect.get(target, property, target).call(
+              target,
+              (tx: object) => work(postgresJsAppTx(tx)),
+              ...options,
+            );
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    }) as AppDb;
     testState.db = appDb;
     const brandDb = drizzle(database, {
       schema: {
@@ -702,7 +752,10 @@ describe("Planning public consumer adapter with real Brand capture (PGlite)", ()
           demo: Record<string, unknown> | null;
         }>;
       };
-      pronunciation: { confirmed: boolean; audio: Record<string, unknown> | null };
+      pronunciation: {
+        confirmed: boolean;
+        audio: Record<string, unknown> | null;
+      };
     };
     expect(original.snapshot.brand_knowledge_revision).toBe(revision);
     expect(originalSnapshot.media.completeness).toBe("complete");
@@ -740,15 +793,16 @@ describe("Planning public consumer adapter with real Brand capture (PGlite)", ()
       "92000000-0000-4000-8000-000000000008",
       "92000000-0000-4000-8000-000000000009",
     );
-    const laterSnapshot = later.snapshot.brand_snapshot as typeof originalSnapshot;
+    const laterSnapshot = later.snapshot
+      .brand_snapshot as typeof originalSnapshot;
     expect(later.snapshot.brand_knowledge_revision).toBe(revision);
     expect(later.snapshot.brand_snapshot_hash).not.toBe(
       original.snapshot.brand_snapshot_hash,
     );
     expect(laterSnapshot.media.completeness).toBe("complete");
-    expect(laterSnapshot.media.assets.map((asset) => asset.assetId)).not.toContain(
-      revocablePhotoId,
-    );
+    expect(
+      laterSnapshot.media.assets.map((asset) => asset.assetId),
+    ).not.toContain(revocablePhotoId);
     expect(
       laterSnapshot.selectedMode.products
         .find((product) => product.id === productId)
