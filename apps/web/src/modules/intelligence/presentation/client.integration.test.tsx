@@ -22,6 +22,7 @@ vi.mock("@clerk/nextjs", () => ({
     userId: "clerk-user",
     sessionId: "session-test",
   }),
+  useClerk: () => ({ signOut: async () => {} }),
 }));
 
 const workspaceRows = [
