@@ -12,10 +12,17 @@ import {
   type PublishingCalendarQuery,
   projectPublishingCalendarItem,
 } from "./application/calendar";
+import {
+  type DraftEditIntent,
+  editUnscheduledDraft,
+} from "./application/draft-edit";
 import { createOAuthConnectionService } from "./application/oauth-connections";
 import type { BillingPort } from "./application/ports";
 import type {
   Capability,
+  DraftDetail,
+  DraftEditRequest,
+  DraftEditResult,
   PublishingCalendarPage,
   PublishingMode,
 } from "./contracts";
@@ -395,6 +402,15 @@ export async function listPlacements(workspaceId: string) {
   )();
 }
 
+export async function getDraftDetail(
+  workspaceId: string,
+  draftId: string,
+): Promise<DraftDetail> {
+  return repositoryInWorkspace(workspaceId, (repository) =>
+    repository.getDraftDetail(draftId),
+  )();
+}
+
 export async function listPublishingCalendar(
   input: PublishingCalendarQuery,
 ): Promise<PublishingCalendarPage> {
@@ -570,6 +586,28 @@ export async function createDraft(
         revision: placement.currentRevision,
       };
     },
+  );
+}
+
+export async function editDraft(
+  workspaceId: string,
+  draftId: string,
+  input: DraftEditRequest,
+): Promise<DraftEditResult> {
+  if (input.creativeVersionId !== null || input.mediaId !== null)
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "Draft edits cannot include media references.",
+    );
+  const actor = await requireActor();
+  const intent: DraftEditIntent = {
+    requestKey: input.requestKey,
+    draftId,
+    expectedRevision: input.expectedRevision,
+    caption: input.caption,
+  };
+  return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
+    editUnscheduledDraft(tx, context, intent),
   );
 }
 

@@ -19,6 +19,8 @@ import {
   Output,
   ToolLoopAgent,
 } from "ai";
+import type { Database } from "./db";
+import { spendingFetch } from "./spending";
 
 export function createOpenAIIntelligence(config: {
   apiKey: string;
@@ -27,19 +29,47 @@ export function createOpenAIIntelligence(config: {
   embeddingId: string;
   answerId?: string;
   enabled: boolean;
+  spending?: { db: Database; ceilingMicrousd: number };
 }): Intelligence {
-  const openai = createOpenAI({ apiKey: config.apiKey });
-  return createIntelligence({
-    vision: openai(config.visionId),
-    classification: openai(config.classificationId),
-    embedding: openai.embeddingModel(config.embeddingId),
-    visionId: config.visionId,
-    classificationId: config.classificationId,
-    embeddingId: config.embeddingId,
-    answer: config.answerId ? openai(config.answerId) : undefined,
-    answerId: config.answerId,
-    enabled: config.enabled,
-  });
+  const create = (workspace?: string): Intelligence => {
+    const openai = createOpenAI({
+      apiKey: config.apiKey,
+      ...(config.spending
+        ? {
+            fetch: workspace
+              ? spendingFetch(
+                  config.spending.db,
+                  workspace,
+                  config.spending.ceilingMicrousd,
+                )
+              : async () => {
+                  throw new DatasetError(
+                    "AI_SPEND_REQUIRED",
+                    503,
+                    "A scoped dollar budget is required.",
+                  );
+                },
+          }
+        : {}),
+    });
+    return {
+      ...createIntelligence({
+        vision: openai(config.visionId),
+        classification: openai(config.classificationId),
+        embedding: openai.embeddingModel(config.embeddingId),
+        visionId: config.visionId,
+        classificationId: config.classificationId,
+        embeddingId: config.embeddingId,
+        answer: config.answerId ? openai(config.answerId) : undefined,
+        answerId: config.answerId,
+        enabled: config.enabled,
+      }),
+      ...(config.spending
+        ? { forWorkspace: (workspace: string) => create(workspace) }
+        : {}),
+    };
+  };
+  return create();
 }
 
 export function createIntelligence(config: {

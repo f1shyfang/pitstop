@@ -440,6 +440,9 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
     ).length,
   });
   try {
+    await admin.unsafe(
+      "CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public",
+    );
     await admin.unsafe(`create schema "${namespace}"`);
     client = postgres(databaseUrl, {
       max: 3,
@@ -455,7 +458,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
       await readFile(new URL("meta/_journal.json", migrationDirectory), "utf8"),
     ) as { entries: { tag: string }[] };
     for (const { tag } of journal.entries.filter(
-      (entry) => entry.tag !== "0017_linkedin_outbound",
+      (entry) => entry.tag !== "0018_linkedin_outbound",
     ))
       await migrate(
         await readFile(new URL(`${tag}.sql`, migrationDirectory), "utf8"),
@@ -475,7 +478,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
     });
     await migrate(
       await readFile(
-        new URL("0017_linkedin_outbound.sql", migrationDirectory),
+        new URL("0018_linkedin_outbound.sql", migrationDirectory),
         "utf8",
       ),
     );

@@ -24,6 +24,8 @@ async function expectDomains(database: PGlite) {
     expect.arrayContaining([
       "users",
       "dataset_workspaces",
+      "dataset_spending",
+      "dataset_spending_requests",
       "identity_workspaces",
       "identity_dataset_bindings",
       "chat_conversations",
@@ -59,7 +61,7 @@ async function applyMainMigrations(database: PGlite, count = 7) {
 describe("reconciled migration history", () => {
   it("creates every domain from a fresh database and safely reruns", async () => {
     expect(journal.entries.map((entry) => entry.idx)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
     ]);
     expect(journal.entries.map((entry) => entry.tag)).toEqual([
       "0000_create_users",
@@ -73,13 +75,15 @@ describe("reconciled migration history", () => {
       "0014_billing_pilot_storage_enrollment",
       "0015_publishing_scheduling",
       "0016_publishing_review_authors",
-      "0017_linkedin_outbound",
+      "0017_relay_spending",
+      "0018_linkedin_outbound",
     ]);
     expect(journal.entries[7].when).toBeGreaterThan(journal.entries[6].when);
     expect(journal.entries[8].when).toBeGreaterThan(journal.entries[7].when);
     expect(journal.entries[9].when).toBeGreaterThan(journal.entries[8].when);
     expect(journal.entries[10].when).toBeGreaterThan(journal.entries[9].when);
     expect(journal.entries[11].when).toBeGreaterThan(journal.entries[10].when);
+    expect(journal.entries[12].when).toBeGreaterThan(journal.entries[11].when);
     const database = new PGlite({ extensions: { vector, pgcrypto } });
     try {
       await migrate(drizzle(database), { migrationsFolder });
@@ -108,12 +112,36 @@ describe("reconciled migration history", () => {
         insert into drizzle.__drizzle_migrations (hash, created_at) values ${applied};
         insert into chat_conversations (id, owner_id, workspace, title)
           values ('10000000-0000-4000-8000-000000000002', 'owner', 'workspace', 'Current main history');
+        insert into dataset_workspaces (id, name)
+          values ('90000000-0000-4000-8000-000000000009', 'Relay migration fixture');
+        insert into dataset_spending
+          (workspace_id, limit_microusd, committed_microusd)
+        values
+          ('90000000-0000-4000-8000-000000000009', 5000000, 1234);
+        insert into dataset_spending_requests
+          (id, workspace_id, reserved_microusd, charged_microusd)
+        values
+          ('91000000-0000-4000-8000-000000000009', '90000000-0000-4000-8000-000000000009', 2000, 1234);
       `);
       await migrate(drizzle(database), { migrationsFolder });
       await migrate(drizzle(database), { migrationsFolder });
       expect(
         (await database.query("select title from chat_conversations")).rows,
       ).toEqual([{ title: "Current main history" }]);
+      expect(
+        (
+          await database.query(
+            `select limit_microusd, committed_microusd from dataset_spending where workspace_id='90000000-0000-4000-8000-000000000009'`,
+          )
+        ).rows,
+      ).toEqual([{ limit_microusd: 5000000, committed_microusd: 1234 }]);
+      expect(
+        (
+          await database.query(
+            `select reserved_microusd, charged_microusd from dataset_spending_requests where id='91000000-0000-4000-8000-000000000009'`,
+          )
+        ).rows,
+      ).toEqual([{ reserved_microusd: 2000, charged_microusd: 1234 }]);
       const { rows } = await database.query<{ tablename: string }>(
         "select tablename from pg_tables where schemaname='public'",
       );

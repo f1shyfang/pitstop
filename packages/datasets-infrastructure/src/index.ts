@@ -5,5 +5,6 @@ export * from "./generation";
 export * from "./media";
 export * from "./operations";
 export * from "./service";
+export * from "./spending";
 export * from "./storage";
 export * from "./worker";

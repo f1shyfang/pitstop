@@ -1,0 +1,38 @@
+{
+  "baseRefName": "main",
+  "headRefOid": "9e549f038882b790cc70b19b20251823df055e94",
+  "isDraft": true,
+  "state": "OPEN",
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-11-04T11:11:48Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/f1shyfang/fastlane-proj/actions/runs/41818864103/job/126537019875",
+      "name": "native-postgres",
+      "startedAt": "2026-11-04T11:09:29Z",
+      "status": "COMPLETED",
+      "workflowName": "Brand Kit native PostgreSQL"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-11-04T11:25:58Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/f1shyfang/fastlane-proj/actions/runs/41818863818/job/126537198872",
+      "name": "quality",
+      "startedAt": "2026-11-04T11:09:58Z",
+      "status": "COMPLETED",
+      "workflowName": "CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-11-04T11:09:39Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/f1shyfang/fastlane-proj/actions/runs/41818863563/job/126536586189",
+      "name": "build",
+      "startedAt": "2026-11-04T11:08:26Z",
+      "status": "COMPLETED",
+      "workflowName": "Dataset worker image"
+    }
+  ]
+}

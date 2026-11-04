@@ -286,6 +286,43 @@ export const idempotency = pgTable(
     primaryKey({ columns: [t.workspaceId, t.actorId, t.operation, t.key] }),
   ],
 );
+export const spending = pgTable(
+  "dataset_spending",
+  {
+    workspaceId: uuid("workspace_id")
+      .primaryKey()
+      .references(() => workspaces.id),
+    limitMicrousd: bigint("limit_microusd", { mode: "number" }).notNull(),
+    committedMicrousd: bigint("committed_microusd", { mode: "number" })
+      .default(0)
+      .notNull(),
+    createdAt: time(),
+  },
+  (t) => [
+    check(
+      "dataset_spending_bounded",
+      sql`${t.limitMicrousd} >= 0 AND ${t.committedMicrousd} >= 0 AND ${t.committedMicrousd} <= ${t.limitMicrousd}`,
+    ),
+  ],
+);
+export const spendingRequests = pgTable(
+  "dataset_spending_requests",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => spending.workspaceId),
+    reservedMicrousd: bigint("reserved_microusd", { mode: "number" }).notNull(),
+    chargedMicrousd: bigint("charged_microusd", { mode: "number" }),
+    createdAt: time(),
+  },
+  (t) => [
+    check(
+      "dataset_spending_request_bounded",
+      sql`${t.reservedMicrousd} > 0 AND (${t.chargedMicrousd} IS NULL OR (${t.chargedMicrousd} >= 0 AND ${t.chargedMicrousd} <= ${t.reservedMicrousd}))`,
+    ),
+  ],
+);
 export const budget = pgTable(
   "dataset_budget",
   {

@@ -8,7 +8,9 @@ import {
   createPlatformRequest,
   denyOAuthConnection,
   disconnectOAuthConnection,
+  editDraft,
   finishOAuthConnection,
+  getDraftDetail,
   listAccounts,
   listOAuthCandidates,
   listPlacements,
@@ -130,6 +132,63 @@ export async function draftsHandler(request: Request) {
       .strict(),
   );
   return createDraft(workspaceId, input);
+}
+
+export async function draftEditHandler(request: Request) {
+  const [rawWorkspaceId, rawDraftId] = pathParts(
+    request,
+    /\/workspaces\/([^/]+)\/drafts\/([^/]+)$/,
+  );
+  const pathSchema = z
+    .string()
+    .uuid()
+    .transform((value) => value.toLowerCase());
+  const workspaceId = pathSchema.safeParse(rawWorkspaceId);
+  const draftId = pathSchema.safeParse(rawDraftId);
+  if (!workspaceId.success || !draftId.success)
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "Workspace and draft ids must be UUIDs.",
+    );
+  const input = await readJson(
+    request,
+    z
+      .object({
+        requestKey: z
+          .string()
+          .uuid()
+          .transform((value) => value.toLowerCase()),
+        expectedRevision: z.number().int().min(1).max(2_147_483_646),
+        caption: z.string().max(5000),
+        creativeVersionId: z.null().optional().default(null),
+        mediaId: z.null().optional().default(null),
+      })
+      .strict(),
+  );
+  return editDraft(workspaceId.data, draftId.data, {
+    ...input,
+    creativeVersionId: null,
+    mediaId: null,
+  });
+}
+
+export async function draftDetailHandler(request: Request) {
+  const [rawWorkspaceId, rawDraftId] = pathParts(
+    request,
+    /\/workspaces\/([^/]+)\/drafts\/([^/]+)$/,
+  );
+  const pathSchema = z
+    .string()
+    .uuid()
+    .transform((value) => value.toLowerCase());
+  const workspaceId = pathSchema.safeParse(rawWorkspaceId);
+  const draftId = pathSchema.safeParse(rawDraftId);
+  if (!workspaceId.success || !draftId.success)
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "Workspace and draft ids must be UUIDs.",
+    );
+  return getDraftDetail(workspaceId.data, draftId.data);
 }
 
 export async function platformRequestHandler(request: Request) {

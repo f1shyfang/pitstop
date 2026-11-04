@@ -1,0 +1,43 @@
+Scope: all 5 workspace projects
+? Verifying lockfile at ../../pnpm-lock.yaml against supply-chain policies (428 entries)...
+✓ Lockfile at ../../pnpm-lock.yaml passes supply-chain policies (428 entries in 3.6s)
+Error:   × installing dependencies
+  ╰─▶ Failed to create directory at "/Users/mf/dev/fastlane-draft-read-
+      20261104/node_modules/.pnpm": workspace hoist directory is not a real
+      directory
+
+[WARN] The install that runs before scripts failed, so your node_modules may be out of sync with your lockfile. Set "verifyDepsBeforeRun: false" to skip this install.
+Scope: all 5 workspace projects
+? Verifying lockfile at ../../pnpm-lock.yaml against supply-chain policies (428 entries)...
+✓ Lockfile at ../../pnpm-lock.yaml passes supply-chain policies (428 entries in 3.7s)
+Error:   × installing dependencies
+  ╰─▶ Failed to create directory at "/Users/mf/dev/fastlane-draft-read-
+      20261104/node_modules/.pnpm": workspace hoist directory is not a real
+      directory
+
+[WARN] The install that runs before scripts failed, so your node_modules may be out of sync with your lockfile. Set "verifyDepsBeforeRun: false" to skip this install.
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-draft-read-20261104/apps/web
+
+ × src/modules/publishing/infrastructure/draft-detail-routes.integration.test.ts > bound saved draft detail > reloads the current caption and revision after create and PATCH 861ms
+   → GET is not a function
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/infrastructure/draft-detail-routes.integration.test.ts > bound saved draft detail > reloads the current caption and revision after create and PATCH
+TypeError: GET is not a function
+ ❯ src/modules/publishing/infrastructure/draft-detail-routes.integration.test.ts:109:27
+    107|     const path = `/api/publishing/workspaces/${workspaceId}/drafts/${d…
+    108|
+    109|     const initial = await draftDetailGet(
+       |                           ^
+    110|       new Request(`https://app.example.test${path}`),
+    111|     );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  22:21:33
+   Duration  1.48s (transform 166ms, setup 0ms, import 513ms, tests 862ms, environment 0ms)

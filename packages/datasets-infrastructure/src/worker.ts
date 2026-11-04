@@ -237,7 +237,7 @@ export class DatasetWorker {
         return;
       }
       await this.spend(job);
-      const result = await s.ai.extract(
+      const result = await s.intelligence(job.workspace_id).extract(
         await Promise.all(
           frames.map(async (f) => ({
             ...f,
@@ -291,7 +291,9 @@ export class DatasetWorker {
         return;
       }
       await this.spend(job);
-      const result = await s.ai.classify(r.observed as Observation, signal);
+      const result = await s
+        .intelligence(job.workspace_id)
+        .classify(r.observed as Observation, signal);
       await this.publish(job, async (db) => {
         const [live] = await db.query(
           "SELECT current_revision_id FROM dataset_posts WHERE id=$1 AND deleted_at IS NULL",
@@ -344,7 +346,7 @@ export class DatasetWorker {
         );
       await this.spend(job);
       const text = inspiration(p.observed as Observation, p.patterns as never),
-        result = await s.ai.embed(text, signal);
+        result = await s.intelligence(job.workspace_id).embed(text, signal);
       await this.publish(job, async (db) => {
         const [live] = await db.query(
           `WITH eligible AS (${eligibleSql}) SELECT id FROM eligible WHERE workspace_id=$1 AND revision_id=$2`,

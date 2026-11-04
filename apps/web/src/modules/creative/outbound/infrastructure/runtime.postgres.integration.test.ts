@@ -69,6 +69,10 @@ describe.skipIf(!connectionString)(
         );
         await client.begin(async (tx) => {
           for (const statement of source
+            .replaceAll(
+              "CREATE EXTENSION IF NOT EXISTS pgcrypto;",
+              "CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;",
+            )
             .replaceAll('"public".', `"${namespace}".`)
             .replaceAll("public.", `"${namespace}".`)
             .split(/-->\s*statement-breakpoint/g)

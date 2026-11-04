@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-draft-edit-20261104/apps/web
+
+
+ Test Files  2 passed (2)
+      Tests  12 passed (12)
+   Start at  22:03:34
+   Duration  1.73s (transform 209ms, setup 0ms, import 1.11s, tests 417ms, environment 0ms)
+
