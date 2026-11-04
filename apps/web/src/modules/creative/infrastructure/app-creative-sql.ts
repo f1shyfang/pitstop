@@ -108,8 +108,26 @@ export function createAppCreativeSql(): CreativeSql {
           output_quota_key: string | null;
           output_quota_reservation_id: string | null;
           output_quota_state: string;
+          has_terminal_failure_receipt: boolean;
         }>(
-          `SELECT id,workspace_id,actor_id,execution_state,settlement_state,provider_key,provider_external_id,reservation_id,reserve_intent_at,materialization_intents,output_quota_key,output_quota_reservation_id,output_quota_state
+          `SELECT id,workspace_id,actor_id,execution_state,settlement_state,provider_key,provider_external_id,reservation_id,reserve_intent_at,materialization_intents,output_quota_key,output_quota_reservation_id,output_quota_state,
+              EXISTS (SELECT 1 FROM creative_generation_receipts r WHERE r.workspace_id=creative_jobs.workspace_id
+                AND r.job_id=creative_jobs.id AND (r.receipt_type IN ('never_dispatched','output_rejected') OR
+                  (r.receipt_type='provider_observation' AND r.payload->>'authenticated'='true'
+                    AND r.provider_key=creative_jobs.provider_key
+                    AND r.provider_client_ref=creative_jobs.provider_client_ref
+                    AND r.provider_external_id=creative_jobs.provider_external_id
+                    AND r.payload->>'actorId'=creative_jobs.actor_id::text
+                    AND r.payload->>'inputHash'=creative_jobs.input_hash
+                    AND r.payload->>'modelVersion'=(SELECT q.capability_version FROM creative_quotes q
+                      WHERE q.workspace_id=creative_jobs.workspace_id AND q.id=creative_jobs.quote_id)
+                    AND EXISTS (SELECT 1 FROM creative_generation_receipts d
+                      WHERE d.workspace_id=r.workspace_id AND d.job_id=r.job_id
+                        AND d.receipt_type='dispatch_intent' AND d.provider_key=r.provider_key
+                        AND d.provider_client_ref=r.provider_client_ref
+                        AND d.payload->>'modelVersion'=r.payload->>'modelVersion')
+                    AND (r.payload->>'status' IN ('failed','canceled') OR
+                      (r.payload->>'status'='succeeded' AND r.payload->>'outputCount'='0'))))) AS has_terminal_failure_receipt
              FROM creative_jobs WHERE workspace_id=$1 AND actor_id=$2 AND id=$3
               AND lease_token=$4 AND lease_until>now() FOR UPDATE`,
           [scope.workspace_id, scope.actor_id, jobId, leaseToken],
@@ -166,8 +184,26 @@ export function createAppCreativeSql(): CreativeSql {
           output_quota_key: string | null;
           output_quota_reservation_id: string | null;
           output_quota_state: string;
+          has_terminal_failure_receipt: boolean;
         }>(
-          `SELECT id,execution_state,settlement_state,provider_key,provider_external_id,reservation_id,lease_token,reserve_intent_at,materialization_intents,output_quota_key,output_quota_reservation_id,output_quota_state
+          `SELECT id,execution_state,settlement_state,provider_key,provider_external_id,reservation_id,lease_token,reserve_intent_at,materialization_intents,output_quota_key,output_quota_reservation_id,output_quota_state,
+              EXISTS (SELECT 1 FROM creative_generation_receipts r WHERE r.workspace_id=creative_jobs.workspace_id
+                AND r.job_id=creative_jobs.id AND (r.receipt_type IN ('never_dispatched','output_rejected') OR
+                  (r.receipt_type='provider_observation' AND r.payload->>'authenticated'='true'
+                    AND r.provider_key=creative_jobs.provider_key
+                    AND r.provider_client_ref=creative_jobs.provider_client_ref
+                    AND r.provider_external_id=creative_jobs.provider_external_id
+                    AND r.payload->>'actorId'=creative_jobs.actor_id::text
+                    AND r.payload->>'inputHash'=creative_jobs.input_hash
+                    AND r.payload->>'modelVersion'=(SELECT q.capability_version FROM creative_quotes q
+                      WHERE q.workspace_id=creative_jobs.workspace_id AND q.id=creative_jobs.quote_id)
+                    AND EXISTS (SELECT 1 FROM creative_generation_receipts d
+                      WHERE d.workspace_id=r.workspace_id AND d.job_id=r.job_id
+                        AND d.receipt_type='dispatch_intent' AND d.provider_key=r.provider_key
+                        AND d.provider_client_ref=r.provider_client_ref
+                        AND d.payload->>'modelVersion'=r.payload->>'modelVersion')
+                    AND (r.payload->>'status' IN ('failed','canceled') OR
+                      (r.payload->>'status'='succeeded' AND r.payload->>'outputCount'='0'))))) AS has_terminal_failure_receipt
              FROM creative_jobs WHERE workspace_id=$1 AND actor_id=$2 AND id=$3 FOR UPDATE`,
           [scope.workspace_id, scope.actor_id, scope.job_id],
         );
@@ -190,7 +226,7 @@ export function createAppCreativeSql(): CreativeSql {
         )
           return false;
         const [leasedJob] = await bound.unsafe<{ id: string }>(
-          `UPDATE creative_jobs SET lease_token=$3,lease_until=$4,version=version+1,updated_at=now()
+          `UPDATE creative_jobs SET lease_token=$3,lease_until=$4,claim_fence=claim_fence+1,version=version+1,updated_at=now()
             WHERE workspace_id=$1 AND id=$2 AND (lease_token IS NULL OR lease_until<=now()) RETURNING id`,
           [
             scope.workspace_id,

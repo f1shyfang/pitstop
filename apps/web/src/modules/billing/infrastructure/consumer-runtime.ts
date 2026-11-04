@@ -19,7 +19,14 @@ import type {
   BillingDatabase,
   BillingTransaction,
 } from "../application/credit-ledger";
-import { createCreditLedger } from "../application/credit-ledger";
+import {
+  createCreditLedger,
+  lockSettlementScopeInTransaction,
+} from "../application/credit-ledger";
+import type {
+  GeneratedOutputClaim,
+  GeneratedOutputTerminalProof,
+} from "../application/generated-output-terminal";
 import {
   createBillingOccupancyMediaStorageAdapter,
   createMediaQuota,
@@ -69,22 +76,11 @@ type ConsumerTx = AppTx & BillingTransaction;
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export type CreativeBillingTerminalEvidence = {
-  operationId: string;
-  jobId: string;
-  workspaceId: string;
-  initiatorUserId: string;
+export type CreativeBillingTerminalEvidence = GeneratedOutputTerminalProof & {
   action: "creative.static" | "creative.video";
-  provider: string;
-  providerRequestId: string;
-  providerEvidenceVersion: string;
   /** Exact reserved credit units confirmed billable by the persisted terminal job. */
   units: string;
   outcome: "captured" | "released";
-  evidenceId: string;
-  authority: string;
-  leaseToken: string;
-  fenceVersion: number;
 };
 
 export type MediaRecoveryQuotaClaim = {
@@ -125,6 +121,16 @@ export type BillingConsumerRuntimeOptions = {
       jobId: string;
       workspaceId: string;
       initiatorUserId: string;
+      outcome: "captured" | "released";
+    },
+    capability: ServiceWorkspaceContext["service"],
+  ) => Promise<CreativeBillingTerminalEvidence | null>;
+  /** Runner settlement resolver reloads fenced Creative receipts on the supplied AppTx. */
+  resolveCreativeBillingTerminalEvidence?: (
+    tx: ConsumerTx,
+    input: {
+      operationId: string;
+      claim: GeneratedOutputClaim;
       outcome: "captured" | "released";
     },
     capability: ServiceWorkspaceContext["service"],
@@ -242,6 +248,22 @@ export function createBillingConsumerRuntime(
     assertServiceCapability(principal.context.service, "creative.jobs.run");
     if (!options.resolveCreativeBillingEvidence)
       return missingVerifier("Creative generation terminal");
+    const locked = await lockSettlementScopeInTransaction(
+      tx,
+      input.operationId,
+      {
+        workspaceId: principal.context.workspaceId,
+        actorId: principal.context.initiatorUserId,
+      },
+    );
+    if (
+      !["creative.static", "creative.video"].includes(locked.action) ||
+      !/^(0|[1-9]\d{0,15})$/.test(locked.units)
+    )
+      throw new BillingError(
+        "FORBIDDEN",
+        "Creative reservation binding is unavailable",
+      );
     const evidence = await options.resolveCreativeBillingEvidence(
       tx,
       {
@@ -255,67 +277,136 @@ export function createBillingConsumerRuntime(
     );
     if (
       !evidence ||
-      evidence.operationId !== input.operationId ||
-      evidence.jobId !== input.jobId ||
-      evidence.workspaceId !== principal.context.workspaceId ||
-      evidence.initiatorUserId !== principal.context.initiatorUserId ||
-      !evidence.provider ||
-      !evidence.providerRequestId ||
-      !evidence.providerEvidenceVersion ||
-      !/^(0|[1-9]\d{0,15})$/.test(evidence.units) ||
+      evidence.billingOperationId !== input.operationId ||
+      evidence.intent.jobId !== input.jobId ||
+      evidence.intent.workspaceId !== principal.context.workspaceId ||
+      evidence.intent.actorId !== principal.context.initiatorUserId ||
+      evidence.action !== locked.action ||
+      evidence.units !== locked.units ||
       evidence.outcome !== outcome ||
-      !evidence.evidenceId ||
-      !evidence.authority ||
-      !evidence.leaseToken ||
-      !Number.isSafeInteger(evidence.fenceVersion) ||
-      evidence.fenceVersion < 1
+      evidence.authority !== "creative_generated_output_receipt_v1" ||
+      !UUID.test(evidence.receiptId) ||
+      !/^[0-9a-f]{64}$/.test(evidence.receiptHash) ||
+      !evidence.claim.leaseToken ||
+      evidence.claim.workspaceId !== principal.context.workspaceId ||
+      evidence.claim.jobId !== input.jobId ||
+      !Number.isSafeInteger(evidence.claim.fence) ||
+      evidence.claim.fence < 1 ||
+      evidence.receiptFence > evidence.claim.fence ||
+      evidence.receiptFence < 1 ||
+      !Number.isSafeInteger(evidence.receiptFence) ||
+      (outcome === "captured" && evidence.kind !== "captured_output") ||
+      (outcome === "released" && evidence.kind === "captured_output")
     )
       throw new BillingError(
         "FORBIDDEN",
         "Creative terminal proof does not match its persisted job and service scope",
       );
-    const operation = rows<{
-      account_id: string;
-      workspace_id: string;
-      actor_id: string;
-      action: string;
-      units: string;
-    }>(
-      await tx.execute(sql`
-        select account_id,workspace_id,actor_id,action,units::text
-        from billing_operations where id=${input.operationId}
-      `),
-    )[0];
-    if (
-      !operation ||
-      operation.workspace_id !== evidence.workspaceId ||
-      operation.actor_id !== evidence.initiatorUserId ||
-      !["creative.static", "creative.video"].includes(operation.action) ||
-      evidence.action !== operation.action ||
-      evidence.units !== operation.units
-    )
-      throw new BillingError(
-        "FORBIDDEN",
-        "Creative reservation binding is unavailable",
-      );
     const verifiedScope = {
-      accountId: operation.account_id,
-      workspaceId: operation.workspace_id,
-      actorId: operation.actor_id,
-      action: operation.action,
-      units: operation.units,
+      accountId: locked.accountId,
+      workspaceId: locked.workspaceId,
+      actorId: locked.actorId,
+      action: locked.action,
+      units: locked.units,
     };
     return outcome === "captured"
       ? creditLedger.captureInTransaction(
           tx,
           input.operationId,
-          { evidenceId: evidence.evidenceId, authority: evidence.authority },
+          { evidenceId: evidence.receiptId, authority: evidence.authority },
           verifiedScope,
         )
       : creditLedger.releaseInTransaction(
           tx,
           input.operationId,
-          { evidenceId: evidence.evidenceId, authority: evidence.authority },
+          { evidenceId: evidence.receiptId, authority: evidence.authority },
+          verifiedScope,
+        );
+  }
+
+  async function settleCreativeTerminal(
+    tx: ConsumerTx,
+    principal: ServicePrincipal,
+    input: { operationId: string; claim: GeneratedOutputClaim },
+    outcome: "captured" | "released",
+  ) {
+    if (
+      !UUID.test(input.operationId) ||
+      !UUID.test(input.claim.jobId) ||
+      input.claim.workspaceId !== principal.context.workspaceId ||
+      !input.claim.leaseToken ||
+      !Number.isSafeInteger(input.claim.fence) ||
+      input.claim.fence < 1
+    )
+      throw new BillingError(
+        "INVALID_INPUT",
+        "Creative settlement claim is invalid",
+      );
+    assertServiceCapability(principal.context.service, "creative.jobs.run");
+    if (!options.resolveCreativeBillingTerminalEvidence)
+      return missingVerifier("Creative generation terminal");
+    const locked = await lockSettlementScopeInTransaction(
+      tx,
+      input.operationId,
+      {
+        workspaceId: principal.context.workspaceId,
+        actorId: principal.context.initiatorUserId,
+      },
+    );
+    if (
+      !["creative.static", "creative.video"].includes(locked.action) ||
+      !/^(0|[1-9]\d{0,15})$/.test(locked.units)
+    )
+      throw new BillingError(
+        "FORBIDDEN",
+        "Creative reservation binding is unavailable",
+      );
+    const evidence = await options.resolveCreativeBillingTerminalEvidence(
+      tx,
+      { operationId: input.operationId, claim: input.claim, outcome },
+      principal.context.service,
+    );
+    if (
+      !evidence ||
+      evidence.billingOperationId !== input.operationId ||
+      evidence.claim.workspaceId !== input.claim.workspaceId ||
+      evidence.claim.jobId !== input.claim.jobId ||
+      evidence.claim.leaseToken !== input.claim.leaseToken ||
+      evidence.claim.fence !== input.claim.fence ||
+      evidence.intent.workspaceId !== principal.context.workspaceId ||
+      evidence.intent.actorId !== principal.context.initiatorUserId ||
+      evidence.action !== locked.action ||
+      evidence.units !== locked.units ||
+      evidence.outcome !== outcome ||
+      evidence.authority !== "creative_generated_output_receipt_v1" ||
+      evidence.receiptFence > input.claim.fence ||
+      evidence.receiptFence < 1 ||
+      !Number.isSafeInteger(evidence.receiptFence) ||
+      (outcome === "captured" && evidence.kind !== "captured_output") ||
+      (outcome === "released" && evidence.kind === "captured_output")
+    )
+      throw new BillingError(
+        "FORBIDDEN",
+        "Creative terminal proof does not match its claim",
+      );
+    const verifiedScope = {
+      accountId: locked.accountId,
+      workspaceId: locked.workspaceId,
+      actorId: locked.actorId,
+      action: locked.action,
+      units: locked.units,
+    };
+    return outcome === "captured"
+      ? creditLedger.captureInTransaction(
+          tx,
+          input.operationId,
+          { evidenceId: evidence.receiptId, authority: evidence.authority },
+          verifiedScope,
+        )
+      : creditLedger.releaseInTransaction(
+          tx,
+          input.operationId,
+          { evidenceId: evidence.receiptId, authority: evidence.authority },
           verifiedScope,
         );
   }
@@ -417,6 +508,16 @@ export function createBillingConsumerRuntime(
         principal: ServicePrincipal,
         input: { operationId: string; jobId: string },
       ) => settleCreative(tx, principal, input, "released"),
+      captureTerminal: (
+        tx: ConsumerTx,
+        principal: ServicePrincipal,
+        input: { operationId: string; claim: GeneratedOutputClaim },
+      ) => settleCreativeTerminal(tx, principal, input, "captured"),
+      releaseTerminal: (
+        tx: ConsumerTx,
+        principal: ServicePrincipal,
+        input: { operationId: string; claim: GeneratedOutputClaim },
+      ) => settleCreativeTerminal(tx, principal, input, "released"),
     },
 
     lookupGenerationReservation: async (

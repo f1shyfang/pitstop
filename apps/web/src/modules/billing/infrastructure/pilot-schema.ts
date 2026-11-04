@@ -17,6 +17,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import {
+  creativeGenerationReceipts,
   creativeJobs,
   creativeMedia,
   creativeMediaEffects,
@@ -1262,8 +1263,8 @@ export const billingPilotGeneratedOutputAllocations = pgTable(
       name: "billing_pilot_generated_output_current_effect_fk",
     }).onDelete("restrict"),
     check(
-      "billing_pilot_generated_output_allocations_hold_only_check",
-      sql`${t.state}='held' AND ${t.actualBytes} IS NULL`,
+      "billing_pilot_generated_output_allocations_terminal_state_check",
+      sql`(${t.state}='held' AND ${t.actualBytes} IS NULL) OR (${t.state}='used' AND ${t.actualBytes} BETWEEN 1 AND ${t.requestedBytes}) OR (${t.state}='released' AND (${t.actualBytes} IS NULL OR ${t.actualBytes} BETWEEN 1 AND ${t.requestedBytes}))`,
     ),
     check(
       "billing_pilot_generated_output_allocations_bounds_check",
@@ -1297,6 +1298,9 @@ export const billingPilotGeneratedOutputEffects = pgTable(
     noOutputEffectId: uuid("no_output_effect_id"),
     deletionEffectId: uuid("deletion_effect_id"),
     providerRequestId: text("provider_request_id"),
+    terminalReceiptId: uuid("terminal_receipt_id"),
+    terminalReceiptHash: varchar("terminal_receipt_hash", { length: 64 }),
+    jobClaimToken: uuid("job_claim_token"),
     evidenceRevision: varchar("evidence_revision", { length: 128 }).notNull(),
     jobFence: bigint("job_fence", { mode: "bigint" }).notNull(),
     previousEffectId: uuid("previous_effect_id"),
@@ -1347,17 +1351,49 @@ export const billingPilotGeneratedOutputEffects = pgTable(
       foreignColumns: [t.id],
       name: "billing_pilot_generated_output_effects_predecessor_fk",
     }).onDelete("restrict"),
-    check(
-      "billing_pilot_generated_output_effects_hold_only_check",
-      sql`${t.kind}='hold'`,
-    ),
+    foreignKey({
+      columns: [t.workspaceId, t.jobId, t.terminalReceiptId],
+      foreignColumns: [
+        creativeGenerationReceipts.workspaceId,
+        creativeGenerationReceipts.jobId,
+        creativeGenerationReceipts.id,
+      ],
+      name: "billing_pilot_generated_output_terminal_receipt_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.workspaceId, t.jobId, t.outputEffectId],
+      foreignColumns: [
+        creativeGenerationReceipts.workspaceId,
+        creativeGenerationReceipts.jobId,
+        creativeGenerationReceipts.id,
+      ],
+      name: "billing_pilot_generated_output_source_receipt_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.workspaceId, t.jobId, t.noOutputEffectId],
+      foreignColumns: [
+        creativeGenerationReceipts.workspaceId,
+        creativeGenerationReceipts.jobId,
+        creativeGenerationReceipts.id,
+      ],
+      name: "billing_pilot_generated_output_no_output_receipt_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.workspaceId, t.jobId, t.deletionEffectId],
+      foreignColumns: [
+        creativeGenerationReceipts.workspaceId,
+        creativeGenerationReceipts.jobId,
+        creativeGenerationReceipts.id,
+      ],
+      name: "billing_pilot_generated_output_delete_receipt_fk",
+    }).onDelete("restrict"),
     check(
       "billing_pilot_generated_output_effects_transition_check",
-      sql`${t.kind}='hold' AND ${t.beforeState} IS NULL AND ${t.afterState}='held' AND ${t.actualBytes} IS NULL AND ${t.objectKey} IS NULL AND ${t.objectVersion} IS NULL AND ${t.checksumSha256} IS NULL AND ${t.outputEffectId} IS NULL AND ${t.noOutputEffectId} IS NULL AND ${t.deletionEffectId} IS NULL AND ${t.providerRequestId} IS NULL AND ${t.previousEffectId} IS NULL AND ${t.previousVersion}=0`,
+      sql`(${t.kind}='hold' AND ${t.beforeState} IS NULL AND ${t.afterState}='held' AND ${t.actualBytes} IS NULL AND ${t.objectKey} IS NULL AND ${t.objectVersion} IS NULL AND ${t.checksumSha256} IS NULL AND ${t.outputEffectId} IS NULL AND ${t.noOutputEffectId} IS NULL AND ${t.deletionEffectId} IS NULL AND ${t.providerRequestId} IS NULL AND ${t.previousEffectId} IS NULL AND ${t.previousVersion}=0 AND ${t.terminalReceiptId} IS NULL AND ${t.terminalReceiptHash} IS NULL AND ${t.jobClaimToken} IS NULL) OR (${t.kind}='capture' AND ${t.beforeState}='held' AND ${t.afterState}='used' AND ${t.actualBytes} BETWEEN 1 AND ${t.requestedBytes} AND ${t.objectKey} IS NOT NULL AND ${t.objectKey}<>'' AND ${t.objectVersion} IS NOT NULL AND ${t.objectVersion}<>'' AND ${t.checksumSha256} ~ '^[0-9a-f]{64}$' AND ${t.outputEffectId} IS NOT NULL AND ${t.noOutputEffectId} IS NULL AND ${t.providerRequestId} IS NOT NULL AND ${t.terminalReceiptId} IS NOT NULL AND ${t.terminalReceiptHash} ~ '^[0-9a-f]{64}$' AND ${t.jobClaimToken} IS NOT NULL) OR (${t.kind}='release_held' AND ${t.beforeState}='held' AND ${t.afterState}='released' AND ${t.actualBytes} IS NULL AND ${t.noOutputEffectId} IS NOT NULL AND ${t.outputEffectId} IS NULL AND ${t.terminalReceiptId} IS NOT NULL AND ${t.terminalReceiptHash} ~ '^[0-9a-f]{64}$' AND ${t.jobClaimToken} IS NOT NULL) OR (${t.kind}='release_used' AND ${t.beforeState}='used' AND ${t.afterState}='released' AND ${t.actualBytes} BETWEEN 1 AND ${t.requestedBytes} AND ${t.objectKey} IS NOT NULL AND ${t.objectKey}<>'' AND ${t.objectVersion} IS NOT NULL AND ${t.objectVersion}<>'' AND ${t.checksumSha256} ~ '^[0-9a-f]{64}$' AND ${t.deletionEffectId} IS NOT NULL AND ${t.outputEffectId} IS NOT NULL AND ${t.noOutputEffectId} IS NULL AND ${t.terminalReceiptId} IS NOT NULL AND ${t.terminalReceiptHash} ~ '^[0-9a-f]{64}$' AND ${t.jobClaimToken} IS NOT NULL)`,
     ),
     check(
       "billing_pilot_generated_output_effects_job_fence_check",
-      sql`${t.kind}='hold' AND ${t.jobFence}=0 AND ${t.previousVersion} BETWEEN 0 AND 9000000000000000`,
+      sql`(${t.kind}='hold' AND ${t.jobFence}=0 AND ${t.previousVersion}=0) OR (${t.kind}<>'hold' AND ${t.jobFence} BETWEEN 1 AND 9000000000000000 AND ${t.previousVersion}>=1)`,
     ),
     check(
       "billing_pilot_generated_output_effects_binding_check",

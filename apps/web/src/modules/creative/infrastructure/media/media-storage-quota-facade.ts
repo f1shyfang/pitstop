@@ -13,7 +13,7 @@ export function createCreativeMediaQuotaTerminalReconciler(
     const tx = transaction as AppTx;
     const [row] = creativeSqlRows<{
       id: string;
-      quota_ledger_family: "legacy" | "pilot" | null;
+      quota_ledger_family: "legacy" | "pilot" | "generated" | null;
     }>(
       await tx.execute(
         sql`SELECT id,quota_ledger_family FROM creative_media WHERE workspace_id=${facts.workspaceId} AND reservation_id IS NOT NULL AND id::text=split_part(${facts.uploadId},':',3)`,
@@ -37,6 +37,12 @@ export function createCreativeMediaQuotaTerminalReconciler(
           fenceVersion: facts.fenceVersion,
         },
       );
-    } else await billing.mediaQuota.reconcileVerifiedUpload(tx, facts);
+    } else if (row.quota_ledger_family === "legacy") {
+      await billing.mediaQuota.reconcileVerifiedUpload(tx, facts);
+    } else {
+      throw new Error(
+        "Generated output settlement requires its job-bound terminal receipts.",
+      );
+    }
   };
 }

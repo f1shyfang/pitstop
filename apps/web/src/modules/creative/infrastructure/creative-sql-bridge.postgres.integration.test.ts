@@ -19,6 +19,9 @@ import { createPostgresGenerationRepository } from "./postgres-generation-reposi
 const migrationPath = fileURLToPath(
   new URL("../../../../drizzle/0006_creative.sql", import.meta.url),
 );
+const claimFenceFixturePath = fileURLToPath(
+  new URL("./creative-claim-fence-test.sql", import.meta.url),
+);
 const connectionString =
   process.env.TEST_DATABASE_URL_UNPOOLED ?? process.env.TEST_DATABASE_URL;
 const enabled = Boolean(connectionString);
@@ -55,6 +58,7 @@ describe.skipIf(!enabled)("Creative SQL bridge PostgreSQL integration", () => {
     await sql.unsafe(`CREATE SCHEMA ${schema}`);
     await sql.unsafe(`SET search_path TO ${schema}`);
     await sql.unsafe(await readFile(migrationPath, "utf8"));
+    await sql.unsafe(await readFile(claimFenceFixturePath, "utf8"));
     db = drizzle(sql, { schema: dbSchema });
   });
 

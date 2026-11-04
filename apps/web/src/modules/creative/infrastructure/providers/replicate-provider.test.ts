@@ -46,6 +46,117 @@ function configured(fetchImpl: typeof fetch, token = "secret-test-token") {
 }
 
 describe("ReplicateGenerationProvider", () => {
+  it("preflights local settings without sending a provider request", () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const provider = configured(fetchImpl);
+
+    expect(provider.preflight(request)).toEqual({
+      ok: true,
+      modelVersion: version,
+    });
+    expect(
+      provider.preflight({ ...request, options: { unsupported: true } }),
+    ).toMatchObject({ ok: false, errorCode: "INVALID_PROVIDER_INPUT" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("emits verified observations only for the requested prediction and pinned version", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      response({
+        id: "pred-pinned-123",
+        version,
+        status: "succeeded",
+        output: "https://files.example/one.png",
+      }),
+    );
+    const provider = configured(fetchImpl);
+    const observation = await provider.get(
+      "job-ref",
+      "pred-pinned-123",
+      1_000,
+      {
+        model: "image-v1",
+        modelVersion: version,
+      },
+    );
+    expect(observation).toMatchObject({
+      status: "succeeded",
+      verifiedObservation: {
+        authenticated: true,
+        modelVersion: version,
+        responseId: "pred-pinned-123",
+      },
+    });
+
+    fetchImpl.mockResolvedValueOnce(
+      response({
+        id: "pred-other-123",
+        version,
+        status: "succeeded",
+        output: "https://files.example/one.png",
+      }),
+    );
+    expect(
+      await provider.get("job-ref", "pred-pinned-123", 1_000, {
+        model: "image-v1",
+        modelVersion: version,
+      }),
+    ).toMatchObject({
+      status: "unknown",
+      errorCode: "PROVIDER_ID_OR_VERSION_MISMATCH",
+    });
+  });
+
+  it("bounds responses large enough for the maximum echoed Brand image without returning its private data URI", async () => {
+    const dataUri = `data:image/png;base64,${Buffer.alloc(MAX_BRAND_REFERENCE_IMAGE_BYTES).toString("base64")}`;
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      response({
+        id: "pred-maximum-reference",
+        version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+        status: "succeeded",
+        input: { input_image: dataUri },
+        output: "https://files.example/one.png",
+      }),
+    );
+    const provider = new ReplicateGenerationProvider({
+      apiToken: "token",
+      manualUncertaintyReconciliation: true,
+      models: [
+        {
+          key: PINNED_BRAND_REFERENCE_MODEL_KEY,
+          operation: "image",
+          version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+          allowedOptionKeys: ["aspect_ratio", "seed"],
+          allowBrandReference: true,
+        },
+      ],
+      fetch: fetchImpl,
+    });
+    const result = await provider.submit({
+      operation: "image",
+      model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+      clientReference: "creative-job-maximum-image",
+      prompt: "A simple product image",
+      options: { aspect_ratio: "1:1" },
+      brandReferenceImage: {
+        assetId: "brand-image-maximum",
+        version: "2",
+        mime: "image/png",
+        dataUri,
+      },
+    });
+
+    expect(result).toMatchObject({
+      status: "succeeded",
+      verifiedObservation: {
+        authenticated: true,
+        modelVersion: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain(dataUri);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("sends one ephemeral input_image only for the opt-in pinned model", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       response({
@@ -128,15 +239,16 @@ describe("ReplicateGenerationProvider", () => {
     });
   });
 
-  it("rejects a pinned image prediction that returns multiple output URLs", async () => {
+  it("preserves authenticated provider success and raw count when output URLs exceed the materialization bound", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       response({
         id: "pred-reference-many",
+        version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
         status: "succeeded",
-        output: [
-          "https://files.example/one.png",
-          "https://files.example/one.png",
-        ],
+        output: Array.from(
+          { length: 22 },
+          (_, index) => `https://files.example/${index}.png`,
+        ),
       }),
     );
     const provider = new ReplicateGenerationProvider({
@@ -166,9 +278,18 @@ describe("ReplicateGenerationProvider", () => {
     });
 
     expect(result).toMatchObject({
-      status: "failed",
-      errorCode: "PROVIDER_OUTPUT_LIMIT_EXCEEDED",
-      outputUrls: [],
+      status: "succeeded",
+      providerJobId: "pred-reference-many",
+      outputUrls: Array.from(
+        { length: 20 },
+        (_, index) => `https://files.example/${index}.png`,
+      ),
+      outputCount: 22,
+      verifiedObservation: {
+        authenticated: true,
+        responseId: "pred-reference-many",
+        modelVersion: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+      },
     });
   });
 
@@ -448,7 +569,7 @@ describe("ReplicateGenerationProvider", () => {
       status: "succeeded",
       providerJobId: "pred-success-123",
       outputUrls: ["https://files.example/result.png"],
-      outputCount: 1,
+      outputCount: 3,
     });
     const failed = await provider.get("job-ref", "pred-failed-123");
     expect(failed).toMatchObject({

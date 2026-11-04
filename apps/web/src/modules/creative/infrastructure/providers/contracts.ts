@@ -54,6 +54,13 @@ export type ProviderJobSnapshot = {
   /** Stable, non-sensitive machine code. Provider error bodies are never forwarded. */
   errorCode?: string;
   retryAfterMs?: number;
+  /** Created by the authenticated provider adapter after ID/version validation. */
+  verifiedObservation?: {
+    authenticated: true;
+    modelVersion: string;
+    responseId: string;
+    observedAt: string;
+  };
 };
 
 export type ProviderArtifactDownload = {
@@ -68,11 +75,17 @@ export type ProviderArtifactDownload = {
 export interface GenerationProvider {
   readonly id: string;
   capabilities(): readonly ProviderCapability[];
+  preflight?(input: ProviderSubmitInput): {
+    ok: boolean;
+    modelVersion?: string;
+    errorCode?: string;
+  };
   submit(input: ProviderSubmitInput): Promise<ProviderJobSnapshot>;
   get(
     clientReference: string,
     providerJobId?: string,
     timeoutMs?: number,
+    expected?: { model: string; modelVersion: string },
   ): Promise<ProviderJobSnapshot>;
   cancel(
     clientReference: string,

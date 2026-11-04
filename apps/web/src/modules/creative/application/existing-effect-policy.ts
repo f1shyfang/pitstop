@@ -12,6 +12,7 @@ export type ExistingEffectJob = {
   output_quota_key?: string | null;
   output_quota_reservation_id?: string | null;
   output_quota_state?: string;
+  has_terminal_failure_receipt?: boolean;
 };
 
 export type ExistingEffectWork = { kind: string; operation_key: string };
@@ -97,6 +98,14 @@ export function existingEffectIsEligible(
     job.settlement_state === "reserved" &&
     work.kind === "dispatch" &&
     operation("dispatch");
+  const terminalDecisionCompletion =
+    job.has_terminal_failure_receipt === true &&
+    job.execution_state === "failed_definitive" &&
+    ["release_pending", "none"].includes(job.settlement_state) &&
+    ["dispatch", "reconcile"].includes(work.kind) &&
+    (operation("dispatch") ||
+      reconciliation("provider") ||
+      reconciliation("settlement"));
 
   if (effect === "provider_result") return providerEffect;
   if (effect === "reserve_result")
@@ -137,7 +146,8 @@ export function existingEffectIsEligible(
       deniedReserve ||
       reserveRecorded ||
       cleanupEffect ||
-      queuedReservation
+      queuedReservation ||
+      terminalDecisionCompletion
     );
   if (effect === "outbox_complete")
     return (
@@ -148,7 +158,8 @@ export function existingEffectIsEligible(
       deniedReserve ||
       reserveRecorded ||
       cleanupEffect ||
-      queuedReservation
+      queuedReservation ||
+      terminalDecisionCompletion
     );
   return (
     providerEffect ||
@@ -158,6 +169,7 @@ export function existingEffectIsEligible(
     deniedReserve ||
     reserveRecorded ||
     cleanupEffect ||
-    queuedReservation
+    queuedReservation ||
+    terminalDecisionCompletion
   );
 }

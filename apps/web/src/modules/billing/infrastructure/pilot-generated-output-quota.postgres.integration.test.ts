@@ -60,6 +60,24 @@ suite("native PostgreSQL generated-output storage holds", () => {
   let priorUploadLocator: { workspaceId: string; mediaId: string };
   let preUpgradeUploadState: Awaited<ReturnType<typeof uploadState>>;
   let postUpgradeUploadState: Awaited<ReturnType<typeof uploadState>>;
+  let legacyHoldWorkspaceId: string;
+  let legacyHoldJobId: string;
+  let legacyHoldLeaseToken: string;
+  let preUpgradeGeneratedOutputState: Awaited<
+    ReturnType<typeof generatedOutputHoldState>
+  >;
+  let preUpgradeGeneratedOutputLease: {
+    lease_token: string | null;
+    lease_until: string | null;
+  };
+  let postUpgradeGeneratedOutputLease: {
+    lease_token: string | null;
+    lease_until: string | null;
+    claim_fence: number;
+  };
+  let postUpgradeGeneratedOutputState: Awaited<
+    ReturnType<typeof generatedOutputHoldState>
+  >;
   const owner = {
     userId: randomUUID(),
     clerkUserId: `native-output-${randomUUID()}`,
@@ -70,6 +88,11 @@ suite("native PostgreSQL generated-output storage holds", () => {
     policyHash: PILOT_POLICY_HASH,
     disclosureVersion: PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
   };
+  const legacyHoldOwner = {
+    userId: randomUUID(),
+    clerkUserId: `native-legacy-output-${randomUUID()}`,
+    sessionId: "native-generated-output-legacy-lease",
+  } as Actor;
 
   beforeAll(async () => {
     if (!testUrl) throw new Error("Explicit native test URL is required");
@@ -118,22 +141,29 @@ suite("native PostgreSQL generated-output storage holds", () => {
     await client.unsafe(
       "create extension if not exists vector with schema public; create extension if not exists pgcrypto with schema public;",
     );
-    for (const entry of journal.entries) {
-      if (entry.tag === "0019_generated_output_capacity") continue;
+    const generatedOutputIndex = journal.entries.findIndex(
+      (entry) => entry.tag === "0019_generated_output_capacity",
+    );
+    if (generatedOutputIndex < 0)
+      throw new Error("Canonical generated-output hold migration is missing");
+    async function applyMigration(tag: string) {
       try {
         await client.unsafe(
-          (await readFile(`${folder}/${entry.tag}.sql`, "utf8"))
+          (await readFile(`${folder}/${tag}.sql`, "utf8"))
             .replaceAll("public.", `${schema}.`)
             .replaceAll('"public".', `"${schema}".`),
         );
       } catch (error) {
         throw new Error(
-          `Canonical migration ${entry.tag}: ${String(error)} position=${(error as { position?: string }).position}`,
+          `Canonical migration ${tag}: ${String(error)} position=${(error as { position?: string }).position}`,
         );
       }
     }
+    for (const entry of journal.entries.slice(0, generatedOutputIndex))
+      await applyMigration(entry.tag);
     db = drizzle(client);
     await client`insert into users(id,email,clerk_user_id) values(${owner.userId},${`${owner.userId}@native-output.invalid`},${owner.clerkUserId})`;
+    await client`insert into users(id,email,clerk_user_id) values(${legacyHoldOwner.userId},${`${legacyHoldOwner.userId}@native-legacy-output.invalid`},${legacyHoldOwner.clerkUserId})`;
     await db.transaction((tx) =>
       installPilotPolicyInTransaction(tx as unknown as AppTx),
     );
@@ -157,16 +187,42 @@ suite("native PostgreSQL generated-output storage holds", () => {
       await uploadQuota.hold(appTx, context, priorUploadLocator);
     });
     preUpgradeUploadState = await uploadState(priorUploadLocator);
+    await applyMigration(journal.entries[generatedOutputIndex]!.tag);
 
-    const generatedOutputMigration = await readFile(
-      `${folder}/0019_generated_output_capacity.sql`,
-      "utf8",
+    // Seed this real held reservation after 0019 but before 0020. Keep it in a
+    // separate workspace so it cannot change the concurrency fixture's budget.
+    // Its active lease must survive the additive claim-fence column intact.
+    legacyHoldWorkspaceId = await workspace(legacyHoldOwner);
+    legacyHoldJobId = await job(
+      legacyHoldWorkspaceId,
+      "video",
+      legacyHoldOwner,
     );
-    await client.unsafe(
-      generatedOutputMigration
-        .replaceAll("public.", `${schema}.`)
-        .replaceAll('"public".', `"${schema}".`),
+    legacyHoldLeaseToken = randomUUID();
+    await client`
+      update creative_jobs set lease_token=${legacyHoldLeaseToken},
+        lease_until=clock_timestamp()+interval '1 hour'
+      where workspace_id=${legacyHoldWorkspaceId} and id=${legacyHoldJobId}
+    `;
+    await db.transaction((tx) =>
+      holdInTx(
+        tx as unknown as AppTx,
+        legacyHoldWorkspaceId,
+        legacyHoldJobId,
+        legacyHoldOwner,
+      ),
     );
+    preUpgradeGeneratedOutputState = await generatedOutputHoldState(
+      legacyHoldWorkspaceId,
+      legacyHoldJobId,
+    );
+    preUpgradeGeneratedOutputLease = await generatedOutputLeaseState(
+      legacyHoldWorkspaceId,
+      legacyHoldJobId,
+    );
+
+    for (const entry of journal.entries.slice(generatedOutputIndex + 1))
+      await applyMigration(entry.tag);
     const allocationTable = await client<{ tablename: string }[]>`
       select tablename from pg_tables
       where schemaname=${schema} and tablename='billing_pilot_generated_output_allocations'
@@ -176,6 +232,28 @@ suite("native PostgreSQL generated-output storage holds", () => {
     ]);
     postUpgradeUploadState = await uploadState(priorUploadLocator);
     expect(postUpgradeUploadState).toEqual(preUpgradeUploadState);
+    postUpgradeGeneratedOutputState = await generatedOutputHoldState(
+      legacyHoldWorkspaceId,
+      legacyHoldJobId,
+    );
+    expect(postUpgradeGeneratedOutputState).toEqual(
+      preUpgradeGeneratedOutputState,
+    );
+    const [postUpgradeGeneratedOutputLeaseRow] = await client<
+      {
+        lease_token: string | null;
+        lease_until: string | null;
+        claim_fence: number;
+      }[]
+    >`
+      select lease_token::text,lease_until::text,claim_fence::int
+      from creative_jobs where workspace_id=${legacyHoldWorkspaceId} and id=${legacyHoldJobId}
+    `;
+    postUpgradeGeneratedOutputLease = postUpgradeGeneratedOutputLeaseRow!;
+    expect(postUpgradeGeneratedOutputLease).toMatchObject({
+      ...preUpgradeGeneratedOutputLease,
+      claim_fence: 0,
+    });
   }, 60000);
 
   afterAll(async () => {
@@ -203,28 +281,28 @@ suite("native PostgreSQL generated-output storage holds", () => {
     if (cleanupError) throw cleanupError;
   });
 
-  async function workspace() {
+  async function workspace(workspaceOwner: Actor = owner) {
     const id = randomUUID();
     await client.begin(async (tx) => {
-      await tx`insert into identity_workspaces(id,name,owner_user_id) values(${id},'Native generated-output fixture',${owner.userId})`;
-      await tx`insert into identity_memberships(workspace_id,user_id) values(${id},${owner.userId})`;
+      await tx`insert into identity_workspaces(id,name,owner_user_id) values(${id},'Native generated-output fixture',${workspaceOwner.userId})`;
+      await tx`insert into identity_memberships(workspace_id,user_id) values(${id},${workspaceOwner.userId})`;
     });
     await db.transaction(async (tx) => {
       const appTx = tx as unknown as AppTx;
       const enrollmentLock = await beginPilotEnrollmentInTransaction(
         appTx,
-        owner,
+        workspaceOwner,
       );
       const context = await requireWorkspaceInTransaction(
         appTx,
-        owner,
+        workspaceOwner,
         id,
         "owner",
       );
       const operationId = randomUUID();
       await recordPilotOwnerEnrollmentIntentInTransaction(
         appTx,
-        owner,
+        workspaceOwner,
         id,
         operationId,
         policy,
@@ -288,31 +366,165 @@ suite("native PostgreSQL generated-output storage holds", () => {
     return { media, allocation, usage };
   }
 
-  async function job(workspaceId: string) {
+  async function generatedOutputHoldState(workspaceId: string, jobId: string) {
+    const [jobRow] = await client<
+      {
+        reservation_id: string | null;
+        quota_reservation_id: string | null;
+        quota_key: string | null;
+        quota_bytes: string | null;
+        quota_state: string;
+      }[]
+    >`
+      select reservation_id,output_quota_reservation_id as quota_reservation_id,
+        output_quota_key as quota_key,output_quota_bytes::text as quota_bytes,
+        output_quota_state as quota_state
+      from creative_jobs where workspace_id=${workspaceId} and id=${jobId}
+    `;
+    const [allocation] = await client<
+      {
+        id: string;
+        reservation_id: string;
+        state: string;
+        requested_bytes: string;
+        actual_bytes: string | null;
+        version: string;
+        current_effect_id: string;
+      }[]
+    >`
+      select id,reservation_id,state,requested_bytes::text,actual_bytes::text,
+        version::text,current_effect_id
+      from billing_pilot_generated_output_allocations
+      where workspace_id=${workspaceId} and job_id=${jobId}
+    `;
+    if (!allocation)
+      throw new Error("Pre-upgrade generated-output allocation is missing");
+    const [line] = await client<
+      {
+        requested: string;
+        held: string;
+        committed: string;
+        released: string;
+        version: string;
+        resource_id: string | null;
+        evidence_id: string | null;
+      }[]
+    >`
+      select requested::text,held::text,committed::text,released::text,version::text,
+        resource_id,evidence_id
+      from billing_pilot_reservation_lines
+      where reservation_id=${allocation.reservation_id}
+        and meter='storage.bytes'
+    `;
+    const [usage] = await client<
+      { used: string; held: string; version: string; totals_state: string }[]
+    >`
+      select used::text,held::text,version::text,totals_state
+      from billing_pilot_usage where workspace_id=${workspaceId} and meter='storage.bytes'
+    `;
+    return { job: jobRow, allocation, line, usage };
+  }
+
+  async function generatedOutputLeaseState(workspaceId: string, jobId: string) {
+    const [state] = await client<
+      { lease_token: string | null; lease_until: string | null }[]
+    >`
+      select lease_token::text,lease_until::text
+      from creative_jobs where workspace_id=${workspaceId} and id=${jobId}
+    `;
+    if (!state) throw new Error("Pre-upgrade generated-output job is missing");
+    return state;
+  }
+
+  async function job(
+    workspaceId: string,
+    operation: "image" | "video" = "video",
+    actor: Actor = owner,
+  ) {
     const id = randomUUID();
     const quoteId = randomUUID();
     const inputHash = "a".repeat(64);
     const snapshot = JSON.stringify({ prompt: "native fixture" });
     await client`
       insert into creative_quotes(id,workspace_id,actor_id,operation,input_snapshot,input_hash,billing_quote_id,price,capability_version,expires_at)
-      values(${quoteId},${workspaceId},${owner.userId},'video',${snapshot}::jsonb,${inputHash},${`billing-${quoteId}`},'{}'::jsonb,'fixture',now()+interval '1 day')
+      values(${quoteId},${workspaceId},${actor.userId},${operation},${snapshot}::jsonb,${inputHash},${`billing-${quoteId}`},'{}'::jsonb,'fixture',now()+interval '1 day')
     `;
     await client`
       insert into creative_jobs(id,workspace_id,actor_id,quote_id,operation,input_snapshot,input_hash,idempotency_key,request_hash,execution_state,settlement_state,provider_client_ref,reservation_id)
-      values(${id},${workspaceId},${owner.userId},${quoteId},'video',${snapshot}::jsonb,${inputHash},${`fixture:${id}`},${"b".repeat(64)},'queued','reserved',${`creative:${id}`},${`credit-${id}`})
+      values(${id},${workspaceId},${actor.userId},${quoteId},${operation},${snapshot}::jsonb,${inputHash},${`fixture:${id}`},${"b".repeat(64)},'queued','reserved',${`creative:${id}`},${`credit-${id}`})
     `;
     return id;
   }
 
-  async function holdInTx(tx: AppTx, workspaceId: string, jobId: string) {
+  async function holdInTx(
+    tx: AppTx,
+    workspaceId: string,
+    jobId: string,
+    actor: Actor = owner,
+  ) {
     const context = await requireWorkspaceInTransaction(
       tx,
-      owner,
+      actor,
       workspaceId,
       "member",
     );
     return quota.holdInTransaction(tx, context, { workspaceId, jobId });
   }
+
+  it("preserves an existing Creative hold and lease across 0020, then rejects the stale token", async () => {
+    expect(preUpgradeGeneratedOutputLease).toEqual({
+      lease_token: legacyHoldLeaseToken,
+      lease_until: postUpgradeGeneratedOutputLease.lease_until,
+    });
+    expect(postUpgradeGeneratedOutputLease).toMatchObject({
+      ...preUpgradeGeneratedOutputLease,
+      claim_fence: 0,
+    });
+    expect(postUpgradeGeneratedOutputState).toEqual(
+      preUpgradeGeneratedOutputState,
+    );
+
+    const reclaimedToken = randomUUID();
+    await client`
+      update creative_jobs
+      set lease_token=${reclaimedToken},lease_until=clock_timestamp()+interval '1 hour',
+          claim_fence=claim_fence+1,version=version+1,updated_at=clock_timestamp()
+      where workspace_id=${legacyHoldWorkspaceId} and id=${legacyHoldJobId}
+    `;
+    const [reclaimed] = await client<
+      { lease_token: string; claim_fence: number }[]
+    >`
+      select lease_token::text,claim_fence::int from creative_jobs
+      where workspace_id=${legacyHoldWorkspaceId} and id=${legacyHoldJobId}
+    `;
+    expect(reclaimed).toEqual({ lease_token: reclaimedToken, claim_fence: 1 });
+
+    const staleReceiptId = randomUUID();
+    const staleReceiptPayload = JSON.stringify({
+      workspaceId: legacyHoldWorkspaceId,
+      jobId: legacyHoldJobId,
+      actorId: legacyHoldOwner.userId,
+      inputHash: "a".repeat(64),
+      operation: "video",
+    });
+    await expect(
+      client`
+        insert into creative_generation_receipts(
+          id,workspace_id,job_id,receipt_type,claim_fence,claim_token,
+          payload,receipt_hash
+        ) values(
+          ${staleReceiptId},${legacyHoldWorkspaceId},${legacyHoldJobId},
+          'never_dispatched',1,${legacyHoldLeaseToken},${staleReceiptPayload}::jsonb,${"e".repeat(64)}
+        )
+      `,
+    ).rejects.toThrow(/stale claim/i);
+    expect(
+      await client`select id from creative_generation_receipts where id=${staleReceiptId}`,
+    ).toHaveLength(0);
+    expect(
+      await generatedOutputHoldState(legacyHoldWorkspaceId, legacyHoldJobId),
+    ).toEqual(postUpgradeGeneratedOutputState);
+  });
 
   it("serializes real concurrent video holds against shared storage.bytes", async () => {
     const workspaceId = upgradedWorkspaceId;
