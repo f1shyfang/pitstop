@@ -1,6 +1,6 @@
 # Backend rescheduling verification
 
-Status: integration gates in progress; no final acceptance yet.
+Status: local behavioral and type gates verified at integrated source `68a00e79`; final independent artifact review and canonical CI pending.
 
 PR66 merged into main as `89d5a92b356bcafd37a068b9a8741f00f1e7d32c` after independent review and green CI. This increment adds time-only rescheduling that retires the old job immediately and requires fresh review and confirmation before a replacement job exists.
 
@@ -20,3 +20,14 @@ Canonical migrations were applied to a dedicated local PostgreSQL database. Nati
 Implementation and independent review use separate subagents; the reviewer is `gpt-6.1-sol` at medium reasoning. Architecture candidates and judge share the same model family, so this is independent perspective, not provider diversity. The earlier cloud dispatch never returned a task ID; no cloud output is accepted as evidence and no duplicate task was launched.
 
 The designed high-rigor playbook is in `plan.md`, architecture in `judgment.md`, and append-only decisions in `decisions.tsv`. Evidence comes from source, command logs, and tool observations; a raw conversation transcript is not included. The user's original dirty checkout was preserved.
+
+## Integrated verification
+
+- Root affected portable run: 185 passed, 8 skipped, 4 todo across Publishing and Creative distribution (before adding the separately verified migration test).
+- Root native and migration run: 10 passed (nine PostgreSQL integration cases and one PGlite backfill test). Native cases include both observed claim/reschedule lock winners and simultaneous expected-revision competition. Pending-review confirm-versus-cancel contention was not added.
+- Root normal route typegen and TypeScript passed; TypeScript passed again with integrated test files.
+- Root lint: ten changed product/test files clean; two native/migration files have zero errors and two pre-existing non-null assertion warnings.
+- Canonical default local production build: NOT VERIFIED, because Turbopack rejects dependencies symlinked outside this isolated worktree. Webpack fallback compiled but failed generated types for the unchanged Creative capabilities optional Request handler. This is not a production build pass. See build logs; canonical CI remains required before merge.
+- Baseline regression evidence records new native cases failing before the API existed; existing six native cases remained green. Canonical migration generation and eleven applied migrations were verified on the isolated database. The backfill test uses canonical global placement identity and tenant FK constraints.
+
+The additive schema metadata contains one new column and foreign key, without unrelated schema drift. The large generated snapshot is expected. Original review source `caf94c6f` was replayed as `30e249bc` on merged main; `43502aec` only formats the new schema declaration. Native test commits are `e6c8f017` and `68a00e79`.
