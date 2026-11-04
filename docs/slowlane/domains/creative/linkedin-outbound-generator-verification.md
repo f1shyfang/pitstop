@@ -1,32 +1,35 @@
-> Current Nov 5 checkpoint: v11 source `ab2813c8` passed both-mode preflights (30 independently graded candidates), nine independent application validations/cache proofs, and eight direct reviewer boundary calls. Independent Codex-agent factual review found no material issue. The complete fresh gate is now running from this frozen source; bounded results do not count toward full acceptance. **Release attestation remains false.**
+# LinkedIn outbound verification — 5 November 2026
 
-> Latest Nov 5 checkpoint: the v10 full run was stopped at 64 generation operations and zero validation trials after confirmed unsupported prior-mention and service-founding claims in existing-connection drafts. Candidate v11 adds unsent-sequence composition and an explicit generic-founder boundary. It passed local/source checks; fresh both-mode diagnostics and complete acceptance remain pending. **Release attestation remains false; #26 is still a draft.**
+PR #26 completes workspace-scoped persisted briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main through `29d161d6` is integrated. Its canonical migration prefix is preserved; outbound is `0020_linkedin_outbound`, journal index 14, snapshot 0014.
 
-> Current Nov 5 checkpoint: v10 source `2d729441` passed four representative generation operations, nine independent validation trials and their cache proofs. Twelve independent grades: grounding/relevance/CTA all 2; voice eleven 2 and one 1. Direct agent evidence review passed. The complete fresh gate now runs from a clean frozen checkout of this commit; bounded grades do not count toward it. **Production release attestation is still false.**
+## Current release gate
 
-> Latest Nov 5 candidate: v10 retains short complete English questions and requires the supplied company alongside the concrete recipient anchor. V9 bounded grading gave relevance 2 on 9/12 notes, despite grounding/voice/CTA all 2. This diagnostic motivated the specificity correction; it is not a full-gate verdict. Attestation remains false pending fresh diagnostics and complete acceptance.
+The complete fresh acceptance run is executing from clean frozen source `ab2813c8dc60cee0ac8aa671cc344770ec071ce3`, outbound source tree `5c97ecd3793d5f822d4ccc9e7ee05889db645df47234f2eba439569862f9890a`:
 
-> Latest Nov 5 checkpoint: v8/v5 passed nine application validation trials but a representative note contained an unsupported Korean ending; that candidate was rejected by agent factual review. Candidate v9 generalizes the non-Latin script guard and requests shorter complete questions without optional proof summaries. All negatives remain retained. Release attestation is false; fresh diagnostics and full acceptance remain pending.
+- Generator: `outbound-grounded-en-v11:a7c2268cc083101720c427040ae2e41d`.
+- Reviewer: `outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe`.
+- Both models: `gpt-5.4-2026-03-05`; settings `outbound-bounded-no-tools-v2`.
+- Frozen manifest: `8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58`.
 
-> Nov 5 current checkpoint: reviewer v5 constrains provider output to the existing domain bounds and input fact namespaces. Its exact validator is `outbound-semantic-en-v5:a43b89e448bcd20504509e64138d916e`; generator v8 remains unchanged. The first v8/v4 validation preflight failed and a separate traced nine-trial diagnostic passed; both are retained in the audit directory. Exact cause of the first schema failure remains inconclusive. Fresh v5 validation and the complete release gate remain pending; release attestation is false. Main through `6825373b` is integrated; outbound migration is `0020`, journal index 14.
+**Not yet ready to merge. Production release attestation remains false.** The fresh run must complete 180 generation operations/540 candidates and 120 independent edited-message validations, all cache/conflict proofs, then independent grading/adjudication of all 540 candidates under the unchanged thresholds. Final-head CI must also pass. Bounded diagnostics never count toward full acceptance.
 
-# Current completion run — 5 November 2026
+## Completed verification
 
-PR #26 targets main. The implementation now includes the canonical additive migration, workspace-scoped persisted resources and revisions, durable admission/worker recovery, real Billing settlement and restricted cleanup, configured provider adapters, authorized APIs, resumable Studio editing, semantic review, exact acceptance and identity-bound approved export.
+- Current-candidate outbound CI: 277 tests passed, one opt-in test skipped; 22 files passed. Provider/runtime checks: 46/46; TypeScript and scoped lint passed.
+- Both-mode application preflight: ten generation operations/30 candidates; nine independent validation trials and their cache proofs; no provider/job failures. Every bounded candidate received grounding 2 and CTA 2. Notes: relevance 12/12 at 2, voice 11/12 at 2. Sequences: relevance 17/18 at 2, voice 18/18 at 2. Other scores were 1, never 0.
+- Independent Codex-agent factual inspection found no material issue in these 30 candidates. No external human certification is claimed.
+- Eight direct reviewer boundary calls blocked unsupported service-founding and prior-mention claims twice each; neutral offer and explicitly supported company-founding claims passed twice each. Complete Context/UUID parsing and outcome capture were checked offline before calls. These direct calls do not replace application validation trials.
+- Browser checks covered queued-job reload/resumption, zero-credit review, advisory acknowledgement, exact acceptance, context adoption/invalidation, bounded status recovery, workspace isolation and manual approved export. Current v10 selective regeneration produced one new note on one attempt and one seven-credit debit, preserved the selected revision until explicit selection, then passed review/acceptance/export. That functional proof is separate from v11 model acceptance.
+- Native copy/paste from the server-approved preview exactly matched a distinct 147-character accepted revision. Automatic clipboard readback in the in-app host remains inconclusive. The preview remains selectable regardless of clipboard success or denial.
+- The sticky export panel's gradient-compatible opaque background was verified with computed styles and before/after screenshots.
 
-Main 95a97199 is reconciled. Its historical migrations and journal entries through index 13 are preserved; outbound is `0020_linkedin_outbound`, journal index 14, snapshot 0014. Canonical migration tests passed 3/3 and serial native persistence/content/Billing tests passed 19/19. Independent source review found no additional confirmed blockers and passed 60 focused tests. Provider/runtime tests passed 34/34; final export UI review passed 35/35. Typecheck and scoped lint passed. These are implementation checks, not the full model gate.
+## Retained negative evidence
 
-Browser verification covered queued-job reload/resumption, one reservation/provider attempt, zero-credit review, advisory acknowledgment and exact acceptance, context adoption/invalidation, bounded GET-only status recovery, cross-workspace isolation and unavailable-resource handling. The approved preview's native selection/copy/paste path matched a distinct 147-character accepted revision exactly; local edits hid the preview. Automatic clipboard readback in the in-app host remains inconclusive and is not reported as a pass. The selectable preview is available regardless of clipboard success or denial.
+Earlier candidates are superseded, with their raw evidence retained. V6 stopped after 140 generation operations when bounded grading exposed weak recipient specificity. V7 graders missed an unsupported authorship claim found by direct agent inspection. V8 exposed unsupported non-Latin output and a schema failure; v9 exposed role-only genericness. V10's full run stopped after 64 generation operations and zero validation trials after unsupported prior-mention and service-founding claims were confirmed. Operational success alone never established factual acceptance.
 
-The v6 model candidate c286bb00 is superseded. Its full run was stopped after 140 completed generation jobs and zero validation trials when a separate bounded grading smoke exposed weak specificity. That sample does not establish a full-run failure rate. V7 representative outputs received top grades, but human fact-check found an unsupported product-authorship assertion that both graders missed. Both candidates and their negative evidence are retained.
+V11 constrains existing-connection messages as unsent drafts and clarifies the generic-founder boundary. No fixture, rubric, grader, threshold or retry rule was weakened. Earlier diagnostics are not relabelled as passing full runs.
 
-Candidate v8 addresses that narrow origin-claim gap in generation and text review, while preserving context-only review, grounded paraphrases and sender-supplied pilot ownership. It requires new bounded semantic checks and representative grading before a fresh full run. No fixture, grader prompt, rubric, setting or threshold is changed.
-
-**Do not merge yet.** The complete 180-generation/540-candidate and 120-independent-validation gate must run from clean committed candidate source, then all 540 candidates must pass the unchanged two-independent-grader/adjudication protocol and required thresholds. Required CI must pass on the final head. Production attestation remains false until the release gates pass.
-
-Earlier incomplete runs, malformed-copy examples and bounded diagnostics are retained. Diagnostics are not acceptance evidence. A browser-generated v6 relevance assertion was blocked by semantic review; the later manual correction/export proof does not replace grading generated candidates. No negative is relabeled as a pass.
-
-Current plan, decisions and evidence: `docs/verification/linkedin-outbound-ready-20261030/`, especially `resume-nov4.md`. Full runtime artifacts are being written under `/Users/mf/.codex/verification/linkedin-outbound/` and will be recorded in the final acceptance summary. The current status above supersedes the historical checkpoint below.
+The plan, decisions, exact artifacts and chronological record are in `docs/verification/linkedin-outbound-ready-20261030/`, especially `resume-nov4.md`. Private active runtime artifacts remain under `/Users/mf/.codex/verification/linkedin-outbound/`; all contexts are synthetic and databases are loopback-only. Credentials are never archived.
 
 ## Historical foundation checkpoint
 
