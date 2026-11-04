@@ -1,0 +1,66 @@
+# MVP pilot runtime focused audit — 2026-11-05
+
+## Verdict and bounded next increment
+
+Highest-impact shared implementation gap: approved finite pilot policy/persistence has no complete default producer binding beyond uploaded-media storage. The first coherent increment should complete the **existing Intelligence competitor create/archive capacity binding**, including its opening collector and Billing-owned proof issuer, on an explicitly enrolled workspace. This is already designed in `docs/slowlane/recovery/mvp-intelligence-pilot-owner-binding-plan-20261029.md` and `mvp-capacity-backing-amendment-20261029.md`. It can demonstrate an actual owner route → resource/receipt/audit → finite capacity → archive/release workflow without new payments or provider actions. A separately reviewed implementation plan must resolve the exact held export/proof seams before a writer starts. This audit is not source GO.
+
+The current fail-closed gates are intentional protection against absent persisted proof. They should be replaced only by a complete producer plus actual caller, not bypassed, converted to success defaults, or connected to descriptive evidence as authority.
+
+## Source pin and method
+
+Requested baseline: `origin/main` = `3ed9d921` (PR #88). Checkout was HEAD `18ad2e9ec` (open invitation PR #83), with an existing modified `.slowlane/e2e-tools/tests/identity.spec.mjs`. Read-only `git diff --name-only origin/main HEAD` confirmed **no changes** across the audited Billing/Creative/Intelligence/Planning/Publishing implementations, Identity `application/core.ts` and `infrastructure/pilot-enrollment.ts`, generated-output migration, or recovery docs. The invitation delta was not treated as main acceptance. No source, DB, provider, credential or Git mutations performed.
+
+Read repository instructions, web AGENTS, issue-tracking docs, runtime implementations and callers, policy/types, canonical migration journal, focused tests, recovery program/manifest and first-owner plan. `docs/development.md` is absent in this checkout. GitHub connector search argument binding failed; read-only `gh pr list --state open` supplied current PR metadata.
+
+## Implemented / verified / missing / external
+
+### Implemented existing foundation — preserve and reuse
+
+* Fixed policy in `apps/web/src/modules/billing/domain/pilot-policy.ts:5`: two permanent owner slots; 50 static, 10 video, 20 research, 100 Relay, 1 GiB storage, five connections, ten competitors and campaigns, 50 posts. Supplier purchasing explicitly deferred. No commercial funding necessary for policy authority.
+* Explicit existing-owner enrollment is real source: `identity/infrastructure/pilot-enrollment.ts:46-66` locks actor enrollment, requires current owner, records immutable intent, grants in the same transaction, and returns actual slot usage. `identity/application/pilot-enrollment.ts` verifies exact purpose/policy/payload. `billing/infrastructure/pilot-repository.ts:1913-2145` revalidates source/current owner, requires storage opening, consumes a permanent slot and writes grant/meter/opening facts atomically. `0014_billing_pilot_storage_enrollment.sql` is canonical and installs the fixed policy; migration does not create grants.
+* Default **upload storage** composition is bound: `lib/pilot-storage-composition.ts:14-23` registers actual Creative storage evidence and only `storage.bytes` opening collector. Request media quota and recovery use that composition. Do not claim all pilot grants/default storage are unimplemented.
+* Historical verification receipt `docs/verification/brand-pilot-storage-20261030.md:13-19` reports 38 independent native checks plus legacy/native suites, with deterministic storage/decoder fixtures and production browser enrollment/upload still external. This audit did not rerun native cases.
+* `0019_generated_output_capacity.sql` is in canonical journal. `billing/application/generated-output-quota.ts:45-59`, its repository and `creative/infrastructure/pilot-generated-output-evidence.ts` implement **member-authorized generated-output storage hold/lookup**, using actual persisted queued job binding. They are useful groundwork, not terminal settlement or default generation activation.
+
+### Confirmed missing implementation
+
+1. **First-owner producer is type-only and default runtime denies it.** `billing/application/pilot-ports.ts:562-574` explicitly says no executable factory/default binding exists. `billing/infrastructure/pilot-runtime.ts:53-63` always throws `PILOT_VERIFIER_UNBOUND` for Publishing owner connection, owner capacity commit/release and service capacity release. Default service/runtime has no registered producer verifiers. `pilot-runtime.test.ts` explicitly asserts FirstOwner prepare/inspect/verify are absent. Only storage collector is installed, so other capacity totals remain unavailable rather than fabricated zero (`pilot-repository.ts:2065-2098`).
+2. **Competitor route bypasses pilot lifecycle today.** `intelligence/presentation/handlers.ts:525-572` executes ordinary expiring idempotency then `addCompetitor`; `:662-715` similarly archives. These do not call pilot prepare/verify/commit/release, and there is no current Intelligence pilot opening collector/evidence implementation in this checkout. Existing authorization, CAS, cancellation, audit and DTO behavior must be preserved.
+3. **New-workspace atomic grant is still missing.** `identity/application/core.ts:235-335` creates workspace, owner membership, preferences, Identity operation and audit and then returns; it does not begin pilot enrollment or create grant/slot. Explicit later enrollment is implemented, but does not satisfy manifest Pilot-G01's atomic new-workspace leaf. Keep this as a distinct retained obligation, not a reason to rebuild existing enrollment or widen the first competitor increment.
+4. Other default producers remain blocked: Planning `infrastructure/relay-runtime.ts:39-51,362` binds unavailableBilling and worker `application/relay-worker.ts:308-344` sets terminal BILLING_UNAVAILABLE before gateway dispatch; Intelligence `infrastructure/runtime.ts:124-133` sets analysis/billing/privacy unavailable, and research handler `:400` rejects absent billing; Publishing `composition.ts:48,182` sets billingCapacity=null and `application/oauth-connections.ts:60-65` rejects setup before provider work.
+5. **Creative is not a one-line composition fix.** `creative/infrastructure/runtime.ts:183-200` has outputQuota=null; capabilities `:230` and `:261` are always disabled/unavailable. It still composes commercial generation adapter at `:274`. Generated-output contract `billing/application/generated-output-quota.ts:45-48` explicitly defers terminal settlement until Creative persists authoritative output/deletion receipts and monotonic lease fence. Existing native test `pilot-generated-output-quota.postgres.integration.test.ts:479` asserts capture/release absent. Simply wiring 0019 into MediaQuotaPort would invent unavailable terminal authority, leave held storage, and fail static/video lifetime admission. This is a later substantial producer contract, not the first bounded recommended increment.
+
+### Verification performed now
+
+`apps/web/node_modules/.bin/vitest run src/modules/billing/infrastructure/pilot-runtime.test.ts src/modules/billing/domain/pilot-policy.test.ts src/modules/billing/domain/pilot-accounting.test.ts`: **3 files, 25 tests passed**, zero skips. Tests confirm policy/arithmetic and deliberate missing-runtime denial; they do not prove real producer/native acceptance.
+
+### Current external/open work
+
+Read-only PR list showed #90 repository skills, #83 invitations, #60 Brand current, #54 Brand atomic, #52 Brand quota, #46 Brand native upgrade, #26 LinkedIn generator. No open PR title/source pin establishes general pilot producer activation; this is metadata-level overlap checking, not full review of those old branch diffs. No new duplicate PR should be opened without owner coordination.
+
+Provider credentials, real OAuth, generation gateway, R2 and browser/native environment acceptance remain separate external gates. They cannot repair hard-coded unavailable producers. For the recommended competitor increment, no provider credential is needed: the test exercises persisted owner capacity only.
+
+## Exact existing plan and minimum complete acceptance
+
+Authoritative bounded design: `docs/slowlane/recovery/mvp-intelligence-pilot-owner-binding-plan-20261029.md:19-29` owns the existing Intelligence caller/repository/runtime files and new focused/native tests. `:33-68` pins real WorkspaceContext forwarding; permanent request preflight before UUID/hold; actual returned audit UUID; server HMAC intent; opaque same-AppTx prepare/proof/commit; commit-before-reporting scrubbed denial; fixed lock ordering; preservation of archive CAS/cancellations. `:72-74` pins source/native acceptance. Capacity amendment `:131` keeps issuer implementation in existing Billing repository/runtime regions, rather than a new generic registry/framework.
+
+Before implementation review, resolve these existing dependencies explicitly:
+
+* Billing-owned executable fixed FirstOwner factory and opaque transaction-scoped prepared/proof issuers in `billing/application/pilot-ports.ts`, `billing/infrastructure/pilot-repository.ts`, `billing/infrastructure/pilot-runtime.ts`, with corresponding existing model/SQL regions if required by the approved backing design. Do not expose mutable proof objects or let caller supply arbitrary verifiers.
+* Intelligence-owned bounded read-only competitor opening collector and exact persisted source evidence (planned `infrastructure/pilot-capacity-evidence.ts`) composed into the actual enrolled-workspace path. Missing totals remain unavailable; unsupported historical provenance remains unresolved.
+* Exact raw composite receipt lookup independent of 24h expiry, actual audit-return overload, canonical server HMAC intent and successfully persisted blocked-tombstone result. The existing plan explicitly holds writer GO until these signatures/ownership are reviewed; do not guess them.
+* Actual create/archive handlers, `application/commands.ts`, `infrastructure/runtime.ts`, `infrastructure/drizzle-repository.ts`, adapting audit registration tests. Preserve all other operations and source ownership.
+
+Acceptance for the increment is **enrolled owner → competitor create → exact replay → changed-intent conflict → archive → exact replay**, through actual handlers/default composition and same AppTx. Assert one resource/receipt/audit and one immutable allocation/effect lineage; ten capacity admissions, eleventh denied; concurrent admission never overbooks; archive frees only the proven used slot, lifetime meters never refill. Inject resource/audit/receipt/proof/commit failures and prove complete rollback. Test expired/scrubbed keys with no ID/hold/effect before permanent preflight; scrubbed tombstone denial must commit only its authorized tombstone/audit before HTTP409. Test member/outsider/cross-tenant/stale-owner denial and stale CAS; opening inventory, missing binding and unavailable baseline remain truthful. Do not claim other producers or whole MVP complete.
+
+Existing reusable native harnesses:
+
+* `creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts:61` uses opt-in `PILOT_CREATIVE_TEST_DATABASE_URL`; actual existing-owner enrollment helper at `:146-157`, real public upload/finalize/default composition at `:294`. This verifies current storage foundation, not competitor capacity.
+* `billing/infrastructure/pilot-generated-output-quota.postgres.integration.test.ts:30-55` uses only `PILOT_GENERATED_OUTPUT_TEST_DATABASE_URL`; canonical fixture, shared meter concurrency and rollback cases. It deliberately lacks terminal settlement. PGlite analogue covers migration/shared-storage holds.
+* Planned `intelligence/infrastructure/pilot-owner-binding.postgres.integration.test.ts` **does not exist today**. Add actual create/archive route-to-data acceptance per existing plan against separately authorized preinstalled fresh TEST fixture; default skip, no automatic schema installation, no destruction of permanent provenance. Existing `intelligence/infrastructure/bound-routes.integration.test.ts` is not positive pilot acceptance; its no-pilot fixture must prove 503/no writes when binding is absent.
+
+## Mapping to included MVP acceptance
+
+`mvp-flow-program-20261029.md:9,21,39,51` retains explicit existing-account setup, finite pilot grants, atomic enrollment, true remaining/exhaustion and reconciliation; it never defines a payment requirement. Its old source checkpoints must not overwrite later implemented storage source facts.
+
+Manifest `mvp-journey-manifest-20261029.json:1892-1955`: Pilot-G01 requires atomic new-workspace grant and existing explicit enrollment; G02 requires real persisted remaining/admission and output/storage/connection/campaign lifecycle; G03 requires genuine terminal evidence/revocation reconciliation. The recommended first-owner increment closes a measurable capacity slice of G02 and supports competitor lifecycle; it does not close G01 new-workspace atomics or G03 all-producer reconciliation. Whole-manifest reconciliation remains with the root mapper.

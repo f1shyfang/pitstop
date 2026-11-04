@@ -1,0 +1,9 @@
+# MVP essential authentication verification
+
+Source:23583632e997dbb8f09fbf5d0f7bb488b6b48e46, PR91. Real Clerk TEST browser suite:6passed,1explicitly deferred invitation skip, exit0,1.9minutes. The suite exercises actual successful Clerk signout followed by JSON401, workspace lifecycle and saved selection/preferences, separate-actor denial, two Brand UI workflows and included domain/settings navigation. Static Billing/API notices and existing-account setup reflect the approved pilot scope; no supplier/purchase APIs observed during bounded setup navigation.
+
+The dedicated local PostgreSQL17 database is slowlane_identity_browser_20261105 on127.0.0.1:55484, pinnedOID31226. Only Clerk TEST keys were imported from an existing local configuration via an allowlist. Synthetic fixture cleanup succeeded (private manifest removed). App stopped; port3200 free. No production DB, real email, publication, supplier purchase or paid provider effect. Raw private logs are intentionally not committed because provider URLs may include test tokens.
+
+Earlier extracted83658715 run:5passed,1deferredskip,1stale Meta UI assertion failure. Final23583632 only corrects that expectation against actual unavailable status/disabled connection control; independent final delta review passed. Prior7e5706b4 run in broader invitation branch:6passed1staleBillingUI failure. Neither failed suite is represented as a full pass.
+
+Root extracted-source focused regression74passed and full TypeScript passed. Independent essential source tests94passed; final extraction/harness reviews passed. Live browser proves successful provider signout, not genuine provider rejection; mounted mocked-Clerk tests cover safe failed-signout quarantine/retry. No whole MVP journey or domain is closed solely from this bounded suite. Actual provider/storage/OAuth/generated-output acceptance remains separate.
