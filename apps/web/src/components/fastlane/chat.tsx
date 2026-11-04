@@ -17,6 +17,7 @@ import {
   notifyChatsChanged,
 } from "./chat-client";
 import { LibraryAnswer } from "./library-answer";
+import { RelayUsage } from "./relay-usage";
 import { Button, Icon, Logo, PageHeader, useStored } from "./ui";
 
 function MessageComposer({
@@ -134,6 +135,7 @@ function MessageComposer({
           <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new line
         </span>
       </div>
+      <RelayUsage busy={busy || sending} />
     </form>
   );
 }

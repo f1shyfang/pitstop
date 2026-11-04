@@ -722,6 +722,20 @@ export class DatasetService {
       };
     });
   }
+  async usage(user: string, workspace: string) {
+    return this.scope(user, workspace, "consumer", async (db) => {
+      const [budget] = await db.query(
+        "SELECT calls,call_limit FROM dataset_budget WHERE workspace_id=$1",
+        [workspace],
+      );
+      const used = Number(budget?.calls ?? 0);
+      const limit = Math.min(
+        Number(budget?.call_limit ?? this.callLimit),
+        this.callLimit,
+      );
+      return { used, limit, remaining: Math.max(0, limit - used) };
+    });
+  }
   async reserveCall(db: Database, workspace: string) {
     if (this.callLimit <= 0)
       throw new DatasetError(
