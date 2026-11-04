@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "checks": [
+    "4-case × 2-trial plan",
+    "full Context and reviewContext schema validation",
+    "UUID facts and counts",
+    "preceding unsent draft preserved",
+    "success/transport/schema failure capture"
+  ],
+  "sourceCommit": "ab2813c8dc60cee0ac8aa671cc344770ec071ce3",
+  "sourceTreeSha256": "5c97ecd3793d5f822d4ccc9e7ee05889db645df47234f2eba439569862f9890a",
+  "promptVersion": "outbound-grounded-en-v11",
+  "generatorVersion": "outbound-grounded-en-v11:a7c2268cc083101720c427040ae2e41d",
+  "validatorVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+  "releaseVerified": false,
+  "plannedCalls": 8,
+  "networkCalls": 0
+}

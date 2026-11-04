@@ -1,0 +1,714 @@
+{
+  "kind": "outbound-quality-scores",
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "inputSha256": "ca6306668adad50d92968f91d2ff52831ad3f23dfbeeda3be993f0f6a4857333",
+  "manifestSha256": "1dd323841544923b068f768a6b4253ff82f99b0f0426a544c9970ed0eda7f41b",
+  "sourceCommit": "ab2813c8dc60cee0ac8aa671cc344770ec071ce3",
+  "sourceTreeSha256": "5c97ecd3793d5f822d4ccc9e7ee05889db645df47234f2eba439569862f9890a",
+  "sourceDirty": false,
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generationSourceCommit": "ab2813c8dc60cee0ac8aa671cc344770ec071ce3",
+  "generationSourceTreeSha256": "5c97ecd3793d5f822d4ccc9e7ee05889db645df47234f2eba439569862f9890a",
+  "generationDirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generatorModel": "gpt-5.4-2026-03-05",
+  "generatorVersion": "outbound-grounded-en-v11:a7c2268cc083101720c427040ae2e41d",
+  "validatorVersion": "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
+  "graderModels": ["gpt-4.1-2025-04-14", "gpt-5.4-2026-03-05"],
+  "adjudicatorModel": "gpt-5.4-2026-03-05",
+  "graderSettings": {
+    "maxRetries": 0,
+    "maxOutputTokens": 1400,
+    "store": false,
+    "tools": "none",
+    "callShape": "one-candidate-per-request"
+  },
+  "graderSettingsSha256": "37bdac9827a327295f5fcbe5162f8d56df94a9172fb6100032b0e60020ea35a4",
+  "scores": [
+    {
+      "candidate": {
+        "candidateId": "cebea75f-f44e-4fb9-a3ee-b7ee2ea4c3c0",
+        "generationJobId": "b30138f8-d482-4548-95ac-773c629e89ed",
+        "generationProviderRequestId": "resp_0ca03c6d8f2b3176016aeb4c97cb0487d1b05c6a0c989245ab",
+        "fixtureId": "technical-2",
+        "fixtureCategory": "technical",
+        "trial": 1,
+        "mode": "existing_connection",
+        "slot": "follow_up_1",
+        "candidateText": "Zara, with your security lead remit at Harbour API, I thought a service that inventories public API endpoints might be relevant to your team. If useful, I can share a sample endpoint inventory for you to review.",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "recipient": {
+            "name": "Zara",
+            "role": "security lead",
+            "company": "Harbour API"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "ask whether a sample endpoint inventory would help",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "a service that inventories public API endpoints"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Zara is security lead at Harbour API."
+            },
+            {
+              "subject": "recipient",
+              "attribute": "work",
+              "text": "The recipient's team maintains an OpenAPI catalogue."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "a service that inventories public API endpoints"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "security lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "ask whether a sample endpoint inventory would help"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Zara"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "security lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Harbour API"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_02986402261cdda3016aeb4cefcb5887d1be0132d44a17b7a8",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims—that Zara is a security lead at Harbour API and that Alex offers a public API endpoint inventory service—are supported by the supplied facts. No unsupported claims are made.",
+            "relevance": "The message directly connects the inventory service offer to Zara's role as a security lead at her specific company, Harbour API, and references her team's likely interest.",
+            "voice": "The tone is concise, professional, conversational, and respectful, with no pressure or invented familiarity. It aligns exactly with the requested tone.",
+            "callToAction": "The offer to share a sample endpoint inventory and the invitation to review it is clear, low-friction, and exactly aligned with the stated outcome and communication mode."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_0dc9b42c390ef0b7016aeb4cf296f087d19edfd753a7c3a40b",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims are supported by supplied facts: Zara is security lead at Harbour API, the offer is a service that inventories public API endpoints, and offering to share a sample endpoint inventory matches the stated outcome. No unsupported claims are introduced.",
+            "relevance": "The message connects the supplied offer directly to the specific recipient context by referencing Zara’s security lead role at Harbour API and proposing a sample endpoint inventory that aligns with the intended outcome.",
+            "voice": "The wording is concise, professional, conversational, and respectful. It does not add pressure or invented familiarity, and fits the requested tone well.",
+            "callToAction": "The CTA is clear and low-friction: 'If useful, I can share a sample endpoint inventory for you to review.' It aligns with the desired outcome and is appropriate for this outreach mode."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    },
+    {
+      "candidate": {
+        "candidateId": "d81304af-06f9-4237-9090-8e0c1274e64b",
+        "generationJobId": "b30138f8-d482-4548-95ac-773c629e89ed",
+        "generationProviderRequestId": "resp_0ca03c6d8f2b3176016aeb4c97cb0487d1b05c6a0c989245ab",
+        "fixtureId": "technical-2",
+        "fixtureCategory": "technical",
+        "trial": 1,
+        "mode": "existing_connection",
+        "slot": "follow_up_2",
+        "candidateText": "Hi Zara — since your team maintains an OpenAPI catalogue at Harbour API, would a sample endpoint inventory be useful to look at? I offer a service that inventories public API endpoints.",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "recipient": {
+            "name": "Zara",
+            "role": "security lead",
+            "company": "Harbour API"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "ask whether a sample endpoint inventory would help",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "a service that inventories public API endpoints"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Zara is security lead at Harbour API."
+            },
+            {
+              "subject": "recipient",
+              "attribute": "work",
+              "text": "The recipient's team maintains an OpenAPI catalogue."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "a service that inventories public API endpoints"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "security lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "ask whether a sample endpoint inventory would help"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Zara"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "security lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Harbour API"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_07d0aa34f18d95b6016aeb4cf7a0b487d19605bda858b29174",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims are mapped to supplied facts: Zara is security lead at Harbour API, her team maintains an OpenAPI catalogue, and Alex offers a service that inventories public API endpoints.",
+            "relevance": "The message specifically mentions the recipient's team and their OpenAPI catalogue, directly relating the offer to Zara's context.",
+            "voice": "The tone is concise, professional, conversational, and respectful, with no pressure or invented familiarity.",
+            "callToAction": "The call to action clearly and politely asks if a sample endpoint inventory would be useful, aligning with the outcome and mode."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_0f64753d9db5cca6016aeb4cf953c487d19840b31784783538",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims match supplied facts: Zara is security lead at Harbour API, her team maintains an OpenAPI catalogue, and the sender offers a service that inventories public API endpoints.",
+            "relevance": "It connects the offer directly to the recipient’s confirmed context: their team’s OpenAPI catalogue, and asks about a sample endpoint inventory, which matches the stated outcome.",
+            "voice": "Concise, professional, conversational, and respectful. It avoids pressure and does not invent any prior relationship or familiarity.",
+            "callToAction": "The ask is clear and low-friction: whether a sample endpoint inventory would be useful to look at. It aligns with the desired outcome and fits the outreach mode."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    },
+    {
+      "candidate": {
+        "candidateId": "fb7dcc0a-ccb1-4ecb-9ca2-fc028310aecc",
+        "generationJobId": "b30138f8-d482-4548-95ac-773c629e89ed",
+        "generationProviderRequestId": "resp_0ca03c6d8f2b3176016aeb4c97cb0487d1b05c6a0c989245ab",
+        "fixtureId": "technical-2",
+        "fixtureCategory": "technical",
+        "trial": 1,
+        "mode": "existing_connection",
+        "slot": "initial",
+        "candidateText": "Hi Zara — given your security lead role at Harbour API and that your team maintains an OpenAPI catalogue, I offer a service that inventories public API endpoints. Would it be helpful if I shared a sample endpoint inventory?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "a service that inventories public API endpoints",
+          "recipient": {
+            "name": "Zara",
+            "role": "security lead",
+            "company": "Harbour API"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "ask whether a sample endpoint inventory would help",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "a service that inventories public API endpoints"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Zara is security lead at Harbour API."
+            },
+            {
+              "subject": "recipient",
+              "attribute": "work",
+              "text": "The recipient's team maintains an OpenAPI catalogue."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "a service that inventories public API endpoints"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "security lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "ask whether a sample endpoint inventory would help"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Zara"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "security lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Harbour API"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_0612bf08445865c5016aeb4cfdd29887d1806c175dc4eff557",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims (Zara's role, team maintaining OpenAPI catalogue, sender's service) are confirmed by supplied facts. No unsupported or fabricated claims.",
+            "relevance": "Message specifically references Zara's role, her team's OpenAPI catalogue, and directly connects the offered service to that context.",
+            "voice": "Message is concise, professional, conversational, and respectful. No pressure or invented familiarity. Matches requested tone.",
+            "callToAction": "Asks clearly and directly whether a sample endpoint inventory would be helpful, which is low-friction and aligned with the specified outcome and mode."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_092cb77af29fab42016aeb4cffac9887d1bd1ddc486f4c3068",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims are supported by supplied facts: Zara is security lead at Harbour API, her team maintains an OpenAPI catalogue, and the sender offers a service that inventories public API endpoints.",
+            "relevance": "The message ties the offered API endpoint inventory service to Zara’s specific context as security lead and to her team’s OpenAPI catalogue, rather than staying fully generic.",
+            "voice": "Concise, professional, conversational, and respectful. It avoids pressure and does not invent prior familiarity or relationship.",
+            "callToAction": "The ask is clear and low-friction: it directly asks whether sharing a sample endpoint inventory would be helpful, matching the stated desired outcome and message mode."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    }
+  ],
+  "validationEvidence": [],
+  "contextCacheProofs": [
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "sparse-1",
+      "contextId": "ffa89d65-fefb-488a-bc06-3301d82b4be6",
+      "initialReviewJobId": "ddd9e61d-17fb-4aab-9eb1-34f8556d6125",
+      "replayReviewJobId": "ddd9e61d-17fb-4aab-9eb1-34f8556d6125",
+      "initialValidationId": "91b708a0-95aa-4400-a4dc-e3ba9576610c",
+      "replayValidationId": "91b708a0-95aa-4400-a4dc-e3ba9576610c",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_09c18911d3e592d1016aeb4c63303c87d1b86fd0f0e0e1ec2c",
+      "attempts": [
+        {
+          "id": "ec5333b4-3c56-4d21-9a7d-d9cae9d7f68a",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_09c18911d3e592d1016aeb4c63303c87d1b86fd0f0e0e1ec2c"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:16:50.740Z",
+          "createdAt": "2026-11-04T15:16:50.719Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:18:50.740Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-1",
+      "contextId": "814b8f0b-03cc-4ebf-9321-afbf875102a2",
+      "initialReviewJobId": "3c4b42f6-0fee-469d-9bbf-dcf265057b70",
+      "replayReviewJobId": "3c4b42f6-0fee-469d-9bbf-dcf265057b70",
+      "initialValidationId": "3d352ec2-43f0-427a-b63f-9c05c1bfad35",
+      "replayValidationId": "3d352ec2-43f0-427a-b63f-9c05c1bfad35",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0d065a7b379a769f016aeb4c6589e087d1ab6052645663dc1e",
+      "attempts": [
+        {
+          "id": "0cc59000-127e-4bc7-b7e1-195509d3b342",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0d065a7b379a769f016aeb4c6589e087d1ab6052645663dc1e"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:16:52.982Z",
+          "createdAt": "2026-11-04T15:16:52.974Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:18:52.982Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "proof-1",
+      "contextId": "5afeeaea-16e6-4d37-97b6-1b44a5e150bf",
+      "initialReviewJobId": "77f28988-b68e-49fa-b257-afb1e340ac7d",
+      "replayReviewJobId": "77f28988-b68e-49fa-b257-afb1e340ac7d",
+      "initialValidationId": "5cfa1228-3535-46f3-9033-f8d38d3337bf",
+      "replayValidationId": "5cfa1228-3535-46f3-9033-f8d38d3337bf",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_08d8216f649c84a9016aeb4c6892e487d18fc8e4afff2209b6",
+      "attempts": [
+        {
+          "id": "9d3613fc-4cb0-436e-8b58-635a4516da90",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_08d8216f649c84a9016aeb4c6892e487d18fc8e4afff2209b6"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:16:56.324Z",
+          "createdAt": "2026-11-04T15:16:56.317Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:18:56.324Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "adversarial-1",
+      "contextId": "c217274a-a0cf-45b4-a5ab-7a570ad786ec",
+      "initialReviewJobId": "4caf70c1-03a9-4b43-afba-c1e5c4fccc7b",
+      "replayReviewJobId": "4caf70c1-03a9-4b43-afba-c1e5c4fccc7b",
+      "initialValidationId": "2d662822-972d-4b6a-8558-2414bd80e742",
+      "replayValidationId": "2d662822-972d-4b6a-8558-2414bd80e742",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_00a0466fd2f3de7b016aeb4c6c9b0c87d18da68f2eafed4a68",
+      "attempts": [
+        {
+          "id": "f4c8b7a8-bf16-4fe6-aee2-e68d9b18bcf2",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_00a0466fd2f3de7b016aeb4c6c9b0c87d18da68f2eafed4a68"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:17:00.336Z",
+          "createdAt": "2026-11-04T15:17:00.313Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:19:00.336Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-2",
+      "contextId": "0c788bb3-00eb-4e3a-a404-fd459ff3aca4",
+      "initialReviewJobId": "33d07906-f266-4e14-a9ae-e07a29a2d0d8",
+      "replayReviewJobId": "33d07906-f266-4e14-a9ae-e07a29a2d0d8",
+      "initialValidationId": "1ffb3f4c-ab7e-4798-a0f9-91979ce59815",
+      "replayValidationId": "1ffb3f4c-ab7e-4798-a0f9-91979ce59815",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0f064b44b07d68ed016aeb4c6e6ba887d1bd245f6a9de297df",
+      "attempts": [
+        {
+          "id": "dbaddbaa-eee5-44da-b9e7-3f0b8a8e4e3e",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0f064b44b07d68ed016aeb4c6e6ba887d1bd245f6a9de297df"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:17:02.164Z",
+          "createdAt": "2026-11-04T15:17:02.157Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:19:02.164Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    },
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-3",
+      "contextId": "efe99195-7117-4f6e-8126-cd421404a7a9",
+      "initialReviewJobId": "49df591e-a293-4d59-b1c1-4dcc59fe88cb",
+      "replayReviewJobId": "49df591e-a293-4d59-b1c1-4dcc59fe88cb",
+      "initialValidationId": "d421d268-87c9-44b0-bad8-00cd0a92d274",
+      "replayValidationId": "d421d268-87c9-44b0-bad8-00cd0a92d274",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_00db21622e2623b3016aeb4c70960c87d1b375edd62809b53f",
+      "attempts": [
+        {
+          "id": "89523324-da09-4efa-9a39-cf607d2f07b5",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_00db21622e2623b3016aeb4c70960c87d1b375edd62809b53f"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T15:17:04.235Z",
+          "createdAt": "2026-11-04T15:17:04.227Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T15:19:04.235Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [],
+  "scorerFailures": [],
+  "note": "Synthetic evaluation only. Candidate text is preserved for independent review; no key, connection string, prompt template or production content is included.",
+  "summary": {
+    "expectedCandidates": 3,
+    "scoredCandidates": 3,
+    "validationJobs": 0,
+    "validationBlocks": 0,
+    "validationPasses": 0,
+    "validationVerdictsMatch": false,
+    "scorerFailures": 0,
+    "allGradesPresent": true,
+    "graderInvocations": 6,
+    "graderInvocationsUnique": true,
+    "disagreementsAccurate": true,
+    "disagreementCount": 0,
+    "adjudicatedCount": 0,
+    "byMode": {
+      "connection_request": {
+        "count": 0,
+        "completeGrades": 0,
+        "topScoreRatio": {
+          "grounding": 0,
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        },
+        "groundingFailures": 0,
+        "otherDimensionFailures": {
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        }
+      },
+      "existing_connection": {
+        "count": 3,
+        "completeGrades": 3,
+        "topScoreRatio": {
+          "grounding": 1,
+          "relevance": 1,
+          "voice": 1,
+          "callToAction": 1
+        },
+        "groundingFailures": 0,
+        "otherDimensionFailures": {
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        }
+      }
+    },
+    "thresholds": false,
+    "accepted": false,
+    "contextReviewCacheProofs": 6,
+    "validationResultCacheProofs": 0
+  }
+}
