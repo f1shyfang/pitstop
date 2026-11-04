@@ -68,3 +68,63 @@ describe("chat history API", () => {
     expect(await response.text()).not.toContain("private database host");
   });
 });
+
+describe("library history authorization across reads and create retries", () => {
+  it.each(["GET", "POST"])(
+    "redacts revoked content on %s, including an existing create ID",
+    async (method) => {
+      const id = randomUUID();
+      const saved = {
+        id,
+        messages: [
+          {
+            id: "answer",
+            role: "assistant",
+            parts: [
+              {
+                type: "data-library",
+                data: {
+                  workspaceId: randomUUID(),
+                  answer: {
+                    sources: [],
+                    statements: [{ text: "revoked answer" }],
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      };
+      const read = vi.fn().mockRejectedValue(new Error("source revoked"));
+      const repository = () =>
+        ({
+          get: vi.fn(async () => saved),
+          create: vi.fn(async () => saved),
+        }) as unknown as ChatRepository;
+      const handler = createHistoryHandler({
+        user: async () => "owner",
+        repository,
+        library: { answer: vi.fn(), read },
+      });
+      const req =
+        method === "GET"
+          ? new Request(
+              "https://app.test/api/chats/" + id + "?workspace=harbourhack",
+            )
+          : new Request("https://app.test/api/chats", {
+              method,
+              body: JSON.stringify({
+                id,
+                workspace: "harbourhack",
+                title: "retry",
+                messages: [],
+              }),
+            });
+      const response = await handler(req, method === "GET" ? id : undefined);
+      expect(response.status).toBe(method === "GET" ? 200 : 201);
+      const body = await response.text();
+      expect(body).not.toContain("revoked answer");
+      expect(body).toContain("no longer available");
+    },
+  );
+});

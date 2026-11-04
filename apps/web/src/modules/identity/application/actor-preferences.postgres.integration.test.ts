@@ -268,7 +268,7 @@ describe("Identity actor preference native target guards", () => {
       ),
     );
     expect(createHash("sha256").update(lockfile).digest("hex")).toBe(
-      "7cfd7cf3edc27952da8211f801254843519ba160c2f83b1a38760322de6690ec",
+      "5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e",
     );
     expect(createHash("sha256").update(rootPackage).digest("hex")).toBe(
       "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
@@ -290,25 +290,25 @@ const migrationHashes: Record<string, string> = {
 };
 const pinnedInputHashes: Record<string, string> = {
   "pnpm-lock.yaml":
-    "7cfd7cf3edc27952da8211f801254843519ba160c2f83b1a38760322de6690ec",
+    "5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e",
   "package.json":
     "7a567da65f5df9360f81f976d604536a9f6b22534b1797aea133a459a35855d9",
   "apps/web/package.json":
-    "1e2d331419d0e9bc7c01fa759b55a92eab20d20d2d539a71fd4a8379843f2b37",
+    "6fddbf24cd6314c8909a9256da18d2dd6afc404e5bae7733fd663d9841284e52",
   "apps/web/src/modules/identity/application/preferences.ts":
     "519cecd304a5db21ffa6178e6471f4885f94b82edbf2afed96181642b5402fea",
   "apps/web/src/modules/identity/application/core.ts":
-    "3944cc869e29f6a5e7ba324d05ff0b8b68524069007bf0c063660b252b70d4a4",
+    "58bb06fd45c99e880bfd76d13a320aa10fcb1bc4ec57da099acc8d75d799ff6a",
   "apps/web/src/modules/identity/infrastructure/native-postgres.integration.test.ts":
-    "e603254890463a9191a1eccd552e341b71b54829afe912fb7c4a5dc2e7e4fdd1",
+    "1919deda3030d791bcd18d2a4446971e368daf6590cf3e61fe52b5f05255000e",
   "apps/web/src/modules/identity/application/invitation-create.test.ts":
     "83fcb8f6e0c3c268cfbd9e2d333a8d4a65d2545cb0fa797d35ee858dd1081594",
   "apps/web/src/modules/identity/infrastructure/pglite-migrations.test.ts":
-    "4b3a59999473c36e16c90b5f476faea3a86cc6a30482e3a1d25c16d20e278a69",
+    "9790524d2f22c5dd728ebbfc0af04c1c5eb90c387c4582367d90c29266a6b19e",
   "apps/web/src/modules/identity/infrastructure/invitations-lifecycle.test.ts":
-    "322aee6b521d1cf48d1c3ec4ded30d253a22e59e568c8694ca3cee9d4ac8bffa",
+    "4e1a21eebfb661d529aa1c7f84c61c6ca8ea8f3ad16e3fc91618011f7380cae6",
   "apps/web/src/modules/identity/application/service-workspace-provenance.postgres.integration.test.ts":
-    "d112456ad9a4b6711de95dde79366298c07920126cd1f1b3c80a76e3ee3499ed",
+    "95f9f9626f34af1d81bd19fd1de1c7e5a146e0a7ba813fc34e56170213b84131",
 };
 
 const nativeOptIn = process.env[configKeys.optIn] === "1";
@@ -495,7 +495,6 @@ const native = describe.skipIf(!nativeOptIn || !nativeUrl)(
     }
 
     function actorFor(id: string, clerkId = `synthetic-${id}`): Actor {
-      // This supplies only the authenticated Actor application boundary; it does not prove Clerk session authentication.
       return {
         userId: userId(id),
         clerkUserId: clerkId,

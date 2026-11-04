@@ -63,9 +63,6 @@ describe.skipIf(!connection)(
       });
       await migrate(await read("0000_create_users.sql"));
       await migrate(await read("0001_sudden_salo.sql"));
-      // This native tier tests the bridge against the ACTUAL Dataset workspace/
-      // membership DDL, not a replacement schema. pgvector pipeline proof remains
-      // separate; the complete migration chain is covered by the PGlite supplement.
       const datasetDDL = await read("0002_wakeful_mongu.sql");
       for (const table of ["dataset_workspaces", "dataset_memberships"]) {
         const match = new RegExp(
@@ -83,6 +80,9 @@ describe.skipIf(!connection)(
       await migrate(fk);
       await migrate(await read("0003_identity_foundation.sql"));
       await migrate(await read("0004_identity_dataset_bridge.sql"));
+      await migrate(
+        "ALTER TABLE identity_operations ADD COLUMN purpose varchar(32) NOT NULL DEFAULT 'workspace_create'",
+      );
       db = drizzle(client, { schema });
       for (const actor of [owner, member, outsider])
         await client`insert into users(id,clerk_user_id) values (${actor.userId},${actor.clerkUserId})`;
@@ -263,8 +263,6 @@ describe.skipIf(!connection)(
           enabled: true,
         }),
       );
-      // Use a client connection from this pool to observe both blocked sessions;
-      // the dedicated blocker occupies admin's sole connection until released.
       let waiters = 0;
       try {
         for (let i = 0; i < 100; i++) {

@@ -310,9 +310,7 @@ export function useStored<T>(key: string, initial: T) {
     if (readyKey === key) {
       try {
         localStorage.setItem(`fastlane:${key}`, JSON.stringify(value));
-      } catch {
-        /* Keep the current edit usable when browser storage is full. */
-      }
+      } catch {}
     }
   }, [value, key, readyKey]);
   return [value, setValue] as const;
@@ -340,6 +338,10 @@ export function Modal({
     );
     (firstControl || ref.current)?.focus();
     const handle = (event: KeyboardEvent) => {
+      const dialogs = document.querySelectorAll(
+        "[role=dialog][aria-modal=true]",
+      );
+      if (dialogs[dialogs.length - 1] !== ref.current) return;
       if (event.key === "Escape") closeRef.current();
       if (event.key === "Tab") {
         const nodes = ref.current?.querySelectorAll<HTMLElement>(

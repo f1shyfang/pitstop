@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -47,8 +48,8 @@ async function expectDomains(database: PGlite) {
   expect(extensions).toEqual([{ extname: "vector" }]);
 }
 
-async function applyMainMigrations(database: PGlite) {
-  for (const entry of journal.entries.slice(0, 7)) {
+async function applyMainMigrations(database: PGlite, count = 7) {
+  for (const entry of journal.entries.slice(0, count)) {
     await database.exec(
       readFileSync(`${migrationsFolder}/${entry.tag}.sql`, "utf8"),
     );
@@ -58,7 +59,7 @@ async function applyMainMigrations(database: PGlite) {
 describe("reconciled migration history", () => {
   it("creates every domain from a fresh database and safely reruns", async () => {
     expect(journal.entries.map((entry) => entry.idx)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
     ]);
     expect(journal.entries.map((entry) => entry.tag)).toEqual([
       "0000_create_users",
@@ -69,11 +70,17 @@ describe("reconciled migration history", () => {
       "0005_chat_history",
       "0006_recovery_domains",
       "0013_brand_demo_refresh_admission",
-      "0008_linkedin_outbound",
+      "0014_billing_pilot_storage_enrollment",
+      "0015_publishing_scheduling",
+      "0016_publishing_review_authors",
+      "0017_linkedin_outbound",
     ]);
     expect(journal.entries[7].when).toBeGreaterThan(journal.entries[6].when);
     expect(journal.entries[8].when).toBeGreaterThan(journal.entries[7].when);
-    const database = new PGlite({ extensions: { vector } });
+    expect(journal.entries[9].when).toBeGreaterThan(journal.entries[8].when);
+    expect(journal.entries[10].when).toBeGreaterThan(journal.entries[9].when);
+    expect(journal.entries[11].when).toBeGreaterThan(journal.entries[10].when);
+    const database = new PGlite({ extensions: { vector, pgcrypto } });
     try {
       await migrate(drizzle(database), { migrationsFolder });
       await expectDomains(database);
@@ -87,8 +94,46 @@ describe("reconciled migration history", () => {
     }
   }, 30_000);
 
+  it("upgrades the preceding migration history without losing chats", async () => {
+    const database = new PGlite({ extensions: { vector, pgcrypto } });
+    const baseline = journal.entries.slice(0, -1);
+    try {
+      await applyMainMigrations(database, baseline.length);
+      const applied = baseline
+        .map((entry) => `('main-${entry.tag}', ${entry.when})`)
+        .join(",");
+      await database.exec(`
+        create schema drizzle;
+        create table drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint);
+        insert into drizzle.__drizzle_migrations (hash, created_at) values ${applied};
+        insert into chat_conversations (id, owner_id, workspace, title)
+          values ('10000000-0000-4000-8000-000000000002', 'owner', 'workspace', 'Current main history');
+      `);
+      await migrate(drizzle(database), { migrationsFolder });
+      await migrate(drizzle(database), { migrationsFolder });
+      expect(
+        (await database.query("select title from chat_conversations")).rows,
+      ).toEqual([{ title: "Current main history" }]);
+      const { rows } = await database.query<{ tablename: string }>(
+        "select tablename from pg_tables where schemaname='public'",
+      );
+      expect(rows.map((row) => row.tablename)).toEqual(
+        expect.arrayContaining([
+          "billing_pilot_storage_effects",
+          "publishing_review_retentions",
+        ]),
+      );
+      expect(
+        (await database.query("select * from drizzle.__drizzle_migrations"))
+          .rows,
+      ).toHaveLength(journal.entries.length);
+    } finally {
+      await database.close();
+    }
+  }, 30_000);
+
   it("upgrades main's applied history without recreating its tables or losing chats", async () => {
-    const database = new PGlite({ extensions: { vector } });
+    const database = new PGlite({ extensions: { vector, pgcrypto } });
     try {
       await applyMainMigrations(database);
       const appliedMainMigrations = journal.entries
@@ -128,7 +173,7 @@ describe("reconciled migration history", () => {
       const { rows: appliedMigrations } = await database.query(
         "select * from drizzle.__drizzle_migrations",
       );
-      expect(appliedMigrations).toHaveLength(9);
+      expect(appliedMigrations).toHaveLength(journal.entries.length);
       const { rows } = await database.query<{ title: string }>(
         "select title from chat_conversations",
       );

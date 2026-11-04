@@ -38,11 +38,12 @@ describe("private media preview HTTP boundary", () => {
         ) => (await withRead(request, run)) as T,
         withWorkspaceMutation: vi.fn(),
       },
+      quotaForRequest: () => ({}) as never,
       mediaAvailable: false,
       storageAvailable: true,
       media: {
         storage: { issueRead } as never,
-        quota: {} as never,
+
         probe: {} as never,
       },
       mediaRepository: () =>

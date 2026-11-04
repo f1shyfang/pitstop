@@ -1,0 +1,17 @@
+# November 4 verification restart
+
+The implementation was preserved through the interrupted session. Temporary October 30 database/log files were lost; committed v3 incomplete results and screenshots remain. No completed quality gate is claimed from the old session.
+
+Current main 259c0672 was reconciled. Its historical migrations are preserved; outbound is now additive journal index 11, tag 0017_linkedin_outbound, with a generated snapshot. Canonical migration tests passed 3/3; serial native persistence/content/Billing tests passed 19/19. The isolated migration helpers also rewrite bare public schema qualifiers introduced by main.
+
+The existing key in the primary project apps/web/.env.local authenticated and can access both pinned grader/generator snapshots. The new smoke completed one real three-message generation and six independent grader invocations, with all three candidates scored 2 in all dimensions. This bounded smoke is not full acceptance. Its artifacts are included here.
+
+Verifier hardening checks frozen context contents, stable and distinct resource identities, globally unique independent job/attempt/provider identities, exact cache-proof bindings, and normal successful recovery within three attempts. Projection tests cover all 30 generation contexts and 40 validation contexts. Focused gate tests passed 119 with one opt-in provider test skipped. The fixture manifest is unchanged: 8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58.
+
+Client job resumption now retains metadata in the URL, respects the server deadline, supports GET-only status continuation, blocks new admissions while pending, and fences old poll sessions. The real workspace wrapper already provides an Identity-backed freshness predicate; the client now fails closed if absent. Context-review ownership also works from draft routes. Client/runtime tests passed 39/39; TypeScript passed.
+
+Production provider availability is bound to the exact release identity. The attestation remains false pending the full quality and functional gates. Free semantic review remains independent of paid generation and credits after verification, but an unverified reviewer policy cannot drive acceptance/export. The explicit disposable-local acceptance exception remains bounded to loopback test databases and origins.
+
+Local evidence and the recreated task-only PostgreSQL cluster are under /Users/mf/.codex/verification/linkedin-outbound. Database URLs point only to 127.0.0.1:55426/outbound_test and outbound_test_browser. Browser testing uses development Clerk fixtures, DISABLE_EMAILS=true and disabled invitations. No production deployment, production migration or payment provider call is implied.
+
+Open: complete fresh 180-generation/540-candidate and 120-independent-validation evaluation, two independent scorers and required thresholds; final browser acceptance; required CI on final source; independent final source/evidence review; then normal merge of PR26. Historical restored branches and the primary checkout's user changes remain preserved.

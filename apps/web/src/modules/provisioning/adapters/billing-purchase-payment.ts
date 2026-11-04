@@ -262,9 +262,6 @@ export async function verifyProvisioningDelivery(
     supplierEvidenceId,
   ] = locators.map((value) => value.toLowerCase());
 
-  // The Payment tuple is the common serialization point for C1a, C1b and
-  // projection. Keep this first read targeted so a foreign mapping is never
-  // locked and then rejected.
   const billingPaymentRows = await tx.execute(sql`
 		select operation_id, workspace_id, order_id, initiator_user_id,
 		  amount_minor::text as amount_minor, currency, state,
@@ -300,8 +297,6 @@ export async function verifyProvisioningDelivery(
   if (!billingPayment)
     throw new Error("Supplier delivery evidence is not authoritative");
 
-  // Lock the exact owning Order after Payment. Its application writers also
-  // serialize Event, applied-version and reservation-witness changes here.
   const [order] = await tx
     .select()
     .from(provisioningOrders)
@@ -321,8 +316,6 @@ export async function verifyProvisioningDelivery(
   )
     throw new Error("Supplier delivery evidence is not authoritative");
 
-  // Discover identities under the Order lock. These reads are hints until the
-  // exact operation rows have been locked below.
   const [eventHint] = await tx
     .select({ operationId: provisioningEvents.operationId })
     .from(provisioningEvents)
@@ -413,8 +406,6 @@ export async function verifyProvisioningDelivery(
   )
     throw new Error("Supplier delivery evidence is not authoritative");
 
-  // Event and version-set reads remain ordinary MVCC reads under the owning
-  // Order lock. Event writers take that Order before mutating either witness.
   const [event] = await tx
     .select()
     .from(provisioningEvents)

@@ -35,9 +35,12 @@ const labels: Record<Slot, string> = {
   follow_up_1: "Follow up 1",
   follow_up_2: "Follow up 2",
 };
+const jobPollIntervalMs = 1_500;
+const jobDeadlineGraceMs = 5_000;
+const jobPollFallbackMs = 120_000;
 const key = () => crypto.randomUUID();
 const isCurrent = (api: ReturnType<typeof useWorkspaceApi>) =>
-  api.isCurrent?.() !== false;
+  api.isCurrent?.() === true;
 const errorText = (error: unknown) =>
   error instanceof Error
     ? error.message
@@ -141,6 +144,9 @@ type ValidationStatus = {
 };
 type JobStatus = {
   id: string;
+  kind: "generation" | "context_review" | "validation";
+  draftId: string | null;
+  requestId: string;
   state: string;
   attemptCount?: number;
   cycle?: number;
@@ -167,6 +173,7 @@ export function OutboundStudio({
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const resumableContextId = searchParams.get("contextId");
+  const resumableJobId = searchParams.get("jobId");
   const draftId = path.split("/")[3] || null;
   const validationScope = JSON.stringify([
     workspace.id,
@@ -178,6 +185,13 @@ export function OutboundStudio({
   const draftRequestNumber = useRef(0);
   const formRequestNumber = useRef(0);
   const mounted = useRef(true);
+  const activeJob = useRef<{
+    id: string;
+    session: number;
+    routeScope: string;
+  } | null>(null);
+  const jobSession = useRef(0);
+  const autoResumedJobId = useRef<string | null>(null);
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [briefs, setBriefs] = useState<Resource<Brief>[]>([]);
   const [prospects, setProspects] = useState<Resource<Prospect>[]>([]);
@@ -238,6 +252,7 @@ export function OutboundStudio({
   const [validationCycle, setValidationCycle] = useState(1);
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
   const [jobState, setJobState] = useState<JobStatus | null>(null);
+  const [jobTimedOut, setJobTimedOut] = useState(false);
   const [quote, setQuote] = useState<PendingQuote | null>(null);
   const [alternativeBriefId, setAlternativeBriefId] = useState("");
   const [alternativeProspectId, setAlternativeProspectId] = useState("");
@@ -253,8 +268,31 @@ export function OutboundStudio({
   const [exportSlot, setExportSlot] = useState<Slot>("initial");
   const [copied, setCopied] = useState(false);
   const [copyFallback, setCopyFallback] = useState("");
+  const routeScope = JSON.stringify([
+    path,
+    workspace.status,
+    workspace.actorId,
+    workspace.id,
+    workspace.generation,
+  ]);
+  const routeScopeRef = useRef(routeScope);
+  routeScopeRef.current = routeScope;
 
   const fresh = useCallback(() => mounted.current && isCurrent(api), [api]);
+  const hasPendingJob = Boolean(
+    resumableJobId ||
+      (jobState &&
+        !["succeeded", "blocked", "failed", "cancelled"].includes(
+          jobState.state,
+        )),
+  );
+  const blockNewJob = () => {
+    if (!hasPendingJob) return false;
+    setError(
+      "Check the current job status before starting another job for this draft.",
+    );
+    return true;
+  };
   const get = useCallback(
     <T,>(pathValue: string) => api.request<T>(`${API}${pathValue}`),
     [api],
@@ -272,6 +310,16 @@ export function OutboundStudio({
       const next = new URLSearchParams(search);
       if (contextId) next.set("contextId", contextId);
       else next.delete("contextId");
+      const query = next.toString();
+      router.replace(query ? `${path}?${query}` : path, { scroll: false });
+    },
+    [path, router, search],
+  );
+  const setJobPointer = useCallback(
+    (jobId: string | null) => {
+      const next = new URLSearchParams(search);
+      if (jobId) next.set("jobId", jobId);
+      else next.delete("jobId");
       const query = next.toString();
       router.replace(query ? `${path}?${query}` : path, { scroll: false });
     },
@@ -631,28 +679,111 @@ export function OutboundStudio({
   };
 
   const pollJob = useCallback(
-    async (jobId: string, done?: () => Promise<void>) => {
-      setJobState({ id: jobId, state: "queued" });
-      for (let attempt = 0; attempt < 45; attempt += 1) {
-        if (!fresh()) return;
-        const next = await get<JobStatus>(`/jobs/${jobId}`);
-        if (!fresh()) return;
+    async (
+      jobId: string,
+      done: (job: JobStatus) => Promise<void>,
+      session: number,
+      expectedContextId?: string,
+    ) => {
+      const startedAt = Date.now();
+      let stopAt = startedAt + jobPollFallbackMs + jobDeadlineGraceMs;
+      let checkedOwner = false;
+      const sessionIsCurrent = () =>
+        fresh() &&
+        activeJob.current?.id === jobId &&
+        activeJob.current.session === session &&
+        activeJob.current.routeScope === routeScopeRef.current;
+      setJobTimedOut(false);
+      while (sessionIsCurrent()) {
+        const next = await get<JobStatus>(`/jobs/${encodeURIComponent(jobId)}`);
+        if (!sessionIsCurrent()) return false;
+        if (next.id !== jobId)
+          throw new Error("The saved job status did not match this request.");
+        if (!checkedOwner) {
+          if (next.kind === "context_review") {
+            const contextId = expectedContextId ?? resumableContextId;
+            if (!contextId || next.draftId !== null)
+              throw new Error(
+                "This saved job does not belong to the open context.",
+              );
+            const owner = await get<ValidationStatus>(
+              `/validations/${encodeURIComponent(next.requestId)}`,
+            );
+            if (
+              !sessionIsCurrent() ||
+              owner.identity.workspaceId !== workspace.id ||
+              owner.identity.contextId !== contextId
+            )
+              throw new Error(
+                "This saved job does not belong to the open context.",
+              );
+          } else {
+            if (!draftId || next.draftId !== draftId)
+              throw new Error(
+                "This saved job does not belong to the open draft.",
+              );
+          }
+          checkedOwner = true;
+          const serverDeadline = next.deadline
+            ? Date.parse(next.deadline)
+            : NaN;
+          if (Number.isFinite(serverDeadline))
+            stopAt = Math.min(
+              startedAt + jobPollFallbackMs + jobDeadlineGraceMs,
+              serverDeadline + jobDeadlineGraceMs,
+            );
+        }
+        if (!sessionIsCurrent()) return false;
         setJobState(next);
         if (
           ["succeeded", "blocked", "failed", "cancelled"].includes(next.state)
         ) {
-          if (done) await done();
-          return;
+          await done(next);
+          if (sessionIsCurrent()) {
+            setJobPointer(null);
+            setJobTimedOut(false);
+          }
+          return true;
+        }
+        const remainingMs = stopAt - Date.now();
+        if (remainingMs <= 0) {
+          if (sessionIsCurrent()) setJobTimedOut(true);
+          return false;
         }
         await new Promise((resolve) =>
-          window.setTimeout(resolve, Math.min(900 + attempt * 100, 2500)),
+          window.setTimeout(resolve, Math.min(jobPollIntervalMs, remainingMs)),
         );
       }
+      return false;
     },
-    [fresh, get],
+    [draftId, fresh, get, resumableContextId, setJobPointer, workspace.id],
+  );
+  const trackJob = useCallback(
+    async (
+      jobId: string,
+      done: (job: JobStatus) => Promise<void>,
+      expectedContextId?: string,
+    ) => {
+      if (activeJob.current) return false;
+      const session = ++jobSession.current;
+      activeJob.current = {
+        id: jobId,
+        session,
+        routeScope: routeScopeRef.current,
+      };
+      autoResumedJobId.current = jobId;
+      setJobPointer(jobId);
+      try {
+        return await pollJob(jobId, done, session, expectedContextId);
+      } finally {
+        if (activeJob.current?.session === session) activeJob.current = null;
+      }
+    },
+    [pollJob, setJobPointer],
   );
 
   const reviewContext = async (target: Context) => {
+    if (blockNewJob()) return;
     if (!capabilities?.reviewEnabled) {
       setError(
         "Context review is unavailable. Saved inputs are still available.",
@@ -668,10 +799,15 @@ export function OutboundStudio({
       );
       const jobId = admission.job?.id ?? admission.jobId ?? admission.id;
       if (!jobId) throw new Error("Review request did not return a job ID.");
-      await pollJob(jobId, async () => {
-        const latest = await get<Context>(`/contexts/${target.id}`);
-        if (fresh()) setContext(latest);
-      });
+      const completed = await trackJob(
+        jobId,
+        async () => {
+          const latest = await get<Context>(`/contexts/${target.id}`);
+          if (fresh()) setContext(latest);
+        },
+        target.id,
+      );
+      if (!completed) return;
       const latest = await get<Context>(`/contexts/${target.id}`);
       if (fresh()) {
         setContext(latest);
@@ -911,52 +1047,55 @@ export function OutboundStudio({
     }
   };
 
-  const reloadDraft = async (
-    options: {
-      discardDirty?: boolean;
-      savedSlot?: Slot;
-      savedText?: string;
-    } = {},
-  ) => {
-    if (!draftId) return;
-    const requestId = ++draftRequestNumber.current;
-    const [loaded, page] = await Promise.all([
-      get<DraftLoad>(`/drafts/${draftId}`),
-      get<CursorPage<HistoryItem>>(`/drafts/${draftId}/history?limit=30`),
-    ]);
-    if (requestId !== draftRequestNumber.current || !fresh()) return;
-    const previousDraft = draftLoadRef.current;
-    const currentText = messageTextRef.current;
-    const mergedText = Object.fromEntries(
-      slotsByMode[loaded.draft.mode].map((typedSlot) => {
-        const revision = loaded.draft.selected[typedSlot];
-        const current = currentText[typedSlot] ?? "";
-        const previousSaved =
-          previousDraft?.draft.selected[typedSlot]?.text ?? "";
-        const submittedAndUnchanged =
-          options.savedSlot === typedSlot && current === options.savedText;
-        const preserveLocal =
-          !options.discardDirty &&
-          !submittedAndUnchanged &&
-          previousDraft !== null &&
-          current !== previousSaved;
-        return [typedSlot, preserveLocal ? current : (revision?.text ?? "")];
-      }),
-    ) as Partial<Record<Slot, string>>;
-    setDraftLoad(loaded);
-    draftLoadRef.current = loaded;
-    setHistory(page.items);
-    setHistoryCursor(page.nextCursor);
-    messageTextRef.current = mergedText;
-    setMessageText(mergedText);
-    setServerVersionText({});
-    setValidation(null);
-    setValidationTarget(null);
-    setValidationId(null);
-    setValidationStatus(null);
-    setValidationCycle(1);
-    setAcknowledged([]);
-  };
+  const reloadDraft = useCallback(
+    async (
+      options: {
+        discardDirty?: boolean;
+        savedSlot?: Slot;
+        savedText?: string;
+      } = {},
+    ) => {
+      if (!draftId) return;
+      const requestId = ++draftRequestNumber.current;
+      const [loaded, page] = await Promise.all([
+        get<DraftLoad>(`/drafts/${draftId}`),
+        get<CursorPage<HistoryItem>>(`/drafts/${draftId}/history?limit=30`),
+      ]);
+      if (requestId !== draftRequestNumber.current || !fresh()) return;
+      const previousDraft = draftLoadRef.current;
+      const currentText = messageTextRef.current;
+      const mergedText = Object.fromEntries(
+        slotsByMode[loaded.draft.mode].map((typedSlot) => {
+          const revision = loaded.draft.selected[typedSlot];
+          const current = currentText[typedSlot] ?? "";
+          const previousSaved =
+            previousDraft?.draft.selected[typedSlot]?.text ?? "";
+          const submittedAndUnchanged =
+            options.savedSlot === typedSlot && current === options.savedText;
+          const preserveLocal =
+            !options.discardDirty &&
+            !submittedAndUnchanged &&
+            previousDraft !== null &&
+            current !== previousSaved;
+          return [typedSlot, preserveLocal ? current : (revision?.text ?? "")];
+        }),
+      ) as Partial<Record<Slot, string>>;
+      setDraftLoad(loaded);
+      draftLoadRef.current = loaded;
+      setHistory(page.items);
+      setHistoryCursor(page.nextCursor);
+      messageTextRef.current = mergedText;
+      setMessageText(mergedText);
+      setServerVersionText({});
+      setValidation(null);
+      setValidationTarget(null);
+      setValidationId(null);
+      setValidationStatus(null);
+      setValidationCycle(1);
+      setAcknowledged([]);
+    },
+    [draftId, fresh, get],
+  );
 
   const reloadCurrentPreservingText = async () => {
     if (!draftId) return;
@@ -1059,29 +1198,154 @@ export function OutboundStudio({
     }
   };
 
-  const identityFor = (slot: Slot): ValidationIdentity | null => {
-    if (!draftLoad || !capabilities?.validatorVersion) return null;
-    const selected = draftLoad.draft.selected[slot];
-    if (!selected) return null;
-    const modeSlots = slotsByMode[draftLoad.draft.mode];
-    const index = modeSlots.indexOf(slot);
-    const preceding = modeSlots
-      .slice(0, index)
-      .map((prior) => draftLoad.draft.selected[prior]?.id);
-    if (preceding.some((id) => !id)) return null;
-    return {
-      workspaceId: draftLoad.draft.workspaceId,
-      draftId: draftLoad.draft.id,
-      slot,
-      textRevisionId: selected.id,
-      contextId: draftLoad.context.id,
-      contextReviewVersion: draftLoad.context.reviewVersion,
-      precedingRevisionIds: preceding as string[],
-      validatorVersion: capabilities.validatorVersion,
-    };
+  const identityFor = useCallback(
+    (slot: Slot): ValidationIdentity | null => {
+      if (!draftLoad || !capabilities?.validatorVersion) return null;
+      const selected = draftLoad.draft.selected[slot];
+      if (!selected) return null;
+      const modeSlots = slotsByMode[draftLoad.draft.mode];
+      const index = modeSlots.indexOf(slot);
+      const preceding = modeSlots
+        .slice(0, index)
+        .map((prior) => draftLoad.draft.selected[prior]?.id);
+      if (preceding.some((id) => !id)) return null;
+      return {
+        workspaceId: draftLoad.draft.workspaceId,
+        draftId: draftLoad.draft.id,
+        slot,
+        textRevisionId: selected.id,
+        contextId: draftLoad.context.id,
+        contextReviewVersion: draftLoad.context.reviewVersion,
+        precedingRevisionIds: preceding as string[],
+        validatorVersion: capabilities.validatorVersion,
+      };
+    },
+    [capabilities?.validatorVersion, draftLoad],
+  );
+
+  const finishResumedJob = useCallback(
+    async (job: JobStatus) => {
+      if (job.kind === "generation") {
+        await reloadDraft();
+        return;
+      }
+      const status = await get<ValidationStatus>(
+        `/validations/${encodeURIComponent(job.requestId)}`,
+      );
+      if (!fresh() || status.id !== job.requestId) return;
+      if (job.kind === "context_review") {
+        if (
+          !resumableContextId ||
+          status.identity.workspaceId !== workspace.id ||
+          status.identity.contextId !== resumableContextId
+        )
+          throw new Error("The saved review does not match this context.");
+        const latest = await get<Context>(
+          `/contexts/${encodeURIComponent(resumableContextId)}`,
+        );
+        if (fresh() && latest.id === resumableContextId) {
+          setContext(latest);
+          setNotice(
+            latest.status === "clear"
+              ? "Context review is clear. Confirm it to continue."
+              : `Context review: ${latest.status}.`,
+          );
+        }
+        return;
+      }
+      const currentIdentity = identityFor(status.identity.slot);
+      if (
+        !currentIdentity ||
+        !sameValidationIdentity(status.identity, currentIdentity)
+      )
+        throw new Error("The saved validation does not match this revision.");
+      setValidationTarget({
+        identity: currentIdentity,
+        scope: validationScope,
+      });
+      setValidation(status.result);
+      setValidationId(status.id);
+      setValidationStatus(status.status);
+      setValidationCycle(job.cycle ?? 1);
+      setAcknowledged([]);
+    },
+    [
+      fresh,
+      get,
+      identityFor,
+      reloadDraft,
+      resumableContextId,
+      validationScope,
+      workspace.id,
+    ],
+  );
+
+  useEffect(() => {
+    const active = activeJob.current;
+    if (!active) return;
+    if (
+      (resumableJobId && resumableJobId !== active.id) ||
+      active.routeScope !== routeScope
+    ) {
+      activeJob.current = null;
+      jobSession.current += 1;
+      setJobTimedOut(false);
+      setJobState(null);
+    }
+  }, [resumableJobId, routeScope]);
+
+  useEffect(() => {
+    if (!resumableJobId || autoResumedJobId.current === resumableJobId) return;
+    if (activeJob.current?.id === resumableJobId) return;
+    if (draftId && !draftLoad) return;
+    if (!draftId && (!resumableContextId || context?.id !== resumableContextId))
+      return;
+    autoResumedJobId.current = resumableJobId;
+    setBusy(true);
+    setError("");
+    void trackJob(resumableJobId, finishResumedJob)
+      .then((completed) => {
+        if (!completed && fresh())
+          setNotice("This job is still running. Check its status to continue.");
+      })
+      .catch((cause) => {
+        if (!fresh()) return;
+        setJobPointer(null);
+        setError(errorText(cause));
+      })
+      .finally(() => {
+        if (fresh()) setBusy(false);
+      });
+  }, [
+    context?.id,
+    draftId,
+    draftLoad,
+    finishResumedJob,
+    fresh,
+    resumableContextId,
+    resumableJobId,
+    setJobPointer,
+    trackJob,
+  ]);
+
+  const checkJobStatus = async () => {
+    const jobId = resumableJobId ?? jobState?.id;
+    if (!jobId) return;
+    setBusy(true);
+    setError("");
+    try {
+      const completed = await trackJob(jobId, finishResumedJob);
+      if (!completed && fresh())
+        setNotice("This job is still running. Check its status to continue.");
+    } catch (cause) {
+      if (fresh()) setError(errorText(cause));
+    } finally {
+      if (fresh()) setBusy(false);
+    }
   };
 
   const validate = async (slot: Slot) => {
+    if (blockNewJob()) return;
     const identity = identityFor(slot);
     if (!identity || !draftLoad) {
       setError(
@@ -1115,7 +1379,8 @@ export function OutboundStudio({
       const validationKey = admission.validationId;
       if (!jobId)
         throw new Error("Validation request did not return a job ID.");
-      await pollJob(jobId);
+      const completed = await trackJob(jobId, async () => {});
+      if (!completed) return;
       if (!validationKey)
         throw new Error(
           "Validation completed, but the API did not return its validation ID. Reload this draft before retrying.",
@@ -1123,6 +1388,8 @@ export function OutboundStudio({
       const status = await get<ValidationStatus>(
         `/validations/${validationKey}`,
       );
+      if (!sameValidationIdentity(status.identity, identity))
+        throw new Error("The saved validation does not match this revision.");
       if (fresh()) {
         setValidation(status.result);
         setValidationId(status.id);
@@ -1139,6 +1406,7 @@ export function OutboundStudio({
   };
 
   const retryValidation = async (slot: Slot) => {
+    if (blockNewJob()) return;
     const identity = identityFor(slot);
     if (
       !identity ||
@@ -1156,10 +1424,13 @@ export function OutboundStudio({
       );
       const jobId = admission.job?.id ?? admission.jobId ?? admission.id;
       if (!jobId) throw new Error("Retry request did not return a job ID.");
-      await pollJob(jobId);
+      const completed = await trackJob(jobId, async () => {});
+      if (!completed) return;
       const status = await get<ValidationStatus>(
         `/validations/${admission.validationId ?? validationId}`,
       );
+      if (!sameValidationIdentity(status.identity, identity))
+        throw new Error("The saved validation does not match this revision.");
       if (fresh()) {
         setValidation(status.result);
         setValidationId(status.id);
@@ -1204,6 +1475,7 @@ export function OutboundStudio({
   };
 
   const requestQuote = async (operation: "whole_set" | "slot", slot?: Slot) => {
+    if (blockNewJob()) return;
     if (!draftLoad || !capabilities?.generationEnabled) return;
     setBusy(true);
     setError("");
@@ -1222,6 +1494,7 @@ export function OutboundStudio({
   };
 
   const generate = async (operation: "whole_set" | "slot", slot?: Slot) => {
+    if (blockNewJob()) return;
     if (!draftLoad || !capabilities?.generationEnabled) return;
     if (
       !quote ||
@@ -1252,9 +1525,10 @@ export function OutboundStudio({
       const jobId = admission.job?.id ?? admission.jobId ?? admission.id;
       if (!jobId)
         throw new Error("Generation request did not return a job ID.");
-      await pollJob(jobId, async () => {
+      const completed = await trackJob(jobId, async () => {
         await reloadDraft();
       });
+      if (!completed) return;
       await reloadDraft();
     } catch (cause) {
       if (fresh()) setError(errorText(cause));
@@ -1688,6 +1962,7 @@ export function OutboundStudio({
             <ContextPanel
               context={context}
               busy={busy}
+              jobPending={hasPendingJob}
               validatorVersion={capabilities?.validatorVersion}
               choices={resolutionChoices}
               replacements={replacementText}
@@ -1876,6 +2151,7 @@ export function OutboundStudio({
             <ContextPanel
               context={context}
               busy={busy}
+              jobPending={hasPendingJob}
               validatorVersion={capabilities?.validatorVersion}
               choices={resolutionChoices}
               replacements={replacementText}
@@ -1996,6 +2272,7 @@ export function OutboundStudio({
                   <Button
                     disabled={
                       busy ||
+                      hasPendingJob ||
                       !selected ||
                       unsaved ||
                       !capabilities?.reviewEnabled
@@ -2006,7 +2283,10 @@ export function OutboundStudio({
                   </Button>
                   <Button
                     disabled={
-                      busy || !capabilities?.generationEnabled || unsaved
+                      busy ||
+                      hasPendingJob ||
+                      !capabilities?.generationEnabled ||
+                      unsaved
                     }
                     onClick={() => void requestQuote("slot", slot)}
                   >
@@ -2020,7 +2300,10 @@ export function OutboundStudio({
                       </p>
                       <Button
                         disabled={
-                          busy || !capabilities?.generationEnabled || unsaved
+                          busy ||
+                          hasPendingJob ||
+                          !capabilities?.generationEnabled ||
+                          unsaved
                         }
                         onClick={() => void generate("slot", slot)}
                       >
@@ -2032,7 +2315,10 @@ export function OutboundStudio({
                     <>
                       <Button
                         disabled={
-                          busy || !capabilities?.generationEnabled || unsaved
+                          busy ||
+                          hasPendingJob ||
+                          !capabilities?.generationEnabled ||
+                          unsaved
                         }
                         onClick={() => void requestQuote("whole_set")}
                       >
@@ -2047,6 +2333,7 @@ export function OutboundStudio({
                           <Button
                             disabled={
                               busy ||
+                              hasPendingJob ||
                               !capabilities?.generationEnabled ||
                               unsaved
                             }
@@ -2101,7 +2388,7 @@ export function OutboundStudio({
                     {selectedValidationStatus === "unavailable" &&
                       selectedValidationId && (
                         <Button
-                          disabled={busy}
+                          disabled={busy || hasPendingJob}
                           onClick={() => void retryValidation(slot)}
                         >
                           Retry this review
@@ -2172,6 +2459,16 @@ export function OutboundStudio({
               {jobState.attemptCount !== undefined
                 ? ` · attempt ${jobState.attemptCount}`
                 : ""}
+              {jobTimedOut && (
+                <>
+                  <p>
+                    This job is still running. Its status is saved in this URL.
+                  </p>
+                  <Button disabled={busy} onClick={() => void checkJobStatus()}>
+                    Check status
+                  </Button>
+                </>
+              )}
             </div>
           )}
           <section className={styles.stickyActions}>
@@ -2282,6 +2579,7 @@ function Field({
 function ContextPanel({
   context,
   busy,
+  jobPending,
   validatorVersion,
   choices,
   replacements,
@@ -2293,6 +2591,7 @@ function ContextPanel({
 }: {
   context: Context & { reviewFindings?: readonly Finding[] };
   busy: boolean;
+  jobPending: boolean;
   validatorVersion?: string;
   choices: Record<string, string>;
   replacements: Record<string, string>;
@@ -2400,7 +2699,7 @@ function ContextPanel({
         </section>
       ) : null}
       {context.status === "pending" || context.status === "unavailable" ? (
-        <Button disabled={busy} onClick={onReview}>
+        <Button disabled={busy || jobPending} onClick={onReview}>
           {context.status === "unavailable"
             ? "Retry context review"
             : "Review context"}

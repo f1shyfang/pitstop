@@ -231,9 +231,7 @@ export async function getMetaOAuthCallback(
           ? data.workspaceId
           : null;
     }
-  } catch {
-    /* return a fixed restart destination */
-  }
+  } catch {}
   const appOrigin = process.env.APP_ORIGIN;
   if (!appOrigin || !/^https:\/\//.test(appOrigin))
     return new Response(null, {

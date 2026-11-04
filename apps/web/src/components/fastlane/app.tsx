@@ -61,6 +61,7 @@ export default function Slowlane() {
   } | null>(null);
   const toastSequence = useRef(0);
   const visibleToastScope = toastScope(identity);
+  const previousToastScope = useRef(visibleToastScope);
   const notify = (message: string) =>
     setToast({
       id: ++toastSequence.current,
@@ -81,17 +82,12 @@ export default function Slowlane() {
     document.getElementById("v2-main")?.scrollTo(0, 0);
     document.title = `${path === "/" || path === "/home" ? "Home" : path.split("/").filter(Boolean).pop()?.replaceAll("-", " ") || "Home"} · Slowlane`;
   }, [path]);
-  // Reset shell-local overlays whenever the authoritative workspace scope changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: these values intentionally act as a change key.
   useEffect(() => {
+    if (previousToastScope.current === visibleToastScope) return;
+    previousToastScope.current = visibleToastScope;
     setMenu("");
     setMobile(false);
-  }, [
-    identity.actor?.id,
-    identity.generation,
-    identity.selectedWorkspace?.id,
-    identity.status,
-  ]);
+  }, [visibleToastScope]);
   useEffect(() => {
     if (toast && toast.scope !== visibleToastScope) setToast(null);
   }, [toast, visibleToastScope]);

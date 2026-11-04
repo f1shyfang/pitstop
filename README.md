@@ -43,11 +43,39 @@ pnpm test
 pnpm build
 ```
 
+## Verification skills
+
+Use the project-local [verify-slowlane skill](.cursor/skills/verify-slowlane/SKILL.md) to launch an isolated app and drive real browser journeys. Ask your agent to load that file, then select a recipe from its [feature map](.cursor/skills/verify-slowlane/features/README.md).
+
+The recipes cover landing/auth navigation, workspace identity, Relay chat, Studio/Library, campaign review and approval, and Publishing scheduling with Calendar persistence. The [verification guide](docs/verification/README.md) explains setup, anonymous and authenticated runs, live Relay opt-in, synthetic producer prerequisites, evidence and cleanup.
+
+These journeys complement the quality checks above. The [existing Identity UI harness](apps/web/test-harness/README.md) uses mocked Clerk and API responses for component/layout regressions; use the verification skill for real Clerk sessions and application API/database proof.
+
+## Vercel deployments
+
+The `slowlane` Vercel project deploys `main` to production automatically.
+Automatic feature branch previews are disabled at the project level
+(`previewDeploymentsDisabled: true`) to conserve the build allowance. Opening a
+PR, marking it ready for review, or pushing more commits does not request a preview.
+
+When a PR is ready to merge, create a preview manually:
+
+1. Open the `slowlane` project in Vercel and select **Deployments → Create Deployment**.
+2. Enter the PR's full feature branch name (for example, `MichaelF/my-feature`)
+   or its latest commit SHA, selecting the feature branch configuration if prompted.
+3. Confirm the target is **Preview**, then create the deployment and test its URL.
+4. If the PR changes, manually deploy the new commit when it is ready to test again.
+5. Merge the reviewed PR into `main` to trigger the automatic production deployment.
+
+Use [Vercel's Git-reference deployment workflow](https://vercel.com/docs/git#creating-a-deployment-from-a-git-reference)
+to build the pushed PR code. The preview policy is a live project setting and
+also covers existing branches; no separate staging or preview branch is required.
+
 ## Fastlane replica
 
-Open `/home` (or `/`) after starting the web app. The replica includes Home and chats, Strategy and calendar, campaign planning, Studio's 46 format entries and creation forms, the 24-post Library, Influencers, Radar, Analytics, all Brand tabs, referrals, Support, and Settings.
+Open `/home` (or `/`) after starting the web app. The replica includes Home and chats, Strategy and calendar, campaign planning, Studio's format catalog and creation forms, Library, Influencers, Radar, Analytics, all Brand tabs, referrals, Support, and Settings.
 
-The UI reproduces the observed `harbourhack` workspace with 610 credits and an ended plan. Brand edits, captions, preferences, and other supported local edits use browser storage. The workspace fixture is independent of your signed-in Fastlane account. Media generation, social publication, billing, invitations, and account-security actions require live integrations; the interface identifies those boundaries rather than executing them.
+The captured `harbourhack` workspace, 610-credit balance and 24-post Library are historical visual references, not seed data for a fresh database. Authenticated verification creates its workspace and application records through the UI. Campaign review, approval and scheduling use persisted backend state; external account, Billing and ready-media prerequisites for the isolated scheduling proof are explicitly synthetic. See the verification guide for what each journey proves.
 
 Captured media origins are recorded in `apps/web/public/media/PROVENANCE.json`. The app's product and visual-system records are `apps/web/PRODUCT.md` and `apps/web/DESIGN.md`.
 

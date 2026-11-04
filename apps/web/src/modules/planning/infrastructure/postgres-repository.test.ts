@@ -911,7 +911,7 @@ describe("Planning campaign organic account references", () => {
         accountRefs: selected.map((reference) => ({
           kind: reference.kind,
           id: reference.id,
-          source_version: reference.sourceVersion,
+          sourceVersion: reference.sourceVersion,
         })),
       });
 
@@ -941,7 +941,7 @@ describe("Planning campaign organic account references", () => {
         accountRefs: selected.map((reference) => ({
           kind: reference.kind,
           id: reference.id,
-          source_version: reference.sourceVersion,
+          sourceVersion: reference.sourceVersion,
         })),
       });
     } finally {

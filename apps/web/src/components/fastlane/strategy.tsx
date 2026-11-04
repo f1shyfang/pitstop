@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useWorkspaceApi } from "@/lib/client/api-fetch";
+import type { BrandProfile } from "@/modules/brand/domain/model";
 import {
   idempotencyKey,
   usePlanningFetch,
@@ -564,6 +566,7 @@ function Planner({
   notify: (s: string) => void;
 }) {
   const planningFetch = usePlanningFetch();
+  const { request: workspaceRequest } = useWorkspaceApi();
   const { generation, workspaceId, isCurrent } = usePlanningWorkspace();
   const generationRef = useRef(generation);
   const angleRequestRevisionRef = useRef(0);
@@ -628,6 +631,8 @@ function Planner({
     paid: [],
   });
   const [busy, setBusy] = useState(false);
+  const [transitioning, setTransitioning] = useState(false);
+  const transitionPending = useRef(false);
   const [error, setError] = useState("");
   const activeScopeRef = useRef({
     generation,
@@ -767,8 +772,6 @@ function Planner({
           anglePageCursorByIdRef.current.set(angle.id, cursor);
         anglesRef.current = merged;
         setAngles(merged);
-        // Advance by the server cursor even if this page contains only IDs
-        // already loaded from a post-create refresh or an overlapping page.
         if (!preserveCursor) setNextAngleCursor(result.nextCursor ?? null);
         setLoadedAngleScopeKey(angleScopeKey(scope));
         return result.items;
@@ -1081,14 +1084,41 @@ function Planner({
   const mutateTransition = async (
     action: "review" | "approve" | "revise" | "archive",
   ) => {
-    if (!campaign) return;
-    let transitionFrom = campaign;
-    if (action === "review") {
-      const saved = await save(5);
-      if (!saved) return;
-      transitionFrom = saved;
-    }
+    if (!campaign || transitionPending.current) return;
+    transitionPending.current = true;
+    setTransitioning(true);
+    const requestGeneration = generation;
+    const current = () =>
+      mountedRef.current &&
+      isCurrent(requestGeneration) &&
+      activeScopeRef.current.workspaceId === workspaceId &&
+      activeScopeRef.current.campaignId === campaign.id;
     try {
+      let transitionFrom = campaign;
+      let brandRef:
+        | { kind: "current"; expectedKnowledgeRevision: number }
+        | undefined;
+      if (action === "review") {
+        const saved = await save(5);
+        if (!saved || !current()) return;
+        transitionFrom = saved;
+        const profile = await workspaceRequest<
+          Pick<BrandProfile, "workspaceId" | "revision">
+        >("/api/brand/:workspaceId/profile");
+        if (!current()) return;
+        if (
+          profile.workspaceId !== workspaceId ||
+          !Number.isSafeInteger(profile.revision) ||
+          profile.revision < 0
+        )
+          throw new Error(
+            "The current Brand kit could not be loaded. Try again.",
+          );
+        brandRef = {
+          kind: "current",
+          expectedKnowledgeRevision: profile.revision,
+        };
+      }
       const result = await planningFetch<{
         campaign: Campaign;
         brief?: unknown;
@@ -1097,11 +1127,13 @@ function Planner({
         headers: { "Idempotency-Key": idempotencyKey() },
         body: JSON.stringify({
           expectedVersion: transitionFrom.version,
+          ...(brandRef ? { brandRef } : {}),
           ...(action === "approve"
             ? { briefId: transitionFrom.reviewBriefId }
             : {}),
         }),
       });
+      if (!current()) return;
       if (action === "archive") router.push("/strategy");
       else {
         setCampaign(result.campaign);
@@ -1119,11 +1151,15 @@ function Planner({
               : "Campaign archived.",
       );
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : `Could not ${action} campaign.`,
-      );
+      if (current())
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : `Could not ${action} campaign.`,
+        );
+    } finally {
+      transitionPending.current = false;
+      if (mountedRef.current) setTransitioning(false);
     }
   };
 
@@ -2208,6 +2244,7 @@ function Planner({
                   <Button onClick={() => void save(5)}>Save draft</Button>
                   <Button
                     className="dark"
+                    disabled={busy || transitioning}
                     onClick={() => void mutateTransition("review")}
                   >
                     Submit brief for review

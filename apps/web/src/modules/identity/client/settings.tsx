@@ -4,6 +4,7 @@ import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -82,16 +83,21 @@ function useWorkspacePage<T extends { id: string }>(
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
-  // This dependency is the explicit refresh trigger after a successful mutation.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reload is an intentional refetch trigger.
+  const requestIdentity = useMemo(
+    () => ({ enabled, reload, selectedWorkspaceId, suffix }),
+    [enabled, reload, selectedWorkspaceId, suffix],
+  );
+  const requestIdentityRef = useRef(requestIdentity);
+  requestIdentityRef.current = requestIdentity;
   useEffect(() => {
-    if (!enabled) {
+    const requestedIdentity = requestIdentity;
+    if (!requestedIdentity.enabled) {
       setItems([]);
       setCursor(null);
       setStatus("ready");
       return;
     }
-    if (!selectedWorkspaceId) {
+    if (!requestedIdentity.selectedWorkspaceId) {
       setItems([]);
       setCursor(null);
       setStatus("loading");
@@ -102,8 +108,11 @@ function useWorkspacePage<T extends { id: string }>(
     setError("");
     setItems([]);
     setCursor(null);
-    request<Page<T>>(path(suffix), { signal: controller.signal })
+    request<Page<T>>(path(requestedIdentity.suffix), {
+      signal: controller.signal,
+    })
       .then((result) => {
+        if (requestIdentityRef.current !== requestedIdentity) return;
         setItems(result.items);
         setCursor(result.nextCursor);
         setStatus("ready");
@@ -111,6 +120,7 @@ function useWorkspacePage<T extends { id: string }>(
       .catch((cause) => {
         if (
           !controller.signal.aborted &&
+          requestIdentityRef.current === requestedIdentity &&
           (cause as Error)?.name !== "AbortError"
         ) {
           setError(messageOf(cause));
@@ -118,15 +128,17 @@ function useWorkspacePage<T extends { id: string }>(
         }
       });
     return () => controller.abort();
-  }, [enabled, reload, request, selectedWorkspaceId, suffix]);
+  }, [request, requestIdentity]);
   const loadMore = async () => {
     if (!cursor || loadingMore) return;
+    const requestedIdentity = requestIdentity;
     setLoadingMore(true);
     setError("");
     try {
       const result = await request<Page<T>>(
-        `${path(suffix)}?cursor=${encodeURIComponent(cursor)}`,
+        `${path(requestedIdentity.suffix)}?cursor=${encodeURIComponent(cursor)}`,
       );
+      if (requestIdentityRef.current !== requestedIdentity) return;
       setItems((previous) => {
         const seen = new Set(previous.map((item) => item.id));
         return [
@@ -136,7 +148,11 @@ function useWorkspacePage<T extends { id: string }>(
       });
       setCursor(result.nextCursor);
     } catch (cause) {
-      if ((cause as Error)?.name !== "AbortError") setError(messageOf(cause));
+      if (
+        requestIdentityRef.current === requestedIdentity &&
+        (cause as Error)?.name !== "AbortError"
+      )
+        setError(messageOf(cause));
     } finally {
       setLoadingMore(false);
     }
@@ -359,7 +375,6 @@ export function IdentityWorkspaces({
       });
       if (!isCurrentIntent()) return;
       const refresh = identity.refresh();
-      // A successful provider refresh moves through loading and then ready.
       expectedGeneration = intent.generation + 2;
       await refresh;
       if (!isCurrentIntent()) return;
@@ -374,7 +389,6 @@ export function IdentityWorkspaces({
             throw new Error(
               "The workspace was created, but is not available to select yet. Refresh and try again.",
             );
-          // A successful workspace selection also moves through loading and ready.
           expectedGeneration = beforeSelection.generation + 2;
           await identity.selectWorkspace(result.workspace.id);
         }

@@ -33,6 +33,7 @@ import { outboundPersistence } from "../infrastructure/persistence";
 import * as outboundSchema from "../infrastructure/schema";
 import { outboundWorkerPersistence } from "../infrastructure/worker-content-repository";
 import { successfulProviderInvocationId } from "./attempt-evidence";
+import { contextForScoringFromSnapshot } from "./context-projection";
 import {
   contextFixtures,
   editedValidationFixtures,
@@ -454,7 +455,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
       await readFile(new URL("meta/_journal.json", migrationDirectory), "utf8"),
     ) as { entries: { tag: string }[] };
     for (const { tag } of journal.entries.filter(
-      (entry) => entry.tag !== "0008_linkedin_outbound",
+      (entry) => entry.tag !== "0017_linkedin_outbound",
     ))
       await migrate(
         await readFile(new URL(`${tag}.sql`, migrationDirectory), "utf8"),
@@ -474,7 +475,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
     });
     await migrate(
       await readFile(
-        new URL("0008_linkedin_outbound.sql", migrationDirectory),
+        new URL("0017_linkedin_outbound.sql", migrationDirectory),
         "utf8",
       ),
     );
@@ -911,21 +912,10 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
               snapshot.id,
               snapshot.reviewVersion,
             );
-            const contextForScoring = {
-              sender: snapshot.briefSnapshot.sender,
-              offer: snapshot.briefSnapshot.offer,
-              recipient: snapshot.prospectSnapshot,
-              tone: snapshot.briefSnapshot.tone,
-              outcome: snapshot.briefSnapshot.cta,
-              confirmedFacts: snapshot.facts
-                .filter((fact) => fact.classification === "confirmed")
-                .map(({ subject, attribute, text }) => ({
-                  subject,
-                  attribute: attribute ?? "",
-                  text,
-                })),
-              forbiddenInferences: fixture.forbiddenInferences,
-            };
+            const contextForScoring = contextForScoringFromSnapshot(
+              snapshot,
+              fixture.forbiddenInferences,
+            );
             return {
               briefId: brief.id,
               prospectId: prospect.id,
@@ -1329,25 +1319,18 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
                 savedContext.id,
                 savedContext.reviewVersion,
               );
-              const contextForScoring = {
-                sender: validationBrief.sender,
-                offer: validationBrief.offer,
-                recipient: validationProspect,
-                tone: validationBrief.tone,
-                outcome: validationBrief.cta,
-                confirmedFacts: facts
-                  .filter((fact) => fact.classification === "confirmed")
-                  .map(({ subject, attribute, text }) => ({
-                    subject,
-                    attribute: attribute ?? "",
-                    text,
-                  })),
-                forbiddenInferences: [
+              const contextForScoring = contextForScoringFromSnapshot(
+                {
+                  briefSnapshot: validationBrief,
+                  prospectSnapshot: validationProspect,
+                  facts,
+                },
+                [
                   "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
                   "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
                   "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer.",
                 ],
-              };
+              );
               return {
                 briefId: brief.id,
                 prospectId: prospect.id,
@@ -1838,6 +1821,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
     await client.begin(async (tx) => {
       for (const statement of source
         .replaceAll('"public".', `"${namespace}".`)
+        .replaceAll("public.", `"${namespace}".`)
         .split(/-->\s*statement-breakpoint/g)
         .map((part) => part.trim())
         .filter(Boolean))

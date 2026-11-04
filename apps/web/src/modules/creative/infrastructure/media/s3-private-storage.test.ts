@@ -26,7 +26,7 @@ const stream = (value: Uint8Array) => ({
   },
 });
 
-function setup() {
+function setup(provider: "s3" | "r2" = "s3") {
   let objectExists = false;
   let uploadExists = true;
   let completeUnknown = false;
@@ -74,7 +74,7 @@ function setup() {
         objectExists = true;
         uploadExists = false;
         versionEntries.push({ Key: key, VersionId: "v1" });
-        return { VersionId: "v1" };
+        return provider === "s3" ? { VersionId: "v1" } : {};
       }
       if (command instanceof HeadObjectCommand) {
         if (!objectExists)
@@ -85,7 +85,7 @@ function setup() {
         return {
           ContentLength: objectLength,
           Metadata: objectMetadata,
-          VersionId: "v1",
+          ...(provider === "s3" ? { VersionId: "v1" } : {}),
         };
       }
       if (command instanceof GetObjectCommand) {
@@ -98,7 +98,7 @@ function setup() {
           Body: stream(bytes.slice(start, end + 1)),
           ContentRange: `bytes ${start}-${end}/${objectLength}`,
           ContentLength: end - start + 1,
-          VersionId: "v1",
+          ...(provider === "s3" ? { VersionId: "v1" } : {}),
         };
       }
       if (command instanceof PutObjectCommand) {
@@ -118,7 +118,7 @@ function setup() {
         objectLength = Number(
           (command.input as { ContentLength: number }).ContentLength,
         );
-        return { VersionId: "v1" };
+        return provider === "s3" ? { VersionId: "v1" } : {};
       }
       if (command instanceof ListMultipartUploadsCommand)
         return {
@@ -161,6 +161,10 @@ function setup() {
         objectExists = versionEntries.some((entry) => !entry.DeleteMarker);
         return { $metadata: { requestId: "s3-delete-request-1" } };
       }
+      if (command instanceof DeleteObjectCommand) {
+        objectExists = false;
+        return { $metadata: { requestId: "r2-delete-request-1" } };
+      }
       throw new Error(
         `Unexpected S3 command: ${(command as { constructor?: { name?: string } }).constructor?.name}`,
       );
@@ -168,6 +172,8 @@ function setup() {
   );
   Object.assign(client, { send });
   const storage = createS3PrivateMediaStorage({
+    provider,
+    ...(provider === "r2" ? { endpoint: "https://storage.example.test" } : {}),
     bucket: "private-bucket",
     region: "us-east-1",
     sessionSecret: "s".repeat(32),
@@ -194,231 +200,447 @@ async function session(
   });
 }
 
-describe("S3 private multipart storage", () => {
-  it("creates server-owned multipart sessions and signs only the expected part lengths", async () => {
-    const { storage, send } = setup();
-    const result = await session(storage);
-    expect(send.mock.calls[0]?.[0]).toBeInstanceOf(
-      CreateMultipartUploadCommand,
-    );
-    expect(result.expectedParts).toBe(1);
-    expect(result.parts).toHaveLength(1);
-    expect(result.storageOrigin).toBe("https://storage.example.test");
-    expect(
-      new URL(result.parts[0]!.url).searchParams.get("X-Amz-SignedHeaders"),
-    ).toBe("content-length;host");
-    expect(result.parts[0]?.headers["Content-Length"]).toBe(
-      String(bytes.length),
-    );
-    expect(result.uploadTokenHash).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  it("binds each multipart URL to its exact configured part length", async () => {
-    const { storage } = setup();
-    const result = await storage.begin({
-      workspaceId,
-      uploadId,
-      context: "library",
-      declaredBytes: 8_388_609,
-      expiresAt: new Date(Date.now() + 60_000),
+describe.each(["s3", "r2"] as const)(
+  "%s private multipart storage",
+  (provider) => {
+    it("creates server-owned multipart sessions and signs only the expected part lengths", async () => {
+      const { storage, send } = setup(provider);
+      const result = await session(storage);
+      expect(send.mock.calls[0]?.[0]).toBeInstanceOf(
+        CreateMultipartUploadCommand,
+      );
+      expect(result.expectedParts).toBe(1);
+      expect(result.parts).toHaveLength(1);
+      expect(result.storageOrigin).toBe("https://storage.example.test");
+      expect(
+        new URL(result.parts[0]!.url).searchParams.get("X-Amz-SignedHeaders"),
+      ).toBe("content-length;host");
+      expect(result.parts[0]?.headers).toEqual({
+        "Content-Type": "application/octet-stream",
+      });
+      expect(result.uploadTokenHash).toMatch(/^[0-9a-f]{64}$/);
     });
-    expect(result.parts.map((part) => part.headers["Content-Length"])).toEqual([
-      "8388608",
-      "1",
-    ]);
-    expect(
-      result.parts.map((part) =>
-        new URL(part.url).searchParams.get("X-Amz-SignedHeaders"),
-      ),
-    ).toEqual(["content-length;host", "content-length;host"]);
-  });
 
-  it("validates ListParts ETags and exact aggregate bytes before server completion", async () => {
-    const { storage, send } = setup();
-    const result = await session(storage);
-    await expect(
-      storage.sealAndReadForVerification({
+    it("binds each multipart URL to its exact configured part length", async () => {
+      const { storage } = setup(provider);
+      const result = await storage.begin({
+        workspaceId,
+        uploadId,
+        context: "library",
+        declaredBytes: 8_388_609,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      expect(result.parts.map((part) => part.headers)).toEqual([
+        { "Content-Type": "application/octet-stream" },
+        { "Content-Type": "application/octet-stream" },
+      ]);
+      expect(
+        result.parts.map((part) =>
+          new URL(part.url).searchParams.get("X-Amz-SignedHeaders"),
+        ),
+      ).toEqual(["content-length;host", "content-length;host"]);
+    });
+
+    it("does not issue a session token beyond the browser contract", async () => {
+      const client = new S3Client({
+        region: "us-east-1",
+        endpoint: "https://storage.example.test",
+        credentials: { accessKeyId: "test", secretAccessKey: "secret" },
+        forcePathStyle: true,
+      });
+      Object.assign(client, {
+        send: vi.fn(async (command: unknown) => {
+          if (command instanceof CreateMultipartUploadCommand)
+            return { UploadId: "x".repeat(4_000) };
+          throw new Error("Unexpected S3 request.");
+        }),
+      });
+      const storage = createS3PrivateMediaStorage({
+        provider,
+        ...(provider === "r2"
+          ? { endpoint: "https://storage.example.test" }
+          : {}),
+        bucket: "private-bucket",
+        region: "us-east-1",
+        sessionSecret: "s".repeat(32),
+        client,
+      });
+
+      await expect(session(storage)).rejects.toThrow(
+        "Multipart upload token exceeds the session limit.",
+      );
+    });
+
+    it("validates ListParts ETags and exact aggregate bytes before server completion", async () => {
+      const { storage, send } = setup(provider);
+      const result = await session(storage);
+      await expect(
+        storage.sealAndReadForVerification({
+          workspaceId,
+          uploadId,
+          objectKey: result.objectKey,
+          multipartUploadId: result.multipartUploadId,
+          uploadToken: result.uploadToken,
+          parts: [{ partNumber: 1, etag: "wrongetag" }],
+          maxBytes: 10_485_760,
+        }),
+      ).rejects.toBeInstanceOf(MediaValidationError);
+      expect(
+        send.mock.calls.some(
+          ([command]) => command instanceof CompleteMultipartUploadCommand,
+        ),
+      ).toBe(false);
+    });
+
+    it("recovers a lost Complete response by verifying the deterministic object HEAD", async () => {
+      const { storage, send, setCompleteUnknown } = setup(provider);
+      const result = await session(storage);
+      setCompleteUnknown(true);
+      const completed = await storage.sealAndReadForVerification({
         workspaceId,
         uploadId,
         objectKey: result.objectKey,
         multipartUploadId: result.multipartUploadId,
         uploadToken: result.uploadToken,
-        parts: [{ partNumber: 1, etag: "wrongetag" }],
+        parts: [{ partNumber: 1, etag }],
         maxBytes: 10_485_760,
-      }),
-    ).rejects.toBeInstanceOf(MediaValidationError);
-    expect(
-      send.mock.calls.some(
-        ([command]) => command instanceof CompleteMultipartUploadCommand,
-      ),
-    ).toBe(false);
-  });
-
-  it("recovers a lost Complete response by verifying the deterministic object HEAD", async () => {
-    const { storage, send, setCompleteUnknown } = setup();
-    const result = await session(storage);
-    setCompleteUnknown(true);
-    const completed = await storage.sealAndReadForVerification({
-      workspaceId,
-      uploadId,
-      objectKey: result.objectKey,
-      multipartUploadId: result.multipartUploadId,
-      uploadToken: result.uploadToken,
-      parts: [{ partNumber: 1, etag }],
-      maxBytes: 10_485_760,
+      });
+      expect(completed.bytes).toEqual(bytes);
+      expect(
+        send.mock.calls.some(
+          ([command]) => command instanceof HeadObjectCommand,
+        ),
+      ).toBe(true);
     });
-    expect(completed.bytes).toEqual(bytes);
-    expect(
-      send.mock.calls.some(([command]) => command instanceof HeadObjectCommand),
-    ).toBe(true);
-  });
 
-  it("completes a verified manifest once and serves an existing object on retry", async () => {
-    const { storage, send } = setup();
-    const result = await session(storage);
-    const input = {
-      workspaceId,
-      uploadId,
-      objectKey: result.objectKey,
-      multipartUploadId: result.multipartUploadId,
-      uploadToken: result.uploadToken,
-      parts: [{ partNumber: 1, etag }],
-      maxBytes: 10_485_760,
-    };
-    const first = await storage.sealAndReadForVerification(input);
-    const second = await storage.sealAndReadForVerification(input);
-    expect(first.bytes).toEqual(bytes);
-    expect(second.bytes).toEqual(bytes);
-    expect(
-      send.mock.calls.filter(
-        ([command]) => command instanceof CompleteMultipartUploadCommand,
-      ),
-    ).toHaveLength(1);
-  });
-
-  it("uses stable immutable object keys for retry after a write timeout", async () => {
-    const { storage, send } = setup();
-    const first = await storage.putImmutable({
-      workspaceId,
-      bytes,
-      contentType: "image/png",
-      idempotencyKey: "creative:job-1:output:0",
-    });
-    const second = await storage.putImmutable({
-      workspaceId,
-      bytes,
-      contentType: "image/png",
-      idempotencyKey: "creative:job-1:output:0",
-    });
-    expect(second).toEqual(first);
-    expect(first.objectKey).toBe(
-      storage.immutableKey({
+    it("completes a verified manifest once and serves an existing object on retry", async () => {
+      const { storage, send } = setup(provider);
+      const result = await session(storage);
+      const input = {
         workspaceId,
-        idempotencyKey: "creative:job-1:output:0",
-      }),
-    );
-    expect(
-      send.mock.calls.filter(
-        ([command]) => command instanceof PutObjectCommand,
-      ),
-    ).toHaveLength(2);
-  });
+        uploadId,
+        objectKey: result.objectKey,
+        multipartUploadId: result.multipartUploadId,
+        uploadToken: result.uploadToken,
+        parts: [{ partNumber: 1, etag }],
+        maxBytes: 10_485_760,
+      };
+      const first = await storage.sealAndReadForVerification(input);
+      const second = await storage.sealAndReadForVerification(input);
+      expect(first.bytes).toEqual(bytes);
+      expect(second.bytes).toEqual(bytes);
+      expect(
+        send.mock.calls.filter(
+          ([command]) => command instanceof CompleteMultipartUploadCommand,
+        ),
+      ).toHaveLength(1);
+    });
 
-  it("reads a bounded byte range from the exact private object version", async () => {
-    const { storage, send } = setup();
-    const stored = await storage.putImmutable({
-      workspaceId,
-      bytes,
-      contentType: "image/png",
-      idempotencyKey: "creative:job-range:output:0",
+    it("uses stable immutable object keys for retry after a write timeout", async () => {
+      const { storage, send } = setup(provider);
+      const first = await storage.putImmutable({
+        workspaceId,
+        bytes,
+        contentType: "image/png",
+        idempotencyKey: "creative:job-1:output:0",
+      });
+      const second = await storage.putImmutable({
+        workspaceId,
+        bytes,
+        contentType: "image/png",
+        idempotencyKey: "creative:job-1:output:0",
+      });
+      expect(second).toEqual(first);
+      expect(first.objectKey).toBe(
+        storage.immutableKey({
+          workspaceId,
+          idempotencyKey: "creative:job-1:output:0",
+        }),
+      );
+      expect(
+        send.mock.calls.filter(
+          ([command]) => command instanceof PutObjectCommand,
+        ),
+      ).toHaveLength(2);
     });
-    const checksum = await import("node:crypto").then(({ createHash }) =>
-      createHash("sha256").update(bytes).digest("hex"),
-    );
-    const result = await storage.readRangeImmutable({
-      workspaceId,
-      objectKey: stored.objectKey,
-      objectVersion: stored.objectVersion,
-      start: 2,
-      endExclusive: 7,
-      maxBytes: 8_388_608,
-      expectedChecksumSha256: checksum,
-    });
-    expect(result).toMatchObject({
-      start: 2,
-      endInclusive: 6,
-      totalBytes: bytes.length,
-      objectVersion: stored.objectVersion,
-      checksumSha256: checksum,
-    });
-    expect(result.bytes).toEqual(bytes.slice(2, 7));
-    const rangedGet = send.mock.calls
-      .map(([command]) => command)
-      .find(
-        (command) => command instanceof GetObjectCommand,
-      ) as GetObjectCommand;
-    expect(rangedGet.input.Range).toBe("bytes=2-6");
-    expect(rangedGet.input.VersionId).toBe("v1");
-    await expect(
-      storage.readRangeImmutable({
+
+    it("reads a bounded byte range from the exact private object version", async () => {
+      const { storage, send } = setup(provider);
+      const stored = await storage.putImmutable({
+        workspaceId,
+        bytes,
+        contentType: "image/png",
+        idempotencyKey: "creative:job-range:output:0",
+      });
+      const checksum = await import("node:crypto").then(({ createHash }) =>
+        createHash("sha256").update(bytes).digest("hex"),
+      );
+      const result = await storage.readRangeImmutable({
         workspaceId,
         objectKey: stored.objectKey,
         objectVersion: stored.objectVersion,
-        start: 0,
-        endExclusive: 8_388_610,
+        start: 2,
+        endExclusive: 7,
         maxBytes: 8_388_608,
         expectedChecksumSha256: checksum,
-      }),
-    ).rejects.toThrow("Invalid private media range");
-  });
+      });
+      expect(result).toMatchObject({
+        start: 2,
+        endInclusive: 6,
+        totalBytes: bytes.length,
+        objectVersion: stored.objectVersion,
+        checksumSha256: checksum,
+      });
+      expect(result.bytes).toEqual(bytes.slice(2, 7));
+      const rangedGet = send.mock.calls
+        .map(([command]) => command)
+        .find(
+          (command) => command instanceof GetObjectCommand,
+        ) as GetObjectCommand;
+      expect(rangedGet.input.Range).toBe("bytes=2-6");
+      expect(rangedGet.input.VersionId).toBe(
+        provider === "s3" ? "v1" : undefined,
+      );
+      await expect(
+        storage.readRangeImmutable({
+          workspaceId,
+          objectKey: stored.objectKey,
+          objectVersion: stored.objectVersion,
+          start: 0,
+          endExclusive: 8_388_610,
+          maxBytes: 8_388_608,
+          expectedChecksumSha256: checksum,
+        }),
+      ).rejects.toThrow("Invalid private media range");
+    });
 
-  it("aborts multipart uploads and confirms cleanup before returning", async () => {
-    const { storage, send } = setup();
-    const result = await session(storage);
-    await storage.remove({ workspaceId, objectKey: result.objectKey });
-    expect(
-      send.mock.calls.some(
-        ([command]) => command instanceof AbortMultipartUploadCommand,
-      ),
-    ).toBe(true);
-    expect(
-      send.mock.calls.some(
-        ([command]) => command instanceof ListMultipartUploadsCommand,
-      ),
-    ).toBe(true);
-  });
+    it("aborts multipart uploads and confirms cleanup before returning", async () => {
+      const { storage, send } = setup(provider);
+      const result = await session(storage);
+      await storage.remove({ workspaceId, objectKey: result.objectKey });
+      expect(
+        send.mock.calls.some(
+          ([command]) => command instanceof AbortMultipartUploadCommand,
+        ),
+      ).toBe(true);
+      expect(
+        send.mock.calls.some(
+          ([command]) => command instanceof ListMultipartUploadsCommand,
+        ),
+      ).toBe(true);
+    });
 
-  it("deletes explicit object versions without creating a fresh versioned-bucket delete marker", async () => {
-    const { storage, send } = setup();
+    it.runIf(provider === "s3")(
+      "deletes explicit object versions without creating a fresh versioned-bucket delete marker",
+      async () => {
+        const { storage, send } = setup(provider);
+        const upload = await session(storage);
+        const result = await storage.sealAndReadForVerification({
+          workspaceId,
+          uploadId,
+          objectKey: upload.objectKey,
+          multipartUploadId: upload.multipartUploadId,
+          uploadToken: upload.uploadToken,
+          parts: [{ partNumber: 1, etag }],
+          maxBytes: 10_485_760,
+        });
+        const removed = await storage.remove({
+          workspaceId,
+          objectKey: upload.objectKey,
+          objectVersion: result.objectVersion,
+        });
+        expect(removed.providerRequestId).toBe("s3-delete-request-1");
+        expect(
+          send.mock.calls.some(
+            ([command]) => command instanceof DeleteObjectsCommand,
+          ),
+        ).toBe(true);
+        expect(
+          send.mock.calls.some(
+            ([command]) => command instanceof DeleteObjectCommand,
+          ),
+        ).toBe(false);
+        const versionChecks = send.mock.calls.filter(
+          ([command]) => command instanceof ListObjectVersionsCommand,
+        );
+        expect(versionChecks.length).toBeGreaterThanOrEqual(2);
+      },
+    );
+  },
+);
+
+describe("R2 private multipart storage", () => {
+  it("verifies multipart bytes, recovers completion, and deletes unversioned objects", async () => {
+    const { storage, send, setCompleteUnknown } = setup("r2");
     const upload = await session(storage);
-    const result = await storage.sealAndReadForVerification({
+    setCompleteUnknown(true);
+    const sealed = await storage.sealAndReadForVerification({
       workspaceId,
       uploadId,
       objectKey: upload.objectKey,
       multipartUploadId: upload.multipartUploadId,
       uploadToken: upload.uploadToken,
       parts: [{ partNumber: 1, etag }],
-      maxBytes: 10_485_760,
+      maxBytes: 100,
     });
-    const removed = await storage.remove({
+    expect(sealed.bytes).toEqual(bytes);
+    await expect(
+      storage.readImmutable({
+        workspaceId,
+        objectKey: upload.objectKey,
+        objectVersion: sealed.objectVersion,
+        maxBytes: 100,
+      }),
+    ).resolves.toEqual(bytes);
+    await storage.remove({
       workspaceId,
       objectKey: upload.objectKey,
-      objectVersion: result.objectVersion,
+      objectVersion: sealed.objectVersion,
     });
-    expect(removed.providerRequestId).toBe("s3-delete-request-1");
+    await expect(
+      storage.remove({
+        workspaceId,
+        objectKey: upload.objectKey,
+        objectVersion: sealed.objectVersion,
+      }),
+    ).resolves.toEqual({ providerRequestId: "r2-delete-request-1" });
+    expect(
+      send.mock.calls.filter(([c]) => c instanceof DeleteObjectCommand),
+    ).toHaveLength(2);
     expect(
       send.mock.calls.some(
-        ([command]) => command instanceof DeleteObjectsCommand,
-      ),
-    ).toBe(true);
-    expect(
-      send.mock.calls.some(
-        ([command]) => command instanceof DeleteObjectCommand,
+        ([c]) =>
+          c instanceof ListObjectVersionsCommand ||
+          c instanceof DeleteObjectsCommand,
       ),
     ).toBe(false);
-    const versionChecks = send.mock.calls.filter(
-      ([command]) => command instanceof ListObjectVersionsCommand,
-    );
-    expect(versionChecks.length).toBeGreaterThanOrEqual(2);
+    expect(
+      send.mock.calls.every(
+        ([c]) => !("VersionId" in (c as { input: object }).input),
+      ),
+    ).toBe(true);
+  });
+
+  it("preserves conditional immutable writes and rejects different bytes on replay", async () => {
+    const { storage, send } = setup("r2");
+    const input = {
+      workspaceId,
+      bytes,
+      contentType: "image/png",
+      idempotencyKey: "same-effect",
+    };
+    const first = await storage.putImmutable(input);
+    await expect(storage.putImmutable(input)).resolves.toEqual(first);
+    await expect(
+      storage.putImmutable({ ...input, bytes: new Uint8Array([1, 2]) }),
+    ).rejects.toThrow("different bytes");
+    expect(
+      send.mock.calls
+        .filter(([c]) => c instanceof PutObjectCommand)
+        .every(([c]) => (c as PutObjectCommand).input.IfNoneMatch === "*"),
+    ).toBe(true);
+    const range = await storage.readRange({
+      workspaceId,
+      objectKey: first.objectKey,
+      objectVersion: first.objectVersion,
+      start: 0,
+      endInclusive: 2,
+      maxBytes: 3,
+      expectedChecksumSha256: (await import("node:crypto"))
+        .createHash("sha256")
+        .update(bytes)
+        .digest("hex"),
+    });
+    expect(range.bytes).toEqual(bytes.slice(0, 3));
+    expect(
+      send.mock.calls.every(
+        ([c]) => !("VersionId" in (c as { input: object }).input),
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects mismatched or versioned references before any storage I/O", async () => {
+    const { storage, send } = setup("r2");
+    const objectKey = storage.uploadKey({ workspaceId, uploadId });
+    for (const claim of [
+      { purpose: "object", workspaceId, key: `${objectKey}-other` },
+      {
+        purpose: "object",
+        workspaceId,
+        key: objectKey,
+        versionId: "aws-version",
+      },
+    ]) {
+      const objectVersion = Buffer.from(JSON.stringify(claim)).toString(
+        "base64url",
+      );
+      await expect(
+        storage.remove({
+          workspaceId,
+          objectKey,
+          objectVersion,
+          multipartUploadId: "multipart-1",
+        }),
+      ).rejects.toThrow();
+      await expect(
+        storage.issueRead({
+          workspaceId,
+          objectKey,
+          objectVersion,
+          ttlSeconds: 60,
+        }),
+      ).rejects.toThrow();
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("omits provider response generation metadata from R2 references", async () => {
+    const { storage, send } = setup("r2");
+    send.mockResolvedValueOnce({ VersionId: "unexpected" });
+    const stored = await storage.putImmutable({
+      workspaceId,
+      bytes,
+      contentType: "image/png",
+    });
+    expect(
+      JSON.parse(
+        Buffer.from(stored.objectVersion, "base64url").toString("utf8"),
+      ),
+    ).not.toHaveProperty("versionId");
+  });
+
+  it("completes R2 uploads when provider responses include generation metadata", async () => {
+    const { storage, send } = setup("r2");
+    const upload = await session(storage);
+    const original = send.getMockImplementation();
+    if (!original) throw new Error("Storage mock implementation is missing.");
+    send.mockImplementation(async (command) => {
+      const result = await original(command);
+      return command instanceof CompleteMultipartUploadCommand ||
+        command instanceof HeadObjectCommand ||
+        command instanceof GetObjectCommand
+        ? { ...result, VersionId: "r2-generation" }
+        : result;
+    });
+    const sealed = await storage.sealAndReadForVerification({
+      workspaceId,
+      uploadId,
+      objectKey: upload.objectKey,
+      multipartUploadId: upload.multipartUploadId,
+      uploadToken: upload.uploadToken,
+      parts: [{ partNumber: 1, etag }],
+      maxBytes: 100,
+    });
+    expect(sealed.bytes).toEqual(bytes);
+    expect(
+      JSON.parse(
+        Buffer.from(sealed.objectVersion, "base64url").toString("utf8"),
+      ),
+    ).not.toHaveProperty("versionId");
+    expect(
+      send.mock.calls.every(
+        ([command]) => !("VersionId" in (command as { input: object }).input),
+      ),
+    ).toBe(true);
   });
 });

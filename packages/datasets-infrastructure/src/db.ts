@@ -6,17 +6,21 @@ export interface Database {
   transaction<T>(fn: (db: Database) => Promise<T>): Promise<T>;
 }
 
+function parseJsonbText(value: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
 function normalizeJsonbParams(query: string, params: unknown[]) {
   const normalized = [...params];
   for (const match of query.matchAll(/\$(\d+)\s*::\s*jsonb\b/gi)) {
     const index = Number(match[1]) - 1;
     const value = normalized[index];
     if (typeof value !== "string") continue;
-    try {
-      normalized[index] = JSON.parse(value);
-    } catch {
-      // Preserve non-JSON strings; Postgres.js will serialize them as JSON strings.
-    }
+    normalized[index] = parseJsonbText(value);
   }
   return normalized;
 }

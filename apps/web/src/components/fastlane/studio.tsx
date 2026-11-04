@@ -13,6 +13,7 @@ import {
 import { OutboundStudio } from "@/modules/creative/outbound/client/outbound-studio";
 import { CustomSourcePreview } from "@/modules/creative/presentation/custom-source-preview";
 import { StudioBuilder } from "@/modules/creative/presentation/studio-builder";
+import { SchedulePlacement } from "@/modules/publishing/client/schedule-placement";
 import { UploadArea } from "./app";
 import { type Format, formats, studioTabs } from "./data";
 import {
@@ -608,8 +609,6 @@ function Library({
       setPreviewError("Select a workspace before previewing media.");
       return;
     }
-    // The same-origin route rechecks the current workspace and exact ready
-    // media version, then redirects to a short-lived private object URL.
     setPreview((current) => ({
       ...current,
       [item.id]: `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(item.id)}/preview?version=${encodeURIComponent(String(item.version))}`,
@@ -1435,12 +1434,19 @@ function PostDetail({
                 </label>
               )}
               <div className="inline wrap">
-                <Button
-                  disabled
-                  title="Publishing account and placement controls are unavailable in this workspace"
-                >
-                  Schedule post
-                </Button>
+                {selectedVariant ? (
+                  <SchedulePlacement
+                    creativeVersionId={selectedVariant.id}
+                    caption={selectedVariant.annotation?.caption ?? ""}
+                  />
+                ) : (
+                  <Button
+                    disabled
+                    title="Save a creative variant before scheduling"
+                  >
+                    Schedule post
+                  </Button>
+                )}
                 <Button
                   onClick={() => {
                     if (editingScript) {

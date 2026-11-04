@@ -66,20 +66,9 @@ function hash(value: string) {
  * Account lock and lot locks serialize every financial transition. The authorization port must
  * share Identity's transfer/removal fence and run inside this database transaction.
  */
-export function createCreditLedger(
-  db: BillingDatabase,
+export function createTransactionCreditLedger(
   authorization: BillingAuthorizationPort,
 ) {
-  async function reserve(context: WorkspaceContext, command: ReserveCommand) {
-    if (
-      !/^[a-zA-Z0-9:_-]{16,128}$/.test(command.idempotencyKey) ||
-      command.cost <= BigInt(0) ||
-      command.cost > BigInt("9000000000000000")
-    )
-      throw new BillingError("INVALID_INPUT", "Reservation request is invalid");
-    return db.transaction((tx) => reserveInTransaction(tx, context, command));
-  }
-
   async function reserveInTransaction(
     tx: BillingTransaction,
     context: WorkspaceContext,
@@ -105,8 +94,8 @@ export function createCreditLedger(
       quote_id: string | null;
     }>(
       await tx.execute(sql`
-        select id, payload_hash, state, units::text, workspace_id, actor_id, quote_id from billing_operations
-        where account_id=${scope.accountId} and action=${command.action} and idempotency_key=${command.idempotencyKey} for update`),
+      select id, payload_hash, state, units::text, workspace_id, actor_id, quote_id from billing_operations
+      where account_id=${scope.accountId} and action=${command.action} and idempotency_key=${command.idempotencyKey} for update`),
     )[0];
     if (replay) {
       if (
@@ -147,10 +136,10 @@ export function createCreditLedger(
       enabled_at: Date | null;
     }>(
       await tx.execute(sql`
-        select q.id, q.account_id, q.workspace_id, q.link_id, q.actor_id, q.action, q.input_hash, q.catalog_version, q.units::text,
-          q.expires_at, q.accepted_operation_id, c.enabled_at
-        from billing_quotes q join billing_catalog_versions c on c.version=q.catalog_version
-        where q.id=${command.quoteId} for update of q,c`),
+      select q.id, q.account_id, q.workspace_id, q.link_id, q.actor_id, q.action, q.input_hash, q.catalog_version, q.units::text,
+        q.expires_at, q.accepted_operation_id, c.enabled_at
+      from billing_quotes q join billing_catalog_versions c on c.version=q.catalog_version
+      where q.id=${command.quoteId} for update of q,c`),
     )[0];
     if (
       !quote ||
@@ -181,9 +170,9 @@ export function createCreditLedger(
     const trustedCost = BigInt(quote.units);
     const lots = rows<{ id: string; available: string }>(
       await tx.execute(sql`
-        select id, available::text from billing_credit_lots where account_id=${scope.accountId}
-          and available > 0 and (expires_at is null or expires_at > now())
-        order by case when origin_kind in ('plan','subscription') then 0 else 1 end, expires_at asc nulls last, created_at asc, id asc for update`),
+      select id, available::text from billing_credit_lots where account_id=${scope.accountId}
+        and available > 0 and (expires_at is null or expires_at > now())
+      order by case when origin_kind in ('plan','subscription') then 0 else 1 end, expires_at asc nulls last, created_at asc, id asc for update`),
     );
     let left = trustedCost;
     const allocations: Array<{ id: string; units: bigint }> = [];
@@ -200,9 +189,9 @@ export function createCreditLedger(
       );
     const operation = rows<{ id: string }>(
       await tx.execute(sql`
-        insert into billing_operations(account_id,workspace_id,actor_id,action,idempotency_key,payload_hash,state,quote_id,units)
-        values(${scope.accountId},${context.workspaceId},${context.actorId},${command.action},${command.idempotencyKey},${payloadHash},'reserved',${command.quoteId},${trustedCost.toString()})
-        returning id`),
+      insert into billing_operations(account_id,workspace_id,actor_id,action,idempotency_key,payload_hash,state,quote_id,units)
+      values(${scope.accountId},${context.workspaceId},${context.actorId},${command.action},${command.idempotencyKey},${payloadHash},'reserved',${command.quoteId},${trustedCost.toString()})
+      returning id`),
     )[0];
     for (const allocation of allocations) {
       await tx.execute(
@@ -226,6 +215,25 @@ export function createCreditLedger(
       replay: false,
     };
   }
+
+  return { reserveInTransaction };
+}
+
+export function createCreditLedger(
+  db: BillingDatabase,
+  authorization: BillingAuthorizationPort,
+) {
+  async function reserve(context: WorkspaceContext, command: ReserveCommand) {
+    if (
+      !/^[a-zA-Z0-9:_-]{16,128}$/.test(command.idempotencyKey) ||
+      command.cost <= BigInt(0) ||
+      command.cost > BigInt("9000000000000000")
+    )
+      throw new BillingError("INVALID_INPUT", "Reservation request is invalid");
+    return db.transaction((tx) => reserveInTransaction(tx, context, command));
+  }
+
+  const { reserveInTransaction } = createTransactionCreditLedger(authorization);
 
   async function settle(
     operationId: string,

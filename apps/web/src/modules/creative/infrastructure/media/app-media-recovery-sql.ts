@@ -6,14 +6,18 @@ import {
   type ServiceCapability,
   serviceCapabilityForCli,
 } from "@/lib/jobs/service";
+import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
 import type { BillingTransaction } from "@/modules/billing/application/credit-ledger";
 import type { VerifiedUploadFacts } from "@/modules/billing/application/media-quota";
+import { hasPilotStorageAuthorityInTransaction } from "@/modules/billing/infrastructure/pilot-storage-quota";
 import type { MediaRecoveryAction } from "../../application/media-recovery";
-import type { RecoverableMediaUpload } from "../../application/media-service";
 import type { CreativeTransaction } from "../../domain/contracts";
 import { appendCreativeAudit } from "../audit";
 import { creativeSqlStatement } from "../drizzle-sql-bridge";
-import { mediaDeleteBindingSha256 } from "./media-quota-evidence";
+import {
+  MEDIA_DELETE_AUTHORITY,
+  mediaDeleteBindingSha256,
+} from "./media-quota-evidence";
 
 function fragments(query: string, values: readonly unknown[]) {
   return creativeSqlStatement(query, values);
@@ -85,12 +89,13 @@ export interface AppMediaRecoverySql {
   ): Promise<T>;
   reconcileDeleted(
     input: MediaRecoveryScope,
-    actualBytes: number,
+    actualBytes: number | undefined,
     providerRequestId: string,
     reconcile: (
       tx: BillingTransaction,
       facts: VerifiedUploadFacts,
     ) => Promise<void>,
+    outcome?: "deleted" | "released",
   ): Promise<void>;
 }
 
@@ -196,7 +201,7 @@ export function createAppMediaRecoverySql(
     });
     // This separate statement evaluates the volatile database clock only after lock waits.
     const [row] = await bound.unsafe<Record<string, unknown>>(
-      `SELECT workspace_id,created_by,id,object_key,reservation_id,context,status,upload_state,quota_state,multipart_state,multipart_upload_id,storage_version,byte_size,mime,checksum_sha256,width,height,duration_ms,recovery_lease_token,recovery_lease_until,recovery_fence
+      `SELECT workspace_id,created_by,id,object_key,reservation_id,quota_ledger_family,context,status,upload_state,quota_state,multipart_state,multipart_upload_id,storage_version,declared_bytes,byte_size,mime,checksum_sha256,width,height,duration_ms,recovery_lease_token,recovery_lease_until,recovery_fence
          FROM creative_media WHERE workspace_id=$1 AND id=$2 AND created_by=$3
            AND recovery_lease_token=$4 AND recovery_fence=$5
            AND ($6::timestamptz IS NULL OR recovery_lease_until=$6::timestamptz)
@@ -257,6 +262,8 @@ export function createAppMediaRecoverySql(
         !["committed", "released"].includes(quotaState)) ||
       (input.action === "commit_quota" &&
         member &&
+        status === "validating" &&
+        state === "quota_commit_pending" &&
         quotaState === "commit_pending") ||
       (input.action === "record_verified" &&
         member &&
@@ -385,6 +392,15 @@ export function createAppMediaRecoverySql(
       const serviceCapability = capability();
       return db.transaction(async (tx) => {
         await lockWorkspace(tx, input.workspaceId, serviceCapability);
+        if (
+          ["lookup_quota", "commit_quota"].includes(input.action) &&
+          (await hasPilotStorageAuthorityInTransaction(tx, input.workspaceId))
+        )
+          await getPilotStorageComposition().storageQuota.lookupRecovery(
+            tx,
+            serviceCapability,
+            { workspaceId: input.workspaceId, mediaId: input.uploadId },
+          );
         const { bound, row, member } = await check(
           tx,
           input,
@@ -408,10 +424,22 @@ export function createAppMediaRecoverySql(
       });
     },
 
-    async reconcileDeleted(input, actualBytes, providerRequestId, reconcile) {
+    async reconcileDeleted(
+      input,
+      actualBytes,
+      providerRequestId,
+      reconcile,
+      outcome = "deleted",
+    ) {
       const serviceCapability = capability();
       await db.transaction(async (tx) => {
         await lockWorkspace(tx, input.workspaceId, serviceCapability);
+        if (await hasPilotStorageAuthorityInTransaction(tx, input.workspaceId))
+          await getPilotStorageComposition().storageQuota.lookupRecovery(
+            tx,
+            serviceCapability,
+            { workspaceId: input.workspaceId, mediaId: input.uploadId },
+          );
         const { bound, row } = await check(
           tx,
           { ...input, action: "reconcile_deleted" },
@@ -445,7 +473,8 @@ export function createAppMediaRecoverySql(
           actorId: input.actorId,
           reservationKey: input.reservationKey,
           objectKey: input.objectKey,
-          objectVersion: String(row.storage_version),
+          objectVersion:
+            row.storage_version === null ? null : String(row.storage_version),
           multipartUploadId: input.multipartUploadId,
         });
         if (
@@ -474,9 +503,9 @@ export function createAppMediaRecoverySql(
           fenceVersion: input.fence,
           serviceCapability,
           evidenceId: String(effect.id),
-          authority: "aws_s3_private_delete_receipt_v1",
-          outcome: "deleted",
-          actualBytes,
+          authority: MEDIA_DELETE_AUTHORITY,
+          outcome,
+          ...(outcome === "deleted" ? { actualBytes } : {}),
         };
         await reconcile(tx as unknown as BillingTransaction, facts);
         await finalLeaseFence(
@@ -493,7 +522,7 @@ export function createAppMediaRecoverySql(
               AND recovery_lease_token=$3 AND recovery_fence=$4 AND recovery_lease_until>clock_timestamp()
               AND recovery_lease_until=$12::timestamptz
               AND provider_request_id=$5 AND outcome='deleted'
-              AND actor_id=$6 AND reservation_key=$7 AND object_key=$8 AND object_version=$9
+              AND actor_id=$6 AND reservation_key=$7 AND object_key=$8 AND object_version IS NOT DISTINCT FROM $9::text
               AND multipart_upload_id IS NOT DISTINCT FROM $10::text AND command_binding_sha256=$11`,
           [
             input.workspaceId,

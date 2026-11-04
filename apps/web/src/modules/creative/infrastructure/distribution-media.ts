@@ -131,31 +131,58 @@ export type DistributionMediaDependencies = {
 
 export type DistributionMediaPort = CreativePort;
 
+function workspaceIdFor(context: PublishingOwnerContext): string {
+  const workspaceId = context.workspace.workspaceId as string;
+  if (!UUID.test(workspaceId)) throw new DistributionMediaUnavailableError();
+  if (context.kind === "user") {
+    if (context.workspace.actor.userId !== context.actor.userId)
+      throw new DistributionMediaUnavailableError();
+    return workspaceId;
+  }
+  if (
+    !READ_PURPOSES.has(context.capability.purpose) ||
+    context.workspace.service !== context.capability ||
+    context.persistedJob.jobId.length === 0 ||
+    !Number.isSafeInteger(context.persistedJob.fence) ||
+    context.persistedJob.fence < 1
+  )
+    throw new DistributionMediaUnavailableError();
+  assertServiceCapability(context.capability, context.capability.purpose);
+  return workspaceId;
+}
+
+export async function releasePublishingDistributionRetention(
+  tx: AppTx,
+  context: PublishingOwnerContext,
+  request: {
+    placementId: string;
+    revision: number;
+    assetId: string;
+    assetVersion: string;
+  },
+): Promise<void> {
+  const workspaceId = workspaceIdFor(context);
+  if (
+    !UUID.test(request.placementId) ||
+    !UUID.test(request.assetId) ||
+    !Number.isSafeInteger(request.revision) ||
+    request.revision < 1 ||
+    !/^[1-9][0-9]{0,9}$/.test(request.assetVersion)
+  )
+    throw new DistributionMediaUnavailableError();
+  await tx.execute(sql`
+    UPDATE creative_distribution_retentions SET released_at = now()
+     WHERE workspace_id = ${workspaceId} AND placement_id = ${request.placementId}
+       AND placement_revision = ${request.revision} AND media_id = ${request.assetId}
+       AND media_version = ${Number(request.assetVersion)} AND released_at IS NULL
+  `);
+}
+
 /** Server-only adapter. All writes are performed through the Publishing caller's AppTx. */
 export function createDistributionMediaPort(
   input: DistributionMediaDependencies,
 ): DistributionMediaPort {
   const assets = createCreativeAssetPort();
-
-  function workspaceIdFor(context: PublishingOwnerContext): string {
-    const workspaceId = context.workspace.workspaceId as string;
-    if (!UUID.test(workspaceId)) throw new DistributionMediaUnavailableError();
-    if (context.kind === "user") {
-      if (context.workspace.actor.userId !== context.actor.userId)
-        throw new DistributionMediaUnavailableError();
-      return workspaceId;
-    }
-    if (
-      !READ_PURPOSES.has(context.capability.purpose) ||
-      context.workspace.service !== context.capability ||
-      context.persistedJob.jobId.length === 0 ||
-      !Number.isSafeInteger(context.persistedJob.fence) ||
-      context.persistedJob.fence < 1
-    )
-      throw new DistributionMediaUnavailableError();
-    assertServiceCapability(context.capability, context.capability.purpose);
-    return workspaceId;
-  }
 
   async function withReady<T>(
     tx: AppTx,
@@ -198,6 +225,38 @@ export function createDistributionMediaPort(
     );
   }
 
+  async function loadApprovedPublishingSnapshot(
+    tx: AppTx,
+    workspaceId: string,
+    request: { placementId: string; revision: number; assetId: string },
+  ) {
+    const [snapshot] = Array.from(
+      (await tx.execute(sql`
+        SELECT s.creative_version_id, s.media_id, s.media_sha256, s.media_bytes,
+               s.media_content_type, s.source_revision, s.snapshot_digest
+          FROM publishing_placement_snapshots s
+          JOIN publishing_placements p ON p.workspace_id = s.workspace_id AND p.id = s.placement_id
+          JOIN publishing_reviews r ON r.workspace_id = s.workspace_id AND r.placement_id = s.placement_id
+           AND r.revision = s.revision
+         WHERE s.workspace_id = ${workspaceId} AND s.placement_id = ${request.placementId}
+           AND s.revision = ${request.revision} AND s.media_id = ${request.assetId}
+           AND p.current_revision = s.revision AND p.approved_digest = s.snapshot_digest
+           AND r.approved_digest = s.snapshot_digest
+         FOR SHARE OF s, p, r
+      `)) as unknown as Iterable<{
+        creative_version_id: string;
+        media_id: string;
+        media_sha256: string;
+        media_bytes: number | string;
+        media_content_type: string;
+        source_revision: number | string;
+        snapshot_digest: string;
+      }>,
+    );
+    if (!snapshot) throw new DistributionMediaUnavailableError();
+    return snapshot;
+  }
+
   async function resolveProvenance(
     tx: AppTx,
     workspaceId: string,
@@ -216,12 +275,13 @@ export function createDistributionMediaPort(
              j.input_hash AS job_input_hash, j.execution_state, j.settlement_state,
              j.input_snapshot, j.result_manifest, q.approved_at, q.consumed_by_job_id
         FROM creative_variants v
+        JOIN creative_creatives c ON c.workspace_id=v.workspace_id AND c.id=v.creative_id AND c.archived_at IS NULL
         JOIN creative_media m ON m.workspace_id = v.workspace_id AND m.id = ${mediaId}
         JOIN creative_jobs j ON j.workspace_id = m.workspace_id AND j.id = m.source_job_id
         JOIN creative_quotes q ON q.workspace_id = j.workspace_id AND q.id = j.quote_id
        WHERE v.workspace_id = ${workspaceId} AND v.id = ${creativeVersionId}
          AND m.workspace_id = ${workspaceId}
-       FOR SHARE OF v, m, j, q
+       FOR SHARE OF c, v, m, j, q
     `)) as unknown as Iterable<ProvenanceRow>,
     );
     const proof = row
@@ -327,36 +387,11 @@ export function createDistributionMediaPort(
       ) {
         throw new DistributionMediaUnavailableError();
       }
-      // The immutable Publishing snapshot supplies the exact Creative variant for this revision.
-      const variant = async () => {
-        const [snapshot] = Array.from(
-          (await tx.execute(sql`
-          SELECT s.creative_version_id, s.media_id, s.media_sha256, s.media_bytes,
-                 s.media_content_type, s.source_revision, s.snapshot_digest
-            FROM publishing_placement_snapshots s
-            JOIN publishing_placements p ON p.workspace_id = s.workspace_id AND p.id = s.placement_id
-            JOIN publishing_reviews r ON r.workspace_id = s.workspace_id AND r.placement_id = s.placement_id
-             AND r.revision = s.revision
-           WHERE s.workspace_id = ${workspaceId} AND s.placement_id = ${request.placementId}
-             AND s.revision = ${request.revision} AND s.media_id = ${request.assetId}
-             AND p.current_revision = s.revision AND p.approved_digest = s.snapshot_digest
-             AND r.approved_digest = s.snapshot_digest
-           FOR SHARE OF s, p, r
-        `)) as unknown as Iterable<{
-            creative_version_id: string;
-            media_id: string;
-            media_sha256: string;
-            media_bytes: number | string;
-            media_content_type: string;
-            source_revision: number | string;
-            snapshot_digest: string;
-          }>,
-        );
-        if (!snapshot) throw new DistributionMediaUnavailableError();
-        return snapshot;
-      };
-      // Since retain's contract has no creativeVersionId, resolve it from the exact snapshot first.
-      const snapshot = await variant();
+      const snapshot = await loadApprovedPublishingSnapshot(
+        tx,
+        workspaceId,
+        request,
+      );
       await withReady(
         tx,
         context,
@@ -419,21 +454,7 @@ export function createDistributionMediaPort(
     },
 
     async release(tx, context, request) {
-      const workspaceId = workspaceIdFor(context);
-      if (
-        !UUID.test(request.placementId) ||
-        !UUID.test(request.assetId) ||
-        !Number.isSafeInteger(request.revision) ||
-        request.revision < 1 ||
-        !/^[1-9][0-9]{0,9}$/.test(request.assetVersion)
-      )
-        throw new DistributionMediaUnavailableError();
-      await tx.execute(sql`
-        UPDATE creative_distribution_retentions SET released_at = now()
-         WHERE workspace_id = ${workspaceId} AND placement_id = ${request.placementId}
-           AND placement_revision = ${request.revision} AND media_id = ${request.assetId}
-           AND media_version = ${Number(request.assetVersion)} AND released_at IS NULL
-      `);
+      await releasePublishingDistributionRetention(tx, context, request);
     },
 
     async openMediaRange(context, request) {

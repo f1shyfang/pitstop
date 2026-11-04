@@ -9,6 +9,8 @@ import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
+  DeleteObjectCommand,
+  type DeleteObjectCommandOutput,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -27,10 +29,16 @@ import type {
   UploadContext,
 } from "../../application/media-service";
 import { MediaValidationError } from "../../application/media-service";
+import { MAX_MEDIA_UPLOAD_TOKEN_LENGTH } from "../../domain/media-upload-policy";
 
 const STORAGE_PREFIX = "creative/private";
 const PART_SIZE = 8 * 1024 * 1024;
 const S3_REQUEST_TIMEOUT_MS = 10_000;
+class R2VersionError extends Error {
+  constructor() {
+    super("R2 private media cannot use provider object versions.");
+  }
+}
 type SessionClaim = {
   purpose: "upload";
   workspaceId: string;
@@ -129,6 +137,7 @@ function isPrecondition(error: unknown) {
 }
 
 export type S3PrivateStorageConfig = {
+  provider?: "s3" | "r2";
   bucket: string;
   region: string;
   sessionSecret: string;
@@ -159,8 +168,16 @@ export function createS3PrivateMediaStorage(
     throw new Error("Both S3 access key fields must be configured together.");
   if (config.endpoint && !/^https:\/\//i.test(config.endpoint))
     throw new Error("The S3-compatible endpoint must use HTTPS.");
+  if (config.provider === "r2" && !config.endpoint)
+    throw new Error("R2 private media requires its account endpoint.");
   const clientConfig: S3ClientConfig = {
-    region: config.region,
+    region: config.provider === "r2" ? "auto" : config.region,
+    ...(config.provider === "r2"
+      ? {
+          requestChecksumCalculation: "WHEN_REQUIRED",
+          responseChecksumValidation: "WHEN_REQUIRED",
+        }
+      : {}),
     ...(config.endpoint
       ? {
           endpoint: config.endpoint,
@@ -190,10 +207,62 @@ export function createS3PrivateMediaStorage(
       S3_REQUEST_TIMEOUT_MS,
     );
     try {
-      return (await s3.send(command, { abortSignal: controller.signal })) as T;
+      const result = await s3.send(command, { abortSignal: controller.signal });
+      if (config.provider === "r2") {
+        const object = result as { VersionId?: string };
+        // R2 response generations are not addressable historical versions.
+        // Immutable-key references and subsequent requests omit them entirely.
+        delete object.VersionId;
+      }
+      return result as T;
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  function objectClaim(value: string, workspaceId: string) {
+    const claim = decodeVersion(value, workspaceId);
+    if (config.provider === "r2" && claim.versionId) throw new R2VersionError();
+    return claim;
+  }
+
+  async function deleteR2Object(key: string) {
+    let responseRequestId: string | undefined;
+    const command = new DeleteObjectCommand({
+      Bucket: config.bucket,
+      Key: key,
+    });
+    // Capture this command's final successful HTTP response, rather than a
+    // shared last-response value that could belong to a concurrent operation.
+    command.middlewareStack.add(
+      (next) => async (args) => {
+        const result = await next(args);
+        const response = result.response as {
+          statusCode?: number;
+          headers?: Record<string, string>;
+        };
+        if (
+          response.statusCode &&
+          response.statusCode >= 200 &&
+          response.statusCode < 300
+        ) {
+          responseRequestId =
+            response.headers?.["x-amz-request-id"] ||
+            response.headers?.["cf-ray"];
+        }
+        return result;
+      },
+      { step: "deserialize", priority: "high", name: "r2DeleteReceipt" },
+    );
+    const result = await send<DeleteObjectCommandOutput>(command);
+    const providerRequestId = result.$metadata?.requestId || responseRequestId;
+    if (!providerRequestId)
+      throw new Error(
+        "R2 object deletion did not return a provider request receipt.",
+      );
+    if (await headObject(key))
+      throw new Error("Private object cleanup could not be confirmed.");
+    return providerRequestId;
   }
 
   async function readBody(
@@ -242,11 +311,22 @@ export function createS3PrivateMediaStorage(
     }
   }
 
+  function assertMarkerProgress(
+    previous: readonly (string | undefined)[],
+    next: readonly (string | undefined)[],
+  ) {
+    if (next.every((marker, index) => marker === previous[index]))
+      throw new Error(
+        "S3 returned a truncated page without advancing its marker.",
+      );
+  }
+
   async function listMultipartUploads(objectKey: string) {
     const uploads: Array<{ UploadId: string; Key: string }> = [];
     let KeyMarker: string | undefined;
     let UploadIdMarker: string | undefined;
-    do {
+    let more = true;
+    while (more) {
       const page = await send<any>(
         new ListMultipartUploadsCommand({
           Bucket: config.bucket,
@@ -259,11 +339,11 @@ export function createS3PrivateMediaStorage(
       for (const upload of page.Uploads ?? [])
         if (upload.Key === objectKey && upload.UploadId)
           uploads.push({ Key: upload.Key, UploadId: upload.UploadId });
-      KeyMarker = page.NextKeyMarker;
-      UploadIdMarker = page.NextUploadIdMarker;
-      if (!page.IsTruncated) break;
-      // biome-ignore lint/correctness/noConstantCondition: Pagination exits when the provider returns its final page.
-    } while (true);
+      const nextMarkers = [page.NextKeyMarker, page.NextUploadIdMarker];
+      more = page.IsTruncated === true;
+      if (more) assertMarkerProgress([KeyMarker, UploadIdMarker], nextMarkers);
+      [KeyMarker, UploadIdMarker] = nextMarkers;
+    }
     return uploads;
   }
 
@@ -271,7 +351,8 @@ export function createS3PrivateMediaStorage(
     const parts: Array<{ PartNumber?: number; ETag?: string; Size?: number }> =
       [];
     let PartNumberMarker: string | undefined;
-    do {
+    let more = true;
+    while (more) {
       const page = await send<any>(
         new ListPartsCommand({
           Bucket: config.bucket,
@@ -282,13 +363,22 @@ export function createS3PrivateMediaStorage(
         }),
       );
       parts.push(...(page.Parts ?? []));
-      PartNumberMarker =
+      const nextPartNumberMarker =
         page.NextPartNumberMarker === undefined
           ? undefined
           : String(page.NextPartNumberMarker);
-      if (!page.IsTruncated) break;
-      // biome-ignore lint/correctness/noConstantCondition: Pagination exits when the provider returns its final page.
-    } while (true);
+      more = page.IsTruncated === true;
+      if (more) {
+        if (
+          nextPartNumberMarker === undefined ||
+          nextPartNumberMarker === PartNumberMarker
+        )
+          throw new Error(
+            "S3 returned a truncated page without advancing its marker.",
+          );
+      }
+      PartNumberMarker = nextPartNumberMarker;
+    }
     return parts;
   }
 
@@ -324,7 +414,8 @@ export function createS3PrivateMediaStorage(
     const entries: Array<{ Key?: string; VersionId?: string }> = [];
     let KeyMarker: string | undefined;
     let VersionIdMarker: string | undefined;
-    do {
+    let more = true;
+    while (more) {
       const page = await send<any>(
         new ListObjectVersionsCommand({
           Bucket: config.bucket,
@@ -335,11 +426,11 @@ export function createS3PrivateMediaStorage(
         }),
       );
       entries.push(...(page.Versions ?? []), ...(page.DeleteMarkers ?? []));
-      KeyMarker = page.NextKeyMarker;
-      VersionIdMarker = page.NextVersionIdMarker;
-      if (!page.IsTruncated) break;
-      // biome-ignore lint/correctness/noConstantCondition: Pagination exits when the provider returns its final page.
-    } while (true);
+      const nextMarkers = [page.NextKeyMarker, page.NextVersionIdMarker];
+      more = page.IsTruncated === true;
+      if (more) assertMarkerProgress([KeyMarker, VersionIdMarker], nextMarkers);
+      [KeyMarker, VersionIdMarker] = nextMarkers;
+    }
     return entries.filter((item) => item.Key === key);
   }
 
@@ -545,7 +636,6 @@ export function createS3PrivateMediaStorage(
             url,
             headers: {
               "Content-Type": "application/octet-stream",
-              "Content-Length": String(contentLength),
             },
           };
         }),
@@ -564,6 +654,8 @@ export function createS3PrivateMediaStorage(
         nonce: randomBytes(32).toString("base64url"),
       };
       const uploadToken = makeToken(claim, config.sessionSecret);
+      if (uploadToken.length > MAX_MEDIA_UPLOAD_TOKEN_LENGTH)
+        throw new Error("Multipart upload token exceeds the session limit.");
       const storageOrigin = new URL(parts[0].url).origin;
       if (parts.some((part) => new URL(part.url).origin !== storageOrigin))
         throw new Error("S3 signer returned multiple storage origins.");
@@ -840,6 +932,11 @@ export function createS3PrivateMediaStorage(
         !input.objectKey.startsWith(`${STORAGE_PREFIX}/${input.workspaceId}/`)
       )
         throw new Error("Storage key scope mismatch.");
+      const claim = input.objectVersion
+        ? objectClaim(input.objectVersion, input.workspaceId)
+        : undefined;
+      if (claim && claim.key !== input.objectKey)
+        throw new Error("Storage key and object version do not match.");
       let providerRequestId: string | undefined;
       if (input.multipartUploadId) {
         const aborted = await send<any>(
@@ -870,8 +967,10 @@ export function createS3PrivateMediaStorage(
       }
       if ((await listMultipartUploads(input.objectKey)).length)
         throw new Error("Multipart upload cleanup could not be confirmed.");
-      if (input.objectVersion) {
-        const claim = decodeVersion(input.objectVersion, input.workspaceId);
+      if (config.provider === "r2") {
+        return { providerRequestId: await deleteR2Object(input.objectKey) };
+      }
+      if (claim) {
         providerRequestId =
           (await deleteObjectVersions(claim.key, claim.versionId)) ??
           providerRequestId;
@@ -887,7 +986,7 @@ export function createS3PrivateMediaStorage(
     async issueRead(input) {
       assertWorkspace(input.workspaceId);
       assertTtl(input.ttlSeconds);
-      const claim = decodeVersion(input.objectVersion, input.workspaceId);
+      const claim = objectClaim(input.objectVersion, input.workspaceId);
       if (claim.key !== input.objectKey)
         throw new Error("Storage key and object version do not match.");
       return getSignedUrl(
@@ -915,7 +1014,7 @@ export function createS3PrivateMediaStorage(
         input.maxBytes > 104_857_600
       )
         throw new Error("Invalid read limit.");
-      const claim = decodeVersion(input.objectVersion, input.workspaceId);
+      const claim = objectClaim(input.objectVersion, input.workspaceId);
       if (claim.key !== input.objectKey)
         throw new Error("Object version and key do not match.");
       const stored = await readObject(
@@ -942,7 +1041,7 @@ export function createS3PrivateMediaStorage(
         !/^[0-9a-f]{64}$/.test(input.expectedChecksumSha256)
       )
         throw new Error("Invalid private media range request.");
-      const claim = decodeVersion(input.objectVersion, input.workspaceId);
+      const claim = objectClaim(input.objectVersion, input.workspaceId);
       if (claim.key !== input.objectKey)
         throw new Error("Object version and key do not match.");
       const head = await headObject(claim.key, claim.versionId);
@@ -1004,6 +1103,35 @@ export function createS3PrivateMediaStorage(
 export function createS3PrivateMediaStorageFromEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): PrivateObjectStoragePort | null {
+  const provider = env.CREATIVE_MEDIA_STORAGE_PROVIDER ?? "s3";
+  if (provider !== "s3" && provider !== "r2")
+    throw new Error("Unknown private media storage provider.");
+  if (provider === "r2") {
+    const accountId = env.CREATIVE_MEDIA_R2_ACCOUNT_ID;
+    const bucket = env.CREATIVE_MEDIA_R2_BUCKET;
+    const accessKeyId = env.CREATIVE_MEDIA_R2_ACCESS_KEY_ID;
+    const secretAccessKey = env.CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY;
+    const sessionSecret = env.CREATIVE_MEDIA_SESSION_SECRET;
+    if (
+      !accountId ||
+      !bucket ||
+      !accessKeyId ||
+      !secretAccessKey ||
+      !sessionSecret
+    )
+      return null;
+    if (!/^[a-f0-9]{32}$/i.test(accountId))
+      throw new Error("Invalid R2 account identifier.");
+    return createS3PrivateMediaStorage({
+      provider,
+      bucket,
+      region: "auto",
+      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      accessKeyId,
+      secretAccessKey,
+      sessionSecret,
+    });
+  }
   const bucket = env.CREATIVE_MEDIA_S3_BUCKET;
   const region = env.AWS_REGION ?? env.AWS_DEFAULT_REGION;
   const sessionSecret = env.CREATIVE_MEDIA_SESSION_SECRET;

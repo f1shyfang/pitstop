@@ -176,8 +176,79 @@ export const searchSchema = z.strictObject({
 });
 export type Filters = z.infer<typeof filterSchema>;
 export type Search = z.infer<typeof searchSchema>;
+export const answerRequestSchema = z.strictObject({
+  workspaceId: id,
+  question: z.string().trim().min(1).max(2000),
+  platform: z.enum(["x", "linkedin"]).default("x"),
+  mode: z.enum(["keyword", "hybrid"]).default("keyword"),
+});
+export const answerDraftSchema = z.strictObject({
+  status: z.enum(["answered", "insufficient_evidence"]),
+  statements: z
+    .array(
+      z.strictObject({
+        text: z.string().trim().min(1).max(2000),
+        sourceIds: z.array(z.string().min(1).max(20)).min(1).max(5),
+      }),
+    )
+    .max(6),
+});
+export type AnswerDraft = z.infer<typeof answerDraftSchema>;
+export type AnswerSource = {
+  sourceId: string;
+  postId: string;
+  revisionId: string;
+  platform: "x" | "linkedin";
+  author: string | null;
+  body: string;
+  truncated: boolean;
+};
+export type CorpusSummary = {
+  sourceId: string;
+  name: string;
+  imported: number;
+  eligible: number;
+  indexed: number;
+  indexingModel: string;
+  sourceRef: string;
+  callsUsed: number;
+  callLimit: number;
+};
+export type DatasetAnswer = AnswerDraft & {
+  sources: AnswerSource[];
+  model: string | null;
+  promptVersion: string | null;
+  usage: { inputTokens: number; outputTokens: number } | null;
+};
 export type ModelResult<T> = { value: T; model: string; promptVersion: string };
+export const relayPlanSchema = z.strictObject({
+  intent: z.enum(["general", "library"]),
+  response: z.string().max(6000),
+  query: z.string().max(500),
+  purpose: z.enum(["answer", "draft"]),
+  reusePrevious: z.boolean(),
+});
+export type RelayPlan = z.infer<typeof relayPlanSchema>;
+export type AnswerContext = {
+  purpose: "answer" | "draft";
+  conversation?: string;
+};
 export interface Intelligence {
+  planChat?(history: string, signal?: AbortSignal): Promise<RelayPlan>;
+  embedMany?(
+    texts: string[],
+    signal?: AbortSignal,
+  ): Promise<{ vectors: number[][]; model: string }>;
+  answer?(
+    question: string,
+    sources: AnswerSource[],
+    signal?: AbortSignal,
+    context?: AnswerContext,
+  ): Promise<
+    ModelResult<AnswerDraft> & {
+      usage: { inputTokens: number; outputTokens: number };
+    }
+  >;
   extract(
     frames: Array<Frame & { bytes: Uint8Array }>,
     signal?: AbortSignal,

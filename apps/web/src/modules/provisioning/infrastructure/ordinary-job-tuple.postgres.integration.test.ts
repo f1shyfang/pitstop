@@ -13,6 +13,10 @@ import {
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
 import { transferOwnershipWithDb } from "@/modules/identity/application/workspaces";
+import {
+  captureFixtureOutcome,
+  finishFixtureOutcome,
+} from "@/test/fixture-outcome";
 import { createDrizzleProvisioningRunnerStore } from "./drizzle-provisioning-repository";
 import {
   provisioningEvents,
@@ -657,7 +661,6 @@ describe.skipIf(
     },
     label: string,
   ): Promise<void> {
-    // Test isolation only: preserve the genuine accepted/unknown state, but keep this exact valid retry out of later claimNext cases.
     const [deferred] = await currentClient()`
 				update provisioning_outbox as o
 				set next_attempt_at=now()+interval '1 hour'
@@ -1373,7 +1376,7 @@ describe.skipIf(
       serviceApplicationName,
     );
     let claimTask: Promise<unknown> | undefined;
-    try {
+    const bodyOutcome = await captureFixtureOutcome(async () => {
       await workspaceLocked;
       const before = {
         order: await currentDb()
@@ -1422,7 +1425,8 @@ describe.skipIf(
           .from(provisioningOutbox)
           .where(eq(provisioningOutbox.eventId, tuple.eventId)),
       ).toEqual(before.outbox);
-    } finally {
+    });
+    const cleanupOutcome = await captureFixtureOutcome(async () => {
       allowTransferCommit();
       barrierReleases.delete(allowTransferCommit);
       await drainWithin(
@@ -1449,7 +1453,6 @@ describe.skipIf(
       const [restoredWorkspace] =
         await currentClient()`select owner_user_id from identity_workspaces where id=${workspaceId}`;
       if (restoredWorkspace?.owner_user_id !== ownerId)
-        // biome-ignore lint/correctness/noUnsafeFinally: Cleanup invariant failures must fail this isolated fixture.
         throw new Error("Genuine Identity owner restoration did not complete");
       const freshPositive = await claimStore.claimNext({
         workerId: "ordinary-identity-restored-positive",
@@ -1460,7 +1463,6 @@ describe.skipIf(
         freshPositive.orderId !== tuple.orderId ||
         freshPositive.operationId !== tuple.operationId
       )
-        // biome-ignore lint/correctness/noUnsafeFinally: Cleanup invariant failures must fail this isolated fixture.
         throw new Error(
           "Restored owner did not regain ordinary positive claim eligibility",
         );
@@ -1484,7 +1486,6 @@ describe.skipIf(
         submit?.kind !== "supplier.submit" ||
         submit.operationId !== nextOperationId
       )
-        // biome-ignore lint/correctness/noUnsafeFinally: Cleanup invariant failures must fail this isolated fixture.
         throw new Error(
           "Restored owner positive result did not complete its paired supplier route",
         );
@@ -1515,7 +1516,8 @@ describe.skipIf(
         submit,
         "restored Identity owner accepted supplier result",
       );
-    }
+    });
+    finishFixtureOutcome(bodyOutcome, cleanupOutcome);
   }, 30_000);
 
   it("rejects a foreign Event tuple while its row is locked without waiting for that row", async () => {

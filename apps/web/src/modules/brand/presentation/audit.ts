@@ -3,11 +3,6 @@ import { appendAudit, registerAuditActions } from "@/lib/audit";
 import type { AppTx } from "@/lib/db";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 
-const registrationKey = Symbol.for("slowlane.brand.audit-actions.registered");
-type AuditGlobal = typeof globalThis & {
-  [registrationKey]?: WeakSet<typeof registerAuditActions>;
-};
-
 const actions = {
   "profile.updated": { targetType: "brand_profile", metadata: {} },
   "rule.added": { targetType: "brand_profile", metadata: {} },
@@ -36,25 +31,14 @@ const actions = {
 
 export type BrandAuditAction = keyof typeof actions;
 
-function registerActionsOnce(registerer: typeof registerAuditActions): void {
-  const state = globalThis as AuditGlobal;
-  const registered =
-    state[registrationKey] ?? new WeakSet<typeof registerAuditActions>();
-  if (registered.has(registerer)) return;
-  registerer("brand", actions);
-  registered.add(registerer);
-  state[registrationKey] = registered;
-}
-
 export function registerBrandAuditActions(): void {
-  registerActionsOnce(registerAuditActions);
+  registerAuditActions("brand", actions);
 }
 
-/** Test seam for simulating a freshly loaded shared audit registry. */
 export function registerBrandAuditActionsForTests(
   registerer: typeof registerAuditActions,
 ): void {
-  registerActionsOnce(registerer);
+  registerer("brand", actions);
 }
 
 export function appendBrandUserAudit(
@@ -94,7 +78,7 @@ export function appendBrandSystemAudit(
 
 export function brandAuditAction(request: Request): BrandAuditAction | null {
   const path = new URL(request.url).pathname.split("/").filter(Boolean);
-  const route = path.slice(3).join("/"); // /api/brand/:workspaceId/<domain route>
+  const route = path.slice(3).join("/");
   const method = request.method.toUpperCase();
   if (route === "profile" && method === "PATCH") return "profile.updated";
   if (route === "rules" && method === "POST") return "rule.added";

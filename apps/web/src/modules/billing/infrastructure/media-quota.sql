@@ -1,5 +1,3 @@
--- Reservation records reference the existing billing_occupancy storage_bytes meter.
--- The occupancy table is the single source for used/reserved storage projections and admission.
 CREATE TABLE billing_media_quota_reservations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,

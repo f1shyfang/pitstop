@@ -25,7 +25,6 @@ export type PerformanceConnectionResult = {
   accessToken: string;
   apiVersion: "v26.0";
   reportingTimeZone: string;
-  /** Compatibility aliases for the current Performance contract. */
   timeZone: string;
   connectionVersion: string;
   tokenExpiresAt: string | null;

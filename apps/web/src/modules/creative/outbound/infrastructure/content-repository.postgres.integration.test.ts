@@ -95,7 +95,7 @@ suite("outbound content repository on isolated native PostgreSQL", () => {
       await readFile(new URL("meta/_journal.json", migrationDir), "utf8"),
     ) as { entries: { tag: string }[] };
     for (const { tag } of journal.entries.filter(
-      (entry) => entry.tag !== "0008_linkedin_outbound",
+      (entry) => entry.tag !== "0017_linkedin_outbound",
     ))
       await migrate(
         await readFile(new URL(`${tag}.sql`, migrationDir), "utf8"),
@@ -107,7 +107,7 @@ suite("outbound content repository on isolated native PostgreSQL", () => {
     });
     await migrate(
       await readFile(
-        new URL("0008_linkedin_outbound.sql", migrationDir),
+        new URL("0017_linkedin_outbound.sql", migrationDir),
         "utf8",
       ),
     );
@@ -120,6 +120,7 @@ suite("outbound content repository on isolated native PostgreSQL", () => {
     await client.begin(async (tx) => {
       for (const statement of source
         .replaceAll('"public".', `"${namespace}".`)
+        .replaceAll("public.", `"${namespace}".`)
         .split(/-->\s*statement-breakpoint/g)
         .map((part) => part.trim())
         .filter(Boolean))

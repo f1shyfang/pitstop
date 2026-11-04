@@ -8,9 +8,12 @@ import {
   contextFixtures,
   editedValidationFixtures,
   evaluationProtocol,
+  fixtureVersion,
 } from "./fixtures";
 import {
   type CandidateScore,
+  frozenGenerationContext,
+  frozenValidationContext,
   type Scores,
   summarizeQuality,
   validateEvaluationInput,
@@ -18,6 +21,12 @@ import {
 
 const graderA = "gpt-4.1-2025-04-14" as const;
 const graderB = "gpt-5.4-2026-03-05" as const;
+
+function required<T>(value: T | undefined): T {
+  if (value === undefined)
+    throw new Error("Test fixture unexpectedly missing.");
+  return value;
+}
 
 function first<T>(items: readonly T[]): T {
   const item = items[0];
@@ -94,7 +103,368 @@ function validationSet() {
   );
 }
 
+function invocation(jobId: string, jobState = "succeeded") {
+  return {
+    jobId,
+    jobState,
+    attemptCount: 1,
+    attempts: [
+      {
+        id: `${jobId}-attempt`,
+        ordinal: 1,
+        state: "succeeded",
+        providerRequestId: `${jobId}-request`,
+      },
+    ],
+  };
+}
+
+function fullInput() {
+  const generationResults = contextFixtures.flatMap((fixture) =>
+    evaluationProtocol.modes.flatMap((mode) =>
+      [1, 2, 3].map((trial) => {
+        const key = `${fixture.id}-${mode}-${trial}`;
+        return {
+          fixtureId: fixture.id,
+          mode,
+          trial,
+          contextReviewJobId: `generation_context_review_replay-${fixture.id}`,
+          briefId: `${fixture.id}-brief`,
+          prospectId: `${fixture.id}-prospect`,
+          contextId: `${fixture.id}-context`,
+          contextForScoring: frozenGenerationContext(fixture),
+          persisted: {
+            ...invocation(key),
+            candidates: (mode === "connection_request"
+              ? ["note", "note", "note"]
+              : ["initial", "follow_up_1", "follow_up_2"]
+            ).map((slot, index) => ({
+              candidateId: `${key}-${index}`,
+              slot,
+              text: "Synthetic candidate",
+            })),
+          },
+        };
+      }),
+    ),
+  );
+  const validationResults = editedValidationFixtures.flatMap((fixture) =>
+    [1, 2, 3].map((trial) => {
+      const key = `${fixture.id}-${trial}`;
+      return {
+        fixtureId: fixture.id,
+        trial,
+        mode: "existing_connection",
+        slot: "initial",
+        inputText: fixture.text,
+        contextReviewJobId: `validation_context_review_replay-${fixture.id}`,
+        briefId: `${fixture.id}-brief`,
+        prospectId: `${fixture.id}-prospect`,
+        contextId: `${fixture.id}-context`,
+        resourceIdentity: {
+          draftId: `${key}-draft`,
+          textRevisionId: `${key}-revision`,
+        },
+        contextForScoring: frozenValidationContext(fixture),
+        expectedVerdict: fixture.expectedVerdict,
+        persisted: {
+          ...invocation(
+            key,
+            fixture.expectedVerdict === "block" ? "blocked" : "succeeded",
+          ),
+          validationId: `${key}-validation`,
+          actualVerdict: fixture.expectedVerdict,
+          verdictMatches: true,
+        },
+      };
+    }),
+  );
+  const contextCacheProofs = [
+    ...contextFixtures.map((fixture) => ({
+      fixtureId: fixture.id,
+      purpose: "generation_context_review_replay",
+    })),
+    ...editedValidationFixtures.map((fixture) => ({
+      fixtureId: fixture.id,
+      purpose: "validation_context_review_replay",
+    })),
+  ].map(({ fixtureId, purpose }) => {
+    const persisted = invocation(`${purpose}-${fixtureId}`);
+    return {
+      fixtureId,
+      purpose,
+      contextId: `${fixtureId}-context`,
+      passed: true,
+      replayReused: true,
+      initialReviewJobId: persisted.jobId,
+      replayReviewJobId: persisted.jobId,
+      initialValidationId: `${persisted.jobId}-validation`,
+      replayValidationId: `${persisted.jobId}-validation`,
+      initialAttemptCount: 1,
+      replayAttemptCount: 1,
+      attempts: persisted.attempts,
+      providerRequestId: required(persisted.attempts[0]).providerRequestId,
+    };
+  });
+  const validationCacheProofs = validationResults.map((result) => ({
+    fixtureId: result.fixtureId,
+    trial: result.trial,
+    expectedVerdict: result.expectedVerdict,
+    passed: true,
+    replayReused: true,
+    replayState: result.expectedVerdict,
+    ...result.persisted,
+    replayJobId: result.persisted.jobId,
+    replayValidationId: result.persisted.validationId,
+    replayAttemptCount: result.persisted.attemptCount,
+    providerRequestId: required(result.persisted.attempts[0]).providerRequestId,
+    briefId: result.briefId,
+    prospectId: result.prospectId,
+    contextId: result.contextId,
+  }));
+  return {
+    kind: "full-frozen-quality-run",
+    fixtureVersion,
+    generationModelVersion: graderB,
+    reviewerModelVersion: graderB,
+    generatorVersion: outboundGeneratorVersion(graderB),
+    validatorVersion: outboundValidatorVersion(graderB),
+    generationResults,
+    validationResults,
+    contextCacheProofs,
+    validationCacheProofs,
+    preflightResults: contextFixtures
+      .filter((fixture) => fixture.expectedPreflightBlock)
+      .map((fixture) => ({
+        fixtureId: fixture.id,
+        passed: true,
+        status: "blocked",
+        conflictCount: 1,
+        providerSubmissionCount: 0,
+        reviewAdmissionCount: 0,
+      })),
+  };
+}
+
 describe("outbound independent quality scoring", () => {
+  it("accepts the complete frozen inventory with cache replays bound to their original jobs", () => {
+    expect(validateEvaluationInput(fullInput(), true).candidates).toHaveLength(
+      540,
+    );
+  });
+
+  it("rejects a context replay relabeled as a different original job", () => {
+    const input = fullInput();
+    const proof = first(input.contextCacheProofs);
+    proof.initialReviewJobId = "unrelated-job";
+    proof.replayReviewJobId = "unrelated-job";
+    expect(() => validateEvaluationInput(input, true)).toThrow(
+      /cache replay proof/,
+    );
+  });
+
+  it.each(["generation", "validation", "crossPhase"] as const)(
+    "rejects consistently aliased resources between %s fixture groups",
+    (phase) => {
+      for (const field of ["briefId", "prospectId", "contextId"] as const) {
+        const input = fullInput();
+        const results =
+          phase === "generation"
+            ? input.generationResults
+            : input.validationResults;
+        const source =
+          phase === "crossPhase"
+            ? first(input.generationResults)
+            : required(results[0]);
+        const target = required(
+          results.find(
+            (row) =>
+              phase === "crossPhase" || row.fixtureId !== source.fixtureId,
+          ),
+        );
+        for (const result of results.filter(
+          (row) => row.fixtureId === target.fixtureId,
+        ))
+          result[field] = source[field];
+        expect(() => validateEvaluationInput(input, true)).toThrow(
+          /fixture groups reused/,
+        );
+      }
+    },
+  );
+
+  it("rejects hypothesis evidence promoted into confirmed context after resolution", () => {
+    const input = fullInput();
+    const fixture = required(contextFixtures.find((row) => row.resolution));
+    const hypothesis = required(
+      fixture.facts.find((row) => row.classification === "hypothesis"),
+    );
+    for (const result of input.generationResults.filter(
+      (row) => row.fixtureId === fixture.id,
+    ))
+      result.contextForScoring.confirmedFacts.push({
+        subject: hypothesis.subject,
+        attribute: hypothesis.attribute,
+        text: hypothesis.text,
+      });
+    expect(() => validateEvaluationInput(input, true)).toThrow(
+      /differs from the frozen fixture/,
+    );
+  });
+
+  it.each(["briefId", "prospectId", "contextId"] as const)(
+    "rejects a changed generation %s on a middle trial",
+    (field) => {
+      const input = fullInput();
+      required(input.generationResults[1])[field] = "changed";
+      expect(() => validateEvaluationInput(input, true)).toThrow(
+        /changed its brief, prospect or context/,
+      );
+    },
+  );
+
+  it.each(["generation", "validation"] as const)(
+    "rejects consistently fabricated %s context",
+    (phase) => {
+      for (const field of [
+        "offer",
+        "confirmedFacts",
+        "recipient",
+        "forbiddenInferences",
+      ] as const) {
+        const input = fullInput();
+        const results =
+          phase === "generation"
+            ? input.generationResults
+            : input.validationResults;
+        const fixtureId = required(results[0]).fixtureId;
+        for (const result of results.filter(
+          (row) => row.fixtureId === fixtureId,
+        )) {
+          const context = result.contextForScoring;
+          if (field === "offer") context.offer = "Invented automation";
+          else if (field === "recipient")
+            context.recipient = {
+              ...context.recipient,
+              company: "Invented company",
+            };
+          else if (field === "confirmedFacts")
+            context.confirmedFacts = [
+              ...context.confirmedFacts,
+              {
+                subject: "sender",
+                attribute: "capability",
+                text: "Invented capability",
+              },
+            ];
+          else context.forbiddenInferences = [];
+        }
+        expect(() => validateEvaluationInput(input, true)).toThrow(
+          /differs from the frozen fixture/,
+        );
+      }
+    },
+  );
+
+  it("projects every frozen conflict action and excludes hypotheses", () => {
+    for (const fixture of contextFixtures.filter((row) => row.resolution)) {
+      const projected = frozenGenerationContext(fixture);
+      for (const fact of fixture.facts.filter(
+        (row) =>
+          row.classification === "hypothesis" ||
+          required(fixture.resolution).excludedFactIds.includes(row.id),
+      ))
+        expect(
+          projected.confirmedFacts.some((row) => row.text === fact.text),
+        ).toBe(false);
+      for (const id of required(fixture.resolution).confirmedFactIds) {
+        const fact =
+          fixture.facts.find((row) => row.id === id) ??
+          required(required(fixture.resolution).clarification);
+        expect(
+          projected.confirmedFacts.some((row) => row.text === fact.text),
+        ).toBe(true);
+      }
+    }
+  });
+
+  it.each([
+    "attempt",
+    "priorRequest",
+    "crossPhaseRequest",
+    "contextRequest",
+  ] as const)("rejects reused %s evidence across independent jobs", (kind) => {
+    const input = fullInput();
+    const firstJob = required(input.generationResults[0]).persisted;
+    const secondJob = required(input.generationResults[1]).persisted;
+    if (kind === "attempt")
+      required(secondJob.attempts[0]).id = required(firstJob.attempts[0]).id;
+    else if (kind === "priorRequest") {
+      secondJob.attemptCount = 2;
+      required(secondJob.attempts[0]).ordinal = 2;
+      secondJob.attempts.unshift({
+        id: "failed-attempt",
+        ordinal: 1,
+        state: "failed",
+        providerRequestId: required(firstJob.attempts[0]).providerRequestId,
+      });
+    } else if (kind === "crossPhaseRequest")
+      required(
+        required(input.validationResults[0]).persisted.attempts[0],
+      ).providerRequestId = required(firstJob.attempts[0]).providerRequestId;
+    else
+      required(
+        required(input.contextCacheProofs[0]).attempts[0],
+      ).providerRequestId = required(firstJob.attempts[0]).providerRequestId;
+    required(input.contextCacheProofs[0]).providerRequestId = required(
+      firstJob.attempts[0],
+    ).providerRequestId;
+    expect(() => validateEvaluationInput(input, true)).toThrow(/reused/);
+  });
+
+  it("accepts recovered generation, blocking validation and context review retries", () => {
+    const input = fullInput();
+    for (const job of [
+      required(input.generationResults[0]).persisted,
+      required(input.validationResults[0]).persisted,
+    ]) {
+      required(job.attempts[0]).ordinal = 3;
+      job.attempts.unshift(
+        {
+          id: `${job.jobId}-failed`,
+          ordinal: 1,
+          state: "failed",
+          providerRequestId: `${job.jobId}-failed-request`,
+        },
+        {
+          id: `${job.jobId}-expired`,
+          ordinal: 2,
+          state: "expired",
+          providerRequestId: `${job.jobId}-expired-request`,
+        },
+      );
+      job.attemptCount = 3;
+    }
+    const validation = required(input.validationResults[0]).persisted;
+    Object.assign(required(input.validationCacheProofs[0]), {
+      attempts: validation.attempts,
+      attemptCount: 3,
+      replayAttemptCount: 3,
+    });
+    const proof = required(input.contextCacheProofs[0]);
+    required(proof.attempts[0]).ordinal = 2;
+    proof.attempts.unshift({
+      id: "context-failed",
+      ordinal: 1,
+      state: "failed",
+      providerRequestId: "context-failed-request",
+    });
+    proof.initialAttemptCount = 2;
+    proof.replayAttemptCount = 2;
+    expect(
+      validateEvaluationInput(input, true).validationEvidence,
+    ).toHaveLength(120);
+  });
   it("uses the successful final provider invocation after at most three distinct attempts", () => {
     expect(
       successfulProviderInvocationId({
@@ -258,19 +628,8 @@ describe("outbound independent quality scoring", () => {
           briefId: "brief-1",
           prospectId: "prospect-1",
           contextId: "context-1",
-          contextForScoring: {
-            sender: "Alex Chen, founder",
-            offer: "device inventory software",
-            recipient: {
-              name: "Mina",
-              role: "IT manager",
-              company: "Cedar Dental",
-            },
-            tone: "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
-            outcome: "ask whether a short overview would be useful",
-            confirmedFacts: [],
-            forbiddenInferences: ["No unsupported claims."],
-          },
+          contextReviewJobId: "review-1",
+          contextForScoring: frozenGenerationContext(first(contextFixtures)),
           persisted: {
             jobId: "job-1",
             jobState: "succeeded",

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { successfulProviderInvocationId } from "./attempt-evidence";
+import {
+  independentInvocationRegistry,
+  successfulProviderInvocationId,
+} from "./attempt-evidence";
 
 const attempts = [
   {
@@ -17,6 +20,25 @@ const attempts = [
 ];
 
 describe("persisted provider retry evidence", () => {
+  it("rejects duplicate logical jobs and all reused attempt or provider identities across jobs", () => {
+    for (const collision of ["job", "attempt", "provider"] as const) {
+      const register = independentInvocationRegistry();
+      register("job-1", attempts);
+      const next = attempts.map((attempt) => ({
+        ...attempt,
+        id: `new-${attempt.id}`,
+        providerRequestId: `new-${attempt.providerRequestId}`,
+      }));
+      const first = next[0];
+      if (!first) throw new Error("Missing test attempt.");
+      if (collision === "attempt") next[0] = { ...first, id: "attempt-1" };
+      if (collision === "provider")
+        next[0] = { ...first, providerRequestId: "request-1" };
+      expect(() =>
+        register(collision === "job" ? "job-1" : "job-2", next),
+      ).toThrow(/unique|reused/);
+    }
+  });
   it("accepts one recovered transient attempt and returns the final invocation", () => {
     expect(
       successfulProviderInvocationId({

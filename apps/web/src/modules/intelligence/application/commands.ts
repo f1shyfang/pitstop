@@ -69,7 +69,6 @@ export function requestDigest(
       "unavailable",
       "idempotency_digest_key_unavailable",
     );
-  // Stable JSON ordering makes retries insensitive to object key order.
   const stable = (value: unknown): string => {
     if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
     if (value && typeof value === "object") {
@@ -80,7 +79,6 @@ export function requestDigest(
     }
     return JSON.stringify(value);
   };
-  // HMAC intentionally requires a Node secret and is never derived from customer data.
   return createHmac("sha256", hmacSecret)
     .update(stable(canonicalBody))
     .digest("hex");

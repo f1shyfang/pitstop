@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   native-postgres:
     runs-on: ubuntu-latest
@@ -57,6 +61,8 @@ jobs:
       - name: Install locked dependencies
         id: dependencies
         run: pnpm install --frozen-lockfile
+      - name: Scheduled Brand jobs authentication and response limits
+        run: node --test ops/brand-jobs/worker.test.mjs
       - name: Set explicit URLs for the disposable PostgreSQL service
         env:
           POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
@@ -75,7 +81,7 @@ jobs:
       - name: Verify the fresh loopback PostgreSQL service before migrations
         working-directory: apps/web
         run: node scripts/verify-brand-ci-database.mjs
-      - name: Apply main migrations 0000 through 0006 and additive Brand migration 0013
+      - name: Apply canonical migrations including Brand and free-pilot storage
         run: pnpm --filter @repo/web db:migrate
       - name: Verify the vector extension required by the canonical main prefix
         env:
@@ -93,6 +99,22 @@ jobs:
           src/modules/creative/infrastructure/creative-asset.postgres.integration.test.ts
           src/modules/creative/infrastructure/creative-postgres.integration.test.ts
           src/modules/creative/infrastructure/creative-sql-bridge.postgres.integration.test.ts
+          --no-file-parallelism
+      - name: Brand media request quota, revoked cleanup, and native lease contention
+        timeout-minutes: 3
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/creative/infrastructure/media/media-quota-runtime.integration.test.ts
+          --no-file-parallelism
+      - name: Free-pilot byte quota, enrollment, and recovery with actual PostgreSQL
+        timeout-minutes: 5
+        env:
+          PILOT_STORAGE_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PILOT_CREATIVE_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/billing/infrastructure/pilot-storage-quota.postgres.integration.test.ts
+          src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts
           --no-file-parallelism
       - name: Planning PostgreSQL repository and relay regressions
         run: >-

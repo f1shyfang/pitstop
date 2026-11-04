@@ -202,9 +202,6 @@ function createIdentityAdapter(): BrandIdentityPort {
 }
 
 function createProductionComposition(): BrandComposition {
-  registerBrandAuditActions();
-  // Brand's tables are supplied by its domain migration; the shared AppDb
-  // client executes the Brand Drizzle table objects through this single cast.
   const db = getDb() as unknown as BrandDatabase;
   const repository = new DrizzleBrandRepository(db);
   const jobs = new BrandRefreshJobs(db);
@@ -224,7 +221,6 @@ function createProductionComposition(): BrandComposition {
     mediaService: createBrandMediaService(
       createCreativeReadyAssociationAdapter(),
     ),
-    // Do not accept work that cannot be drained by the authenticated runner.
     extraction: runnerConfigured
       ? new DurableBrandExtractionPort(jobs)
       : undefined,
@@ -254,9 +250,6 @@ export function resetBrandCompositionForTests(): void {
 }
 
 export function getBrandComposition(): BrandComposition {
-  // The shared audit registry is module-local while this composition survives
-  // hot reloads on globalThis. Re-register against the current module instance
-  // even when the production composition itself is already cached.
   registerBrandAuditActions();
   const installed = (globalThis as BrandGlobal)[runtimeKey];
   if (installed) return installed;

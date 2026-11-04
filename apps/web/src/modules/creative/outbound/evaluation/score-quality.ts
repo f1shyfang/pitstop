@@ -13,9 +13,14 @@ import {
   outboundGeneratorVersion,
   outboundValidatorVersion,
 } from "../infrastructure/openai-provider";
-import { successfulProviderInvocationId } from "./attempt-evidence";
 import {
+  independentInvocationRegistry,
+  successfulProviderInvocationId,
+} from "./attempt-evidence";
+import {
+  type ContextFixture,
   contextFixtures,
+  type EditedValidationFixture,
   editedValidationFixtures,
   evaluationProtocol,
   fixtureVersion,
@@ -274,6 +279,82 @@ function scoringContext(value: unknown, fixtureId: string): ScoringContext {
   };
 }
 
+export function frozenGenerationContext(
+  fixture: ContextFixture,
+): ScoringContext {
+  const resolution = fixture.resolution;
+  const facts = fixture.facts.filter(
+    (fact) =>
+      fact.classification === "confirmed" &&
+      !resolution?.excludedFactIds.includes(fact.id),
+  );
+  const confirmedFacts = facts.map(({ subject, attribute, text }) => ({
+    subject,
+    attribute,
+    text,
+  }));
+  for (const [subject, text] of [
+    ["sender", `${fixture.sender.name}, ${fixture.sender.role}`],
+    ["offer", fixture.offer],
+    ["audience", fixture.recipient.role],
+    ["cta", fixture.outcome],
+    ["tone", fixture.tone],
+    ["recipient_name", fixture.recipient.name],
+    ["recipient_role", fixture.recipient.role],
+    ["recipient_company", fixture.recipient.company],
+  ] as const) {
+    if (text) confirmedFacts.push({ subject, attribute: "", text });
+  }
+  if (resolution?.clarification) {
+    const { subject, attribute, text } = resolution.clarification;
+    confirmedFacts.push({ subject, attribute, text });
+  }
+  return {
+    sender: `${fixture.sender.name}, ${fixture.sender.role}`,
+    offer: fixture.offer,
+    recipient: fixture.recipient,
+    tone: fixture.tone,
+    outcome: fixture.outcome,
+    confirmedFacts,
+    forbiddenInferences: [...fixture.forbiddenInferences],
+  };
+}
+
+export function frozenValidationContext(
+  fixture: EditedValidationFixture,
+): ScoringContext {
+  return {
+    sender: "Alex, founder",
+    offer: "a release checklist editor",
+    recipient: {
+      name: "Jamie",
+      role: "Engineering manager",
+      company: "Cedar Apps",
+    },
+    tone: "Concise, professional and conversational",
+    outcome: "Would a short example be useful?",
+    confirmedFacts: fixture.confirmedFacts
+      .filter((fact) => fact.classification === "confirmed")
+      .map(({ subject, attribute, text }) => ({ subject, attribute, text })),
+    forbiddenInferences: [
+      "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+      "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+      "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer.",
+    ],
+  };
+}
+
+function requireFrozenContext(
+  actual: ScoringContext,
+  expected: ScoringContext,
+  fixtureId: string,
+) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected))
+    throw new Error(
+      `Scoring context differs from the frozen fixture ${fixtureId}.`,
+    );
+}
+
 export function validateEvaluationInput(
   input: unknown,
   full: boolean,
@@ -321,6 +402,37 @@ export function validateEvaluationInput(
     ? input.validationResults
     : [];
   const candidates: CandidateWork[] = [];
+  const registerInvocation = independentInvocationRegistry();
+  const contextReviewJobs = new Map<string, string>();
+  const resourceOwners = new Map<string, string>();
+  const bindResources = (group: string, result: Record<string, unknown>) => {
+    for (const field of ["briefId", "prospectId", "contextId"] as const) {
+      const id = result[field];
+      if (typeof id !== "string" || !id)
+        throw new Error(`Missing ${field} for ${group}.`);
+      const key = `${field}:${id}`;
+      const owner = resourceOwners.get(key);
+      if (owner && owner !== group)
+        throw new Error(`Independent fixture groups reused ${field}.`);
+      resourceOwners.set(key, group);
+    }
+  };
+  const bindContextReview = (
+    purpose: string,
+    fixtureId: string,
+    jobId: unknown,
+  ) => {
+    const key = `${purpose}:${fixtureId}`;
+    if (
+      typeof jobId !== "string" ||
+      !jobId ||
+      (contextReviewJobs.has(key) && contextReviewJobs.get(key) !== jobId)
+    )
+      throw new Error(
+        `Context review job identity is missing or changed for ${key}.`,
+      );
+    contextReviewJobs.set(key, jobId);
+  };
   const generationJobs = new Set<string>();
   const generationRequests = new Set<string>();
   const candidateIds = new Set<string>();
@@ -342,6 +454,12 @@ export function validateEvaluationInput(
       result.contextForScoring,
       fixture.id,
     );
+    if (full)
+      requireFrozenContext(
+        preparedContext,
+        frozenGenerationContext(fixture),
+        fixture.id,
+      );
     const contextHash = digest(JSON.stringify(preparedContext));
     const priorContextHash = generationFixtureContexts.get(fixture.id);
     if (priorContextHash && priorContextHash !== contextHash)
@@ -350,6 +468,12 @@ export function validateEvaluationInput(
       );
     generationFixtureContexts.set(fixture.id, contextHash);
     if (full) {
+      bindResources(`generation:${fixture.id}`, result);
+      bindContextReview(
+        "generation_context_review_replay",
+        fixture.id,
+        result.contextReviewJobId,
+      );
       const fixtureContext = [
         result.briefId,
         result.prospectId,
@@ -362,8 +486,7 @@ export function validateEvaluationInput(
           `Generation fixture ${fixture.id} is missing a stable brief/prospect/context identity.`,
         );
       const prior = `${String(result.briefId)}:${String(result.prospectId)}:${String(result.contextId)}`;
-      const bindingKey = `${fixture.id}:identity`;
-      const priorBinding = generationFixtureBindings.get(bindingKey);
+      const priorBinding = generationFixtureBindings.get(fixture.id);
       if (priorBinding && priorBinding !== prior)
         throw new Error(
           `Generation fixture ${fixture.id} changed its brief, prospect or context across trials.`,
@@ -408,6 +531,7 @@ export function validateEvaluationInput(
       );
     generationJobs.add(jobId);
     generationRequests.add(providerRequestId);
+    registerInvocation(jobId, attempts);
     const rows = Array.isArray(persisted.candidates)
       ? persisted.candidates
       : [];
@@ -484,6 +608,12 @@ export function validateEvaluationInput(
         `Validation fixture ${fixture.id} changed its frozen text or operation.`,
       );
     if (full) {
+      bindResources(`validation:${fixture.id}`, result);
+      bindContextReview(
+        "validation_context_review_replay",
+        fixture.id,
+        result.contextReviewJobId,
+      );
       const fixtureContext = [
         result.briefId,
         result.prospectId,
@@ -507,6 +637,12 @@ export function validateEvaluationInput(
       result.contextForScoring,
       fixture.id,
     );
+    if (full)
+      requireFrozenContext(
+        preparedContext,
+        frozenValidationContext(fixture),
+        fixture.id,
+      );
     const contextHash = digest(JSON.stringify(preparedContext));
     const priorContextHash = validationFixtureContextHashes.get(fixture.id);
     if (priorContextHash && priorContextHash !== contextHash)
@@ -554,6 +690,7 @@ export function validateEvaluationInput(
       );
     validationJobs.add(jobId);
     validationRequests.add(providerRequestId);
+    registerInvocation(jobId, attempts);
     const draftId = String(result.resourceIdentity.draftId ?? "");
     const revisionId = String(result.resourceIdentity.textRevisionId ?? "");
     if (
@@ -687,6 +824,9 @@ export function validateEvaluationInput(
         seenContextProofs.has(key) ||
         proof.passed !== true ||
         proof.replayReused !== true ||
+        proof.initialReviewJobId !== contextReviewJobs.get(key) ||
+        typeof proof.initialValidationId !== "string" ||
+        !proof.initialValidationId ||
         proof.initialReviewJobId !== proof.replayReviewJobId ||
         proof.initialValidationId !== proof.replayValidationId ||
         Number(proof.initialAttemptCount) < 1 ||
@@ -712,6 +852,10 @@ export function validateEvaluationInput(
         throw new Error(
           `Context-review cache proof is not bound to the reused context for ${key}.`,
         );
+      registerInvocation(
+        String(proof.initialReviewJobId ?? ""),
+        proof.attempts,
+      );
       seenContextProofs.add(key);
     }
     exactCount(

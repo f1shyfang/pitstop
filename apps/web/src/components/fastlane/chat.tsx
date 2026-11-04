@@ -6,6 +6,7 @@ import { DefaultChatTransport } from "ai";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { libraryReply } from "@/modules/chat/library";
 import type { ChatSummary, SavedChat } from "@/modules/chat/model";
 import {
   chatUpdatedEvent,
@@ -15,6 +16,7 @@ import {
   migrateBrowserChats,
   notifyChatsChanged,
 } from "./chat-client";
+import { LibraryAnswer } from "./library-answer";
 import { Button, Icon, Logo, PageHeader, useStored } from "./ui";
 
 function MessageComposer({
@@ -23,22 +25,29 @@ function MessageComposer({
   onStop,
   large = false,
   disabled = false,
+  initialLibrary = false,
 }: {
   onSend: (text: string) => undefined | boolean | Promise<undefined | boolean>;
   busy?: boolean;
   onStop?: () => void;
   large?: boolean;
   disabled?: boolean;
+  initialLibrary?: boolean;
 }) {
   const [message, setMessage] = useState("");
   const [tool, setTool] = useState(large ? "Image" : "");
+  const [useLibrary, setUseLibrary] = useState(initialLibrary);
   const [sending, setSending] = useState(false);
   const submit = async () => {
     if (!message.trim() || busy || disabled || sending) return;
     setSending(true);
     try {
       const sent = await onSend(
-        tool ? `${tool}: ${message.trim()}` : message.trim(),
+        useLibrary
+          ? `/posts ${message.trim()}`
+          : tool
+            ? `${tool}: ${message.trim()}`
+            : message.trim(),
       );
       if (sent !== false) setMessage("");
     } finally {
@@ -58,7 +67,7 @@ function MessageComposer({
           aria-label="Message Relay"
           rows={large ? 3 : 1}
           value={message}
-          maxLength={11980}
+          maxLength={useLibrary ? 2000 : 11980}
           disabled={disabled || sending}
           placeholder="Ask Relay for an ad, a campaign, or anything about Slowlane"
           onChange={(e) => setMessage(e.target.value)}
@@ -95,12 +104,32 @@ function MessageComposer({
             type="button"
             key={name}
             aria-pressed={tool === name}
-            onClick={() => setTool(tool === name ? "" : name)}
+            onClick={() => {
+              setUseLibrary(false);
+              setTool(tool === name ? "" : name);
+            }}
           >
             <i />
             {name}
           </button>
         ))}
+        <button
+          type="button"
+          className={`button pill ${useLibrary ? "tool-selected" : ""}`}
+          aria-pressed={useLibrary}
+          onClick={() => {
+            setUseLibrary(!useLibrary);
+            setTool("");
+          }}
+          disabled={busy || sending}
+        >
+          Post library
+        </button>
+        <p className="keyboard-hint" role="status">
+          {useLibrary
+            ? "Use library sources for this message."
+            : "Relay searches your library when relevant and keeps cited context for follow-ups."}
+        </p>
         <span className="keyboard-hint">
           <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new line
         </span>
@@ -394,29 +423,37 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
         aria-label="Conversation with Relay"
         aria-busy={busy}
       >
-        {messages.map((message) => (
-          <article
-            key={message.id}
-            className={`chat-message chat-message-${message.role}`}
-          >
-            <strong className="senna-message-label">
-              {message.role === "user" ? (
-                "You"
-              ) : (
-                <>
-                  <Logo />
-                  Relay
-                </>
-              )}
-            </strong>
-            <div className="chat-message-text">
-              {message.parts
-                .filter((p) => p.type === "text")
-                .map((p) => p.text)
-                .join("")}
-            </div>
-          </article>
-        ))}
+        {messages.map((message) => {
+          const reply = libraryReply(message);
+          return (
+            <article
+              key={message.id}
+              className={`chat-message chat-message-${message.role}`}
+            >
+              <strong className="senna-message-label">
+                {message.role === "user" ? (
+                  "You"
+                ) : (
+                  <>
+                    <Logo />
+                    Relay
+                  </>
+                )}
+              </strong>
+              <div className="chat-message-text">
+                {reply ? (
+                  <LibraryAnswer reply={reply} messageId={message.id} />
+                ) : (
+                  message.parts
+                    .filter((p) => p.type === "text")
+                    .map((p) => p.text)
+                    .join("")
+                    .replace(/^\/posts\s*/i, "")
+                )}
+              </div>
+            </article>
+          );
+        })}
         {status === "submitted" && <p role="status">Relay is thinking…</p>}
         {error && (
           <div className="chat-error" role="alert">

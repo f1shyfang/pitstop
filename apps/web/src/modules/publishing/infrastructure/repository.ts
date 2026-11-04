@@ -522,7 +522,7 @@ export class PublishingRepository {
           eq(publishingOAuthFlows.actorUserId, input.actorUserId),
           eq(publishingOAuthFlows.provider, input.provider),
           eq(publishingOAuthFlows.status, "pending"),
-          sql`${publishingOAuthFlows.expiresAt} > ${input.now}`,
+          sql`${publishingOAuthFlows.expiresAt} > ${input.now.toISOString()}`,
         ),
       )
       .returning();
@@ -629,9 +629,9 @@ export class PublishingRepository {
         and(
           eq(publishingJobs.workspaceId, this.workspaceId),
           eq(publishingJobs.id, input.jobId),
-          sql`${publishingJobs.notBefore} <= ${input.now}`,
+          sql`${publishingJobs.notBefore} <= ${input.now.toISOString()}`,
           sql`${publishingJobs.effectStartedAt} IS NULL`,
-          sql`(${publishingJobs.status} IN ('ready','waiting') OR (${publishingJobs.status} = 'leased' AND ${publishingJobs.leaseUntil} <= ${input.now}))`,
+          sql`(${publishingJobs.status} IN ('ready','waiting') OR (${publishingJobs.status} = 'leased' AND ${publishingJobs.leaseUntil} <= ${input.now.toISOString()}))`,
         ),
       )
       .returning({
@@ -642,7 +642,6 @@ export class PublishingRepository {
         fence: publishingJobs.fence,
       });
     if (job) return job;
-    // A crashed worker with an effect marker must be reconciled, never re-sent.
     await this.tx
       .update(publishingJobs)
       .set({ status: "attention", reason: "effect_requires_reconciliation" })
@@ -651,7 +650,7 @@ export class PublishingRepository {
           eq(publishingJobs.workspaceId, this.workspaceId),
           eq(publishingJobs.id, input.jobId),
           eq(publishingJobs.status, "leased"),
-          sql`${publishingJobs.leaseUntil} <= ${input.now}`,
+          sql`${publishingJobs.leaseUntil} <= ${input.now.toISOString()}`,
           sql`${publishingJobs.effectStartedAt} IS NOT NULL`,
         ),
       );
@@ -673,7 +672,7 @@ export class PublishingRepository {
           eq(publishingJobs.id, input.jobId),
           eq(publishingJobs.fence, input.fence),
           eq(publishingJobs.status, "leased"),
-          sql`${publishingJobs.leaseUntil} > ${input.now}`,
+          sql`${publishingJobs.leaseUntil} > ${input.now.toISOString()}`,
           sql`${publishingJobs.effectStartedAt} IS NULL`,
         ),
       )

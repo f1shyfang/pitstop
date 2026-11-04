@@ -97,8 +97,6 @@ export function parameterizedStatement(
   return sql.join(parts, sql.empty());
 }
 export function queryInTransaction(tx: AppTx) {
-  // Projection generics describe the selected columns of owned SQL; the supplied
-  // transaction is the actual AppTx, never an independent connection or cast.
   async function query<T extends Record<string, unknown>>(
     statement: string,
     params?: unknown[],

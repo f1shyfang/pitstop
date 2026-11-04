@@ -42,11 +42,9 @@ const repository = new IntelligenceRepository(async () => {
 });
 
 function getBillingPort(): IntelligenceBillingPort | null {
-  // No shared Billing implementation is available in this integration checkpoint.
   return null;
 }
 function getPrivacyConsumer(): IntelligenceInvalidationConsumer | null {
-  // No destination consumer is registered to acknowledge source invalidations.
   return null;
 }
 
@@ -115,9 +113,6 @@ export async function commitDiscoveredResearch(input: {
   ) => Promise<boolean>;
 }): Promise<boolean> {
   const output = await input.discover();
-  // A provider reference is not durable metering proof. Keep all current
-  // orchestration output settlement-unknown until a separate proof contract is
-  // admitted; the existing capture port remains independent and unchanged.
   return input.commitUnknown(output);
 }
 
@@ -138,7 +133,6 @@ export async function runIntelligenceWorkerFromCli(
   );
 }
 
-/** Narrow internal seam for deterministic runtime tests with real transactions. */
 export function runIntelligenceWorkerWithCapabilityForTests(
   capability: ServiceCapability,
   input: WorkerRequest,
@@ -238,10 +232,15 @@ function runWithCapability(
                   "analysis_provider_not_configured",
                 );
               }
-              const verifiedUsageReferences = results
+              const usageReferences = results
                 .map((entry) => entry.result.billingUsageReference)
                 .filter((value): value is string => Boolean(value));
-              return { results, verifiedUsageReferences };
+              return {
+                results,
+                providerUsage: usageReferences.length
+                  ? { kind: "reported", references: usageReferences }
+                  : { kind: "not_reported" },
+              };
             },
           },
         });
@@ -356,9 +355,7 @@ function runWithCapability(
                   );
               },
             );
-          } catch {
-            // Membership loss safely leaves the stale record for operator reconciliation.
-          }
+          } catch {}
         }
 
         const candidates = await getDb().transaction((tx) =>
@@ -376,7 +373,6 @@ function runWithCapability(
             continuation:
               options.maxOutbox > 0 && outbox.length >= options.maxOutbox,
           };
-        // Environment flags cannot stand in for reserve/capture/reconcile or a real consumer.
         if (!billing || !schedulerEnabled)
           throw new IntelligenceError(
             "unavailable",
@@ -406,7 +402,6 @@ function runWithCapability(
           jobsClaimed++;
           const execution = claimedExecution(candidate.workspace_id, claim);
           if (!execution) {
-            // The claim cannot be terminalized safely without its persisted reservation identity.
             continue;
           }
           try {
@@ -419,35 +414,33 @@ function runWithCapability(
                   signal: options.signal,
                 }),
               async commitUnknown({ results }) {
-                return lifecycle.commitWithUnknownSettlement(async () => {
-                  const terminalized = await getDb().transaction((tx) =>
-                    commitResearchTerminal({
+                const terminalized = await getDb().transaction((tx) =>
+                  commitResearchTerminal({
+                    capability,
+                    tx: tx as unknown as AppTxExecutor,
+                    repository,
+                    execution,
+                    currentConfigRevision: () =>
+                      researchProviderConfigRevision(
+                        claim.type as ResearchType,
+                      ),
+                    results,
+                    digestSecret:
+                      process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY ?? "",
+                    audit,
+                  }),
+                );
+                if (!terminalized.committed)
+                  await getDb().transaction((tx) =>
+                    expireResearchTerminal({
                       capability,
                       tx: tx as unknown as AppTxExecutor,
                       repository,
                       execution,
-                      currentConfigRevision: () =>
-                        researchProviderConfigRevision(
-                          claim.type as ResearchType,
-                        ),
-                      results,
-                      digestSecret:
-                        process.env.INTELLIGENCE_IDEMPOTENCY_HMAC_KEY ?? "",
                       audit,
                     }),
                   );
-                  if (!terminalized.committed)
-                    await getDb().transaction((tx) =>
-                      expireResearchTerminal({
-                        capability,
-                        tx: tx as unknown as AppTxExecutor,
-                        repository,
-                        execution,
-                        audit,
-                      }),
-                    );
-                  return terminalized.committed;
-                });
+                return terminalized.committed;
               },
             });
             if (committed) jobsFinished++;

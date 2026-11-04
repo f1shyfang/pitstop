@@ -11,7 +11,8 @@ import type {
 import type { WorkspaceId } from "@/modules/identity/domain/ids";
 import { registerCreativeAuditActions } from "../audit";
 
-const DELETE_AUTHORITY = "aws_s3_private_delete_receipt_v1";
+export const MEDIA_DELETE_AUTHORITY = "private_object_delete_receipt_v1";
+const DELETE_AUTHORITY = MEDIA_DELETE_AUTHORITY;
 
 export function mediaDeleteBindingSha256(input: {
   workspaceId: string;
@@ -19,7 +20,7 @@ export function mediaDeleteBindingSha256(input: {
   actorId: string;
   reservationKey: string;
   objectKey: string;
-  objectVersion: string;
+  objectVersion: string | null;
   multipartUploadId?: string | null;
 }) {
   const binding = JSON.stringify({
@@ -42,14 +43,17 @@ function rows<T>(result: unknown): T[] {
   return Array.from(result as Iterable<T>);
 }
 
-/** Verifies only persisted, fenced S3 deletion receipts. It never accepts caller-asserted evidence. */
+/** Verifies only persisted, fenced private object deletion receipts. It never accepts caller-asserted evidence. */
 export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
   return {
     async verifyAndAuditTerminalUpload(
       tx: BillingTransaction,
       facts: VerifiedUploadFacts,
     ) {
-      if (facts.outcome !== "deleted" || facts.authority !== DELETE_AUTHORITY) {
+      if (
+        !["deleted", "released"].includes(facts.outcome) ||
+        facts.authority !== DELETE_AUTHORITY
+      ) {
         throw new Error(
           "Creative media terminal evidence is not an approved deletion receipt.",
         );
@@ -58,25 +62,27 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
       const result = await executor.execute(drizzleSql`
         SELECT e.id AS operation_id,e.workspace_id,e.media_id,e.actor_id,e.effect_kind,e.reservation_key,
           e.object_key,e.object_version,e.multipart_upload_id,e.provider_request_id,e.command_binding_sha256,e.outcome AS effect_outcome,
-          e.recovery_lease_token,e.recovery_fence,
+          e.recovery_lease_token,e.recovery_fence,e.recovery_lease_until AS effect_lease_until,
           m.created_by,m.storage_version,m.object_key AS media_object_key,m.byte_size::text AS byte_size,
           m.reservation_id,m.status,m.upload_state,m.recovery_lease_token AS media_lease_token,
           m.recovery_fence AS media_fence,m.recovery_lease_until,
           q.account_id
         FROM creative_media_effects e
         JOIN creative_media m ON m.workspace_id=e.workspace_id AND m.id=e.media_id
-        JOIN billing_media_quota_reservations q ON q.workspace_id=e.workspace_id AND q.id=m.reservation_id
+        JOIN billing_media_quota_reservations q ON q.workspace_id=e.workspace_id AND q.id::text=m.reservation_id
         WHERE e.id=${facts.operationId} AND e.workspace_id=${facts.workspaceId}
           AND e.reservation_key=${facts.reservationKey} AND e.effect_kind='delete'
           AND e.outcome='deleted' AND e.provider_request_id=${facts.providerRequestId}
           AND e.recovery_lease_token=${facts.leaseToken} AND e.recovery_fence=${facts.fenceVersion}
-          AND e.object_key=m.object_key AND e.object_version=m.storage_version
+          AND e.object_key=m.object_key AND e.object_version IS NOT DISTINCT FROM m.storage_version
           AND m.created_by=${facts.initiatorUserId} AND m.reservation_id IS NOT NULL
           AND m.status='rejected' AND m.upload_state='cleanup_pending'
           AND m.recovery_lease_token=${facts.leaseToken} AND m.recovery_fence=${facts.fenceVersion}
-          AND m.recovery_lease_until > now()
+          AND m.recovery_lease_until > clock_timestamp()
+          AND e.recovery_lease_until=m.recovery_lease_until AND e.recovery_lease_until>clock_timestamp()
           AND q.actor_id=${facts.actorId} AND q.reservation_key=${facts.reservationKey}
-        FOR UPDATE OF e,m,q
+          AND q.upload_id=${facts.reservationKey} AND q.requested_bytes=m.declared_bytes
+        FOR UPDATE OF e,m
       `);
       const [row] = rows<{
         operation_id: string;
@@ -85,7 +91,8 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
         actor_id: string;
         reservation_key: string;
         object_key: string;
-        object_version: string;
+        object_version: string | null;
+        effect_lease_until: Date | string;
         multipart_upload_id: string | null;
         provider_request_id: string;
         command_binding_sha256: string;
@@ -93,7 +100,7 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
         recovery_lease_token: string;
         recovery_fence: number;
         created_by: string;
-        storage_version: string;
+        storage_version: string | null;
         media_object_key: string;
         byte_size: string;
         reservation_id: string;
@@ -119,6 +126,8 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
         Number(row.recovery_fence) !== facts.fenceVersion ||
         Number(row.media_fence) !== facts.fenceVersion ||
         row.object_key !== row.media_object_key ||
+        row.object_key !==
+          `creative/private/${row.workspace_id}/uploads/${row.media_id}` ||
         row.object_version !== row.storage_version ||
         row.status !== "rejected" ||
         row.upload_state !== "cleanup_pending" ||
@@ -132,8 +141,11 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
             objectVersion: row.object_version,
             multipartUploadId: row.multipart_upload_id,
           }) ||
-        facts.actualBytes === undefined ||
-        BigInt(facts.actualBytes) !== BigInt(row.byte_size)
+        (facts.outcome === "deleted" &&
+          (facts.actualBytes === undefined ||
+            row.byte_size === null ||
+            BigInt(facts.actualBytes) !== BigInt(row.byte_size))) ||
+        (facts.outcome === "released" && facts.actualBytes !== undefined)
       ) {
         throw new Error(
           "Creative media deletion receipt does not match its durable upload binding.",
@@ -149,7 +161,7 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
          WHERE workspace_id=${facts.workspaceId} AND actor_user_id IS NULL AND actor_kind='system'
            AND action='creative.media.quota_terminal' AND target_type='media' AND target_id=${row.media_id}
            AND metadata->>'operation_id'=${facts.operationId} AND metadata->>'evidence_id'=${facts.evidenceId}
-           AND metadata->>'initiator_id'=${facts.initiatorUserId} AND metadata->>'outcome'='deleted'
+           AND metadata->>'initiator_id'=${facts.initiatorUserId} AND metadata->>'outcome'=${facts.outcome}
          ORDER BY created_at DESC,id DESC LIMIT 1
       `);
       let auditId = rows<{ id: string }>(await auditQuery())[0]?.id;
@@ -164,7 +176,7 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
           operation_id: facts.operationId,
           evidence_id: facts.evidenceId,
           initiator_id: facts.initiatorUserId,
-          outcome: "deleted",
+          outcome: facts.outcome,
         },
       };
       if (!auditId) {
@@ -186,10 +198,41 @@ export function createCreativeMediaQuotaEvidencePort(): MediaQuotaEvidencePort {
         fenceVersion: Number(row.recovery_fence),
         evidenceId: facts.evidenceId,
         authority: DELETE_AUTHORITY,
-        outcome: "deleted" as const,
-        actualBytes: row.byte_size,
+        outcome: facts.outcome,
+        actualBytes: facts.outcome === "released" ? null : row.byte_size,
         auditId,
       };
     },
   };
+}
+
+/** Called only inside recovery withEffect, using its already locked upload. */
+export async function verifyCreativeMediaRecoveryScope(
+  tx: AppTx,
+  capability: import("@/lib/jobs/service").ServiceCapability,
+  claim: import("@/modules/billing/infrastructure/consumer-runtime").MediaRecoveryQuotaClaim,
+) {
+  const { assertServiceCapability } = await import("@/lib/jobs/service");
+  assertServiceCapability(capability, "creative.jobs.run");
+  const [row] = rows<{
+    declared_bytes: string;
+    object_key: string;
+    reservation_id: string | null;
+  }>(
+    await tx.execute(drizzleSql`
+    SELECT declared_bytes::text,object_key,reservation_id FROM creative_media
+    WHERE workspace_id=${claim.workspaceId} AND id=${claim.uploadId} AND created_by=${claim.actorId}
+      AND recovery_lease_token=${claim.leaseToken} AND recovery_fence=${claim.fence}
+      AND recovery_lease_until>clock_timestamp()
+  `),
+  );
+  if (
+    !row ||
+    row.object_key !==
+      `creative/private/${claim.workspaceId}/uploads/${claim.uploadId}` ||
+    row.reservation_id !== claim.reservationId ||
+    claim.reservationKey !== `creative:upload:${claim.uploadId}`
+  )
+    throw new Error("Media recovery scope does not match its live upload.");
+  return { declaredBytes: row.declared_bytes };
 }

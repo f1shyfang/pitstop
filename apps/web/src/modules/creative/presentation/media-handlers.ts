@@ -26,6 +26,7 @@ import {
   type CreativeTransaction,
   CreativeUnavailableError,
 } from "../domain/contracts";
+import { MAX_MEDIA_UPLOAD_TOKEN_LENGTH } from "../domain/media-upload-policy";
 import {
   BoundedBodyError,
   errorResponse as httpError,
@@ -116,7 +117,10 @@ function guardMutation(request: Request, identity: CreativeIdentityPort) {
 
 export function createMediaHandlers(dependencies: {
   identity: CreativeIdentityPort;
-  media: Omit<Parameters<typeof createMediaService>[0], "repository">;
+  media: Omit<Parameters<typeof createMediaService>[0], "repository" | "quota">;
+  quotaForRequest: (
+    request: Request,
+  ) => import("../application/media-service").MediaQuotaPort;
   mediaAvailable?: boolean;
   storageAvailable?: boolean;
   mediaRepository: (tx: CreativeTransaction) => MediaUploadRepository;
@@ -462,6 +466,7 @@ export function createMediaHandlers(dependencies: {
             async (principal, tx) =>
               createMediaService({
                 ...dependencies.media,
+                quota: dependencies.quotaForRequest(request),
                 repository: dependencies.mediaRepository(tx),
               }).listReady({
                 workspaceId: principal.workspaceId,
@@ -504,6 +509,7 @@ export function createMediaHandlers(dependencies: {
           );
           const media = createMediaService({
             ...dependencies.media,
+            quota: dependencies.quotaForRequest(request),
             repository: scopedMediaRepository(request),
           });
           const result = await media.beginUpload({
@@ -525,7 +531,7 @@ export function createMediaHandlers(dependencies: {
           if (rejected) return rejected;
           const parsed = z
             .object({
-              uploadToken: z.string().min(1).max(4096),
+              uploadToken: z.string().min(1).max(MAX_MEDIA_UPLOAD_TOKEN_LENGTH),
               parts: z
                 .array(
                   z
@@ -555,6 +561,7 @@ export function createMediaHandlers(dependencies: {
           );
           const mediaService = createMediaService({
             ...dependencies.media,
+            quota: dependencies.quotaForRequest(request),
             repository: scopedMediaRepository(request),
           });
           const media = await mediaService.finalizeUpload({
@@ -602,6 +609,7 @@ export function createMediaHandlers(dependencies: {
           );
           const mediaService = createMediaService({
             ...dependencies.media,
+            quota: dependencies.quotaForRequest(request),
             repository: scopedMediaRepository(request),
           });
           const access = await mediaService.issueRead({
@@ -643,6 +651,7 @@ export function createMediaHandlers(dependencies: {
           );
           const mediaService = createMediaService({
             ...dependencies.media,
+            quota: dependencies.quotaForRequest(request),
             repository: scopedMediaRepository(request),
           });
           const access = await mediaService.issueRead({

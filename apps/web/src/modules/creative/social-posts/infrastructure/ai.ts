@@ -109,8 +109,6 @@ export function admission(
     manifest.contextWindow < 1
   )
     throw new SocialPostError("MODEL_POLICY_UNAVAILABLE", 503);
-  // UTF-8 bytes upper-bound tokens conservatively. Include schema serialization
-  // and configured provider framing; never estimate from an average chars/token.
   const serialized = canonical({ ...rendered, schema: z.toJSONSchema(schema) });
   if (
     (budgeter && budgeter.version !== manifest.inputBudgetVersion) ||
@@ -139,8 +137,6 @@ export function validationHeadroom(
   budgeter?: InputBudgeter,
 ): void {
   assertContextIntegrity(context);
-  // Invalid control/surrogate input is rejected locally. Valid JSON text costs
-  // at most four UTF-8 bytes per Unicode code point, including quote escaping.
   admission(
     manifest,
     renderValidation(context, ""),
@@ -232,8 +228,6 @@ export function createSocialTextModel(config: {
             error.response.modelId,
           ),
         };
-      // Timeout/network failure does not prove non-submission. Do not log raw
-      // provider errors; the owner runner must reconcile, never blindly retry.
       return { status: "provider_unknown" };
     }
   }
@@ -274,7 +268,6 @@ export function createSocialTextModel(config: {
         4000,
         45_000,
         (r) => {
-          // Conflict is a valid blocked judgement, not a malformed retry slot.
           relevantExamples(
             { ...r, conflicts: [] },
             input.examples.map((e) => e.ref.id),

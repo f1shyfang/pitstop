@@ -1,0 +1,202 @@
+import { randomUUID } from "node:crypto";
+import { DatasetError } from "@repo/datasets";
+import type { UIMessage } from "ai";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { chatLibrary } from "./chat-library";
+
+const { service, factory } = vi.hoisted(() => {
+  const service = {
+    workspaces: vi.fn(),
+    planChat: vi.fn(),
+    answer: vi.fn(),
+    readAnswer: vi.fn(),
+  };
+  return { service, factory: vi.fn(() => service) };
+});
+vi.mock("./dataset-composition", () => ({ datasetService: factory }));
+const workspace = randomUUID();
+const reply = {
+  workspaceId: workspace,
+  workspaceName: "X post library",
+  purpose: "answer" as const,
+  answer: {
+    status: "answered" as const,
+    statements: [
+      { text: "Chris describes an easy cloud deployment.", sourceIds: ["S1"] },
+    ],
+    sources: [
+      {
+        sourceId: "S1",
+        postId: randomUUID(),
+        revisionId: randomUUID(),
+        platform: "x" as const,
+        author: "Chris Yoo",
+        body: "Private source excerpt",
+        truncated: false,
+      },
+    ],
+    model: "small",
+    promptVersion: "v2",
+    usage: null,
+  },
+};
+const user = (text: string): UIMessage => ({
+  id: randomUUID(),
+  role: "user",
+  parts: [{ type: "text", text }],
+});
+const previous: UIMessage = {
+  id: randomUUID(),
+  role: "assistant",
+  parts: [{ type: "data-library", data: reply }],
+};
+beforeEach(() => {
+  vi.clearAllMocks();
+  factory.mockImplementation(() => service);
+  service.workspaces.mockResolvedValue([
+    { id: workspace, name: "X post library", has_corpus: true },
+  ]);
+  service.planChat.mockResolvedValue({
+    intent: "library",
+    response: "",
+    query: "Chris Yoo cloud deployment",
+    purpose: "answer",
+    reusePrevious: false,
+  });
+  service.answer.mockResolvedValue(reply.answer);
+  service.readAnswer.mockResolvedValue(reply.answer);
+});
+describe("automatic contextual library", () => {
+  it("routes source-specific questions without requiring keywords or a composer toggle", async () => {
+    const result = await chatLibrary.respond?.(
+      "owner",
+      [user("What does Chris Yoo say about cloud deployment?")],
+      new AbortController().signal,
+    );
+    expect(result?.kind).toBe("library");
+    expect(service.answer).toHaveBeenCalledWith(
+      "owner",
+      expect.objectContaining({
+        question: "What does Chris Yoo say about cloud deployment?",
+        mode: "hybrid",
+      }),
+      expect.any(AbortSignal),
+      expect.objectContaining({
+        preferKeywords: true,
+        query: "Chris Yoo cloud deployment",
+      }),
+    );
+  });
+  it("resolves a draft follow-up using reauthorized references and prior answer context", async () => {
+    service.planChat.mockResolvedValue({
+      intent: "library",
+      response: "",
+      query: "cloud deployment",
+      purpose: "draft",
+      reusePrevious: true,
+    });
+    const result = await chatLibrary.respond?.(
+      "owner",
+      [
+        user("What does Chris say about cloud deployment?"),
+        previous,
+        user("Turn that into a short X post"),
+      ],
+      new AbortController().signal,
+    );
+    expect(result).toMatchObject({
+      kind: "library",
+      reply: { purpose: "draft", reusedSources: true },
+    });
+    expect(service.readAnswer).toHaveBeenCalledWith(
+      "owner",
+      workspace,
+      reply.answer,
+    );
+    expect(service.answer.mock.calls[0][3]).toMatchObject({
+      references: [
+        {
+          postId: reply.answer.sources[0].postId,
+          revisionId: reply.answer.sources[0].revisionId,
+        },
+      ],
+      context: { purpose: "draft" },
+    });
+    expect(service.answer.mock.calls[0][3].context.conversation).toContain(
+      "Chris describes an easy cloud deployment",
+    );
+    const planner = service.planChat.mock.calls[0][2];
+    expect(planner).not.toContain("Private source excerpt");
+    expect(planner).not.toContain("Chris describes an easy cloud deployment");
+    expect(service.answer.mock.calls[0][1].mode).toBe("keyword");
+  });
+  it("does not synthesize from revoked prior sources", async () => {
+    service.planChat.mockResolvedValue({
+      intent: "library",
+      response: "",
+      query: "cloud",
+      purpose: "draft",
+      reusePrevious: true,
+    });
+    service.readAnswer.mockRejectedValue(new Error("revoked"));
+    await expect(
+      chatLibrary.respond?.(
+        "owner",
+        [previous, user("Make it shorter")],
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("revoked");
+    expect(service.answer).not.toHaveBeenCalled();
+  });
+  it("answers unrelated turns without retrieval or a second model call", async () => {
+    service.planChat.mockResolvedValue({
+      intent: "general",
+      response: "Hello!",
+      query: "",
+      purpose: "answer",
+      reusePrevious: false,
+    });
+    expect(
+      await chatLibrary.respond?.(
+        "owner",
+        [previous, user("Hello")],
+        new AbortController().signal,
+      ),
+    ).toEqual({ kind: "general", text: "Hello!" });
+    expect(service.answer).not.toHaveBeenCalled();
+    expect(service.readAnswer).not.toHaveBeenCalled();
+  });
+  it("retrieves new sources for a topic switch without copying previous answer content", async () => {
+    await chatLibrary.respond?.(
+      "owner",
+      [previous, user("Find other posts about pricing")],
+      new AbortController().signal,
+    );
+    expect(service.readAnswer).not.toHaveBeenCalled();
+    expect(service.answer.mock.calls[0][3].references).toBeUndefined();
+    expect(
+      service.answer.mock.calls[0][3].context.conversation,
+    ).toBeUndefined();
+  });
+  it("falls back to ordinary chat when no authorized corpus exists or datasets are disabled", async () => {
+    service.workspaces.mockResolvedValue([]);
+    expect(
+      await chatLibrary.respond?.(
+        "owner",
+        [user("Hello")],
+        new AbortController().signal,
+      ),
+    ).toBeUndefined();
+    expect(service.planChat).not.toHaveBeenCalled();
+    factory.mockImplementation(() => {
+      throw new DatasetError("DATASETS_DISABLED", 503, "disabled");
+    });
+    expect(
+      await chatLibrary.respond?.(
+        "owner",
+        [user("Hello")],
+        new AbortController().signal,
+      ),
+    ).toBeUndefined();
+  });
+});

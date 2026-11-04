@@ -87,7 +87,22 @@ export type CreativeBillingTerminalEvidence = {
   fenceVersion: number;
 };
 
+export type MediaRecoveryQuotaClaim = {
+  workspaceId: string;
+  actorId: string;
+  uploadId: string;
+  reservationKey: string;
+  reservationId: string | null;
+  leaseToken: string;
+  fence: number;
+};
 export type BillingConsumerRuntimeOptions = {
+  verifyMediaRecoveryScope?: (
+    tx: AppTx,
+    capability: ServiceWorkspaceContext["service"],
+    claim: MediaRecoveryQuotaClaim,
+  ) => Promise<{ declaredBytes: string }>;
+
   identityServices?: Services;
   identity?: BillingIdentityConsumerBoundary;
   /** Entitlements read the current approved catalog within the supplied transaction. */
@@ -259,8 +274,6 @@ export function createBillingConsumerRuntime(
         "FORBIDDEN",
         "Creative terminal proof does not match its persisted job and service scope",
       );
-    // Read immutable reservation scope without taking its row lock. Replay/reserve and settlement
-    // both acquire the account before the operation row, avoiding a cross-session deadlock.
     const operation = rows<{
       account_id: string;
       workspace_id: string;
@@ -454,6 +467,83 @@ export function createBillingConsumerRuntime(
       ),
 
     mediaQuota: {
+      /** Cleanup lookup retains authority after membership revocation, but only under
+       * Creative's exact persisted row lease. It cannot reserve, commit or release. */
+      lookupVerifiedRecovery: async (
+        tx: ConsumerTx,
+        capability: ServiceWorkspaceContext["service"],
+        claim: MediaRecoveryQuotaClaim,
+      ): Promise<MediaQuotaReservation | null> => {
+        assertServiceCapability(capability, "creative.jobs.run");
+        if (
+          !UUID.test(claim.workspaceId) ||
+          !UUID.test(claim.actorId) ||
+          !UUID.test(claim.uploadId) ||
+          !UUID.test(claim.leaseToken) ||
+          !Number.isSafeInteger(claim.fence) ||
+          claim.fence < 1 ||
+          (claim.reservationId !== null && !UUID.test(claim.reservationId))
+        )
+          throw new BillingError(
+            "INVALID_INPUT",
+            "Media recovery scope is invalid",
+          );
+        if (!options.verifyMediaRecoveryScope)
+          return missingVerifier("Creative media recovery");
+        const verified = await options.verifyMediaRecoveryScope(
+          tx,
+          capability,
+          claim,
+        );
+        if (
+          !verified ||
+          claim.reservationKey !== `creative:upload:${claim.uploadId}`
+        )
+          throw new BillingError(
+            "FORBIDDEN",
+            "Media recovery binding is invalid",
+          );
+        const [reservation] = rows<MediaQuotaReservation>(
+          await tx.execute(sql`
+          select r.id,r.workspace_id as "workspaceId",r.actor_id as "actorId",r.upload_id as "uploadId",r.reservation_key as "reservationKey",
+            r.requested_bytes::text as "requestedBytes",r.actual_bytes::text as "actualBytes",d.deleted_bytes::text as "deletedBytes",
+            case when d.reservation_id is not null then 'deleted' else r.state end as state
+          from billing_media_quota_reservations r left join billing_media_quota_deletions d on d.workspace_id=r.workspace_id and d.reservation_id=r.id
+          where r.workspace_id=${claim.workspaceId} and r.reservation_key=${claim.reservationKey}
+        `),
+        );
+        if (!reservation) {
+          if (claim.reservationId)
+            throw new BillingError(
+              "RECONCILIATION_PENDING",
+              "Persisted media reservation is unavailable",
+              true,
+            );
+          return null;
+        }
+        if (
+          reservation.actorId !== claim.actorId ||
+          reservation.uploadId !== claim.reservationKey ||
+          reservation.requestedBytes !== verified.declaredBytes ||
+          (claim.reservationId && claim.reservationId !== reservation.id)
+        )
+          throw new BillingError(
+            "FORBIDDEN",
+            "Media recovery reservation does not match its upload",
+          );
+        assertServiceCapability(capability, "creative.jobs.run");
+        return reservation;
+      },
+      lookupByReservationKey: async (
+        tx: ConsumerTx,
+        principal: BillingConsumerPrincipal,
+        reservationKey: string,
+      ): Promise<MediaQuotaReservation | null> =>
+        mediaQuota().lookupByReservationKeyInTransaction(
+          tx,
+          await resolveContext(tx, principal),
+          reservationKey,
+        ),
       reserve: async (
         tx: ConsumerTx,
         principal: BillingConsumerPrincipal,

@@ -11,7 +11,7 @@ import {
 import { createMediaHandlers } from "../../presentation/media-handlers";
 import type { CreativeSql } from "../postgres-creative-repository";
 import { createAppMediaRecoverySql } from "./app-media-recovery-sql";
-import { createDecodedMediaProbe } from "./decoded-media-probe";
+import { createConfiguredMediaProbe } from "./configured-media-probe";
 import {
   createPostgresMediaRecoveryRepository,
   type MediaQuotaTerminalReconciler,
@@ -48,14 +48,17 @@ const unavailableProbe: MediaProbePort = { inspect: unavailable };
 /**
  * Composes the transaction-bound media, set, and persona handlers.
  * CRUD for drafts and sets remains available without object storage. Upload,
- * finalize, and private access return 503 unless both real quota and storage
- * adapters are supplied/configured.
+ * finalize, and private access require storage, request quota, decoding and
+ * Billing-backed recovery.
  */
 export function createCreativeMediaRuntime(
   identity: CreativeIdentityPort,
   sql: CreativeSql,
   dependencies: {
-    quota?: MediaQuotaPort | null;
+    quotaForRequest?: ((request: Request) => MediaQuotaPort) | null;
+    billing?: ReturnType<
+      typeof import("@/modules/billing/infrastructure/consumer-runtime").createBillingConsumerRuntime
+    >;
     storage?: PrivateObjectStoragePort | null;
     probe?: MediaProbePort | null;
     terminalQuotaReconcile?: MediaQuotaTerminalReconciler;
@@ -72,23 +75,27 @@ export function createCreativeMediaRuntime(
           }
         })()
       : dependencies.storage;
-  const quota = dependencies.quota ?? null;
   let probe = dependencies.probe === undefined ? null : dependencies.probe;
   if (dependencies.probe === undefined && !probe) {
     try {
-      probe = createDecodedMediaProbe();
+      probe = createConfiguredMediaProbe();
     } catch {
       probe = null;
     }
   }
-  const available = Boolean(storage && quota && probe);
+  const recoveryAvailable = Boolean(
+    storage && dependencies.billing && dependencies.terminalQuotaReconcile,
+  );
+  const available = Boolean(
+    recoveryAvailable && dependencies.quotaForRequest && probe,
+  );
   const handlers = createMediaHandlers({
     identity,
+    quotaForRequest: dependencies.quotaForRequest ?? (() => unavailableQuota),
     mediaAvailable: available,
     storageAvailable: Boolean(storage),
     media: {
       storage: storage ?? unavailableStorage,
-      quota: quota ?? unavailableQuota,
       probe: probe ?? unavailableProbe,
     },
     mediaRepository: (tx) => createPostgresMediaUploadRepository(tx),
@@ -97,14 +104,14 @@ export function createCreativeMediaRuntime(
     logError: dependencies.logError,
   });
   const recovery =
-    storage && quota && probe
+    storage && dependencies.billing && dependencies.terminalQuotaReconcile
       ? createMediaRecoveryRunner({
           repository: createPostgresMediaRecoveryRepository(
             sql,
             createAppMediaRecoverySql(),
             dependencies.terminalQuotaReconcile,
+            dependencies.billing,
           ),
-          quota,
           storage,
           probe,
         })

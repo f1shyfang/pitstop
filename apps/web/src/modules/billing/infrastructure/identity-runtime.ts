@@ -270,8 +270,6 @@ export function createBillingIdentityRuntime(
         "Workspace billing is not configured.",
       );
 
-    // The identity workspace row is locked by withWorkspaceMutation. Serialize first-time
-    // account creation for this owner, and never attach an account already linked elsewhere.
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${context.actorId}))`,
     );
@@ -501,7 +499,6 @@ export function createBillingIdentityRuntime(
           "The action is not included in the approved plan.",
         );
     },
-    // Settlement is bound only after the consuming domain supplies its durable verifier.
     authorizeSettlement: async () => {
       throw new BillingError(
         "CONFIGURATION_UNAVAILABLE",

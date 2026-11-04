@@ -31,10 +31,16 @@ import {
   outboundValidatorVersion,
 } from "./openai-provider";
 import { outboundPersistence } from "./persistence";
+import {
+  OUTBOUND_RELEASE_IDENTITY,
+  OUTBOUND_RELEASE_VERIFIED,
+} from "./release-identity";
 import { outboundJobs } from "./schema";
 
-export const OUTBOUND_RELEASE_VERSION = "linkedin-outbound-en-v1";
-export const OUTBOUND_RELEASE_VERIFIED = false;
+export { OUTBOUND_RELEASE_VERIFIED } from "./release-identity";
+
+export const OUTBOUND_RELEASE_VERSION =
+  OUTBOUND_RELEASE_IDENTITY.releaseVersion;
 function isolatedAcceptance(
   environment: Readonly<Record<string, string | undefined>>,
 ): boolean {
@@ -69,28 +75,62 @@ export function outboundConfiguration(
   const generationModel = environment.OUTBOUND_GENERATION_MODEL?.trim();
   const reviewerModel = environment.OUTBOUND_REVIEWER_MODEL?.trim();
   const key = environment.OPENAI_API_KEY?.trim();
-  const reviewEnabled = Boolean(key && reviewerModel);
+  const localAcceptance = isolatedAcceptance(environment);
+  const releaseLabelMatches =
+    environment.OUTBOUND_RELEASE_VERSION ===
+    OUTBOUND_RELEASE_IDENTITY.releaseVersion;
+  const releaseVersionsMatch =
+    OUTBOUND_PROMPT_VERSION === OUTBOUND_RELEASE_IDENTITY.promptVersion &&
+    OUTBOUND_SCHEMA_VERSION === OUTBOUND_RELEASE_IDENTITY.schemaVersion &&
+    OUTBOUND_SETTINGS_VERSION === OUTBOUND_RELEASE_IDENTITY.settingsVersion;
+  const generatorVersion = outboundGeneratorVersion(generationModel ?? "");
+  const validatorVersion = outboundValidatorVersion(reviewerModel ?? "");
+  const generationIdentityMatches =
+    generationModel === OUTBOUND_RELEASE_IDENTITY.generationModel &&
+    generatorVersion === OUTBOUND_RELEASE_IDENTITY.generatorVersion &&
+    releaseVersionsMatch;
+  const reviewerIdentityMatches =
+    reviewerModel === OUTBOUND_RELEASE_IDENTITY.reviewerModel &&
+    validatorVersion === OUTBOUND_RELEASE_IDENTITY.validatorVersion &&
+    releaseVersionsMatch;
+  const verifiedReleaseLabel = OUTBOUND_RELEASE_VERIFIED && releaseLabelMatches;
+  const verifiedReviewerIdentity =
+    verifiedReleaseLabel && reviewerIdentityMatches;
+  const reviewEnabled = Boolean(
+    key && reviewerModel && (localAcceptance || verifiedReviewerIdentity),
+  );
   const missing = [
-    ...(!OUTBOUND_RELEASE_VERIFIED && !isolatedAcceptance(environment)
+    ...(!OUTBOUND_RELEASE_VERIFIED && !localAcceptance
       ? ["release_acceptance_pending"]
       : []),
     ...(!key ? ["provider_configuration"] : []),
     ...(!generationModel ? ["generation_model"] : []),
     ...(!reviewerModel ? ["reviewer_model"] : []),
-    ...(environment.OUTBOUND_RELEASE_VERSION !== OUTBOUND_RELEASE_VERSION
-      ? ["release_verification"]
+    ...(!releaseLabelMatches ? ["release_verification"] : []),
+    ...(!releaseVersionsMatch && !localAcceptance
+      ? ["release_contract_mismatch"]
+      : []),
+    ...(generationModel && !generationIdentityMatches && !localAcceptance
+      ? ["generation_release_identity_mismatch"]
+      : []),
+    ...(reviewerModel && !reviewerIdentityMatches && !localAcceptance
+      ? ["reviewer_release_identity_mismatch"]
       : []),
     ...(environment.OUTBOUND_GENERATION_ENABLED !== "true"
       ? ["generation_admission_disabled"]
       : []),
   ];
+  const acceptedValidatorIdentity = localAcceptance || verifiedReviewerIdentity;
   return {
     generationEnabled: missing.length === 0,
     reviewEnabled,
     missing,
     generationModel: generationModel ?? "",
     reviewerModel: reviewerModel ?? "",
-    validatorVersion: outboundValidatorVersion(reviewerModel ?? ""),
+    generatorVersion,
+    validatorVersion: acceptedValidatorIdentity
+      ? validatorVersion
+      : `unverified:${validatorVersion}`,
   };
 }
 function modelConfig(): OutboundRunnerConfig {
@@ -103,7 +143,7 @@ function modelConfig(): OutboundRunnerConfig {
     settingsVersion: OUTBOUND_SETTINGS_VERSION,
     promptVersion: OUTBOUND_PROMPT_VERSION,
     schemaVersion: OUTBOUND_SCHEMA_VERSION,
-    validatorVersion: outboundValidatorVersion(configuration.reviewerModel),
+    validatorVersion: configuration.validatorVersion,
   };
 }
 export function createOutboundRuntime() {
@@ -186,6 +226,8 @@ export function createOutboundRuntime() {
         .select({
           id: outboundJobs.id,
           kind: outboundJobs.kind,
+          draftId: outboundJobs.draftId,
+          requestId: outboundJobs.requestId,
           state: outboundJobs.state,
           attemptCount: outboundJobs.attemptCount,
           cycle: outboundJobs.cycle,

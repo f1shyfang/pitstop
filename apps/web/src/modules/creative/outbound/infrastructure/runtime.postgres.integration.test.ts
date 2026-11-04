@@ -70,6 +70,7 @@ describe.skipIf(!connectionString)(
         await client.begin(async (tx) => {
           for (const statement of source
             .replaceAll('"public".', `"${namespace}".`)
+            .replaceAll("public.", `"${namespace}".`)
             .split(/-->\s*statement-breakpoint/g)
             .map((part) => part.trim())
             .filter(Boolean))

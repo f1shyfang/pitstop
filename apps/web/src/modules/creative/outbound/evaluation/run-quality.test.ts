@@ -1,5 +1,9 @@
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
+import {
+  type PersistedAttemptEvidence,
+  successfulProviderInvocationId,
+} from "./attempt-evidence";
 import { runQualityEvaluation } from "./run-quality";
 
 describe("quality evaluation safety gates", () => {
@@ -54,7 +58,8 @@ suite("bounded real outbound quality evaluation", () => {
       const generations = result.generationResults as Array<{
         persisted: {
           jobState: string;
-          attempts: Array<{ providerRequestId: string | null }>;
+          attemptCount: number;
+          attempts: PersistedAttemptEvidence[];
           candidates: unknown[];
         };
       }>;
@@ -63,7 +68,8 @@ suite("bounded real outbound quality evaluation", () => {
         persisted: {
           jobState: string;
           actualVerdict: string;
-          attempts: Array<{ providerRequestId: string | null }>;
+          attemptCount: number;
+          attempts: PersistedAttemptEvidence[];
         };
       }>;
       expect(generations).toHaveLength(180);
@@ -73,8 +79,7 @@ suite("bounded real outbound quality evaluation", () => {
           (item) =>
             item.persisted.jobState === "succeeded" &&
             item.persisted.candidates.length === 3 &&
-            item.persisted.attempts.length === 1 &&
-            Boolean(item.persisted.attempts[0]?.providerRequestId),
+            Boolean(successfulProviderInvocationId(item.persisted)),
         ),
       ).toBe(true);
       expect(
@@ -83,8 +88,15 @@ suite("bounded real outbound quality evaluation", () => {
             item.persisted.jobState ===
               (item.expectedVerdict === "block" ? "blocked" : "succeeded") &&
             item.persisted.actualVerdict === item.expectedVerdict &&
-            item.persisted.attempts.length === 1 &&
-            Boolean(item.persisted.attempts[0]?.providerRequestId),
+            Boolean(
+              successfulProviderInvocationId({
+                ...item.persisted,
+                acceptedJobStates:
+                  item.expectedVerdict === "block"
+                    ? ["blocked"]
+                    : ["succeeded"],
+              }),
+            ),
         ),
       ).toBe(true);
       return;
@@ -92,8 +104,9 @@ suite("bounded real outbound quality evaluation", () => {
     const results = result.generationResults as Array<{
       persisted: {
         jobState: string;
+        attemptCount: number;
         obligation: { state: string };
-        attempts: Array<{ state: string; providerRequestId: string | null }>;
+        attempts: PersistedAttemptEvidence[];
         candidates: unknown[];
       };
     }>;
@@ -101,11 +114,10 @@ suite("bounded real outbound quality evaluation", () => {
     expect(results[0]?.persisted.jobState).toBe("succeeded");
     expect(results[0]?.persisted.obligation.state).toBe("debited");
     expect(results[0]?.persisted.candidates).toHaveLength(3);
-    expect(results[0]?.persisted.attempts).toHaveLength(1);
-    expect(results[0]?.persisted.attempts[0]).toMatchObject({
-      state: "succeeded",
-      providerRequestId: expect.any(String),
-    });
+    if (!results[0]) throw new Error("Smoke generation result missing.");
+    expect(successfulProviderInvocationId(results[0].persisted)).toEqual(
+      expect.any(String),
+    );
     const outputPath = process.env.OUTBOUND_QUALITY_OUTPUT;
     if (outputPath)
       await writeFile(outputPath, `${JSON.stringify(result, null, 2)}\n`, {

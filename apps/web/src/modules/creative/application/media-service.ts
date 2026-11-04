@@ -11,7 +11,6 @@ export type UploadContext =
   | "demo_video"
   | "pronunciation_audio"
   | "generated_output";
-// Generated outputs are server-created only; client upload contexts stay enumerated in the handler.
 
 export const MAX_IMAGE_BYTES = 10_485_760;
 export const MAX_VIDEO_BYTES = 52_428_800;
@@ -254,6 +253,7 @@ export interface MediaUploadRepository {
   }): Promise<void>;
   getStaging(input: { workspaceId: string; uploadId: string }): Promise<{
     id: string;
+    actorId?: string;
     objectKey: string;
     context: UploadContext;
     declaredBytes: number;
@@ -350,7 +350,7 @@ export interface MediaUploadRepository {
     effectKind: "delete";
     reservationKey: string;
     objectKey: string;
-    objectVersion: string;
+    objectVersion: string | null;
     multipartUploadId?: string;
     commandBindingSha256: string;
     lease: MediaRecoveryLease;
@@ -366,7 +366,7 @@ export interface MediaUploadRepository {
     effectKind: "delete";
     reservationKey: string;
     objectKey: string;
-    objectVersion: string;
+    objectVersion: string | null;
     multipartUploadId?: string;
     commandBindingSha256: string;
     providerRequestId: string;
@@ -431,6 +431,13 @@ export class MediaValidationError extends Error {
     this.name = "MediaValidationError";
   }
 }
+
+type FinalizeProgress =
+  | { phase: "before_completion" }
+  | { phase: "completion_unknown" }
+  | { phase: "sealed"; objectVersion: string }
+  | { phase: "quota_commit_unknown"; objectVersion: string }
+  | { phase: "quota_committed"; objectVersion: string };
 
 function sniff(bytes: Uint8Array): MediaInspection["mime"] | null {
   if (
@@ -760,50 +767,38 @@ export function createMediaService(dependencies: {
         uploadId,
         reservationId: reservation.id,
       });
-      let session:
-        | Awaited<ReturnType<PrivateObjectStoragePort["begin"]>>
-        | undefined;
-      try {
-        await dependencies.repository.markMultipartCreating({
-          workspaceId: input.workspaceId,
-          uploadId,
-        });
-        session = await dependencies.storage.begin({
-          workspaceId: input.workspaceId,
-          uploadId,
-          context: input.context,
-          declaredBytes: input.declaredBytes,
-          expiresAt,
-        });
-        if (session.objectKey !== objectKey)
-          throw new Error(
-            "Storage upload key does not match its durable intent.",
-          );
-        await dependencies.repository.markUploadStaging({
-          workspaceId: input.workspaceId,
-          uploadId,
-          uploadTokenHash: session.uploadTokenHash,
-          multipartUploadId: session.multipartUploadId,
-          partSize: session.partSize,
-          expectedParts: session.expectedParts,
-        });
-        return {
-          uploadId,
-          partSize: session.partSize,
-          expectedParts: session.expectedParts,
-          parts: session.parts,
-          storageOrigin: session.storageOrigin,
-          uploadToken: session.uploadToken,
-          expiresAt: expiresAt.toISOString(),
-        };
-      } catch (error) {
-        // A failed DB insert must not leave an untracked private object behind.
-        // Keep the quota reservation if deletion cannot be confirmed; a durable
-        // cleanup reconciler can release it after the object is gone.
-        // The initializing row remains durable. Reconciliation checks the
-        // quota outcome and removes any staged object before releasing bytes.
-        throw error;
-      }
+      await dependencies.repository.markMultipartCreating({
+        workspaceId: input.workspaceId,
+        uploadId,
+      });
+      const session = await dependencies.storage.begin({
+        workspaceId: input.workspaceId,
+        uploadId,
+        context: input.context,
+        declaredBytes: input.declaredBytes,
+        expiresAt,
+      });
+      if (session.objectKey !== objectKey)
+        throw new Error(
+          "Storage upload key does not match its durable intent.",
+        );
+      await dependencies.repository.markUploadStaging({
+        workspaceId: input.workspaceId,
+        uploadId,
+        uploadTokenHash: session.uploadTokenHash,
+        multipartUploadId: session.multipartUploadId,
+        partSize: session.partSize,
+        expectedParts: session.expectedParts,
+      });
+      return {
+        uploadId,
+        partSize: session.partSize,
+        expectedParts: session.expectedParts,
+        parts: session.parts,
+        storageOrigin: session.storageOrigin,
+        uploadToken: session.uploadToken,
+        expiresAt: expiresAt.toISOString(),
+      };
     },
 
     async finalizeUpload(input: {
@@ -869,11 +864,9 @@ export function createMediaService(dependencies: {
           "This upload is already being verified.",
         );
       }
-      let reservationCommitStarted = false;
-      let multipartCompletionStarted = false;
-      let sealedObjectVersion: string | undefined;
+      let progress: FinalizeProgress = { phase: "before_completion" };
       try {
-        multipartCompletionStarted = true;
+        progress = { phase: "completion_unknown" };
         const sealed = await dependencies.storage.sealAndReadForVerification({
           workspaceId: input.workspaceId,
           uploadId: input.uploadId,
@@ -889,8 +882,7 @@ export function createMediaService(dependencies: {
                 ? MAX_DEMO_VIDEO_BYTES
                 : MAX_VIDEO_BYTES,
         });
-        multipartCompletionStarted = false;
-        sealedObjectVersion = sealed.objectVersion;
+        progress = { phase: "sealed", objectVersion: sealed.objectVersion };
         const bytes = sealed.bytes;
         if (bytes.byteLength !== stored.declaredBytes)
           throw new MediaValidationError(
@@ -915,11 +907,17 @@ export function createMediaService(dependencies: {
           storageVersion: sealed.objectVersion,
           lease,
         });
-        // Commit quota before making verified bytes visible as ready.
         if (!stored.reservationId)
           throw new Error("Verified media has no persisted quota reservation.");
-        reservationCommitStarted = true;
+        progress = {
+          phase: "quota_commit_unknown",
+          objectVersion: sealed.objectVersion,
+        };
         await dependencies.quota.commit(stored.reservationId, bytes.byteLength);
+        progress = {
+          phase: "quota_committed",
+          objectVersion: sealed.objectVersion,
+        };
         await dependencies.repository.markReady({
           workspaceId: input.workspaceId,
           uploadId: input.uploadId,
@@ -937,31 +935,72 @@ export function createMediaService(dependencies: {
           uploadId: input.uploadId,
         });
       } catch (error) {
-        // A DB error after quota commit leaves the row in `validating` for
-        // reconciliation. Do not delete usable bytes or attempt to release a
-        // committed reservation.
-        if (error instanceof MediaValidationError)
-          multipartCompletionStarted = false;
-        if (reservationCommitStarted || multipartCompletionStarted) throw error;
+        const outcomeUnknown =
+          progress.phase === "quota_commit_unknown" ||
+          progress.phase === "quota_committed" ||
+          (progress.phase === "completion_unknown" &&
+            !(error instanceof MediaValidationError));
+        if (outcomeUnknown) throw error;
         const code =
           error instanceof MediaValidationError
             ? error.code
             : "verification_failed";
+        const objectVersion =
+          progress.phase === "sealed" ||
+          progress.phase === "quota_commit_unknown" ||
+          progress.phase === "quota_committed"
+            ? progress.objectVersion
+            : undefined;
         await dependencies.repository.markCleanupPending({
           workspaceId: input.workspaceId,
           uploadId: input.uploadId,
           code,
-          storageVersion: sealedObjectVersion,
+          storageVersion: objectVersion,
           lease,
         });
         try {
-          await dependencies.storage.remove({
+          const deleteIntent = stored.actorId
+            ? {
+                workspaceId: input.workspaceId,
+                actorId: stored.actorId,
+                uploadId: input.uploadId,
+                effectKind: "delete" as const,
+                reservationKey: `creative:upload:${input.uploadId}`,
+                objectKey: stored.objectKey,
+                objectVersion: objectVersion ?? null,
+                multipartUploadId: stored.multipartUploadId,
+                commandBindingSha256: await digest(
+                  new TextEncoder().encode(
+                    JSON.stringify({
+                      action: "delete",
+                      workspaceId: input.workspaceId,
+                      uploadId: input.uploadId,
+                      actorId: stored.actorId,
+                      reservationKey: `creative:upload:${input.uploadId}`,
+                      objectKey: stored.objectKey,
+                      objectVersion: objectVersion ?? null,
+                      multipartUploadId: stored.multipartUploadId ?? null,
+                    }),
+                  ),
+                ),
+                lease,
+              }
+            : null;
+          if (deleteIntent)
+            await dependencies.repository.recordEffectIntent(deleteIntent);
+          const removal = await dependencies.storage.remove({
             workspaceId: input.workspaceId,
             objectKey: stored.objectKey,
-            objectVersion: sealedObjectVersion,
+            objectVersion,
             multipartUploadId: stored.multipartUploadId,
           });
-          if (stored.reservationId)
+          if (deleteIntent && removal.providerRequestId)
+            await dependencies.repository.recordEffectReceipt({
+              ...deleteIntent,
+              providerRequestId: removal.providerRequestId,
+              outcome: "deleted",
+            });
+          if (stored.reservationId && deleteIntent && removal.providerRequestId)
             await dependencies.quota.release(stored.reservationId);
           const quotaState = await dependencies.quota.lookup({
             workspaceId: input.workspaceId,
@@ -985,9 +1024,7 @@ export function createMediaService(dependencies: {
               lease,
             });
           }
-        } catch {
-          // Never free quota while staged bytes may still exist.
-        }
+        } catch {}
         throw error;
       } finally {
         await dependencies.repository

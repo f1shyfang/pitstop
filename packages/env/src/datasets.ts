@@ -18,6 +18,7 @@ const schema = z.object({
   visionModel: optionalText,
   classificationModel: optionalText,
   embeddingModel: optionalText,
+  answerModel: optionalText,
   maxAiCalls: z.coerce.number().int().min(0).max(100000).default(0),
 });
 export function datasetConfiguration() {
@@ -28,10 +29,14 @@ export function datasetConfiguration() {
     bucket: process.env.DATASET_S3_BUCKET,
     region: process.env.DATASET_S3_REGION,
     endpoint: process.env.DATASET_S3_ENDPOINT,
-    openAiKey: process.env.OPENAI_API_KEY,
+    openAiKey:
+      process.env.DATASET_OPENAI_API_KEY?.trim() || process.env.OPENAI_API_KEY,
     visionModel: process.env.DATASET_VISION_MODEL,
     classificationModel: process.env.DATASET_CLASSIFICATION_MODEL,
     embeddingModel: process.env.DATASET_EMBEDDING_MODEL,
+    answerModel:
+      process.env.DATASET_ANSWER_MODEL ||
+      process.env.DATASET_CLASSIFICATION_MODEL,
     maxAiCalls: process.env.DATASET_MAX_AI_CALLS,
   });
 }

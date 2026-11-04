@@ -6,6 +6,7 @@ describe("service-authenticated routes", () => {
     "/api/internal/creative/runner",
     "/api/internal/creative/outbound/run",
     "/api/internal/creative/outbound/reconcile",
+    "/api/internal/creative/media-recovery",
     "/api/internal/brand/refresh-jobs",
     "/api/internal/jobs/advertising/run",
     "/api/internal/jobs/identity-invitations/run",

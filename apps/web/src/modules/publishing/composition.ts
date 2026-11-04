@@ -14,7 +14,11 @@ import {
 } from "./application/calendar";
 import { createOAuthConnectionService } from "./application/oauth-connections";
 import type { BillingPort } from "./application/ports";
-import type { PublishingCalendarPage, PublishingMode } from "./contracts";
+import type {
+  Capability,
+  PublishingCalendarPage,
+  PublishingMode,
+} from "./contracts";
 import { publishingModes } from "./contracts";
 import { PublishingError } from "./domain/errors";
 import { validateDailyLimit } from "./domain/policy";
@@ -29,8 +33,6 @@ import { publishingOAuthFlows } from "./infrastructure/schema";
 import { publishingKeyringFromEnvironment } from "./infrastructure/secrets";
 import { createProviderTransport } from "./infrastructure/transport";
 
-// Root binds this to Billing's supplied-AppTx facade when that owner export is
-// integrated. A missing binding blocks only OAuth capacity mutations.
 const billingCapacity: BillingPort | null = null;
 
 const providerByMode: Readonly<Record<PublishingMode, string>> = {
@@ -102,7 +104,7 @@ function capabilities(
     expiresAt: Date | null;
     revokedAt: Date | null;
   },
-) {
+): Capability[] {
   const credentialReady = Boolean(
     credential.keyId &&
       credential.revokedAt === null &&
@@ -275,6 +277,22 @@ export async function listAccounts(workspaceId: string) {
       ),
     }));
   })();
+}
+
+export function projectAccountCapabilities(
+  account: Awaited<ReturnType<PublishingRepository["listAccounts"]>>[number],
+) {
+  return capabilities(
+    account.provider,
+    account.status,
+    account.grantedScopes,
+    account.modeCapabilities as Record<string, unknown>,
+    {
+      keyId: account.credentialKeyId,
+      expiresAt: account.credentialExpiresAt,
+      revokedAt: account.credentialRevokedAt,
+    },
+  );
 }
 
 export async function listPlanningOrganicAccountsInTransaction(

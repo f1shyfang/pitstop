@@ -370,8 +370,6 @@ export async function issueConfiguredActionQuoteInTransaction<
       "Generation inputs must be an object",
     );
 
-  // Bound traversal before consulting catalog data. The configured action schema below then
-  // rejects unknown/cost-sensitive inputs and returns the canonical approved object.
   const earlyCanonicalInputs = canonicalize(input.inputs);
   if (Buffer.byteLength(earlyCanonicalInputs, "utf8") > 32 * 1024)
     throw new BillingError(
@@ -387,8 +385,6 @@ export async function issueConfiguredActionQuoteInTransaction<
       "A current approved paid subscription is required to quote generation",
     );
 
-  // New actions use the approved pricedActions registry. Keep the pre-existing generation
-  // catalog shape readable during migration, but it is valid only for registered Creative keys.
   const action =
     subscription.snapshot.pricedActions?.[input.action] ??
     (input.action === "creative.static" || input.action === "creative.video"

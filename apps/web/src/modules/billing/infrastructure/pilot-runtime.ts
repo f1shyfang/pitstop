@@ -6,6 +6,7 @@ import type {
   PilotPorts,
   PilotProducerEvidenceRegistry,
 } from "../application/pilot-ports";
+import type { BillingPilotStorageQuota } from "../application/pilot-storage-quota";
 import {
   grantPilotWorkspaceInTransaction,
   readPilotDecisionInTransaction,
@@ -19,10 +20,16 @@ export function createPilotRuntime(
   verifiers: Partial<PilotProducerEvidenceRegistry> = {},
   collectors: Partial<PilotOpeningCollectorRegistry> = {},
   ownerCapacity: PilotOwnerCapacityRegistry = {},
+  storageQuota?: BillingPilotStorageQuota,
 ): PilotPorts {
   return {
     getPilotAccessInTransaction(tx, context) {
-      return readPilotDecisionInTransaction(tx, context, ownerCapacity);
+      return readPilotDecisionInTransaction(
+        tx,
+        context,
+        ownerCapacity,
+        storageQuota,
+      );
     },
     grantPilotWorkspaceInTransaction(tx, owner, source, enrollmentLock) {
       return grantPilotWorkspaceInTransaction(
@@ -32,6 +39,7 @@ export function createPilotRuntime(
         enrollmentLock,
         collectors,
         ownerCapacity,
+        storageQuota,
       );
     },
     reservePilotActionInTransaction(tx, context, command) {
@@ -55,7 +63,12 @@ export function createPilotRuntime(
       unboundVerifier("service capacity release");
     },
     readPilotUsageInTransaction(tx, context) {
-      return readPilotUsageInTransaction(tx, context, ownerCapacity);
+      return readPilotUsageInTransaction(
+        tx,
+        context,
+        ownerCapacity,
+        storageQuota,
+      );
     },
   };
 }

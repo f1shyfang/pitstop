@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/build-creative-decoder.mjs && next build",
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "next typegen && tsc --noEmit",
@@ -18,9 +18,11 @@
     "identity:deliver-invitations": "node --conditions=react-server --import tsx src/cli/identity-deliver-invitations.ts",
     "dataset:worker": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/dataset-worker.ts",
     "dataset:bootstrap": "tsx --env-file-if-exists=.env scripts/dataset-bootstrap.ts",
+    "dataset:import-corpus": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/dataset-import-corpus.ts",
     "dataset:evaluate": "tsx scripts/dataset-evaluate.ts",
     "dataset:media-smoke": "tsx scripts/dataset-media-smoke.ts",
-    "outbound:runner": "node --conditions=react-server --import tsx src/cli/outbound-runner.ts"
+    "outbound:runner": "node --conditions=react-server --import tsx src/cli/outbound-runner.ts",
+    "creative:decoder:build": "node scripts/build-creative-decoder.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1156.0",
@@ -41,7 +43,8 @@
     "@ai-sdk/react": "^4.0.160",
     "@repo/datasets": "workspace:*",
     "@repo/datasets-infrastructure": "workspace:*",
-    "ai": "^7.0.156"
+    "ai": "^7.0.156",
+    "@vercel/sandbox": "3.9.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.11",
@@ -54,6 +57,7 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^4.0.4",
-    "@electric-sql/pglite-pgvector": "^0.0.12"
+    "@electric-sql/pglite-pgvector": "^0.0.12",
+    "esbuild": "0.28.2"
   }
 }

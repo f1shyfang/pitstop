@@ -73,9 +73,7 @@ function cancelBody(body: ReadableStream<Uint8Array> | null): void {
   if (!body) return;
   try {
     void body.cancel().catch(() => undefined);
-  } catch {
-    // Body cancellation is best effort and must never delay the bounded result.
-  }
+  } catch {}
 }
 
 export function createProviderTransport(
@@ -112,7 +110,6 @@ export function createProviderTransport(
       const interrupted = new Promise<never>((_resolve, reject) => {
         rejectInterrupted = reject;
       });
-      // If fetcher throws synchronously, no race consumes the interruption promise.
       void interrupted.catch(() => undefined);
       let wasInterrupted = false;
       const interrupt = () => {
@@ -147,7 +144,6 @@ export function createProviderTransport(
         }
         let fetchPromise: Promise<Response>;
         try {
-          // Invocation is the uncertainty boundary, including a synchronous throw.
           fetchInvoked = true;
           fetchPromise = Promise.resolve(
             fetcher(url, {
@@ -219,7 +215,6 @@ export function createProviderTransport(
         if (error instanceof ProviderRedirectRejectedError) throw error;
         if (fetchInvoked) throw new ProviderRequestUnknownError();
         if (controller.signal.aborted) throw new ProviderRequestUnknownError();
-        // This path is only for failures after invocation; never expose URL or headers.
         throw new ProviderRequestUnknownError();
       } finally {
         clearTimeout(timeout);
@@ -227,9 +222,7 @@ export function createProviderTransport(
         if (controller.signal.aborted && reader) {
           try {
             void reader.cancel().catch(() => undefined);
-          } catch {
-            // Cancellation is best effort and must not delay the bounded result.
-          }
+          } catch {}
         } else if (controller.signal.aborted && responseForCleanup) {
           cancelBody(responseForCleanup.body);
         }

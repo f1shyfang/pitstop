@@ -84,7 +84,7 @@ suite("outbound Billing adapter on isolated native PostgreSQL", () => {
       await readFile(new URL("meta/_journal.json", migrations), "utf8"),
     ) as { entries: { tag: string }[] };
     const migrationNames = journal.entries
-      .filter((entry) => entry.tag !== "0008_linkedin_outbound")
+      .filter((entry) => entry.tag !== "0017_linkedin_outbound")
       .map((entry) => `${entry.tag}.sql`);
     expect(migrationNames).toContain("0013_brand_demo_refresh_admission.sql");
     for (const name of migrationNames)
@@ -135,7 +135,7 @@ suite("outbound Billing adapter on isolated native PostgreSQL", () => {
       expect(link.id).toBeTruthy();
     });
     await migrate(
-      await readFile(new URL("0008_linkedin_outbound.sql", migrations), "utf8"),
+      await readFile(new URL("0017_linkedin_outbound.sql", migrations), "utf8"),
     );
     app = drizzle(client, {
       schema: { ...sharedSchema, ...outboundSchema },
@@ -171,6 +171,7 @@ suite("outbound Billing adapter on isolated native PostgreSQL", () => {
     await client.begin(async (tx) => {
       for (const statement of source
         .replaceAll('"public".', `"${namespace}".`)
+        .replaceAll("public.", `"${namespace}".`)
         .split(/-->\s*statement-breakpoint/g)
         .map((part) => part.trim())
         .filter(Boolean))

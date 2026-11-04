@@ -1,0 +1,43 @@
+apps/web/src/modules/publishing/application/scheduling.postgres.integration.test.ts:23:14 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    21 │ const explicitlyConfigured = Boolean(databaseUrl && attestedDataDirectory);
+    22 │ const client = explicitlyConfigured
+  > 23 │   ? postgres(databaseUrl!, { max: 6, prepare: false, connect_timeout: 5 })
+       │              ^^^^^^^^^^^^
+    24 │   : null;
+    25 │ const db = client ? drizzle(client, { schema }) : null;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+apps/web/src/modules/publishing/application/scheduling.postgres.integration.test.ts:237:29 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    235 │       SELECT current_setting('data_directory') AS data_directory
+    236 │     `;
+  > 237 │       expect(await realpath(server!.data_directory)).toBe(
+        │                             ^^^^^^^
+    238 │         await realpath(attestedDataDirectory),
+    239 │       );
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    235 235 │         SELECT current_setting('data_directory') AS data_directory
+    236 236 │       `;
+    237     │ - ······expect(await·realpath(server!.data_directory)).toBe(
+        237 │ + ······expect(await·realpath(server?.data_directory)).toBe(
+    238 238 │           await realpath(attestedDataDirectory),
+    239 239 │         );
+  
+
+Checked 2 files in 10ms. No fixes applied.
+Found 2 warnings.

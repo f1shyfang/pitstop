@@ -3,6 +3,7 @@ import { datasetService } from "@/lib/dataset-composition";
 import { createDatasetHandler } from "@/modules/datasets/handler";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 const handle = createDatasetHandler({
   service: datasetService,

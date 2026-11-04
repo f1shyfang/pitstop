@@ -240,7 +240,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
     const fixture = await createQueuedExecution();
     const discover = vi.fn(async () => ({
       results: [{ result: providerResult() }],
-      verifiedUsageReferences: [],
+      providerUsage: { kind: "not_reported" as const },
     }));
     const { result, billing } = runWorker({ discover });
     await result;
@@ -277,7 +277,10 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
           target: { id: fixture.competitorId, version: 1 },
         },
       ],
-      verifiedUsageReferences: ["single-reference-is-not-proof"],
+      providerUsage: {
+        kind: "reported" as const,
+        references: ["single-reference-is-not-proof"],
+      },
     }));
     const { result, billing } = runWorker({ discover });
     await result;
@@ -318,7 +321,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
             target: { id: fixture.competitorId, version: 1 },
           },
         ],
-        verifiedUsageReferences: [],
+        providerUsage: { kind: "not_reported" as const },
       };
     });
     const { result, billing } = runWorker({ discover });
@@ -367,7 +370,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
             target: { id: fixture.competitorId, version: 1 },
           },
         ],
-        verifiedUsageReferences: [],
+        providerUsage: { kind: "not_reported" as const },
       };
     });
     const { result, billing } = runWorker({ discover });
@@ -415,7 +418,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
             target: { id: fixture.competitorId, version: 1 },
           },
         ],
-        verifiedUsageReferences: [],
+        providerUsage: { kind: "not_reported" as const },
       };
     });
     const { result, billing } = runWorker({ discover });
@@ -470,7 +473,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
             target: { id: fixture.competitorId, version: 1 },
           },
         ],
-        verifiedUsageReferences: [],
+        providerUsage: { kind: "not_reported" as const },
       };
     });
     const { result, billing } = runWorker({ discover });
@@ -518,7 +521,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
             target: { id: fixture.competitorId, version: 1 },
           },
         ],
-        verifiedUsageReferences: [],
+        providerUsage: { kind: "not_reported" as const },
       };
     });
     const { result, billing } = runWorker({ discover });
@@ -569,7 +572,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
             target: { id: fixture.competitorId, version: 1 },
           },
         ],
-        verifiedUsageReferences: [],
+        providerUsage: { kind: "not_reported" as const },
       }));
       const { result, billing } = runWorker({ discover });
       await expect(result).rejects.toThrow();
@@ -614,7 +617,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
             target: { id: fixture.competitorId, version: 1 },
           },
         ],
-        verifiedUsageReferences: [],
+        providerUsage: { kind: "not_reported" as const },
       }));
       const { result, billing } = runWorker({ discover });
       await result;
@@ -661,7 +664,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
             target: { id: fixture.competitorId, version: 1 },
           },
         ],
-        verifiedUsageReferences: [],
+        providerUsage: { kind: "not_reported" as const },
       };
     });
     const { result, billing } = runWorker({ discover });
@@ -696,7 +699,7 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
     const capability = serviceCapabilityForCli("intelligence.jobs.run");
     const discover = vi.fn(async () => ({
       results: [{ result: providerResult() }],
-      verifiedUsageReferences: [],
+      providerUsage: { kind: "not_reported" as const },
     }));
     const billing = billingSentinels();
     process.env.INTERNAL_JOB_SCOPES = "";

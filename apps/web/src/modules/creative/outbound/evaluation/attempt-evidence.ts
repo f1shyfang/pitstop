@@ -5,6 +5,35 @@ export type PersistedAttemptEvidence = {
   providerRequestId: unknown;
 };
 
+export function independentInvocationRegistry() {
+  const jobs = new Set<string>();
+  const attemptIds = new Set<unknown>();
+  const providerIds = new Set<unknown>();
+  return (jobId: string, attempts: readonly PersistedAttemptEvidence[]) => {
+    if (!jobId || jobs.has(jobId))
+      throw new Error("Independent provider jobs must have unique identities.");
+    for (const attempt of attempts) {
+      if (attemptIds.has(attempt.id))
+        throw new Error(
+          "Independent provider jobs reused an attempt identity.",
+        );
+      if (
+        attempt.providerRequestId != null &&
+        providerIds.has(attempt.providerRequestId)
+      )
+        throw new Error(
+          "Independent provider jobs reused a provider invocation.",
+        );
+    }
+    jobs.add(jobId);
+    for (const attempt of attempts) {
+      attemptIds.add(attempt.id);
+      if (attempt.providerRequestId != null)
+        providerIds.add(attempt.providerRequestId);
+    }
+  };
+}
+
 /** Returns the final provider invocation only for a complete successful retry sequence. */
 export function successfulProviderInvocationId(input: {
   jobState: unknown;

@@ -457,9 +457,6 @@ export function createIntelligenceHandlers(
                   "unavailable",
                   "billing_reservation_unavailable",
                 );
-              // Intelligence has no producer-approved nonbillable research
-              // settlement path. Never infer that public-source work is free;
-              // a trusted `false` must reject this request before enqueue.
               if (!reservation.billable)
                 throw new IntelligenceError(
                   "unavailable",

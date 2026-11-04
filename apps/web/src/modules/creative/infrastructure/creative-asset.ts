@@ -545,7 +545,6 @@ export function createCreativeAssetPort(): CreativeAssetPort {
       ) {
         return null;
       }
-      // The endpoint signs after this transaction and redirects to the private URL.
       return `/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(assetId)}/preview?version=${encodeURIComponent(version)}`;
     },
   };

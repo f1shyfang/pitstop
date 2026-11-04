@@ -17,6 +17,10 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import {
+  creativeMedia,
+  creativeMediaEffects,
+} from "@/modules/creative/infrastructure/schema";
+import {
   identityAuditEvents,
   identityWorkspaces,
 } from "@/modules/identity/infrastructure/schema";
@@ -25,6 +29,7 @@ import { users } from "@/modules/users/infrastructure/schema";
 const usageOpeningSnapshotRef: AnyPgColumn[] = [];
 const allocationCurrentGenerationRef: AnyPgColumn[] = [];
 const generationCurrentEffectRef: AnyPgColumn[] = [];
+const generationCurrentStorageEffectRef: AnyPgColumn[] = [];
 // These three cyclic constraints are DEFERRABLE INITIALLY DEFERRED in pilot-schema.sql;
 // Drizzle's ForeignKeyBuilder has no deferrability API, so the SQL fixture is authoritative.
 
@@ -65,7 +70,6 @@ export const billingPilotGrants = pgTable(
     sourceOperationId: uuid("source_operation_id").notNull(),
     issuedBy: uuid("issued_by").notNull(),
     createdAt: createdAt(),
-    // Internal transaction provenance; the INSERT trigger overwrites caller input.
     creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
       .notNull()
       .default(sql`txid_current()`),
@@ -189,7 +193,6 @@ export const billingPilotUsage = pgTable(
     unavailableReason: varchar("unavailable_reason", { length: 64 }),
     openingHeaderId: uuid("opening_header_id"),
     openingMeterSequence: bigint("opening_meter_sequence", { mode: "bigint" }),
-    // Internal transaction provenance; trigger-overridden and excluded from DTOs.
     creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
       .notNull()
       .default(sql`txid_current()`),
@@ -442,7 +445,6 @@ export const billingPilotOpeningHeaders = pgTable(
     inventoryHash: varchar("inventory_hash", { length: 64 }).notNull(),
     provenance: jsonb("provenance").notNull(),
     auditId: uuid("audit_id").notNull(),
-    // Internal transaction provenance; the INSERT trigger overwrites caller input.
     creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
       .notNull()
       .default(sql`txid_current()`),
@@ -741,6 +743,7 @@ export const billingPilotAllocationGenerations = pgTable(
     state: varchar("state", { length: 16 }).notNull(),
     quantity: bigint("quantity", { mode: "bigint" }).notNull(),
     currentEffectId: uuid("current_effect_id"),
+    currentStorageEffectId: uuid("current_storage_effect_id"),
     rowVersion: bigint("row_version", { mode: "bigint" }).notNull(),
     createdAt: createdAt(),
   },
@@ -829,6 +832,29 @@ export const billingPilotAllocationGenerations = pgTable(
       ],
       name: "billing_pilot_allocation_generations_current_effect_fk",
     }).onDelete("restrict"),
+    foreignKey({
+      columns: [
+        t.currentStorageEffectId,
+        t.allocationId,
+        t.generation,
+        t.workspaceId,
+        t.grantId,
+        t.meter,
+      ],
+      foreignColumns: generationCurrentStorageEffectRef as [
+        AnyPgColumn,
+        AnyPgColumn,
+        AnyPgColumn,
+        AnyPgColumn,
+        AnyPgColumn,
+        AnyPgColumn,
+      ],
+      name: "billing_pilot_allocation_generations_storage_effect_fk",
+    }).onDelete("restrict"),
+    check(
+      "billing_pilot_allocation_generations_meter_effect_check",
+      sql`(${t.meter}='storage.bytes' AND ${t.currentEffectId} IS NULL) OR (${t.meter}<>'storage.bytes' AND ${t.currentStorageEffectId} IS NULL)`,
+    ),
     check(
       "billing_pilot_allocation_generations_effect_backing_check",
       sql`(${t.backing}='opening_capacity' AND ${t.openingHeaderId} IS NOT NULL AND ${t.openingEntryOrdinal} IS NOT NULL AND ${t.reservationId} IS NULL) OR (${t.backing}='pilot_reservation' AND ${t.reservationId} IS NOT NULL AND ${t.openingHeaderId} IS NULL AND ${t.openingEntryOrdinal} IS NULL)`,
@@ -1053,4 +1079,113 @@ generationCurrentEffectRef.push(
   billingPilotCapacityEffects.workspaceId,
   billingPilotCapacityEffects.grantId,
   billingPilotCapacityEffects.meter,
+);
+
+export const billingPilotStorageEffects = pgTable(
+  "billing_pilot_storage_effects",
+  {
+    id: uuid("id").primaryKey(),
+    allocationId: uuid("allocation_id").notNull(),
+    generation: bigint("generation", { mode: "bigint" }).notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    grantId: uuid("grant_id").notNull(),
+    meter: varchar("meter", { length: 80 }).notNull().default("storage.bytes"),
+    producer: varchar("producer", { length: 24 }).notNull().default("creative"),
+    mediaId: uuid("media_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    kind: varchar("kind", { length: 16 }).notNull(),
+    beforeState: varchar("before_state", { length: 16 }),
+    afterState: varchar("after_state", { length: 16 }).notNull(),
+    units: bigint("units", { mode: "bigint" }).notNull(),
+    bindingHash: varchar("binding_hash", { length: 64 }).notNull(),
+    objectVersion: text("object_version"),
+    checksumSha256: varchar("checksum_sha256", { length: 64 }),
+    predecessorId: uuid("predecessor_id"),
+    previousVersion: bigint("previous_version", { mode: "bigint" }).notNull(),
+    sourceEffectId: uuid("source_effect_id"),
+    auditId: uuid("audit_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("billing_pilot_storage_effects_audit_id_key").on(t.auditId),
+    foreignKey({
+      columns: [t.mediaId],
+      foreignColumns: [creativeMedia.id],
+      name: "billing_pilot_storage_effects_media_id_fkey",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+      name: "billing_pilot_storage_effects_actor_id_fkey",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.sourceEffectId],
+      foreignColumns: [creativeMediaEffects.id],
+      name: "billing_pilot_storage_effects_source_effect_id_fkey",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+      name: "billing_pilot_storage_effects_audit_id_fkey",
+    }).onDelete("restrict"),
+    unique("billing_pilot_storage_effects_scope_unique").on(
+      t.id,
+      t.allocationId,
+      t.generation,
+      t.workspaceId,
+      t.grantId,
+      t.meter,
+    ),
+    unique("billing_pilot_storage_effects_kind_unique").on(
+      t.allocationId,
+      t.generation,
+      t.kind,
+    ),
+    foreignKey({
+      columns: [t.predecessorId],
+      foreignColumns: [t.id],
+      name: "billing_pilot_storage_effects_predecessor_id_fkey",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [
+        t.allocationId,
+        t.generation,
+        t.workspaceId,
+        t.grantId,
+        t.meter,
+      ],
+      foreignColumns: [
+        billingPilotAllocationGenerations.allocationId,
+        billingPilotAllocationGenerations.generation,
+        billingPilotAllocationGenerations.workspaceId,
+        billingPilotAllocationGenerations.grantId,
+        billingPilotAllocationGenerations.meter,
+      ],
+      name: "billing_pilot_storage_effects_generation_fk",
+    }).onDelete("restrict"),
+    check(
+      "billing_pilot_storage_effects_meter_check",
+      sql`${t.meter}='storage.bytes' AND ${t.producer}='creative'`,
+    ),
+    check(
+      "billing_pilot_storage_effects_units_check",
+      sql`${t.units} BETWEEN 1 AND 9000000000000000 AND ${t.previousVersion}>=0 AND ${t.bindingHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "billing_pilot_storage_effects_capture_check",
+      sql`(${t.kind}='capture' AND ${t.objectVersion} IS NOT NULL AND ${t.checksumSha256} IS NOT NULL AND ${t.checksumSha256} ~ '^[0-9a-f]{64}$') OR (${t.kind}<>'capture' AND ${t.objectVersion} IS NULL AND ${t.checksumSha256} IS NULL)`,
+    ),
+    check(
+      "billing_pilot_storage_effects_state_check",
+      sql`(${t.kind}='hold' AND ${t.beforeState} IS NULL AND ${t.afterState}='held' AND ${t.predecessorId} IS NULL AND ${t.sourceEffectId} IS NULL) OR (${t.kind}='capture' AND ${t.beforeState} IS NOT NULL AND ${t.beforeState}='held' AND ${t.afterState}='used' AND ${t.predecessorId} IS NOT NULL AND ${t.sourceEffectId} IS NULL) OR (${t.kind}='release_held' AND ${t.beforeState} IS NOT NULL AND ${t.beforeState}='held' AND ${t.afterState}='released' AND ${t.predecessorId} IS NOT NULL AND ${t.sourceEffectId} IS NOT NULL) OR (${t.kind}='release_used' AND ${t.beforeState} IS NOT NULL AND ${t.beforeState}='used' AND ${t.afterState}='released' AND ${t.predecessorId} IS NOT NULL AND ${t.sourceEffectId} IS NOT NULL)`,
+    ),
+  ],
+);
+generationCurrentStorageEffectRef.push(
+  billingPilotStorageEffects.id,
+  billingPilotStorageEffects.allocationId,
+  billingPilotStorageEffects.generation,
+  billingPilotStorageEffects.workspaceId,
+  billingPilotStorageEffects.grantId,
+  billingPilotStorageEffects.meter,
 );

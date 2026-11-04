@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { describe, expect, it } from "vitest";
 import {
+  assertScheduleWindow,
   calendarRange,
   chooseLocalInstant,
   executionDeadline,
@@ -10,6 +11,15 @@ import {
 } from "./time";
 
 describe("publishing timezone and outcome cursor rules", () => {
+  it("accepts a future schedule when the database clock has fractional seconds", () => {
+    const now = Temporal.Instant.from("2026-10-30T10:00:00.123456Z");
+    expect(() =>
+      assertScheduleWindow("2026-10-30T11:00:00Z", now),
+    ).not.toThrow();
+    expect(() => assertScheduleWindow("2027-10-31T11:00:00Z", now)).toThrow(
+      /366 days/,
+    );
+  });
   it("rejects Sydney spring gaps and requires a fold offset", () => {
     expect(() =>
       possibleLocalInstants("2026-10-04T02:15", "Australia/Sydney"),
