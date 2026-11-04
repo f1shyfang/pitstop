@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-cancel-native-20261104/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 4 skipped (5)
+   Start at  19:42:11
+   Duration  583ms (transform 128ms, setup 0ms, import 452ms, tests 50ms, environment 0ms)
+

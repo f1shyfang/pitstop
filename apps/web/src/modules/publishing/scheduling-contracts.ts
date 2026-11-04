@@ -60,3 +60,13 @@ export type PlacementConfirmResult = {
   scheduledAt: string;
   jobId: string;
 };
+export type PlacementCancelRequest = {
+  requestKey: string;
+  placementId: string;
+  expectedRevision: number;
+};
+export type PlacementCancelResult = {
+  placementId: string;
+  revision: number;
+  state: "cancelled";
+};

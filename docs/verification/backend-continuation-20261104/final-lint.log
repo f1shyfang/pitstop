@@ -1,0 +1,118 @@
+apps/web/src/modules/publishing/application/scheduling.postgres.integration.test.ts:23:14 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    21 │ const explicitlyConfigured = Boolean(databaseUrl && attestedDataDirectory);
+    22 │ const client = explicitlyConfigured
+  > 23 │   ? postgres(databaseUrl!, { max: 6, prepare: false, connect_timeout: 5 })
+       │              ^^^^^^^^^^^^
+    24 │   : null;
+    25 │ const db = client ? drizzle(client, { schema }) : null;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+apps/web/src/modules/publishing/application/scheduling.postgres.integration.test.ts:199:29 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    197 │       SELECT current_setting('data_directory') AS data_directory
+    198 │     `;
+  > 199 │       expect(await realpath(server!.data_directory)).toBe(
+        │                             ^^^^^^^
+    200 │         await realpath(attestedDataDirectory),
+    201 │       );
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    197 197 │         SELECT current_setting('data_directory') AS data_directory
+    198 198 │       `;
+    199     │ - ······expect(await·realpath(server!.data_directory)).toBe(
+        199 │ + ······expect(await·realpath(server?.data_directory)).toBe(
+    200 200 │           await realpath(attestedDataDirectory),
+    201 201 │         );
+  
+
+apps/web/src/modules/publishing/application/scheduling.ts:190:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    188 │   const account = accounts.find((candidate) => candidate.id === id);
+    189 │   if (
+  > 190 │     !account ||
+        │     ^^^^^^^^^^^
+  > 191 │     account.status !== "connected" ||
+        │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    192 │     !account.capabilities.some((cap) => cap.mode === mode && cap.available)
+    193 │   )
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    188 188 │     const account = accounts.find((candidate) => candidate.id === id);
+    189 189 │     if (
+    190     │ - ····!account·||
+    191     │ - ····account.status·!==·"connected"·||
+        190 │ + ····account?.status·!==·"connected"·||
+    192 191 │       !account.capabilities.some((cap) => cap.mode === mode && cap.available)
+    193 192 │     )
+  
+
+apps/web/src/modules/publishing/application/scheduling.ts:456:9 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    454 │       const now = await databaseNow(tx);
+    455 │       if (
+  > 456 │         !stored ||
+        │         ^^^^^^^^^^
+  > 457 │         !stored.reviewExpiresAt ||
+        │         ^^^^^^^^^^^^^^^^^^^^^^^
+    458 │         stored.reviewExpiresAt.getTime() <= now.getTime()
+    459 │       )
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    454 454 │         const now = await databaseNow(tx);
+    455 455 │         if (
+    456     │ - ········!stored·||
+    457     │ - ········!stored.reviewExpiresAt·||
+        456 │ + ········!stored?.reviewExpiresAt·||
+    458 457 │           stored.reviewExpiresAt.getTime() <= now.getTime()
+    459 458 │         )
+  
+
+apps/web/src/modules/publishing/infrastructure/repository.ts:373:7 lint/complexity/useMathMinMax  FIXABLE  ━━━━━━━━━━
+
+  ! This ternary is selecting the smaller of the same two operands, which can be simplified.
+  
+    371 │     const maxWatermark = head ? head.nextSequence : BigInt(1);
+    372 │     const safeBefore =
+  > 373 │       input.beforeSequence > maxWatermark ? maxWatermark : input.beforeSequence;
+        │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    374 │     await this.tx
+    375 │       .delete(publishingFeedEvents)
+  
+  i Dedicated min/max functions like Math.min() are clearer and more concise for this purpose.
+  
+  i Unsafe fix: Use Math.min() instead.
+  
+    371 371 │       const maxWatermark = head ? head.nextSequence : BigInt(1);
+    372 372 │       const safeBefore =
+    373     │ - ······input.beforeSequence·>·maxWatermark·?·maxWatermark·:·input.beforeSequence;
+        373 │ + ······Math.min(input.beforeSequence·,·maxWatermark);
+    374 374 │       await this.tx
+    375 375 │         .delete(publishingFeedEvents)
+  
+
+Checked 11 files in 13ms. No fixes applied.
+Found 5 warnings.

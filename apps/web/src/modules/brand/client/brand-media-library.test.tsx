@@ -94,6 +94,25 @@ const savedReplacementImage: BrandMediaView = {
   assetVersion: "3",
 };
 
+const savedPronunciation: BrandMediaView = {
+  ...savedReadyImage,
+  id: "link-pronunciation",
+  assetId: "asset-pronunciation",
+  assetVersion: "audio-v1",
+  usage: "pronunciation",
+  mimeType: "audio/wav",
+};
+
+const savedDemo: BrandMediaView = {
+  ...savedReadyImage,
+  id: "link-demo",
+  assetId: "asset-demo",
+  assetVersion: "demo-v1",
+  usage: "demo",
+  mimeType: "video/mp4",
+  durationSeconds: 29,
+};
+
 function readyCreativeImage(): CreativeMediaRecord {
   return {
     id: "asset-new",
@@ -177,6 +196,64 @@ afterEach(() => {
 });
 
 describe("Brand media library", () => {
+  it("validates mixed profile media and only shows usages supported by the current library", async () => {
+    setupRequest([savedReadyImage, savedDemo, savedPronunciation]);
+    renderLibrary("photos");
+
+    await waitForLibraryLoad();
+
+    expect(screen.getAllByText("General photo").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Demo video")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      harness.request.mock.calls.some(([path]) =>
+        path.includes("productId=null"),
+      ),
+    ).toBe(true);
+  });
+
+  it("continues pagination when a page contains only pronunciation media", async () => {
+    const mediaRequests: string[] = [];
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision: 7 };
+        if (path.includes("/media?") && (!init || init.method === "GET")) {
+          mediaRequests.push(path);
+          return mediaRequests.length === 1
+            ? { items: [savedPronunciation], nextCursor: "next-page" }
+            : { items: [savedReadyImage], nextCursor: null };
+        }
+        throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
+      },
+    );
+    renderLibrary("photos");
+
+    await waitForLibraryLoad();
+
+    expect(mediaRequests).toHaveLength(2);
+    expect(mediaRequests[1]).toContain("cursor=next-page");
+    expect(screen.getAllByText("General photo").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["malformed pronunciation", { ...savedPronunciation, previewUrl: 17 }],
+    ["unknown usage", { ...savedPronunciation, usage: "foreign_context" }],
+    ["product image usage", { ...savedReadyImage, usage: "product_image" }],
+    ["product-scoped media", { ...savedReadyImage, productId: "product-a" }],
+  ] as const)(
+    "rejects %s in the non-product library response",
+    async (_label, item) => {
+      setupRequest([item as unknown as BrandMediaView]);
+      renderLibrary();
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(
+        "Brand returned media outside this workspace library.",
+      );
+    },
+  );
+
   it("uploads through Creative and attaches the exact ready version to Brand", async () => {
     harness.upload.mockResolvedValue(readyCreativeImage());
     renderLibrary();

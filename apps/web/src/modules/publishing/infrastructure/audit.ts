@@ -42,7 +42,14 @@ export function ensurePublishingAuditActionsRegistered(): void {
       metadata: {
         state: {
           kind: "enum",
-          values: ["draft", "scheduled", "blocked", "failed", "published"],
+          values: [
+            "draft",
+            "scheduled",
+            "blocked",
+            "failed",
+            "published",
+            "cancelled",
+          ],
         },
       },
     },
@@ -90,7 +97,14 @@ export const publishingAuditMetadataSchemas = {
   "publishing.labels.changed": z.object({ changed: z.boolean() }).strict(),
   "publishing.placement.changed": z
     .object({
-      state: z.enum(["draft", "scheduled", "blocked", "failed", "published"]),
+      state: z.enum([
+        "draft",
+        "scheduled",
+        "blocked",
+        "failed",
+        "published",
+        "cancelled",
+      ]),
     })
     .strict(),
   "publishing.attempt.observed": z

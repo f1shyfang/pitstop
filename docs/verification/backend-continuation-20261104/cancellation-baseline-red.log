@@ -1,0 +1,20 @@
+
+ RUN  v4.1.12 /private/tmp/fastlane-cancel-baseline-20261104/apps/web
+
+ ❯ src/modules/publishing/application/scheduling.test.ts (24 tests | 10 failed) 16241ms
+     × cancels only pristine ready work and durably replays the response 664ms
+     × refuses cancellation when the job is claimed with an expired lease 681ms
+     × refuses cancellation when the job is previously claimed 779ms
+     × refuses cancellation when the job is fenced 698ms
+     × refuses cancellation when the job is effectful 650ms
+     × refuses cancellation when the job is waiting for ambiguous work 665ms
+     × refuses cancellation when the job is attention 641ms
+     × rolls back cancellation when Creative retention release fails 630ms
+     × rejects a foreign workspace without changing the placement 603ms
+     × cancels through fresh workspace authorization when Creative storage is unavailable 744ms
+
+ Test Files  1 failed (1)
+      Tests  10 failed | 14 passed (24)
+   Start at  19:40:11
+   Duration  16.96s (transform 304ms, setup 0ms, import 629ms, tests 16.24s, environment 0ms)
+

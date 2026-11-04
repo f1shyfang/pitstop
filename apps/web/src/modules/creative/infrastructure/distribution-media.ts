@@ -131,31 +131,58 @@ export type DistributionMediaDependencies = {
 
 export type DistributionMediaPort = CreativePort;
 
+function workspaceIdFor(context: PublishingOwnerContext): string {
+  const workspaceId = context.workspace.workspaceId as string;
+  if (!UUID.test(workspaceId)) throw new DistributionMediaUnavailableError();
+  if (context.kind === "user") {
+    if (context.workspace.actor.userId !== context.actor.userId)
+      throw new DistributionMediaUnavailableError();
+    return workspaceId;
+  }
+  if (
+    !READ_PURPOSES.has(context.capability.purpose) ||
+    context.workspace.service !== context.capability ||
+    context.persistedJob.jobId.length === 0 ||
+    !Number.isSafeInteger(context.persistedJob.fence) ||
+    context.persistedJob.fence < 1
+  )
+    throw new DistributionMediaUnavailableError();
+  assertServiceCapability(context.capability, context.capability.purpose);
+  return workspaceId;
+}
+
+export async function releasePublishingDistributionRetention(
+  tx: AppTx,
+  context: PublishingOwnerContext,
+  request: {
+    placementId: string;
+    revision: number;
+    assetId: string;
+    assetVersion: string;
+  },
+): Promise<void> {
+  const workspaceId = workspaceIdFor(context);
+  if (
+    !UUID.test(request.placementId) ||
+    !UUID.test(request.assetId) ||
+    !Number.isSafeInteger(request.revision) ||
+    request.revision < 1 ||
+    !/^[1-9][0-9]{0,9}$/.test(request.assetVersion)
+  )
+    throw new DistributionMediaUnavailableError();
+  await tx.execute(sql`
+    UPDATE creative_distribution_retentions SET released_at = now()
+     WHERE workspace_id = ${workspaceId} AND placement_id = ${request.placementId}
+       AND placement_revision = ${request.revision} AND media_id = ${request.assetId}
+       AND media_version = ${Number(request.assetVersion)} AND released_at IS NULL
+  `);
+}
+
 /** Server-only adapter. All writes are performed through the Publishing caller's AppTx. */
 export function createDistributionMediaPort(
   input: DistributionMediaDependencies,
 ): DistributionMediaPort {
   const assets = createCreativeAssetPort();
-
-  function workspaceIdFor(context: PublishingOwnerContext): string {
-    const workspaceId = context.workspace.workspaceId as string;
-    if (!UUID.test(workspaceId)) throw new DistributionMediaUnavailableError();
-    if (context.kind === "user") {
-      if (context.workspace.actor.userId !== context.actor.userId)
-        throw new DistributionMediaUnavailableError();
-      return workspaceId;
-    }
-    if (
-      !READ_PURPOSES.has(context.capability.purpose) ||
-      context.workspace.service !== context.capability ||
-      context.persistedJob.jobId.length === 0 ||
-      !Number.isSafeInteger(context.persistedJob.fence) ||
-      context.persistedJob.fence < 1
-    )
-      throw new DistributionMediaUnavailableError();
-    assertServiceCapability(context.capability, context.capability.purpose);
-    return workspaceId;
-  }
 
   async function withReady<T>(
     tx: AppTx,
@@ -427,21 +454,7 @@ export function createDistributionMediaPort(
     },
 
     async release(tx, context, request) {
-      const workspaceId = workspaceIdFor(context);
-      if (
-        !UUID.test(request.placementId) ||
-        !UUID.test(request.assetId) ||
-        !Number.isSafeInteger(request.revision) ||
-        request.revision < 1 ||
-        !/^[1-9][0-9]{0,9}$/.test(request.assetVersion)
-      )
-        throw new DistributionMediaUnavailableError();
-      await tx.execute(sql`
-        UPDATE creative_distribution_retentions SET released_at = now()
-         WHERE workspace_id = ${workspaceId} AND placement_id = ${request.placementId}
-           AND placement_revision = ${request.revision} AND media_id = ${request.assetId}
-           AND media_version = ${Number(request.assetVersion)} AND released_at IS NULL
-      `);
+      await releasePublishingDistributionRetention(tx, context, request);
     },
 
     async openMediaRange(context, request) {
