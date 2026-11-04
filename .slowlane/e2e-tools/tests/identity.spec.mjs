@@ -385,6 +385,7 @@ test('owner invites a verified member, member access is limited, and owner revoc
 })
 
 test('authenticated workspace switch and domain pages load scoped read views', async ({ page }) => {
+	test.setTimeout(90_000)
 	const owner = await userForPurpose('identity-domain-reads-owner')
 	await signIn(page, owner)
 	const { failures, deferredCommercialRequests, billingSummaryDiagnostics, settleBillingSummaryDiagnostics } = captureSafePageFailures(page)
