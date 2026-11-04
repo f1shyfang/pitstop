@@ -38,3 +38,7 @@ The append-only decision trail is `decisions.tsv`. No raw conversation transcrip
 Reviewed by gpt-6.1-sol. Exact cancellation source, both timestamp fixes, native test commit and integrated checkpoint received PASS with no confirmed product/test defects. The reviewer inspected saved test/type/lint logs. Requested corrections to the plan checklist and cloud/Creative ownership wording were applied. Remaining attention items are the live-auth/provider/browser gap, unconfirmed cloud creation, existing skipped/TODO checks and deferred dispatch/Performance integration described above.
 
 Draft review: https://github.com/f1shyfang/fastlane-proj/pull/66. The published product and test checkpoints above are unchanged by this report. CI results are separate from the local evidence recorded here.
+
+## Merge follow-up
+
+The user requested merge and continuation. An independent runtime verifier reran six native and33 focused tests at ceb7411c and returned PASS+NOTES. Full CI then found two pre-existing Advertising fixture failures after its fixed October31 expiry;1700 web tests passed. A reviewed test-only Date.now fixture correction preserves production expiry checks and deliberate HTTP417 coverage; all14 tests in that file pass. This correction is included before the merge; its raw CI failure is preserved at run41802596677 and `ci-clock-fixed.log` records the focused fix.
