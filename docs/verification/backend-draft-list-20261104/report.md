@@ -1,6 +1,6 @@
 # Bounded draft list verification
 
-Status: VERIFIED locally; final artifact audit and publication pending. New-head CI and production build remain pending.
+Status: VERIFIED locally; published as PR74 (https://github.com/f1shyfang/fastlane-proj/pull/74). New-head CI and production build remain pending.
 
 ## Result and compatibility
 
@@ -23,7 +23,7 @@ Implementation and independent contracts used separate sparse worktrees and owne
 - Independent final contract suite passed6tests and native precision passed1test. Root separately passed the same native case on integrated af72d386. Native traversal compares page-size1 results against raw PostgreSQL ordering for submillisecond instants, ties and non-RFC UUID bit patterns.
 - Root Next type generation and TypeScript passed (root-types.log). Full web Biome passed957files with727 existing warnings and26 infos (root-lint.log); generated next-env.d.ts was restored.
 - Root affected-suite run passed228 tests across33files, with15 skipped and4 todo (root-portable.log). The new native test is skipped in this portable run but separately passed as described above;14 older native tests were not rerun.
-- Independent exact source/test review passed af72d386, including later malformed-row type guards and lifecycle/contract/native test files. Final artifact audit pending.
+- Independent exact source/test review passed af72d386, including later malformed-row type guards and lifecycle/contract/native test files. Independent gpt-6.1-sol artifact audit passed with notes at28280cff.
 
 The contract assertion was corrected to allow Identity's generated requestId while still requiring the exact generic code/message. The lifecycle fixture gained established migrations0015/0016 required by existing PATCH. The initial transient full logs for these corrections were not retained; assertion-correction.md is explicitly a reconstructed explanation. Retained red/final logs are actual outputs, with trailing whitespace trimmed only.
 
