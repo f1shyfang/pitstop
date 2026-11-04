@@ -5740,12 +5740,13 @@
       "approved_ref": "docs/slowlane/feature-planning/publishing/prd.md:27",
       "acceptance": "**P7 Authorization, storage and audit.** Current membership scopes reads and member draft/manual-placement commands. Owners alone mutate connections, policy/defaults and account-scoped automation. All dispatch rechecks current initiator authority, approved revision, entitlement, grant and capability. Revocation prevents new effects; narrow service reconciliation may settle only already-submitted bound operations. Encrypt provider credentials server-side, no secrets in browser/log/audit/errors. Record redacted actor, revision, policy, attempt and evidence transitions. Acceptance: unauthenticated/foreign IDs/removed member/role downgrade and stale workspace browser responses fail closed; revoked initiator cannot redispatch; evidence reconciliation remains possible without impersonation.",
       "implementation_status": "partial",
-      "verification_status": "unverified",
+      "verification_status": "partial",
       "remaining": "Current scoped routes and encrypted vault exist; production dispatch/revoked terminal binding, redacted observability and retention lifecycle remain required.",
       "evidence": [
         "apps/web/src/modules/publishing/composition.ts:173",
         "apps/web/src/modules/publishing/infrastructure/credential-vault.ts",
-        "apps/web/src/modules/publishing/infrastructure/job-finish-lease.test.ts"
+        "apps/web/src/modules/publishing/infrastructure/job-finish-lease.test.ts",
+        "PR79mergedadae660c afterexacthead7b8fd044 all3CI+freshreviewPASS;5routecases and237rootregressions. Boundedfeedcontinuationverified; remainingP7retention/observability/consumercriteria stayopen."
       ],
       "dependencies": [
         "IDENTITY",
@@ -7732,5 +7733,7 @@
     "Active Brand/Creative PR64 and Relay PR77/78/72 ownership preserved; inspect current deltas before integration."
   ],
   "acceptance_id_namespace": "Only acceptance_criteria[].id denotes requirements/dependencies; SLICE-* identifiers denote organizational plan headings, not separately completed requirements.",
-  "coverage_status": "All83existingplan slices semantically mapped to134criteria;22mandatorydetail annexes preserved in plan-clause-map.json. No omitted product workflow identified. Source coverage is not implementation/runtime completion."
+  "coverage_status": "All83existingplan slices semantically mapped to134criteria;22mandatorydetail annexes preserved in plan-clause-map.json. No omitted product workflow identified. Source coverage is not implementation/runtime completion.",
+  "latest_main_reconciled": "adae660c5672db43da453e113a2091da53dc5f84",
+  "main_delta_assessment": "Since4eb13517:PR78historyreadlocking,PR77Relaypricing/schema0018,PR72corpusdocs/tests,PR80datasetassets,PR79feedcontinuation. No additional wholebackendcriterion accepted; migration registryupdated."
 }
