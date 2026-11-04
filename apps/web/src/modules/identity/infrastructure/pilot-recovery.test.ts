@@ -69,27 +69,33 @@ describe("Identity pilot competitor recovery command", () => {
     const { PilotPersistenceError } = await import(
       "@/modules/billing/infrastructure/pilot-repository"
     );
-    const alreadyRecovered = Object.assign(
-      new PilotPersistenceError("PILOT_BASELINE_UNAVAILABLE", "internal"),
-      { code: "PILOT_RECOVERY_ALREADY_EXISTS" },
+    const alreadyRecovered = new PilotPersistenceError(
+      "PILOT_RECOVERY_ALREADY_EXISTS",
+      "internal",
     );
     const response = pilotCompetitorRecoveryError(
       alreadyRecovered,
-      "request-a",
+      "70000000-0000-4000-8000-000000000001",
     );
     expect(response.status).toBe(409);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     await expect(response.json()).resolves.toMatchObject({
-      error: { code: "ALREADY_RECOVERED", requestId: "request-a" },
+      error: {
+        code: "ALREADY_RECOVERED",
+        requestId: "70000000-0000-4000-8000-000000000001",
+      },
     });
 
     const invalidIntent = pilotCompetitorRecoveryError(
       new IdentityError("CONFLICT", "Operation key was already used."),
-      "request-b",
+      "70000000-0000-4000-8000-000000000002",
     );
     expect(invalidIntent.status).toBe(409);
     await expect(invalidIntent.json()).resolves.toMatchObject({
-      error: { code: "CONFLICT", requestId: "request-b" },
+      error: {
+        code: "CONFLICT",
+        requestId: "70000000-0000-4000-8000-000000000002",
+      },
     });
   });
 

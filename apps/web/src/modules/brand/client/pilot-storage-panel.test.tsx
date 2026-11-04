@@ -454,7 +454,7 @@ describe("pilot storage panel", () => {
         .mockReturnValueOnce(operationId)
         .mockReturnValueOnce("f0214ed2-a55c-47ca-bd15-1c5583ca8e68"),
     });
-    let resolveOldPost!: (value: unknown) => void;
+    let resolveOldPost: ((value: unknown) => void) | undefined;
     harness.request.mockImplementation((_path: string, init?: RequestInit) => {
       if (init?.method === "POST") {
         if (resolveOldPost)
@@ -511,6 +511,8 @@ describe("pilot storage panel", () => {
       await screen.findByText(/original saved observation for your request/i),
     ).toBeTruthy();
     await act(async () => {
+      if (!resolveOldPost)
+        throw new Error("Old recovery request was not dispatched.");
       resolveOldPost({
         delivery: "accepted",
         receipt: {
@@ -541,7 +543,7 @@ describe("pilot storage panel", () => {
   });
 
   it("does not let a stale recovery completion change a newer actor and workspace view", async () => {
-    let resolveOldPost!: (value: unknown) => void;
+    let resolveOldPost: ((value: unknown) => void) | undefined;
     harness.request.mockImplementation((_path: string, init?: RequestInit) => {
       if (init?.method === "POST")
         return new Promise((resolve) => {
@@ -575,6 +577,8 @@ describe("pilot storage panel", () => {
       await screen.findByText(/256 mib used and 1 mib reserved/i),
     ).toBeTruthy();
     await act(async () => {
+      if (!resolveOldPost)
+        throw new Error("Old recovery request was not dispatched.");
       resolveOldPost({
         delivery: "accepted",
         receipt: {
@@ -606,7 +610,7 @@ describe("pilot storage panel", () => {
         .mockReturnValueOnce(firstOperation)
         .mockReturnValueOnce(secondOperation),
     });
-    let resolveOldPost!: (value: unknown) => void;
+    let resolveOldPost: ((value: unknown) => void) | undefined;
     let postAttempt = 0;
     harness.request.mockImplementation((_path: string, init?: RequestInit) => {
       if (init?.method === "POST") {
@@ -670,6 +674,8 @@ describe("pilot storage panel", () => {
       await screen.findByText(/4 active and 1 archived competitors/i),
     ).toBeTruthy();
     await act(async () => {
+      if (!resolveOldPost)
+        throw new Error("Old recovery request was not dispatched.");
       resolveOldPost({
         delivery: "accepted",
         receipt: {

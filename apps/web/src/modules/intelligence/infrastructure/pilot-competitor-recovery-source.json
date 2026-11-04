@@ -1,0 +1,5 @@
+{
+  "protocol": "intelligence.competitors.current.v1",
+  "path": "src/modules/intelligence/infrastructure/pilot-competitor-recovery-source.ts",
+  "sha256": "cfaf27ff339c57ada720dd6eddce2ec4fb665b3dada5e9354f283f230558a029"
+}

@@ -790,14 +790,16 @@ describe("identity migrations on PGlite", () => {
     const recoveryWorkspace = "20000000-0000-4000-8000-000000000099";
     const operationId = "40000000-0000-4000-8000-000000000099";
     const grantId = "50000000-0000-4000-8000-000000000099";
-    await database.query(
-      "insert into identity_workspaces (id,name,owner_user_id) values ($1,'Recovery workspace',$2)",
-      [recoveryWorkspace, owner],
-    );
-    await database.query(
-      "insert into identity_memberships (workspace_id,user_id) values ($1,$2)",
-      [recoveryWorkspace, owner],
-    );
+    await database.transaction(async (fixtureTx) => {
+      await fixtureTx.query(
+        "insert into identity_workspaces (id,name,owner_user_id) values ($1,'Recovery workspace',$2)",
+        [recoveryWorkspace, owner],
+      );
+      await fixtureTx.query(
+        "insert into identity_memberships (workspace_id,user_id) values ($1,$2)",
+        [recoveryWorkspace, owner],
+      );
+    });
     const identity = {
       actorUserId: owner,
       operationId,
