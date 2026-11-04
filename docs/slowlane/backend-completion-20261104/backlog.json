@@ -2010,7 +2010,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BILLING-02",
@@ -2057,7 +2057,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BILLING-03",
@@ -2074,7 +2074,12 @@
       "verification_status": "unverified",
       "evidence": [
         "apps/web/src/modules/billing/application/credit-ledger.ts:72 same transaction reserve; :98 replay lookup; :248 settlement; :321 capture and :331 expired release.",
-        "apps/web/src/modules/billing/infrastructure/identity-runtime.ts:502 generic authorizeSettlement fails unavailable; real consumer adapters must provide trusted evidence."
+        "apps/web/src/modules/billing/infrastructure/identity-runtime.ts:502 generic authorizeSettlement fails unavailable; real consumer adapters must provide trusted evidence.",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/runtime.ts:274",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:24",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:60",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:91",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/application/generation-jobs.ts:1183"
       ],
       "dependencies": [
         "IDENTITY-12",
@@ -2111,7 +2116,15 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "Baseline assessment retained in original domain audit.",
+      "assessment": "Default Creative composition now binds genuine Billing quote and member-scoped reserveForApproval; old blanket placeholder assessment is stale. Approval reserves with current workspace AppTx before consumeQuoteAndEnqueue. Terminal reserve/capture/release/lookup still explicitly unavailable; production capabilities remain disabled.",
+      "remaining_workflow_gaps": [
+        "Bind durable terminal credit evidence and service settlement/reconciliation.",
+        "Bind generated output capacity admission/terminal lifecycle into actual production runtime before enabling supported capabilities.",
+        "Verify complete quote approval/job/output/capture and denied/replay/crash flows."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "BILLING-04",
@@ -2158,7 +2171,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BILLING-05",
@@ -2175,7 +2188,14 @@
       "verification_status": "unverified",
       "evidence": [
         "apps/web/src/modules/billing/application/media-quota.ts:302 reserveInTransaction, :459 measured settle, :575 trusted terminal workspace fence, :620 deletion evidence and :650 free once.",
-        "apps/web/src/modules/billing/application/media-quota.ts:217 requires explicit funding transfer; native media quota suite exists but not executed."
+        "apps/web/src/modules/billing/application/media-quota.ts:217 requires explicit funding transfer; native media quota suite exists but not executed.",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:579",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:702",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:967",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:1017",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/media/request-media-quota.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/client/media-upload.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts:219"
       ],
       "dependencies": [
         "BILLING-08",
@@ -2212,7 +2232,15 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "Baseline assessment retained in original domain audit.",
+      "assessment": "PR64 media atomic work is merged: upload intent and quota bind in authorized transaction, multipart begins after commit; finalize commits measured quota/readiness/audit together; cleanup and ledger-family recovery preserve durable evidence. Client upload retry scopes persist, confirmed ended sessions permit bounded restart, typed Billing errors retained. Do not duplicate old pending64/60/54 work. Generated-output capacity adds separate hold/lookup only, not terminal storage lifecycle.",
+      "remaining_workflow_gaps": [
+        "Execute integrated actual storage/decode/private preview and interrupted upload acceptance.",
+        "Confirm cross-workspace/signout/revocation and quota/delete/expiry lifecycle across complete criterion.",
+        "Generated outputs still need authoritative terminal receipts; do not equate upload quota settlement with generation settlement."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "BILLING-06",
@@ -2267,7 +2295,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BILLING-07",
@@ -2322,7 +2350,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BILLING-08",
@@ -2376,7 +2404,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BILLING-09",
@@ -2423,7 +2451,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BILLING-10",
@@ -2479,7 +2507,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BILLING-11",
@@ -2542,7 +2570,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BILLING-12",
@@ -2605,7 +2633,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BILLING-13",
@@ -2672,7 +2700,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PROVISIONING-01",
@@ -3456,7 +3484,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K2",
@@ -3491,7 +3519,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K3",
@@ -3527,7 +3555,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K4",
@@ -3563,7 +3591,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K5",
@@ -3600,7 +3628,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K6",
@@ -3636,7 +3664,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K7",
@@ -3672,7 +3700,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K8",
@@ -3683,9 +3711,16 @@
       "verification_status": "unverified",
       "evidence": [
         "apps/web/src/modules/brand/presentation/runtime.ts:221",
-        "apps/web/src/modules/brand/infrastructure/creative-ready-association-adapter.ts"
+        "apps/web/src/modules/brand/infrastructure/creative-ready-association-adapter.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:579",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:702",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:967",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:1017",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/media/request-media-quota.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/client/media-upload.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts:219"
       ],
-      "assessment": "Ready association adapter bound; actual storage/quota/probe flow has overlapping unmerged fixes in64/60/54/52.",
+      "assessment": "PR64 media atomic work is merged: upload intent and quota bind in authorized transaction, multipart begins after commit; finalize commits measured quota/readiness/audit together; cleanup and ledger-family recovery preserve durable evidence. Client upload retry scopes persist, confirmed ended sessions permit bounded restart, typed Billing errors retained. Do not duplicate old pending64/60/54 work. Generated-output capacity adds separate hold/lookup only, not terminal storage lifecycle.",
       "dependencies": [
         "Creative media",
         "Billing quota",
@@ -3723,7 +3758,14 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "Ready association adapter bound; actual storage/quota/probe flow has overlapping unmerged fixes in64/60/54/52.",
+      "remaining_workflow_gaps": [
+        "Execute integrated actual storage/decode/private preview and interrupted upload acceptance.",
+        "Confirm cross-workspace/signout/revocation and quota/delete/expiry lifecycle across complete criterion.",
+        "Generated outputs still need authoritative terminal receipts; do not equate upload quota settlement with generation settlement."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "BRAND-K9",
@@ -3759,7 +3801,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K10",
@@ -3802,7 +3844,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K11",
@@ -3842,7 +3884,7 @@
         "BRAND-BODY"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K12",
@@ -3888,7 +3930,7 @@
         "BRAND-HEALTH"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-K13",
@@ -3900,9 +3942,13 @@
       "evidence": [
         "apps/web/src/modules/brand/application/brand-consumer-snapshot.ts",
         "apps/web/src/modules/brand/../planning/infrastructure/brand-snapshot-runtime.ts",
-        "apps/web/src/modules/brand/../creative/infrastructure/brand-consumer.ts"
+        "apps/web/src/modules/brand/../creative/infrastructure/brand-consumer.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/planning/infrastructure/brand-consumer.integration.test.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/brand-reference-image-materializer.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/providers/brand-image-reference.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/runtime.ts:208"
       ],
-      "assessment": "Versioned snapshot producer and Planning/Creative consumers present; complete paging/current media validation acceptance unrun.",
+      "assessment": "Actual consumer tests now exercise consistent Brand snapshots with current transactions and bounded first-reference-image path. Default Creative factory does not supply optional referenceImages port; new provider mapper/materializer support only one bounded configured JPEG/PNG/WebP reference. Source availability is not full production consumer readiness.",
       "dependencies": [
         "Creative",
         "Intelligence"
@@ -3933,7 +3979,13 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "Versioned snapshot producer and Planning/Creative consumers present; complete paging/current media validation acceptance unrun.",
+      "remaining_workflow_gaps": [
+        "Verify exact snapshot persistence and paging/all required media semantics.",
+        "Keep larger/multiple image, video/audio materialization unavailable unless separately supported by approved contract."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "BRAND-K14",
@@ -3944,9 +3996,14 @@
       "verification_status": "unverified",
       "evidence": [
         "apps/web/src/modules/brand/infrastructure/native-postgres-concurrency.test.ts",
-        "apps/web/src/modules/brand/client/brand-client.test.tsx"
+        "apps/web/src/modules/brand/client/brand-client.test.tsx",
+        "PR64 delta at1823004c: .cursor/skills/verify-slowlane/scripts/brand.mjs",
+        "PR64 delta at1823004c: .slowlane/e2e-tools/tests/brand/identity.spec.mjs",
+        "PR64 delta at1823004c: apps/web/src/modules/brand/infrastructure/refresh-extractor-acceptance.integration.test.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/brand/infrastructure/brand-kit-migration.postgres.integration.test.ts",
+        "PR64 delta at1823004c: docs/slowlane/domains/brand/pr64-continuation-2026-11-04.md"
       ],
-      "assessment": "Meaningful route/client/native tests exist; none executed in reconciliation; authenticated two-session actual storage journeys still required.",
+      "assessment": "Merged repeatable authenticated Brand harness and native/controlled extractor tests add scoped evidence. Recorded5088ba88 browser result is one actor/two workspaces, not second-session, revoked-member, real-media or refresh-browser acceptance; no automatic promotion to full criterion.",
       "dependencies": [
         "Test auth",
         "native DB",
@@ -3987,7 +4044,13 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "Meaningful route/client/native tests exist; none executed in reconciliation; authenticated two-session actual storage journeys still required.",
+      "remaining_workflow_gaps": [
+        "Re-execute or establish exact-head compatibility for recorded harness evidence.",
+        "Complete second session/revocation/private real media/refresh scheduler/browser requirements."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "BRAND-K15",
@@ -4023,7 +4086,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC01",
@@ -4066,7 +4129,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC02",
@@ -4110,7 +4173,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC03",
@@ -4154,7 +4217,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC04",
@@ -4200,7 +4263,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC05",
@@ -4211,9 +4274,14 @@
       "verification_status": "unverified",
       "evidence": [
         "apps/web/src/modules/creative/infrastructure/runtime.ts:269",
-        "apps/web/src/modules/creative/application/generation-jobs.ts"
+        "apps/web/src/modules/creative/application/generation-jobs.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/runtime.ts:274",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:24",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:60",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:91",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/application/generation-jobs.ts:1183"
       ],
-      "assessment": "Quote/job state machine exists but runtime quote throws Billing not configured, reserve/capture/release unknown. PR64 overlaps actual adapter and output quota.",
+      "assessment": "Default Creative composition now binds genuine Billing quote and member-scoped reserveForApproval; old blanket placeholder assessment is stale. Approval reserves with current workspace AppTx before consumeQuoteAndEnqueue. Terminal reserve/capture/release/lookup still explicitly unavailable; production capabilities remain disabled.",
       "dependencies": [
         "Billing generation",
         "PR64"
@@ -4245,7 +4313,14 @@
         "CREATIVE-BYTE-APPROVAL"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "Quote/job state machine exists but runtime quote throws Billing not configured, reserve/capture/release unknown. PR64 overlaps actual adapter and output quota.",
+      "remaining_workflow_gaps": [
+        "Bind durable terminal credit evidence and service settlement/reconciliation.",
+        "Bind generated output capacity admission/terminal lifecycle into actual production runtime before enabling supported capabilities.",
+        "Verify complete quote approval/job/output/capture and denied/replay/crash flows."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "CREATIVE-AC06",
@@ -4257,9 +4332,14 @@
       "evidence": [
         "apps/web/src/modules/creative/infrastructure/runtime.ts:225",
         "apps/web/src/modules/creative/application/generation-jobs.ts",
-        "apps/web/src/modules/creative/infrastructure/output-materializer.ts"
+        "apps/web/src/modules/creative/infrastructure/output-materializer.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/runtime.ts:183",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/runtime.ts:230",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/runtime.ts:274",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/application/generation-jobs.ts:1674",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/brand-reference-image-materializer.ts"
       ],
-      "assessment": "Durable generation recovery/provider/materializer paths exist; default generation always disabled and actual settlement adapter absent at pin.",
+      "assessment": "Generation reservation, Brand reference revalidation and bounded optional image materialization now implemented. Default runtime still has outputQuota=null; referenceImages is optional and not supplied by default factory; terminal Billing methods reject. Thus no production generation completion.",
       "dependencies": [
         "AC05",
         "output quota",
@@ -4299,7 +4379,14 @@
         "CREATIVE-BYTE-APPROVAL"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "Durable generation recovery/provider/materializer paths exist; default generation always disabled and actual settlement adapter absent at pin.",
+      "remaining_workflow_gaps": [
+        "Persist authoritative output/no-output/deletion receipts and monotonic lease fence.",
+        "Wire generated-output quota and terminal credit settlement with genuine service authority.",
+        "Complete unknown/cancel/revoked-initiator recovery without new effects."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "CREATIVE-AC07",
@@ -4311,9 +4398,16 @@
       "evidence": [
         "apps/web/src/modules/creative/infrastructure/media/media-runtime.ts",
         "apps/web/src/modules/creative/infrastructure/media/request-media-quota.ts",
-        "apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts"
+        "apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:579",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:702",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:967",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts:1017",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/media/request-media-quota.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/client/media-upload.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts:219"
       ],
-      "assessment": "Private S3/probe and Billing media runtime exist; atomic intent/retry/recovery fixes pending64/60/54; actual storage/probe acceptance external.",
+      "assessment": "PR64 media atomic work is merged: upload intent and quota bind in authorized transaction, multipart begins after commit; finalize commits measured quota/readiness/audit together; cleanup and ledger-family recovery preserve durable evidence. Client upload retry scopes persist, confirmed ended sessions permit bounded restart, typed Billing errors retained. Do not duplicate old pending64/60/54 work. Generated-output capacity adds separate hold/lookup only, not terminal storage lifecycle.",
       "dependencies": [
         "Billing media",
         "PR64",
@@ -4353,7 +4447,14 @@
         "CREATIVE-MEDIA-PROTOCOL"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "Private S3/probe and Billing media runtime exist; atomic intent/retry/recovery fixes pending64/60/54; actual storage/probe acceptance external.",
+      "remaining_workflow_gaps": [
+        "Execute integrated actual storage/decode/private preview and interrupted upload acceptance.",
+        "Confirm cross-workspace/signout/revocation and quota/delete/expiry lifecycle across complete criterion.",
+        "Generated outputs still need authoritative terminal receipts; do not equate upload quota settlement with generation settlement."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "CREATIVE-AC08",
@@ -4400,7 +4501,7 @@
         "CREATIVE-LIBRARY"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC09",
@@ -4446,7 +4547,7 @@
         "CREATIVE-TRAINING-VALIDATION"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC10",
@@ -4492,7 +4593,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC11",
@@ -4535,7 +4636,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC12",
@@ -4576,7 +4677,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC13",
@@ -4588,9 +4689,14 @@
       "evidence": [
         "apps/web/src/modules/creative/application/existing-effect-policy.ts",
         "apps/web/src/modules/creative/infrastructure/generation-access.ts",
-        "apps/web/src/modules/creative/infrastructure/runtime.ts:269"
+        "apps/web/src/modules/creative/infrastructure/runtime.ts:269",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/runtime.ts:183",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/runtime.ts:230",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/runtime.ts:274",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/application/generation-jobs.ts:1674",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/infrastructure/brand-reference-image-materializer.ts"
       ],
-      "assessment": "Existing-effect policy/access/recovery implemented; default Binding terminal Billing proof/output budgets not integrated; PR64 overlap.",
+      "assessment": "Generation reservation, Brand reference revalidation and bounded optional image materialization now implemented. Default runtime still has outputQuota=null; referenceImages is optional and not supplied by default factory; terminal Billing methods reject. Thus no production generation completion.",
       "dependencies": [
         "Billing",
         "Identity capability",
@@ -4635,7 +4741,14 @@
         "CREATIVE-LOAD-ROLLOUT"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "Existing-effect policy/access/recovery implemented; default Binding terminal Billing proof/output budgets not integrated; PR64 overlap.",
+      "remaining_workflow_gaps": [
+        "Persist authoritative output/no-output/deletion receipts and monotonic lease fence.",
+        "Wire generated-output quota and terminal credit settlement with genuine service authority.",
+        "Complete unknown/cancel/revoked-initiator recovery without new effects."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "CREATIVE-AC14",
@@ -4688,7 +4801,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-AC15",
@@ -4700,9 +4813,13 @@
       "evidence": [
         "apps/web/src/modules/creative/infrastructure/audit.ts",
         "apps/web/src/modules/creative/presentation/creative-handlers.test.ts",
-        "apps/web/src/modules/creative/client/workspace-client.hook.test.tsx"
+        "apps/web/src/modules/creative/client/workspace-client.hook.test.tsx",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/http-utils.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/generation-handlers.ts",
+        "PR64 delta at1823004c: apps/web/src/modules/creative/presentation/media-handlers.ts",
+        "PR64 delta at1823004c: docs/slowlane/domains/brand/pr64-continuation-2026-11-04.md"
       ],
-      "assessment": "UI state tests and safe audit present; no operational metrics/health module found, full authenticated journey/fault matrix unrun.",
+      "assessment": "Typed Billing error status preservation and retry-session recovery now covered by source tests; no complete operational metrics/health or full authenticated generation acceptance added.",
       "dependencies": [
         "Test auth",
         "telemetry",
@@ -4740,7 +4857,12 @@
         "CREATIVE-LOAD-ROLLOUT"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "UI state tests and safe audit present; no operational metrics/health module found, full authenticated journey/fault matrix unrun.",
+      "remaining_workflow_gaps": [
+        "Complete approved operational signals and full authenticated failure/recovery/keyboard journeys."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "PLANNING-C01",
@@ -4776,7 +4898,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C02",
@@ -4814,7 +4936,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C03",
@@ -4851,7 +4973,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C04",
@@ -4888,7 +5010,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C05",
@@ -4931,7 +5053,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C06",
@@ -4969,7 +5091,7 @@
         "PLANNING-ADMISSION"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C07",
@@ -5024,7 +5146,7 @@
         "PLANNING-RUNNER"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C08",
@@ -5061,7 +5183,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C09",
@@ -5098,7 +5220,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C10",
@@ -5147,7 +5269,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C11",
@@ -5197,7 +5319,7 @@
         "PLANNING-ADMISSION"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-C12",
@@ -5252,7 +5374,7 @@
         "PLANNING-RUNNER"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-S4-S5",
@@ -5294,7 +5416,7 @@
         "BRAND-HEALTH"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "BRAND-S6A",
@@ -5335,7 +5457,7 @@
         "BRAND-OBS"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "CREATIVE-S0A",
@@ -5344,12 +5466,17 @@
       "acceptance": "Admit canonical schema and seeded native upgrade preserving historical records, exact DTO/SQL parity before new persistence.",
       "implementation_status": "partial",
       "verification_status": "unverified",
-      "assessment": "Canonical recovery migration plus0013/14/15/16/17 exist; native verification not executed. PR64/77 both reserve0018/meta0012.",
+      "assessment": "Migration collision resolved: canonical journal idx12 is0018_relay_pricing_validation; idx13 is0019_generated_output_capacity with snapshot0013. Prior record claiming competing0018/meta0012 must be retired. Schema introduces hold-only generated output allocations/effects sharing Pilot storage usage, not fabricated terminal receipts.",
       "dependencies": [
         "Root schema integration",
         "Relevant producer contracts"
       ],
-      "evidence": [],
+      "evidence": [
+        "PR64 delta at1823004c: apps/web/drizzle/meta/_journal.json",
+        "PR64 delta at1823004c: apps/web/drizzle/0019_generated_output_capacity.sql",
+        "PR64 delta at1823004c: apps/web/drizzle/meta/0013_snapshot.json",
+        "PR64 delta at1823004c: apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.sql"
+      ],
       "verification_limit": "Source inspection only.",
       "inventory_artifact": "content.json",
       "dependency_seams": [
@@ -5376,7 +5503,12 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Completed bounded PR64 source audit; see pr64-reconciliation.json. No whole criterion closes and no runtime evidence inferred.",
+      "historical_assessment": "Canonical recovery migration plus0013/14/15/16/17 exist; native verification not executed. PR64/77 both reserve0018/meta0012.",
+      "remaining_workflow_gaps": [
+        "Retain canonical fresh/upgrade/rerun exact integrated-head evidence and existing-record parity; CI coverage is narrower than all Creative schema acceptance."
+      ],
+      "source_reconciled_pin": "1823004c"
     },
     {
       "id": "CREATIVE-S6",
@@ -5416,7 +5548,7 @@
       ],
       "plan_gate_refs": [],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PLANNING-S7",
@@ -5457,7 +5589,7 @@
         "PLANNING-OPERATIONS"
       ],
       "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
-      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
+      "source_delta_review": "Bounded PR64 delta audit found no assessment change for this criterion; original gaps remain. Source audit is not runtime verification."
     },
     {
       "id": "PUBLISHING-P1",
@@ -7795,5 +7927,5 @@
   "acceptance_id_namespace": "Only acceptance_criteria[].id denotes requirements/dependencies; SLICE-* identifiers denote organizational plan headings, not separately completed requirements.",
   "coverage_status": "All83existingplan slices semantically mapped to134criteria;22mandatorydetail annexes preserved in plan-clause-map.json. No omitted product workflow identified. Source coverage is not implementation/runtime completion.",
   "latest_main_reconciled": "1823004c07964c5827d44f451cc90b1f5d4ccf63",
-  "main_delta_assessment": "PR64 merged as da84cfe5; canonical0019/meta0013 resolves prior migration collision. Brand/Creative/Billing quota criteria undergoing targeted delta reconciliation before further selection. PR81 merged reviewed finite program checkpoint."
+  "main_delta_assessment": "PR64 mapped to11existingcriteria; genuine Creative quote/reservation and media retry atomicity now present. Terminal settlement/output quota runtime/remainingworkflow gates stayopen.0018/0019migrationcollision resolved. PR81 merged finiteprogramcheckpoint."
 }

@@ -1,0 +1,282 @@
+{
+  "baseline_pin": "40bf2b62",
+  "merged_pr64": "da84cfe5",
+  "inspected_pin": "1823004c",
+  "scope": "Bounded source delta only; 134-row approved backlog remains authority; no new requirements",
+  "criterion_updates": [
+    {
+      "id": "CREATIVE-AC05",
+      "previous_implementation_status": "partial",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "assessment": "Default Creative composition now binds genuine Billing quote and member-scoped reserveForApproval; old blanket placeholder assessment is stale. Approval reserves with current workspace AppTx before consumeQuoteAndEnqueue. Terminal reserve/capture/release/lookup still explicitly unavailable; production capabilities remain disabled.",
+      "evidence": [
+        "apps/web/src/modules/creative/infrastructure/runtime.ts:274",
+        "apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:24",
+        "apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:60",
+        "apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:91",
+        "apps/web/src/modules/creative/application/generation-jobs.ts:1183"
+      ],
+      "remaining_workflow_gaps": [
+        "Bind durable terminal credit evidence and service settlement/reconciliation.",
+        "Bind generated output capacity admission/terminal lifecycle into actual production runtime before enabling supported capabilities.",
+        "Verify complete quote approval/job/output/capture and denied/replay/crash flows."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    },
+    {
+      "id": "BILLING-03",
+      "previous_implementation_status": "partial",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "assessment": "Default Creative composition now binds genuine Billing quote and member-scoped reserveForApproval; old blanket placeholder assessment is stale. Approval reserves with current workspace AppTx before consumeQuoteAndEnqueue. Terminal reserve/capture/release/lookup still explicitly unavailable; production capabilities remain disabled.",
+      "evidence": [
+        "apps/web/src/modules/creative/infrastructure/runtime.ts:274",
+        "apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:24",
+        "apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:60",
+        "apps/web/src/modules/creative/infrastructure/generation-billing-adapter.ts:91",
+        "apps/web/src/modules/creative/application/generation-jobs.ts:1183"
+      ],
+      "remaining_workflow_gaps": [
+        "Bind durable terminal credit evidence and service settlement/reconciliation.",
+        "Bind generated output capacity admission/terminal lifecycle into actual production runtime before enabling supported capabilities.",
+        "Verify complete quote approval/job/output/capture and denied/replay/crash flows."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    },
+    {
+      "id": "CREATIVE-AC06",
+      "previous_implementation_status": "partial",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "assessment": "Generation reservation, Brand reference revalidation and bounded optional image materialization now implemented. Default runtime still has outputQuota=null; referenceImages is optional and not supplied by default factory; terminal Billing methods reject. Thus no production generation completion.",
+      "evidence": [
+        "apps/web/src/modules/creative/infrastructure/runtime.ts:183",
+        "apps/web/src/modules/creative/infrastructure/runtime.ts:230",
+        "apps/web/src/modules/creative/infrastructure/runtime.ts:274",
+        "apps/web/src/modules/creative/application/generation-jobs.ts:1674",
+        "apps/web/src/modules/creative/infrastructure/brand-reference-image-materializer.ts"
+      ],
+      "remaining_workflow_gaps": [
+        "Persist authoritative output/no-output/deletion receipts and monotonic lease fence.",
+        "Wire generated-output quota and terminal credit settlement with genuine service authority.",
+        "Complete unknown/cancel/revoked-initiator recovery without new effects."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    },
+    {
+      "id": "CREATIVE-AC13",
+      "previous_implementation_status": "partial",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "assessment": "Generation reservation, Brand reference revalidation and bounded optional image materialization now implemented. Default runtime still has outputQuota=null; referenceImages is optional and not supplied by default factory; terminal Billing methods reject. Thus no production generation completion.",
+      "evidence": [
+        "apps/web/src/modules/creative/infrastructure/runtime.ts:183",
+        "apps/web/src/modules/creative/infrastructure/runtime.ts:230",
+        "apps/web/src/modules/creative/infrastructure/runtime.ts:274",
+        "apps/web/src/modules/creative/application/generation-jobs.ts:1674",
+        "apps/web/src/modules/creative/infrastructure/brand-reference-image-materializer.ts"
+      ],
+      "remaining_workflow_gaps": [
+        "Persist authoritative output/no-output/deletion receipts and monotonic lease fence.",
+        "Wire generated-output quota and terminal credit settlement with genuine service authority.",
+        "Complete unknown/cancel/revoked-initiator recovery without new effects."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    },
+    {
+      "id": "CREATIVE-AC07",
+      "previous_implementation_status": "partial",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "assessment": "PR64 media atomic work is merged: upload intent and quota bind in authorized transaction, multipart begins after commit; finalize commits measured quota/readiness/audit together; cleanup and ledger-family recovery preserve durable evidence. Client upload retry scopes persist, confirmed ended sessions permit bounded restart, typed Billing errors retained. Do not duplicate old pending64/60/54 work. Generated-output capacity adds separate hold/lookup only, not terminal storage lifecycle.",
+      "evidence": [
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:579",
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:702",
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:967",
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:1017",
+        "apps/web/src/modules/creative/infrastructure/media/request-media-quota.ts",
+        "apps/web/src/modules/creative/client/media-upload.ts",
+        "apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts:219"
+      ],
+      "remaining_workflow_gaps": [
+        "Execute integrated actual storage/decode/private preview and interrupted upload acceptance.",
+        "Confirm cross-workspace/signout/revocation and quota/delete/expiry lifecycle across complete criterion.",
+        "Generated outputs still need authoritative terminal receipts; do not equate upload quota settlement with generation settlement."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    },
+    {
+      "id": "BRAND-K8",
+      "previous_implementation_status": "partial",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "assessment": "PR64 media atomic work is merged: upload intent and quota bind in authorized transaction, multipart begins after commit; finalize commits measured quota/readiness/audit together; cleanup and ledger-family recovery preserve durable evidence. Client upload retry scopes persist, confirmed ended sessions permit bounded restart, typed Billing errors retained. Do not duplicate old pending64/60/54 work. Generated-output capacity adds separate hold/lookup only, not terminal storage lifecycle.",
+      "evidence": [
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:579",
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:702",
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:967",
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:1017",
+        "apps/web/src/modules/creative/infrastructure/media/request-media-quota.ts",
+        "apps/web/src/modules/creative/client/media-upload.ts",
+        "apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts:219"
+      ],
+      "remaining_workflow_gaps": [
+        "Execute integrated actual storage/decode/private preview and interrupted upload acceptance.",
+        "Confirm cross-workspace/signout/revocation and quota/delete/expiry lifecycle across complete criterion.",
+        "Generated outputs still need authoritative terminal receipts; do not equate upload quota settlement with generation settlement."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    },
+    {
+      "id": "BILLING-05",
+      "previous_implementation_status": "partial",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "assessment": "PR64 media atomic work is merged: upload intent and quota bind in authorized transaction, multipart begins after commit; finalize commits measured quota/readiness/audit together; cleanup and ledger-family recovery preserve durable evidence. Client upload retry scopes persist, confirmed ended sessions permit bounded restart, typed Billing errors retained. Do not duplicate old pending64/60/54 work. Generated-output capacity adds separate hold/lookup only, not terminal storage lifecycle.",
+      "evidence": [
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:579",
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:702",
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:967",
+        "apps/web/src/modules/creative/presentation/media-handlers.ts:1017",
+        "apps/web/src/modules/creative/infrastructure/media/request-media-quota.ts",
+        "apps/web/src/modules/creative/client/media-upload.ts",
+        "apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts:219"
+      ],
+      "remaining_workflow_gaps": [
+        "Execute integrated actual storage/decode/private preview and interrupted upload acceptance.",
+        "Confirm cross-workspace/signout/revocation and quota/delete/expiry lifecycle across complete criterion.",
+        "Generated outputs still need authoritative terminal receipts; do not equate upload quota settlement with generation settlement."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    },
+    {
+      "id": "CREATIVE-S0A",
+      "previous_implementation_status": "partial",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "assessment": "Migration collision resolved: canonical journal idx12 is0018_relay_pricing_validation; idx13 is0019_generated_output_capacity with snapshot0013. Prior record claiming competing0018/meta0012 must be retired. Schema introduces hold-only generated output allocations/effects sharing Pilot storage usage, not fabricated terminal receipts.",
+      "evidence": [
+        "apps/web/drizzle/meta/_journal.json",
+        "apps/web/drizzle/0019_generated_output_capacity.sql",
+        "apps/web/drizzle/meta/0013_snapshot.json",
+        "apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.sql"
+      ],
+      "remaining_workflow_gaps": [
+        "Retain canonical fresh/upgrade/rerun exact integrated-head evidence and existing-record parity; CI coverage is narrower than all Creative schema acceptance."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    },
+    {
+      "id": "BRAND-K13",
+      "previous_implementation_status": "implemented",
+      "implementation_status": "implemented",
+      "verification_status": "unverified",
+      "assessment": "Actual consumer tests now exercise consistent Brand snapshots with current transactions and bounded first-reference-image path. Default Creative factory does not supply optional referenceImages port; new provider mapper/materializer support only one bounded configured JPEG/PNG/WebP reference. Source availability is not full production consumer readiness.",
+      "evidence": [
+        "apps/web/src/modules/planning/infrastructure/brand-consumer.integration.test.ts",
+        "apps/web/src/modules/creative/infrastructure/brand-reference-image-materializer.ts",
+        "apps/web/src/modules/creative/infrastructure/providers/brand-image-reference.ts",
+        "apps/web/src/modules/creative/infrastructure/runtime.ts:208"
+      ],
+      "remaining_workflow_gaps": [
+        "Verify exact snapshot persistence and paging/all required media semantics.",
+        "Keep larger/multiple image, video/audio materialization unavailable unless separately supported by approved contract."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    },
+    {
+      "id": "BRAND-K14",
+      "previous_implementation_status": "partial",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "assessment": "Merged repeatable authenticated Brand harness and native/controlled extractor tests add scoped evidence. Recorded5088ba88 browser result is one actor/two workspaces, not second-session, revoked-member, real-media or refresh-browser acceptance; no automatic promotion to full criterion.",
+      "evidence": [
+        ".cursor/skills/verify-slowlane/scripts/brand.mjs",
+        ".slowlane/e2e-tools/tests/brand/identity.spec.mjs",
+        "apps/web/src/modules/brand/infrastructure/refresh-extractor-acceptance.integration.test.ts",
+        "apps/web/src/modules/brand/infrastructure/brand-kit-migration.postgres.integration.test.ts",
+        "docs/slowlane/domains/brand/pr64-continuation-2026-11-04.md"
+      ],
+      "remaining_workflow_gaps": [
+        "Re-execute or establish exact-head compatibility for recorded harness evidence.",
+        "Complete second session/revocation/private real media/refresh scheduler/browser requirements."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    },
+    {
+      "id": "CREATIVE-AC15",
+      "previous_implementation_status": "partial",
+      "implementation_status": "partial",
+      "verification_status": "unverified",
+      "assessment": "Typed Billing error status preservation and retry-session recovery now covered by source tests; no complete operational metrics/health or full authenticated generation acceptance added.",
+      "evidence": [
+        "apps/web/src/modules/creative/presentation/http-utils.ts",
+        "apps/web/src/modules/creative/presentation/generation-handlers.ts",
+        "apps/web/src/modules/creative/presentation/media-handlers.ts",
+        "docs/slowlane/domains/brand/pr64-continuation-2026-11-04.md"
+      ],
+      "remaining_workflow_gaps": [
+        "Complete approved operational signals and full authenticated failure/recovery/keyboard journeys."
+      ],
+      "status_reason": "Implementation advanced within criterion; full criterion remains open. No tests executed by this delta mapper."
+    }
+  ],
+  "unchanged_criteria": [
+    "BRAND-K5",
+    "BRAND-K10",
+    "BRAND-K12",
+    "BRAND-S4-S5",
+    "BRAND-S6A",
+    "CREATIVE-AC01",
+    "CREATIVE-AC02",
+    "CREATIVE-AC03",
+    "CREATIVE-AC04",
+    "CREATIVE-AC08",
+    "CREATIVE-AC09",
+    "CREATIVE-AC10",
+    "CREATIVE-AC11",
+    "CREATIVE-AC14",
+    "CREATIVE-S6",
+    "PLANNING-C01",
+    "PLANNING-C02",
+    "PLANNING-C03",
+    "PLANNING-C04",
+    "PLANNING-C05",
+    "PLANNING-C06",
+    "PLANNING-C07",
+    "PLANNING-C08",
+    "PLANNING-C09",
+    "PLANNING-C10",
+    "PLANNING-C11",
+    "PLANNING-C12",
+    "PLANNING-S7",
+    "BILLING-04",
+    "BILLING-13"
+  ],
+  "unchanged_notes": [
+    "Planning delta contains test-driver corrections only; runtime Billing/calendar/proposals/paid refs remain incomplete.",
+    "Brand refresh default factory/health/telemetry unchanged; metadata extractor controlled integration test does not supply scheduler health.",
+    "Brand media UI delta retains upload intent scope only; prior policy discrepancy is unchanged and still requires authority reconciliation.",
+    "BILLING-04 generic all-meter bundles are not completed by one generated-output storage hold."
+  ],
+  "generated_output_contract": {
+    "implemented": "Public createBillingPilotGeneratedOutputQuota exposes holdInTransaction and lookupInTransaction; validates genuine Identity context and persisted job/actor/hash/operation/one-slot bytes; shared Pilot storage row locks, exact replay and audit transaction.",
+    "not_implemented": "No generated output commit/release/delete terminal API; hold-only SQL constraints intentionally reject terminal states/effects. No default production caller (only tests reference factory/evidence binding).",
+    "evidence": [
+      "apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts:70",
+      "apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts:219",
+      "apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts:320",
+      "apps/web/src/modules/creative/infrastructure/pilot-generated-output-evidence.ts:113"
+    ],
+    "next_contract": "Producer authoritative output/no-output/deletion evidence plus monotonic job fence, then storage terminal transitions and credit settlement, then wire default runtime."
+  },
+  "verification_limits": [
+    "No tests/browser/native/provider calls executed by this mapper.",
+    "Merged PR source contains reported613 broader/52 native tests before latest reconciliation and21 canonical/17 native after18020e5a; reports are historical scoped evidence, not this1823004c complete criterion verification.",
+    "Controlled HTTP/storage/probe fixtures do not prove actual external storage/provider/scheduler acceptance.",
+    "Root owns exact merged-head CI evidence; no all-criterion inference from CI."
+  ],
+  "migration_collision": "Resolved:0018 pricing/meta0012 precedes0019 generated output/meta0013; old blocked collision can be removed.",
+  "backlog_status_changes": "No whole criterion changes to implemented/verified; replace stale gap descriptions with narrower concrete remaining work."
+}

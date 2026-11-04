@@ -1,0 +1,40 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-account-contract-20261104/apps/web
+
+ ❯ src/modules/identity/application/invitation-create.test.ts (18 tests | 1 failed | 17 skipped) 981ms
+     × returns the first admissible retry time when history already exceeds the cap 24ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/identity/application/invitation-create.test.ts > createInvitation membership verification > returns the first admissible retry time when history already exceeds the cap
+AssertionError: expected IdentityError: This workspace has reached… { …(3) } to match object { code: 'RATE_LIMITED', …(1) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+- {
++ IdentityError {
+    "code": "RATE_LIMITED",
+    "fields": {
+-     "retryAt": "2026-11-04T14:14:58.970Z",
++     "retryAt": "2026-11-04T14:13:58.970Z",
+    },
+  }
+
+ ❯ src/modules/identity/application/invitation-create.test.ts:766:28
+    764|       rateLimitError = error;
+    765|     }
+    766|     expect(rateLimitError).toMatchObject({
+       |                            ^
+    767|       code: "RATE_LIMITED",
+    768|       fields: { retryAt: expectedRetryAt.toISOString() },
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 17 skipped (18)
+   Start at  00:34:57
+   Duration  1.59s (transform 196ms, setup 0ms, import 520ms, tests 981ms, environment 0ms)
+
