@@ -26,6 +26,14 @@ import {
   fixtureVersion,
   scoringRubric,
 } from "./fixtures";
+import {
+  assertScoringTransportCheckpoint,
+  runScoringTransport,
+  SCORING_TRANSPORT_POLICY,
+  SCORING_TRANSPORT_POLICY_SHA256,
+  type ScoringTransportReceipt,
+  unresolvedScoringTransportReceipts,
+} from "./scoring-transport";
 
 const GENERATOR_MODEL = "gpt-5.4-2026-03-05";
 const GRADERS = ["gpt-4.1-2025-04-14", "gpt-5.4-2026-03-05"] as const;
@@ -130,6 +138,9 @@ type ScoreArtifact = {
   contextCacheProofs: Array<Record<string, unknown>>;
   validationCacheProofs: Array<Record<string, unknown>>;
   scorerFailures: Array<Record<string, unknown>>;
+  transportPolicy: typeof SCORING_TRANSPORT_POLICY;
+  transportPolicySha256: string;
+  transportFailures: ScoringTransportReceipt[];
   summary?: ReturnType<typeof summarizeQuality> & {
     contextReviewCacheProofs: number;
     validationResultCacheProofs: number;
@@ -963,7 +974,53 @@ export function summarizeQuality(
   validationEvidence: Array<Record<string, unknown>>,
   expectedCandidates: number = evaluationProtocol.expectedCandidates,
   scoringFailures = 0,
+  transportFailures?: ScoringTransportReceipt[],
 ) {
+  const gradeFor = (operation: {
+    candidateId: string;
+    grader: string;
+    stage: string;
+  }) => {
+    const score = candidates.find(
+      (item) => item.candidate.candidateId === operation.candidateId,
+    );
+    return operation.stage === "adjudication"
+      ? score?.adjudication?.model === operation.grader
+        ? score.adjudication
+        : undefined
+      : score?.graders[operation.grader as GraderVersion];
+  };
+  const unresolvedTransportReceipts = transportFailures
+    ? unresolvedScoringTransportReceipts(
+        transportFailures,
+        (operation) => gradeFor(operation)?.providerRequestId,
+      )
+    : 0;
+  const missingTransportOperations = transportFailures
+    ? candidates.reduce((count, item) => {
+        const operations = [
+          ...Object.values(item.graders).map((grade) => ({
+            grader: grade.model,
+            stage: "grade",
+          })),
+          ...(item.adjudication
+            ? [{ grader: item.adjudication.model, stage: "adjudication" }]
+            : []),
+        ];
+        return (
+          count +
+          operations.filter(
+            (operation) =>
+              !transportFailures.some(
+                (receipt) =>
+                  receipt.candidateId === item.candidate.candidateId &&
+                  receipt.grader === operation.grader &&
+                  receipt.stage === operation.stage,
+              ),
+          ).length
+        );
+      }, 0)
+    : 0;
   const validationBlocks = validationEvidence.filter(
     (entry) =>
       entry.expectedVerdict === "block" && entry.actualVerdict === "block",
@@ -1103,6 +1160,8 @@ export function summarizeQuality(
     validationPasses,
     validationVerdictsMatch,
     scorerFailures: scoringFailures,
+    unresolvedTransportReceipts,
+    missingTransportOperations,
     allGradesPresent,
     graderInvocations: invocationIds.size,
     graderInvocationsUnique: invocationsUnique,
@@ -1115,6 +1174,8 @@ export function summarizeQuality(
       allGradesPresent &&
       validationVerdictsMatch &&
       scoringFailures === 0 &&
+      unresolvedTransportReceipts === 0 &&
+      missingTransportOperations === 0 &&
       thresholds,
   };
 }
@@ -1275,6 +1336,9 @@ export async function scoreQualityEvaluation(
     contextCacheProofs: validated.contextCacheProofs,
     validationCacheProofs: validated.validationCacheProofs,
     scorerFailures: [] as Array<Record<string, unknown>>,
+    transportPolicy: SCORING_TRANSPORT_POLICY,
+    transportPolicySha256: SCORING_TRANSPORT_POLICY_SHA256,
+    transportFailures: [] as ScoringTransportReceipt[],
     note: "Synthetic evaluation only. Candidate text is preserved for independent review; no key, connection string, prompt template or production content is included.",
   };
   let artifact: ScoreArtifact = base;
@@ -1282,6 +1346,11 @@ export async function scoreQualityEvaluation(
     const existing = JSON.parse(
       await readFile(absoluteOutput, "utf8"),
     ) as ScoreArtifact;
+    assertScoringTransportCheckpoint(existing);
+    if (existing.scorerFailures.length)
+      throw new Error(
+        "Failed scoring checkpoints are retained evidence and cannot be resumed.",
+      );
     if (
       existing.inputSha256 !== inputSha256 ||
       existing.sourceCommit !== provenance.sourceCommit ||
@@ -1299,6 +1368,7 @@ export async function scoreQualityEvaluation(
       contextCacheProofs: existing.contextCacheProofs,
       validationCacheProofs: existing.validationCacheProofs,
       scorerFailures: existing.scorerFailures,
+      transportFailures: existing.transportFailures,
     };
   }
   await saveCheckpoint(absoluteOutput, artifact);
@@ -1322,27 +1392,35 @@ export async function scoreQualityEvaluation(
     for (const model of GRADERS) {
       if (score.graders[model]) continue;
       try {
-        const grade = await requestGrade({
-          model,
-          system: scoreSystem,
-          payload: userPayload(candidate),
+        await runScoringTransport({
+          operation: {
+            candidateId: candidate.candidateId,
+            grader: model,
+            stage: "grade",
+          },
+          receipts: artifact.transportFailures,
+          run: () =>
+            requestGrade({
+              model,
+              system: scoreSystem,
+              payload: userPayload(candidate),
+            }),
+          accept: (grade) => {
+            score.graders[model] = {
+              model,
+              providerRequestId: grade.providerRequestId,
+              scores: grade.result.scores as Scores,
+              reasons: grade.result.reasons,
+            };
+          },
+          checkpoint: () => saveCheckpoint(absoluteOutput, artifact),
         });
-        score.graders[model] = {
-          model,
-          providerRequestId: grade.providerRequestId,
-          scores: grade.result.scores as Scores,
-          reasons: grade.result.reasons,
-        };
-        await saveCheckpoint(absoluteOutput, artifact);
       } catch (error) {
         artifact.scorerFailures.push({
           candidateId: candidate.candidateId,
           grader: model,
-          kind: error instanceof Error ? error.name : "Error",
-          message: (error instanceof Error
-            ? error.message
-            : "Grading failed."
-          ).slice(0, 500),
+          kind: "SCORING_OPERATION_FAILED",
+          message: "Grading failed. Safe transport history is retained.",
         });
         artifact.kind = "outbound-quality-scores-incomplete";
         await saveCheckpoint(absoluteOutput, artifact);
@@ -1376,39 +1454,49 @@ export async function scoreQualityEvaluation(
                 { ...firstProposal, label: "B" },
               ];
         try {
-          const adjudicated = await requestGrade({
-            model: ADJUDICATOR,
-            system: adjudicationSystem,
-            payload: JSON.stringify({
-              rubric: scoringRubric,
-              candidate: userPayload(candidate),
-              anonymizedProposals,
-            }),
+          await runScoringTransport({
+            operation: {
+              candidateId: candidate.candidateId,
+              grader: ADJUDICATOR,
+              stage: "adjudication",
+            },
+            receipts: artifact.transportFailures,
+            run: () =>
+              requestGrade({
+                model: ADJUDICATOR,
+                system: adjudicationSystem,
+                payload: JSON.stringify({
+                  rubric: scoringRubric,
+                  candidate: userPayload(candidate),
+                  anonymizedProposals,
+                }),
+              }),
+            accept: (adjudicated) => {
+              score.adjudication = {
+                model: ADJUDICATOR,
+                providerRequestId: adjudicated.providerRequestId,
+                scores: adjudicated.result.scores as Scores,
+                reasons: adjudicated.result.reasons,
+                anonymizedInput: true,
+                anonymizedProposals,
+              };
+            },
+            checkpoint: () => saveCheckpoint(absoluteOutput, artifact),
           });
-          score.adjudication = {
-            model: ADJUDICATOR,
-            providerRequestId: adjudicated.providerRequestId,
-            scores: adjudicated.result.scores as Scores,
-            reasons: adjudicated.result.reasons,
-            anonymizedInput: true,
-            anonymizedProposals,
-          };
-          await saveCheckpoint(absoluteOutput, artifact);
         } catch (error) {
           artifact.scorerFailures.push({
             candidateId: candidate.candidateId,
             grader: ADJUDICATOR,
-            kind: error instanceof Error ? error.name : "Error",
-            message: (error instanceof Error
-              ? error.message
-              : "Adjudication failed."
-            ).slice(0, 500),
+            kind: "SCORING_OPERATION_FAILED",
+            message: "Adjudication failed. Safe transport history is retained.",
           });
           artifact.kind = "outbound-quality-scores-incomplete";
           await saveCheckpoint(absoluteOutput, artifact);
           throw error;
         }
       }
+      if (!score.adjudication)
+        throw new Error("Adjudication result was not persisted.");
       score.finalScores = score.adjudication.scores;
     } else {
       score.finalScores = { ...first.scores };
@@ -1421,12 +1509,16 @@ export async function scoreQualityEvaluation(
       artifact.validationEvidence,
       options.full ? 540 : 3,
       artifact.scorerFailures.length,
+      artifact.transportFailures,
     ),
     contextReviewCacheProofs: artifact.contextCacheProofs.length,
     validationResultCacheProofs: artifact.validationCacheProofs.length,
   };
   artifact.kind =
-    artifact.summary.allGradesPresent && artifact.scorerFailures.length === 0
+    artifact.summary.allGradesPresent &&
+    artifact.scorerFailures.length === 0 &&
+    artifact.summary.unresolvedTransportReceipts === 0 &&
+    artifact.summary.missingTransportOperations === 0
       ? "outbound-quality-scores"
       : "outbound-quality-scores-incomplete";
   await saveCheckpoint(absoluteOutput, artifact);

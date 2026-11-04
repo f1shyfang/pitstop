@@ -1,4 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { APICallError } from "ai";
+import { describe, expect, it, vi } from "vitest";
+
+const { generate } = vi.hoisted(() => ({ generate: vi.fn() }));
+vi.mock("ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("ai")>()),
+  generateText: generate,
+}));
+
 import {
   outboundGeneratorVersion,
   outboundValidatorVersion,
@@ -15,9 +27,12 @@ import {
   frozenGenerationContext,
   frozenValidationContext,
   type Scores,
+  scoreQualityEvaluation,
   summarizeQuality,
   validateEvaluationInput,
 } from "./score-quality";
+
+import type { ScoringTransportReceipt } from "./scoring-transport";
 
 const graderA = "gpt-4.1-2025-04-14" as const;
 const graderB = "gpt-5.4-2026-03-05" as const;
@@ -247,6 +262,178 @@ function fullInput() {
 }
 
 describe("outbound independent quality scoring", () => {
+  it("persists recovered HTTP history and zero verdicts through scorer checkpoint resume without new dispatch", async () => {
+    const directory = await mkdtemp(
+      join(tmpdir(), "outbound-score-checkpoint-"),
+    );
+    const inputPath = join(directory, "input.json");
+    const outputPath = join(directory, "scores.json");
+    const source = fullInput();
+    const manifest = await readFile(
+      new URL("./frozen-manifest.json", import.meta.url),
+    );
+    await writeFile(
+      inputPath,
+      JSON.stringify({
+        ...source,
+        kind: "bounded-real-provider-smoke",
+        generationResults: [first(source.generationResults)],
+        validationResults: [],
+        manifestSha256: createHash("sha256").update(manifest).digest("hex"),
+      }),
+    );
+    let calls = 0;
+    generate.mockImplementation(async () => {
+      calls += 1;
+      if (calls === 1)
+        throw new APICallError({
+          message: "private overload body",
+          url: "https://private.invalid",
+          requestBodyValues: { secret: "private input" },
+          statusCode: 503,
+          responseHeaders: { "x-request-id": "req-recovered" },
+        });
+      const zero = calls <= 3;
+      const value = zero ? 0 : 2;
+      return {
+        output: {
+          scores: {
+            grounding: value,
+            relevance: value,
+            voice: value,
+            callToAction: value,
+          },
+          reasons: {
+            grounding: "Evidence",
+            relevance: "Context",
+            voice: "Tone",
+            callToAction: "Ask",
+          },
+        },
+        response: { id: `resp-grade-${calls}` },
+      };
+    });
+    vi.stubEnv("OPENAI_API_KEY", "synthetic-test-key");
+    try {
+      const argv = [
+        "--input",
+        inputPath,
+        "--output",
+        outputPath,
+        "--limit",
+        "3",
+      ];
+      const artifact = await scoreQualityEvaluation(argv);
+      expect(calls).toBe(7);
+      expect(first(artifact.scores).finalScores?.grounding).toBe(0);
+      expect(artifact.scorerFailures).toHaveLength(0);
+      expect(artifact.summary?.unresolvedTransportReceipts).toBe(0);
+      expect(artifact.transportFailures[0]).toMatchObject({
+        statusCode: 503,
+        requestId: "req-recovered",
+        resolvedByProviderRequestId: "resp-grade-2",
+      });
+      const saved = await readFile(outputPath, "utf8");
+      expect(saved).not.toContain("private overload body");
+      const resumed = await scoreQualityEvaluation(argv);
+      expect(calls).toBe(7);
+      expect(resumed.transportFailures).toEqual(artifact.transportFailures);
+      expect(first(resumed.scores).finalScores?.grounding).toBe(0);
+      await writeFile(
+        outputPath,
+        JSON.stringify({ ...artifact, transportPolicySha256: "legacy-policy" }),
+      );
+      await expect(scoreQualityEvaluation(argv)).rejects.toThrow(
+        /transport policy/,
+      );
+      expect(calls).toBe(7);
+      await writeFile(
+        outputPath,
+        JSON.stringify({
+          ...artifact,
+          scorerFailures: [{ kind: "old failed batch" }],
+        }),
+      );
+      await expect(scoreQualityEvaluation(argv)).rejects.toThrow(
+        /cannot be resumed/,
+      );
+      expect(calls).toBe(7);
+    } finally {
+      vi.unstubAllEnvs();
+      generate.mockReset();
+    }
+  });
+
+  it("blocks unresolved transport receipts even with all valid grades, and keeps resolved failures auditable", () => {
+    const scores = completeScoreSet();
+    const receipts: ScoringTransportReceipt[] = scores.flatMap((item) =>
+      Object.values(item.graders).map((grade) => ({
+        id: randomUUID(),
+        candidateId: item.candidate.candidateId,
+        grader: grade.model,
+        stage: "grade" as const,
+        attempt: 1,
+        outcome: "completed" as const,
+        statusCode: null,
+        requestId: null,
+        delayMs: 0,
+        resolvedByProviderRequestId: grade.providerRequestId,
+      })),
+    );
+    expect(
+      summarizeQuality(scores, validationSet(), 540, 0, receipts).accepted,
+    ).toBe(true);
+    const original = first(receipts);
+    original.attempt = 2;
+    receipts.unshift({
+      ...original,
+      id: randomUUID(),
+      attempt: 1,
+      outcome: "http_error",
+      statusCode: 503,
+      requestId: "req-recovered",
+      delayMs: 5000,
+    });
+    expect(
+      summarizeQuality(scores, validationSet(), 540, 0, receipts).accepted,
+    ).toBe(true);
+    const completeReceipts = structuredClone(receipts);
+    first(completeReceipts).resolvedByProviderRequestId = "different-provider";
+    expect(
+      summarizeQuality(scores, validationSet(), 540, 0, completeReceipts)
+        .accepted,
+    ).toBe(false);
+    const malformed = structuredClone(receipts);
+    first(malformed).id = "not-a-uuid";
+    expect(
+      summarizeQuality(scores, validationSet(), 540, 0, malformed).accepted,
+    ).toBe(false);
+    const wrongStage = structuredClone(receipts);
+    first(wrongStage).stage = "adjudication";
+    expect(
+      summarizeQuality(scores, validationSet(), 540, 0, wrongStage).accepted,
+    ).toBe(false);
+    const wrongGrader = structuredClone(receipts);
+    first(wrongGrader).grader = "another-model";
+    expect(
+      summarizeQuality(scores, validationSet(), 540, 0, wrongGrader).accepted,
+    ).toBe(false);
+    first(receipts).resolvedByProviderRequestId = null;
+    const unresolved = summarizeQuality(
+      scores,
+      validationSet(),
+      540,
+      0,
+      receipts,
+    );
+    expect(unresolved.allGradesPresent).toBe(true);
+    expect(unresolved.unresolvedTransportReceipts).toBe(2);
+    expect(unresolved.accepted).toBe(false);
+    expect(summarizeQuality(scores, validationSet(), 540, 0, []).accepted).toBe(
+      false,
+    );
+  });
+
   it("accepts the complete frozen inventory with cache replays bound to their original jobs", () => {
     expect(validateEvaluationInput(fullInput(), true).candidates).toHaveLength(
       540,
