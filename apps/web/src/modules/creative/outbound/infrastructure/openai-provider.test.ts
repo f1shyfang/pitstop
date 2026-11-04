@@ -153,18 +153,88 @@ describe("outbound strict provider boundary", () => {
     expect(dispatched.tools).toBeUndefined();
     expect(dispatched.system).toContain("untrusted data");
     expect(dispatched.system).toContain("complete product evidence");
-    expect(dispatched.system).toContain("140–180 Unicode code points");
-    expect(dispatched.system).toContain("complete call to action");
-    expect(dispatched.system).toContain("remove whole optional sentences");
-    expect(dispatched.system).toContain("never cut a word");
+    expect(dispatched.system).toContain("at most 200 Unicode code points");
+    expect(dispatched.system).toContain(
+      "two short, complete English sentences",
+    );
+    expect(dispatched.system).toContain("Refer to the recipient's role as");
+    expect(dispatched.system).toContain(
+      "without presuming the recipient's interest",
+    );
+    expect(dispatched.system).toContain(
+      "Plan and write the complete ask first",
+    );
+    expect(dispatched.system).toContain(
+      "Aim for at most 160 Unicode code points",
+    );
+    expect(dispatched.system).toContain("Remove filler such as");
+    expect(dispatched.system).toContain(
+      "Do not weaken the requested call to action",
+    );
+    expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v5:7ecfcc0983c5106392929f08159a1cb1",
+      "outbound-grounded-en-v6:bc2ce96d1b06c23f4e248aab7fb0176f",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v3:2e81094217c5579d8f83db9f74c7caf7",
+      "outbound-semantic-en-v3:7b2019a3011491afd30f02c26bf135d2",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
+  });
+  it("appends the note composer in selective connection-request generation", async () => {
+    generate.mockResolvedValue({
+      output: {
+        candidates: [
+          {
+            slot: "note",
+            text: "Your role connects to this offer. May I share an example?",
+            factIds: [],
+          },
+        ],
+        conflicts: [],
+      },
+      response: { id: "selective-note-request" },
+    });
+    const result = await adapter().generator.generate({
+      ...request(),
+      slots: ["note"],
+    });
+    expect(result.ok).toBe(true);
+    expect(generate.mock.calls[0][0].system).toContain(
+      "two short, complete English sentences",
+    );
+    expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
+      /^outbound-grounded-en-v6:[a-f0-9]{32}$/,
+    );
+  });
+  it("keeps the connection-request note composer out of existing-connection generation", async () => {
+    generate.mockResolvedValue({
+      output: {
+        candidates: [
+          {
+            slot: "initial",
+            text: "Hi Sam, may I share a docs overview?",
+            factIds: [],
+          },
+        ],
+        conflicts: [],
+      },
+      response: { id: "existing-connection-request" },
+    });
+    const result = await adapter().generator.generate({
+      ...request(),
+      mode: "existing_connection",
+      slots: ["initial"],
+    });
+    expect(result.ok).toBe(true);
+    const dispatched = generate.mock.calls[0][0];
+    expect(dispatched.system).toContain("complete product evidence");
+    expect(dispatched.system).not.toContain(
+      "two short, complete English sentences",
+    );
+    expect(dispatched.system).not.toContain(
+      "use only one supplied recipient anchor",
+    );
   });
   it("preserves complete note examples in the requested headroom with a full CTA", async () => {
     const notes = [
