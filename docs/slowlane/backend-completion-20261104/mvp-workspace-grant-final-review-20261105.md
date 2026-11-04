@@ -66,3 +66,13 @@ Read `/tmp/mvp-workspace-grant-baseline-repro-20261105.md` and matching preserve
 Fix the CI extension initialization mismatch and obtain root's actual CI/browser proof. Root owns merge and whole-program reconciliation; final competitor composition remains the separate capacity owner's integration. Full tracked-closure guard was not run in sparse checkout and is not claimed. No source edit or external write was made by this review.
 
 Email construction measurement (plain local string length, no provider call): lifecycle73, isolation-owner73, isolation-outsider76, domain-reads76, Brand-profile78, Brand-knowledge70 ASCII bytes before `@`. Each exceeds the standard64-byte local-part limit. This is a confirmed constructed-length observation, not an executed Clerk rejection.
+
+## Corrective delta review — dcd4a4ad379bbbeae75d01aab6815e1794011fac
+
+**Delta verdict: PASS for the three reviewed source corrections.** The CI initialization finding is resolved by source; prior NEEDS WORK verdict no longer describes the corrected source. Actual PG18 CI service startup/browser execution remain root's evidence gates.
+
+- Workflow health initialization now executes both `vector WITH SCHEMA public` and `pgcrypto WITH SCHEMA public`, with ON_ERROR_STOP=1. This matches native preflight before migrations. Actionlint passes. No container/image/public-DDL execution was performed by reviewer.
+- Native connection attestation permits a nonempty Docker server address only for `GITHUB_ACTIONS === "true"`, URL localhost:5432/test_fastlane and postgres role; database/current role/port checks remain. Other invocations retain loopback-server attestation and exact OID121742/126576 target rules as applicable. This bounded exception accounts for container-internal server addresses while retaining the existing caller target. No broad arbitrary remote-target allowance was added.
+- Setup uses six indexed unique `slowlane-<index>-<24char-runId>+clerk_test` addresses; each current local part is46 ASCII bytes. It validates byte length and uniqueness before creating any user; full purpose remains in manifest/name metadata. Record-before-organization/assert/session handling and cleanup were unchanged. `node --check` passes. Clerk acceptance was not exercised or claimed.
+
+No native suite repetition was necessary for this setup-only delta; substantive native/portable results above remain tied to their reviewed source pin. No edits beyond this report or provider calls.

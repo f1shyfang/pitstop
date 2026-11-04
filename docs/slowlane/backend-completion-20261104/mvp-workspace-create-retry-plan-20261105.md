@@ -1,0 +1,13 @@
+# Bounded workspace-create uncertain response plan
+
+Source baseline main2bc2c0b6; isolated existing checkout /Users/mf/dev/fastlane-backend-next-20261104 now branch MichaelF/backend-workspace-create-retry-20261105. No source edits yet. This advances existing essential creation/retry and permanent-slot workflow; no new entitlement or policy.
+
+Observed source: IdentityWorkspaces.create in modules/identity/client/settings.tsx generates a new operationId on every button invocation. Backend actor+operation replay is permanent, but cannot deduplicate a second distinct UUID. Reproduce a committed response lost before client receipt with two deliberate clicks of the same unchanged form; assert request operation ID consistency and one modeled durable creation, not just UUID helper invocation. Preserve the failing baseline artifact before fixing.
+
+Smallest proposed shape: keep one opaque operation UUID for the current actor and normalized name intent, through network errors and errors refreshing/selecting an already created result. Reuse it for explicit retries. Rotate only for changed/new/cancelled intent or after confirmed completion. Never automatically resubmit, weaken the current actor/generation response fence, or infer membership from client state. Do not clear the pending key merely because this create triggers its own identity.refresh/selection generation changes. Normalize consistently with server validation. Old actor callbacks may not display success/error or select a workspace after scope change.
+
+Ownership: settings.tsx create state/handler and focused existing/new settings tests only; no provider/auth/backend/plan-policy/schema changes. Another worker owns atomic grant core/routes/nativefixtures in a differentcheckout. Read webAGENTS and installedNextguide before edits.
+
+Acceptance: baseline lost-response duplicate intent reproduced; same intent retries same key after network error and after successful POST followed by refresh/selection failure; changed/cancelled/new intent rotates; successful complete flow clears; different actor does not inherit/reuse intent; stale completion cannot notify/select/update current actor. Preserve existing rename/detail/signout tests and typecheck. Tests must exercise actual component controls and request bodies. Native backend idempotency evidence remains separate; full browser uncertain network case is not claimed from mocked request transport. Independent review+currentheadCI before merge; then integrate with atomicgrant and actualbrowser two successes/third denial.
+
+This is queued behind current owned tests. Root must allocate worker and review handoff; no live provider action or automatic product authorization outside above paths.
