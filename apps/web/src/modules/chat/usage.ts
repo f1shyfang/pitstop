@@ -1,0 +1,29 @@
+export type RelayUsage = {
+  used: number;
+  limit: number;
+  remaining: number;
+  workspaceName: string;
+};
+
+export function createUsageHandler(deps: {
+  user: () => Promise<string | null>;
+  usage: (user: string) => Promise<RelayUsage | null>;
+}) {
+  return async () => {
+    const headers = { "Cache-Control": "private, no-store" };
+    try {
+      const user = await deps.user();
+      if (!user)
+        return Response.json(
+          { error: "Sign in to view Relay usage." },
+          { status: 401, headers },
+        );
+      return Response.json({ usage: await deps.usage(user) }, { headers });
+    } catch {
+      return Response.json(
+        { error: "Relay usage is temporarily unavailable." },
+        { status: 503, headers },
+      );
+    }
+  };
+}
