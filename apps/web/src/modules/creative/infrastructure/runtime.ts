@@ -9,6 +9,7 @@ import {
   type GenerationAccessPort,
   type GenerationBillingPort,
   type GenerationCapabilityPort,
+  type GenerationReferenceImagePort,
   type GenerationRepository,
   GenerationUnavailableError,
   type OutputMaterializer,
@@ -70,6 +71,7 @@ export function createCreativeRuntime(input: {
   generationRepository: GenerationRepository;
   access: GenerationAccessPort;
   capabilities: GenerationCapabilityPort;
+  referenceImages?: GenerationReferenceImagePort;
   billing: GenerationBillingPort;
   providerFor: (input: {
     operation: string;
@@ -93,12 +95,14 @@ export function createCreativeRuntime(input: {
     repository: input.generationRepository,
     access: input.access,
     capabilities: input.capabilities,
+    referenceImages: input.referenceImages,
     billing: input.billing,
     outputMaterializer: input.materializer,
   });
   const runner = createGenerationRunner({
     repository: input.generationRepository,
     access: input.access,
+    referenceImages: input.referenceImages,
     billing: input.billing,
     providerFor: (job) =>
       input.providerFor({

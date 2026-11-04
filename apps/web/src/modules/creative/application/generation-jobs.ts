@@ -9,6 +9,7 @@ import {
 import type {
   GenerationProvider,
   ProviderJobSnapshot,
+  ProviderReferenceImage,
 } from "../infrastructure/providers/contracts";
 import { hashCreativeInput } from "./creative-service";
 
@@ -144,6 +145,21 @@ export interface GenerationAccessPort {
     actorId: string;
     snapshot: Record<string, unknown>;
   }): Promise<boolean>;
+}
+
+export interface GenerationReferenceImagePort {
+  canPrepare(input: {
+    workspaceId: string;
+    operation: GenerationRequest["operation"];
+    model: string;
+    modeKey: GenerationRequest["modeKey"];
+    capabilityVersion: string;
+    sources: Record<string, unknown>;
+  }): boolean;
+  materialize(input: { jobId: string; leaseToken: string }): Promise<{
+    referenceImage: ProviderReferenceImage;
+    brandContentHash: string;
+  }>;
 }
 
 export interface GenerationCapabilityPort {
@@ -453,6 +469,7 @@ export type GenerationJob = {
   operation: string;
   inputSnapshot: Record<string, unknown>;
   inputHash: string;
+  capabilityVersion?: string;
   providerKey: string | null;
   providerClientRef: string;
   providerExternalId: string | null;
@@ -551,6 +568,7 @@ export function createGenerationService(dependencies: {
   access: GenerationAccessPort;
   capabilities: GenerationCapabilityPort;
   billing: GenerationBillingPort;
+  referenceImages?: GenerationReferenceImagePort;
   outputMaterializer?: OutputMaterializer;
   now?: () => Date;
 }) {
@@ -671,9 +689,20 @@ export function createGenerationService(dependencies: {
           ...input,
           request: normalizedRequest,
         });
+        const referenceImageAllowed =
+          normalizedRequest.brandRef !== undefined &&
+          canPrepareReferenceImage(dependencies.referenceImages, {
+            workspaceId: input.workspaceId,
+            operation: normalizedRequest.operation,
+            model: normalizedRequest.model,
+            modeKey: normalizedRequest.modeKey,
+            capabilityVersion: capability.version,
+            sources: resolved.authorizedSources,
+          });
         assertBrandProviderMediaSupported(
           resolved.authorizedSources,
           normalizedRequest.brandRef !== undefined,
+          referenceImageAllowed,
         );
         assertBrandProviderInputFits(
           normalizedRequest,
@@ -773,9 +802,20 @@ export function createGenerationService(dependencies: {
         ...input,
         request: normalizedRequest,
       });
+      const referenceImageAllowed =
+        normalizedRequest.brandRef !== undefined &&
+        canPrepareReferenceImage(dependencies.referenceImages, {
+          workspaceId: input.workspaceId,
+          operation: normalizedRequest.operation,
+          model: normalizedRequest.model,
+          modeKey: normalizedRequest.modeKey,
+          capabilityVersion: capability.version,
+          sources: resolved.authorizedSources,
+        });
       assertBrandProviderMediaSupported(
         resolved.authorizedSources,
         normalizedRequest.brandRef !== undefined,
+        referenceImageAllowed,
       );
       assertBrandProviderInputFits(
         normalizedRequest,
@@ -1215,6 +1255,7 @@ export function createGenerationService(dependencies: {
 function assertBrandProviderMediaSupported(
   sources: Record<string, unknown>,
   hasBrandReference: boolean,
+  referenceImageAllowed = false,
 ) {
   if (!hasBrandReference) return;
   const brand =
@@ -1230,11 +1271,86 @@ function assertBrandProviderMediaSupported(
     throw new GenerationUnavailableError(
       "Complete Brand media context is unavailable for this provider path.",
     );
-  if (Array.isArray(brandAssets) && brandAssets.length > 0) {
+  if (
+    Array.isArray(brandAssets) &&
+    brandAssets.length > 0 &&
+    !referenceImageAllowed
+  ) {
     throw new GenerationUnavailableError(
       "This provider path cannot accept authorized source media yet.",
     );
   }
+}
+
+function canPrepareReferenceImage(
+  port: GenerationReferenceImagePort | undefined,
+  input: Parameters<GenerationReferenceImagePort["canPrepare"]>[0],
+): boolean {
+  if (!port) return false;
+  try {
+    return port.canPrepare(input) === true;
+  } catch {
+    return false;
+  }
+}
+
+function snapshotHasBrandMedia(snapshot: Record<string, unknown>): boolean {
+  const references = snapshot.references;
+  if (
+    !references ||
+    typeof references !== "object" ||
+    Array.isArray(references)
+  )
+    return false;
+  const brand = (references as Record<string, unknown>).brand;
+  if (!brand || typeof brand !== "object" || Array.isArray(brand)) return false;
+  const media = (brand as Record<string, unknown>).media;
+  if (!media || typeof media !== "object" || Array.isArray(media)) return false;
+  const assets = (media as Record<string, unknown>).assets;
+  return Array.isArray(assets) && assets.length > 0;
+}
+
+function capturedBrandReferenceIdentity(snapshot: Record<string, unknown>):
+  | {
+      brandContentHash: string;
+      assetId: string;
+      version: string;
+      mime: string;
+    }
+  | undefined {
+  const references = snapshot.references;
+  if (
+    !references ||
+    typeof references !== "object" ||
+    Array.isArray(references)
+  )
+    return undefined;
+  const brand = (references as Record<string, unknown>).brand;
+  if (!brand || typeof brand !== "object" || Array.isArray(brand))
+    return undefined;
+  const brandRecord = brand as Record<string, unknown>;
+  const media = brandRecord.media;
+  if (!media || typeof media !== "object" || Array.isArray(media))
+    return undefined;
+  const assets = (media as Record<string, unknown>).assets;
+  if (!Array.isArray(assets) || assets.length !== 1) return undefined;
+  const asset = assets[0];
+  if (!asset || typeof asset !== "object" || Array.isArray(asset))
+    return undefined;
+  const assetRecord = asset as Record<string, unknown>;
+  if (
+    typeof brandRecord.contentHash !== "string" ||
+    typeof assetRecord.assetId !== "string" ||
+    typeof assetRecord.version !== "string" ||
+    typeof assetRecord.mimeType !== "string"
+  )
+    return undefined;
+  return {
+    brandContentHash: brandRecord.contentHash,
+    assetId: assetRecord.assetId,
+    version: assetRecord.version,
+    mime: assetRecord.mimeType,
+  };
 }
 
 function assertBrandProviderInputFits(
@@ -1267,6 +1383,7 @@ export function createGenerationRunner(dependencies: {
   billing: GenerationBillingPort;
   outputQuota?: import("./media-service").MediaQuotaPort;
   access: GenerationAccessPort;
+  referenceImages?: GenerationReferenceImagePort;
   providerFor: (job: GenerationJob) => GenerationProvider | null;
   materializer: OutputMaterializer;
   createLeaseToken?: () => string;
@@ -1542,6 +1659,8 @@ export function createGenerationRunner(dependencies: {
     }
     if (work.kind === "dispatch" || work.kind === "reconcile") {
       const firstSubmission = job.executionState === "queued";
+      const hasBrandMedia = snapshotHasBrandMedia(job.inputSnapshot);
+      let referenceImageJob = false;
       if (firstSubmission && job.runnerAuthority === "reconciliation") {
         await dependencies.repository.markProvider({
           jobId: job.id,
@@ -1549,6 +1668,32 @@ export function createGenerationRunner(dependencies: {
           state: "failed_definitive",
         });
         return;
+      }
+      if (firstSubmission && hasBrandMedia) {
+        referenceImageJob = canPrepareReferenceImage(
+          dependencies.referenceImages,
+          {
+            workspaceId: job.workspaceId,
+            operation: job.operation as GenerationRequest["operation"],
+            model: String(job.inputSnapshot.model ?? ""),
+            modeKey: job.inputSnapshot.modeKey as GenerationRequest["modeKey"],
+            capabilityVersion: job.capabilityVersion ?? "",
+            sources: (job.inputSnapshot.references ?? {}) as Record<
+              string,
+              unknown
+            >,
+          },
+        );
+        if (!referenceImageJob) {
+          await dependencies.repository.markProvider({
+            jobId: job.id,
+            leaseToken: token,
+            state: "failed_definitive",
+          });
+          return;
+        }
+      } else if (!firstSubmission) {
+        referenceImageJob = hasBrandMedia;
       }
       if (
         firstSubmission &&
@@ -1565,13 +1710,73 @@ export function createGenerationRunner(dependencies: {
         });
         return;
       }
-      if (firstSubmission && !(await ensureOutputQuota(job, token))) return;
+      if (
+        firstSubmission &&
+        !(await ensureOutputQuota(job, token, referenceImageJob))
+      )
+        return;
       const provider = dependencies.providerFor(job);
       if (!provider)
         throw new GenerationUnavailableError(
           "No configured provider supports this operation.",
         );
       const request = job.inputSnapshot;
+      let referenceImage: ProviderReferenceImage | undefined;
+      if (firstSubmission && referenceImageJob) {
+        const captured = capturedBrandReferenceIdentity(job.inputSnapshot);
+        if (!captured || !dependencies.referenceImages) {
+          await dependencies.repository.markProvider({
+            jobId: job.id,
+            leaseToken: token,
+            state: "failed_definitive",
+          });
+          return;
+        }
+        let materialized: Awaited<
+          ReturnType<GenerationReferenceImagePort["materialize"]>
+        >;
+        try {
+          materialized = await dependencies.referenceImages.materialize({
+            jobId: job.id,
+            leaseToken: token,
+          });
+        } catch {
+          await dependencies.repository.markProvider({
+            jobId: job.id,
+            leaseToken: token,
+            state: "failed_definitive",
+          });
+          return;
+        }
+        if (
+          materialized.brandContentHash !== captured.brandContentHash ||
+          materialized.referenceImage.assetId !== captured.assetId ||
+          materialized.referenceImage.version !== captured.version ||
+          materialized.referenceImage.mime !== captured.mime
+        ) {
+          await dependencies.repository.markProvider({
+            jobId: job.id,
+            leaseToken: token,
+            state: "failed_definitive",
+          });
+          return;
+        }
+        if (
+          !(await dependencies.access.revalidateBeforeDispatch({
+            workspaceId: job.workspaceId,
+            actorId: job.actorId,
+            snapshot: job.inputSnapshot,
+          }))
+        ) {
+          await dependencies.repository.markProvider({
+            jobId: job.id,
+            leaseToken: token,
+            state: "failed_definitive",
+          });
+          return;
+        }
+        referenceImage = materialized.referenceImage;
+      }
       if (firstSubmission) {
         await dependencies.repository.markProvider({
           jobId: job.id,
@@ -1595,6 +1800,7 @@ export function createGenerationRunner(dependencies: {
               (request.references as Record<string, unknown> | undefined)
                 ?.brand,
             ),
+            ...(referenceImage ? { brandReferenceImage: referenceImage } : {}),
             options: (request.options ?? {}) as Record<
               string,
               string | number | boolean | null
@@ -1644,6 +1850,18 @@ export function createGenerationRunner(dependencies: {
           jobId: job.id,
           leaseToken: token,
           externalId: snapshot.providerJobId,
+          state: "failed_definitive",
+        });
+        return;
+      }
+      if (
+        referenceImageJob &&
+        ((snapshot.outputCount ?? snapshot.outputUrls.length) !== 1 ||
+          snapshot.outputUrls.length !== 1)
+      ) {
+        await dependencies.repository.markProvider({
+          jobId: job.id,
+          leaseToken: token,
           state: "failed_definitive",
         });
         return;
@@ -1801,19 +2019,19 @@ export function createGenerationRunner(dependencies: {
   async function ensureOutputQuota(
     job: GenerationJob,
     token: string,
+    referenceImageJob = false,
   ): Promise<boolean> {
     const quota = dependencies.outputQuota;
     if (!quota)
       throw new GenerationUnavailableError(
         "Generated-output byte quota is not configured.",
       );
+    const isImage =
+      job.operation === "image" || job.operation === "persona_base";
     const reserveBytes =
-      (job.operation === "image" || job.operation === "persona_base"
-        ? 10
-        : 10) *
-      (job.operation === "image" || job.operation === "persona_base"
+      referenceImageJob && isImage
         ? 10_485_760
-        : 52_428_800);
+        : 10 * (isImage ? 10_485_760 : 52_428_800);
     const reservationKey = `creative:output:${job.id}`;
     if (!job.outputQuotaKey) {
       if (job.runnerAuthority === "reconciliation") {

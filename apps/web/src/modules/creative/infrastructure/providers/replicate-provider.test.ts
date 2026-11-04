@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ProviderBrandContext } from "./brand-context";
 import {
+  MAX_BRAND_REFERENCE_IMAGE_BYTES,
+  PINNED_BRAND_REFERENCE_MODEL_KEY,
+  PINNED_BRAND_REFERENCE_MODEL_VERSION,
+} from "./brand-image-reference";
+import type { ProviderReferenceImage } from "./contracts";
+import {
   createReplicateProviderFromEnv,
   ReplicateGenerationProvider,
 } from "./replicate-provider";
@@ -40,6 +46,236 @@ function configured(fetchImpl: typeof fetch, token = "secret-test-token") {
 }
 
 describe("ReplicateGenerationProvider", () => {
+  it("sends one ephemeral input_image only for the opt-in pinned model", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      response({
+        id: "pred-reference-123",
+        status: "succeeded",
+        output: "https://files.example/one.png",
+      }),
+    );
+    const provider = new ReplicateGenerationProvider({
+      apiToken: "token",
+      manualUncertaintyReconciliation: true,
+      models: [
+        {
+          key: PINNED_BRAND_REFERENCE_MODEL_KEY,
+          operation: "image",
+          version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+          allowedOptionKeys: ["aspect_ratio", "seed"],
+          allowBrandReference: true,
+        },
+      ],
+      fetch: fetchImpl,
+    });
+    const reference: ProviderReferenceImage = {
+      assetId: "brand-asset-7",
+      version: "2",
+      mime: "image/png",
+      dataUri: `data:image/png;base64,${Buffer.from("verified image").toString("base64")}`,
+    };
+
+    const result = await provider.submit({
+      ...request,
+      model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+      options: { aspectRatio: "16:9", seed: 7 },
+      brandReferenceImage: reference,
+    });
+
+    expect(result.outputUrls).toEqual(["https://files.example/one.png"]);
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body))).toEqual({
+      version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+      input: {
+        aspect_ratio: "16:9",
+        seed: 7,
+        prompt: request.prompt,
+        input_image: reference.dataUri,
+      },
+    });
+    expect(JSON.stringify(result)).not.toContain(reference.dataUri);
+  });
+
+  it("leaves aspect_ratio unset for the pinned model default when public option is absent", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        response({ id: "pred-reference-default", status: "starting" }),
+      );
+    const provider = new ReplicateGenerationProvider({
+      apiToken: "token",
+      manualUncertaintyReconciliation: true,
+      models: [
+        {
+          key: PINNED_BRAND_REFERENCE_MODEL_KEY,
+          operation: "image",
+          version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+          allowedOptionKeys: ["aspect_ratio", "seed"],
+          allowBrandReference: true,
+        },
+      ],
+      fetch: fetchImpl,
+    });
+
+    await provider.submit({
+      ...request,
+      model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+      options: {},
+    });
+
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body))).toEqual({
+      version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+      input: { prompt: request.prompt },
+    });
+  });
+
+  it("rejects a pinned image prediction that returns multiple output URLs", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      response({
+        id: "pred-reference-many",
+        status: "succeeded",
+        output: [
+          "https://files.example/one.png",
+          "https://files.example/one.png",
+        ],
+      }),
+    );
+    const provider = new ReplicateGenerationProvider({
+      apiToken: "token",
+      manualUncertaintyReconciliation: true,
+      models: [
+        {
+          key: PINNED_BRAND_REFERENCE_MODEL_KEY,
+          operation: "image",
+          version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+          allowedOptionKeys: ["aspect_ratio", "seed"],
+          allowBrandReference: true,
+        },
+      ],
+      fetch: fetchImpl,
+    });
+
+    const result = await provider.submit({
+      ...request,
+      model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+      brandReferenceImage: {
+        assetId: "brand-asset-7",
+        version: "2",
+        mime: "image/png",
+        dataUri: `data:image/png;base64,${Buffer.from("verified image").toString("base64")}`,
+      },
+    });
+
+    expect(result).toMatchObject({
+      status: "failed",
+      errorCode: "PROVIDER_OUTPUT_LIMIT_EXCEEDED",
+      outputUrls: [],
+    });
+  });
+
+  it("rejects unsupported model, option collision, and oversized media before HTTP", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    const ordinary = configured(fetchImpl);
+    const reference: ProviderReferenceImage = {
+      assetId: "asset-1",
+      version: "2",
+      mime: "image/png",
+      dataUri: `data:image/png;base64,${Buffer.from("x").toString("base64")}`,
+    };
+    expect(
+      await ordinary.submit({ ...request, brandReferenceImage: reference }),
+    ).toMatchObject({ errorCode: "BRAND_REFERENCE_UNSUPPORTED" });
+
+    const mispinned = new ReplicateGenerationProvider({
+      apiToken: "token",
+      manualUncertaintyReconciliation: true,
+      models: [
+        {
+          key: PINNED_BRAND_REFERENCE_MODEL_KEY,
+          operation: "image",
+          version: "a".repeat(64),
+          allowBrandReference: true,
+        },
+      ],
+      fetch: fetchImpl,
+    });
+    expect(
+      await mispinned.submit({
+        ...request,
+        model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+        brandReferenceImage: reference,
+      }),
+    ).toMatchObject({ errorCode: "MODEL_NOT_CONFIGURED" });
+
+    const pinned = new ReplicateGenerationProvider({
+      apiToken: "token",
+      manualUncertaintyReconciliation: true,
+      models: [
+        {
+          key: PINNED_BRAND_REFERENCE_MODEL_KEY,
+          operation: "image",
+          version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+          allowedOptionKeys: ["aspect_ratio", "seed"],
+          allowBrandReference: true,
+        },
+      ],
+      fetch: fetchImpl,
+    });
+    expect(
+      await pinned.submit({
+        ...request,
+        model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+        options: { input_image: "https://private.example/reference" },
+      }),
+    ).toMatchObject({ errorCode: "INVALID_PROVIDER_INPUT" });
+    expect(
+      await pinned.submit({
+        ...request,
+        model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+        options: { aspectRatio: "16:9", aspect_ratio: "1:1" },
+      }),
+    ).toMatchObject({ errorCode: "INVALID_PROVIDER_INPUT" });
+    expect(
+      await pinned.submit({
+        ...request,
+        model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+        options: { durationSeconds: 15 },
+      }),
+    ).toMatchObject({ errorCode: "INVALID_PROVIDER_INPUT" });
+    expect(
+      await pinned.submit({
+        ...request,
+        model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+        brandReferenceImage: {
+          ...reference,
+          dataUri: `data:image/png;base64,${Buffer.alloc(MAX_BRAND_REFERENCE_IMAGE_BYTES + 1).toString("base64")}`,
+        },
+      }),
+    ).toMatchObject({ errorCode: "INVALID_BRAND_REFERENCE_IMAGE" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("reports raw duplicate output occurrences while keeping legacy URLs deduplicated", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      response({
+        id: "pred-duplicate-output",
+        status: "succeeded",
+        output: [
+          "https://files.example/reused.png",
+          "https://files.example/reused.png",
+        ],
+      }),
+    );
+    const provider = configured(fetchImpl);
+
+    expect(await provider.get("job-ref", "pred-duplicate-output")).toEqual({
+      provider: "replicate",
+      status: "succeeded",
+      providerJobId: "pred-duplicate-output",
+      outputUrls: ["https://files.example/reused.png"],
+      outputCount: 2,
+    });
+  });
+
   it("submits the configured immutable version to Replicate's fixed API origin", async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
@@ -130,6 +366,35 @@ describe("ReplicateGenerationProvider", () => {
     ]);
   });
 
+  it("keeps the pinned reference capability disabled unless explicitly enabled with gates", () => {
+    expect(
+      createReplicateProviderFromEnv({
+        REPLICATE_API_TOKEN: "token",
+        CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
+      }).capabilities(),
+    ).toEqual([]);
+    expect(
+      createReplicateProviderFromEnv({
+        CREATIVE_REPLICATE_BRAND_REFERENCE_ENABLED: "enabled",
+        CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
+      }).capabilities(),
+    ).toEqual([]);
+    expect(
+      createReplicateProviderFromEnv({
+        CREATIVE_REPLICATE_BRAND_REFERENCE_ENABLED: "enabled",
+        REPLICATE_API_TOKEN: "token",
+        CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
+      })
+        .capabilities()
+        .some(
+          (capability) =>
+            capability.provider === "replicate" &&
+            capability.model === PINNED_BRAND_REFERENCE_MODEL_KEY &&
+            capability.operation === "image",
+        ),
+    ).toBe(true);
+  });
+
   it("does not advertise or submit when the manual reconciliation runbook gate is off", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
     const provider = new ReplicateGenerationProvider({
@@ -183,6 +448,7 @@ describe("ReplicateGenerationProvider", () => {
       status: "succeeded",
       providerJobId: "pred-success-123",
       outputUrls: ["https://files.example/result.png"],
+      outputCount: 1,
     });
     const failed = await provider.get("job-ref", "pred-failed-123");
     expect(failed).toMatchObject({

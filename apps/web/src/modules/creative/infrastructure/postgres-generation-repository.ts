@@ -18,6 +18,7 @@ type JobRow = {
   quote_id: string;
   billing_quote_id: string;
   operation: string;
+  capability_version: string;
   input_snapshot: Record<string, unknown>;
   input_hash: string;
   provider_key: string | null;
@@ -43,6 +44,7 @@ function toJob(row: JobRow): GenerationJob {
     quoteId: row.quote_id,
     billingQuoteId: row.billing_quote_id,
     operation: row.operation,
+    capabilityVersion: row.capability_version,
     inputSnapshot: row.input_snapshot,
     inputHash: row.input_hash,
     providerKey: row.provider_key,
@@ -588,7 +590,7 @@ export function createPostgresGenerationRepository(
 
     async getJobForWorkspace(input) {
       const [row] = await input.tx.unsafe<JobRow>(
-        `SELECT j.*,q.billing_quote_id FROM creative_jobs j
+        `SELECT j.*,q.billing_quote_id,q.capability_version FROM creative_jobs j
           JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
           WHERE j.workspace_id=$1 AND j.actor_id=$2 AND j.id=$3`,
         [input.workspaceId, input.actorId, input.jobId],
@@ -778,7 +780,7 @@ export function createPostgresGenerationRepository(
       const scope = await jobScope(jobId);
       return inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
         const [row] = await tx.unsafe<JobRow>(
-          `SELECT j.*,q.billing_quote_id FROM creative_jobs j
+          `SELECT j.*,q.billing_quote_id,q.capability_version FROM creative_jobs j
             JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
             WHERE j.workspace_id=$1 AND j.actor_id=$2 AND j.id=$3`,
           [scope.workspace_id, scope.actor_id, jobId],
@@ -794,7 +796,7 @@ export function createPostgresGenerationRepository(
         runnerAuthority: "member" | "reconciliation",
       ) => {
         const [row] = await tx.unsafe<JobRow>(
-          `SELECT j.*,q.billing_quote_id FROM creative_jobs j
+          `SELECT j.*,q.billing_quote_id,q.capability_version FROM creative_jobs j
             JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
             WHERE j.workspace_id=$1 AND j.actor_id=$2 AND j.id=$3 AND j.lease_token=$4 AND j.lease_until>now()`,
           [scope.workspace_id, scope.actor_id, input.jobId, input.leaseToken],

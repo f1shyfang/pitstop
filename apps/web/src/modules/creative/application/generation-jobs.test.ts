@@ -275,6 +275,100 @@ describe("generation quote snapshot", () => {
     expect(getOrCreateBrandPreparation).not.toHaveBeenCalled();
   });
 
+  it("prepares only immutable captured media metadata when the reference port approves", async () => {
+    const mediaAsset = {
+      assetId: "10000000-0000-4000-8000-000000000099",
+      version: "2",
+      mimeType: "image/png",
+      measuredBytes: 128,
+    };
+    const brand = {
+      schemaVersion: 2,
+      workspaceId,
+      knowledgeRevision: 7,
+      contentHash: "a".repeat(64),
+      capturedAt: "2026-10-26T00:00:00.000Z",
+      facts: { website: null, fields: {} },
+      rules: [],
+      promotion: null,
+      sellingMode: "products",
+      selectedMode: { mode: "products", products: [] },
+      pronunciation: { text: null, confirmed: false, audio: null },
+      media: { completeness: "complete", assets: [mediaAsset] },
+    };
+    const getOrCreateBrandPreparation = vi.fn(async (input) => ({
+      id: "30000000-0000-4000-8000-000000000088",
+      snapshot: input.snapshot,
+      inputHash: "b".repeat(64),
+      capabilityVersion: input.capabilityVersion,
+      status: "prepared",
+    }));
+    const canPrepare = vi.fn(() => true);
+    const useCase = createGenerationService({
+      repository: {
+        getOrCreateBrandPreparation,
+      } as unknown as GenerationRepository,
+      access: {
+        resolveAndAuthorize: vi.fn(async () => ({
+          canonicalInput: {
+            operation: "image",
+            modeKey: "ai:image",
+            model: "replicate-brand-image",
+            prompt: "Create an image",
+            options: {},
+          },
+          authorizedSources: { media: [], sets: [], brand },
+        })),
+        revalidateBeforeDispatch: vi.fn(async () => true),
+      },
+      capabilities: {
+        resolve: vi.fn(async () => ({
+          enabled: true,
+          version: "pinned-cap-v1",
+        })),
+      },
+      referenceImages: {
+        canPrepare,
+        materialize: vi.fn(),
+      },
+      billing: {
+        quote: vi.fn(),
+        reserve: vi.fn(),
+        capture: vi.fn(),
+        release: vi.fn(),
+        lookup: vi.fn(),
+      },
+    });
+
+    const prepared = await useCase.prepareQuote({
+      tx: {} as CreativeTransaction,
+      workspaceId,
+      actorId,
+      request: {
+        ...request,
+        model: "replicate-brand-image",
+        variantId: undefined,
+        annotationRevisionId: undefined,
+        brandRef: { id: workspaceId, version: "7" },
+      },
+      idempotencyKey: "brand-media-approved-01",
+    });
+
+    expect(canPrepare).toHaveBeenCalledWith({
+      workspaceId,
+      operation: "image",
+      model: "replicate-brand-image",
+      modeKey: "ai:image",
+      capabilityVersion: "pinned-cap-v1",
+      sources: { media: [], sets: [], brand },
+    });
+    expect(prepared.snapshot).toMatchObject({
+      references: { brand: { media: { assets: [mediaAsset] } } },
+    });
+    expect(JSON.stringify(prepared.snapshot)).not.toContain("dataUri");
+    expect(JSON.stringify(prepared.snapshot)).not.toContain("data:image/");
+  });
+
   it("does not quote when the captured Brand media view is incomplete", async () => {
     const getOrCreateBrandPreparation = vi.fn();
     const useCase = createGenerationService({
@@ -464,7 +558,7 @@ describe("Brand context dispatch", () => {
       outputQuotaBytes: 1,
       outputQuotaState: "reserved",
     };
-    const submit = vi.fn(async () => ({
+    const submit = vi.fn(async (_input: unknown) => ({
       provider: "controlled",
       status: "accepted" as const,
       outputUrls: [],
@@ -526,6 +620,287 @@ describe("Brand context dispatch", () => {
       (job.inputSnapshot.references as Record<string, unknown>).brand,
     ).toEqual(brand);
   });
+});
+
+describe("Brand reference image dispatch", () => {
+  const asset = {
+    assetId: "10000000-0000-4000-8000-000000000099",
+    version: "2",
+    mimeType: "image/png",
+    measuredBytes: 128,
+  };
+  const brandContentHash = "a".repeat(64);
+  const referenceImage = {
+    assetId: asset.assetId,
+    version: asset.version,
+    mime: "image/png" as const,
+    dataUri: `data:image/png;base64,${Buffer.from("verified-image").toString("base64")}`,
+  };
+
+  function fixture(
+    options: {
+      materialized?: {
+        referenceImage: typeof referenceImage;
+        brandContentHash: string;
+      };
+      revalidate?: () => Promise<boolean>;
+      outputUrls?: string[];
+      outputCount?: number;
+      executionState?: string;
+    } = {},
+  ) {
+    const events: string[] = [];
+    const brand = {
+      schemaVersion: 2,
+      workspaceId,
+      knowledgeRevision: 7,
+      contentHash: brandContentHash,
+      capturedAt: "2026-10-26T00:00:00.000Z",
+      facts: { website: null, fields: {} },
+      rules: [],
+      promotion: null,
+      sellingMode: "products",
+      selectedMode: { mode: "products", products: [] },
+      pronunciation: { text: null, confirmed: false, audio: null },
+      media: { completeness: "complete", assets: [asset] },
+    };
+    const inputSnapshot = {
+      operation: "image",
+      modeKey: "ai:image",
+      model: "replicate-brand-image",
+      capabilityVersion: "pinned-cap-v1",
+      prompt: "Create an image",
+      options: {},
+      references: { media: [], sets: [], brand },
+    };
+    const job: GenerationJob = {
+      id: "job-reference-1",
+      workspaceId,
+      actorId,
+      quoteId: "quote-1",
+      billingQuoteId: "billing-1",
+      operation: "image",
+      inputSnapshot,
+      inputHash: "b".repeat(64),
+      capabilityVersion: "pinned-cap-v1",
+      providerKey: "replicate",
+      providerClientRef: "client-reference-1",
+      providerExternalId:
+        options.executionState === "running" ? "pred-1" : null,
+      reservationId: "credit-reservation",
+      executionState: options.executionState ?? "queued",
+      settlementState: "reserved",
+      resultManifest: null,
+      outputQuotaReservationId:
+        options.executionState === "running" ? "output-reservation" : null,
+      outputQuotaKey:
+        options.executionState === "running" ? "output-key" : null,
+      outputQuotaBytes:
+        options.executionState === "running" ? 10_485_760 : null,
+      outputQuotaState:
+        options.executionState === "running" ? "reserved" : "none",
+    };
+    const submit = vi.fn(async (_input: unknown) => ({
+      provider: "controlled",
+      status: "accepted" as const,
+      outputUrls: [],
+    }));
+    const get = vi.fn(async () => ({
+      provider: "controlled",
+      status: "succeeded" as const,
+      outputUrls: options.outputUrls ?? ["https://files.example/out.png"],
+      ...(options.outputCount === undefined
+        ? {}
+        : { outputCount: options.outputCount }),
+    }));
+    const markProvider = vi.fn(async ({ state }: { state: string }) => {
+      events.push(`provider:${state}`);
+    });
+    const verifyAndStore = vi.fn(async () => {
+      events.push("materialize-output");
+      return { outputs: [] };
+    });
+    const repository = {
+      getDueWork: vi.fn(async () => [
+        {
+          id: "work-reference-1",
+          workspaceId,
+          jobId: job.id,
+          kind: "dispatch" as const,
+        },
+      ]),
+      claimWork: vi.fn(async () => true),
+      getClaimedJob: vi.fn(async () => job),
+      markProvider,
+      markOutputQuotaIntent: vi.fn(async () => {
+        events.push("quota-intent");
+      }),
+      setOutputQuotaState: vi.fn(async () => {}),
+      finishWork: vi.fn(async () => {}),
+      rescheduleWork: vi.fn(async () => {}),
+      markVerifiedAndQueueCapture: vi.fn(async () => {}),
+    } as unknown as GenerationRepository;
+    const revalidateBeforeDispatch = vi.fn(async () => {
+      events.push("revalidate");
+      return options.revalidate ? options.revalidate() : true;
+    });
+    const canPrepare = vi.fn(() => true);
+    const materializeReference = vi.fn(async () => {
+      events.push("materialize-reference");
+      return options.materialized ?? { referenceImage, brandContentHash };
+    });
+    const reserve = vi.fn(async () => {
+      events.push("quota-reserve");
+      return { id: "output-reservation" };
+    });
+    const runner = createGenerationRunner({
+      repository,
+      billing: {} as never,
+      outputQuota: {
+        lookup: vi.fn(async () => ({ state: "absent" as const })),
+        reserve,
+        commit: vi.fn(),
+        release: vi.fn(),
+      },
+      access: { revalidateBeforeDispatch } as never,
+      referenceImages: {
+        canPrepare,
+        materialize: materializeReference,
+      },
+      providerFor: () => ({
+        id: "controlled",
+        capabilities: () => [],
+        submit: vi.fn(async (input) => {
+          events.push("provider-submit");
+          return submit(input as never);
+        }),
+        get,
+        cancel: vi.fn(),
+      }),
+      materializer: { verifyAndStore } as never,
+    });
+    return {
+      events,
+      job,
+      canPrepare,
+      get,
+      markProvider,
+      materializeReference,
+      revalidateBeforeDispatch,
+      reserve,
+      runner,
+      submit,
+      verifyAndStore,
+    };
+  }
+
+  it("materializes under the lease after one-image quota, revalidates, then passes only transient bytes", async () => {
+    const run = fixture();
+    await run.runner.runBatch();
+
+    expect(run.canPrepare).toHaveBeenCalledWith({
+      workspaceId,
+      operation: "image",
+      model: "replicate-brand-image",
+      modeKey: "ai:image",
+      capabilityVersion: "pinned-cap-v1",
+      sources: run.job.inputSnapshot.references,
+    });
+    expect(run.reserve).toHaveBeenCalledWith({
+      workspaceId,
+      actorId,
+      bytes: 10_485_760,
+      reservationKey: "creative:output:job-reference-1",
+    });
+    expect(run.materializeReference).toHaveBeenCalledWith({
+      jobId: run.job.id,
+      leaseToken: expect.any(String),
+    });
+    expect(run.events.indexOf("quota-reserve")).toBeLessThan(
+      run.events.indexOf("materialize-reference"),
+    );
+    expect(run.events.lastIndexOf("revalidate")).toBeLessThan(
+      run.events.indexOf("provider:submitting"),
+    );
+    expect(run.submit).toHaveBeenCalledWith(
+      expect.objectContaining({ brandReferenceImage: referenceImage }),
+    );
+    expect(JSON.stringify(run.job.inputSnapshot)).not.toContain(
+      referenceImage.dataUri,
+    );
+  });
+
+  it.each([
+    ["wrong Brand hash", { referenceImage, brandContentHash: "c".repeat(64) }],
+    [
+      "wrong captured asset",
+      {
+        referenceImage: { ...referenceImage, assetId: "other-asset" },
+        brandContentHash,
+      },
+    ],
+    [
+      "wrong captured version",
+      {
+        referenceImage: { ...referenceImage, version: "3" },
+        brandContentHash,
+      },
+    ],
+  ] as const)(
+    "stops before provider submit on %s",
+    async (_label, materialized) => {
+      const run = fixture({ materialized });
+      await run.runner.runBatch();
+      expect(run.submit).not.toHaveBeenCalled();
+      expect(run.markProvider).toHaveBeenCalledWith(
+        expect.objectContaining({ state: "failed_definitive" }),
+      );
+    },
+  );
+
+  it("stops before provider submit when access is revoked after materialization", async () => {
+    let count = 0;
+    const run = fixture({
+      revalidate: async () => {
+        count += 1;
+        return count === 1;
+      },
+    });
+    await run.runner.runBatch();
+    expect(run.materializeReference).toHaveBeenCalled();
+    expect(run.revalidateBeforeDispatch).toHaveBeenCalledTimes(2);
+    expect(run.submit).not.toHaveBeenCalled();
+    expect(run.markProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ state: "failed_definitive" }),
+    );
+  });
+
+  it.each([
+    { outputUrls: [], outputCount: 0 },
+    {
+      outputUrls: [
+        "https://files.example/one.png",
+        "https://files.example/two.png",
+      ],
+      outputCount: 2,
+    },
+    { outputUrls: ["https://files.example/one.png"], outputCount: 2 },
+  ])(
+    "rejects a polled reference output envelope before materialization",
+    async ({ outputUrls, outputCount }) => {
+      const run = fixture({
+        executionState: "running",
+        outputUrls,
+        outputCount,
+      });
+      await run.runner.runBatch();
+      expect(run.get).toHaveBeenCalled();
+      expect(run.verifyAndStore).not.toHaveBeenCalled();
+      expect(run.markProvider).toHaveBeenCalledWith(
+        expect.objectContaining({ state: "failed_definitive" }),
+      );
+    },
+  );
 });
 
 describe("Brand Billing quote retry", () => {

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -11,6 +11,10 @@ import {
 } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as dbSchema from "@/lib/db/schema";
+import {
+  requireServiceWorkspaceInTransaction,
+  serviceCapabilityForCli,
+} from "@/lib/jobs/service";
 import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
 import { createBillingIdentityRuntime } from "@/modules/billing/infrastructure/identity-runtime";
 import { BrandService } from "@/modules/brand/application/brand-service";
@@ -32,12 +36,23 @@ import {
   userId,
   type WorkspaceId,
 } from "@/modules/identity/domain/ids";
-import { createGenerationService } from "../application/generation-jobs";
+import {
+  createGenerationRunner,
+  createGenerationService,
+} from "../application/generation-jobs";
 import type { CreativeTransaction } from "../domain/contracts";
+import { appendCreativeAudit } from "./audit";
+import { createBrandReferenceImageMaterializer } from "./brand-reference-image-materializer";
 import { creativeSqlStatement } from "./drizzle-sql-bridge";
 import { createPostgresGenerationAccess } from "./generation-access";
 import { createGenerationBillingAdapter } from "./generation-billing-adapter";
+import type { CreativeSql } from "./postgres-creative-repository";
 import { createPostgresGenerationRepository } from "./postgres-generation-repository";
+import {
+  PINNED_BRAND_REFERENCE_MODEL_KEY,
+  PINNED_BRAND_REFERENCE_MODEL_VERSION,
+} from "./providers/brand-image-reference";
+import { ReplicateGenerationProvider } from "./providers/replicate-provider";
 
 const migrationPaths = [
   "0000_create_users.sql",
@@ -632,6 +647,276 @@ describe.skipIf(!enabled)(
       );
       expect(operations).toHaveLength(1);
       expect(jobs).toEqual([]);
+    });
+
+    it("dispatches an authorized captured image through real preparation and worker persistence without persisting private bytes", async () => {
+      if (!connection || !appDb || !brandService)
+        throw new Error("Native fixture unavailable");
+      vi.stubEnv(
+        "INTERNAL_JOB_TOKEN",
+        "native-brand-image-worker-token-more-than-32-chars",
+      );
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+      try {
+        const capability = serviceCapabilityForCli("creative.jobs.run");
+        const imageId = randomUUID();
+        const bytes = Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE2kAAAAASUVORK5CYII=",
+          "base64",
+        );
+        const checksum = createHash("sha256").update(bytes).digest("hex");
+        const profile = await brandService.getProfile(workspaceId);
+        const [storedProfile] = await connection.unsafe<{ id: string }[]>(
+          "SELECT id FROM brand_profiles WHERE workspace_id=$1",
+          [workspaceId],
+        );
+        if (!storedProfile) throw new Error("Expected existing Brand fixture");
+        // Controlled producer output, not upload/decoder acceptance. Capture and consumer work below are real.
+        await connection.unsafe(
+          `INSERT INTO creative_media(id,workspace_id,created_by,object_key,storage_version,context,declared_bytes,byte_size,mime,checksum_sha256,width,height,status,upload_state,quota_state,expires_at)
+           VALUES($1,$2,$3,$4,'native-reference-v1','custom',$5,$5,'image/png',$6,1,1,'ready','complete','committed',now()+interval '1 day')`,
+          [
+            imageId,
+            workspaceId,
+            actorId,
+            `fixture/private/${imageId}`,
+            bytes.length,
+            checksum,
+          ],
+        );
+        await connection.unsafe(
+          `INSERT INTO brand_media_links(workspace_id,profile_id,asset_id,asset_version,usage,ordinal)
+           VALUES($1,$2,$3,'1','general_photo',0)`,
+          [workspaceId, storedProfile.id, imageId],
+        );
+        const auditTx = (tx: AppTx, context: WorkspaceContext) =>
+          creativeTransaction(tx, context, (event) =>
+            appendCreativeAudit(tx, {
+              ...event,
+              workspaceId: context.workspaceId,
+              actorId: context.actor.userId,
+            }),
+          );
+        const workerSql: CreativeSql = {
+          async unsafe<T extends Record<string, unknown>>(
+            statement: string,
+            values: readonly unknown[] = [],
+          ) {
+            return rows<T>(
+              await appDb!.execute(creativeSqlStatement(statement, values)),
+            );
+          },
+          begin: (run) =>
+            appDb!.transaction((tx) =>
+              run(auditTx(tx, { workspaceId, actor, role: "member" })),
+            ),
+          withServiceWorkspace: (scope, initiator, run) =>
+            appDb!.transaction(async (tx) => {
+              const context = await requireServiceWorkspaceInTransaction(
+                tx,
+                capability,
+                { workspaceId: scope, initiatorUserId: initiator },
+                "member",
+              );
+              expect(initiator).toBe(actorId);
+              return run(
+                auditTx(tx, {
+                  workspaceId: context.workspaceId,
+                  actor,
+                  role: context.role,
+                }),
+              );
+            }),
+        };
+        const readImmutable = vi.fn(async () => new Uint8Array(bytes));
+        const imageMaterializer = createBrandReferenceImageMaterializer({
+          sql: workerSql,
+          storage: { readImmutable },
+          probe: {
+            inspect: async () => ({
+              kind: "image",
+              mime: "image/png",
+              width: 1,
+              height: 1,
+            }),
+          },
+        });
+        const referenceImages = {
+          canPrepare: imageMaterializer.canPrepare,
+          materialize: (command: { jobId: string; leaseToken: string }) =>
+            imageMaterializer.materialize({ ...command, capability }),
+        };
+        const billingIdentity = createBillingIdentityRuntime({
+          database: () => appDb!,
+          actor: async () => actor,
+        });
+        const billing = createGenerationBillingAdapter(
+          createBillingConsumerRuntime({ identity: billingIdentity.consumer }),
+        );
+        const repository = createPostgresGenerationRepository(workerSql);
+        const access = createPostgresGenerationAccess(workerSql);
+        const imageService = createGenerationService({
+          repository,
+          access,
+          billing,
+          referenceImages,
+          capabilities: {
+            resolve: async () => ({
+              enabled: true,
+              version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+            }),
+          },
+        });
+        const quote = await withAuthorizedRepeatableRead(
+          actor,
+          workspaceId,
+          async (tx, context) => {
+            const bound = auditTx(tx, context);
+            const prepared = await imageService.prepareQuote({
+              tx: bound,
+              workspaceId,
+              actorId,
+              idempotencyKey: randomUUID(),
+              request: {
+                operation: "image",
+                formatKey: "ai",
+                modeKey: "ai:image",
+                model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+                prompt: "Show the approved product reference.",
+                options: { aspectRatio: "16:9", seed: 7 },
+                brandRef: {
+                  id: workspaceId,
+                  version: String(profile.revision),
+                },
+                inspiration: [],
+                media: [],
+                sets: [],
+              },
+            });
+            const issued = await imageService.issueQuote(prepared, bound);
+            const persisted = await imageService.persistQuote(bound, issued);
+            if ("preparationError" in persisted)
+              throw new Error("Image preparation not persisted");
+            return persisted;
+          },
+        );
+        const approved = await withAuthorizedRepeatableRead(
+          actor,
+          workspaceId,
+          (tx, context) =>
+            imageService.approve({
+              tx: auditTx(tx, context),
+              workspaceId,
+              actorId,
+              quoteId: quote.quoteId,
+              approved: true,
+              idempotencyKey: randomUUID(),
+            }),
+        );
+        const jobId = approved.jobId;
+        const [before] = await connection.unsafe<
+          {
+            input_snapshot: Record<string, unknown>;
+            input_hash: string;
+            capability_version: string;
+          }[]
+        >(
+          "SELECT j.input_snapshot,j.input_hash,q.capability_version FROM creative_jobs j JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id WHERE j.id=$1",
+          [jobId],
+        );
+        expect(before.capability_version).toBe(
+          PINNED_BRAND_REFERENCE_MODEL_VERSION,
+        );
+        expect(JSON.stringify(before.input_snapshot)).not.toContain(
+          "data:image/",
+        );
+        const transport = vi.fn<typeof fetch>(
+          async () =>
+            new Response(
+              JSON.stringify({
+                id: "native-reference-prediction",
+                status: "starting",
+              }),
+              { headers: { "content-type": "application/json" } },
+            ),
+        );
+        const provider = new ReplicateGenerationProvider({
+          apiToken: "controlled-native-test-token",
+          manualUncertaintyReconciliation: true,
+          models: [
+            {
+              key: PINNED_BRAND_REFERENCE_MODEL_KEY,
+              version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+              operation: "image",
+              allowBrandReference: true,
+              allowedOptionKeys: ["aspect_ratio", "seed"],
+            },
+          ],
+          fetch: transport,
+        });
+        const quotaId = randomUUID();
+        // Output capacity is an explicit controlled boundary; this does not claim Pilot settlement.
+        const runner = createGenerationRunner({
+          repository: {
+            ...repository,
+            getDueWork: async (limit) =>
+              (await repository.getDueWork(20))
+                .filter((work) => work.jobId === jobId)
+                .slice(0, limit),
+          },
+          access,
+          billing,
+          referenceImages,
+          outputQuota: {
+            lookup: async () => ({ state: "held", reservationId: quotaId }),
+            reserve: async () => ({ id: quotaId }),
+            commit: async () => {},
+            release: async () => {},
+          },
+          providerFor: () => provider,
+          materializer: {
+            verifyAndStore: async () => {
+              throw new Error("Provider output is not complete");
+            },
+          },
+        });
+        await runner.runBatch(1);
+        expect(transport).toHaveBeenCalledTimes(1);
+        expect(readImmutable).toHaveBeenCalledTimes(1);
+        const submitted = JSON.parse(
+          String(transport.mock.calls[0]?.[1]?.body),
+        );
+        expect(submitted.version).toBe(PINNED_BRAND_REFERENCE_MODEL_VERSION);
+        expect(submitted.input.input_image).toBe(
+          `data:image/png;base64,${bytes.toString("base64")}`,
+        );
+        expect(submitted.input.aspect_ratio).toBe("16:9");
+        expect(submitted.input.seed).toBe(7);
+        expect(submitted.input.prompt).toContain(profile.fields.name?.value);
+        const [after] = await connection.unsafe<
+          {
+            input_snapshot: Record<string, unknown>;
+            input_hash: string;
+            execution_state: string;
+            output_quota_bytes: string;
+          }[]
+        >(
+          "SELECT input_snapshot,input_hash,execution_state,output_quota_bytes::text FROM creative_jobs WHERE id=$1",
+          [jobId],
+        );
+        expect(after.input_snapshot).toEqual(before.input_snapshot);
+        expect(after.input_hash).toBe(before.input_hash);
+        expect(after.execution_state).toBe("running");
+        expect(after.output_quota_bytes).toBe("10485760");
+        expect(JSON.stringify(after.input_snapshot)).not.toContain(
+          "data:image/",
+        );
+        expect(JSON.stringify(after.input_snapshot)).not.toContain(
+          "fixture/private/",
+        );
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
   },
 );

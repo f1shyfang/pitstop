@@ -3,6 +3,12 @@ import {
   PROVIDER_INPUT_JSON_MAX,
   PROVIDER_INPUT_STRING_MAX,
 } from "./brand-context";
+import {
+  isPinnedBrandReferenceModel,
+  PINNED_BRAND_REFERENCE_MODEL_KEY,
+  PINNED_BRAND_REFERENCE_MODEL_VERSION,
+  validateProviderReferenceImage,
+} from "./brand-image-reference";
 import type {
   GenerationProvider,
   ProviderArtifactDownload,
@@ -27,6 +33,8 @@ export type ReplicateModelConfig = {
   promptField?: string;
   /** Only explicitly listed model-specific options can reach the provider. */
   allowedOptionKeys?: readonly string[];
+  /** Explicit opt-in; only the named pinned image model can enable this. */
+  allowBrandReference?: boolean;
 };
 
 export type ReplicateProviderConfig = {
@@ -85,6 +93,8 @@ export class ReplicateGenerationProvider implements GenerationProvider {
         entry.key === input.model && entry.operation === input.operation,
     );
     if (!model) return snapshot("unknown", undefined, "MODEL_NOT_CONFIGURED");
+    if (input.brandReferenceImage && !isPinnedBrandReferenceModel(model))
+      return snapshot("failed", undefined, "BRAND_REFERENCE_UNSUPPORTED");
     const prompt = assembleBrandPrompt(input.prompt, input.brandContext);
     if (
       !isBoundedText(input.clientReference, 200) ||
@@ -93,9 +103,49 @@ export class ReplicateGenerationProvider implements GenerationProvider {
       return snapshot("failed", undefined, "INVALID_PROVIDER_INPUT");
     }
 
-    const inputBody: Record<string, unknown> = { ...(input.options ?? {}) };
+    const modelOptions: Record<string, unknown> = { ...(input.options ?? {}) };
+    if (isPinnedBrandReferenceModel(model)) {
+      const hasPublicAspectRatio = Object.hasOwn(modelOptions, "aspectRatio");
+      const hasProviderAspectRatio = Object.hasOwn(
+        modelOptions,
+        "aspect_ratio",
+      );
+      if (
+        (hasPublicAspectRatio && hasProviderAspectRatio) ||
+        Object.keys(modelOptions).some(
+          (key) =>
+            key !== "aspectRatio" && key !== "aspect_ratio" && key !== "seed",
+        )
+      )
+        return snapshot("failed", undefined, "INVALID_PROVIDER_INPUT");
+      const aspectRatio = hasPublicAspectRatio
+        ? modelOptions.aspectRatio
+        : modelOptions.aspect_ratio;
+      if (
+        aspectRatio !== undefined &&
+        aspectRatio !== "9:16" &&
+        aspectRatio !== "1:1" &&
+        aspectRatio !== "16:9"
+      )
+        return snapshot("failed", undefined, "INVALID_PROVIDER_INPUT");
+      if (
+        modelOptions.seed !== undefined &&
+        (!Number.isSafeInteger(modelOptions.seed) ||
+          Number(modelOptions.seed) < 0 ||
+          Number(modelOptions.seed) > 2_147_483_647)
+      )
+        return snapshot("failed", undefined, "INVALID_PROVIDER_INPUT");
+      if (hasPublicAspectRatio) {
+        modelOptions.aspect_ratio = modelOptions.aspectRatio;
+        delete modelOptions.aspectRatio;
+      }
+    }
+    const inputBody: Record<string, unknown> = { ...modelOptions };
     const promptField = model.promptField ?? "prompt";
-    if (input.options && Object.hasOwn(input.options, promptField))
+    if (
+      Object.hasOwn(modelOptions, promptField) ||
+      Object.hasOwn(modelOptions, "input_image")
+    )
       return snapshot("failed", undefined, "INVALID_PROVIDER_INPUT");
     inputBody[promptField] = prompt;
     if (
@@ -105,6 +155,16 @@ export class ReplicateGenerationProvider implements GenerationProvider {
       )
     )
       return snapshot("failed", undefined, "INVALID_PROVIDER_INPUT");
+
+    if (input.brandReferenceImage) {
+      const validated = validateProviderReferenceImage(
+        input.brandReferenceImage,
+      );
+      if (!validated)
+        return snapshot("failed", undefined, "INVALID_BRAND_REFERENCE_IMAGE");
+      // Reference media has a separate bound from the textual prompt/options.
+      inputBody.input_image = validated.dataUri;
+    }
 
     let response: Response;
     try {
@@ -139,7 +199,7 @@ export class ReplicateGenerationProvider implements GenerationProvider {
     if (!body || typeof body.id !== "string" || body.id.length > 200) {
       return snapshot("unknown", undefined, "SUBMIT_RESPONSE_UNREADABLE");
     }
-    return mapPrediction(body);
+    return mapPrediction(body, input.brandReferenceImage ? 1 : MAX_OUTPUT_URLS);
   }
 
   async get(
@@ -266,6 +326,19 @@ export function createReplicateProviderFromEnv(
       allowedOptionKeys: parseCsv(env.CREATIVE_REPLICATE_VIDEO_OPTION_KEYS),
     });
   }
+  if (
+    env.CREATIVE_REPLICATE_BRAND_REFERENCE_ENABLED === "enabled" &&
+    env.REPLICATE_API_TOKEN?.trim() &&
+    env.CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION === "enabled"
+  ) {
+    models.push({
+      key: PINNED_BRAND_REFERENCE_MODEL_KEY,
+      operation: "image",
+      version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+      allowedOptionKeys: ["aspect_ratio", "seed"],
+      allowBrandReference: true,
+    });
+  }
   return new ReplicateGenerationProvider({
     apiToken: env.REPLICATE_API_TOKEN,
     manualUncertaintyReconciliation:
@@ -313,30 +386,39 @@ async function readJson(
   }
 }
 
-function mapPrediction(body: Record<string, unknown>): ProviderJobSnapshot {
+function mapPrediction(
+  body: Record<string, unknown>,
+  maxOutputUrls = MAX_OUTPUT_URLS,
+): ProviderJobSnapshot {
   const id =
     typeof body.id === "string" && body.id.length <= 200 ? body.id : undefined;
   const status = body.status;
   if (status === "starting") return snapshot("accepted", id);
   if (status === "processing") return snapshot("running", id);
-  if (status === "succeeded")
-    return snapshot(
-      "succeeded",
-      id,
-      undefined,
-      undefined,
-      extractHttpsUrls(body.output),
-    );
+  if (status === "succeeded") {
+    const outputs = extractHttpsOutputs(body.output);
+    if (outputs.count > maxOutputUrls)
+      return snapshot("failed", id, "PROVIDER_OUTPUT_LIMIT_EXCEEDED");
+    return {
+      ...snapshot("succeeded", id, undefined, undefined, outputs.urls),
+      outputCount: outputs.count,
+    };
+  }
   if (status === "failed")
     return snapshot("failed", id, "PROVIDER_GENERATION_FAILED");
   if (status === "canceled") return snapshot("canceled", id);
   return snapshot("unknown", id, "PROVIDER_STATUS_UNRECOGNIZED");
 }
 
-function extractHttpsUrls(value: unknown): string[] {
+function extractHttpsOutputs(value: unknown): {
+  urls: string[];
+  count: number;
+} {
   const urls: string[] = [];
+  const uniqueUrls = new Set<string>();
+  let count = 0;
   const visit = (item: unknown, depth: number): void => {
-    if (urls.length >= MAX_OUTPUT_URLS || depth > 8) return;
+    if (count >= MAX_OUTPUT_URLS + 1 || depth > 8) return;
     if (typeof item === "string") {
       try {
         const url = new URL(item);
@@ -345,7 +427,12 @@ function extractHttpsUrls(value: unknown): string[] {
           url.username === "" &&
           url.password === ""
         ) {
-          urls.push(url.toString());
+          count += 1;
+          const canonical = url.toString();
+          if (!uniqueUrls.has(canonical) && urls.length < MAX_OUTPUT_URLS) {
+            uniqueUrls.add(canonical);
+            urls.push(canonical);
+          }
         }
       } catch {}
     } else if (Array.isArray(item)) {
@@ -356,7 +443,7 @@ function extractHttpsUrls(value: unknown): string[] {
     }
   };
   visit(value, 0);
-  return [...new Set(urls)].slice(0, MAX_OUTPUT_URLS);
+  return { urls, count };
 }
 
 function snapshot(
@@ -382,6 +469,8 @@ function isValidModelConfig(value: ReplicateModelConfig): boolean {
       /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(value.key) &&
       (value.operation === "image" || value.operation === "video") &&
       /^[a-f0-9]{64}$/i.test(value.version) &&
+      (value.allowBrandReference !== true ||
+        isPinnedBrandReferenceModel(value)) &&
       (!value.promptField ||
         /^[a-z][a-z0-9_]{0,79}$/i.test(value.promptField)) &&
       (value.allowedOptionKeys ?? []).every(
