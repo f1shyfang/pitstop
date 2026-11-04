@@ -30,4 +30,4 @@ Before adding GET, the bound POST→GET→PATCH→GET regression failed at the G
 
 ## Throughput status
 
-The blocking baseline and implementation checks are complete. The independent contract suite and root-owned full CI, stack integration, and merge checks remain in progress outside this implementation scope.
+The blocking baseline and implementation checks are complete. The independent contract suite and root-owned integration checks subsequently passed; see report.md. PR68 is merged and PR71 is draft, with its new-head CI/build pending.

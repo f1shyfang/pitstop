@@ -1,6 +1,6 @@
 # Backend draft detail verification
 
-Status: VERIFIED locally; draft PR publication pending. New-head CI and production build remain pending.
+Status: VERIFIED locally; published as draft PR71 (https://github.com/f1shyfang/fastlane-proj/pull/71). New-head CI and production build remain pending.
 
 This increment adds authenticated GET for the existing draft detail path, restoring persisted caption and revision after reload. A matching current snapshot supplies reviewed content; missing current snapshot with older snapshot history fails closed. Snapshot-free exact saved content may be read without promising PATCH eligibility. No writer policy, schema, UI, provider or production change is included.
 
@@ -26,8 +26,8 @@ Root direct Node24 run passed214 tests in30 files, with14 native tests skipped a
 
 Next type generation and TypeScript passed (root-types.log). Full web Biome passed945 files with727 existing warnings and26 infos (root-lint.log). Root corrected formatting in five newly edited files after the first lint run. Log copies trim trailing whitespace only. Generated next-env.d.ts was restored. No dependency installation was performed.
 
-Independent gpt-6.1-sol reviewer passed source/tests atd81cda67 and confirmed the subsequent formatting-only changes. Rebase onto00cbfc50 produced identical content (a5740d8e versus a16e8742). Reviewer artifact audit is pending. Canonical constraints prevent malformed snapshot-caption fixtures; reachable missing-current-history and infinity-date cases prove fail-closed behavior, while unreachable malformed snapshot values receive source review rather than an invented runtime claim.
+Independent gpt-6.1-sol reviewer passed source/tests atd81cda67 and confirmed the subsequent formatting-only changes. Rebase onto00cbfc50 produced identical content (a5740d8e versus a16e8742). Independent gpt-6.1-sol artifact audit passed with notes atad6eae07. Canonical constraints prevent malformed snapshot-caption fixtures; reachable missing-current-history and infinity-date cases prove fail-closed behavior, while unreachable malformed snapshot values receive source review rather than an invented runtime claim.
 
 ## Review and remaining work
 
-High privacy rigor used an approved design, separate implementation and contract-test ownership, a real failing baseline, independent source review, and root regression gates. No browser, live Clerk, provider, deployment, or new native-database acceptance is claimed. Current-member admission is exercised with real database fixtures and an external identity stub. The next PR remains draft; its own CI/build must pass before any later merge.
+High privacy rigor used an approved design, separate implementation and contract-test ownership, a real failing baseline, independent source review, and root regression gates. No browser, live Clerk, provider, deployment, or new native-database acceptance is claimed. Current-member admission is exercised with real database fixtures and an external identity stub. PR71 remains draft; its own CI/build must pass before any later merge.

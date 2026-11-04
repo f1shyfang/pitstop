@@ -9,9 +9,9 @@ Done predicate: current member can reload persisted draft content/revision and r
 - [x] Independent design judgment; fix exact response/authority contract.
 - [x] Implement with failing reload regression and parallel boundary tests.
 - [x] Verify integrated Publishing/migration regressions, full lint and typegen/tsc.
-- [ ] Independent source/evidence review.
+- [x] Independent source/evidence review.
 - [x] Merge PR68 only after exact-head CI and shipping PASS.
-- [ ] Rebase onto confirmed main merge and publish next draft PR.
+- [x] Rebase onto confirmed main merge and publish draft PR71.
 
 Root owns PR68shipping, integration and this trail. Implementation and boundary tests will have separate file/worktree ownership. Original dirty /Users/mf/dev/fastlane-proj remains untouched. Existing deps/directNode24 only; no pnpm install. Rebased from9e549f03 onto confirmed68squash merge00cbfc50 with identical content. No nativeDB needed unless selected semantics introduce unproven concurrent-write behavior. No live Clerk/browser/provider acceptance is implied by fixture tests. New worktree is sparse, excluding tracked vods_to_process videos to avoid duplication after a disk limit; source/history remains in Git.
 
