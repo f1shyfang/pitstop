@@ -265,11 +265,18 @@ const native = describe.skipIf(!connectionString)(
           create("concurrent-a@example.test"),
           create("concurrent-b@example.test"),
         ]);
-        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-        expect(results.filter((result) => result.status === "rejected")).toEqual([
+        expect(
+          results.filter((result) => result.status === "fulfilled"),
+        ).toHaveLength(1);
+        expect(
+          results.filter((result) => result.status === "rejected"),
+        ).toEqual([
           expect.objectContaining({
             status: "rejected",
-            reason: expect.objectContaining({ code: "RATE_LIMITED", status: 429 }),
+            reason: expect.objectContaining({
+              code: "RATE_LIMITED",
+              status: 429,
+            }),
           }),
         ]);
         const [count] = await db`

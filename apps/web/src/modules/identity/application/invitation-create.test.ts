@@ -690,9 +690,14 @@ describe("createInvitation membership verification", () => {
 
     expect(
       (
-        await createInvitation(f.actor, f.workspaceId, "invite-0@example.test", {
-          hasVerifiedMemberEmail: reader,
-        })
+        await createInvitation(
+          f.actor,
+          f.workspaceId,
+          "invite-0@example.test",
+          {
+            hasVerifiedMemberEmail: reader,
+          },
+        )
       ).outcome,
     ).toBe("existing_pending");
     reader.mockResolvedValueOnce(true);
