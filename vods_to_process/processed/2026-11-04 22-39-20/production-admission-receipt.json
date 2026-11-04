@@ -1,0 +1,22 @@
+{
+  "workspaceId": "1ef5a137-d66c-5ffc-a4a4-b6aad641f5d1",
+  "workspaceName": "X post library",
+  "sourceId": "1cdf4ce2-85a3-5379-8610-3a1d4cb378d8",
+  "corpusKey": "x-20261104-223920-complete-v1",
+  "sourceSha256": "1cb4128b918f8dc28262af138ba9fe868fa9006cf2f78589432325bf723527be",
+  "imported": 151,
+  "indexed": 151,
+  "eligible": 151,
+  "libraryEligible": 384,
+  "embeddingModel": "text-embedding-3-small",
+  "embeddingDimensions": 1536,
+  "storage": "Private slowlane-datasets R2 bucket; source readback hash verified before admission",
+  "admission": "User-authorized dataset use; automated extraction and author claims remain unverified",
+  "validation": {
+    "productionEligibility": "All 151 pass Relay generation eligibility",
+    "keywordMatches": 2,
+    "keywordQuery": "codex sydney",
+    "liveAnswer": "Not verified: validation runner stopped during production workspace lock contention"
+  },
+  "verifiedAt": "2026-11-04T12:41:10.483Z"
+}

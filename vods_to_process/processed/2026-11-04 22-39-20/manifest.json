@@ -1,0 +1,35 @@
+{
+  "source": "2026-11-04 22-39-20_posts_only.mp4",
+  "originalSource": "2026-11-04 22-39-20.mp4",
+  "crop": {
+    "x": 106,
+    "y": 118,
+    "width": 702,
+    "height": 1286
+  },
+  "durationSeconds": 612.566667,
+  "sampling": "1 fps; skip near-identical consecutive frames (mean grayscale thumbnail difference < 4)",
+  "selectedFrames": 378,
+  "observations": 424,
+  "distinctRecords": 358,
+  "complete": 151,
+  "partial": 206,
+  "unreadable": 1,
+  "externalCallsThisRun": 57,
+  "models": {
+    "vision": "gpt-5.4-mini",
+    "classification": "gpt-5.4-mini"
+  },
+  "reviewState": "needs_review",
+  "deduplication": "Exact normalized body + author/handle + post type + completeness + relationship; combine frame evidence, no fuzzy merge",
+  "createdAt": "2026-11-04T12:25:11.566Z",
+  "validation": "Cropped video fully decoded; complete JSONL passed repository parseCorpus; unique record IDs, review states, metric nulls, and all frame references checked.",
+  "limitations": [
+    "Automatic extraction, not human verified.",
+    "One-second sampling can miss brief content.",
+    "Only exact normalized duplicates are consolidated; near duplicates may remain.",
+    "Partial observations are retained but excluded from the complete-post file.",
+    "Invalid bounding boxes were replaced with null; unknown metric values were replaced with null; empty bodies and article previews were prevented from being marked complete."
+  ],
+  "callAccountingNote": "externalCallsThisRun counts only the final resumed run; earlier attempts also used API calls."
+}
