@@ -31,6 +31,29 @@ it("has no usage for a user without a library", async () => {
   expect(await relayUsage("outsider")).toBeNull();
   expect(service.usage).not.toHaveBeenCalled();
 });
+it("preserves the original library budget when a newer library sorts first", async () => {
+  service.workspaces.mockResolvedValue([
+    {
+      id: "new",
+      name: "LinkedIn",
+      has_corpus: true,
+      first_corpus_at: "2026-11-04T13:25:00Z",
+    },
+    {
+      id: "original",
+      name: "X",
+      has_corpus: true,
+      first_corpus_at: "2026-10-30T10:08:00Z",
+    },
+  ]);
+  service.usage.mockResolvedValue({ used: 35, limit: 250, remaining: 215 });
+  expect(await relayUsage("owner")).toMatchObject({
+    workspaceName: "X",
+    used: 35,
+    remaining: 215,
+  });
+  expect(service.usage).toHaveBeenCalledWith("owner", "original");
+});
 it("treats disabled datasets as absent and propagates actual failures", async () => {
   factory.mockImplementation(() => {
     throw new DatasetError("DATASETS_DISABLED", 503, "Disabled");
