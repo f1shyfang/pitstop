@@ -384,8 +384,15 @@ try {
 
   phase = "open Brand photos page";
   await page.goto(`${state.url}/brand/photos`);
+  const mediaSection = page
+    .locator("section.surface.section-space")
+    .filter({ hasText: "Upload files and assign each a purpose." });
+  await expect(mediaSection).toHaveCount(1);
   await expect(
-    page.getByRole("heading", { name: "Photos and videos", exact: true }),
+    mediaSection.getByRole("heading", {
+      name: "Photos and videos",
+      exact: true,
+    }),
   ).toBeVisible();
   const creativeListResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
