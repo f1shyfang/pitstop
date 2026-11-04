@@ -5700,7 +5700,10 @@
           "Two lifetime actor slots: replay at cap, concurrent enrollments, revoked/transferred/deleted tombstone permanence and no regrant/reset."
         ],
         "acceptanceQualification": "Pure contracts currently do not implement these flows; no paid subscription or financial funding is seeded."
-      }
+      },
+      "remaining_verification_notes": [
+        "Workspace creation UI settings.tsx:create currently generates operationId per click. Before accepting complete create/retry workflow, reproduce uncertain-response retry: same user intent must not create another workspace/consume another permanent slot. Native exact-key replay does not establish client key retention. Bounded UI ownership/reproduction is queued after current backend increment; this is not permission to alter auth/session fences."
+      ]
     },
     {
       "id": "Pilot-G02",
