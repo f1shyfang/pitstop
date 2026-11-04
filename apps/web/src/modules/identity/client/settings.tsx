@@ -212,8 +212,10 @@ export function IdentityAccount() {
 
 export function IdentityWorkspaces({
   notify,
+  initialCreating = false,
 }: {
   notify: (message: string) => void;
+  initialCreating?: boolean;
 }) {
   const identity = useWorkspace();
   const selectedWorkspaceId = identity.selectedWorkspace?.id ?? null;
@@ -240,7 +242,7 @@ export function IdentityWorkspaces({
   const editing = detailsReady && editingScope === scopeKey;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(initialCreating);
   const [newName, setNewName] = useState("");
   useEffect(() => {
     setDetail(null);

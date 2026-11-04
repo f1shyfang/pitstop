@@ -274,7 +274,7 @@ export async function corpusStats(
 ): Promise<CorpusSummary> {
   z.uuid().parse(sourceId);
   z.uuid().parse(workspaceId);
-  return service.scope(user, workspaceId, "consumer", async (db) => {
+  return service.readScope(user, workspaceId, "consumer", async (db) => {
     const original = await source(db, workspaceId, sourceId);
     const [count] = await db.query(
       "SELECT count(DISTINCT p.id)::int AS n FROM dataset_posts p JOIN dataset_evidence e ON e.post_id=p.id AND e.workspace_id=p.workspace_id WHERE p.workspace_id=$1 AND e.recording_id=$2 AND p.deleted_at IS NULL",

@@ -15,6 +15,7 @@ import {
   useWorkspace,
   type WorkspaceState,
 } from "@/components/providers/workspace-provider";
+import { IdentityWorkspaces } from "@/modules/identity/client/settings";
 import { HomeSummary } from "@/modules/performance/client/HomeSummary";
 import {
   idempotencyKey,
@@ -328,6 +329,18 @@ export default function Slowlane() {
             setDark={setDark}
             notify={notify}
           />
+        ) : identity.status === "ready" &&
+          identity.actor &&
+          path === "/home/new" ? (
+          <section className="section-space">
+            <h1>Set up your workspace</h1>
+            <p>Create a workspace to start chatting with Relay.</p>
+            <IdentityWorkspaces
+              key={identity.actor.id}
+              notify={notify}
+              initialCreating
+            />
+          </section>
         ) : identity.status === "ready" &&
           identity.actor &&
           (path === "/settings/account" || path === "/settings/workspaces") ? (
