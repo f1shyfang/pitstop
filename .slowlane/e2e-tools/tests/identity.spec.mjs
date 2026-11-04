@@ -13,6 +13,31 @@ async function users() {
 	return JSON.parse(await readFile(resolve(process.cwd(), '.private/clerk-users.json'), 'utf8')).users
 }
 
+async function userForPurpose(purpose) {
+	const records = await users()
+	if (new Set(records.map((user) => user.userId)).size !== records.length) {
+		throw new Error('Recorded Clerk fixture subjects must be distinct.')
+	}
+	const matches = records.filter((user) => user.purpose === purpose)
+	if (matches.length !== 1 || typeof matches[0].userId !== 'string') {
+		throw new Error(`Expected exactly one recorded Clerk fixture for purpose ${purpose}.`)
+	}
+	return matches[0]
+}
+
+async function createWorkspaceInUi(page, name) {
+	await page.goto('/settings/workspaces')
+	const section = page.locator('section').filter({
+		has: page.getByRole('heading', { name: 'Your workspaces', exact: true }),
+	})
+	await page.getByRole('button', { name: 'New workspace', exact: true }).click()
+	await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+	await page.getByRole('button', { name: 'Create workspace', exact: true }).click()
+	const row = section.locator('.info-row').filter({ has: page.getByText(name, { exact: true }) })
+	await expect(row.getByRole('button', { name: 'Current workspace', exact: true })).toBeVisible()
+	return expectOk(await browserApi(page, '/api/identity/me'), 'read selected workspace')
+}
+
 async function signIn(page, user) {
 	loadAppEnvironment()
 	await setupClerkTestingToken({ page })
@@ -185,7 +210,7 @@ function captureSafePageFailures(page) {
 }
 
 test('bootstrap, workspace lifecycle, selection, persisted preferences, and signout', async ({ page }) => {
-	const [owner] = await users()
+	const owner = await userForPurpose('identity-lifecycle-owner')
 	await signIn(page, owner)
 
 	const firstWorkspaceName = `E2E first workspace ${crypto.randomUUID().slice(0, 8)}`
@@ -258,34 +283,39 @@ test('bootstrap, workspace lifecycle, selection, persisted preferences, and sign
 })
 
 test('a separate signed-in actor cannot read or rename another actor workspace', async ({ browser }) => {
-	const [owner, other] = await users()
+	const owner = await userForPurpose('identity-isolation-owner')
+	const other = await userForPurpose('identity-isolation-outsider')
+	if (owner.userId === other.userId) throw new Error('Isolation fixtures must use distinct Clerk subjects.')
 	const ownerContext = await browser.newContext()
-	const ownerPage = await ownerContext.newPage()
-	await signIn(ownerPage, owner)
-	await expectOk(await browserApi(ownerPage, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'owner bootstrap')
-	const operationId = crypto.randomUUID()
-	const created = await expectOk(await browserApi(ownerPage, '/api/identity/workspaces', {
-		method: 'POST', data: { name: `Isolation ${operationId.slice(0, 8)}`, operationId },
-	}), 'create isolation workspace')
-	const workspaceId = created.workspace.id
-
 	const otherContext = await browser.newContext()
-	const otherPage = await otherContext.newPage()
-	await signIn(otherPage, other)
-	await expectOk(await browserApi(otherPage, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'other bootstrap')
-	const read = await browserApi(otherPage, `/api/identity/workspaces/${workspaceId}`)
-	const rename = await browserApi(otherPage, `/api/identity/workspaces/${workspaceId}`, {
-		method: 'PATCH', data: { name: 'Unauthorized', version: 1 },
-	})
-	expect(read.status).toBe(404)
-	expect(rename.status).toBe(404)
-	await ownerContext.close()
-	await otherContext.close()
+	try {
+		const ownerPage = await ownerContext.newPage()
+		await signIn(ownerPage, owner)
+		await expectOk(await browserApi(ownerPage, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'owner bootstrap')
+		const operationId = crypto.randomUUID()
+		const created = await expectOk(await browserApi(ownerPage, '/api/identity/workspaces', {
+			method: 'POST', data: { name: `Isolation ${operationId.slice(0, 8)}`, operationId },
+		}), 'create isolation workspace')
+		const workspaceId = created.workspace.id
+
+		const otherPage = await otherContext.newPage()
+		await signIn(otherPage, other)
+		await expectOk(await browserApi(otherPage, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'other bootstrap')
+		const read = await browserApi(otherPage, `/api/identity/workspaces/${workspaceId}`)
+		const rename = await browserApi(otherPage, `/api/identity/workspaces/${workspaceId}`, {
+			method: 'PATCH', data: { name: 'Unauthorized', version: 1 },
+		})
+		expect(read.status).toBe(404)
+		expect(rename.status).toBe(404)
+	} finally {
+		await Promise.all([ownerContext.close(), otherContext.close()])
+	}
 })
 
 test('owner invites a verified member, member access is limited, and owner revocation takes effect', async ({ browser }) => {
 	test.skip(true, 'Invitation creation, acceptance, member removal, and replay are deferred by the current MVP flow program.')
-	const [owner, member] = await users()
+	const owner = await userForPurpose('identity-membership-owner')
+	const member = await userForPurpose('identity-membership-member')
 	const ownerContext = await browser.newContext()
 	const ownerPage = await ownerContext.newPage()
 	await signIn(ownerPage, owner)
@@ -355,15 +385,26 @@ test('owner invites a verified member, member access is limited, and owner revoc
 })
 
 test('authenticated workspace switch and domain pages load scoped read views', async ({ page }) => {
-	const [owner] = await users()
+	const owner = await userForPurpose('identity-domain-reads-owner')
 	await signIn(page, owner)
 	const { failures, deferredCommercialRequests, billingSummaryDiagnostics, settleBillingSummaryDiagnostics } = captureSafePageFailures(page)
+	const runId = crypto.randomUUID().slice(0, 8)
+	const currentName = `Domain read current ${runId}`
+	const otherName = `Domain read other ${runId}`
+	const currentActor = await createWorkspaceInUi(page, currentName)
+	await createWorkspaceInUi(page, otherName)
+	const workspaceSelector = page.locator('button.workspace-select')
+	await workspaceSelector.click()
+	await page.getByRole('button', { name: currentName, exact: true }).click()
+	await expect(page.getByText(`Switched to ${currentName}`, { exact: true })).toBeVisible()
 	const actor = await expectOk(await browserApi(page, '/api/identity/me'), 'read actor workspace')
 	const workspaces = await expectOk(await browserApi(page, '/api/identity/workspaces'), 'list actor workspaces')
 	const currentWorkspace = workspaces.items.find((item) => item.id === actor.selectedWorkspaceId)
 	const otherWorkspace = workspaces.items.find((item) => item.id !== actor.selectedWorkspaceId)
 	expect(currentWorkspace).toBeTruthy()
 	expect(otherWorkspace).toBeTruthy()
+	expect(currentWorkspace.id).toBe(currentActor.selectedWorkspaceId)
+	expect(otherWorkspace.name).toBe(otherName)
 
 	const brandReadWorkspaceIds = new Set()
 	page.on('request', (request) => {
@@ -377,7 +418,6 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 	await expect(page.getByRole('heading', { name: 'Products', exact: true })).toBeVisible()
 	await expect.poll(() => brandReadWorkspaceIds.has(currentWorkspace.id), { timeout: 15_000 }).toBe(true)
 
-	const workspaceSelector = page.locator('button.workspace-select')
 	await expect(workspaceSelector).toContainText(currentWorkspace.name)
 	await workspaceSelector.click()
 	await page.getByRole('button', { name: otherWorkspace.name, exact: true }).click()

@@ -14,6 +14,18 @@ async function users() {
   ).users
 }
 
+async function userForPurpose(purpose) {
+  const records = await users()
+  if (new Set(records.map((user) => user.userId)).size !== records.length) {
+    throw new Error('Recorded Clerk fixture subjects must be distinct.')
+  }
+  const matches = records.filter((user) => user.purpose === purpose)
+  if (matches.length !== 1 || typeof matches[0].userId !== 'string') {
+    throw new Error(`Expected exactly one recorded Clerk fixture for purpose ${purpose}.`)
+  }
+  return matches[0]
+}
+
 async function signIn(page, user) {
   loadAppEnvironment()
   await setupClerkTestingToken({ page })
@@ -128,7 +140,7 @@ async function createWorkspace(page, name) {
 test(
   'saves Brand profile and offer text, preserves a text product, and isolates workspaces',
   async ({ page }) => {
-    const [owner] = await users()
+    const owner = await userForPurpose('brand-profile-isolation-owner')
     await signIn(page, owner)
 
     const apiFailures = []
@@ -268,7 +280,7 @@ test(
   'saves voice, promotion, pronunciation, website, and archives ' +
     'a text product through the Brand UI',
   async ({ page }) => {
-    const [owner] = await users()
+    const owner = await userForPurpose('brand-knowledge-owner')
     await signIn(page, owner)
 
     const apiFailures = []
