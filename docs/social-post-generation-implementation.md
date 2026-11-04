@@ -1,5 +1,7 @@
 # Social-post generation implementation checkpoint
 
+> Historical implementation checkpoint. Environment observations and verification counts below describe the recorded revision. For current setup and migration guidance, see [local development](development.md) and [architecture](architecture.md). The generation capability endpoint continues to report missing owner integrations.
+
 Date: 2026-10-29, Australia/Sydney.
 
 Authority: [PRD](https://github.com/f1shyfang/fastlane-proj/issues/16),
