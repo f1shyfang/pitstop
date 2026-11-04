@@ -7752,7 +7752,12 @@
         "Brand-B13",
         "Creative-C04",
         "Creative-C05",
-        "Creative-C06"
+        "Creative-C06",
+        "Brand-B02",
+        "Brand-B03",
+        "Brand-B04",
+        "Brand-B05",
+        "Brand-B08"
       ],
       "dependencies": "W01 + real storage/decoder + quota + source revision/context.",
       "next": "Audit merged Brand/Creative changes; open54/60/52/46 historical drafts overlap same files, never overlay stale whole hooks. Complete upload/reload/private preview/recovery and durable real extractor."
@@ -7770,7 +7775,17 @@
         "Planning-P06",
         "Planning-P10",
         "Planning-P11",
-        "Planning-P12"
+        "Planning-P12",
+        "Intelligence-I01",
+        "Intelligence-I02",
+        "Intelligence-I03",
+        "Intelligence-I04",
+        "Intelligence-I09",
+        "Planning-P02",
+        "Planning-P03",
+        "Planning-P04",
+        "Planning-P08",
+        "Planning-P09"
       ],
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief."
