@@ -508,7 +508,8 @@ async function createViaUiWithResponseLoss(name) {
   const failed = failedOutcome.value;
   if (pauseOutcome.kind !== 'actual-200-failed-to-browser' || responseLoss.upstreamStatus !== 200 || !responseLoss.upstreamBodyValidated || !responseLoss.pageDelivery || !failed) throw new Error('The first actual browser request did not prove a committed upstream 200 followed by failed browser delivery.');
   responseLoss.browserRequestFailed = true;
-  await expect(section.getByRole('alert')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible({ timeout: 15_000 });
+  responseLoss.errorNoticeObserved = true;
   await expect(submit).toBeEnabled({ timeout: 15_000 });
   await expect(input).toHaveValue(name, { timeout: 5_000 });
   if (!await input.isVisible() || !await submit.isVisible()) throw new Error('The original workspace create form did not remain available for exact retry.');
