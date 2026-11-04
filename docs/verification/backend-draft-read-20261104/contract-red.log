@@ -75,4 +75,3 @@ TypeError: GET is not a function
       Tests  5 failed (5)
    Start at  22:24:14
    Duration  4.57s (transform 213ms, setup 0ms, import 599ms, tests 3.89s, environment 0ms)
-
