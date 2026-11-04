@@ -195,3 +195,12 @@ PR96 exact97d3 final fresh browser A PASS on16 migrations/zero workspace baselin
 Boundary fresh independent review f75e7ace NEEDS WORK: generation-coupled retry key and acceptedPOST/failedsummary GET causing fresh-key retry loop. Original worker repairs both red-first, retains stable actor/workspace intent separate from stale-attempt fencing, handles ALREADY_RECOVERED with read-only refresh. Report committed; core SQL remains separately incomplete.
 
 Response-loss browser author works only helper in separate MichaelF/backend-workspace-response-loss-20261105 at97d3, no product edits/index/live GO. Reviewed plan uses real upstream200 then browser abort, same UUID retry and exact persisted cardinality, bounded tracked requests and owned cleanup. Does not delay already bounded PR96 merge. Core owns0022 SQL, root metadata; architecture complete, no new scope. User reconfirmed later MVP deferrals.
+
+
+## PR96 merged; recovery SQL ownership transfer
+
+PR96 MERGED3c73281c66225b10406a5506ab9d55d893204d31 from97d3f3bcfcbfa90ca675435af4cfa8eec64ff638 afterall3currentRESTchecksSUCCESS, fresh/native/browsergates. Qualityweb1983pass258skip11TODO; log/tmp/pr96-quality-97d3f3bc-20261105.log. PRbodyupdated. No wholeobligationpromoted.
+
+Core TS typesPASS after actualNexttypegen; fingerprint126ad024c6377aca37df60301dad8e27cc4d352c518fd202328b3a6f55e8619c (refreshfinal). ROOT now exclusivelyowns canonical0022 SQL +pilot-schema.sql mirror +metadata, worker continuesTS/collector/nativeacceptance. SQLdraftgenerator/tmp/build-recovery-migration-20261105.py, headerhelper/tmp/recovery-header-validator-20261105.sql, PARTIALcandidate/tmp/recovery-migration-partial-20261105.sql; no repoSQLwritten/runtested yet. Header/Identity/currentfingerprint/usageprojection drafts only; completeness/entry/generation/archive gates stillrequired. Sourceexistingv1functions mustremainpreserved; latest-applicablemeter pointer insteadglobalheader. Private metadata prep/tmp/mvp-recovery-metadata-20261105 hasoldmeta/config only, no generatedsnapshot.
+
+Boundary1702544e fixescomponentretry3red/21green, but freshindependentreview NEEDSWORK: actualBrand caller key includesstatus/generation and remounts panel, losingintent. Workerresumed caller+tests ownership to reproduce/fix. Response-loss helperreview NEEDSWORK3P2(constvalidreassigned,unhandledretrywaiteronclickfailure,upstreamtimeoutmisrepresentedsettled); authorresumedonlyhelper, nolive/indexGO. Reportscommitted. Researcharchitecturebrief preparedonly, nodesignselection/implementation yet.

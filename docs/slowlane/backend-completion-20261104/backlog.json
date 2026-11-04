@@ -5742,7 +5742,7 @@
         "acceptanceQualification": "Pure contracts currently do not implement these flows; no paid subscription or financial funding is seeded."
       },
       "remaining_verification_notes": [
-        "PR98 merged after independent review and current CI. PR96 final composition97d3 passed native route/client18+failure3, types and fresh real-Clerk browser with16 migrations/default competitor collector; current quality CI pending. Existing-grant recovery core/0022 in progress; boundary review found two retry lifecycle P2 defects under red-first repair. No whole-obligation acceptance yet."
+        "PR96 andPR98 merged after current CI/review/native/browser gates. Existing-grant recovery remains incomplete: root owns forward0022 SQL/mirror/metadata; core author owns TS/collector/native fixtures. Fresh boundary review found actual Brand keyed caller still remounts and loses intent; red-first repair underway. Response-loss helper threeP2 review defects under repair, no live execution."
       ],
       "increment_evidence": [
         {
@@ -5821,6 +5821,19 @@
             "specific native failure stages not exhaustive",
             "recovery workflow unfinished"
           ]
+        },
+        {
+          "pr": 96,
+          "head": "97d3f3bcfcbfa90ca675435af4cfa8eec64ff638",
+          "merge_commit": "3c73281c66225b10406a5506ab9d55d893204d31",
+          "status": "merged_after_independent_review_and_current_head_all_ci_pass",
+          "quality_tests": {
+            "passed": 1983,
+            "skipped": 258,
+            "todo": 11
+          },
+          "evidence": "mvp-workspace-grant-browser-summary-20261105.md",
+          "accepted_whole_obligation": false
         }
       ]
     },
@@ -8234,13 +8247,12 @@
     "Essential auth PR83 split and real current Clerk/session/browser proof"
   ],
   "latest_execution_checkpoint": {
-    "main": "c933d5b6f81a90b1ca4620385da56f145ebf8954",
+    "main": "3c73281c66225b10406a5506ab9d55d893204d31",
     "evidence": "checkpoint.md#current-actionable-checkpoint--5-november-0430-sydney",
     "accepted_group_delta": 0,
     "pending_verified_increments": [
-      "PR96 finalcomposition97d3 quality CI; build/native and final real browser passed",
-      "existinggrantrecovery core/0022 implementation plus boundary retry P2 repair",
-      "verification-only real response-loss browser helper under construction, no live GO"
+      "existinggrantrecovery0022 SQL root; TS/collector/native core worker; actual Brand caller remount retry repair",
+      "real response-loss browser helper three review P2 repairs, no liveGO"
     ],
     "required_open_workflow": "same-workspace unavailablecompetitor grant recovery; reviewed architecture selected, implementation active",
     "terminal_infrastructure": "PR95 merged; historicalcredit settlement doesnot establish freepilotgeneration or liveprovider acceptance"
