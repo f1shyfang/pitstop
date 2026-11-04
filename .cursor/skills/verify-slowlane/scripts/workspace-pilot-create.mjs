@@ -113,6 +113,39 @@ function safeText(text) {
     .slice(0, 160);
 }
 
+const safeApiErrorCodes = new Set(['UNAUTHENTICATED', 'NOT_FOUND', 'FORBIDDEN', 'VALIDATION_ERROR', 'CONFLICT', 'INVITATION_INVALID', 'RATE_LIMITED', 'PROVIDER_UNAVAILABLE', 'INTERNAL_ERROR']);
+const safeFetchSites = new Set(['same-origin', 'same-site', 'cross-site', 'none']);
+
+function safeRequestContext({ method, path: requestPath, origin, secFetchSite, contentType }, expectedOrigin) {
+  let normalizedOrigin = 'absent';
+  if (origin !== null && origin !== undefined && origin !== '') {
+    try { normalizedOrigin = new URL(origin).origin; }
+    catch { normalizedOrigin = 'invalid'; }
+  }
+  const normalizedFetchSite = secFetchSite === null || secFetchSite === undefined || secFetchSite === ''
+    ? 'absent'
+    : safeFetchSites.has(String(secFetchSite).toLowerCase()) ? String(secFetchSite).toLowerCase() : 'other';
+  const normalizedContentType = contentType === null || contentType === undefined || contentType === ''
+    ? 'absent'
+    : String(contentType).split(';', 1)[0].trim().toLowerCase().slice(0, 80);
+  return {
+    method,
+    path: requestPath,
+    origin: normalizedOrigin,
+    originMatchesRun: normalizedOrigin === expectedOrigin,
+    secFetchSite: normalizedFetchSite,
+    contentType: normalizedContentType,
+  };
+}
+
+function safeApiErrorEvidence(payload, contentType) {
+  const normalizedContentType = String(contentType || '').split(';', 1)[0].trim().toLowerCase().slice(0, 80) || 'absent';
+  if (normalizedContentType !== 'application/json') return { contentType: normalizedContentType, code: null, message: null, body: 'non-json-omitted' };
+  const code = safeApiErrorCodes.has(payload?.error?.code) ? payload.error.code : null;
+  const message = typeof payload?.error?.message === 'string' ? safeText(payload.error.message) : null;
+  return { contentType: normalizedContentType, code, message };
+}
+
 async function withTimeout(promise, timeoutMs, label) {
   let timer;
   try {
@@ -304,15 +337,31 @@ async function createViaUiWithResponseLoss(name) {
       if (normalizedName !== name.trim().normalize('NFC')) throw new Error('The first UI create request name did not match the unchanged form value.');
       responseLoss.operationId = requestBody.operationId;
       responseLoss.normalizedName = normalizedName;
+      const [origin, secFetchSite, contentType] = await withTimeout(Promise.all([
+        request.headerValue('origin'),
+        request.headerValue('sec-fetch-site'),
+        request.headerValue('content-type'),
+      ]), 3_000, 'Safe first-request header inspection');
+      responseLoss.requestContext = safeRequestContext({ method: request.method(), path: url.pathname, origin, secFetchSite, contentType }, state.url);
       responseLoss.forwarding = 'in-flight';
       const upstream = await route.fetch({ timeout: 20_000 });
       responseLoss.forwarding = 'response-received';
       responseLoss.upstreamStatus = upstream.status();
-      if (upstream.status() !== 200) throw new Error('The forwarded create did not return a real upstream HTTP 200.');
+      const contentTypeHeader = upstream.headers()['content-type'] || '';
+      const responseContentType = contentTypeHeader.split(';', 1)[0].trim().toLowerCase().slice(0, 80) || 'absent';
+      responseLoss.upstreamContentType = responseContentType;
+      if (upstream.status() !== 200) {
+        let errorPayload = null;
+        if (responseContentType === 'application/json') {
+          try { errorPayload = await withTimeout(upstream.json(), 5_000, 'Safe upstream error parsing'); }
+          catch { responseLoss.upstreamError = { contentType: responseContentType, code: null, message: null, body: 'json-unreadable' }; }
+        }
+        if (!responseLoss.upstreamError) responseLoss.upstreamError = safeApiErrorEvidence(errorPayload, contentTypeHeader);
+        throw new Error('The forwarded create did not return a real upstream HTTP 200.');
+      }
       const upstreamUrl = new URL(upstream.url());
       if (upstreamUrl.origin !== state.url || upstreamUrl.pathname !== '/api/identity/workspaces') throw new Error('The forwarded create response came from an unexpected endpoint.');
-      const contentType = upstream.headers()['content-type'] || '';
-      if (!contentType.toLowerCase().includes('application/json')) throw new Error('The forwarded create response was not JSON.');
+      if (responseContentType !== 'application/json') throw new Error('The forwarded create response was not JSON.');
       const payload = await withTimeout(upstream.json(), 5_000, 'Forwarded workspace response parsing');
       const workspace = payload?.data?.workspace;
       if (!workspace || typeof workspace.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(workspace.id) || workspace.name !== normalizedName || workspace.role !== 'owner') {
