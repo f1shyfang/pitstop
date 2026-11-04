@@ -15,7 +15,12 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <ClerkProvider>
+        <ClerkProvider
+          signInUrl="/sign-in"
+          signUpUrl="/sign-up"
+          signInFallbackRedirectUrl="/home/new"
+          signUpFallbackRedirectUrl="/home/new"
+        >
           <WorkspaceProvider>{children}</WorkspaceProvider>
         </ClerkProvider>
       </body>
