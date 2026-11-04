@@ -2,6 +2,7 @@ import "server-only";
 import { DatasetError } from "@repo/datasets";
 import { type ChatLibrary, libraryReply } from "@/modules/chat/library";
 import { datasetService } from "./dataset-composition";
+import { primaryLibrary } from "./primary-library";
 
 export const chatLibrary: ChatLibrary = {
   async respond(user, messages, signal) {
@@ -13,9 +14,7 @@ export const chatLibrary: ChatLibrary = {
         return;
       throw error;
     }
-    const workspace = (await service.workspaces(user)).find(
-      (w) => w.has_corpus,
-    );
+    const workspace = primaryLibrary(await service.workspaces(user));
     if (!workspace) return;
     const abort = AbortSignal.any([signal, AbortSignal.timeout(50000)]);
     const text = (message: (typeof messages)[number]) =>
@@ -130,9 +129,7 @@ export const chatLibrary: ChatLibrary = {
   },
   async answer(user, question, signal) {
     const service = datasetService();
-    const workspace = (await service.workspaces(user)).find(
-      (w) => w.has_corpus,
-    );
+    const workspace = primaryLibrary(await service.workspaces(user));
     if (!workspace)
       throw new DatasetError(
         "LIBRARY_UNAVAILABLE",

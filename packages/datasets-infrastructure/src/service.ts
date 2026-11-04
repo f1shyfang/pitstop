@@ -212,7 +212,7 @@ export class DatasetService {
   }
   async workspaces(user: string) {
     return this.db.query(
-      "SELECT w.id,w.name,m.role,EXISTS(SELECT 1 FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.deleted_at IS NULL AND s.metadata->>'kind'='jsonl-corpus') AS has_corpus FROM dataset_workspaces w JOIN dataset_memberships m ON m.workspace_id=w.id WHERE m.user_id=$1 AND m.enabled AND w.enabled ORDER BY w.name,w.id",
+      "SELECT w.id,w.name,m.role,EXISTS(SELECT 1 FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.deleted_at IS NULL AND s.metadata->>'kind'='jsonl-corpus') AS has_corpus,(SELECT min(s.created_at) FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.metadata->>'kind'='jsonl-corpus') AS first_corpus_at FROM dataset_workspaces w JOIN dataset_memberships m ON m.workspace_id=w.id WHERE m.user_id=$1 AND m.enabled AND w.enabled ORDER BY w.name,w.id",
       [user],
     );
   }
