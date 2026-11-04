@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url'
 import { loadAppEnvironment } from './env.mjs'
 
 const harnessDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const envFile = resolve(harnessDirectory, '../../apps/web/.env.local')
 const envKeys = [
 	'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY',
 	'CLERK_SECRET_KEY',
@@ -17,6 +16,7 @@ const envKeys = [
 	'APP_ORIGIN',
 	'PROVISIONING_SUPPLIER_BASE_URL',
 	'PROVISIONING_SUPPLIER_API_KEY',
+	'SLOWLANE_E2E_CLERK_ENV_FILE',
 ]
 
 function withIsolatedEnvironment(overrides, run) {
@@ -68,13 +68,14 @@ test('loads injected TEST-only data from the harness path and preserves existing
 	try {
 		withIsolatedEnvironment({
 			DATABASE_URL: 'already-configured-db-url',
+			SLOWLANE_E2E_CLERK_ENV_FILE: '/private/test-clerk.env',
 			PROVISIONING_SUPPLIER_BASE_URL: '',
 			PROVISIONING_SUPPLIER_API_KEY: '',
 		}, () => {
 			let readCount = 0
 			const readFile = (path, encoding) => {
 				readCount += 1
-				assert.equal(path, envFile)
+				assert.equal(path, '/private/test-clerk.env')
 				assert.equal(encoding, 'utf8')
 				return [
 					'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_fixture',
