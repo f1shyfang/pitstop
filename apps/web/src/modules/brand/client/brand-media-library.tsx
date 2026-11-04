@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../../components/fastlane/ui";
 import {
   type CreativeMediaRecord,
@@ -264,6 +264,7 @@ export function BrandMediaLibrary({
   const workspace = useWorkspace();
   const api = useWorkspaceApi();
   const workspaceKey = workspaceScopeKey(workspace);
+  const uploadIntentScope = useMemo(() => ({ workspaceKey }), [workspaceKey]);
   const workspaceKeyRef = useRef(workspaceKey);
   const apiRef = useRef(api);
   const mutationKeysRef = useRef(new BrandMutationKeys());
@@ -544,6 +545,7 @@ export function BrandMediaLibrary({
               }),
             );
           },
+          uploadIntentScope,
         );
         const asset = safeCreativeAsset(media, entry.usage);
         if (!asset) {

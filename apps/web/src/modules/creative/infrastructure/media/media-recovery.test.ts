@@ -66,10 +66,49 @@ function createMediaRecoveryRunner(
         repository
           .authorize(row, "commit_quota")
           .then(() => input.quota.commit(row.reservationId!, bytes)),
-      releaseQuota: (row) =>
-        repository
-          .authorize(row, "release_quota")
-          .then(() => input.quota.release(row.reservationId!)),
+      commitAndMarkReady: async (row, media) => {
+        await repository.authorize(row, "commit_quota");
+        const quota = await input.quota.lookup({
+          workspaceId: row.workspaceId,
+          reservationId: row.reservationId ?? undefined,
+          reservationKey: row.reservationKey,
+        });
+        if (quota.state === "held")
+          await input.quota.commit(row.reservationId!, media.byteSize);
+        await repository.withEffect(row, "mark_ready", (upload) =>
+          upload.markReady({
+            workspaceId: row.workspaceId,
+            uploadId: row.id,
+            ...media,
+          }),
+        );
+      },
+      releaseQuota: async (row) => {
+        await repository.authorize(row, "release_quota");
+        await input.quota.release(row.reservationId!);
+        await repository.withEffect(row, "finish_cleanup", async (upload) => {
+          await upload.markQuotaState({
+            workspaceId: row.workspaceId,
+            uploadId: row.id,
+            state: "released",
+            lease: {
+              token: row.recoveryLeaseToken!,
+              fence: row.recoveryFence!,
+              leaseUntil: row.recoveryLeaseUntil!,
+            },
+          });
+          await upload.finishCleanup({
+            workspaceId: row.workspaceId,
+            uploadId: row.id,
+            state: "released",
+            lease: {
+              token: row.recoveryLeaseToken!,
+              fence: row.recoveryFence!,
+              leaseUntil: row.recoveryLeaseUntil!,
+            },
+          });
+        });
+      },
     },
   });
 }
@@ -154,6 +193,9 @@ function testRecoveryRepository(tx: MediaSqlTx): MediaRecoveryRepository {
       throw new Error("Test quota not bound");
     },
     commitQuota: async () => {
+      throw new Error("Test quota not bound");
+    },
+    commitAndMarkReady: async () => {
       throw new Error("Test quota not bound");
     },
     releaseQuota: async () => {
@@ -938,7 +980,7 @@ describe("persisted media upload recovery", () => {
     }
   });
 
-  it("invokes the terminal-reconcile component after a synthetic receipt without claiming quota settlement", async () => {
+  it("rolls back cleanup when a synthetic terminal reconciler does not settle quota", async () => {
     const previousToken = process.env.INTERNAL_JOB_TOKEN;
     const previousScopes = process.env.INTERNAL_JOB_SCOPES;
     process.env.INTERNAL_JOB_TOKEN = "creative-recovery-pglite-synthetic-token";
@@ -978,6 +1020,9 @@ describe("persisted media upload recovery", () => {
             actualBytes: 123,
             outcome: "deleted",
           });
+          throw new Error(
+            "Synthetic reconciler intentionally does not settle quota.",
+          );
         },
       );
       const bindings = productionRecoveryBindings(db, terminalReconcile);
@@ -985,12 +1030,12 @@ describe("persisted media upload recovery", () => {
         repository: bindings.repository,
         ...external,
       });
-      const result = await runner.run();
-      expect(result).toMatchObject({
+      expect(await runner.run()).toMatchObject({
         visited: 1,
         ready: 0,
         cleaned: 0,
-        deferred: 1,
+        deferred: 0,
+        failed: 1,
       });
       expect(external.storage.remove).toHaveBeenCalledOnce();
       expect(external.storage.remove).toHaveBeenCalledWith(
