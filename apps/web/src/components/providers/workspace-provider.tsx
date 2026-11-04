@@ -40,6 +40,9 @@ type InternalSnapshot = Omit<
   | "selectWorkspace"
   | "refresh"
   | "clear"
+  | "signOut"
+  | "signOutFailure"
+  | "signOutPending"
   | "updatePreferenceVersion"
   | "current"
 > & { authEpoch: number };
@@ -63,6 +66,9 @@ function publicState(
   | "selectWorkspace"
   | "refresh"
   | "clear"
+  | "signOut"
+  | "signOutFailure"
+  | "signOutPending"
   | "updatePreferenceVersion"
   | "current"
 > {
