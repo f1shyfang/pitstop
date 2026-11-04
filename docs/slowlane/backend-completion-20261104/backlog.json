@@ -769,7 +769,23 @@
         },
         "acceptanceEvidence": [],
         "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
-      }
+      },
+      "increment_evidence": [
+        {
+          "pr": 97,
+          "head": "a97803dcef3860725b3f29cc55fc5678c49d7289",
+          "status": "independent_product_and_combined_migration_review_pass_current_ci_pending",
+          "evidence": [
+            "mvp-competitor-capacity-final-review-20261105.md",
+            "mvp-capacity-combined-migration-review-20261105.md"
+          ],
+          "limits": [
+            "no providers/browserCRUD claimed",
+            "older storage-onlygrant recovery stillunfinished",
+            "othermeters notaccepted"
+          ]
+        }
+      ]
     },
     {
       "id": "Intelligence-I02",
@@ -5026,9 +5042,7 @@
           "remaining": "Preserve repaired request scopes; verify delayed mutation/error matrix across domain callers and repair signout failure."
         }
       ],
-      "external_prerequisites_to_check": [
-        "Controlled live Clerk configuration/identity not verified in this read-only audit; this is an unverified prerequisite, not a proven absent credential."
-      ],
+      "external_prerequisites_to_check": [],
       "historical_checkpoint": null,
       "manifest_source_paths": [],
       "approved_manifest_record": {
@@ -5059,6 +5073,13 @@
             "skipped": 221,
             "todo": 11
           },
+          "accepted_whole_obligation": false
+        },
+        {
+          "source": "dcd4a4ad plus scoped90s journeybudget",
+          "status": "legacy_browser_full_project_pass",
+          "evidence": "checkpoint.md",
+          "result": "6passed1deferredinvitationskip; actualClerkTEST existingconfiguration used successfully; exactfixtures/appcleaned",
           "accepted_whole_obligation": false
         }
       ]
@@ -5705,7 +5726,7 @@
         "acceptanceQualification": "Pure contracts currently do not implement these flows; no paid subscription or financial funding is seeded."
       },
       "remaining_verification_notes": [
-        "Workspace creation UI settings.tsx:create currently generates operationId per click. Before accepting complete create/retry workflow, reproduce uncertain-response retry: same user intent must not create another workspace/consume another permanent slot. Native exact-key replay does not establish client key retention. Bounded UI ownership/reproduction is queued after current backend increment; this is not permission to alter auth/session fences."
+        "PR98 fixes same-intent client UUID retention in current source with12componenttests andindependentreview; CI/mergepending. PR96atomiccreation review/native/legacybrowserpassed; freshcanonicalbrowser/headCIpending. Existinggrant unavailable-meter recovery remains unfinished, selecteddesign reviewed andcoreimplementation starting."
       ],
       "increment_evidence": [
         {
@@ -5719,6 +5740,32 @@
             "PG18vector CI readiness pending",
             "Competitor lifecycle integration awaits independent capacity increment",
             "Specific native failure stages tested, not exhaustive per-insert injection"
+          ]
+        },
+        {
+          "pr": 96,
+          "head": "62399565f54b3eb12b94e6f358376066e139bdf1",
+          "status": "independent_product_review_pass_current_ci_and_fresh_browser_pending",
+          "evidence": [
+            "mvp-workspace-grant-final-review-20261105.md",
+            "checkpoint.md"
+          ],
+          "local_evidence": "main972bbe41 integrated; actualroute/unit6 and failures3 pass; legacybrowser6pass1deferredskip;18newgrants/slots provenance matched; syntheticactors/appcleaned",
+          "limits": [
+            "fresh empty-baseline browser still running",
+            "current helper-head CI queued",
+            "future combined default-collector composition withPR97 remains required"
+          ]
+        },
+        {
+          "pr": 98,
+          "head": "9cb697cfa0aecf0cf3ddbc56450ff3716f5d311d",
+          "status": "independent_review_pass_current_ci_pending",
+          "evidence": "mvp-workspace-create-retry-final-review-20261105.md",
+          "local_evidence": "12actualcomponenttests plus types; modeledresponse-loss duplicatekey and unresolvedrequest lockout red-first",
+          "limits": [
+            "controlledtransport/durablemap is not native orbrowserresponse-loss proof",
+            "no reload/remount/crosstab guarantee"
           ]
         }
       ]
@@ -5803,7 +5850,23 @@
           "Exact-cap/cap+1, concurrent multi-meter holds, output/storage/connection/campaign lifecycle settlement and reload agree with ledger facts."
         ],
         "acceptanceQualification": "Current shell Usage is not available here yet is source-truthful but does not complete real usage display/admission."
-      }
+      },
+      "increment_evidence": [
+        {
+          "pr": 97,
+          "head": "a97803dcef3860725b3f29cc55fc5678c49d7289",
+          "status": "independent_product_and_combined_migration_review_pass_current_ci_pending",
+          "evidence": [
+            "mvp-competitor-capacity-final-review-20261105.md",
+            "mvp-capacity-combined-migration-review-20261105.md"
+          ],
+          "limits": [
+            "no providers/browserCRUD claimed",
+            "older storage-onlygrant recovery stillunfinished",
+            "othermeters notaccepted"
+          ]
+        }
+      ]
     },
     {
       "id": "Pilot-G03",
@@ -8105,9 +8168,9 @@
     "evidence": "checkpoint.md#current-actionable-checkpoint--5-november-0430-sydney",
     "accepted_group_delta": 0,
     "pending_verified_increments": [
-      "PR96 atomicworkspace grant browser andintegration",
-      "PR97 competitor capacity combinedmigrationreview/CI",
-      "PR98 sameintent clientretry CI"
+      "PR96 freshcanonicalbrowser/currenthelperCI",
+      "PR97 currentCI afterindependentcombinedmigrationPASS",
+      "PR98 currentCI aftermainintegration12tests/typesPASS"
     ],
     "required_open_workflow": "same-workspace unavailablecompetitor grant recovery; architecturearena ongoing",
     "terminal_infrastructure": "PR95 merged; historicalcredit settlement doesnot establish freepilotgeneration or liveprovider acceptance"
