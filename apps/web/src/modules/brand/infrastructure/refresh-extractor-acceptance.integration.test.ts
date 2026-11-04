@@ -9,6 +9,7 @@ import {
   type ServiceCapability,
   serviceCapabilityForCli,
 } from "@/lib/jobs/service";
+import { workspaceId as toWorkspaceId } from "@/modules/identity/domain/ids";
 import { captureBrandSnapshot } from "../application/brand-consumer-snapshot";
 import { BrandService } from "../application/brand-service";
 import {
@@ -51,7 +52,7 @@ const databaseUrl = validatedLoopbackTestDatabaseUrl(
 
 if (databaseUrl) {
   describe("persisted website refresh with safe metadata extraction", () => {
-    const workspaceId = randomUUID();
+    const workspaceId = toWorkspaceId(randomUUID());
     const actorId = randomUUID();
     const clerkUserId = `brand-refresh-acceptance-${randomUUID()}`;
     const schemaName = `brand_refresh_accept_${randomUUID().replaceAll("-", "")}`;

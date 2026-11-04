@@ -181,7 +181,7 @@ describe("Planning public consumer adapter with real Brand capture (PGlite)", ()
         if (property === "transaction") {
           return (
             work: (tx: unknown) => Promise<unknown>,
-            ...options: unknown[]
+            ...options: [Parameters<AppDb["transaction"]>[1]?]
           ) =>
             Reflect.get(target, property, target).call(
               target,

@@ -6,8 +6,8 @@ Branch: `MichaelF/brand-kit-pr64-fixes-20261104` (updates existing PR64 head bra
 
 - [x] Reconcile PR64 `0ed36380` with main `00cbfc50`: clean merge `db8aab5b`; no canonical migration edits.
 - [x] Repair the Planning test-driver contract and formatting; independent Sol medium review passed both focused tests.
-- [ ] **CURRENT: verify quota/recovery and persisted refresh, fix confirmed failures, and review each slice.**
-- [ ] Run current-head quality/native/browser verification; publish commits to PR64 and record remaining acceptance boundaries.
+- [x] Verify quota/recovery and persisted refresh, fix confirmed failures, and review each slice.
+- [ ] **CURRENT: run current-head quality/native/browser verification; publish commits to PR64 and record remaining acceptance boundaries.**
 
 ## Source review
 
@@ -18,6 +18,14 @@ A separate Sol medium reviewer passed quota integration at merge `db8aab5b753524
 ## Verification in progress
 
 Node 24.22.2 and pnpm 12.14.0; isolated task-owned loopback PostgreSQL 18.6 with vector. The initial focused native quota/Pilot/generation-reservation group passed 49 tests, with three PGlite-only skips; native alternatives executed. This differs from hosted PostgreSQL 16 and does not replace its old-data upgrade gate.
+
+The Luna high test reconciliation covers explicit upload intent scope, required idempotency headers, valid ready descriptors, R2 browser-safe headers with retained signed content-length binding, and synthetic terminal-reconcile failure rollback. A fresh Sol medium review passed the four-file slice; all 49 focused tests passed. No production behavior was changed to satisfy these tests.
+
+The new persisted refresh test applies the canonical relevant Identity/Brand/Planning/Creative migrations and Brand 0013 in a unique schema, rejects non-loopback/non-test database URLs before constructing clients, and uses genuine service capabilities and transaction-bound membership checks. It proves audit failure rolls back the claim before extraction, then runs the real extractor parser over controlled DNS/HTTP, persists sourced suggestions, applies only the selected subset, and captures future versus unchanged earlier snapshots. Fresh independent Sol medium re-review passed; local PostgreSQL execution passed one test without skips. These snapshots are capture return values, not persisted consumer outputs. Real public networking, scheduler operation and browser refresh acceptance remain separate.
+
+Global TypeScript found three fixture-only typing errors after the initial focused tests: unbranded workspace IDs in the new refresh test and the Planning proxy's transaction-options type. Luna corrected both using the existing Identity ID constructor and the actual AppDb transaction signature. Fresh Sol medium source review passed; both focused suites (three tests), full web typecheck and scoped Biome passed. The full repository lint command also passed with existing warnings.
+
+The first local full-suite run was interrupted after reproducing stale upload expectations. A subsequent run began while unrelated tracked video files were temporarily excluded to make room for an isolated browser launch; the repository-wide source-pin preflight therefore failed. After restoring those files with copy-on-write clones, its focused preflight passed within the unchanged deadline. This environment failure is not counted as a full-suite pass. Hosted current-head results are authoritative for the complete quality gate.
 
 ## Remaining dependencies
 
