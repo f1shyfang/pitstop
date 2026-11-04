@@ -2,9 +2,9 @@
 
 Branch: `MichaelF/brand-kit-terminal-settlement-20261105`
 
-Base: main `91d97a85`. PR #64 was merged; delivery is one follow-up PR referencing it.
+Base: main `2bc2c0b6`, reconciled cleanly after PR #94. PR #64 was merged; this work is delivered in [draft PR #95](https://github.com/f1shyfang/fastlane-proj/pull/95).
 
-Status: local implementation and independent source reviews pass; final browser conflict coverage and hosted delivery are current.
+Status: implementation, source review and local verification pass. Hosted verification of the final PR head is current.
 
 ## Delivery stages
 
@@ -12,21 +12,20 @@ Status: local implementation and independent source reviews pass; final browser 
 - [x] Luna high: Creative receipts, exact-version S3 storage, provider/runner/materializer integration and atomic negative decisions. Sol medium review findings fixed and re-reviewed.
 - [x] Luna high: shared Pilot terminal quota, original-credit settlement and account-before-operation locking. Sol medium review passed.
 - [x] Compose same-AppTx quota/credit/visibility settlement, additive 0020 migration and generated metadata; verify real PostgreSQL old-state upgrade, fresh migration and rerun. Sol medium migration/visibility review passed.
-- [ ] **Current:** finish the remaining stale-edit website-refresh browser case. Brand CORE, pronunciation and fresh-session persistence, and selective website refresh already passed against real Clerk and an isolated app.
-- [ ] Record final evidence, commit reviewed work, push one draft follow-up PR and complete hosted checks.
+- [x] Real Clerk browser CORE, pronunciation and fresh-session persistence, stale-review safety, normal refresh cooldown and successful selective retry; independent Sol medium browser review passed.
+- [ ] **Current:** commit the final evidence/harness update, push PR #95 and finish its hosted checks.
 
-## Fixed contract / safety invariants
-- Reuse original Billing credit operation and original period bucket; never create another ledger. Extend CreativeBillingTerminalEvidence to discriminated captured-output / terminal-no-output / never-dispatched arms. Never-dispatched has genuine internal dispatch-exclusion receipt and no fabricated provider identity; existing nonempty-provider checks must be replaced per arm while retaining all scope/unit bindings.
-- One generated object on bounded Pilot path: 10MiB image/persona_base or50MiBvideo. Reject second output/oversize before writes, retain/quarantine uncertainty. Shared1GiB storage.bytes meter; same AppTx credit+capacity settlement/audit/job projection, no external calls under locks.
-- Creative persists authenticated provider operation observation, dispatch intent, immutable measured output proof and version-specific deletion intent/receipt. Append-only receipts bind workspace/job/initiator/inputHash/providerclientref/providerid+version/status and source claim fence.
-- Increment dedicated monotonic claim fence when claiming/reclaiming job. Verify current random token+expiry+fence for new receipts and effects. Receipt from valid earlier claim can be reloaded/reconciled under fresh claim; never accept stale caller mutation. Receipt identity/hash is stable for exact replay; conflict retains/reconciles holds instead of overwriting evidence.
-- Output capture requires exactly one decoder-verified private immutable object matching recorded key/version/SHA/measuredbytes, persisted authenticated successful provider receipt and existing reserved credit/byte bindings. Capture actual bytes and free unused hold; atomically capture original credit operation before making deliverable visible.
-- Release of held capacity/credits requires either (a) durable proof no provider dispatch ever started (lock protected dispatch intent absence plus append-only non-dispatch receipt), or (b) authenticated terminal provider observation tied to dispatched operation plus no possible live output writes; any stored/uncertain object must first obtain exact version-specific provider-confirmed deletion receipt. A failed job, empty intents, cleanupState,404/notfound,timeout,canceled request or generic provider string is never sufficient.
-- Generation storage must use a separate exact-version deletion/receipt API (never existing upload remove which deletes all versions/key). Persist each unique immutable write attempt BEFORE externalPUT. Object keys include unique write-attempt identity; no reuse after deletion. A write attempt is quiescent only with confirmed definitive PUT result, never timeout/status/listing. CAPTURE ALSO requires every PUT attempt quiescent and exactly one surviving successful version across all attempts. Prohibit replacement PUT while an earlier attempt is unresolved; confirmed surplus successes must be deleted with receipts before capture. Include paused-old-PUT -> freshclaim capture blocked test as well as release blocked. If a paused/unknown earlier PUT may complete, cleanup can delete confirmed objects but settlement must retain holds until every attempt is confirmed quiescent and every successful version is confirmed deleted. Native paused-old-PUT -> newclaimcleanup/release blocked -> oldPUTcompletion test is mandatory. R2 cannot claim version-specific generation deletion unless its immutable unique attempt key has acknowledged PUT and its generation adapter proves exact key binding; unsupported storage remains unavailable.
-- Release used storage only from exact confirmed deletion evidence; never refund alreadycaptured credits for ordinary later deletion. Unknown/lostresponse remains reconcilable; lateoutput nevertriggersdoublecapture/release.
-- Member scope admits holds. Service creative.jobs.run with durable original-workspace existing-effect authority settles old commitments after member revocation, but never permits new dispatch/reference read after revocation. Use consistent identity/workspace -> Pilotgrant/usage -> Billingaccount/operation -> Creativejob/evidence -> allocations lock order, checking actual existing helper order before coding.
-- Coordinator must prelock the real Billing account/operation before resolving Creative evidence; existing settleCreative currently resolves evidence too early and needs explicit account-before-Creative lock integration/refactor. Billing owns terminal evidence port contract; implementation reloads locked Creative facts on same AppTx. No HTTP caller can supply trusted terminal evidence, bytes, object identity or fence.
-- Existing legacy ports remain failclosed where terminal composition unavailable. Do not claim unavailable provider or paid live test as acceptance. No production writes/deploy/merge or paid external provider calls without explicit authorization.
+## Fixed contract and safety invariants
+
+- Reuse the original Billing credit operation and period/lot. No second credit ledger or production price is introduced.
+- Reserve one generated object on the shared 1 GiB Pilot meter: 10 MiB for image/persona base, 50 MiB for video. The default production capability exposes only the bounded pinned image path.
+- Persist dispatch, authenticated provider observations, unique write intent, confirmed immutable object identity and exact deletion evidence. Receipts bind workspace, original actor, job, input hash, provider client reference, model version and claim fence; caller JSON cannot assert authority.
+- Increment the monotonic fence on every claim. New receipts/effects require the current random token, exact fence and unexpired database-clock lease. Valid historical evidence can replay under a fresh authorized claim.
+- Capture measured bytes, original credits and readable media/variant state on one AppTx. All PUTs must be quiescent; the exact immutable object must match its manifest, capture effect and confirmed PUT receipt. Ambiguous or conflicting writes retain their commitments.
+- Release requires dispatch exclusion or authenticated terminal no-output evidence, with every write quiescent and every confirmed unwanted version deleted. Successful zero-output observations are valid; positive unusable output requires a bound rejection decision or confirmed deletion. Failed status, empty intents, timeout or storage 404 alone never releases commitments.
+- Record definitive negative decisions, failed job/variant state and follow-up outbox work atomically. Reuse durable exact-delete confirmations before another external DELETE. Ordinary deletion of used storage retains captured credits.
+- Current member scope admits holds, new dispatch and private reference reads. Genuine `creative.jobs.run` existing-effect authority can settle original commitments after revocation. Lock Identity/workspace, Pilot grant/usage, Billing account/operation, Creative job/evidence, then allocations; perform external calls outside those locks.
+- Missing adapters or proof fail closed. Unsupported generated R2 writes, video and broader media/model envelopes remain unavailable. Production activation and live acceptance are separate from controlled tests.
 
 ## Reviewed implementation
 
@@ -45,7 +44,8 @@ Source review covered correctness/state, security/commercial integrity, architec
 - Actual PostgreSQL 18: 13 terminal pipeline/replay cases, four capacity/old-state upgrade cases, two credit-lock contention cases and seven legacy generation/SQL bridge cases pass. The terminal pipeline uses controlled Replicate HTTP, real S3 SDK serialization with a controlled transport, and a controlled probe; it does not establish live provider/storage/decoder acceptance.
 - Canonical Drizzle runner applied all 15 migrations to a fresh owned database and safely reran after final SQL recomposition. A real pre-0020 generated hold and active lease survive upgrade; fencing initializes at zero, increments on reclaim and rejects the old token. A preexisting upload and capacity contention assertions remain intact.
 - Metadata was freshly generated against unchanged main snapshot 0013. Only the receipt table and four expected existing tables change. All 24 new/changed constraint names exist in native PostgreSQL; inherited main constraint-name drift is outside this delta.
-- Real isolated browser: Brand CORE, pronunciation confirmation/invalidation, fresh sign-in persistence, and selective `example.com` refresh pass. Dedicated pronunciation captures were visually inspected. Clerk fixtures and owned local processes were cleaned up.
+- Real isolated browser: Brand CORE, pronunciation confirmation/invalidation, fresh sign-in persistence, and selective `example.com` refresh pass. The stale review was discarded after the second-session edit; no stale Apply request was made, and the old job remained unapplied. Actual admission returned 429, then a UI retry enqueued 202 and applied 200 while preserving the concurrent manual value and pronunciation. Dedicated captures were visually inspected. Clerk fixtures and owned local processes were cleaned up.
+- After reconciling main PR #94, its existing-ready-media native journey and media chooser client suite pass 31/31 on the final integration. The one new native case used a separate disposable PostgreSQL 17 database; the other 26 native cases used PostgreSQL 18.
 
 ## Acceptance boundaries
 
@@ -58,3 +58,8 @@ Production migration, activation, deployment and merge are outside this executio
 ## Evidence
 
 Local evidence is retained at `/tmp/brand-terminal-verification-20261105/`, including native logs, full/targeted regression logs, final migration/type/lint logs and browser JSON/screenshots. The final PR records portable result summaries and remaining gates.
+
+
+## Final browser evidence note
+
+The final run is `browser-complete3` under the retained evidence directory. It reports three passing journey groups and empty browser errors. A descriptive `mutationPath` string initially claimed a stale Apply attempt; the raw record was preserved and an explicit narrative-correction sidecar records the observed `review-discarded` outcome. Source wording is now conditional. HTTP 409 and disabled-Apply branches were not exercised in this run and are not claimed as browser passes.

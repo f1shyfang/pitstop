@@ -133,6 +133,7 @@ jobs:
           src/modules/billing/infrastructure/pilot-storage-quota.postgres.integration.test.ts
           src/modules/billing/infrastructure/pilot-generated-output-quota.postgres.integration.test.ts
           src/modules/creative/infrastructure/media/pilot-storage-runtime.postgres.integration.test.ts
+          src/modules/creative/infrastructure/media/brand-ready-media-native.postgres.integration.test.ts
           src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts
           --no-file-parallelism
       - name: Planning PostgreSQL repository and relay regressions

@@ -61,22 +61,27 @@ async function cleanupAuth() {
     if (e.code === "ENOENT") return;
     throw e;
   }
+  const failures = [];
   if (owned.organizationId) {
-    await clerk.organizations
-      .deleteOrganization(owned.organizationId)
-      .catch((e) => {
-        if (e.status !== 404) throw e;
-      });
-    delete owned.organizationId;
-    await persistOwned();
+    try {
+      await clerk.organizations.deleteOrganization(owned.organizationId);
+      delete owned.organizationId;
+    } catch (e) {
+      if (e.status === 404) delete owned.organizationId;
+      else failures.push(`organization deletion failed: ${e.message}`);
+    }
   }
   if (owned.userId) {
-    await clerk.users.deleteUser(owned.userId).catch((e) => {
-      if (e.status !== 404) throw e;
-    });
-    delete owned.userId;
-    await persistOwned();
+    try {
+      await clerk.users.deleteUser(owned.userId);
+      delete owned.userId;
+    } catch (e) {
+      if (e.status === 404) delete owned.userId;
+      else failures.push(`test-user deletion failed: ${e.message}`);
+    }
   }
+  await persistOwned();
+  if (failures.length) throw Error(failures.join("; "));
   const { rm } = await import("node:fs/promises");
   await rm(ownedPath, { force: true });
   await writeFile(
@@ -118,6 +123,14 @@ const runId = randomUUID().slice(0, 8),
   network = [],
   errors = [];
 let browser, context, page, secondSessionContext, secondSessionPage;
+const finalizationErrors = [];
+async function finalize(label, fn) {
+  try {
+    await fn();
+  } catch (e) {
+    finalizationErrors.push(`${label}: ${e.message}`);
+  }
+}
 const primaryName = `Brand primary ${runId}`,
   secondaryName = `Brand empty ${runId}`;
 async function capture(name, targetPage = page, expectedBrand) {
@@ -1153,19 +1166,276 @@ try {
         nameCheckbox.check(),
       );
       await expect(nameCheckbox).toBeChecked();
-      const applyResponse = page.waitForResponse(
+
+      const concurrentDescription = `Concurrent service detail ${runId}`;
+      await action(
+        "edit What you do in the second signed-in browser session",
+        async () => {
+          await secondSessionPage.goto(`${state.url}/brand`);
+          const concurrentField = secondSessionPage
+            .locator("button.brand-field")
+            .filter({
+              has: secondSessionPage.getByText("What you do", {
+                exact: true,
+              }),
+            })
+            .first();
+          await expect(concurrentField).toBeVisible();
+          await concurrentField.click();
+          const dialog = secondSessionPage.getByRole("dialog", {
+            name: "What you do",
+          });
+          await dialog
+            .getByRole("textbox", { name: "What you do", exact: true })
+            .fill(concurrentDescription);
+          const response = secondSessionPage.waitForResponse(
+            (r) =>
+              r.request().method() === "PATCH" &&
+              new URL(r.url()).pathname.endsWith("/profile"),
+          );
+          await dialog
+            .getByRole("button", { name: "Save", exact: true })
+            .click();
+          const saved = await response;
+          if (!saved.ok())
+            throw Error(
+              `Second-session What you do save returned HTTP ${saved.status()}`,
+            );
+        },
+        secondSessionPage,
+      );
+
+      let staleApplyStatus;
+      const refreshStatusSection = page.locator(
+        "section[aria-label='Website refresh status']",
+      );
+      if ((await refreshStatusSection.count()) === 0) {
+        staleApplyStatus = "review-discarded";
+        await expect(page.locator("button.workspace-select")).toContainText(
+          primaryName,
+        );
+        await expect(
+          page.locator("button.brand-field").filter({
+            has: page.getByText(`Saved Brand ${runId}`, { exact: true }),
+          }),
+        ).toBeVisible();
+        await expect(
+          page.getByText("zee-yah " + runId, { exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByText("https://example.com/", { exact: true }),
+        ).toBeVisible();
+        await expect(refreshStatusSection).toHaveCount(0);
+        await expect(
+          page.getByRole("button", { name: "Apply selected", exact: true }),
+        ).toHaveCount(0);
+        await expect(
+          page.getByRole("button", {
+            name: "Refresh brand profile",
+            exact: true,
+          }),
+        ).toBeVisible();
+        await capture("brand-refresh-stale-review-discarded", page, {
+          name: `Saved Brand ${runId}`,
+          pronunciation: `zee-yah ${runId}`,
+          confirmed: false,
+        });
+      } else {
+        if (!(await nameCheckbox.isChecked()))
+          await action(
+            "select Brand name again after the concurrent edit",
+            () => nameCheckbox.check(),
+          );
+        await expect(nameCheckbox).toBeChecked();
+        const staleApplyButton = page.getByRole("button", {
+          name: "Apply selected",
+          exact: true,
+        });
+        await expect(staleApplyButton).toBeVisible();
+        staleApplyStatus = "ui-guarded";
+        if (await staleApplyButton.isDisabled()) {
+          await expect(staleApplyButton).toBeDisabled();
+          await staleApplyButton.screenshot({
+            path: path.join(out, "brand-refresh-stale-conflict-guard.png"),
+          });
+          await action("observe stale suggestion blocked by the UI", async () =>
+            expect(staleApplyButton).toBeDisabled(),
+          );
+        } else {
+          const applyResponse = page.waitForResponse(
+            (r) =>
+              r.request().method() === "POST" &&
+              new URL(r.url()).pathname === refreshPath,
+          );
+          await action(
+            "apply stale website suggestion from the original session",
+            () => staleApplyButton.click(),
+          );
+          const conflicted = await applyResponse;
+          staleApplyStatus = conflicted.status();
+          if (conflicted.status() !== 409)
+            throw Error(
+              `Stale website suggestion should return HTTP 409, received HTTP ${conflicted.status()}`,
+            );
+          await expect(
+            page.getByText(
+              "Brand knowledge or saved website changed. Refresh again before applying.",
+              { exact: true },
+            ),
+          ).toBeVisible();
+          const staleAlert = page
+            .getByRole("alert")
+            .filter({
+              hasText:
+                "Brand knowledge or saved website changed. Refresh again before applying.",
+            });
+          await staleAlert.screenshot({
+            path: path.join(out, "brand-refresh-stale-conflict-alert.png"),
+          });
+        }
+      }
+      const afterConflict = await api(profilePath);
+      const staleJobAfterConflict = await api(refreshPath);
+      if (
+        afterConflict.revision <= before.revision ||
+        afterConflict.fields.name?.value !== `Saved Brand ${runId}` ||
+        afterConflict.website?.value !== "https://example.com/" ||
+        afterConflict.fields.whatYouDo?.value !== concurrentDescription ||
+        afterConflict.pronunciation?.text?.value !==
+          before.pronunciation?.text?.value ||
+        staleJobAfterConflict.status !== "succeeded"
+      )
+        throw Error(
+          "Stale refresh handling overwrote the concurrent edit or changed its review job",
+        );
+      if (staleApplyStatus !== "review-discarded")
+        await capture("brand-refresh-stale-conflict", page);
+      await writeFile(
+        path.join(out, "brand-refresh-stale-conflict-read.json"),
+        JSON.stringify(
+          {
+            workspaceId: primaryId,
+            staleApplyStatus,
+            staleJob: staleJobAfterConflict,
+            currentProfile: afterConflict,
+            concurrentEdit: concurrentDescription,
+            staleReviewUIOutcome: staleApplyStatus,
+            mutationPath:
+              staleApplyStatus === "review-discarded"
+                ? "What you do edited through the second signed-in UI session; the original UI discarded the stale refresh review before an Apply control was available. No stale Apply request was sent."
+                : staleApplyStatus === "ui-guarded"
+                  ? "What you do edited through the second signed-in UI session; the selected stale suggestion remained visible but its Apply control was disabled. No stale Apply request was sent."
+                  : staleApplyStatus === 409
+                    ? "What you do edited through the second signed-in UI session; the original UI sent the stale Apply request and received HTTP 409."
+                    : "What you do edited through the second signed-in UI session; stale Apply outcome recorded above.",
+          },
+          null,
+          2,
+        ),
+      );
+
+      await page.reload();
+      await expect(
+        page.locator("button.brand-field").filter({
+          has: page.getByText(concurrentDescription, { exact: true }),
+        }),
+      ).toBeVisible();
+      const freshProfile = await api(profilePath);
+      if (freshProfile.fields.whatYouDo?.value !== concurrentDescription)
+        throw Error("Reload did not show the concurrent What you do edit");
+
+      const queueRefreshFromCurrentProfile = async () => {
+        const currentQueueResponse = page.waitForResponse(
+          (r) =>
+            r.request().method() === "POST" &&
+            new URL(r.url()).pathname === `/api/brand/${primaryId}/refresh`,
+        );
+        await action("enqueue a fresh refresh from the reloaded profile", () =>
+          page
+            .getByRole("button", {
+              name: "Refresh brand profile",
+              exact: true,
+            })
+            .click(),
+        );
+        return currentQueueResponse;
+      };
+      let currentQueueResponse = await queueRefreshFromCurrentProfile();
+      let currentQueued = await currentQueueResponse;
+      if (currentQueued.status() === 429) {
+        await expect(
+          page.getByText("Refresh is temporarily limited for this workspace.", {
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", {
+            name: "Refresh brand profile",
+            exact: true,
+          }),
+        ).toBeEnabled({ timeout: 90_000 });
+        currentQueueResponse = await queueRefreshFromCurrentProfile();
+        currentQueued = await currentQueueResponse;
+      }
+      if (currentQueued.status() !== 202)
+        throw Error(
+          `Fresh refresh enqueue returned HTTP ${currentQueued.status()}`,
+        );
+      const freshQueuedBody = await currentQueued.json();
+      const freshJobId = freshQueuedBody?.data?.jobId;
+      if (typeof freshJobId !== "string")
+        throw Error("Fresh refresh enqueue did not return a job ID");
+      await expect(
+        page.getByText("Review the sourced suggestions below.", {
+          exact: true,
+        }),
+      ).toBeVisible({ timeout: 90_000 });
+      const freshRefreshPath = `/api/brand/${primaryId}/refresh/${freshJobId}`;
+      const freshCompletedJob = await api(freshRefreshPath);
+      if (
+        freshCompletedJob.status !== "succeeded" ||
+        !freshCompletedJob.suggestions.some(
+          (suggestion) =>
+            suggestion.field === "name" &&
+            suggestion.value === "Example Domain" &&
+            suggestion.sourceUrl === "https://example.com/",
+        )
+      )
+        throw Error("Fresh refresh did not return the expected sourced name");
+      await page.screenshot({
+        path: path.join(out, "brand-refresh-retried-suggestions.png"),
+        fullPage: true,
+      });
+      await writeFile(
+        path.join(out, "brand-refresh-retried-suggestions.aria.txt"),
+        await page.locator("body").ariaSnapshot(),
+      );
+      const freshSuggestions = page.locator(
+        "section[aria-label='Website refresh status'] label",
+      );
+      const freshNameSuggestion = freshSuggestions.filter({
+        has: page.getByText("Brand name", { exact: true }),
+      });
+      const freshNameCheckbox = freshNameSuggestion.getByRole("checkbox");
+      await action("select the fresh Brand name suggestion", () =>
+        freshNameCheckbox.check(),
+      );
+      await expect(freshNameCheckbox).toBeChecked();
+      const freshApplyResponse = page.waitForResponse(
         (r) =>
           r.request().method() === "POST" &&
-          new URL(r.url()).pathname === refreshPath,
+          new URL(r.url()).pathname === freshRefreshPath,
       );
-      await action("apply selected website suggestion", () =>
+      await action("apply fresh website suggestion", () =>
         page
           .getByRole("button", { name: "Apply selected", exact: true })
           .click(),
       );
-      const applied = await applyResponse;
-      if (!applied.ok())
-        throw Error(`Refresh apply returned HTTP ${applied.status()}`);
+      const freshApplied = await freshApplyResponse;
+      if (!freshApplied.ok())
+        throw Error(
+          `Fresh refresh apply returned HTTP ${freshApplied.status()}`,
+        );
       await expect(
         page.getByText("Selected website suggestions applied.", {
           exact: true,
@@ -1175,7 +1445,7 @@ try {
       const after = await api(profilePath);
       if (
         after.fields.name?.value !== "Example Domain" ||
-        after.fields.whatYouDo?.value !== manualDescription ||
+        after.fields.whatYouDo?.value !== concurrentDescription ||
         after.pronunciation?.text?.value !==
           before.pronunciation?.text?.value ||
         after.website?.value !== "https://example.com/"
@@ -1190,7 +1460,7 @@ try {
       ).toBeVisible();
       await expect(
         page.locator("button.brand-field").filter({
-          has: page.getByText(manualDescription, { exact: true }),
+          has: page.getByText(concurrentDescription, { exact: true }),
         }),
       ).toBeVisible();
       await capture("brand-refresh-selected-applied-reloaded", page);
@@ -1199,9 +1469,14 @@ try {
         JSON.stringify(
           {
             workspaceId: primaryId,
-            selectedSuggestion: completedJob.suggestions.find(
+            selectedSuggestion: freshCompletedJob.suggestions.find(
               (suggestion) => suggestion.field === "name",
             ),
+            conflictedJobId: jobId,
+            successfulRetryJobId: freshJobId,
+            staleApplyStatus,
+            successfulRetryApplyStatus: freshApplied.status(),
+            afterConflict,
             before,
             after,
             schedulerMode: state.brand_refresh.schedule_mode,
@@ -1234,17 +1509,29 @@ try {
     JSON.stringify({ results, events }, null, 2),
   );
 } finally {
-  await writeFile(
-    path.join(out, "brand-network.json"),
-    JSON.stringify(network, null, 2),
+  await finalize("write network evidence", () =>
+    writeFile(
+      path.join(out, "brand-network.json"),
+      JSON.stringify(network, null, 2),
+    ),
   );
-  await writeFile(
-    path.join(out, "brand-browser-errors.json"),
-    JSON.stringify(errors, null, 2),
+  await finalize("write browser error evidence", () =>
+    writeFile(
+      path.join(out, "brand-browser-errors.json"),
+      JSON.stringify(errors, null, 2),
+    ),
   );
-  await secondSessionContext?.close().catch(() => {});
-  await context?.close().catch(() => {});
-  await browser?.close().catch(() => {});
-  await cleanupAuth();
+  await finalize("close second browser context", async () =>
+    secondSessionContext?.close(),
+  );
+  await finalize("close browser context", async () => context?.close());
+  await finalize("close browser", async () => browser?.close());
+  await finalize("clean up owned Clerk fixtures", cleanupAuth);
 }
-process.exit(results.some((r) => r.status !== "passed") ? 1 : 0);
+if (finalizationErrors.length)
+  console.error(`Finalization failed: ${finalizationErrors.join("; ")}`);
+process.exit(
+  results.some((r) => r.status !== "passed") || finalizationErrors.length
+    ? 1
+    : 0,
+);
