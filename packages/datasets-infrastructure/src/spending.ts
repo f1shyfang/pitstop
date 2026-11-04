@@ -1,0 +1,173 @@
+import { randomUUID } from "node:crypto";
+import { DatasetError } from "@repo/datasets";
+import type { Database } from "./db";
+
+export const DEFAULT_USD_LIMIT = 5_000_000;
+// USD millionths; reviewed 2026-11-04 against the official model/pricing pages.
+// Luna: long-context x2 input, x1.5 output, longest cache-write x2.5,
+// regional x1.1. Charge these upper rates even when the invoice is cheaper.
+export const LUNA_INPUT = 0.55;
+export const LUNA_OUTPUT = 0.825;
+const EMBEDDING_INPUT = 0.022;
+const LUNA_CONTEXT = 1_050_000;
+export const ROUTING_RESERVE = Math.ceil(
+  LUNA_CONTEXT * LUNA_INPUT + 1800 * LUNA_OUTPUT,
+);
+const REVIEW_UNTIL = Date.parse("2026-12-01T00:00:00Z");
+const unavailable = () =>
+  new DatasetError(
+    "AI_SPEND_REQUIRED",
+    503,
+    "Relay's dollar budget or model pricing needs administrator review.",
+  );
+const exhausted = () =>
+  new DatasetError(
+    "AI_SPEND_EXHAUSTED",
+    429,
+    "Relay stopped before sending a paid request: not enough dollar budget remains to safely cover it.",
+  );
+
+export async function spendingUsage(
+  db: Database,
+  workspace: string,
+  ceiling = DEFAULT_USD_LIMIT,
+) {
+  const [row] = await db.query(
+    "SELECT limit_microusd,committed_microusd FROM dataset_spending WHERE workspace_id=$1",
+    [workspace],
+  );
+  const limitMicrousd = Math.min(
+    Number(row?.limit_microusd ?? ceiling),
+    ceiling,
+  );
+  const committedMicrousd = Number(row?.committed_microusd ?? 0);
+  return {
+    limitMicrousd,
+    committedMicrousd,
+    remainingMicrousd: Math.max(0, limitMicrousd - committedMicrousd),
+    minimumRequestMicrousd: ROUTING_RESERVE,
+  };
+}
+
+export async function reserveSpending(
+  db: Database,
+  workspace: string,
+  amount: number,
+  ceiling = DEFAULT_USD_LIMIT,
+) {
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount <= 0 ||
+    !Number.isSafeInteger(ceiling) ||
+    ceiling < 0
+  )
+    throw unavailable();
+  return db.transaction(async (tx) => {
+    await tx.query(
+      "INSERT INTO dataset_spending(workspace_id,limit_microusd) VALUES($1,$2) ON CONFLICT DO NOTHING",
+      [workspace, ceiling],
+    );
+    const [budget] = await tx.query(
+      "UPDATE dataset_spending SET committed_microusd=committed_microusd+$2 WHERE workspace_id=$1 AND committed_microusd+$2<=LEAST(limit_microusd,$3) RETURNING workspace_id",
+      [workspace, amount, ceiling],
+    );
+    if (!budget) throw exhausted();
+    const id = randomUUID();
+    await tx.query(
+      "INSERT INTO dataset_spending_requests(id,workspace_id,reserved_microusd) VALUES($1,$2,$3)",
+      [id, workspace, amount],
+    );
+    return id;
+  });
+}
+
+export async function settleSpending(
+  db: Database,
+  workspace: string,
+  id: string,
+  charged: number,
+) {
+  if (!Number.isSafeInteger(charged) || charged < 0) throw unavailable();
+  await db.transaction(async (tx) => {
+    const [reservation] = await tx.query(
+      "UPDATE dataset_spending_requests SET charged_microusd=$3 WHERE id=$1 AND workspace_id=$2 AND charged_microusd IS NULL AND reserved_microusd >= $3 RETURNING reserved_microusd",
+      [id, workspace, charged],
+    );
+    if (!reservation) return;
+    await tx.query(
+      "UPDATE dataset_spending SET committed_microusd=committed_microusd-($2::bigint-$3::bigint) WHERE workspace_id=$1",
+      [workspace, Number(reservation.reserved_microusd), charged],
+    );
+  });
+}
+
+export function spendingFetch(
+  db: Database,
+  workspace: string,
+  ceiling = DEFAULT_USD_LIMIT,
+  dispatch: typeof fetch = fetch,
+): typeof fetch {
+  return async (input, init) => {
+    if (Date.now() >= REVIEW_UNTIL || typeof init?.body !== "string")
+      throw unavailable();
+    const url = new URL(
+      typeof input === "string" || input instanceof URL ? input : input.url,
+    );
+    if (url.origin !== "https://api.openai.com") throw unavailable();
+    const body = JSON.parse(init.body);
+    let inputRate: number, outputRate: number, reserve: number;
+    if (url.pathname === "/v1/responses" && body.model === "gpt-6-luna") {
+      if (
+        body.stream ||
+        body.background ||
+        body.tools?.length ||
+        !Number.isSafeInteger(body.max_output_tokens) ||
+        body.max_output_tokens < 1 ||
+        body.max_output_tokens > 14000
+      )
+        throw unavailable();
+      body.service_tier = "default";
+      inputRate = LUNA_INPUT;
+      outputRate = LUNA_OUTPUT;
+      reserve = Math.ceil(
+        LUNA_CONTEXT * inputRate + body.max_output_tokens * outputRate,
+      );
+    } else if (
+      url.pathname === "/v1/embeddings" &&
+      body.model === "text-embedding-3-small"
+    ) {
+      // Reserve the endpoint's maximum aggregate input, not a token estimate.
+      inputRate = EMBEDDING_INPUT;
+      outputRate = 0;
+      reserve = Math.ceil(300_000 * inputRate);
+    } else throw unavailable();
+    init.signal?.throwIfAborted();
+    const id = await reserveSpending(db, workspace, reserve, ceiling);
+    init.signal?.throwIfAborted();
+    // A failed, timed-out or ambiguous dispatch retains its complete reservation.
+    const response = await dispatch(input, {
+      ...init,
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) return response;
+    try {
+      const json = await response.clone().json();
+      const usage = json.usage;
+      const incoming = usage?.input_tokens ?? usage?.total_tokens;
+      const outgoing = outputRate ? usage?.output_tokens : 0;
+      if (
+        Number.isSafeInteger(incoming) &&
+        incoming >= 0 &&
+        Number.isSafeInteger(outgoing) &&
+        outgoing >= 0
+      ) {
+        const charged = Math.ceil(incoming * inputRate + outgoing * outputRate);
+        if (charged <= reserve)
+          await settleSpending(db, workspace, id, charged);
+      }
+    } catch {
+      // Keep the full hold if usage or settlement cannot be confirmed.
+    }
+    return response;
+  };
+}

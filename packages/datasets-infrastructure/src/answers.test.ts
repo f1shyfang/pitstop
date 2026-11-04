@@ -32,6 +32,15 @@ describe("permission-scoped Relay answers (embedded PostgreSQL)", () => {
     type Conn = {
       query: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
     };
+    await pg.exec(
+      await readFile(
+        new URL(
+          "../../../apps/web/drizzle/0017_relay_spending.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
     const adapt = (c: Conn): Database => ({
       query: async <T extends Row>(sql: string, params: unknown[] = []) =>
         (await c.query(sql, params)).rows as T[],
@@ -169,6 +178,7 @@ describe("permission-scoped Relay answers (embedded PostgreSQL)", () => {
         used: 1,
         limit: 0,
         remaining: 0,
+        dollars: before.dollars,
       });
     } finally {
       s.callLimit = originalLimit;

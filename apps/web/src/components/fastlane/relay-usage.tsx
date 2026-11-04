@@ -53,12 +53,14 @@ export function RelayUsage({ busy }: { busy: boolean }) {
     );
   const usage = snapshot.usage;
   if (!usage) return null;
+  const usd = (micros: number) => `US$${(micros / 1_000_000).toFixed(4)}`;
+  const money = usage.dollars;
   return (
     <details className="relay-usage">
       <summary aria-live="polite">
         {busy
           ? "Updating usage…"
-          : `${usage.remaining} of ${usage.limit} AI calls remaining`}
+          : `${money ? `${usd(money.remainingMicrousd)} budget · ` : ""}${usage.remaining} of ${usage.limit} AI calls remaining`}
       </summary>
       <p>
         Shared {usage.workspaceName} allowance · {usage.used} calls used. A
@@ -66,6 +68,22 @@ export function RelayUsage({ busy }: { busy: boolean }) {
         This allowance does not reset automatically. Relay stops at the cap.
         Checking usage and reopening saved answers use no AI calls.
       </p>
+      {money && (
+        <p>
+          {usd(money.remainingMicrousd)} of {usd(money.limitMicrousd)} remains
+          in the shared USD budget, starting from activation. Charges
+          conservatively cover token costs and pending or uncertain requests;
+          your provider invoice may be lower. A text request needs up to{" "}
+          {usd(money.minimumRequestMicrousd)} available before it starts.
+          Neither allowance resets automatically.
+        </p>
+      )}
+      {money && money.remainingMicrousd < money.minimumRequestMicrousd && (
+        <p role="status">
+          Dollar budget too low for another request. Relay will stop before
+          contacting the model.
+        </p>
+      )}
       {usage.remaining < 3 && (
         <p role="status">
           {usage.remaining === 0

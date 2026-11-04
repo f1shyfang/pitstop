@@ -1,6 +1,11 @@
 import { guardMutation, identityRoute } from "@/lib/api/route";
 import { withPublishingErrors } from "@/modules/publishing/presentation/errors";
-import { draftEditHandler } from "@/modules/publishing/presentation/handlers";
+import {
+  draftDetailHandler,
+  draftEditHandler,
+} from "@/modules/publishing/presentation/handlers";
+
+export const GET = identityRoute(withPublishingErrors(draftDetailHandler));
 
 export const PATCH = identityRoute(
   withPublishingErrors(async (request) => {

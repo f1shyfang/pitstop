@@ -16,10 +16,15 @@ import {
   type DraftEditIntent,
   editUnscheduledDraft,
 } from "./application/draft-edit";
+import {
+  type DraftListQuery,
+  makeDraftListPage,
+} from "./application/draft-list";
 import { createOAuthConnectionService } from "./application/oauth-connections";
 import type { BillingPort } from "./application/ports";
 import type {
   Capability,
+  DraftDetail,
   DraftEditRequest,
   DraftEditResult,
   PublishingCalendarPage,
@@ -394,10 +399,25 @@ function stableAccountFingerprint(value: unknown): string {
   return JSON.stringify(canonicalize(value));
 }
 
-export async function listPlacements(workspaceId: string) {
-  ensurePublishingAuditActionsRegistered();
-  return repositoryInWorkspace(workspaceId, async (repository) =>
-    repository.listPlacements(),
+export async function listDrafts(query: DraftListQuery) {
+  if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 100) {
+    throw new PublishingError(
+      "VALIDATION_ERROR",
+      "Draft list query is invalid.",
+    );
+  }
+  return repositoryInWorkspace(query.workspaceId, async (repository) => {
+    const rows = await repository.listDrafts(query);
+    return makeDraftListPage(query, rows);
+  })();
+}
+
+export async function getDraftDetail(
+  workspaceId: string,
+  draftId: string,
+): Promise<DraftDetail> {
+  return repositoryInWorkspace(workspaceId, (repository) =>
+    repository.getDraftDetail(draftId),
   )();
 }
 

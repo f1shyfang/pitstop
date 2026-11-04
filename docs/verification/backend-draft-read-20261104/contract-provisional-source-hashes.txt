@@ -1,0 +1,12 @@
+Provisional test copy manifest
+Source checkout: /Users/mf/dev/fastlane-draft-read-20261104
+Test checkout: /Users/mf/dev/fastlane-draft-read-contract-20261104
+Provisional versions copied and tested: 2026-11-04 22:25 UTC
+After test, restored all five files in the test checkout. Current content hashes match original baseline hashes below.
+
+Relative path | baseline hash before copy | provisional hash copied for test | restored baseline hash after test
+apps/web/src/app/api/publishing/workspaces/[workspaceId]/drafts/[draftId]/route.ts | 08d90d6ed2b08f585e0e27186d0636a77b14550d56514ca6ecac248b417743d4 | b452bee1216ff3d646acf34cf94faa70c4ea7ce554d5fe3e54cd3eaeadb92ae0 | 08d90d6ed2b08f585e0e27186d0636a77b14550d56514ca6ecac248b417743d4
+apps/web/src/modules/publishing/composition.ts | 34ec4510162f84f3d7f85f1196b5f9c6d7538e5746230d1b58c10fe5fcfb5f2b | 5c15027e5e01db4fbf623fb1c158302761541f87d2e7bb727487a7e6d2ff1318 | 34ec4510162f84f3d7f85f1196b5f9c6d7538e5746230d1b58c10fe5fcfb5f2b
+apps/web/src/modules/publishing/contracts.ts | bc24018d8785dd9eb9760c86fae4502fbc3c6c2fa376d80e3f7767abf62f58d3 | 1e01d1d727e3cc862f39b0580d414513a7963c01078da5d126249245d4e684dd | bc24018d8785dd9eb9760c86fae4502fbc3c6c2fa376d80e3f7767abf62f58d3
+apps/web/src/modules/publishing/infrastructure/repository.ts | 0a1925a6fed9862193cbb3c45068fac332cd1df5380f64f5db71b6eb76a6645f | 3f4762c27f31be4d0af33ed79ecc33661593e51485a1a52554716a477696c5c4 | 0a1925a6fed9862193cbb3c45068fac332cd1df5380f64f5db71b6eb76a6645f
+apps/web/src/modules/publishing/presentation/handlers.ts | 47df6cbc6b21e5a566196b6c11497d07dfe0b2941c3439e90fe27c9969f49ae1 | fad8e33b5e51d60db4db56b948e60e6f7870ce8a991a7faad7c847518516dc2b | 47df6cbc6b21e5a566196b6c11497d07dfe0b2941c3439e90fe27c9969f49ae1
