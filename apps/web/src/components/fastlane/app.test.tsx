@@ -138,8 +138,8 @@ describe("MVP shell", () => {
     let finishRefresh!: () => void;
     fixture.state.refresh.mockImplementationOnce(
       () =>
-        new Promise<void>((resolve) => {
-          finishRefresh = resolve;
+        new Promise<undefined>((resolve) => {
+          finishRefresh = () => resolve(undefined);
         }),
     );
     const fetchMock = vi.fn<typeof fetch>(
@@ -159,13 +159,10 @@ describe("MVP shell", () => {
     expect(
       screen.getByRole("heading", { name: "Set up your workspace" }),
     ).toBeTruthy();
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Name", exact: true }),
-      { target: { value: "My studio" } },
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Create workspace", exact: true }),
-    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "My studio" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
     await waitFor(() => expect(fixture.state.refresh).toHaveBeenCalledOnce());
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/identity/workspaces",
@@ -225,17 +222,12 @@ describe("MVP shell", () => {
       ),
     );
     render(<Slowlane />);
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Name", exact: true }),
-      { target: { value: "My studio" } },
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Create workspace", exact: true }),
-    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "My studio" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
     await screen.findByText("Try another workspace name.");
-    expect(
-      screen.getByRole("textbox", { name: "Name", exact: true }),
-    ).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Message Relay" })).toBeNull();
     expect(fixture.state.refresh).not.toHaveBeenCalled();
   });
