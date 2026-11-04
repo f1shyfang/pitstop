@@ -29,7 +29,12 @@ export function RelayUsage({ busy }: { busy: boolean }) {
         if (!controller.signal.aborted)
           setSnapshot({ userId, usage: data.usage });
       } catch {
-        if (!controller.signal.aborted) setSnapshot({ userId, error: true });
+        if (!controller.signal.aborted)
+          setSnapshot((previous) => ({
+            userId,
+            usage: previous?.userId === userId ? previous.usage : undefined,
+            error: true,
+          }));
       } finally {
         loading = false;
       }
@@ -45,7 +50,7 @@ export function RelayUsage({ busy }: { busy: boolean }) {
   }, [userId, busy]);
   if (!userId || snapshot?.userId !== userId || snapshot.usage === null)
     return null;
-  if (snapshot.error)
+  if (snapshot.error && !snapshot.usage)
     return (
       <p className="keyboard-hint" role="status">
         Relay usage unavailable. Your allowance is still enforced.
@@ -53,52 +58,87 @@ export function RelayUsage({ busy }: { busy: boolean }) {
     );
   const usage = snapshot.usage;
   if (!usage) return null;
-  const usd = (micros: number) => `US$${(micros / 1_000_000).toFixed(4)}`;
+  const usd = (micros: number) => `US$${(micros / 1_000_000).toFixed(2)}`;
   const money = usage.dollars;
+  const pricing = money?.pricing;
+  const pricingWarning =
+    pricing && (pricing.lastError || pricing.status !== "verified");
   return (
-    <details className="relay-usage">
-      <summary aria-live="polite">
-        {busy
-          ? "Updating usage…"
-          : `${money ? `${usd(money.remainingMicrousd)} budget · ` : ""}${usage.remaining} of ${usage.limit} AI calls remaining`}
-      </summary>
-      <p>
-        Shared {usage.workspaceName} allowance · {usage.used} calls used. A
-        response can use up to 3 calls. Reusing earlier sources can use up to 2.
-        This allowance does not reset automatically. Relay stops at the cap.
-        Checking usage and reopening saved answers use no AI calls.
-      </p>
-      {money && (
+    <div>
+      {snapshot.error && (
+        <p className="keyboard-hint" role="status">
+          Relay usage unavailable. Showing the last known status; your allowance
+          is still enforced.
+        </p>
+      )}
+      {pricingWarning && (
+        <div
+          className="relay-pricing-warning"
+          role="status"
+          aria-label="Pricing warning"
+        >
+          <strong>
+            {pricing.status === "review_required"
+              ? "Pricing changed and needs review."
+              : pricing.lastError
+                ? "Automatic pricing refresh failed."
+                : "Pricing verification unavailable."}
+          </strong>
+          <p>
+            {pricing.status === "verified"
+              ? `The previous approval is still valid${pricing.validUntil ? ` until ${new Date(pricing.validUntil).toLocaleString()}` : ""}. Paid requests stop if it expires before verification succeeds.`
+              : "Paid requests are paused until pricing is verified. No paid request can bypass this check."}
+          </p>
+          <p>
+            {pricing.status === "review_required"
+              ? "An administrator must review the pricing change. Automatic checks cannot approve higher prices or changed billing terms."
+              : `Relay retries automatically${pricing.nextCheckAt ? ` after ${new Date(pricing.nextCheckAt).toLocaleString()}` : " when the next check is due"}. This warning clears after successful verification; status updates every minute while Relay is idle.`}
+          </p>
+          <p>The US$5.00 cap and low-cost models stay fixed.</p>
+        </div>
+      )}
+      <details className="relay-usage">
+        <summary aria-live="polite">
+          {busy
+            ? "Updating usage…"
+            : `${money ? `${usd(money.remainingMicrousd)} budget · ` : ""}${usage.remaining} of ${usage.limit} AI calls remaining`}
+        </summary>
         <p>
-          {usd(money.remainingMicrousd)} of {usd(money.limitMicrousd)} remains
-          in the shared USD budget, starting from activation. Charges
-          conservatively cover token costs and pending or uncertain requests;
-          your provider invoice may be lower. A text request needs up to{" "}
-          {usd(money.minimumRequestMicrousd)} available before it starts.
-          Neither allowance resets automatically.
+          Shared {usage.workspaceName} allowance · {usage.used} calls used. A
+          response can use up to 3 calls. Reusing earlier sources can use up to
+          2. This allowance does not reset automatically. Relay stops at the
+          cap. Checking usage and reopening saved answers use no AI calls.
         </p>
-      )}
-      {money?.pricing && (
-        <p role={money.pricing.status === "verified" ? undefined : "status"}>
-          {money.pricing.status === "verified"
-            ? `Pricing verified automatically${money.pricing.checkedAt ? ` on ${new Date(money.pricing.checkedAt).toLocaleString()}` : ""}. Checked daily and before paid requests when due; the US$5 cap and low-cost models stay fixed.`
-            : "Pricing has not been verified. Paid requests are blocked until verification succeeds."}
-        </p>
-      )}
-      {money && money.remainingMicrousd < money.minimumRequestMicrousd && (
-        <p role="status">
-          Dollar budget too low for another request. Relay will stop before
-          contacting the model.
-        </p>
-      )}
-      {usage.remaining < 3 && (
-        <p role="status">
-          {usage.remaining === 0
-            ? "AI allowance exhausted."
-            : "Low allowance: a new answer may need more calls than remain."}{" "}
-          Ask your administrator to review the cap.
-        </p>
-      )}
-    </details>
+        {money && (
+          <p>
+            {usd(money.remainingMicrousd)} of {usd(money.limitMicrousd)} remains
+            in the shared USD budget, starting from activation. Charges
+            conservatively cover token costs and pending or uncertain requests;
+            your provider invoice may be lower. A text request needs up to{" "}
+            {usd(money.minimumRequestMicrousd)} available before it starts.
+            Neither allowance resets automatically.
+          </p>
+        )}
+        {pricing && !pricingWarning && (
+          <p>
+            {`Pricing verified automatically${pricing.checkedAt ? ` on ${new Date(pricing.checkedAt).toLocaleString()}` : ""}. Checked daily and before paid requests when due; the US$5.00 cap and low-cost models stay fixed.`}
+          </p>
+        )}
+        {money && money.remainingMicrousd < money.minimumRequestMicrousd && (
+          <p role="status">
+            Dollar budget too low for another request. Relay will stop before
+            contacting the model.
+          </p>
+        )}
+        {usage.remaining < 3 && (
+          <p role="status">
+            {usage.remaining === 0
+              ? "AI allowance exhausted."
+              : "Low allowance: a new answer may need more calls than remain."}{" "}
+            Ask your administrator to review the cap.
+          </p>
+        )}
+      </details>
+    </div>
   );
 }
