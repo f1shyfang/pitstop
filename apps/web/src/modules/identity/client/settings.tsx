@@ -237,6 +237,16 @@ export function IdentityWorkspaces({
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(initialCreating);
   const [newName, setNewName] = useState("");
+  const [creatingBusy, setCreatingBusy] = useState(false);
+  const pendingCreateIntent = useRef<{
+    actorId: string;
+    normalizedName: string;
+    operationId: string;
+  } | null>(null);
+  const activeCreateAttempt = useRef<object | null>(null);
+  useEffect(() => {
+    if (identity.status === "signed_out") pendingCreateIntent.current = null;
+  }, [identity.status]);
   useEffect(() => {
     setDetail(null);
     setDetailReady(null);
@@ -348,15 +358,38 @@ export function IdentityWorkspaces({
     const intent = identity.current();
     const actorId = intent.actor?.id;
     if (intent.status !== "ready" || !actorId) return;
-    let expectedGeneration = intent.generation;
-    const isCurrentIntent = () => {
+    if (activeCreateAttempt.current) return;
+    const normalizedName = newName.trim().normalize("NFC");
+    if (!normalizedName) return;
+    let pending = pendingCreateIntent.current;
+    if (
+      !pending ||
+      pending.actorId !== actorId ||
+      pending.normalizedName !== normalizedName
+    ) {
+      pending = {
+        actorId,
+        normalizedName,
+        operationId: crypto.randomUUID(),
+      };
+      pendingCreateIntent.current = pending;
+    }
+    const attempt = {};
+    activeCreateAttempt.current = attempt;
+    const isSameAttempt = () =>
+      activeCreateAttempt.current === attempt &&
+      pendingCreateIntent.current === pending;
+    const isReadyAtGeneration = (generation: number) => {
       const current = identity.current();
       return (
+        isSameAttempt() &&
+        current.status === "ready" &&
         current.actor?.id === actorId &&
-        current.generation === expectedGeneration
+        current.generation === generation
       );
     };
-    setBusy(true);
+    let expectedGeneration = intent.generation;
+    setCreatingBusy(true);
     setError("");
     try {
       const result = await apiFetch<{
@@ -364,17 +397,23 @@ export function IdentityWorkspaces({
       }>("/api/identity/workspaces", {
         method: "POST",
         body: JSON.stringify({
-          name: newName.trim(),
-          operationId: crypto.randomUUID(),
+          name: normalizedName,
+          operationId: pending.operationId,
         }),
       });
-      if (!isCurrentIntent()) return;
+      if (!isReadyAtGeneration(expectedGeneration)) return;
       const refresh = identity.refresh();
       expectedGeneration = intent.generation + 2;
       await refresh;
-      if (!isCurrentIntent()) return;
+      if (!isSameAttempt()) return;
+      const afterRefresh = identity.current();
+      if (afterRefresh.generation !== expectedGeneration) return;
+      if (afterRefresh.status !== "ready" || afterRefresh.actor?.id !== actorId)
+        throw new Error(
+          "The workspace was created, but your account could not be refreshed. Try again to finish selecting it.",
+        );
       if (result.workspace?.id) {
-        const beforeSelection = identity.current();
+        const beforeSelection = afterRefresh;
         if (beforeSelection.selectedWorkspace?.id !== result.workspace.id) {
           if (
             !beforeSelection.workspaces.some(
@@ -386,21 +425,48 @@ export function IdentityWorkspaces({
             );
           expectedGeneration = beforeSelection.generation + 2;
           await identity.selectWorkspace(result.workspace.id);
+          if (!isReadyAtGeneration(expectedGeneration)) return;
         }
       }
-      if (!isCurrentIntent()) return;
+      if (!isSameAttempt()) return;
+      const afterSelection = identity.current();
       if (
-        result.workspace?.id &&
-        identity.current().selectedWorkspace?.id !== result.workspace.id
+        afterSelection.status !== "ready" ||
+        afterSelection.actor?.id !== actorId
       )
         return;
+      if (
+        result.workspace?.id &&
+        afterSelection.selectedWorkspace?.id !== result.workspace.id
+      )
+        return;
+      pendingCreateIntent.current = null;
       setCreating(false);
       setNewName("");
       notify("Workspace created.");
     } catch (cause) {
-      if (isCurrentIntent()) setError(messageOf(cause));
+      if (isSameAttempt()) {
+        const current = identity.current();
+        const sameReadyActor =
+          current.status === "ready" &&
+          current.actor?.id === actorId &&
+          current.generation === expectedGeneration;
+        const failedOwnRefresh =
+          current.status === "error" &&
+          current.actor === null &&
+          current.generation === expectedGeneration;
+        const failedOwnSelectionRefresh =
+          current.status === "loading" &&
+          current.actor === null &&
+          current.generation === expectedGeneration;
+        if (sameReadyActor || failedOwnRefresh || failedOwnSelectionRefresh)
+          setError(messageOf(cause));
+      }
     } finally {
-      if (isCurrentIntent()) setBusy(false);
+      if (activeCreateAttempt.current === attempt) {
+        activeCreateAttempt.current = null;
+        setCreatingBusy(false);
+      }
     }
   };
   return (
@@ -508,14 +574,31 @@ export function IdentityWorkspaces({
               <input
                 value={newName}
                 maxLength={80}
-                onChange={(e) => setNewName(e.target.value)}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  if (
+                    pendingCreateIntent.current &&
+                    pendingCreateIntent.current.normalizedName !==
+                      nextName.trim().normalize("NFC")
+                  )
+                    pendingCreateIntent.current = null;
+                  setNewName(nextName);
+                }}
                 required
               />
             </label>
-            <Button type="submit" className="dark" disabled={busy}>
+            <Button type="submit" className="dark" disabled={creatingBusy}>
               Create workspace
             </Button>
-            <Button onClick={() => setCreating(false)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                pendingCreateIntent.current = null;
+                setNewName("");
+                setCreating(false);
+              }}
+            >
+              Cancel
+            </Button>
           </form>
         ) : (
           <Button onClick={() => setCreating(true)}>New workspace</Button>
