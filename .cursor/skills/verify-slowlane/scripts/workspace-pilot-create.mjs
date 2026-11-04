@@ -39,8 +39,15 @@ let runValidated = false;
 let recoveryDurable = false;
 let requestLedgerSettlements = [];
 const trackedRequests = new WeakMap();
+const requestMetadataTasks = new WeakMap();
 const routeHandlerTasks = [];
+const cdpHandlerTasks = new Set();
+const cdpOutstandingRequestIds = new Set();
 const browserWaitTasks = [];
+let responseLossCdpSession = null;
+let responseLossCdpListener = null;
+let responseLossCdpUnresolved = false;
+let responseLossCdpEnabled = false;
 const responseLoss = { enabled: responseLossMode, claimed: false, upstreamStatus: null, forwarding: 'not-started', mutationOutcomeUncertain: false, uncertainWorkspaceRequests: [], browserRequestFailed: false, handlerError: null };
 let primaryError = null;
 const run = { status: 'failed', sourceRevision: null, stages: [], requests: [], actions: [], cleanup: { clerk: 'pending', local: 'pending', finalDoctor: 'pending' } };
@@ -168,7 +175,7 @@ function observeBrowserWait(promise, label) {
 }
 
 function serverOutcomeSafeForCleanup(outcome) {
-  return !outcome.mutationOutcomeUncertain && outcome.forwarding !== 'in-flight' && outcome.forwarding !== 'outcome-unknown';
+  return !outcome.mutationOutcomeUncertain && outcome.forwarding !== 'dispatched-awaiting-response' && outcome.forwarding !== 'in-flight' && outcome.forwarding !== 'outcome-unknown';
 }
 
 function markUncertainWorkspaceRequest(entry) {
@@ -212,7 +219,29 @@ async function settleCreateRequests() {
   if (run.requests.some((entry) => entry.state === 'pending')) throw new Error('Workspace create request ledger did not settle.');
   await withTimeout(Promise.allSettled(requestLedgerSettlements), 5_000, 'Workspace request ledger settlement');
   if (routeHandlerTasks.length) await withTimeout(Promise.allSettled(routeHandlerTasks), 25_000, 'Workspace response-loss forwarding settlement');
+  while (cdpHandlerTasks.size) await withTimeout(Promise.allSettled([...cdpHandlerTasks]), 10_000, 'Workspace CDP interception handler settlement');
+  if (responseLossCdpUnresolved || cdpOutstandingRequestIds.size) throw new Error('Workspace CDP response interception remains unresolved.');
   if (browserWaitTasks.length) await withTimeout(Promise.all(browserWaitTasks.map((task) => task.promise)), 35_000, 'Workspace browser response wait settlement');
+}
+
+async function disableResponseLossCdp() {
+  if (!responseLossCdpSession) return;
+  if (responseLossCdpUnresolved) throw new Error('Unresolved CDP response work blocks interception shutdown.');
+  if (cdpOutstandingRequestIds.size) throw new Error('A paused CDP request remains unanswered.');
+  // Keep the listener installed until Fetch.disable is acknowledged. Events already delivered
+  // during shutdown add tracked tasks; drain again before removing the listener/session.
+  if (responseLossCdpEnabled) {
+    try { await withTimeout(responseLossCdpSession.send('Fetch.disable'), 5_000, 'Disable response-stage interception'); }
+    catch (error) { responseLossCdpUnresolved = true; throw error; }
+    responseLossCdpEnabled = false;
+  }
+  while (cdpHandlerTasks.size) await withTimeout(Promise.allSettled([...cdpHandlerTasks]), 10_000, 'Drain CDP events after interception shutdown');
+  if (responseLossCdpUnresolved || cdpOutstandingRequestIds.size) throw new Error('CDP shutdown left unresolved paused requests.');
+  responseLossCdpSession.off('Fetch.requestPaused', responseLossCdpListener);
+  try { await withTimeout(responseLossCdpSession.detach(), 5_000, 'Detach response-stage CDP session'); }
+  catch (error) { responseLossCdpUnresolved = true; throw error; }
+  responseLossCdpSession = null;
+  responseLossCdpListener = null;
 }
 
 async function action(name, callback) {
@@ -310,92 +339,152 @@ async function createViaUiWithResponseLoss(name) {
     await input.fill(name);
   });
   const originalForm = await input.evaluateHandle((element) => element.closest('form'));
-
-  let resolveForwarding;
-  const forwardingFinished = new Promise((resolve) => { resolveForwarding = resolve; });
-  let routeSettled = false;
-  const finishRoute = (result) => {
-    if (routeSettled) return;
-    routeSettled = true;
-    resolveForwarding(result);
+  let resolveFirstPause;
+  const firstPause = new Promise((resolve) => { resolveFirstPause = resolve; });
+  let firstPauseSettled = false;
+  const finishFirstPause = (result) => {
+    if (firstPauseSettled) return;
+    firstPauseSettled = true;
+    resolveFirstPause(result);
   };
-  const routeHandler = async (route) => {
-    const request = route.request();
-    let url;
-    try { url = new URL(request.url()); } catch { await route.continue(); return; }
-    if (responseLoss.claimed || url.origin !== state.url || url.pathname !== '/api/identity/workspaces' || request.method() !== 'POST') {
-      await route.continue();
+  const expectedName = name.trim().normalize('NFC');
+  const targetPath = '/api/identity/workspaces';
+  const session = await context.newCDPSession(page);
+  responseLossCdpSession = session;
+  const cdpUrlPattern = `${state.url}${targetPath}`;
+  const handlePaused = async (event) => {
+    cdpOutstandingRequestIds.add(event.requestId);
+    let eventUrl;
+    try { eventUrl = new URL(event.request.url); }
+    catch {
+      await withTimeout(session.send('Fetch.continueRequest', { requestId: event.requestId }), 3_000, 'Continue unrelated paused request');
+      cdpOutstandingRequestIds.delete(event.requestId);
       return;
     }
-    responseLoss.claimed = true;
-    try {
-      const requestBody = JSON.parse(request.postData() || 'null');
-      const normalizedName = typeof requestBody?.name === 'string' ? requestBody.name.trim().normalize('NFC') : '';
-      if (!normalizedName || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(requestBody?.operationId || '')) {
-        throw new Error('The first UI create request did not contain a valid workspace intent.');
-      }
-      if (normalizedName !== name.trim().normalize('NFC')) throw new Error('The first UI create request name did not match the unchanged form value.');
-      responseLoss.operationId = requestBody.operationId;
-      responseLoss.normalizedName = normalizedName;
-      const [origin, secFetchSite, contentType] = await withTimeout(Promise.all([
-        request.headerValue('origin'),
-        request.headerValue('sec-fetch-site'),
-        request.headerValue('content-type'),
-      ]), 3_000, 'Safe first-request header inspection');
-      responseLoss.requestContext = safeRequestContext({ method: request.method(), path: url.pathname, origin, secFetchSite, contentType }, state.url);
-      responseLoss.forwarding = 'in-flight';
-      const upstream = await route.fetch({ timeout: 20_000 });
-      responseLoss.forwarding = 'response-received';
-      responseLoss.upstreamStatus = upstream.status();
-      const contentTypeHeader = upstream.headers()['content-type'] || '';
-      const responseContentType = contentTypeHeader.split(';', 1)[0].trim().toLowerCase().slice(0, 80) || 'absent';
-      responseLoss.upstreamContentType = responseContentType;
-      if (upstream.status() !== 200) {
-        let errorPayload = null;
-        if (responseContentType === 'application/json') {
-          try { errorPayload = await withTimeout(upstream.json(), 5_000, 'Safe upstream error parsing'); }
-          catch { responseLoss.upstreamError = { contentType: responseContentType, code: null, message: null, body: 'json-unreadable' }; }
-        }
-        if (!responseLoss.upstreamError) responseLoss.upstreamError = safeApiErrorEvidence(errorPayload, contentTypeHeader);
-        throw new Error('The forwarded create did not return a real upstream HTTP 200.');
-      }
-      const upstreamUrl = new URL(upstream.url());
-      if (upstreamUrl.origin !== state.url || upstreamUrl.pathname !== '/api/identity/workspaces') throw new Error('The forwarded create response came from an unexpected endpoint.');
-      if (responseContentType !== 'application/json') throw new Error('The forwarded create response was not JSON.');
-      const payload = await withTimeout(upstream.json(), 5_000, 'Forwarded workspace response parsing');
-      const workspace = payload?.data?.workspace;
-      if (!workspace || typeof workspace.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(workspace.id) || workspace.name !== normalizedName || workspace.role !== 'owner') {
-        throw new Error('The forwarded create did not return the expected committed workspace.');
-      }
-      responseLoss.workspaceId = workspace.id;
-      responseLoss.upstreamWorkspaceRole = workspace.role;
-      responseLoss.forwarding = 'confirmed-success';
-      await route.abort('failed');
-      responseLoss.pageDelivery = 'aborted-after-upstream-200';
-      finishRoute({ status: 'forwarded-200-aborted' });
-    } catch (error) {
-      if (responseLoss.forwarding === 'in-flight') {
-        responseLoss.forwarding = 'outcome-unknown';
-        const ledgerEntry = trackedRequests.get(request);
-        markUncertainWorkspaceRequest(ledgerEntry || {
-          attempt: 1,
-          intent: { name: responseLoss.normalizedName ?? null, operationId: responseLoss.operationId ?? null },
-        });
-      }
-      responseLoss.handlerError = safeError(error);
-      try { await route.abort('failed'); } catch {}
-      finishRoute({ status: 'failed', error: responseLoss.handlerError });
+    const isTargetPost = eventUrl.origin === state.url && eventUrl.pathname === targetPath && event.request.method === 'POST';
+    const atResponseStage = event.responseStatusCode !== undefined || event.responseErrorReason !== undefined;
+    if (!isTargetPost || !atResponseStage || responseLoss.claimed) {
+      await withTimeout(session.send('Fetch.continueRequest', { requestId: event.requestId }), 3_000, 'Continue unrelated paused request');
+      cdpOutstandingRequestIds.delete(event.requestId);
+      return;
     }
+
+    // Claim synchronously before any await so only one browser response can be the injected fault.
+    responseLoss.claimed = true;
+    responseLoss.forwarding = 'in-flight';
+    const ledgerCandidates = run.requests.filter((entry) => entry.method === 'POST' && entry.path === targetPath && entry.state === 'pending');
+    const ledgerEntry = ledgerCandidates.length === 1 ? ledgerCandidates[0] : null;
+    const settleClaimedResponse = async () => {
+      let responseDefinite = false;
+      let bodyReadInFlight = false;
+      let resolutionCommandStarted = false;
+      try {
+        if (!ledgerEntry || ledgerEntry.attempt !== 1 || !ledgerEntry.intent || ledgerEntry.intent.parse || ledgerEntry.intent.name !== expectedName ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(ledgerEntry.intent.operationId || '')) {
+          throw new Error('The first CDP response could not be correlated to exactly one matching pending UI create request.');
+        }
+        const metadataTask = requestMetadataTasks.get(ledgerEntry);
+        if (metadataTask) await withTimeout(metadataTask, 3_000, 'Actual browser request metadata capture');
+        if (!ledgerEntry.requestContext || !ledgerEntry.requestContext.originMatchesRun || ledgerEntry.requestContext.secFetchSite !== 'same-origin') {
+          throw new Error('The actual browser request metadata did not confirm a same-origin UI POST.');
+        }
+        if (event.request.postData !== undefined) {
+          let interceptedIntent;
+          try { interceptedIntent = JSON.parse(event.request.postData); }
+          catch { throw new Error('The paused browser request body was not valid JSON.'); }
+          if (interceptedIntent?.name?.trim?.().normalize('NFC') !== expectedName || interceptedIntent?.operationId !== ledgerEntry.intent.operationId) {
+            throw new Error('The CDP request body did not match the actual first UI create ledger entry.');
+          }
+        } else if (event.request.hasPostData === true) {
+          throw new Error('The paused browser request body could not be independently correlated.');
+        }
+        responseLoss.operationId = ledgerEntry.intent.operationId;
+        responseLoss.normalizedName = ledgerEntry.intent.name;
+        responseLoss.requestContext = ledgerEntry.requestContext || null;
+        if (event.responseErrorReason || event.responseStatusCode === undefined) {
+          responseLoss.forwarding = 'outcome-unknown';
+          markUncertainWorkspaceRequest(ledgerEntry);
+          resolutionCommandStarted = true;
+          await withTimeout(session.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' }), 3_000, 'Fail transport-error request');
+          responseLoss.pageDelivery = 'failed-after-transport-error';
+          finishFirstPause({ kind: 'unknown', reason: 'response-error' });
+          return;
+        }
+        const status = event.responseStatusCode;
+        responseLoss.upstreamStatus = status;
+        responseDefinite = true;
+        responseLoss.forwarding = 'response-received';
+        const contentType = (event.responseHeaders || []).find((header) => header.name.toLowerCase() === 'content-type')?.value || '';
+        responseLoss.upstreamContentType = contentType.split(';', 1)[0].trim().toLowerCase().slice(0, 80) || 'absent';
+        const isRedirect = [301, 302, 303, 307, 308].includes(status) || (event.responseHeaders || []).some((header) => header.name.toLowerCase() === 'location');
+        if (isRedirect || status !== 200) {
+          responseLoss.upstreamError = { status, redirect: isRedirect, contentType: responseLoss.upstreamContentType, code: null, message: null };
+          resolutionCommandStarted = true;
+          await withTimeout(session.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' }), 3_000, 'Fail non-success response');
+          responseLoss.pageDelivery = 'failed-after-definite-non-success-response';
+          finishFirstPause({ kind: 'definite-non-success', status });
+          return;
+        }
+        if (responseLoss.upstreamContentType !== 'application/json') throw new Error('The actual browser create response was not JSON.');
+        // Do not race this command and then alter/disable the paused request: timeout means it remains unresolved.
+        const bodyCommand = session.send('Fetch.getResponseBody', { requestId: event.requestId });
+        bodyCommand.catch(() => {});
+        bodyReadInFlight = true;
+        const bodyResult = await withTimeout(bodyCommand, 8_000, 'Actual browser response body retrieval');
+        bodyReadInFlight = false;
+        let bodyText;
+        try { bodyText = bodyResult.base64Encoded ? Buffer.from(bodyResult.body, 'base64').toString('utf8') : bodyResult.body; }
+        catch { throw new Error('The actual browser response body could not be decoded.'); }
+        let payload;
+        try { payload = JSON.parse(bodyText); }
+        catch { throw new Error('The actual browser response body was not valid JSON.'); }
+        const workspace = payload?.data?.workspace;
+        if (!workspace || typeof workspace.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(workspace.id) || workspace.name !== expectedName || workspace.role !== 'owner') {
+          throw new Error('The actual browser response did not contain the expected committed workspace.');
+        }
+        responseLoss.workspaceId = workspace.id;
+        responseLoss.upstreamWorkspaceRole = workspace.role;
+        responseLoss.upstreamBodyValidated = true;
+        responseLoss.forwarding = 'confirmed-success';
+        resolutionCommandStarted = true;
+        await withTimeout(session.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' }), 3_000, 'Fail actual successful browser response');
+        responseLoss.pageDelivery = 'failed-after-actual-upstream-200';
+        finishFirstPause({ kind: 'actual-200-failed-to-browser', status, workspaceId: workspace.id });
+      } catch (error) {
+        responseLoss.handlerError = safeError(error);
+        if (!responseDefinite || bodyReadInFlight || error?.message?.includes('timed out') && responseLoss.forwarding === 'in-flight') {
+          responseLoss.forwarding = 'outcome-unknown';
+          responseLossCdpUnresolved = true;
+          markUncertainWorkspaceRequest(ledgerEntry || { attempt: 1, intent: { name: expectedName, operationId: null } });
+        } else if (resolutionCommandStarted) {
+          responseLossCdpUnresolved = true;
+        } else if (responseLoss.forwarding !== 'confirmed-success') {
+          responseLoss.forwarding = 'response-received';
+          try {
+            resolutionCommandStarted = true;
+            await withTimeout(session.send('Fetch.failRequest', { requestId: event.requestId, errorReason: 'Failed' }), 3_000, 'Resolve failed proof response');
+          } catch { responseLossCdpUnresolved = true; }
+        }
+        finishFirstPause({ kind: responseLossCdpUnresolved ? 'unknown' : 'failed', error: responseLoss.handlerError });
+      } finally {
+        if (!responseLossCdpUnresolved) cdpOutstandingRequestIds.delete(event.requestId);
+      }
+    };
+    await settleClaimedResponse();
   };
-  const observedRouteHandler = (route) => {
-    const task = routeHandler(route).catch((error) => {
+  responseLossCdpListener = (event) => {
+    const task = Promise.resolve().then(() => handlePaused(event)).catch((error) => {
       responseLoss.handlerError = safeError(error);
-      finishRoute({ status: 'failed', error: responseLoss.handlerError });
-    });
-    routeHandlerTasks.push(task);
-    return task;
+      responseLossCdpUnresolved = true;
+      responseLoss.forwarding = 'outcome-unknown';
+      finishFirstPause({ kind: 'unknown', error: responseLoss.handlerError });
+    }).finally(() => cdpHandlerTasks.delete(task));
+    task.catch(() => {});
+    cdpHandlerTasks.add(task);
   };
-  await page.route('**/api/identity/workspaces', observedRouteHandler);
+  session.on('Fetch.requestPaused', responseLossCdpListener);
+  await withTimeout(session.send('Fetch.enable', { patterns: [{ urlPattern: cdpUrlPattern, requestStage: 'Response' }] }), 5_000, 'Enable response-stage interception');
+  responseLossCdpEnabled = true;
   const failedRequest = observeBrowserWait(page.waitForEvent('requestfailed', {
     timeout: 20_000,
     predicate: (request) => {
@@ -405,14 +494,14 @@ async function createViaUiWithResponseLoss(name) {
       } catch { return false; }
     },
   }), 'intentional first request failure');
-  await action('submit-first-create-then-drop-page-response', () => submit.click());
-  const [forwarding, failedOutcome] = await Promise.all([
-    withTimeout(forwardingFinished, 25_000, 'Real upstream workspace create'),
-    withTimeout(failedRequest, 25_000, 'Intentionally aborted browser request'),
+  await action('submit-first-create-then-fail-actual-browser-response', () => submit.click());
+  const [pauseOutcome, failedOutcome] = await Promise.all([
+    withTimeout(firstPause, 25_000, 'Actual browser workspace response interception'),
+    withTimeout(failedRequest, 25_000, 'Intentionally failed actual browser request'),
   ]);
   if (failedOutcome.status !== 'fulfilled') throw failedOutcome.error;
   const failed = failedOutcome.value;
-  if (forwarding.status !== 'forwarded-200-aborted' || responseLoss.upstreamStatus !== 200 || !failed) throw new Error('The first workspace request did not prove a committed upstream response followed by page delivery loss.');
+  if (pauseOutcome.kind !== 'actual-200-failed-to-browser' || responseLoss.upstreamStatus !== 200 || !responseLoss.upstreamBodyValidated || !responseLoss.pageDelivery || !failed) throw new Error('The first actual browser request did not prove a committed upstream 200 followed by failed browser delivery.');
   responseLoss.browserRequestFailed = true;
   await expect(section.getByRole('alert')).toBeVisible({ timeout: 15_000 });
   await expect(submit).toBeEnabled({ timeout: 15_000 });
@@ -422,7 +511,7 @@ async function createViaUiWithResponseLoss(name) {
   if (!sameFormMounted) throw new Error('The workspace create form remounted or changed after the lost response.');
   await savePageEvidence('pilot-response-lost-before-retry');
   await originalForm.dispose();
-  await page.unroute('**/api/identity/workspaces', observedRouteHandler).catch(() => {});
+  await disableResponseLossCdp();
 
   const retryResponsePromise = observeBrowserWait(page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -625,6 +714,23 @@ try {
       }
       run.requests.push(entry);
       trackedRequests.set(request, entry);
+      if (responseLossMode && entry.attempt === 1) {
+        // Playwright's request event means the actual browser POST has been dispatched.
+        // Until a definite response-stage result is observed, a later transport failure
+        // cannot establish whether the server committed the operation.
+        responseLoss.forwarding = 'dispatched-awaiting-response';
+        responseLoss.operationId = entry.intent?.operationId ?? null;
+        responseLoss.normalizedName = entry.intent?.name ?? null;
+        const metadataTask = Promise.all([
+          request.headerValue('origin'),
+          request.headerValue('sec-fetch-site'),
+          request.headerValue('content-type'),
+        ]).then(([origin, secFetchSite, contentType]) => {
+          entry.requestContext = safeRequestContext({ method: 'POST', path: url.pathname, origin, secFetchSite, contentType }, state.url);
+        }).catch(() => { entry.requestContext = { method: 'POST', path: url.pathname, metadata: 'unavailable' }; });
+        requestMetadataTasks.set(entry, metadataTask);
+        requestLedgerSettlements.push(metadataTask);
+      }
     } catch {}
   });
   page.on('requestfinished', (request) => {
@@ -633,7 +739,10 @@ try {
     const settled = request.response().then((response) => {
       entry.state = 'finished';
       entry.status = response?.status() ?? null;
-      if (responseLossMode && entry.status !== null && entry.attempt > 1) responseLoss.lastOrdinaryRequestOutcome = 'response-received';
+      if (responseLossMode && entry.status !== null && entry.attempt === 1 && responseLoss.forwarding === 'dispatched-awaiting-response') {
+        responseLoss.upstreamStatus = entry.status;
+        responseLoss.forwarding = 'response-received';
+      } else if (responseLossMode && entry.status !== null && entry.attempt > 1) responseLoss.lastOrdinaryRequestOutcome = 'response-received';
     }).catch(() => {
       entry.state = 'finished';
       entry.status = null;
@@ -647,7 +756,7 @@ try {
     entry.failure = 'request-failed';
     if (responseLossMode && entry.attempt === 1) {
       responseLoss.browserRequestFailed = true;
-      if (responseLoss.forwarding === 'in-flight') {
+      if (responseLoss.forwarding === 'dispatched-awaiting-response' || responseLoss.forwarding === 'in-flight') {
         responseLoss.forwarding = 'outcome-unknown';
         markUncertainWorkspaceRequest(entry);
       } else if (responseLoss.forwarding === 'outcome-unknown') {
@@ -763,6 +872,13 @@ try {
     networkSettledForCleanup = false;
     if (responseLossMode) run.cleanup.networkSettlement = 'failed';
   }
+  if (responseLossCdpSession && !responseLossCdpUnresolved) {
+    try { await disableResponseLossCdp(); }
+    catch { networkSettledForCleanup = false; if (responseLossMode) run.cleanup.networkSettlement = 'failed-cdp-shutdown'; }
+  } else if (responseLossCdpSession && responseLossCdpUnresolved) {
+    networkSettledForCleanup = false;
+    if (responseLossMode) run.cleanup.networkSettlement = 'blocked-unresolved-cdp-request';
+  }
   if (context) await context.close().catch(() => {});
   if (browser) await browser.close().catch(() => {});
   if (!networkSettledForCleanup) {
@@ -770,7 +886,7 @@ try {
     catch { if (responseLossMode) run.cleanup.networkSettlement = 'failed-after-browser-close'; }
   }
   if (responseLossMode && networkSettledForCleanup) run.cleanup.networkSettlement = 'passed';
-  if (responseLossMode && responseLoss.forwarding === 'in-flight') {
+  if (responseLossMode && (responseLoss.forwarding === 'dispatched-awaiting-response' || responseLoss.forwarding === 'in-flight')) {
     responseLoss.forwarding = 'outcome-unknown';
   }
   if (responseLossMode && (responseLoss.forwarding === 'outcome-unknown' || run.requests.some((entry) => entry.state === 'pending'))) {
