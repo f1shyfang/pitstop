@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -96,6 +97,11 @@ describe("audited scoring transport", () => {
     ["8", 8000, true],
     ["Thu, 01 Jan 1970 00:00:12 GMT", 12000, true],
     ["20", 0, false],
+    ["1.5", 0, false],
+    ["-1", 0, false],
+    ["tomorrow", 0, false],
+    ["Fri, 01 Jan 1970 00:00:12 GMT", 0, false],
+    ["Wed, 31 Dec 1969 23:59:59 GMT", 5000, true],
     ["malformed-private-retry-header", 0, false],
   ] as const)(
     "honors bounded Retry-After %s or stops",
@@ -267,6 +273,67 @@ describe("audited scoring transport", () => {
       ),
     ).toBe(0);
   });
+
+  it.each(["started", "completed", "failed"] as const)(
+    "rejects a prior %s receipt even when the latest receipt is retryable HTTP",
+    async (outcome) => {
+      const state = setup();
+      state.receipts.push(
+        {
+          ...operation,
+          id: randomUUID(),
+          attempt: 1,
+          outcome,
+          statusCode: null,
+          requestId: null,
+          delayMs: 0,
+          resolvedByProviderRequestId: null,
+        },
+        {
+          ...operation,
+          id: randomUUID(),
+          attempt: 2,
+          outcome: "http_error",
+          statusCode: 503,
+          requestId: "req-later",
+          delayMs: 15000,
+          resolvedByProviderRequestId: null,
+        },
+      );
+      const run = vi.fn().mockResolvedValue(valid);
+      await expect(runScoringTransport({ ...state, run })).rejects.toThrow(
+        /cannot be redispatched/,
+      );
+      expect(run).not.toHaveBeenCalled();
+      expect(state.wait).not.toHaveBeenCalled();
+      expect(state.checkpoint).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["20", "1.5", "-1", "malformed-private-retry-header"])(
+    "cannot resume stopped Retry-After %s",
+    async (header) => {
+      const state = setup();
+      const error = new APICallError({
+        message: "private overload",
+        url: "https://private.invalid",
+        requestBodyValues: {},
+        statusCode: 503,
+        responseHeaders: { "Retry-After": header },
+      });
+      const initial = vi.fn().mockRejectedValue(error);
+      await expect(
+        runScoringTransport({ ...state, run: initial }),
+      ).rejects.toThrow("HTTP 503");
+      expect(state.receipts[0]?.delayMs).toBe(0);
+      const resumed = vi.fn().mockResolvedValue(valid);
+      await expect(
+        runScoringTransport({ ...state, run: resumed }),
+      ).rejects.toThrow(/cannot be redispatched/);
+      expect(resumed).not.toHaveBeenCalled();
+      expect(state.wait).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not redispatch an interrupted in-flight attempt", async () => {
     const state = setup();

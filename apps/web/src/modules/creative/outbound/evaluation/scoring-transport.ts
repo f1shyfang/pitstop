@@ -9,7 +9,9 @@ export const SCORING_TRANSPORT_POLICY = Object.freeze({
   backoffMs: [5000, 15000] as readonly number[],
   sdkMaxRetries: 0,
   maxRetryAfterMs: 15000,
-  retryAfter: "honor-within-cap-otherwise-stop",
+  retryAfter:
+    "integer-seconds-or-canonical-HTTP-date-within-cap-otherwise-stop",
+  resume: "all-prior-unresolved-retryable-HTTP-errors-with-valid-backoff-only",
   inFlightResume: "fail-closed",
 });
 export const SCORING_TRANSPORT_POLICY_SHA256 = createHash("sha256")
@@ -142,11 +144,15 @@ export async function runScoringTransport<
   );
   const last = history.at(-1);
   if (
-    last &&
-    (last.outcome !== "http_error" ||
-      !retryable(last.statusCode) ||
-      last.attempt >= 3 ||
-      last.resolvedByProviderRequestId !== null)
+    history.some(
+      (receipt) =>
+        receipt.outcome !== "http_error" ||
+        !retryable(receipt.statusCode) ||
+        receipt.attempt >= SCORING_TRANSPORT_POLICY.maxAttempts ||
+        receipt.resolvedByProviderRequestId !== null ||
+        receipt.delayMs < backoff(receipt.attempt) ||
+        receipt.delayMs > SCORING_TRANSPORT_POLICY.maxRetryAfterMs,
+    )
   )
     throw new Error(
       "An unresolved or completed scoring operation cannot be redispatched.",
@@ -207,9 +213,20 @@ export async function runScoringTransport<
         : undefined;
       let requestedDelay = 0;
       if (retryAfter !== undefined) {
-        requestedDelay = /^\d+$/.test(retryAfter)
-          ? Number(retryAfter) * 1000
-          : Date.parse(retryAfter) - (input.now ?? Date.now)();
+        if (/^\d+$/.test(retryAfter))
+          requestedDelay = Number(retryAfter) * 1000;
+        else {
+          const canonicalDate =
+            /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+          const timestamp = canonicalDate.test(retryAfter)
+            ? Date.parse(retryAfter)
+            : Number.NaN;
+          requestedDelay =
+            Number.isFinite(timestamp) &&
+            new Date(timestamp).toUTCString() === retryAfter
+              ? timestamp - (input.now ?? Date.now)()
+              : Number.NaN;
+        }
       }
       const delayAllowed =
         Number.isFinite(requestedDelay) &&
