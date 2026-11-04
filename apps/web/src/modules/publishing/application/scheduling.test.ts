@@ -8,6 +8,7 @@ import type { AppTx } from "@/lib/db";
 import * as schema from "../infrastructure/schema";
 import type {
   PlacementCancelRequest,
+  PlacementRescheduleReviewRequest,
   PlacementReviewRequest,
 } from "../scheduling-contracts";
 import type { CreativePort, CreativeReadyMedia } from "./ports";
@@ -25,6 +26,7 @@ const approvalId = "50000000-0000-4000-8000-000000000001";
 const migrationPaths = [
   "../../../../drizzle/0007_publishing.sql",
   "../../../../drizzle/0015_publishing_scheduling.sql",
+  "../../../../drizzle/0016_publishing_review_authors.sql",
 ].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 const openDatabases: PGlite[] = [];
 
@@ -100,6 +102,8 @@ function setup(
     retainError?: Error | null;
     retainDelayMs?: number;
     releaseError?: Error | null;
+    releaseDelayMs?: number;
+    campaignAccountIds?: string[];
   } = {},
 ) {
   const creative: CreativePort = {
@@ -113,6 +117,11 @@ function setup(
       if (options.retainError) throw options.retainError;
     }),
     release: vi.fn(async () => {
+      if (options.releaseDelayMs) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, options.releaseDelayMs),
+        );
+      }
       if (options.releaseError) throw options.releaseError;
     }),
     openMediaRange: vi.fn(async () => ({
@@ -147,7 +156,7 @@ function setup(
       briefId:
         options.campaignBriefId ?? "60000000-0000-4000-8000-000000000001",
       label: "Approved campaign",
-      accountIds: [accountId],
+      accountIds: options.campaignAccountIds ?? [accountId],
     }),
     requireEntitlement: async () => {
       if (options.entitlementError) throw options.entitlementError;
@@ -209,6 +218,36 @@ async function confirm(
   );
 }
 
+function rescheduleInput(
+  reviewed: Awaited<ReturnType<typeof review>>,
+  overrides: Partial<PlacementRescheduleReviewRequest> = {},
+): PlacementRescheduleReviewRequest {
+  const futureUtcMinute = new Date(Date.now() + 61 * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 16);
+  return {
+    requestKey: "71000000-0000-4000-8000-000000000001",
+    placementId: reviewed.placementId,
+    expectedRevision: reviewed.revision,
+    localDateTime: futureUtcMinute,
+    timeZone: "UTC",
+    ...overrides,
+  };
+}
+
+async function reschedule(
+  db: Awaited<ReturnType<typeof createDatabase>>["db"],
+  service: ReturnType<typeof createSchedulingService>,
+  reviewed: Awaited<ReturnType<typeof review>>,
+  input = rescheduleInput(reviewed),
+  ctx = context(),
+) {
+  const command = Reflect.get(service, "reviewReschedule");
+  if (typeof command !== "function")
+    throw new Error("Scheduling service has no reschedule review command.");
+  return db.transaction((tx) => command(tx as unknown as AppTx, ctx, input));
+}
+
 async function cancel(
   db: Awaited<ReturnType<typeof createDatabase>>["db"],
   service: ReturnType<typeof createSchedulingService>,
@@ -227,6 +266,425 @@ async function cancel(
 }
 
 describe("Scheduling review and confirmation on real PostgreSQL semantics (PGlite)", () => {
+  it("reschedules a confirmed placement into a fresh unapproved revision and retires its job", async () => {
+    const { db, client } = await createDatabase();
+    const { service, creative } = setup();
+    const reviewed = await review(db, service);
+    await confirm(db, service, reviewed);
+    const request = rescheduleInput(reviewed);
+    const revised = await reschedule(db, service, reviewed, request);
+    expect(revised).toMatchObject({
+      placementId: reviewed.placementId,
+      revision: 2,
+      state: "draft",
+      snapshot: {
+        caption: reviewed.snapshot.caption,
+        accountId,
+        scheduledAt: expect.not.stringMatching(reviewed.snapshot.scheduledAt),
+      },
+    });
+    expect(creative.release).toHaveBeenCalledTimes(1);
+    const state = await client.query<{
+      placement_state: string;
+      current_revision: number;
+      approved_digest: string | null;
+      creator: string;
+      review_author: string;
+      jobs: Array<{
+        status: string;
+        reason: string;
+        attempts: number;
+        fence: number;
+      }>;
+      approvals: number;
+      review_holds: number;
+      active_holds: number;
+    }>(
+      `SELECT p.state placement_state,p.current_revision,p.approved_digest,p.created_by::text creator,
+        s.review_author_user_id::text review_author,
+        (SELECT json_agg(json_build_object('status',j.status,'reason',j.reason,'attempts',j.attempts,'fence',j.fence)) FROM publishing_jobs j WHERE j.placement_id=p.id) jobs,
+        (SELECT count(*)::int FROM publishing_reviews r WHERE r.placement_id=p.id) approvals,
+        (SELECT count(*)::int FROM publishing_review_retentions h WHERE h.placement_id=p.id) review_holds,
+        (SELECT count(*)::int FROM publishing_review_retentions h WHERE h.placement_id=p.id AND h.released_at IS NULL) active_holds
+       FROM publishing_placements p JOIN publishing_placement_snapshots s ON s.workspace_id=p.workspace_id AND s.placement_id=p.id AND s.revision=2
+       WHERE p.id=$1`,
+      [reviewed.placementId],
+    );
+    expect(state.rows[0]).toMatchObject({
+      placement_state: "draft",
+      current_revision: 2,
+      approved_digest: null,
+      creator: authorId,
+      review_author: authorId,
+      jobs: [
+        {
+          status: "complete",
+          reason: "rescheduled_before_claim",
+          attempts: 0,
+          fence: 0,
+        },
+      ],
+      approvals: 1,
+      review_holds: 2,
+      active_holds: 1,
+    });
+    expect(await reschedule(db, service, reviewed, request)).toEqual(revised);
+  });
+
+  it("binds a new reviewer to the revision while preserving original attribution", async () => {
+    const { db, client } = await createDatabase();
+    const { service } = setup();
+    const reviewed = await review(db, service);
+    await confirm(db, service, reviewed);
+    const request = rescheduleInput(reviewed, {
+      requestKey: "71000000-0000-4000-8000-000000000002",
+    });
+    const revised = await reschedule(
+      db,
+      service,
+      reviewed,
+      request,
+      context(otherAuthorId),
+    );
+    const authors = await client.query<{
+      created_by: string;
+      review_author_user_id: string;
+    }>(
+      `SELECT p.created_by::text,s.review_author_user_id::text
+       FROM publishing_placements p JOIN publishing_placement_snapshots s
+         ON s.workspace_id=p.workspace_id AND s.placement_id=p.id AND s.revision=2
+       WHERE p.id=$1`,
+      [reviewed.placementId],
+    );
+    expect(authors.rows[0]).toEqual({
+      created_by: authorId,
+      review_author_user_id: otherAuthorId,
+    });
+    await expect(
+      confirm(
+        db,
+        service,
+        revised,
+        "80000000-0000-4000-8000-000000000002",
+        context(authorId),
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      reschedule(db, service, reviewed, request, context(authorId)),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(
+      confirm(
+        db,
+        service,
+        revised,
+        "80000000-0000-4000-8000-000000000003",
+        context(otherAuthorId),
+      ),
+    ).resolves.toMatchObject({ state: "scheduled", revision: 2 });
+  });
+
+  it("uses populated revision-one author before legacy creator fallback", async () => {
+    const { db, client } = await createDatabase();
+    const { service } = setup();
+    const reviewed = await review(db, service);
+    await client.query(
+      "UPDATE publishing_placement_snapshots SET review_author_user_id=$2 WHERE placement_id=$1 AND revision=1",
+      [reviewed.placementId, otherAuthorId],
+    );
+    await expect(confirm(db, service, reviewed)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(
+      confirm(
+        db,
+        service,
+        reviewed,
+        "80000000-0000-4000-8000-000000000002",
+        context(otherAuthorId),
+      ),
+    ).resolves.toMatchObject({ state: "scheduled" });
+  });
+
+  it("allows the creator fallback only for a null revision-one author", async () => {
+    const { db, client } = await createDatabase();
+    const { service } = setup();
+    const reviewed = await review(db, service);
+    await client.query(
+      "UPDATE publishing_placement_snapshots SET review_author_user_id=NULL WHERE placement_id=$1 AND revision=1",
+      [reviewed.placementId],
+    );
+    await expect(confirm(db, service, reviewed)).resolves.toMatchObject({
+      state: "scheduled",
+    });
+  });
+
+  it("fails closed when a higher revision has no stored author", async () => {
+    const { db, client } = await createDatabase();
+    const { service } = setup();
+    const reviewed = await review(db, service);
+    await confirm(db, service, reviewed);
+    const revised = await reschedule(
+      db,
+      service,
+      reviewed,
+      undefined,
+      context(otherAuthorId),
+    );
+    await client.query(
+      "UPDATE publishing_placement_snapshots SET review_author_user_id=NULL WHERE placement_id=$1 AND revision=2",
+      [reviewed.placementId],
+    );
+    await expect(
+      confirm(
+        db,
+        service,
+        revised,
+        "80000000-0000-4000-8000-000000000002",
+        context(authorId),
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      reschedule(
+        db,
+        service,
+        revised,
+        {
+          ...rescheduleInput(revised),
+          requestKey: "71000000-0000-4000-8000-000000000003",
+          expectedRevision: 2,
+        },
+        context(otherAuthorId),
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("refreshes an expired pending review, then cancels without durable release", async () => {
+    const { db, client } = await createDatabase();
+    const { service, creative } = setup();
+    const reviewed = await review(db, service);
+    await confirm(db, service, reviewed);
+    const first = await reschedule(db, service, reviewed);
+    await client.query(
+      `UPDATE publishing_placement_snapshots SET review_expires_at=clock_timestamp()-interval '1 second'
+       WHERE placement_id=$1 AND revision=2`,
+      [reviewed.placementId],
+    );
+    await client.query(
+      `UPDATE publishing_review_retentions SET expires_at=clock_timestamp()-interval '1 second'
+       WHERE placement_id=$1 AND revision=2`,
+      [reviewed.placementId],
+    );
+    await db.transaction((tx) =>
+      expirePlacementReviews(tx as unknown as AppTx, workspaceId),
+    );
+    await expect(
+      confirm(db, service, first, "80000000-0000-4000-8000-000000000002"),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    const refreshed = await reschedule(db, service, first, {
+      ...rescheduleInput(first),
+      requestKey: "71000000-0000-4000-8000-000000000003",
+      expectedRevision: 2,
+    });
+    expect(refreshed).toMatchObject({ revision: 3, state: "draft" });
+    expect(await cancel(db, service, refreshed)).toMatchObject({
+      state: "cancelled",
+      revision: 3,
+    });
+    expect(creative.release).toHaveBeenCalledTimes(1);
+    const retentions = await client.query<{
+      revision: number;
+      released_at: Date | null;
+    }>(
+      "SELECT revision,released_at FROM publishing_review_retentions WHERE placement_id=$1 ORDER BY revision",
+      [reviewed.placementId],
+    );
+    expect(retentions.rows.map((row) => row.revision)).toEqual([1, 2, 3]);
+    expect(retentions.rows.every((row) => row.released_at)).toBe(true);
+  });
+
+  it("supports repeated scheduled revisions and cancellation of the latest one", async () => {
+    const { db } = await createDatabase();
+    const { service, creative } = setup();
+    const reviewed = await review(db, service);
+    await confirm(db, service, reviewed);
+    const revision2 = await reschedule(db, service, reviewed);
+    await confirm(
+      db,
+      service,
+      revision2,
+      "80000000-0000-4000-8000-000000000002",
+    );
+    const revision3 = await reschedule(db, service, revision2, {
+      ...rescheduleInput(revision2),
+      requestKey: "71000000-0000-4000-8000-000000000004",
+      expectedRevision: 2,
+    });
+    await confirm(
+      db,
+      service,
+      revision3,
+      "80000000-0000-4000-8000-000000000003",
+    );
+    expect(await cancel(db, service, revision3)).toMatchObject({
+      revision: 3,
+      state: "cancelled",
+    });
+    expect(creative.release).toHaveBeenCalledTimes(3);
+  });
+
+  it("rolls job retirement back when durable retention release fails", async () => {
+    const { db, client } = await createDatabase();
+    const { service } = setup();
+    const reviewed = await review(db, service);
+    await confirm(db, service, reviewed);
+    const failure = new Error("distribution retention release failed");
+    const failing = setup({ releaseError: failure });
+    await expect(reschedule(db, failing.service, reviewed)).rejects.toBe(
+      failure,
+    );
+    const result = await client.query<{
+      state: string;
+      revision: number;
+      job_status: string;
+      job_reason: string | null;
+      commands: number;
+      holds: number;
+    }>(
+      `SELECT p.state,p.current_revision revision,j.status job_status,j.reason job_reason,
+        (SELECT count(*)::int FROM publishing_commands c WHERE c.command_key=$2) commands,
+        (SELECT count(*)::int FROM publishing_review_retentions h WHERE h.placement_id=p.id) holds
+       FROM publishing_placements p JOIN publishing_jobs j ON j.placement_id=p.id WHERE p.id=$1`,
+      [reviewed.placementId, "71000000-0000-4000-8000-000000000001"],
+    );
+    expect(result.rows[0]).toEqual({
+      state: "scheduled",
+      revision: 1,
+      job_status: "ready",
+      job_reason: null,
+      commands: 0,
+      holds: 1,
+    });
+  });
+
+  it("anchors the new review expiry after a slow distribution release", async () => {
+    const { db, client } = await createDatabase();
+    const { service } = setup({ releaseDelayMs: 700 });
+    const reviewed = await review(db, service);
+    await confirm(db, service, reviewed);
+    const releaseFinished = Date.now() + 700;
+    const revised = await reschedule(db, service, reviewed);
+    const [hold] = await client
+      .query<{ expires_at: Date }>(
+        "SELECT expires_at FROM publishing_review_retentions WHERE placement_id=$1 AND revision=2",
+        [reviewed.placementId],
+      )
+      .then((result) => result.rows);
+    expect(hold?.expires_at.getTime()).toBeGreaterThanOrEqual(
+      releaseFinished + 15 * 60 * 1000 - 100,
+    );
+    expect(revised.expiresAt).toBe(hold?.expires_at.toISOString());
+  });
+
+  it("revalidates campaign account membership before retiring a schedule", async () => {
+    const { db, client } = await createDatabase();
+    const { service } = setup();
+    const reviewed = await review(
+      db,
+      service,
+      reviewInput({ campaignId: "60000000-0000-4000-8000-000000000001" }),
+    );
+    await confirm(db, service, reviewed);
+    const changed = setup({ campaignAccountIds: [] });
+    await expect(
+      reschedule(db, changed.service, reviewed),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    const [state] = await client
+      .query<{ state: string; current_revision: number; job_status: string }>(
+        `SELECT p.state,p.current_revision,j.status job_status FROM publishing_placements p
+         JOIN publishing_jobs j ON j.placement_id=p.id WHERE p.id=$1`,
+        [reviewed.placementId],
+      )
+      .then((result) => result.rows);
+    expect(state).toEqual({
+      state: "scheduled",
+      current_revision: 1,
+      job_status: "ready",
+    });
+  });
+
+  it("rejects unsafe current or historical job state and independent execution evidence", async () => {
+    const { db, client } = await createDatabase();
+    const { service } = setup();
+    const reviewed = await review(db, service);
+    await confirm(db, service, reviewed);
+    await client.query(
+      "UPDATE publishing_jobs SET attempts=1 WHERE placement_id=$1",
+      [reviewed.placementId],
+    );
+    await expect(reschedule(db, service, reviewed)).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    await client.query(
+      "UPDATE publishing_jobs SET attempts=0 WHERE placement_id=$1",
+      [reviewed.placementId],
+    );
+    const revised = await reschedule(db, service, reviewed);
+    await client.query(
+      "UPDATE publishing_jobs SET reason='cancelled_by_member' WHERE placement_id=$1",
+      [reviewed.placementId],
+    );
+    await expect(
+      confirm(db, service, revised, "80000000-0000-4000-8000-000000000002"),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it.each([
+    [
+      "operation headers",
+      `INSERT INTO publishing_operation_headers(workspace_id,operation_key,placement_id,binding_digest)
+       SELECT $1,'a0000000-0000-4000-8000-000000000001',$2,'digest' WHERE $3::uuid IS NOT NULL`,
+    ],
+    [
+      "attempts",
+      `INSERT INTO publishing_attempts(workspace_id,placement_id,operation_key,phase,status)
+       SELECT $1,$2,'a0000000-0000-4000-8000-000000000001','submit','unknown' WHERE $3::uuid IS NOT NULL`,
+    ],
+    [
+      "allowance reservations",
+      `INSERT INTO publishing_allowance_reservations(workspace_id,placement_id,account_id,mode,day_key,state)
+       VALUES ($1,$2,$3,'tiktok_direct','2026-11-04','released')`,
+    ],
+    [
+      "settlements",
+      `INSERT INTO publishing_settlements(workspace_id,placement_id,provider_operation_id,status)
+       SELECT $1,$2,'provider-op','released' WHERE $3::uuid IS NOT NULL`,
+    ],
+    [
+      "job evidence inbox",
+      `INSERT INTO publishing_evidence_inbox(workspace_id,job_id,fence,evidence_digest,redacted_evidence)
+       SELECT $1,id,0,'evidence-digest','{}'::jsonb FROM publishing_jobs WHERE placement_id=$2 AND $3::uuid IS NOT NULL LIMIT 1`,
+    ],
+  ])(
+    "rejects %s even after the old job was safely retired",
+    async (_label, insert) => {
+      const { db, client } = await createDatabase();
+      const { service } = setup();
+      const reviewed = await review(db, service);
+      await confirm(db, service, reviewed);
+      const revised = await reschedule(db, service, reviewed);
+      await client.query(insert, [
+        workspaceId,
+        reviewed.placementId,
+        accountId,
+      ]);
+      await expect(
+        confirm(db, service, revised, "80000000-0000-4000-8000-000000000002"),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+    },
+  );
+
   it("confirms the immutable reviewed snapshot once and promotes temporary media retention", async () => {
     const { db, client } = await createDatabase();
     const { service, creative } = setup();

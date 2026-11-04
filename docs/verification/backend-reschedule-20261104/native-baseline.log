@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-reschedule-native-20261104/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  6 passed | 3 skipped (9)
+   Start at  20:17:14
+   Duration  643ms (transform 139ms, setup 0ms, import 432ms, tests 137ms, environment 0ms)
+
