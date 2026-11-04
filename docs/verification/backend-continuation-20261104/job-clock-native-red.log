@@ -1,0 +1,43 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-cancel-native-20261104/apps/web
+
+ ❯ src/modules/publishing/application/scheduling.postgres.integration.test.ts (5 tests | 1 failed | 4 skipped) 59ms
+     × claims a due job and records its effect marker with native Date values 38ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/application/scheduling.postgres.integration.test.ts > Scheduling native PostgreSQL concurrency > claims a due job and records its effect marker with native Date values
+Error: Failed query: update "publishing_jobs" set "status" = $1, "lease_until" = $2, "fence" = "publishing_jobs"."fence" + 1, "attempts" = "publishing_jobs"."attempts" + 1 where ("publishing_jobs"."workspace_id" = $3 and "publishing_jobs"."id" = $4 and "publishing_jobs"."not_before" <= $5 and "publishing_jobs"."effect_started_at" IS NULL and ("publishing_jobs"."status" IN ('ready','waiting') OR ("publishing_jobs"."status" = 'leased' AND "publishing_jobs"."lease_until" <= $6))) returning "id", "placement_id", "initiator_user_id", "job_kind", "fence"
+params: leased,2027-01-03T08:41:01.000Z,898aa188-2e72-4af6-aa31-5b030d3b3506,7d023691-55a6-4ca8-af90-682129e8fe01,Sun Jan 03 2027 19:40:01 GMT+1100 (Australian Eastern Daylight Time),Sun Jan 03 2027 19:40:01 GMT+1100 (Australian Eastern Daylight Time)
+ ❯ PostgresJsPreparedQuery.queryWithCache ../../../fastlane-proj/node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/src/pg-core/session.ts:73:10
+ ❯ ../../../fastlane-proj/node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/src/postgres-js/session.ts:58:16
+ ❯ PublishingRepository.claimJob src/modules/publishing/infrastructure/repository.ts:620:19
+    618|   /** Claim one eligible job. The enclosing Identity helper must lock …
+    619|   async claimJob(input: { jobId: string; now: Date; leaseUntil: Date }…
+    620|     const [job] = await this.tx
+       |                   ^
+    621|       .update(publishingJobs)
+    622|       .set({
+ ❯ scope ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:260:18
+ ❯ sql.begin ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/index.js:243:14
+ ❯ src/modules/publishing/application/scheduling.postgres.integration.test.ts:215:25
+
+Caused by: TypeError: The "string" argument must be of type string or an instance of Buffer or ArrayBuffer. Received an instance of Date
+ ❯ reset.str ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/bytes.js:22:27
+ ❯ ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:964:16
+ ❯ Bind ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:954:16
+ ❯ prepared ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:209:7
+ ❯ ParameterDescription ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:633:58
+ ❯ handle ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:489:6
+ ❯ Socket.data ../../../fastlane-proj/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:324:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'ERR_INVALID_ARG_TYPE', query: 'update "publishing_jobs" set "status" = $1, "lease_until" = $2, "fence" = "publishing_jobs"."fence" + 1, "attempts" = "publishing_jobs"."attempts" + 1 where ("publishing_jobs"."workspace_id" = $3 and "publishing_jobs"."id" = $4 and "publishing_jobs"."not_before" <= $5 and "publishing_jobs"."effect_started_at" IS NULL and ("publishing_jobs"."status" IN (\'ready\',\'waiting\') OR ("publishing_jobs"."status" = \'leased\' AND "publishing_jobs"."lease_until" <= $6))) returning "id", "placement_id", "initiator_user_id", "job_kind", "fence"', parameters: [ 'leased', '2027-01-03T08:41:01.000Z', '898aa188-2e72-4af6-aa31-5b030d3b3506', '7d023691-55a6-4ca8-af90-682129e8fe01', '2027-01-03T08:40:01.000Z', '2027-01-03T08:40:01.000Z' ], args: [ 'leased', '2027-01-03T08:41:01.000Z', '898aa188-2e72-4af6-aa31-5b030d3b3506', '7d023691-55a6-4ca8-af90-682129e8fe01', '2027-01-03T08:40:01.000Z', '2027-01-03T08:40:01.000Z' ], types: [ 25, 1184, 2950, 2950, 1184, 1184 ] }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 skipped (5)
+   Start at  19:40:18
+   Duration  661ms (transform 190ms, setup 0ms, import 512ms, tests 59ms, environment 0ms)
+

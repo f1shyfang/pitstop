@@ -4,6 +4,7 @@ import { readJson } from "@/lib/api/validation";
 import { publishingModes } from "../contracts";
 import { PublishingError } from "../domain/errors";
 import {
+  cancelPlacement,
   confirmPlacement,
   placementSchedulingOptions,
   reviewPlacement,
@@ -76,6 +77,21 @@ export async function placementConfirmHandler(request: Request) {
           placementId: z.string().uuid(),
           expectedRevision: z.number().int().positive(),
           reviewDigest: z.string().regex(/^[a-f0-9]{64}$/),
+        })
+        .strict(),
+    ),
+  );
+}
+export async function placementCancelHandler(request: Request) {
+  return cancelPlacement(
+    workspaceId(request),
+    await readJson(
+      request,
+      z
+        .object({
+          requestKey: z.string().uuid(),
+          placementId: z.string().uuid(),
+          expectedRevision: z.number().int().positive(),
         })
         .strict(),
     ),

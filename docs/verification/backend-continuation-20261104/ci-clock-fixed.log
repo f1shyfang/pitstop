@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-pr66-ci-clock-20261104/apps/web
+
+
+ Test Files  1 passed (1)
+      Tests  14 passed (14)
+   Start at  20:09:09
+   Duration  1.31s (transform 85ms, setup 0ms, import 256ms, tests 248ms, environment 713ms)
+

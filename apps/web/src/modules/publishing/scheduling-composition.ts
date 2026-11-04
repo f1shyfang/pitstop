@@ -8,6 +8,7 @@ import {
 import type { AppTx } from "@/lib/db";
 import { BillingError } from "@/modules/billing/domain/contracts";
 import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { releasePublishingDistributionRetention } from "@/modules/creative/infrastructure/distribution-media";
 import {
   createPublishingMediaPort,
   distributionDisclosurePolicy,
@@ -15,6 +16,7 @@ import {
 import { createPlanningReviewReferences } from "@/modules/planning/infrastructure/campaign-review-references";
 import { rowsFromExecution } from "@/modules/planning/infrastructure/planning-sql-connection";
 import {
+  cancelSchedulingPlacement,
   createSchedulingService,
   expirePlacementReviews,
   type SchedulingAccount,
@@ -24,6 +26,7 @@ import { listPlanningOrganicAccountsInTransaction } from "./composition";
 import { PublishingError } from "./domain/errors";
 import { PublishingRepository } from "./infrastructure/repository";
 import type {
+  PlacementCancelRequest,
   PlacementConfirmRequest,
   PlacementReviewRequest,
   SchedulingOptions,
@@ -234,5 +237,19 @@ export async function confirmPlacement(
   const actor = await requireActor();
   return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
     service().commands.confirm(tx, context, input),
+  );
+}
+export async function cancelPlacement(
+  workspaceId: string,
+  input: PlacementCancelRequest,
+) {
+  const actor = await requireActor();
+  return withWorkspaceMutation(actor, workspaceId, "member", (tx, context) =>
+    cancelSchedulingPlacement(
+      tx,
+      context,
+      input,
+      releasePublishingDistributionRetention,
+    ),
   );
 }

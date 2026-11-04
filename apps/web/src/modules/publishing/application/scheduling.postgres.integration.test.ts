@@ -6,6 +6,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
+import { PublishingRepository } from "../infrastructure/repository";
 import * as schema from "../infrastructure/schema";
 import type { CreativePort, CreativeReadyMedia } from "./ports";
 import { createSchedulingService, expirePlacementReviews } from "./scheduling";
@@ -140,6 +141,21 @@ async function createFixture(): Promise<NativeFixture> {
   return { userId, workspaceId, accountId, context, service, reviewed };
 }
 
+async function scheduleFixture(fixture: NativeFixture) {
+  if (!db) throw new Error("Native PostgreSQL target was not configured");
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+    );
+    return fixture.service.confirm(tx as unknown as AppTx, fixture.context, {
+      requestKey: randomUUID(),
+      placementId: fixture.reviewed.placementId,
+      expectedRevision: fixture.reviewed.revision,
+      reviewDigest: fixture.reviewed.digest,
+    });
+  });
+}
+
 async function cleanupFixture(fixture: NativeFixture) {
   if (!client) return;
   await client.begin(async (connection) => {
@@ -187,6 +203,284 @@ describe.skipIf(!explicitlyConfigured)(
 
     afterAll(async () => {
       if (client) await client.end({ timeout: 5 });
+    });
+
+    it("claims a due job and records its effect marker with native Date values", async () => {
+      if (!client || !db) throw new Error("Native target was not configured");
+      const fixture = await createFixture();
+      try {
+        const scheduled = await scheduleFixture(fixture);
+        const now = new Date(Date.parse(scheduled.scheduledAt) + 1_000);
+        const leaseUntil = new Date(now.getTime() + 60_000);
+        const claimed = await db.transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          return new PublishingRepository(
+            tx as unknown as AppTx,
+            fixture.workspaceId,
+          ).claimJob({ jobId: scheduled.jobId, now, leaseUntil });
+        });
+        expect(claimed).toMatchObject({
+          id: scheduled.jobId,
+          placementId: fixture.reviewed.placementId,
+          fence: 1,
+        });
+        if (!claimed) throw new Error("The due publishing job was not claimed");
+
+        const marked = await db.transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          return new PublishingRepository(
+            tx as unknown as AppTx,
+            fixture.workspaceId,
+          ).markJobEffectStarted({
+            jobId: scheduled.jobId,
+            fence: claimed.fence,
+            now: new Date(now.getTime() + 1_000),
+          });
+        });
+        expect(marked).toBe(true);
+
+        const [state] = await client<
+          {
+            status: string;
+            attempts: number;
+            fence: number;
+            effect_started_at: Date | null;
+          }[]
+        >`
+          SELECT status, attempts, fence::int AS fence, effect_started_at
+          FROM publishing_jobs
+          WHERE workspace_id=${fixture.workspaceId}::uuid AND id=${scheduled.jobId}::uuid
+        `;
+        expect(state).toMatchObject({
+          status: "leased",
+          attempts: 1,
+          fence: 1,
+        });
+        expect(state?.effect_started_at).not.toBeNull();
+      } finally {
+        await cleanupFixture(fixture);
+      }
+    });
+
+    it("checks OAuth expiry with a native Date when the state is missing", async () => {
+      if (!client || !db) throw new Error("Native target was not configured");
+      const fixture = await createFixture();
+      try {
+        const now = new Date();
+        const claimed = await db.transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          return new PublishingRepository(
+            tx as unknown as AppTx,
+            fixture.workspaceId,
+          ).claimOAuthFlow({
+            stateHash: randomUUID(),
+            actorUserId: fixture.userId,
+            provider: "youtube",
+            now,
+            leaseUntil: new Date(now.getTime() + 60_000),
+          });
+        });
+        expect(claimed).toBeNull();
+      } finally {
+        await cleanupFixture(fixture);
+      }
+    });
+
+    it("prevents a claimant from claiming a job after cancellation commits", async () => {
+      if (!client || !db) throw new Error("Native target was not configured");
+      const fixture = await createFixture();
+      let cancellationHasLock!: () => void;
+      let finishCancellation!: () => void;
+      let claimWaitingForWorkspace!: (pid: number) => void;
+      const cancellationLocked = new Promise<void>((resolve) => {
+        cancellationHasLock = resolve;
+      });
+      const cancellationGate = new Promise<void>((resolve) => {
+        finishCancellation = resolve;
+      });
+      const claimWaiting = new Promise<number>((resolve) => {
+        claimWaitingForWorkspace = resolve;
+      });
+
+      try {
+        const scheduled = await scheduleFixture(fixture);
+
+        const cancellation = db.transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          cancellationHasLock();
+          await cancellationGate;
+          return fixture.service.cancel(
+            tx as unknown as AppTx,
+            fixture.context,
+            {
+              requestKey: randomUUID(),
+              placementId: fixture.reviewed.placementId,
+              expectedRevision: fixture.reviewed.revision,
+            },
+          );
+        });
+        await cancellationLocked;
+
+        const claim = db.transaction(async (tx) => {
+          const [backend] = resultRows<{ pid: number | string }>(
+            await tx.execute(sql`SELECT pg_backend_pid() AS pid`),
+          );
+          if (!backend)
+            throw new Error("PostgreSQL backend PID was unavailable");
+          const pid = Number(backend.pid);
+          claimWaitingForWorkspace(pid);
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          return new PublishingRepository(
+            tx as unknown as AppTx,
+            fixture.workspaceId,
+          ).claimJob({
+            jobId: scheduled.jobId,
+            now: new Date(Date.parse(scheduled.scheduledAt) + 1_000),
+            leaseUntil: new Date(Date.parse(scheduled.scheduledAt) + 61_000),
+          });
+        });
+        await waitUntilBackendIsBlockedOnLock(await claimWaiting);
+        finishCancellation();
+
+        await expect(cancellation).resolves.toMatchObject({
+          placementId: fixture.reviewed.placementId,
+          revision: fixture.reviewed.revision,
+          state: "cancelled",
+        });
+        await expect(claim).resolves.toBeNull();
+
+        const [state] = await client<
+          {
+            placement_state: string;
+            job_status: string;
+            reason: string | null;
+          }[]
+        >`
+          SELECT p.state AS placement_state, j.status AS job_status, j.reason
+          FROM publishing_placements p
+          JOIN publishing_jobs j ON j.workspace_id=p.workspace_id AND j.placement_id=p.id
+          WHERE p.workspace_id=${fixture.workspaceId}::uuid AND p.id=${fixture.reviewed.placementId}::uuid
+        `;
+        expect(state).toEqual({
+          placement_state: "cancelled",
+          job_status: "complete",
+          reason: "cancelled_by_member",
+        });
+      } finally {
+        finishCancellation();
+        await cleanupFixture(fixture);
+      }
+    });
+
+    it("rejects cancellation when a claimant commits its lease first", async () => {
+      if (!client || !db) throw new Error("Native target was not configured");
+      const fixture = await createFixture();
+      let claimHasLock!: () => void;
+      let finishClaim!: () => void;
+      let cancellationWaitingForWorkspace!: (pid: number) => void;
+      const claimLocked = new Promise<void>((resolve) => {
+        claimHasLock = resolve;
+      });
+      const claimGate = new Promise<void>((resolve) => {
+        finishClaim = resolve;
+      });
+      const cancellationWaiting = new Promise<number>((resolve) => {
+        cancellationWaitingForWorkspace = resolve;
+      });
+
+      try {
+        const scheduled = await scheduleFixture(fixture);
+
+        const claim = db.transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          let result: Awaited<ReturnType<PublishingRepository["claimJob"]>>;
+          try {
+            result = await new PublishingRepository(
+              tx as unknown as AppTx,
+              fixture.workspaceId,
+            ).claimJob({
+              jobId: scheduled.jobId,
+              now: new Date(Date.parse(scheduled.scheduledAt) + 1_000),
+              leaseUntil: new Date(Date.parse(scheduled.scheduledAt) + 61_000),
+            });
+          } finally {
+            claimHasLock();
+          }
+          await claimGate;
+          return result;
+        });
+        await claimLocked;
+
+        const cancellation = db.transaction(async (tx) => {
+          const [backend] = resultRows<{ pid: number | string }>(
+            await tx.execute(sql`SELECT pg_backend_pid() AS pid`),
+          );
+          if (!backend)
+            throw new Error("PostgreSQL backend PID was unavailable");
+          const pid = Number(backend.pid);
+          cancellationWaitingForWorkspace(pid);
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          return fixture.service.cancel(
+            tx as unknown as AppTx,
+            fixture.context,
+            {
+              requestKey: randomUUID(),
+              placementId: fixture.reviewed.placementId,
+              expectedRevision: fixture.reviewed.revision,
+            },
+          );
+        });
+        await waitUntilBackendIsBlockedOnLock(await cancellationWaiting);
+        finishClaim();
+
+        await expect(claim).resolves.toMatchObject({
+          id: scheduled.jobId,
+          placementId: fixture.reviewed.placementId,
+          fence: 1,
+        });
+        await expect(cancellation).rejects.toMatchObject({ code: "CONFLICT" });
+
+        const [state] = await client<
+          {
+            placement_state: string;
+            job_status: string;
+            attempts: number;
+            fence: number;
+            lease_until: Date | null;
+            reason: string | null;
+          }[]
+        >`
+          SELECT p.state AS placement_state, j.status AS job_status, j.attempts, j.fence::int AS fence, j.lease_until, j.reason
+          FROM publishing_placements p
+          JOIN publishing_jobs j ON j.workspace_id=p.workspace_id AND j.placement_id=p.id
+          WHERE p.workspace_id=${fixture.workspaceId}::uuid AND p.id=${fixture.reviewed.placementId}::uuid
+        `;
+        expect(state).toMatchObject({
+          placement_state: "scheduled",
+          job_status: "leased",
+          attempts: 1,
+          fence: 1,
+          reason: null,
+        });
+        expect(state?.lease_until).not.toBeNull();
+      } finally {
+        finishClaim();
+        await cleanupFixture(fixture);
+      }
     });
 
     it("serializes confirmation behind an expiry sweep holding the caller's workspace lock", async () => {
