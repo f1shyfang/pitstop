@@ -11,3 +11,6 @@ Parallelmediarecovery in fastlane-backend-next-20261104, branchMichaelF/backend-
 Otheractivechatcheckout fastlane-brand-pr64-20261104 ownsuncommittedgenerated-outputterminalBilling/Creativechanges, includingotherregionsofpilot-schema.sql/ts. Preserve; onlycapacityeffectfunction regionleasedhere. Do notreimplementterminalwork. Rootwillrefreshmain/openPRs/migrations beforeintegration.
 
 Continueautonomously; donotstopatPR/milestone. Preserveoriginaldirtyfastlane-proj. EverynewbranchMichaelF/. No productionDB/livepaid/provider effects. LogswithClerktokenURLs stayprivate. ReadupdatedbacklogafterPR92merge; currentevidenceisbounded, nowholedomainaccepted.
+
+
+PR91 quality CI failed at23583632:14 Intelligence client tests fail because their Clerk mock lacks the newly consumed useClerk hook. Fullrun1922passed/221skipped/11TODO;277filespass/28skip/1fail. Root assigned the media client worker a narrow separate-worktree test-mock correction before resuming picker work. Realbrowser runtime evidence remains6pass1deferredskip, but no merge until correctedhead freshCI passes. Log/tmp/pr91-quality-failure-23583632.log. PR92qualitystillpending.
