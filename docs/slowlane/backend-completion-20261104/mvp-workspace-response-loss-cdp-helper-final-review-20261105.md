@@ -1,0 +1,9 @@
+# Final CDP helper source review — 5 November 2026
+
+**PASS — actual repaired delta.** Reviewed `/Users/mf/dev/fastlane-backend-next-20261104/.cursor/skills/verify-slowlane/scripts/workspace-pilot-create.mjs`, exact blob `2df9d9be00cab731c4d7ecb1f82b697ab73bfa5f`, against base `1be604` and the approved CDP plan. No remaining concrete P1/P2 findings in this bounded review.
+
+The pre-response quarantine finding is fixed: the first actual request event records `dispatched-awaiting-response` and its ledger UUID/name. That state is unsafe for cleanup; first requestfailed and finalization convert it to unknown and retain exact pending-operation recovery. A definitively completed first request may settle it, while the intended CDP loss proceeds from validated actual response200/body to failRequest. Thus lack of any response-stage event cannot turn browser close into proof of server settlement.
+
+Reviewed successful-path correlation, real browser metadata inspection, actual body decoding/validation, distinct upstream/browser outcomes, same connected form/exact-key retry and unchanged SQL lineage assertions remain intact. Body-read timeouts remain sticky unresolved and cannot issue fail/continue/disable against the outstanding body command. Immediate promise observers, paused-ID tracking, task-set drains through Fetch.disable acknowledgement and detach-failure quarantine remain present. No fabricated headers/responses, API-client replay, product guard changes, provider opt-ins or default normal-A behavior changes were introduced.
+
+Native `node --check`, `git diff --check` and file-hash verification passed. No source/index edits, browser/server launch, Clerk/provider action or database execution was performed. Only this report was written. PASS clears source review for this exact blob; Root retains commit/run approval and independent acceptance of eventual raw JSON/SQL/visual/cleanup evidence. It does not certify a successful live run.

@@ -42,3 +42,30 @@ Two additional raw/native checks are now included. First, a deliberately wrong b
 Second, after a valid recovery control, raw SQL creates an otherwise matching allocation row for the archived source and attempts a generation-1 `opening_capacity` birth referencing its actual released recovery entry. The actual native generation guard rejects with `recovery birth must be an active competitor opening allocation`; transaction rollback leaves neither allocation nor generation row. Actor/workspace fence is covered through the real owner command path; this owned suite does not construct a distinct-owner forged header insertion.
 
 Latest verification after these additions: `tsc --noEmit` passed, Biome formatted successfully (three inherited/new `noNonNullAssertion` warnings only), native suite **2 passed / 0 skipped**, and `git diff --check` passed.
+
+# Large-inventory SQL optimization native delta — follow-up 2026-11-05
+
+The same native test now covers the bounded ordinal/completeness cases from the optimization review:
+
+- Before any acceptance, the genuine pinned source reader is wrapped (and validates the actual private permit) then returns omitted first, omitted last, or omitted all rows while truthfully claiming exhaustion. Each is rejected and full transaction cleanup is queried (no recovery header/entries/intent, usage pointer remains1). Wrong fingerprint remains covered too.
+- Calling `SET CONSTRAINTS ALL IMMEDIATE` from the permitted reader before the command writes its header forces the incomplete state to fail; full rollback and unchanged usage are asserted.
+- After the real accepted control, inserting an entry whose meter has no recovery snapshot (`storage.bytes`) reaches the actual immediate guard and fails `recovery entry ordinal is outside its immutable snapshot`.
+- An extra ordinal copied from a valid row but changed to `opening_allocation` backing fails the same immediate bound guard before that alternative backing can be evaluated.
+- A duplicate of a real accepted entry attempted in a later transaction fails `current competitor entry does not match its exact observed source`; all source columns are retained, so it demonstrates the creation-transaction fence against later append. The unique ordinal PK is not reached by this later-transaction attempt, so duplicate-in-same-creation-transaction is not claimed.
+- After accepted full state, `SET CONSTRAINTS ALL IMMEDIATE` followed by an extra ordinal fails the same bound guard. The accepted control remains intact because these attempts are separate rolled-back raw SQL transactions.
+
+Latest full verification after this delta: **1 file, 2 tests passed, 0 skipped** on the approved native database; `tsc --noEmit --pretty false` passed; diff check passed. Biome formatting passed with three existing `noNonNullAssertion` warnings in the test fixture.
+
+Not covered here: zero-entry recovery control (owned by core's native matrix), raw missing-snapshot mutation (append-only constraints prevent deleting the legitimate snapshot; the rejected entry-with-no-matching-snapshot is tested), a deliberately wrong existing snapshot (tenant composite FK/append-only barriers make fabrication a different case), an in-range duplicate ordinal during the original creation transaction, measured 3,641 archived inventory timing, and every cross-product of SET CONSTRAINTS modes. No SQL/source fix was made by this verifier.
+
+# Final bounded SQL-gate follow-up — 2026-11-05
+
+Closed the remaining root-requested native cases in the tracked owned test file:
+
+- **Same-creation-transaction duplicate ordinal:** a fixture-owned AFTER INSERT trigger on entries inserts `NEW` again for the real `current_inventory` entry. All production BEFORE/AFTER/deferred guards remain enabled. The duplicate reaches the named `billing_pilot_opening_entries_pk` constraint (`23505`) in the original command transaction. The entire attempted acceptance (header, entries, births, Identity intent and usage pointer adoption) rolls back. The fixture trigger/function are removed before the valid acceptance control.
+- **Valid evidence on wrong header scope:** after a successful acceptance control, raw SQL copies an actual valid current-inventory entry to the real original opening header. Its initial competitor snapshot exists and composite scope is valid, but the installed current-protocol/source guard rejects the entry as not matching the exact observed source for that header. Query confirms no entry was added to the original header.
+- **Completed original transaction, forced checks, then late entry:** using the real recovery command in the same AppTx, the test issues `SET CONSTRAINTS ALL IMMEDIATE` after the complete evidence/birth/projection has been staged, then attempts a late out-of-range entry with alternative `opening_allocation` provenance. The immediate recovery ordinal guard rejects it, and native queries prove the entire original recovery transaction rolled back (header, entries, births, intent absent; usage still sequence1).
+
+These complement the earlier separate deferred-COMMIT fixture-trigger append, incomplete `SET CONSTRAINTS` rollback, missing snapshot entry, extra/out-of-range ordinal, alternative backing kind, omitted first/last/all inventory, later-transaction exact-entry append fence, source fingerprint, wrong intent, and archived-birth tests.
+
+Latest combined verification: **1 file, 2 tests passed, 0 skipped**; `tsc --noEmit --pretty false` passed; Biome formatted successfully with three `noNonNullAssertion` fixture warnings; `git diff --check` passed. This is native verification of this bounded migration/SQL gate set; it does not claim the full large inventory performance run or all cross-product cases.
