@@ -1,0 +1,132 @@
+{
+  "generationJob": {
+    "id": "5aa2e656-725c-45e5-9024-2a85d3d29fc0",
+    "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+    "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+    "created_at": "2026-11-05T01:58:54.305777+11:00",
+    "prospect_id": "8f73f420-d5fa-4b53-bd49-920428d8d302",
+    "draft_id": "48903861-2d27-4149-88f4-4169099c844b",
+    "request_id": "27abcf8f-6ef9-4ceb-a04d-819b867d51c6",
+    "kind": "generation",
+    "state": "succeeded",
+    "cycle": 1,
+    "attempt_count": 1,
+    "fence": 1,
+    "lease_token": null,
+    "lease_until": null,
+    "deadline": "2026-11-05T02:00:54.318+11:00",
+    "available_at": "2026-11-05T01:58:54.318+11:00",
+    "disposition": "publish"
+  },
+  "generationAttempts": [
+    {
+      "id": "a5dc6dfc-44c8-4bf5-a780-1fb1eb1e527b",
+      "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+      "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+      "created_at": "2026-11-05T01:58:57.140501+11:00",
+      "job_id": "5aa2e656-725c-45e5-9024-2a85d3d29fc0",
+      "ordinal": 1,
+      "fence": 1,
+      "attempt_key": "9e0870ab-7cca-40f3-b363-b8b65953d6d0",
+      "provider_evidence": {
+        "requestKey": "9e0870ab-7cca-40f3-b363-b8b65953d6d0",
+        "modelVersion": "gpt-5.4-2026-03-05",
+        "settingsVersion": "outbound-bounded-no-tools-v2",
+        "providerRequestId": "resp_088bdd9be534d791016aeb483171a887d1bd76ef94f578e636"
+      },
+      "state": "succeeded",
+      "deadline": "2026-11-05T01:59:27.138+11:00"
+    }
+  ],
+  "obligation": {
+    "id": "27abcf8f-6ef9-4ceb-a04d-819b867d51c6",
+    "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+    "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+    "created_at": "2026-11-05T01:58:54.305777+11:00",
+    "request_id": "27abcf8f-6ef9-4ceb-a04d-819b867d51c6",
+    "job_id": "5aa2e656-725c-45e5-9024-2a85d3d29fc0",
+    "reservation_id": "c1f5ef63-266a-43f8-b924-b33b9e46c20f",
+    "quote_id": "b08799f1-6152-4438-af65-5199171a1e56",
+    "provider_evidence_id": "a5dc6dfc-44c8-4bf5-a780-1fb1eb1e527b",
+    "cleanup_updated_at": "2026-11-05T01:59:01.016+11:00",
+    "quoted_amount": 7,
+    "policy_version": "outbound_browser_synthetic_20261104",
+    "action": "creative.outbound_generation",
+    "state": "debited",
+    "disposition": "publish",
+    "fence": 1,
+    "published_at": "2026-11-05T01:59:01.03+11:00"
+  },
+  "reviewJob": {
+    "id": "e141ac09-ee79-45c8-83a5-c73dc783d1d0",
+    "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+    "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+    "created_at": "2026-11-05T01:59:16.535261+11:00",
+    "prospect_id": "8f73f420-d5fa-4b53-bd49-920428d8d302",
+    "draft_id": "48903861-2d27-4149-88f4-4169099c844b",
+    "request_id": "2a06b630-d9d8-4234-8970-dcf874be0f13",
+    "kind": "validation",
+    "state": "succeeded",
+    "cycle": 1,
+    "attempt_count": 1,
+    "fence": 1,
+    "lease_token": null,
+    "lease_until": null,
+    "deadline": "2026-11-05T02:01:16.539+11:00",
+    "available_at": "2026-11-05T01:59:16.539+11:00",
+    "disposition": null
+  },
+  "reviewAttempts": [
+    {
+      "id": "2f93a271-2a8c-45de-b470-bed419ee9028",
+      "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+      "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+      "created_at": "2026-11-05T01:59:18.1387+11:00",
+      "job_id": "e141ac09-ee79-45c8-83a5-c73dc783d1d0",
+      "ordinal": 1,
+      "fence": 1,
+      "attempt_key": "1ba4ba8d-4054-4626-ac20-c7f139008ede",
+      "provider_evidence": {
+        "requestKey": "1ba4ba8d-4054-4626-ac20-c7f139008ede",
+        "modelVersion": "gpt-5.4-2026-03-05",
+        "settingsVersion": "outbound-bounded-no-tools-v2",
+        "providerRequestId": "resp_03b23a4a883076af016aeb4846802487d18d353c9b9c41614e"
+      },
+      "state": "succeeded",
+      "deadline": "2026-11-05T01:59:48.135+11:00"
+    }
+  ],
+  "draft": {
+    "id": "48903861-2d27-4149-88f4-4169099c844b",
+    "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+    "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+    "created_at": "2026-11-04T23:20:20.064707+11:00",
+    "prospect_id": "8f73f420-d5fa-4b53-bd49-920428d8d302",
+    "context_id": "3bad195e-fc7c-4e05-9af1-3ef7e8c30578",
+    "mode": "connection_request",
+    "version": 21,
+    "context_epoch": 4
+  },
+  "latestGeneratedRevision": {
+    "id": "07dc2478-258e-4af0-9429-7b6ba80a9580",
+    "workspace_id": "fb0ead30-e31d-47bb-b249-34921d269faa",
+    "actor_id": "1213f670-2103-40ff-bb4d-73ae56bb68ee",
+    "created_at": "2026-11-05T01:59:01.016414+11:00",
+    "draft_id": "48903861-2d27-4149-88f4-4169099c844b",
+    "candidate_id": "9e08db7d-67a7-4746-9901-9497a69e5f9b",
+    "slot": "note",
+    "text": "Jamie, for your Engineering manager role at Cedar Apps, would it be alright to share a short example of a release checklist editor for engineering teams?",
+    "code_point_count": 153,
+    "provenance": "generated"
+  },
+  "uiObservation": {
+    "candidateSourceCommit": "2d729441ba3a9b0882472eb56e53cd15a4f11373",
+    "contextId": "3bad195e-fc7c-4e05-9af1-3ef7e8c30578",
+    "generationPublishedExactlyOneNewAlternative": true,
+    "selectedTextStayedUnchangedUntilExplicitSelection": true,
+    "selectedGeneratedNoteReviewedPassedAndAccepted": true,
+    "approvedPreviewExactlyMatchedSelected153CharacterText": true,
+    "automaticClipboardReadback": "INCONCLUSIVE: no new clipboard readback attempted; UI success notice alone does not prove clipboard contents",
+    "browserResult": "VERIFIED: successful single-note publication, explicit selection, semantic pass, acceptance and server-approved preview"
+  }
+}

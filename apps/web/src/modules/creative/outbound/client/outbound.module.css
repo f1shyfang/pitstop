@@ -125,7 +125,7 @@
   padding: 0.75rem;
   border: 1px solid var(--border, #dedbd5);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--surface, #fff) 94%, transparent);
+  background: var(--surface, #fff);
 }
 @media (max-width: 680px) {
   .grid {
