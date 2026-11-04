@@ -27,7 +27,10 @@ const harness = vi.hoisted(() => ({
 }));
 
 vi.mock("@/components/providers/workspace-provider", () => ({
-  useWorkspace: () => harness.workspace,
+  useWorkspace: () => ({
+    ...harness.workspace,
+    current: () => harness.workspace,
+  }),
 }));
 vi.mock("@/lib/client/api-fetch", () => ({
   useWorkspaceApi: () => ({ request: harness.request }),
@@ -426,7 +429,7 @@ describe("pilot storage panel", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        /historical receipt; the pilot summary above reports current status/i,
+        /historical receipt; the pilot summary above shows the latest status read/i,
       ),
     ).toBeTruthy();
     const posts = harness.request.mock.calls.filter(
@@ -439,6 +442,285 @@ describe("pilot storage panel", () => {
           JSON.parse((init as RequestInit).body as string).operationId,
       ),
     ).toEqual([operationId, operationId]);
+  });
+
+  it("reuses a pending recovery intent after same-owner provider generation refresh and fences the old completion", async () => {
+    const operationId = "cc002c15-93b8-4995-a6d2-774d729bda3d";
+    vi.stubGlobal("crypto", {
+      randomUUID: vi
+        .fn()
+        .mockReturnValueOnce(operationId)
+        .mockReturnValueOnce("f0214ed2-a55c-47ca-bd15-1c5583ca8e68"),
+    });
+    let resolveOldPost!: (value: unknown) => void;
+    harness.request.mockImplementation((_path: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        if (resolveOldPost)
+          return Promise.resolve({
+            delivery: "replayed",
+            receipt: {
+              evidenceId: "evidence-new",
+              workspaceId: "workspace-a",
+              grantId: "grant-a",
+              observedAt: "2026-11-05T00:00:00.000Z",
+              activeCompetitors: "2",
+              archivedCompetitors: "0",
+            },
+          });
+        return new Promise((resolve) => {
+          resolveOldPost = resolve;
+        });
+      }
+      return Promise.resolve(missingCompetitorBinding);
+    });
+
+    const view = render(<PilotStoragePanel />);
+    await screen.findByRole("heading", {
+      name: "Restore competitor capacity tracking",
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /record the current competitor inventory/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Record current inventory" }),
+    );
+
+    harness.workspace.status = "loading";
+    harness.workspace.generation += 1;
+    view.rerender(<PilotStoragePanel />);
+    harness.workspace.status = "ready";
+    view.rerender(<PilotStoragePanel />);
+    await screen.findByRole("heading", {
+      name: "Restore competitor capacity tracking",
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /record the current competitor inventory/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Record current inventory" }),
+    );
+
+    expect(
+      await screen.findByText(/original saved observation for your request/i),
+    ).toBeTruthy();
+    await act(async () => {
+      resolveOldPost({
+        delivery: "accepted",
+        receipt: {
+          evidenceId: "evidence-old",
+          workspaceId: "workspace-a",
+          grantId: "grant-a",
+          observedAt: "2026-11-04T00:00:00.000Z",
+          activeCompetitors: "1",
+          archivedCompetitors: "0",
+        },
+      });
+    });
+
+    const posts = harness.request.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+    );
+    expect(posts).toHaveLength(2);
+    expect(
+      posts.map(
+        ([, init]) =>
+          JSON.parse((init as RequestInit).body as string).operationId,
+      ),
+    ).toEqual([operationId, operationId]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByText(/2 active and 0 archived competitors/i),
+    ).toBeTruthy();
+  });
+
+  it("does not let a stale recovery completion change a newer actor and workspace view", async () => {
+    let resolveOldPost!: (value: unknown) => void;
+    harness.request.mockImplementation((_path: string, init?: RequestInit) => {
+      if (init?.method === "POST")
+        return new Promise((resolve) => {
+          resolveOldPost = resolve;
+        });
+      return Promise.resolve(missingCompetitorBinding);
+    });
+    const view = render(<PilotStoragePanel />);
+    await screen.findByRole("heading", {
+      name: "Restore competitor capacity tracking",
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /record the current competitor inventory/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Record current inventory" }),
+    );
+
+    harness.workspace.actor = { id: "actor-b" };
+    harness.workspace.generation += 1;
+    harness.workspace.selectedWorkspace = {
+      id: "workspace-b",
+      name: "Other studio",
+      role: "owner",
+    };
+    harness.request.mockResolvedValueOnce(activeSummary());
+    view.rerender(<PilotStoragePanel />);
+    expect(
+      await screen.findByText(/256 mib used and 1 mib reserved/i),
+    ).toBeTruthy();
+    await act(async () => {
+      resolveOldPost({
+        delivery: "accepted",
+        receipt: {
+          evidenceId: "evidence-old",
+          workspaceId: "workspace-a",
+          grantId: "grant-a",
+          observedAt: "2026-11-04T00:00:00.000Z",
+          activeCompetitors: "1",
+          archivedCompetitors: "0",
+        },
+      });
+    });
+    expect(
+      screen.queryByRole("heading", {
+        name: "Saved competitor inventory receipt",
+      }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /record current inventory/i }),
+    ).toBeNull();
+  });
+
+  it("keeps an accepted recovery in a read-only refresh state when the summary GET fails", async () => {
+    const operationId = "116e8958-8e93-4691-a66e-c4c752989482";
+    setCryptoId(operationId);
+    let getAttempts = 0;
+    harness.request.mockImplementation((_path: string, init?: RequestInit) => {
+      if (init?.method === "POST")
+        return Promise.resolve({
+          delivery: "accepted",
+          receipt: {
+            evidenceId: "evidence-a",
+            workspaceId: "workspace-a",
+            grantId: "grant-a",
+            observedAt: "2026-11-05T00:00:00.000Z",
+            activeCompetitors: "2",
+            archivedCompetitors: "1",
+          },
+        });
+      getAttempts += 1;
+      if (getAttempts === 1) return Promise.resolve(missingCompetitorBinding);
+      return Promise.reject(new Error("summary read unavailable"));
+    });
+
+    render(<PilotStoragePanel />);
+    await screen.findByRole("heading", {
+      name: "Restore competitor capacity tracking",
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /record the current competitor inventory/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Record current inventory" }),
+    );
+    expect(
+      await screen.findByText(
+        /observation was saved, but current pilot status could not be refreshed/i,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /record current inventory/i }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
+    await screen.findByText(/pilot status could not be refreshed/i);
+    expect(getAttempts).toBe(3);
+    expect(
+      harness.request.mock.calls.filter(
+        ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("handles ALREADY_RECOVERED by refreshing current status without another mutation", async () => {
+    const operationId = "e9fd007c-0bec-4f89-b726-cc7f5f997cbe";
+    setCryptoId(operationId);
+    let getAttempts = 0;
+    harness.request.mockImplementation((_path: string, init?: RequestInit) => {
+      if (init?.method === "POST")
+        return Promise.reject(
+          Object.assign(new Error("already recovered"), {
+            code: "ALREADY_RECOVERED",
+            status: 409,
+          }),
+        );
+      getAttempts += 1;
+      return Promise.resolve(
+        getAttempts === 1
+          ? missingCompetitorBinding
+          : activeSummary({
+              meters: {
+                ...activeSummary().meters,
+                "intelligence.competitors": {
+                  limit: "10",
+                  kind: "capacity",
+                  totals: {
+                    state: "verified",
+                    used: "3",
+                    held: "0",
+                    knownUsedLowerBound: "3",
+                    knownHeldLowerBound: "0",
+                  },
+                  openingHeaderId: "recovered-header",
+                  openingSequence: "2",
+                  mutationBindingReady: true,
+                  overLimit: false,
+                  remaining: "7",
+                },
+              },
+            }),
+      );
+    });
+
+    render(<PilotStoragePanel />);
+    await screen.findByRole("heading", {
+      name: "Restore competitor capacity tracking",
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /record the current competitor inventory/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Record current inventory" }),
+    );
+
+    expect(
+      await screen.findByText(
+        /competitor recovery is already recorded for this grant/i,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/latest read competitor capacity: 3 active and 0 held/i),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("alert", {
+        name: /retry to safely check the same request/i,
+      }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /record current inventory/i }),
+    ).toBeNull();
+    expect(
+      harness.request.mock.calls.filter(
+        ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+      ),
+    ).toHaveLength(1);
+    expect(getAttempts).toBe(2);
   });
 
   it("shows the panel on Brand pages except competitors", async () => {
