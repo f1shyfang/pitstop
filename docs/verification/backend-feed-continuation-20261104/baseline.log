@@ -1,0 +1,8 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-account-pagination-20261104/apps/web
+
+
+ Test Files  34 passed | 4 skipped (38)
+      Tests  232 passed | 15 skipped | 4 todo (251)
+   Start at  23:45:49
+   Duration  100.57s (transform 1.14s, setup 0ms, import 9.72s, tests 86.87s, environment 770ms)

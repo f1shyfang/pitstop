@@ -1,0 +1,29 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-account-contract-20261104/apps/web
+
+ × src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts > GET publishing feed continuation > returns every committed event once when pages stop before the observed head 1045ms
+   → expected 'MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwM…' to be 'MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwM…' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts > GET publishing feed continuation > returns every committed event once when pages stop before the observed head
+AssertionError: expected 'MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwM…' to be 'MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwM…' // Object.is equality
+
+Expected: "MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxOjI"
+Received: "MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxOjU"
+
+ ❯ src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts:107:31
+    105|     };
+    106|     expect(first.data.watermark).toBe("5");
+    107|     expect(first.data.cursor).toBe(cursor(2));
+       |                               ^
+    108|     expect(first.data.events.map((event) => event.sequence)).toEqual([…
+    109|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  23:52:36
+   Duration  1.76s (transform 205ms, setup 0ms, import 625ms, tests 1.05s, environment 0ms)

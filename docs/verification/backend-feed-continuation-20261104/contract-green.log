@@ -1,0 +1,14 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-account-contract-20261104/apps/web
+
+ ✓ src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts > GET publishing feed continuation > returns every committed event once when pages stop before the observed head 1016ms
+ ✓ src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts > GET publishing feed continuation > preserves live continuation across appends and empty pages 733ms
+ ✓ src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts > GET publishing feed continuation > uses the actual emitted bigint sequence across gaps 782ms
+ ✓ src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts > GET publishing feed continuation > resyncs pruned cursors at the snapshot watermark and replays later events 773ms
+ ✓ src/modules/publishing/infrastructure/feed-continuation-routes.integration.test.ts > GET publishing feed continuation > keeps GET read-only and enforces workspace membership and session access 692ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  23:57:59
+   Duration  4.62s (transform 194ms, setup 0ms, import 543ms, tests 4.00s, environment 0ms)
+
