@@ -2,6 +2,10 @@ import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
 import type { PublishingCalendarQuery } from "../application/calendar";
+import type {
+  DraftListQuery,
+  DraftListStoredRow,
+} from "../application/draft-list";
 import type { DraftDetail, PublicationState } from "../contracts";
 import { PublishingError } from "../domain/errors";
 import {
@@ -104,17 +108,41 @@ export class PublishingRepository {
       .orderBy(publishingAccounts.provider, publishingAccounts.displayName);
   }
 
-  async listPlacements() {
+  async listDrafts(
+    query: Omit<DraftListQuery, "workspaceId">,
+  ): Promise<readonly DraftListStoredRow[]> {
+    const conditions = [eq(publishingPlacements.workspaceId, this.workspaceId)];
+    if (query.cursor) {
+      conditions.push(sql`(
+        ${publishingPlacements.updatedAt} < ${query.cursor.updatedAt}::timestamptz
+        OR (
+          ${publishingPlacements.updatedAt} = ${query.cursor.updatedAt}::timestamptz
+          AND ${publishingPlacements.id} < ${query.cursor.id}::uuid
+        )
+      )`);
+    }
     return this.tx
       .select({
         id: publishingPlacements.id,
         state: publishingPlacements.state,
-        reason: publishingPlacements.reason,
-        updatedAt: publishingPlacements.updatedAt,
+        updatedAt: sql<string | null>`CASE
+          WHEN isfinite(${publishingPlacements.updatedAt})
+            AND ${publishingPlacements.updatedAt} >= TIMESTAMPTZ '0001-01-01 00:00:00+00'
+            AND ${publishingPlacements.updatedAt} < TIMESTAMPTZ '10000-01-01 00:00:00+00'
+          THEN to_char(
+            ${publishingPlacements.updatedAt} AT TIME ZONE 'UTC',
+            'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+          )
+          ELSE NULL
+        END`,
       })
       .from(publishingPlacements)
-      .where(eq(publishingPlacements.workspaceId, this.workspaceId))
-      .orderBy(desc(publishingPlacements.updatedAt));
+      .where(and(...conditions))
+      .orderBy(
+        desc(publishingPlacements.updatedAt),
+        desc(publishingPlacements.id),
+      )
+      .limit(query.limit + 1);
   }
 
   async getDraftDetail(draftId: string): Promise<DraftDetail> {

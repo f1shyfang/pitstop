@@ -353,6 +353,51 @@ describe("persistent corpus admission and batched indexing", () => {
     await db.query("UPDATE dataset_posts SET suspended=false WHERE id=$1", [
       post.id,
     ]);
+    await db.query(
+      "UPDATE dataset_memberships SET enabled=false WHERE workspace_id=$1 AND user_id=$2",
+      [workspace, actor],
+    );
+    await expect(
+      service.readAnswer(actor, workspace, answer),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await db.query(
+      "UPDATE dataset_memberships SET enabled=true WHERE workspace_id=$1 AND user_id=$2",
+      [workspace, actor],
+    );
+    await db.query("UPDATE dataset_workspaces SET enabled=false WHERE id=$1", [
+      workspace,
+    ]);
+    await expect(
+      service.readAnswer(actor, workspace, answer),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await db.query("UPDATE dataset_workspaces SET enabled=true WHERE id=$1", [
+      workspace,
+    ]);
+    const [recording] = await db.query(
+      "SELECT permission_version FROM dataset_recordings WHERE id=$1",
+      [sourceId],
+    );
+    const revoked = await service.permissions(actor, sourceId, {
+      expectedVersion: Number(recording.permission_version),
+      permissions: {
+        internalReview: "allowed",
+        downstreamUse: "allowed",
+        externalModel: "denied",
+      },
+      reason: "Verify cited answer access is current.",
+    });
+    await expect(
+      service.readAnswer(actor, workspace, answer),
+    ).rejects.toMatchObject({ code: "ANSWER_STALE" });
+    await service.permissions(actor, sourceId, {
+      expectedVersion: Number(revoked.permission_version),
+      permissions: {
+        internalReview: "allowed",
+        downstreamUse: "allowed",
+        externalModel: "allowed",
+      },
+      reason: "Restore cited answer access for the fixture.",
+    });
   });
   it("bounds routing, skips embeddings for exact matches and reuses only current cited revisions", async () => {
     const old = { ...service.ai };
@@ -475,8 +520,12 @@ describe("persistent corpus admission and batched indexing", () => {
   });
   it("revocation excludes all imported posts and blocks indexing without provider spend", async () => {
     const before = embedMany.mock.calls.length;
+    const [recording] = await db.query(
+      "SELECT permission_version FROM dataset_recordings WHERE id=$1",
+      [sourceId],
+    );
     await service.permissions(actor, sourceId, {
-      expectedVersion: 1,
+      expectedVersion: Number(recording.permission_version),
       permissions: {
         internalReview: "allowed",
         downstreamUse: "allowed",

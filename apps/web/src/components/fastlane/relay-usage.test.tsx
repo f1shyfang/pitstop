@@ -93,3 +93,45 @@ it("shows the USD balance and blocks below the next-request reserve even with ca
     screen.getByText(/Dollar budget too low for another request/),
   ).toBeTruthy();
 });
+
+it("shows automatic pricing validation without hiding a pricing refusal", async () => {
+  let status = "verified";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        usage: {
+          used: 28,
+          limit: 250,
+          remaining: 222,
+          workspaceName: "Library",
+          dollars: {
+            limitMicrousd: 5000000,
+            committedMicrousd: 576,
+            remainingMicrousd: 4999424,
+            minimumRequestMicrousd: 578985,
+            pricing: {
+              status,
+              checkedAt: "2026-11-04T12:00:00Z",
+              validUntil: "2026-11-07T12:00:00Z",
+              nextCheckAt: "2026-11-05T12:00:00Z",
+              automatic: true,
+              lastError: null,
+            },
+          },
+        },
+      }),
+    ),
+  );
+  const view = render(<RelayUsage busy={false} />);
+  expect(
+    await screen.findByText(/Pricing verified automatically/),
+  ).toBeTruthy();
+  view.rerender(<RelayUsage busy />);
+  status = "review_required";
+  view.rerender(<RelayUsage busy={false} />);
+  expect(await screen.findByText(/Pricing has not been verified/)).toBeTruthy();
+  expect(
+    screen.getByText("US$4.9994 budget · 222 of 250 AI calls remaining"),
+  ).toBeTruthy();
+});

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DatasetError } from "@repo/datasets";
 import type { Database } from "./db";
+import { ensurePricing, pricingStatus } from "./pricing";
 
 export const DEFAULT_USD_LIMIT = 5_000_000;
 // USD millionths; reviewed 2026-11-04 against the official model/pricing pages.
@@ -13,7 +14,6 @@ const LUNA_CONTEXT = 1_050_000;
 export const ROUTING_RESERVE = Math.ceil(
   LUNA_CONTEXT * LUNA_INPUT + 1800 * LUNA_OUTPUT,
 );
-const REVIEW_UNTIL = Date.parse("2026-12-01T00:00:00Z");
 const unavailable = () =>
   new DatasetError(
     "AI_SPEND_REQUIRED",
@@ -46,6 +46,7 @@ export async function spendingUsage(
     committedMicrousd,
     remainingMicrousd: Math.max(0, limitMicrousd - committedMicrousd),
     minimumRequestMicrousd: ROUTING_RESERVE,
+    pricing: await pricingStatus(db),
   };
 }
 
@@ -108,8 +109,7 @@ export function spendingFetch(
   dispatch: typeof fetch = fetch,
 ): typeof fetch {
   return async (input, init) => {
-    if (Date.now() >= REVIEW_UNTIL || typeof init?.body !== "string")
-      throw unavailable();
+    if (typeof init?.body !== "string") throw unavailable();
     const url = new URL(
       typeof input === "string" || input instanceof URL ? input : input.url,
     );
@@ -141,6 +141,8 @@ export function spendingFetch(
       outputRate = 0;
       reserve = Math.ceil(300_000 * inputRate);
     } else throw unavailable();
+    init.signal?.throwIfAborted();
+    await ensurePricing(db);
     init.signal?.throwIfAborted();
     const id = await reserveSpending(db, workspace, reserve, ceiling);
     init.signal?.throwIfAborted();

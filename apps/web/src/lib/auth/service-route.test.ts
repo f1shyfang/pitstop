@@ -3,6 +3,7 @@ import { isServiceRoute } from "./service-route";
 
 describe("service-authenticated routes", () => {
   it.each([
+    "/api/internal/relay/pricing",
     "/api/internal/creative/runner",
     "/api/internal/creative/outbound/run",
     "/api/internal/creative/outbound/reconcile",
@@ -20,6 +21,7 @@ describe("service-authenticated routes", () => {
   });
   it.each([
     "/home",
+    "/api/internal/relay/pricing/extra",
     "/api/identity/me",
     "/api/chat",
     "/api/datasets/workspaces",
