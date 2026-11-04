@@ -22,6 +22,7 @@ vi.mock("@/lib/pilot-storage-composition", () => ({
 import { IdentityError } from "@/lib/api/errors";
 import {
   parsePilotCompetitorRecoveryRequest,
+  pilotCompetitorRecoveryError,
   recoverPilotCompetitorCapacity,
 } from "./pilot-recovery";
 
@@ -62,6 +63,34 @@ describe("Identity pilot competitor recovery command", () => {
       expect(() => parsePilotCompetitorRecoveryRequest(invalid)).toThrow(
         IdentityError,
       );
+  });
+
+  it("maps only an already-recovered grant to the bounded 409 conflict", async () => {
+    const { PilotPersistenceError } = await import(
+      "@/modules/billing/infrastructure/pilot-repository"
+    );
+    const alreadyRecovered = Object.assign(
+      new PilotPersistenceError("PILOT_BASELINE_UNAVAILABLE", "internal"),
+      { code: "PILOT_RECOVERY_ALREADY_EXISTS" },
+    );
+    const response = pilotCompetitorRecoveryError(
+      alreadyRecovered,
+      "request-a",
+    );
+    expect(response.status).toBe(409);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "ALREADY_RECOVERED", requestId: "request-a" },
+    });
+
+    const invalidIntent = pilotCompetitorRecoveryError(
+      new IdentityError("CONFLICT", "Operation key was already used."),
+      "request-b",
+    );
+    expect(invalidIntent.status).toBe(409);
+    await expect(invalidIntent.json()).resolves.toMatchObject({
+      error: { code: "CONFLICT", requestId: "request-b" },
+    });
   });
 
   it("fences the current owner then invokes one Billing recovery call in that transaction", async () => {

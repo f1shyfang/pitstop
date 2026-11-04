@@ -68,12 +68,26 @@ export function pilotCompetitorRecoveryError(
 ): Response {
   const identity = error instanceof IdentityError ? error : null;
   const pilot = error instanceof PilotPersistenceError ? error : null;
+  const alreadyRecovered =
+    pilot !== null &&
+    (pilot.code as string) === "PILOT_RECOVERY_ALREADY_EXISTS";
+  if (alreadyRecovered)
+    return Response.json(
+      {
+        error: {
+          code: "ALREADY_RECOVERED",
+          message: "Competitor capacity was already recovered for this grant.",
+          requestId,
+        },
+      },
+      { status: 409, headers: { "cache-control": "private, no-store" } },
+    );
   const status = identity?.status ?? (pilot ? 503 : 500);
   const code = identity?.code ?? pilot?.code ?? "INTERNAL_ERROR";
   const message =
     identity?.message ??
     (pilot
-      ? "Pilot storage is unavailable."
+      ? "Competitor capacity is unavailable."
       : "Competitor capacity could not be recovered.");
   return Response.json(
     { error: { code, message, requestId } },
