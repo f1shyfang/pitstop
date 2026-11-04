@@ -495,13 +495,14 @@ describe("outbound Studio client", () => {
       if (path.endsWith("/validations/validation-1"))
         return {
           id: "validation-1",
-          kind: "validation",
+          kind: "context_review",
           status: "pass",
           identity: {
-            workspaceId: "workspace-1",
             contextId: "context-1",
+            digest: "a".repeat(64),
+            reviewerVersion: "validator-v1",
           },
-          result: null,
+          context: { ...context, reviewerVersion: "validator-old" },
         };
       if (path.endsWith("/contexts/context-1"))
         return reviewed
@@ -890,6 +891,66 @@ describe("outbound Studio client", () => {
     ).toBe(false);
   });
 
+  it("resumes a draft-route context review from persisted metadata without a context URL", async () => {
+    scope.query = "jobId=saved-context-review";
+    const alternateContext = {
+      ...context,
+      id: "context-2",
+      confirmedReviewVersion: null,
+      reviewerVersion: "validator-v1",
+    };
+    request.mockImplementation(async (path) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return draftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (path.endsWith("/jobs/saved-context-review"))
+        return {
+          id: "saved-context-review",
+          kind: "context_review",
+          draftId: null,
+          requestId: "context-review-validation",
+          state: "succeeded",
+        };
+      if (path.endsWith("/validations/context-review-validation"))
+        return {
+          id: "context-review-validation",
+          kind: "context_review",
+          status: "pass",
+          identity: {
+            contextId: "context-2",
+            digest: "c".repeat(64),
+            reviewerVersion: "validator-v1",
+          },
+          context: alternateContext,
+        };
+      if (path.endsWith("/contexts/context-2")) return alternateContext;
+      throw new Error(`Unexpected request ${path}`);
+    });
+    render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
+    expect(
+      await screen.findByRole("heading", { name: "Context review · clear" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/Work status: succeeded/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(replace).toHaveBeenCalledWith(
+      "/studio/outbound/draft-1?contextId=context-2",
+      { scroll: false },
+    );
+  });
+
   it("drops a saved job from another draft before showing its status", async () => {
     scope.query = "jobId=foreign-job";
     request.mockImplementation(async (path) => {
@@ -986,6 +1047,294 @@ describe("outbound Studio client", () => {
     });
     expect(screen.getByText(/Work status: succeeded/)).toBeTruthy();
     expect(screen.queryByText(/Work status: failed/)).toBeNull();
+  });
+
+  it("does not apply a terminal validation lookup after another job replaces it", async () => {
+    scope.query = "jobId=old-validation-job";
+    let resolveValidation!: (status: unknown) => void;
+    const oldIdentity = {
+      workspaceId: "workspace-1",
+      draftId: "draft-1",
+      slot: "initial" as const,
+      textRevisionId: revision.id,
+      contextId: "context-1",
+      contextReviewVersion: 1,
+      precedingRevisionIds: [],
+      validatorVersion: "validator-v1",
+    };
+    request.mockImplementation(async (path) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return draftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (path.endsWith("/jobs/old-validation-job"))
+        return {
+          id: "old-validation-job",
+          kind: "validation",
+          draftId: "draft-1",
+          requestId: "old-validation",
+          state: "succeeded",
+        };
+      if (path.endsWith("/validations/old-validation"))
+        return new Promise((resolve) => {
+          resolveValidation = resolve;
+        });
+      if (path.endsWith("/jobs/new-job"))
+        return {
+          id: "new-job",
+          kind: "generation",
+          draftId: "draft-1",
+          requestId: "new-generation",
+          state: "succeeded",
+        };
+      throw new Error(`Unexpected request ${path}`);
+    });
+    const view = render(
+      <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+    );
+    await waitFor(() => expect(resolveValidation).toBeDefined());
+    scope.query = "jobId=new-job";
+    view.rerender(
+      <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+    );
+    await screen.findByText(/Work status: succeeded/);
+    await act(async () => {
+      resolveValidation({
+        id: "old-validation",
+        kind: "validation",
+        status: "pass",
+        identity: oldIdentity,
+        result: {
+          id: "old-validation",
+          identity: oldIdentity,
+          status: "pass",
+          findings: [],
+          mappings: [],
+        },
+      });
+      await Promise.resolve();
+    });
+    expect(screen.getByText(/Work status: succeeded/)).toBeTruthy();
+    expect(
+      screen.queryByRole("region", { name: "Initial message review" }),
+    ).toBeNull();
+  });
+
+  it.each([
+    ["initial validation", false],
+    ["validation retry", true],
+  ])(
+    "fences an initiated %s result after a newer job finishes",
+    async (_label, retry) => {
+      let resolveOldValidation!: (status: unknown) => void;
+      const identity = {
+        workspaceId: "workspace-1",
+        draftId: "draft-1",
+        slot: "initial" as const,
+        textRevisionId: revision.id,
+        contextId: "context-1",
+        contextReviewVersion: 1,
+        precedingRevisionIds: [],
+        validatorVersion: "validator-v1",
+      };
+      const oldResult = {
+        id: "validation-old",
+        identity,
+        status: "pass",
+        findings: [],
+        mappings: [],
+      };
+      request.mockImplementation(async (path, init) => {
+        if (path.endsWith("/capabilities"))
+          return {
+            generationEnabled: false,
+            reviewEnabled: true,
+            missing: [],
+            validatorVersion: "validator-v1",
+          };
+        if (
+          path.endsWith("/briefs?limit=20") ||
+          path.endsWith("/prospects?limit=20")
+        )
+          return { items: [], nextCursor: null };
+        if (path.endsWith("/drafts?limit=20"))
+          return { items: [draft], nextCursor: null };
+        if (path.endsWith("/drafts/draft-1")) return draftLoad;
+        if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+        if (
+          path.endsWith("/slots/initial/validations") &&
+          init?.method === "POST"
+        )
+          return retry
+            ? {
+                result: {
+                  ...oldResult,
+                  status: "unavailable",
+                },
+              }
+            : {
+                jobId: "old-initiated-job",
+                validationId: "validation-old",
+                cycle: 1,
+              };
+        if (
+          path.endsWith("/validations/validation-old/retries") &&
+          init?.method === "POST"
+        )
+          return {
+            jobId: "old-initiated-job",
+            validationId: "validation-old",
+            cycle: 2,
+          };
+        if (path.endsWith("/jobs/old-initiated-job"))
+          return {
+            id: "old-initiated-job",
+            kind: "validation",
+            draftId: "draft-1",
+            requestId: "validation-old",
+            state: "succeeded",
+          };
+        if (path.endsWith("/validations/validation-old"))
+          return new Promise((resolve) => {
+            resolveOldValidation = resolve;
+          });
+        if (path.endsWith("/jobs/new-job"))
+          return {
+            id: "new-job",
+            kind: "generation",
+            draftId: "draft-1",
+            requestId: "new-generation",
+            state: "succeeded",
+          };
+        throw new Error(`Unexpected request ${path}`);
+      });
+      const view = render(
+        <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+      );
+      fireEvent.click(
+        (
+          await screen.findAllByRole("button", { name: "Review this revision" })
+        )[0],
+      );
+      if (retry) {
+        fireEvent.click(
+          await screen.findByRole("button", { name: "Retry this review" }),
+        );
+      }
+      await waitFor(() => expect(resolveOldValidation).toBeDefined());
+
+      scope.query = "jobId=new-job";
+      view.rerender(
+        <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+      );
+      await screen.findByText(/Work status: succeeded/);
+      await act(async () => {
+        resolveOldValidation({
+          id: "validation-old",
+          kind: "validation",
+          status: "pass",
+          identity,
+          result: oldResult,
+        });
+        await Promise.resolve();
+      });
+
+      expect(screen.getByText(/Work status: succeeded/)).toBeTruthy();
+      expect(
+        screen.queryByRole("region", { name: "Initial message review" }),
+      ).toBeNull();
+    },
+  );
+
+  it("does not apply an old context lookup after a newer job finishes", async () => {
+    scope.query = "jobId=old-context-job";
+    let resolveContext!: (context: unknown) => void;
+    const oldContext = {
+      ...context,
+      id: "context-2",
+      confirmedReviewVersion: null,
+    };
+    const reviewStatus = {
+      id: "old-context-validation",
+      kind: "context_review",
+      status: "pass",
+      identity: {
+        contextId: "context-2",
+        digest: "d".repeat(64),
+        reviewerVersion: "validator-v1",
+      },
+      context: oldContext,
+    };
+    request.mockImplementation(async (path) => {
+      if (path.endsWith("/capabilities"))
+        return {
+          generationEnabled: false,
+          reviewEnabled: true,
+          missing: [],
+          validatorVersion: "validator-v1",
+        };
+      if (
+        path.endsWith("/briefs?limit=20") ||
+        path.endsWith("/prospects?limit=20")
+      )
+        return { items: [], nextCursor: null };
+      if (path.endsWith("/drafts?limit=20"))
+        return { items: [draft], nextCursor: null };
+      if (path.endsWith("/drafts/draft-1")) return draftLoad;
+      if (path.endsWith("/drafts/draft-1/history?limit=30")) return history;
+      if (path.endsWith("/jobs/old-context-job"))
+        return {
+          id: "old-context-job",
+          kind: "context_review",
+          draftId: null,
+          requestId: "old-context-validation",
+          state: "succeeded",
+        };
+      if (path.endsWith("/validations/old-context-validation"))
+        return reviewStatus;
+      if (path.endsWith("/contexts/context-2"))
+        return new Promise((resolve) => {
+          resolveContext = resolve;
+        });
+      if (path.endsWith("/jobs/new-job"))
+        return {
+          id: "new-job",
+          kind: "generation",
+          draftId: "draft-1",
+          requestId: "new-generation",
+          state: "succeeded",
+        };
+      throw new Error(`Unexpected request ${path}`);
+    });
+    const view = render(
+      <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+    );
+    await waitFor(() => expect(resolveContext).toBeDefined());
+    scope.query = "jobId=new-job";
+    view.rerender(
+      <OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />,
+    );
+    await screen.findByText(/Work status: succeeded/);
+    await act(async () => {
+      resolveContext(oldContext);
+      await Promise.resolve();
+    });
+    expect(screen.getByText(/Work status: succeeded/)).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Context review · clear" }),
+    ).toBeNull();
   });
 
   it("ignores a job result after the API scope revokes the workspace", async () => {
@@ -1375,13 +1724,18 @@ describe("outbound Studio client", () => {
       if (path.endsWith("/validations/validation-2"))
         return {
           id: "validation-2",
-          kind: "validation",
+          kind: "context_review",
           status: "pass",
           identity: {
-            workspaceId: "workspace-1",
             contextId: "context-2",
+            digest: "b".repeat(64),
+            reviewerVersion: "validator-v1",
           },
-          result: null,
+          context: {
+            ...context,
+            id: "context-2",
+            confirmedReviewVersion: null,
+          },
         };
       if (path.endsWith("/contexts/context-2"))
         return {
@@ -1433,6 +1787,14 @@ describe("outbound Studio client", () => {
       screen.getByRole("button", { name: "Confirm this clear context" }),
     );
     await screen.findByText("Context confirmed.");
+    expect(replace).toHaveBeenCalledWith(
+      "/studio/outbound/draft-1?contextId=context-2&jobId=context-review-job",
+      { scroll: false },
+    );
+    expect(replace).toHaveBeenCalledWith(
+      "/studio/outbound/draft-1?contextId=context-2",
+      { scroll: false },
+    );
     const adoptButton = await screen.findByRole("button", {
       name: "Adopt this confirmed context",
     });
@@ -1692,6 +2054,7 @@ describe("outbound Studio client", () => {
 
 describe("first advisory acceptance", () => {
   it("uses local acknowledgements without requiring an already persisted acceptance", async () => {
+    let accepted = false;
     const identity = {
       workspaceId: "workspace-1",
       draftId: "draft-1",
@@ -1735,11 +2098,24 @@ describe("first advisory acceptance", () => {
       if (path.endsWith("/drafts/draft-1"))
         return {
           ...draftLoad,
+          draft: {
+            ...draft,
+            acceptances: accepted
+              ? {
+                  initial: {
+                    id: "acceptance-1",
+                    identity,
+                    validationId: "validation-1",
+                    acknowledgedWarningIds: ["sparse"],
+                  },
+                }
+              : {},
+          },
           eligibility: {
             initial: {
-              eligible: false,
+              eligible: true,
               canAcceptWithAcknowledgements: true,
-              reasons: ["Acknowledge current warnings."],
+              reasons: [],
             },
           },
         };
@@ -1764,7 +2140,10 @@ describe("first advisory acceptance", () => {
           identity,
           result: validation,
         };
-      if (path.endsWith("/slots/initial/acceptances")) return draft;
+      if (path.endsWith("/slots/initial/acceptances")) {
+        accepted = true;
+        return draft;
+      }
       throw new Error(`Unexpected request ${path}`);
     });
     render(<OutboundStudio path="/studio/outbound/draft-1" notify={vi.fn()} />);
@@ -1776,6 +2155,9 @@ describe("first advisory acceptance", () => {
     const warning = await screen.findByRole("checkbox", {
       name: "I acknowledge: Limited recipient context.",
     });
+    expect(
+      screen.getByText("Review passed. Accept this revision before exporting."),
+    ).toBeTruthy();
     const accept = screen.getAllByRole("button", {
       name: "Accept reviewed revision",
     })[0] as HTMLButtonElement;
@@ -1795,5 +2177,6 @@ describe("first advisory acceptance", () => {
         ),
       ).toBe(true),
     );
+    expect(await screen.findByText("Eligible for export.")).toBeTruthy();
   });
 });

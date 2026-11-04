@@ -142,6 +142,13 @@ type ValidationStatus = {
   identity: ValidationIdentity;
   result: ValidationResult | null;
 };
+type ContextReviewStatus = {
+  id: string;
+  kind: "context_review";
+  status: string;
+  identity: { contextId: string; digest: string; reviewerVersion: string };
+  context: Context;
+};
 type JobStatus = {
   id: string;
   kind: "generation" | "context_review" | "validation";
@@ -268,6 +275,12 @@ export function OutboundStudio({
   const [exportSlot, setExportSlot] = useState<Slot>("initial");
   const [copied, setCopied] = useState(false);
   const [copyFallback, setCopyFallback] = useState("");
+  const observedSearch = useRef(search);
+  const searchRef = useRef(search);
+  if (observedSearch.current !== search) {
+    observedSearch.current = search;
+    searchRef.current = search;
+  }
   const routeScope = JSON.stringify([
     path,
     workspace.status,
@@ -305,25 +318,58 @@ export function OutboundStudio({
       }),
     [api],
   );
-  const setContextPointer = useCallback(
-    (contextId: string | null) => {
-      const next = new URLSearchParams(search);
-      if (contextId) next.set("contextId", contextId);
-      else next.delete("contextId");
+  const resolveContextReviewOwner = useCallback(
+    async (
+      job: JobStatus,
+      expectedContextId: string | undefined,
+      sessionIsCurrent: () => boolean,
+    ) => {
+      if (job.kind !== "context_review" || job.draftId !== null)
+        throw new Error("This saved job does not belong to the open context.");
+      const review = await get<ContextReviewStatus>(
+        `/validations/${encodeURIComponent(job.requestId)}`,
+      );
+      if (!sessionIsCurrent()) return null;
+      const contextId = expectedContextId ?? review.identity.contextId;
+      const routeContextId = expectedContextId ?? resumableContextId;
+      if (
+        review.id !== job.requestId ||
+        review.kind !== "context_review" ||
+        review.identity.contextId !== contextId ||
+        review.context.id !== contextId ||
+        review.context.workspaceId !== workspace.id ||
+        (draftId
+          ? !draftLoad ||
+            review.context.prospectId !== draftLoad.draft.prospectId
+          : !routeContextId || routeContextId !== contextId)
+      )
+        throw new Error("This saved job does not belong to the open context.");
+      return review.context;
+    },
+    [draftId, draftLoad, get, resumableContextId, workspace.id],
+  );
+  const writeSearchParam = useCallback(
+    (name: string, value: string | null) => {
+      const next = new URLSearchParams(searchRef.current);
+      if (value) next.set(name, value);
+      else next.delete(name);
       const query = next.toString();
+      searchRef.current = query;
       router.replace(query ? `${path}?${query}` : path, { scroll: false });
     },
-    [path, router, search],
+    [path, router],
+  );
+  const setContextPointer = useCallback(
+    (contextId: string | null) => {
+      writeSearchParam("contextId", contextId);
+    },
+    [writeSearchParam],
   );
   const setJobPointer = useCallback(
     (jobId: string | null) => {
-      const next = new URLSearchParams(search);
-      if (jobId) next.set("jobId", jobId);
-      else next.delete("jobId");
-      const query = next.toString();
-      router.replace(query ? `${path}?${query}` : path, { scroll: false });
+      writeSearchParam("jobId", jobId);
     },
-    [path, router, search],
+    [writeSearchParam],
   );
 
   useEffect(() => {
@@ -681,7 +727,7 @@ export function OutboundStudio({
   const pollJob = useCallback(
     async (
       jobId: string,
-      done: (job: JobStatus) => Promise<void>,
+      done: (job: JobStatus, sessionIsCurrent: () => boolean) => Promise<void>,
       session: number,
       expectedContextId?: string,
     ) => {
@@ -701,19 +747,13 @@ export function OutboundStudio({
           throw new Error("The saved job status did not match this request.");
         if (!checkedOwner) {
           if (next.kind === "context_review") {
-            const contextId = expectedContextId ?? resumableContextId;
-            if (!contextId || next.draftId !== null)
-              throw new Error(
-                "This saved job does not belong to the open context.",
-              );
-            const owner = await get<ValidationStatus>(
-              `/validations/${encodeURIComponent(next.requestId)}`,
+            const ownerContext = await resolveContextReviewOwner(
+              next,
+              expectedContextId,
+              sessionIsCurrent,
             );
-            if (
-              !sessionIsCurrent() ||
-              owner.identity.workspaceId !== workspace.id ||
-              owner.identity.contextId !== contextId
-            )
+            if (!sessionIsCurrent()) return false;
+            if (!ownerContext)
               throw new Error(
                 "This saved job does not belong to the open context.",
               );
@@ -738,7 +778,8 @@ export function OutboundStudio({
         if (
           ["succeeded", "blocked", "failed", "cancelled"].includes(next.state)
         ) {
-          await done(next);
+          await done(next, sessionIsCurrent);
+          if (!sessionIsCurrent()) return false;
           if (sessionIsCurrent()) {
             setJobPointer(null);
             setJobTimedOut(false);
@@ -756,21 +797,31 @@ export function OutboundStudio({
       }
       return false;
     },
-    [draftId, fresh, get, resumableContextId, setJobPointer, workspace.id],
+    [draftId, fresh, get, resolveContextReviewOwner, setJobPointer],
   );
   const trackJob = useCallback(
     async (
       jobId: string,
-      done: (job: JobStatus) => Promise<void>,
+      done: (job: JobStatus, sessionIsCurrent: () => boolean) => Promise<void>,
       expectedContextId?: string,
+      onSessionStart?: (sessionIsCurrent: () => boolean) => void,
     ) => {
-      if (activeJob.current) return false;
+      if (activeJob.current) {
+        onSessionStart?.(() => false);
+        return false;
+      }
       const session = ++jobSession.current;
+      const routeScope = routeScopeRef.current;
+      const sessionIsCurrent = () =>
+        fresh() &&
+        jobSession.current === session &&
+        routeScopeRef.current === routeScope;
       activeJob.current = {
         id: jobId,
         session,
-        routeScope: routeScopeRef.current,
+        routeScope,
       };
+      onSessionStart?.(sessionIsCurrent);
       autoResumedJobId.current = jobId;
       setJobPointer(jobId);
       try {
@@ -779,7 +830,7 @@ export function OutboundStudio({
         if (activeJob.current?.session === session) activeJob.current = null;
       }
     },
-    [pollJob, setJobPointer],
+    [fresh, pollJob, setJobPointer],
   );
 
   const reviewContext = async (target: Context) => {
@@ -792,6 +843,7 @@ export function OutboundStudio({
     }
     setBusy(true);
     setError("");
+    let jobSessionIsCurrent = () => true;
     try {
       const admission = await post<JobAdmission>(
         `/contexts/${target.id}/reviews`,
@@ -801,26 +853,28 @@ export function OutboundStudio({
       if (!jobId) throw new Error("Review request did not return a job ID.");
       const completed = await trackJob(
         jobId,
-        async () => {
+        async (_job, sessionIsCurrent) => {
           const latest = await get<Context>(`/contexts/${target.id}`);
-          if (fresh()) setContext(latest);
+          if (!sessionIsCurrent() || !fresh() || latest.id !== target.id)
+            return;
+          setContext(latest);
+          setContextPointer(latest.id);
+          setNotice(
+            latest.status === "clear"
+              ? "Context review is clear. Confirm it to continue."
+              : `Context review: ${latest.status}.`,
+          );
         },
         target.id,
+        (isCurrent) => {
+          jobSessionIsCurrent = isCurrent;
+        },
       );
       if (!completed) return;
-      const latest = await get<Context>(`/contexts/${target.id}`);
-      if (fresh()) {
-        setContext(latest);
-        setNotice(
-          latest.status === "clear"
-            ? "Context review is clear. Confirm it to continue."
-            : `Context review: ${latest.status}.`,
-        );
-      }
     } catch (cause) {
-      if (fresh()) setError(errorText(cause));
+      if (fresh() && jobSessionIsCurrent()) setError(errorText(cause));
     } finally {
-      if (fresh()) setBusy(false);
+      if (fresh() && jobSessionIsCurrent()) setBusy(false);
     }
   };
 
@@ -1053,6 +1107,7 @@ export function OutboundStudio({
         discardDirty?: boolean;
         savedSlot?: Slot;
         savedText?: string;
+        sessionIsCurrent?: () => boolean;
       } = {},
     ) => {
       if (!draftId) return;
@@ -1061,7 +1116,12 @@ export function OutboundStudio({
         get<DraftLoad>(`/drafts/${draftId}`),
         get<CursorPage<HistoryItem>>(`/drafts/${draftId}/history?limit=30`),
       ]);
-      if (requestId !== draftRequestNumber.current || !fresh()) return;
+      if (
+        requestId !== draftRequestNumber.current ||
+        !fresh() ||
+        options.sessionIsCurrent?.() === false
+      )
+        return;
       const previousDraft = draftLoadRef.current;
       const currentText = messageTextRef.current;
       const mergedText = Object.fromEntries(
@@ -1134,10 +1194,10 @@ export function OutboundStudio({
     }
   };
 
-  const refreshEligibility = async () => {
+  const refreshEligibility = async (sessionIsCurrent?: () => boolean) => {
     if (!draftId) return;
     const latest = await get<DraftLoad>(`/drafts/${draftId}`);
-    if (fresh()) {
+    if (fresh() && sessionIsCurrent?.() !== false) {
       setDraftLoad(latest);
       draftLoadRef.current = latest;
     }
@@ -1224,35 +1284,42 @@ export function OutboundStudio({
   );
 
   const finishResumedJob = useCallback(
-    async (job: JobStatus) => {
+    async (job: JobStatus, sessionIsCurrent: () => boolean) => {
       if (job.kind === "generation") {
-        await reloadDraft();
+        await reloadDraft({ sessionIsCurrent });
+        return;
+      }
+      if (job.kind === "context_review") {
+        const ownerContext = await resolveContextReviewOwner(
+          job,
+          draftId ? undefined : (resumableContextId ?? undefined),
+          sessionIsCurrent,
+        );
+        if (!sessionIsCurrent() || !ownerContext) return;
+        const latest = await get<Context>(
+          `/contexts/${encodeURIComponent(ownerContext.id)}`,
+        );
+        if (!sessionIsCurrent() || !fresh()) return;
+        if (
+          latest.id !== ownerContext.id ||
+          latest.workspaceId !== workspace.id ||
+          latest.prospectId !== ownerContext.prospectId
+        )
+          throw new Error("The saved review does not match this context.");
+        setContext(latest);
+        if (sessionIsCurrent()) setContextPointer(latest.id);
+        setNotice(
+          latest.status === "clear"
+            ? "Context review is clear. Confirm it to continue."
+            : `Context review: ${latest.status}.`,
+        );
         return;
       }
       const status = await get<ValidationStatus>(
         `/validations/${encodeURIComponent(job.requestId)}`,
       );
-      if (!fresh() || status.id !== job.requestId) return;
-      if (job.kind === "context_review") {
-        if (
-          !resumableContextId ||
-          status.identity.workspaceId !== workspace.id ||
-          status.identity.contextId !== resumableContextId
-        )
-          throw new Error("The saved review does not match this context.");
-        const latest = await get<Context>(
-          `/contexts/${encodeURIComponent(resumableContextId)}`,
-        );
-        if (fresh() && latest.id === resumableContextId) {
-          setContext(latest);
-          setNotice(
-            latest.status === "clear"
-              ? "Context review is clear. Confirm it to continue."
-              : `Context review: ${latest.status}.`,
-          );
-        }
+      if (!sessionIsCurrent() || !fresh() || status.id !== job.requestId)
         return;
-      }
       const currentIdentity = identityFor(status.identity.slot);
       if (
         !currentIdentity ||
@@ -1273,9 +1340,12 @@ export function OutboundStudio({
       fresh,
       get,
       identityFor,
+      setContextPointer,
       reloadDraft,
+      resolveContextReviewOwner,
       resumableContextId,
       validationScope,
+      draftId,
       workspace.id,
     ],
   );
@@ -1303,25 +1373,29 @@ export function OutboundStudio({
     autoResumedJobId.current = resumableJobId;
     setBusy(true);
     setError("");
-    void trackJob(resumableJobId, finishResumedJob)
+    let sessionIsCurrent = () => true;
+    const resumeIsCurrent = () =>
+      autoResumedJobId.current === resumableJobId && sessionIsCurrent();
+    void trackJob(resumableJobId, finishResumedJob, undefined, (isCurrent) => {
+      sessionIsCurrent = isCurrent;
+    })
       .then((completed) => {
-        if (!completed && fresh())
+        if (!completed && resumeIsCurrent())
           setNotice("This job is still running. Check its status to continue.");
       })
       .catch((cause) => {
-        if (!fresh()) return;
+        if (!resumeIsCurrent()) return;
         setJobPointer(null);
         setError(errorText(cause));
       })
       .finally(() => {
-        if (fresh()) setBusy(false);
+        if (resumeIsCurrent()) setBusy(false);
       });
   }, [
     context?.id,
     draftId,
     draftLoad,
     finishResumedJob,
-    fresh,
     resumableContextId,
     resumableJobId,
     setJobPointer,
@@ -1330,17 +1404,31 @@ export function OutboundStudio({
 
   const checkJobStatus = async () => {
     const jobId = resumableJobId ?? jobState?.id;
-    if (!jobId) return;
+    if (!jobId || activeJob.current) return;
     setBusy(true);
     setError("");
+    let sessionIsCurrent = () => true;
     try {
-      const completed = await trackJob(jobId, finishResumedJob);
-      if (!completed && fresh())
+      const completed = await trackJob(
+        jobId,
+        finishResumedJob,
+        undefined,
+        (isCurrent) => {
+          sessionIsCurrent = isCurrent;
+        },
+      );
+      if (
+        !completed &&
+        sessionIsCurrent() &&
+        autoResumedJobId.current === jobId
+      )
         setNotice("This job is still running. Check its status to continue.");
     } catch (cause) {
-      if (fresh()) setError(errorText(cause));
+      if (sessionIsCurrent() && autoResumedJobId.current === jobId)
+        setError(errorText(cause));
     } finally {
-      if (fresh()) setBusy(false);
+      if (sessionIsCurrent() && autoResumedJobId.current === jobId)
+        setBusy(false);
     }
   };
 
@@ -1361,6 +1449,7 @@ export function OutboundStudio({
     setAcknowledged([]);
     setBusy(true);
     setError("");
+    let jobSessionIsCurrent = () => true;
     try {
       const admission = await post<JobAdmission>(
         `/drafts/${draftLoad.draft.id}/slots/${slot}/validations`,
@@ -1379,29 +1468,41 @@ export function OutboundStudio({
       const validationKey = admission.validationId;
       if (!jobId)
         throw new Error("Validation request did not return a job ID.");
-      const completed = await trackJob(jobId, async () => {});
-      if (!completed) return;
-      if (!validationKey)
-        throw new Error(
-          "Validation completed, but the API did not return its validation ID. Reload this draft before retrying.",
-        );
-      const status = await get<ValidationStatus>(
-        `/validations/${validationKey}`,
+      const completed = await trackJob(
+        jobId,
+        async (_job, sessionIsCurrent) => {
+          if (!validationKey)
+            throw new Error(
+              "Validation completed, but the API did not return its validation ID. Reload this draft before retrying.",
+            );
+          const status = await get<ValidationStatus>(
+            `/validations/${encodeURIComponent(validationKey)}`,
+          );
+          if (!sessionIsCurrent() || !fresh()) return;
+          if (
+            status.id !== validationKey ||
+            !sameValidationIdentity(status.identity, identity)
+          )
+            throw new Error(
+              "The saved validation does not match this revision.",
+            );
+          setValidation(status.result);
+          setValidationId(status.id);
+          setValidationStatus(status.status);
+          setValidationCycle(admission.cycle ?? 1);
+          setAcknowledged([]);
+          await refreshEligibility(sessionIsCurrent);
+        },
+        undefined,
+        (isCurrent) => {
+          jobSessionIsCurrent = isCurrent;
+        },
       );
-      if (!sameValidationIdentity(status.identity, identity))
-        throw new Error("The saved validation does not match this revision.");
-      if (fresh()) {
-        setValidation(status.result);
-        setValidationId(status.id);
-        setValidationStatus(status.status);
-        setValidationCycle(admission.cycle ?? 1);
-        setAcknowledged([]);
-        await refreshEligibility();
-      }
+      if (!completed) return;
     } catch (cause) {
-      if (fresh()) setError(errorText(cause));
+      if (fresh() && jobSessionIsCurrent()) setError(errorText(cause));
     } finally {
-      if (fresh()) setBusy(false);
+      if (fresh() && jobSessionIsCurrent()) setBusy(false);
     }
   };
 
@@ -1417,6 +1518,7 @@ export function OutboundStudio({
       return;
     setBusy(true);
     setError("");
+    let jobSessionIsCurrent = () => true;
     try {
       const admission = await post<JobAdmission>(
         `/validations/${validationId}/retries`,
@@ -1424,25 +1526,37 @@ export function OutboundStudio({
       );
       const jobId = admission.job?.id ?? admission.jobId ?? admission.id;
       if (!jobId) throw new Error("Retry request did not return a job ID.");
-      const completed = await trackJob(jobId, async () => {});
-      if (!completed) return;
-      const status = await get<ValidationStatus>(
-        `/validations/${admission.validationId ?? validationId}`,
+      const completed = await trackJob(
+        jobId,
+        async (_job, sessionIsCurrent) => {
+          const status = await get<ValidationStatus>(
+            `/validations/${encodeURIComponent(admission.validationId ?? validationId)}`,
+          );
+          if (!sessionIsCurrent() || !fresh()) return;
+          if (
+            status.id !== (admission.validationId ?? validationId) ||
+            !sameValidationIdentity(status.identity, identity)
+          )
+            throw new Error(
+              "The saved validation does not match this revision.",
+            );
+          setValidation(status.result);
+          setValidationId(status.id);
+          setValidationStatus(status.status);
+          setValidationCycle(admission.cycle ?? validationCycle + 1);
+          setAcknowledged([]);
+          await refreshEligibility(sessionIsCurrent);
+        },
+        undefined,
+        (isCurrent) => {
+          jobSessionIsCurrent = isCurrent;
+        },
       );
-      if (!sameValidationIdentity(status.identity, identity))
-        throw new Error("The saved validation does not match this revision.");
-      if (fresh()) {
-        setValidation(status.result);
-        setValidationId(status.id);
-        setValidationStatus(status.status);
-        setValidationCycle(admission.cycle ?? validationCycle + 1);
-        setAcknowledged([]);
-        await refreshEligibility();
-      }
+      if (!completed) return;
     } catch (cause) {
-      if (fresh()) setError(errorText(cause));
+      if (fresh() && jobSessionIsCurrent()) setError(errorText(cause));
     } finally {
-      if (fresh()) setBusy(false);
+      if (fresh() && jobSessionIsCurrent()) setBusy(false);
     }
   };
 
@@ -1509,6 +1623,7 @@ export function OutboundStudio({
     setBusy(true);
     setError("");
     setJobState(null);
+    let jobSessionIsCurrent = () => true;
     try {
       const admission = await post<JobAdmission>(
         `/drafts/${draftLoad.draft.id}/generations`,
@@ -1525,15 +1640,21 @@ export function OutboundStudio({
       const jobId = admission.job?.id ?? admission.jobId ?? admission.id;
       if (!jobId)
         throw new Error("Generation request did not return a job ID.");
-      const completed = await trackJob(jobId, async () => {
-        await reloadDraft();
-      });
+      const completed = await trackJob(
+        jobId,
+        async (_job, sessionIsCurrent) => {
+          await reloadDraft({ sessionIsCurrent });
+        },
+        undefined,
+        (isCurrent) => {
+          jobSessionIsCurrent = isCurrent;
+        },
+      );
       if (!completed) return;
-      await reloadDraft();
     } catch (cause) {
-      if (fresh()) setError(errorText(cause));
+      if (fresh() && jobSessionIsCurrent()) setError(errorText(cause));
     } finally {
-      if (fresh()) setBusy(false);
+      if (fresh() && jobSessionIsCurrent()) setBusy(false);
     }
   };
 
@@ -2208,6 +2329,12 @@ export function OutboundStudio({
                 (finding) => finding.severity === "advisory",
               ) ?? [];
             const currentEligibility = draftLoad.eligibility[slot];
+            const acceptance = draftLoad.draft.acceptances[slot];
+            const acceptedCurrentRevision = Boolean(
+              currentIdentity &&
+                acceptance &&
+                sameValidationIdentity(acceptance.identity, currentIdentity),
+            );
             return (
               <div className={styles.slot} key={slot}>
                 <div className={styles.row}>
@@ -2348,9 +2475,11 @@ export function OutboundStudio({
                 </div>
                 {currentEligibility && (
                   <p className={styles.muted}>
-                    {currentEligibility.eligible
+                    {acceptedCurrentRevision && currentEligibility.eligible
                       ? "Eligible for export."
-                      : currentEligibility.reasons.join(" ")}
+                      : currentEligibility.eligible
+                        ? "Review passed. Accept this revision before exporting."
+                        : currentEligibility.reasons.join(" ")}
                   </p>
                 )}
                 {(selectedValidation || selectedValidationStatus) && (
