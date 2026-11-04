@@ -9,10 +9,10 @@ Done predicate: a currently authorized member edits only a saved unreviewed draf
 - [x] Independent design judgment and bounded contract.
 - [x] Implement with failing regression first.
 - [x] Independently prove native contention and portable/auth boundaries.
-- [x] Full lint including generated JSON, normal typegen/tsc, source review (final artifact audit pending).
+- [x] Full lint including generated JSON, normal typegen/tsc, source/evidence review (PASS+NOTES at6a34e9d2).
 - [x] Merge PR67 only after exact-head CI and independent shipping verdict (259c0672).
 - [ ] Rebase onto merged main and publish next draft PR with acceptance limits.
 
-Root owns integration, docs and PR67 shipping; separate file/worktree owners will implement application versus native tests. Original /Users/mf/dev/fastlane-proj remains untouched. Use installed dependencies with local @repo links and direct Node24; no pnpm install. Isolated local DB only, one lease holder; no live authentication or provider claims. Source currently based on edfd3fec pending67 merge, then replay only this increment onto confirmed merge.
+Root owns integration, docs and PR67 shipping; separate file/worktree owners will implement application versus native tests. Original /Users/mf/dev/fastlane-proj remains untouched. Use installed dependencies with local @repo links and direct Node24; no pnpm install. Isolated local DB only, one lease holder; no live authentication or provider claims. Source began at edfd3fec and was rebased onto the confirmed PR67 main merge259c0672 before final verification.
 
 Contract: judgment.md supersedes candidates. B application-owned atomic command plus A nine independent history exclusions and null-only DTO. Return id/state/revision. Invalid non-null media is400. Native proof: conflicting revisions, identical receipt replay, queued membership revocation using actual Identity helper. Same-model-family independent design review; no provider diversity. Application worker owns route/contracts/handler/composition/newcommand/portabletests; native worker owns only infrastructure/draft-edit.postgres.integration.test.ts in separate worktree, with exclusive DB lease.
