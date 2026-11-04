@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
@@ -96,7 +96,10 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
     await bootstrap.unsafe(`CREATE SCHEMA "${schema}"`);
     schemaCreated = true;
     const scoped = new URL(databaseUrl);
-    scoped.searchParams.set("options", `-c search_path=${schema},public`);
+    scoped.searchParams.set(
+      "options",
+      `-c search_path=${schema},public -c statement_timeout=30000`,
+    );
     admin = postgres(scoped.toString(), {
       max: 5,
       prepare: false,
@@ -207,7 +210,7 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
     }
     if (bootstrap) await bootstrap.end();
     vi.unstubAllEnvs();
-  });
+  }, 120000);
 
   it("captures the old enrollment-replay failure without altering the grant", async () => {
     const before = await admin<
@@ -342,6 +345,30 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
     ).catch((error: unknown) => error);
     expect(scanFailure).toMatchObject({ code: "PILOT_BASELINE_UNAVAILABLE" });
     expect(pilotCompetitorRecoveryError(scanFailure).status).toBe(503);
+    const composition = getPilotStorageComposition();
+    const originalPilot = composition.pilot;
+    composition.pilot = scanFailureRuntime;
+    let unavailableResponse: Response;
+    try {
+      unavailableResponse = await recoveryPost(
+        new Request(
+          `https://local.test/api/billing/workspaces/${workspaceId}/pilot/competitor-recovery`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              origin: "https://local.test",
+              "sec-fetch-site": "same-origin",
+            },
+            body: JSON.stringify({ operationId: randomUUID() }),
+          },
+        ),
+        { params: Promise.resolve({ workspaceId }) },
+      );
+    } finally {
+      composition.pilot = originalPilot;
+    }
+    expect(unavailableResponse.status).toBe(503);
     const transportFailureSource: PilotCompetitorRecoverySource = {
       ...scanFailureSource,
       async readPageInTransaction() {
@@ -629,6 +656,46 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
     await expect(runRecovery(randomUUID())).rejects.toMatchObject({
       code: "PILOT_RECOVERY_ALREADY_EXISTS",
     });
+    const outsiderId = randomUUID();
+    await admin`
+      INSERT INTO users(id,clerk_user_id)
+      VALUES(${outsiderId},${`recovery-outsider-${outsiderId}`})
+    `;
+    const originalActor = {
+      userId: actorState.userId,
+      clerkUserId: actorState.clerkUserId,
+      sessionId: actorState.sessionId,
+    };
+    actorState.userId = outsiderId;
+    actorState.clerkUserId = `recovery-outsider-${outsiderId}`;
+    actorState.sessionId = `recovery-outsider-session-${outsiderId}`;
+    let outsiderResponse: Response;
+    try {
+      outsiderResponse = await recoveryPost(
+        new Request(
+          `https://local.test/api/billing/workspaces/${workspaceId}/pilot/competitor-recovery`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              origin: "https://local.test",
+              "sec-fetch-site": "same-origin",
+            },
+            body: JSON.stringify({ operationId: recoveryOperationId }),
+          },
+        ),
+        { params: Promise.resolve({ workspaceId }) },
+      );
+    } finally {
+      Object.assign(actorState, originalActor);
+    }
+    expect(outsiderResponse.status).toBe(404);
+    expect(
+      await admin<{ header_count: number }[]>`
+        SELECT count(*)::int AS header_count FROM billing_pilot_opening_headers
+        WHERE workspace_id=${workspaceId}
+      `,
+    ).toEqual([{ header_count: 2 }]);
     await admin`
       UPDATE billing_pilot_grants SET state='revoked',revoked_at=now()
       WHERE workspace_id=${workspaceId}
@@ -867,8 +934,9 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
     const foreignActorId = randomUUID();
     const foreignClerkId = `workspace-create-recovery-${foreignActorId}`;
     const operationId = randomUUID();
-    const activeCompetitorId = randomUUID();
-    const archivedCompetitorId = randomUUID();
+    const archivedCompetitorIds = Array.from({ length: 3_641 }, () =>
+      randomUUID(),
+    );
     await admin`
       INSERT INTO users(id,clerk_user_id)
       VALUES(${foreignActorId},${foreignClerkId})
@@ -902,14 +970,222 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       expect(grantSource).toEqual([
         { source: "workspace_create", source_operation_id: operationId },
       ]);
-      await admin.begin(async (tx) => {
-        await tx`INSERT INTO intelligence_competitors(id,workspace_id,name,version) VALUES(${activeCompetitorId},${created.id},'Workspace-create active competitor',1)`;
-        await tx`INSERT INTO intelligence_competitors(id,workspace_id,name,version,archived_at) VALUES(${archivedCompetitorId},${created.id},'Workspace-create archived competitor',2,now()-interval '1 day')`;
-      });
+      const submitRecovery = (workspaceId: string, operationId: string) =>
+        recoveryPost(
+          new Request(
+            `https://local.test/api/billing/workspaces/${workspaceId}/pilot/competitor-recovery`,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                origin: "https://local.test",
+                "sec-fetch-site": "same-origin",
+              },
+              body: JSON.stringify({ operationId }),
+            },
+          ),
+          { params: Promise.resolve({ workspaceId }) },
+        );
+      await admin.unsafe(
+        `INSERT INTO intelligence_competitors(id,workspace_id,name,version,archived_at)
+         SELECT id,$2,'Workspace-create archived competitor '||ordinality::text,1,now()-interval '1 day'
+         FROM unnest($1::uuid[]) WITH ORDINALITY AS rows(id,ordinality)`,
+        [archivedCompetitorIds, created.id],
+      );
+      const appSession = await db.execute(
+        sql`SELECT pg_backend_pid() AS pid,current_setting('statement_timeout') AS statement_timeout,current_setting('lock_timeout') AS lock_timeout`,
+      );
+      console.info("bulk_recovery_app_session", appSession);
       const recoveryOperationId = randomUUID();
-      const recovery = await recoveryPost(
+      const recoveryStartedAt = Date.now();
+      console.info("bulk_recovery_dispatch_started", recoveryStartedAt);
+      const sameKeyResults = await Promise.all([
+        submitRecovery(created.id, recoveryOperationId),
+        submitRecovery(created.id, recoveryOperationId),
+      ]).catch((error: unknown) => {
+        console.error(
+          "bulk_recovery_same_key_failure",
+          Date.now() - recoveryStartedAt,
+          error,
+        );
+        throw error;
+      });
+      console.info(
+        "bulk_recovery_same_key_elapsed_ms",
+        Date.now() - recoveryStartedAt,
+      );
+      expect(sameKeyResults.map((response) => response.status)).toEqual([
+        200, 200,
+      ]);
+      const sameKeyBodies = await Promise.all(
+        sameKeyResults.map((response) => response.json()),
+      );
+      expect(
+        sameKeyBodies
+          .map((body) => (body as { data: { delivery: string } }).data.delivery)
+          .sort(),
+      ).toEqual(["accepted", "replayed"]);
+      expect(sameKeyBodies[0]).toMatchObject({
+        data: {
+          receipt: { activeCompetitors: "0", archivedCompetitors: "3641" },
+        },
+      });
+      const differentKeyResults = await Promise.all([
+        submitRecovery(created.id, randomUUID()),
+        submitRecovery(created.id, randomUUID()),
+      ]);
+      expect(differentKeyResults.map((response) => response.status)).toEqual([
+        409, 409,
+      ]);
+      expect(
+        await admin<{ header_count: number }[]>`
+          SELECT count(*)::int AS header_count FROM billing_pilot_opening_headers
+          WHERE workspace_id=${created.id}
+        `,
+      ).toEqual([{ header_count: 2 }]);
+
+      const secondWorkspaceOperation = randomUUID();
+      composition.pilot = createPilotRuntime(
+        {},
+        { "storage.bytes": createCreativePilotStorageOpeningCollector() },
+      );
+      let revokedBeforeRecovery: Awaited<
+        ReturnType<typeof createWorkspaceWithDb>
+      >;
+      try {
+        revokedBeforeRecovery = await createWorkspaceWithDb(
+          db,
+          actorState as Actor,
+          {
+            name: "Workspace-create grant revoked before recovery",
+            operationId: secondWorkspaceOperation,
+          },
+        );
+      } finally {
+        composition.pilot = originalPilot;
+      }
+      await admin`
+        UPDATE billing_pilot_grants SET state='revoked',revoked_at=now()
+        WHERE workspace_id=${revokedBeforeRecovery.id}
+      `;
+      const firstAttemptOnRevoked = await submitRecovery(
+        revokedBeforeRecovery.id,
+        randomUUID(),
+      );
+      expect(firstAttemptOnRevoked.status).toBe(503);
+      expect(
+        await admin<{ header_count: number }[]>`
+          SELECT count(*)::int AS header_count FROM billing_pilot_opening_headers
+          WHERE workspace_id=${revokedBeforeRecovery.id}
+        `,
+      ).toEqual([{ header_count: 1 }]);
+    } finally {
+      actorState.userId = originalActor.userId;
+      actorState.clerkUserId = originalActor.clerkUserId;
+      actorState.sessionId = originalActor.sessionId;
+    }
+  }, 30000);
+
+  it("serializes first recovery and competitor writes on the workspace lock", async () => {
+    const db = getDb();
+    const composition = getPilotStorageComposition();
+    const originalPilot = composition.pilot;
+    const originalActor = {
+      userId: actorState.userId,
+      clerkUserId: actorState.clerkUserId,
+      sessionId: actorState.sessionId,
+    };
+    const createStorageOnlyWorkspace = async (name: string) => {
+      const userId = randomUUID();
+      const clerkUserId = `barrier-recovery-${userId}`;
+      await admin`INSERT INTO users(id,clerk_user_id) VALUES(${userId},${clerkUserId})`;
+      actorState.userId = userId;
+      actorState.clerkUserId = clerkUserId;
+      actorState.sessionId = `barrier-session-${userId}`;
+      const operationId = randomUUID();
+      composition.pilot = createPilotRuntime(
+        {},
+        { "storage.bytes": createCreativePilotStorageOpeningCollector() },
+      );
+      try {
+        const workspace = await createWorkspaceWithDb(db, actorState as Actor, {
+          name,
+          operationId,
+        });
+        return {
+          workspace,
+          actor: {
+            userId: actorState.userId,
+            clerkUserId: actorState.clerkUserId,
+            sessionId: actorState.sessionId,
+          },
+        };
+      } finally {
+        composition.pilot = originalPilot;
+      }
+    };
+    const makePausedSource = () => {
+      let announceEntered!: () => void;
+      let releaseReader!: () => void;
+      const entered = new Promise<void>((resolve) => {
+        announceEntered = resolve;
+      });
+      const gate = new Promise<void>((resolve) => {
+        releaseReader = resolve;
+      });
+      let backendPid = 0;
+      const source: PilotCompetitorRecoverySource = {
+        id: "intelligence.competitors.current.v1",
+        sourceHash: "b".repeat(64),
+        async readPageInTransaction(tx) {
+          const session = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
+          backendPid = Number(session[0]?.pid);
+          announceEntered();
+          await gate;
+          return { entries: [], sourceExhausted: true };
+        },
+      };
+      return {
+        source,
+        async waitUntilEntered() {
+          let timeout: ReturnType<typeof setTimeout> | undefined;
+          try {
+            await Promise.race([
+              entered,
+              new Promise<never>((_resolve, reject) => {
+                timeout = setTimeout(
+                  () => reject(new Error("recovery_source_barrier_timeout")),
+                  5_000,
+                );
+              }),
+            ]);
+          } finally {
+            if (timeout) clearTimeout(timeout);
+          }
+        },
+        release: releaseReader,
+        backendPid: () => backendPid,
+      };
+    };
+    const waitForBlocker = async (blockerPid: number) => {
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        const blocked = await admin<{ pid: number; blockers: number[] }[]>`
+          SELECT pid::int,pg_blocking_pids(pid) AS blockers
+          FROM pg_stat_activity
+          WHERE datname=current_database() AND pid<>pg_backend_pid()
+            AND state='active' AND wait_event_type='Lock'
+            AND pg_blocking_pids(pid) @> ARRAY[${blockerPid}]::int[]
+        `;
+        if (blocked.length) return blocked[0]!;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      throw new Error(`workspace_lock_blocker_not_observed:${blockerPid}`);
+    };
+    const submit = (targetWorkspaceId: string, operationId: string) =>
+      recoveryPost(
         new Request(
-          `https://local.test/api/billing/workspaces/${created.id}/pilot/competitor-recovery`,
+          `https://local.test/api/billing/workspaces/${targetWorkspaceId}/pilot/competitor-recovery`,
           {
             method: "POST",
             headers: {
@@ -917,25 +1193,267 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
               origin: "https://local.test",
               "sec-fetch-site": "same-origin",
             },
-            body: JSON.stringify({ operationId: recoveryOperationId }),
+            body: JSON.stringify({ operationId }),
           },
         ),
-        { params: Promise.resolve({ workspaceId: created.id }) },
+        { params: Promise.resolve({ workspaceId: targetWorkspaceId }) },
       );
-      expect(recovery.status).toBe(200);
-      expect(await recovery.json()).toMatchObject({
-        data: {
-          delivery: "accepted",
-          receipt: {
-            activeCompetitors: "1",
-            archivedCompetitors: "1",
-          },
-        },
-      });
+
+    try {
+      for (const operationMode of ["same", "different"] as const) {
+        const created = await createStorageOnlyWorkspace(
+          `Barrier recovery ${operationMode}`,
+        );
+        const workspace = created.workspace;
+        Object.assign(actorState, created.actor);
+        const pause = makePausedSource();
+        composition.pilot = createPilotRuntime(
+          {},
+          { "storage.bytes": createCreativePilotStorageOpeningCollector() },
+          {},
+          undefined,
+          pause.source,
+        );
+        const firstOperationId = randomUUID();
+        const secondOperationId =
+          operationMode === "same" ? firstOperationId : randomUUID();
+        const pending: Promise<unknown>[] = [];
+        let firstResponse: Response;
+        let secondResponse: Response;
+        try {
+          const firstResponsePromise = submit(workspace.id, firstOperationId);
+          pending.push(firstResponsePromise);
+          await pause.waitUntilEntered();
+          const firstPid = pause.backendPid();
+          expect(firstPid).toBeGreaterThan(0);
+          const secondResponsePromise = submit(workspace.id, secondOperationId);
+          pending.push(secondResponsePromise);
+          const blockedSecond = await waitForBlocker(firstPid);
+          expect(blockedSecond.blockers).toContain(firstPid);
+          pause.release();
+          [firstResponse, secondResponse] = await Promise.all([
+            firstResponsePromise,
+            secondResponsePromise,
+          ]);
+        } finally {
+          pause.release();
+          await Promise.allSettled(pending);
+          composition.pilot = originalPilot;
+        }
+        expect(firstResponse.status).toBe(200);
+        expect(secondResponse.status).toBe(
+          operationMode === "same" ? 200 : 409,
+        );
+        const firstBody = (await firstResponse.json()) as {
+          data: { delivery: string };
+        };
+        expect(firstBody.data.delivery).toBe("accepted");
+        if (operationMode === "same") {
+          const secondBody = (await secondResponse.json()) as {
+            data: { delivery: string };
+          };
+          expect(secondBody.data.delivery).toBe("replayed");
+        }
+        expect(
+          await admin<{ count: number }[]>`
+            SELECT count(*)::int AS count FROM billing_pilot_opening_headers
+            WHERE workspace_id=${workspace.id}
+          `,
+        ).toEqual([{ count: 2 }]);
+      }
+
+      const writerCreated = await createStorageOnlyWorkspace(
+        "Barrier competitor writer",
+      );
+      const writerWorkspace = writerCreated.workspace;
+      Object.assign(actorState, writerCreated.actor);
+      const pause = makePausedSource();
+      composition.pilot = createPilotRuntime(
+        {},
+        { "storage.bytes": createCreativePilotStorageOpeningCollector() },
+        {},
+        undefined,
+        pause.source,
+      );
+      const pendingWriterOperations: Promise<unknown>[] = [];
+      let recovered: Response;
+      let createdCompetitor: Response;
+      try {
+        const recoveryPromise = submit(writerWorkspace.id, randomUUID());
+        pendingWriterOperations.push(recoveryPromise);
+        await pause.waitUntilEntered();
+        const recoveryPid = pause.backendPid();
+        expect(recoveryPid).toBeGreaterThan(0);
+        const createPromise = competitorPost(
+          new Request(
+            `https://local.test/api/intelligence/workspaces/${writerWorkspace.id}/competitors`,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                origin: "https://local.test",
+                "sec-fetch-site": "same-origin",
+                "idempotency-key": `barrier-writer-${randomUUID()}`,
+              },
+              body: JSON.stringify({ name: "Created after recovery scan" }),
+            },
+          ),
+          { params: Promise.resolve({ workspaceId: writerWorkspace.id }) },
+        );
+        pendingWriterOperations.push(createPromise);
+        const blockedWriter = await waitForBlocker(recoveryPid);
+        expect(blockedWriter.blockers).toContain(recoveryPid);
+        pause.release();
+        [recovered, createdCompetitor] = await Promise.all([
+          recoveryPromise,
+          createPromise,
+        ]);
+      } finally {
+        pause.release();
+        await Promise.allSettled(pendingWriterOperations);
+        composition.pilot = originalPilot;
+      }
+      expect(recovered.status).toBe(200);
+      expect(createdCompetitor.status).toBe(201);
+      expect(
+        await admin<{ used: string }[]>`
+          SELECT used::text AS used FROM billing_pilot_usage
+          WHERE workspace_id=${writerWorkspace.id}
+            AND meter='intelligence.competitors'
+        `,
+      ).toEqual([{ used: "1" }]);
+      // Fixture-owned owner/revoke writers use the same workspace fence; storage
+      // additionally executes the actual admission command. No external operator runs.
+      for (const mutation of ["owner", "revoke", "storage"] as const) {
+        for (const ordering of ["recovery-first", "mutation-first"] as const) {
+          const created = await createStorageOnlyWorkspace(
+            `${mutation} ${ordering}`,
+          );
+          Object.assign(actorState, created.actor);
+          const targetId = created.workspace.id;
+          const replacementId = randomUUID();
+          if (mutation === "owner") {
+            await admin`INSERT INTO users(id,clerk_user_id) VALUES(${replacementId},${`replacement-${replacementId}`})`;
+            await admin`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${targetId},${replacementId})`;
+          }
+          const pause = makePausedSource();
+          composition.pilot = createPilotRuntime(
+            {},
+            { "storage.bytes": createCreativePilotStorageOpeningCollector() },
+            {},
+            undefined,
+            pause.source,
+          );
+          let releaseMutation!: () => void;
+          const mutationGate = new Promise<void>((resolve) => {
+            releaseMutation = resolve;
+          });
+          let announceMutation!: () => void;
+          const mutationEntered = new Promise<void>((resolve) => {
+            announceMutation = resolve;
+          });
+          let mutationPid = 0;
+          const mutate = () =>
+            db.transaction(async (tx) => {
+              const owner = await requireWorkspaceInTransaction(
+                tx,
+                created.actor as Actor,
+                targetId,
+                "owner",
+              );
+              const session = await tx.execute(
+                sql`SELECT pg_backend_pid() AS pid`,
+              );
+              mutationPid = Number(session[0]?.pid);
+              if (mutation === "owner") {
+                await tx.execute(
+                  sql`UPDATE identity_workspaces SET owner_user_id=${replacementId} WHERE id=${targetId}`,
+                );
+              } else if (mutation === "revoke") {
+                await tx.execute(
+                  sql`UPDATE billing_pilot_grants SET state='revoked',revoked_at=now() WHERE workspace_id=${targetId}`,
+                );
+              } else {
+                const mediaId = randomUUID();
+                await tx.insert(creativeMedia).values({
+                  id: mediaId,
+                  workspaceId: targetId,
+                  createdBy: owner.actor.userId,
+                  objectKey: `creative/private/${targetId}/uploads/${mediaId}`,
+                  context: "library",
+                  declaredBytes: 12,
+                  expiresAt: new Date(Date.now() + 60_000),
+                });
+                await composition.storageQuota.hold(tx, owner, {
+                  workspaceId: targetId,
+                  mediaId,
+                });
+              }
+              announceMutation();
+              if (ordering === "mutation-first") await mutationGate;
+            });
+          const pending: Promise<unknown>[] = [];
+          let response: Response;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            if (ordering === "recovery-first") {
+              const first = submit(targetId, randomUUID());
+              pending.push(first);
+              await pause.waitUntilEntered();
+              const second = mutate();
+              pending.push(second);
+              expect(
+                (await waitForBlocker(pause.backendPid())).blockers,
+              ).toContain(pause.backendPid());
+              pause.release();
+              [response] = await Promise.all([first, second]);
+            } else {
+              const first = mutate();
+              pending.push(first);
+              await Promise.race([
+                mutationEntered,
+                new Promise<never>((_resolve, reject) => {
+                  timer = setTimeout(
+                    () => reject(new Error("mutation_barrier_timeout")),
+                    5000,
+                  );
+                }),
+              ]);
+              const second = submit(targetId, randomUUID());
+              pending.push(second);
+              expect((await waitForBlocker(mutationPid)).blockers).toContain(
+                mutationPid,
+              );
+              pause.release();
+              releaseMutation();
+              [, response] = await Promise.all([first, second]);
+            }
+          } finally {
+            if (timer) clearTimeout(timer);
+            pause.release();
+            releaseMutation();
+            await Promise.allSettled(pending);
+            composition.pilot = originalPilot;
+          }
+          const accepted =
+            ordering === "recovery-first" || mutation === "storage";
+          expect(response.status).toBe(
+            accepted ? 200 : mutation === "owner" ? 403 : 503,
+          );
+          const [state] = await admin`
+            SELECT (SELECT count(*)::int FROM billing_pilot_opening_headers WHERE workspace_id=${targetId}) AS headers,
+              (SELECT opening_meter_sequence::text FROM billing_pilot_usage WHERE workspace_id=${targetId} AND meter='storage.bytes') AS storage_sequence,
+              (SELECT held::text FROM billing_pilot_usage WHERE workspace_id=${targetId} AND meter='storage.bytes') AS held`;
+          expect(state).toEqual({
+            headers: accepted ? 2 : 1,
+            storage_sequence: "1",
+            held: mutation === "storage" ? "12" : "0",
+          });
+        }
+      }
     } finally {
-      actorState.userId = originalActor.userId;
-      actorState.clerkUserId = originalActor.clerkUserId;
-      actorState.sessionId = originalActor.sessionId;
+      composition.pilot = originalPilot;
+      Object.assign(actorState, originalActor);
     }
-  });
+  }, 30000);
 });
