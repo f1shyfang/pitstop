@@ -112,6 +112,7 @@ describe("makeDraftListPage", () => {
     for (const bad of [
       row(firstId, instant, "toString"),
       row(firstId, "infinity"),
+      { ...row(firstId), updatedAt: {} as unknown as string },
     ]) {
       expect(() => makeDraftListPage(query(1), [row(secondId), bad])).toThrow(
         expect.objectContaining({ code: "CONFLICT" }),
