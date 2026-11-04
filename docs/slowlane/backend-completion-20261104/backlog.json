@@ -8249,11 +8249,11 @@
   "latest_execution_checkpoint": {
     "main": "3c73281c66225b10406a5506ab9d55d893204d31",
     "active_pr": 99,
-    "active_head": "616eac9f",
-    "status": "draft; large-inventory fix native pass, remaining race/browser/negative gates active",
+    "active_head": "39de75f8",
+    "status": "draft; CI fixture repaired and pushed; native remaining gates and owner browser helper active",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
     "evidence": "checkpoint.md: PR99 draft and large-inventory regression",
-    "local_head": "3b046d52"
+    "local_head": "39de75f8"
   }
 }
