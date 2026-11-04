@@ -69,6 +69,22 @@ const activeSummary = (overrides: Record<string, unknown> = {}) =>
     policyVersion: "mvp-free-pilot-v1",
     policyHash: "a".repeat(64),
     meters: {
+      "intelligence.competitors": {
+        limit: "10",
+        kind: "capacity",
+        totals: {
+          state: "verified",
+          used: "2",
+          held: "0",
+          knownUsedLowerBound: "2",
+          knownHeldLowerBound: "0",
+        },
+        openingHeaderId: "competitor-header-a",
+        openingSequence: "1",
+        mutationBindingReady: true,
+        overLimit: false,
+        remaining: "8",
+      },
       "storage.bytes": {
         limit: "1073741824",
         kind: "capacity",
@@ -280,6 +296,149 @@ describe("pilot storage panel", () => {
     expect(
       screen.queryByRole("button", { name: /enroll this workspace/i }),
     ).toBeNull();
+  });
+
+  const missingCompetitorBinding = activeSummary({
+    meters: {
+      "intelligence.competitors": {
+        limit: "10",
+        kind: "capacity",
+        totals: {
+          state: "unavailable",
+          used: null,
+          held: null,
+          knownUsedLowerBound: "0",
+          knownHeldLowerBound: "0",
+          reason: "missing_source_binding",
+        },
+        openingHeaderId: "competitor-header-a",
+        openingSequence: "1",
+        mutationBindingReady: false,
+        overLimit: null,
+        remaining: null,
+      },
+      "storage.bytes": activeSummary().meters?.["storage.bytes"] ?? {},
+    },
+  });
+
+  it("offers the disclosed recovery only to an active owner with a missing source binding", async () => {
+    harness.request.mockResolvedValue(missingCompetitorBinding);
+    render(<PilotStoragePanel />);
+    expect(
+      await screen.findByRole("heading", {
+        name: "Restore competitor capacity tracking",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/archived competitors are recorded separately/i),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Record current inventory" }),
+    ).toBeTruthy();
+
+    cleanup();
+    harness.workspace.selectedWorkspace = {
+      id: "workspace-a",
+      name: "Studio",
+      role: "member",
+    };
+    render(<PilotStoragePanel />);
+    await screen.findByText(/pilot storage is active/i);
+    expect(
+      screen.queryByRole("button", { name: /record current inventory/i }),
+    ).toBeNull();
+
+    cleanup();
+    harness.workspace.selectedWorkspace = {
+      id: "workspace-a",
+      name: "Studio",
+      role: "owner",
+    };
+    harness.request.mockResolvedValue(
+      activeSummary({
+        meters: {
+          ...(missingCompetitorBinding.meters ?? {}),
+          "intelligence.competitors": {
+            ...(missingCompetitorBinding.meters?.["intelligence.competitors"] ??
+              {}),
+            totals: {
+              state: "unavailable",
+              used: null,
+              held: null,
+              knownUsedLowerBound: "0",
+              knownHeldLowerBound: "0",
+              reason: "ambiguous_backing",
+            },
+          },
+        },
+      }),
+    );
+    render(<PilotStoragePanel />);
+    await screen.findByText(/pilot storage is active/i);
+    expect(
+      screen.queryByRole("button", { name: /record current inventory/i }),
+    ).toBeNull();
+  });
+
+  it("retains an uncertain recovery key and presents the historical receipt separately from current status", async () => {
+    const operationId = "1b7622db-6739-4fa3-8333-58be0152e154";
+    setCryptoId(operationId);
+    let postAttempts = 0;
+    harness.request.mockImplementation((_path: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        postAttempts += 1;
+        if (postAttempts === 1) return Promise.reject(new Error("offline"));
+        return Promise.resolve({
+          delivery: "replayed",
+          receipt: {
+            evidenceId: "evidence-a",
+            workspaceId: "workspace-a",
+            grantId: "grant-a",
+            observedAt: "2026-11-05T00:00:00.000Z",
+            activeCompetitors: "12",
+            archivedCompetitors: "3",
+          },
+        });
+      }
+      return Promise.resolve(missingCompetitorBinding);
+    });
+
+    render(<PilotStoragePanel />);
+    await screen.findByRole("heading", {
+      name: "Restore competitor capacity tracking",
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /record the current competitor inventory/i,
+      }),
+    );
+    const button = screen.getByRole("button", {
+      name: "Record current inventory",
+    });
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.click(button);
+    expect(
+      await screen.findByText(/original saved observation for your request/i),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/12 active and 3 archived competitors/i),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /historical receipt; the pilot summary above reports current status/i,
+      ),
+    ).toBeTruthy();
+    const posts = harness.request.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+    );
+    expect(posts).toHaveLength(2);
+    expect(
+      posts.map(
+        ([, init]) =>
+          JSON.parse((init as RequestInit).body as string).operationId,
+      ),
+    ).toEqual([operationId, operationId]);
   });
 
   it("shows the panel on Brand pages except competitors", async () => {

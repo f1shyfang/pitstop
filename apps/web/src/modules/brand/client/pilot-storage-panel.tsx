@@ -20,8 +20,20 @@ type EnrollmentResponse = Exclude<
     actorSlots: { used: number; remaining: number; limit: number };
   };
 };
+type CompetitorRecoveryResponse = Readonly<{
+  delivery: "accepted" | "replayed";
+  receipt: {
+    evidenceId: string;
+    workspaceId: string;
+    grantId: string;
+    observedAt: string;
+    activeCompetitors: string;
+    archivedCompetitors: string;
+  };
+}>;
 
 const pilotPath = "/api/billing/workspaces/:workspaceId/pilot";
+const competitorRecoveryPath = `${pilotPath}/competitor-recovery`;
 const GiB = 1024 ** 3;
 
 function formatBytes(value: string): string {
@@ -61,10 +73,20 @@ export function PilotStoragePanel() {
   const [submitError, setSubmitError] = useState("");
   const [refreshError, setRefreshError] = useState("");
   const operationId = useRef<string | null>(null);
+  const recoveryOperation = useRef<{ scope: string; id: string } | null>(null);
+  const [recoveryAcknowledged, setRecoveryAcknowledged] = useState(false);
+  const [recoveryPendingScope, setRecoveryPendingScope] = useState("");
+  const [recoveryError, setRecoveryError] = useState("");
+  const [recoveryReceipt, setRecoveryReceipt] = useState<{
+    scope: string;
+    value: CompetitorRecoveryResponse;
+  } | null>(null);
   const requestSequence = useRef(0);
 
   useEffect(() => {
     let active = true;
+    setRecoveryAcknowledged(false);
+    setRecoveryError("");
     if (!enabled) {
       setQuery({ scope, status: "unavailable" });
       return () => {
@@ -155,6 +177,79 @@ export function PilotStoragePanel() {
       ? summary.meters?.["storage.bytes"]
       : undefined;
   const isOwner = workspaceRole === "owner";
+  const competitorMeter =
+    summary?.state === "active"
+      ? summary.meters["intelligence.competitors"]
+      : undefined;
+  const canRecoverCompetitors =
+    isOwner &&
+    summary?.state === "active" &&
+    competitorMeter?.totals.state === "unavailable" &&
+    competitorMeter.totals.reason === "missing_source_binding";
+  const recoveryPending = recoveryPendingScope === scope;
+  const currentRecoveryReceipt =
+    recoveryReceipt?.scope === scope ? recoveryReceipt.value : null;
+
+  const recoverCompetitors = useCallback(async () => {
+    if (
+      !enabled ||
+      workspaceRole !== "owner" ||
+      !canRecoverCompetitors ||
+      !recoveryAcknowledged ||
+      recoveryPending
+    )
+      return;
+    const operation =
+      recoveryOperation.current?.scope === scope
+        ? recoveryOperation.current.id
+        : globalThis.crypto.randomUUID();
+    recoveryOperation.current = { scope, id: operation };
+    const sequence = ++requestSequence.current;
+    setRecoveryPendingScope(scope);
+    setRecoveryError("");
+    setRefreshError("");
+    try {
+      const result = await request<CompetitorRecoveryResponse>(
+        competitorRecoveryPath,
+        {
+          method: "POST",
+          body: JSON.stringify({ operationId: operation }),
+        },
+      );
+      if (requestSequence.current !== sequence) return;
+      setRecoveryReceipt({ scope, value: result });
+      recoveryOperation.current = null;
+
+      // The stored receipt describes the accepted observation. Refresh the live
+      // read model separately so historical evidence cannot look like fresh state.
+      const refreshSequence = ++requestSequence.current;
+      try {
+        const refreshed = await request<PilotSummaryDto>(pilotPath);
+        if (requestSequence.current === refreshSequence)
+          setQuery({ scope, status: "ready", summary: refreshed });
+      } catch (error) {
+        if (!isAbortError(error) && requestSequence.current === refreshSequence)
+          setRefreshError(
+            "The observation was saved, but current pilot status could not be refreshed. Try again.",
+          );
+      }
+    } catch (error) {
+      if (!isAbortError(error) && requestSequence.current === sequence)
+        setRecoveryError(
+          "Competitor capacity could not be confirmed. Retry to safely check the same request.",
+        );
+    } finally {
+      setRecoveryPendingScope((current) => (current === scope ? "" : current));
+    }
+  }, [
+    canRecoverCompetitors,
+    enabled,
+    recoveryAcknowledged,
+    recoveryPending,
+    request,
+    scope,
+    workspaceRole,
+  ]);
 
   return (
     <section className="surface" aria-labelledby="pilot-storage-title">
@@ -252,6 +347,68 @@ export function PilotStoragePanel() {
           {meter.totals.state === "verified" && !meter.mutationBindingReady && (
             <p>Uploads are unavailable until storage enforcement is ready.</p>
           )}
+        </div>
+      )}
+
+      {canRecoverCompetitors && (
+        <section aria-labelledby="pilot-competitor-recovery-title">
+          <h3 id="pilot-competitor-recovery-title">
+            Restore competitor capacity tracking
+          </h3>
+          <p>
+            This will read the competitors currently stored for this workspace
+            and save an observation on this existing pilot grant. Active and
+            archived competitors are recorded separately. Current active
+            occupancy can be over the limit of 10, which may block new
+            competitors until there is room. This does not create a new pilot
+            grant or charge for past activity.
+          </p>
+          <p>
+            Disclosure: the current competitor inventory and active versus
+            archived counts will be permanently recorded as the baseline for
+            this grant. The owner action is limited to the currently selected
+            workspace.
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              checked={recoveryAcknowledged}
+              onChange={(event) =>
+                setRecoveryAcknowledged(event.currentTarget.checked)
+              }
+            />{" "}
+            I understand and want to record the current competitor inventory.
+          </label>
+          <button
+            type="button"
+            className="button"
+            disabled={!recoveryAcknowledged || recoveryPending}
+            onClick={() => void recoverCompetitors()}
+          >
+            {recoveryPending
+              ? "Recording inventory…"
+              : "Record current inventory"}
+          </button>
+          {recoveryError && <p role="alert">{recoveryError}</p>}
+        </section>
+      )}
+
+      {currentRecoveryReceipt && (
+        <div aria-live="polite">
+          <h3>Saved competitor inventory receipt</h3>
+          <p>
+            {currentRecoveryReceipt.delivery === "replayed"
+              ? "This is the original saved observation for your request."
+              : "This observation was saved."}{" "}
+            The saved count at{" "}
+            {new Date(
+              currentRecoveryReceipt.receipt.observedAt,
+            ).toLocaleString()}{" "}
+            was {currentRecoveryReceipt.receipt.activeCompetitors} active and{" "}
+            {currentRecoveryReceipt.receipt.archivedCompetitors} archived
+            competitors. This is the historical receipt; the pilot summary above
+            reports current status.
+          </p>
         </div>
       )}
 
