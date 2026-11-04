@@ -4776,9 +4776,16 @@
           "candidate_pr": 91,
           "runtime_source": "23583632",
           "test_only_followup": "30c35e18",
-          "result": "bounded_browser_and_focused_regression_pass; current_head_CI_pending",
+          "result": "merged_after_independent_review_browser_and_all_CI_pass",
           "evidence": "mvp-auth-browser-evidence-20261105.md",
-          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance."
+          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance.",
+          "merge_commit": "91d97a851736c1de539e0abe785d01af1de95b3f",
+          "quality_tests": {
+            "passed": 1936,
+            "skipped": 221,
+            "todo": 11
+          },
+          "accepted_whole_obligation": false
         }
       ]
     },
@@ -4945,9 +4952,16 @@
           "candidate_pr": 91,
           "runtime_source": "23583632",
           "test_only_followup": "30c35e18",
-          "result": "bounded_browser_and_focused_regression_pass; current_head_CI_pending",
+          "result": "merged_after_independent_review_browser_and_all_CI_pass",
           "evidence": "mvp-auth-browser-evidence-20261105.md",
-          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance."
+          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance.",
+          "merge_commit": "91d97a851736c1de539e0abe785d01af1de95b3f",
+          "quality_tests": {
+            "passed": 1936,
+            "skipped": 221,
+            "todo": 11
+          },
+          "accepted_whole_obligation": false
         }
       ]
     },
@@ -5013,9 +5027,16 @@
           "candidate_pr": 91,
           "runtime_source": "23583632",
           "test_only_followup": "30c35e18",
-          "result": "bounded_browser_and_focused_regression_pass; current_head_CI_pending",
+          "result": "merged_after_independent_review_browser_and_all_CI_pass",
           "evidence": "mvp-auth-browser-evidence-20261105.md",
-          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance."
+          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance.",
+          "merge_commit": "91d97a851736c1de539e0abe785d01af1de95b3f",
+          "quality_tests": {
+            "passed": 1936,
+            "skipped": 221,
+            "todo": 11
+          },
+          "accepted_whole_obligation": false
         }
       ]
     },
@@ -5092,9 +5113,16 @@
           "candidate_pr": 91,
           "runtime_source": "23583632",
           "test_only_followup": "30c35e18",
-          "result": "bounded_browser_and_focused_regression_pass; current_head_CI_pending",
+          "result": "merged_after_independent_review_browser_and_all_CI_pass",
           "evidence": "mvp-auth-browser-evidence-20261105.md",
-          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance."
+          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance.",
+          "merge_commit": "91d97a851736c1de539e0abe785d01af1de95b3f",
+          "quality_tests": {
+            "passed": 1936,
+            "skipped": 221,
+            "todo": 11
+          },
+          "accepted_whole_obligation": false
         }
       ]
     },
@@ -5172,9 +5200,16 @@
           "candidate_pr": 91,
           "runtime_source": "23583632",
           "test_only_followup": "30c35e18",
-          "result": "bounded_browser_and_focused_regression_pass; current_head_CI_pending",
+          "result": "merged_after_independent_review_browser_and_all_CI_pass",
           "evidence": "mvp-auth-browser-evidence-20261105.md",
-          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance."
+          "limits": "Real Clerk TEST success path; provider rejection mocked; deferred invitation journey skipped; no whole-obligation acceptance.",
+          "merge_commit": "91d97a851736c1de539e0abe785d01af1de95b3f",
+          "quality_tests": {
+            "passed": 1936,
+            "skipped": 221,
+            "todo": 11
+          },
+          "accepted_whole_obligation": false
         }
       ]
     },

@@ -83,3 +83,8 @@ PR92 merged5e6f0c327a642e08192458ee941844a350fb2995 after exacthead6452f840 nati
 PR91 head30c35e18 fixes the only failedCIfile's missing useClerk mock. Focused14/14tests+lintpassed; source runtime unchanged from realbrowser23583632 pass. FreshCIwatch95424 at/tmp/pr91-checks-30c35e18.log. Final mockdelta independent review pending available slot. Do notmergeold failedrun.
 
 Activeworkers: competitor capacity implementation in fastlane-cancel-native-20261104; media client recovery and separatelyowned native combined journey in fastlane-backend-next-20261104. Detailed capacityplan/DBreservation checkpoint committed theree943470b. Rootinstalled14canonicalmigrations in dedicatedtest_mvp_capacity_20261105 OID44704; candidate0020notinstalled. Media dedicatedDB44703 actualcanonicalnative9passed plusBrand6/Creative1 and92portable; combinednativejourney beingadded. Bothworktrees haveproperfrozenpnpm.
+
+
+PR91 merged91d97a851736c1de539e0abe785d01af1de95b3f at2026-11-04T15:11:50Z after exact30c35e18e19d9660e5dc8c1c71b19ee555cfd16e all3CIpass and finalindependentmockdelta14/14PASS. Qualityweb1936passed/221skipped/11TODO; no skips hidden. Media integrated currentmain as e4d91a7a (source242a45a5+native73a5fa81), freshreviewPASS38client+1native. Rootrerunningcombined31tests+types afterauthmerge. Browserfixtureplan pending; realstorage notclaimed.
+
+Capacity actualbaseline route red is now reproduced in allocatedDB44704: actualstorage-onlyenrollment then realcompetitorPOST returns201 andpersists1competitor with unavailablecompetitoropening andzeroallocation/effect/permanentmapping; expected503/no resource. Temporarybaselinefile copied/tmp thenremoved,authcheckoutclean. Twoexact-owned fixtureworkspaces remain; preserve lineage. Implementationcontinues.
