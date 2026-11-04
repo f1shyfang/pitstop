@@ -156,6 +156,44 @@ async function scheduleFixture(fixture: NativeFixture) {
   });
 }
 
+function rescheduleLocalDateTime(scheduledAt: string, daysAfter: number) {
+  return new Date(Date.parse(scheduledAt) + daysAfter * 24 * 60 * 60 * 1_000)
+    .toISOString()
+    .slice(0, 16);
+}
+
+function rescheduleRequest(
+  fixture: NativeFixture,
+  expectedRevision: number,
+  scheduledAt: string,
+  daysAfter: number,
+) {
+  return {
+    requestKey: randomUUID(),
+    placementId: fixture.reviewed.placementId,
+    expectedRevision,
+    localDateTime: rescheduleLocalDateTime(scheduledAt, daysAfter),
+    timeZone: "UTC",
+  };
+}
+
+async function reviewRescheduleWithLock(
+  fixture: NativeFixture,
+  input: ReturnType<typeof rescheduleRequest>,
+) {
+  if (!db) throw new Error("Native PostgreSQL target was not configured");
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+    );
+    return fixture.service.reviewReschedule(
+      tx as unknown as AppTx,
+      fixture.context,
+      input,
+    );
+  });
+}
+
 async function cleanupFixture(fixture: NativeFixture) {
   if (!client) return;
   await client.begin(async (connection) => {
@@ -287,6 +325,324 @@ describe.skipIf(!explicitlyConfigured)(
           });
         });
         expect(claimed).toBeNull();
+      } finally {
+        await cleanupFixture(fixture);
+      }
+    });
+
+    it("retires the old job before a blocked claimant can claim it", async () => {
+      if (!client || !db) throw new Error("Native target was not configured");
+      const fixture = await createFixture();
+      let rescheduleHasLock!: () => void;
+      let finishReschedule!: () => void;
+      let claimWaitingForWorkspace!: (pid: number) => void;
+      const rescheduleLocked = new Promise<void>((resolve) => {
+        rescheduleHasLock = resolve;
+      });
+      const rescheduleGate = new Promise<void>((resolve) => {
+        finishReschedule = resolve;
+      });
+      const claimWaiting = new Promise<number>((resolve) => {
+        claimWaitingForWorkspace = resolve;
+      });
+      const transactions: Promise<unknown>[] = [];
+
+      try {
+        const scheduled = await scheduleFixture(fixture);
+        const input = rescheduleRequest(
+          fixture,
+          scheduled.revision,
+          scheduled.scheduledAt,
+          1,
+        );
+        const rescheduling = db.transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          rescheduleHasLock();
+          await rescheduleGate;
+          return fixture.service.reviewReschedule(
+            tx as unknown as AppTx,
+            fixture.context,
+            input,
+          );
+        });
+        transactions.push(rescheduling);
+        await rescheduleLocked;
+
+        const claim = db.transaction(async (tx) => {
+          const [backend] = resultRows<{ pid: number | string }>(
+            await tx.execute(sql`SELECT pg_backend_pid() AS pid`),
+          );
+          if (!backend)
+            throw new Error("PostgreSQL backend PID was unavailable");
+          claimWaitingForWorkspace(Number(backend.pid));
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          return new PublishingRepository(
+            tx as unknown as AppTx,
+            fixture.workspaceId,
+          ).claimJob({
+            jobId: scheduled.jobId,
+            now: new Date(Date.parse(scheduled.scheduledAt) + 1_000),
+            leaseUntil: new Date(Date.parse(scheduled.scheduledAt) + 61_000),
+          });
+        });
+        transactions.push(claim);
+        await waitUntilBackendIsBlockedOnLock(await claimWaiting);
+        finishReschedule();
+
+        const result = await rescheduling;
+        expect(result).toMatchObject({
+          placementId: fixture.reviewed.placementId,
+          revision: scheduled.revision + 1,
+          state: "draft",
+        });
+        await expect(claim).resolves.toBeNull();
+
+        const [state] = await client<
+          {
+            placement_state: string;
+            revision: number;
+            approved_digest: string | null;
+            author_user_id: string | null;
+            retired_status: string;
+            retired_reason: string | null;
+            retired_attempts: number;
+            retired_fence: number;
+            revision_jobs: number;
+          }[]
+        >`
+          SELECT p.state AS placement_state, p.current_revision AS revision, p.approved_digest,
+            s.review_author_user_id AS author_user_id,
+            j.status AS retired_status, j.reason AS retired_reason,
+            j.attempts AS retired_attempts, j.fence::int AS retired_fence,
+            (SELECT count(*)::int FROM publishing_jobs next_job
+             WHERE next_job.workspace_id=p.workspace_id AND next_job.placement_id=p.id
+               AND next_job.placement_revision=p.current_revision) AS revision_jobs
+          FROM publishing_placements p
+          JOIN publishing_jobs j ON j.workspace_id=p.workspace_id AND j.id=${scheduled.jobId}::uuid
+          JOIN publishing_placement_snapshots s ON s.workspace_id=p.workspace_id
+            AND s.placement_id=p.id AND s.revision=p.current_revision
+          WHERE p.workspace_id=${fixture.workspaceId}::uuid AND p.id=${fixture.reviewed.placementId}::uuid
+        `;
+        expect(state).toMatchObject({
+          placement_state: "draft",
+          revision: scheduled.revision + 1,
+          approved_digest: null,
+          author_user_id: fixture.context.actor.userId,
+          retired_status: "complete",
+          retired_reason: "rescheduled_before_claim",
+          retired_attempts: 0,
+          retired_fence: 0,
+          revision_jobs: 0,
+        });
+      } finally {
+        finishReschedule();
+        await Promise.allSettled(transactions);
+        await cleanupFixture(fixture);
+      }
+    });
+
+    it("keeps a claimant's lease when its claim commits before rescheduling", async () => {
+      if (!client || !db) throw new Error("Native target was not configured");
+      const fixture = await createFixture();
+      let claimHasLock!: () => void;
+      let finishClaim!: () => void;
+      let rescheduleWaitingForWorkspace!: (pid: number) => void;
+      const claimLocked = new Promise<void>((resolve) => {
+        claimHasLock = resolve;
+      });
+      const claimGate = new Promise<void>((resolve) => {
+        finishClaim = resolve;
+      });
+      const rescheduleWaiting = new Promise<number>((resolve) => {
+        rescheduleWaitingForWorkspace = resolve;
+      });
+      const transactions: Promise<unknown>[] = [];
+
+      try {
+        const scheduled = await scheduleFixture(fixture);
+        const input = rescheduleRequest(
+          fixture,
+          scheduled.revision,
+          scheduled.scheduledAt,
+          1,
+        );
+        const claim = db.transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          let result: Awaited<ReturnType<PublishingRepository["claimJob"]>>;
+          try {
+            result = await new PublishingRepository(
+              tx as unknown as AppTx,
+              fixture.workspaceId,
+            ).claimJob({
+              jobId: scheduled.jobId,
+              now: new Date(Date.parse(scheduled.scheduledAt) + 1_000),
+              leaseUntil: new Date(Date.parse(scheduled.scheduledAt) + 61_000),
+            });
+          } finally {
+            claimHasLock();
+          }
+          await claimGate;
+          return result;
+        });
+        transactions.push(claim);
+        await claimLocked;
+
+        const rescheduling = db.transaction(async (tx) => {
+          const [backend] = resultRows<{ pid: number | string }>(
+            await tx.execute(sql`SELECT pg_backend_pid() AS pid`),
+          );
+          if (!backend)
+            throw new Error("PostgreSQL backend PID was unavailable");
+          rescheduleWaitingForWorkspace(Number(backend.pid));
+          await tx.execute(
+            sql`SELECT id FROM identity_workspaces WHERE id=${fixture.workspaceId} FOR UPDATE`,
+          );
+          return fixture.service.reviewReschedule(
+            tx as unknown as AppTx,
+            fixture.context,
+            input,
+          );
+        });
+        transactions.push(rescheduling);
+        await waitUntilBackendIsBlockedOnLock(await rescheduleWaiting);
+        finishClaim();
+
+        await expect(claim).resolves.toMatchObject({
+          id: scheduled.jobId,
+          placementId: fixture.reviewed.placementId,
+          fence: 1,
+        });
+        await expect(rescheduling).rejects.toMatchObject({ code: "CONFLICT" });
+
+        const [state] = await client<
+          {
+            placement_state: string;
+            revision: number;
+            approved_digest: string | null;
+            job_status: string;
+            attempts: number;
+            fence: number;
+            lease_until: Date | null;
+            reason: string | null;
+            revision_snapshots: number;
+          }[]
+        >`
+          SELECT p.state AS placement_state, p.current_revision AS revision, p.approved_digest,
+            j.status AS job_status, j.attempts, j.fence::int AS fence, j.lease_until, j.reason,
+            (SELECT count(*)::int FROM publishing_placement_snapshots next_snapshot
+             WHERE next_snapshot.workspace_id=p.workspace_id AND next_snapshot.placement_id=p.id
+               AND next_snapshot.revision>p.current_revision) AS revision_snapshots
+          FROM publishing_placements p
+          JOIN publishing_jobs j ON j.workspace_id=p.workspace_id AND j.placement_id=p.id
+          WHERE p.workspace_id=${fixture.workspaceId}::uuid AND p.id=${fixture.reviewed.placementId}::uuid
+        `;
+        expect(state).toMatchObject({
+          placement_state: "scheduled",
+          revision: scheduled.revision,
+          job_status: "leased",
+          attempts: 1,
+          fence: 1,
+          reason: null,
+          revision_snapshots: 0,
+        });
+        expect(state?.approved_digest).not.toBeNull();
+        expect(state?.lease_until).not.toBeNull();
+      } finally {
+        finishClaim();
+        await Promise.allSettled(transactions);
+        await cleanupFixture(fixture);
+      }
+    });
+
+    it("allows only one reschedule request to advance a scheduled revision", async () => {
+      if (!client || !db) throw new Error("Native target was not configured");
+      const fixture = await createFixture();
+      try {
+        const scheduled = await scheduleFixture(fixture);
+        const requests = [
+          rescheduleRequest(
+            fixture,
+            scheduled.revision,
+            scheduled.scheduledAt,
+            1,
+          ),
+          rescheduleRequest(
+            fixture,
+            scheduled.revision,
+            scheduled.scheduledAt,
+            2,
+          ),
+        ];
+        const outcomes = await Promise.allSettled(
+          requests.map((request) => reviewRescheduleWithLock(fixture, request)),
+        );
+        const winners = outcomes.filter(
+          (outcome) => outcome.status === "fulfilled",
+        );
+        const rejected = outcomes.filter(
+          (outcome) => outcome.status === "rejected",
+        );
+        expect(winners).toHaveLength(1);
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0]).toMatchObject({ reason: { code: "CONFLICT" } });
+
+        const winner = winners[0];
+        if (winner?.status !== "fulfilled")
+          throw new Error("No reschedule request won the current revision");
+        expect(winner.value).toMatchObject({
+          placementId: fixture.reviewed.placementId,
+          revision: scheduled.revision + 1,
+          state: "draft",
+        });
+
+        const [state] = await client<
+          {
+            placement_state: string;
+            revision: number;
+            approved_digest: string | null;
+            author_user_id: string | null;
+            revision_snapshots: number;
+            revision_reviews: number;
+            revision_jobs: number;
+            retired_status: string;
+            retired_reason: string | null;
+          }[]
+        >`
+          SELECT p.state AS placement_state, p.current_revision AS revision, p.approved_digest,
+            s.review_author_user_id AS author_user_id,
+            (SELECT count(*)::int FROM publishing_placement_snapshots next_snapshot
+             WHERE next_snapshot.workspace_id=p.workspace_id AND next_snapshot.placement_id=p.id
+               AND next_snapshot.revision=p.current_revision) AS revision_snapshots,
+            (SELECT count(*)::int FROM publishing_reviews r
+             WHERE r.workspace_id=p.workspace_id AND r.placement_id=p.id
+               AND r.revision=p.current_revision) AS revision_reviews,
+            (SELECT count(*)::int FROM publishing_jobs next_job
+             WHERE next_job.workspace_id=p.workspace_id AND next_job.placement_id=p.id
+               AND next_job.placement_revision=p.current_revision) AS revision_jobs,
+            j.status AS retired_status, j.reason AS retired_reason
+          FROM publishing_placements p
+          JOIN publishing_placement_snapshots s ON s.workspace_id=p.workspace_id
+            AND s.placement_id=p.id AND s.revision=p.current_revision
+          JOIN publishing_jobs j ON j.workspace_id=p.workspace_id AND j.id=${scheduled.jobId}::uuid
+          WHERE p.workspace_id=${fixture.workspaceId}::uuid AND p.id=${fixture.reviewed.placementId}::uuid
+        `;
+        expect(state).toMatchObject({
+          placement_state: "draft",
+          revision: scheduled.revision + 1,
+          approved_digest: null,
+          author_user_id: fixture.context.actor.userId,
+          revision_snapshots: 1,
+          revision_reviews: 0,
+          revision_jobs: 0,
+          retired_status: "complete",
+          retired_reason: "rescheduled_before_claim",
+        });
       } finally {
         await cleanupFixture(fixture);
       }
