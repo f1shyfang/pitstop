@@ -1,112 +1,79 @@
-# Next.js + PostgreSQL workspace
+# Slowlane
 
-A pnpm monorepo starter with a Next.js App Router application and shared environment package.
+Slowlane is a marketing workspace with Relay chat, brand management, campaign planning, creative workflows and an internal social-post dataset pipeline. It is a pnpm monorepo built with Next.js 16, React 19, PostgreSQL/Drizzle and Clerk.
 
-## Requirements
+This README describes the checked-in implementation as of **5 November 2026**. Provider-dependent features require their own configuration; source code and fixture tests alone do not establish production readiness.
 
-- Node.js 24.22.1
-- pnpm 12.14.0
-- PostgreSQL for database migrations and application data
+## Get started
 
-## Install and configure
+Use **Node.js 24.22.1**, **pnpm 12.14.0**, and a development PostgreSQL database with permission to install the `vector` extension.
 
 ```sh
 pnpm install
 cp apps/web/.env.example apps/web/.env
 ```
 
-Set `DATABASE_URL` in `.env` to a PostgreSQL connection string. The application build uses this variable when validating its environment. A local example is included in `apps/web/.env.example`; remote databases must include `sslmode=verify-full`.
+In `apps/web/.env`, configure `DATABASE_URL`, `DATABASE_URL_UNPOOLED` and `APP_ORIGIN=http://localhost:3000`. Remote PostgreSQL URLs must include `sslmode=verify-full`. Put Clerk credentials for your development instance and optional provider secrets in the ignored `apps/web/.env.local`. See [local development](docs/development.md) for environment loading and authentication details.
 
-## Run locally
+Apply the checked-in migrations to your development database, then start the app:
 
 ```sh
+pnpm db:migrate
 pnpm dev
 ```
 
-## Database commands
+Open [localhost:3000](http://localhost:3000). `/` is the public landing page; sign in or sign up to enter `/home`. `/datasets` is a separate internal workspace, disabled by default and requiring explicit administrator provisioning.
 
-Database commands are provided by the `@repo/web` workspace package:
+## Commands
 
-```sh
-pnpm db:generate
-pnpm db:migrate
-pnpm db:studio
-```
+Run these from the repository root:
 
-## Quality checks
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Start the web application |
+| `pnpm build` | Build workspace packages; web build also bundles the Creative decoder |
+| `pnpm lint` | Run workspace Biome checks |
+| `pnpm format` | Rewrite formatting in workspace packages |
+| `pnpm typecheck` | Generate Next.js route types and check workspace TypeScript |
+| `pnpm test` | Run workspace Vitest suites |
+| `pnpm db:generate` | Generate Drizzle migration artifacts after schema changes |
+| `pnpm db:migrate` | Apply journaled migrations using the direct database URL when supplied |
+| `pnpm db:studio` | Open Drizzle Studio |
 
-```sh
-pnpm lint
-pnpm format
-pnpm typecheck
-pnpm test
-pnpm build
-```
+Database tests can create or alter fixture tables. Use isolated test databases and the explicit variables required by each native suite. See [verification guidance](docs/development.md#verification).
 
-## Vercel deployments
+## Current capabilities
 
-The `slowlane` Vercel project deploys `main` to production automatically.
-Automatic feature branch previews are disabled at the project level
-(`previewDeploymentsDisabled: true`) to conserve the build allowance. Opening a
-PR, marking it ready for review, or pushing more commits does not request a preview.
+- **Identity:** Clerk-backed actor provisioning, workspaces, memberships, preferences and invitation lifecycle APIs. Invitation delivery needs explicit configuration. Dataset workspace access uses a separate membership model and an explicit Identity binding where required.
+- **Relay:** streamed text replies, cancellation/retry and PostgreSQL chat history scoped by Clerk user and selected workspace. Set `OPENAI_API_KEY`; `CHAT_MODEL` defaults to `gpt-6.1-sol` in the code. Cross-device history requires the same database and Clerk instance. Version checks reject stale updates.
+- **Post library:** Relay can answer from an authorized dataset corpus with source citations. This path uses dataset retrieval and model configuration; historical source access is rechecked when answers are read. General chat has no tools for editing workspace records, publishing or generating media.
+- **Marketing domains:** Brand, Intelligence, Planning, Creative, Publishing, Advertising, Performance, Billing and Provisioning have modules, schemas and API surfaces. Provider availability, credentials, workspace permissions and operational workers determine which actions can execute. Some UI surfaces retain fixture or local state; the original replica is not a complete description of current persistence.
+- **Datasets:** recording ingestion, durable extraction jobs, review, retrieval, grounded answers and export. Enable only after storage, memberships, source permissions, model allowance and a separate worker are configured. Follow the [dataset operations runbook](docs/dataset-pipeline-operations.md).
+- **Social-post generation:** policy/SDK components and a capability endpoint exist, but the endpoint still reports missing owner integrations. See the [implementation checkpoint](docs/social-post-generation-implementation.md) before wiring generation dispatch.
 
-When a PR is ready to merge, create a preview manually:
+Relay chats use `/home/:id`; planning conversations use `/home/planning/:id`.
 
-1. Open the `slowlane` project in Vercel and select **Deployments → Create Deployment**.
-2. Enter the PR's full feature branch name (for example, `MichaelF/my-feature`)
-   or its latest commit SHA, selecting the feature branch configuration if prompted.
-3. Confirm the target is **Preview**, then create the deployment and test its URL.
-4. If the PR changes, manually deploy the new commit when it is ready to test again.
-5. Merge the reviewed PR into `main` to trigger the automatic production deployment.
+## Repository map
 
-Use [Vercel's Git-reference deployment workflow](https://vercel.com/docs/git#creating-a-deployment-from-a-git-reference)
-to build the pushed PR code. The preview policy is a live project setting and
-also covers existing branches; no separate staging or preview branch is required.
+| Path | Responsibility |
+| --- | --- |
+| `apps/web` | Next.js application, API routes, domain modules, Drizzle migrations and test harnesses |
+| `packages/env` | Shared server and dataset environment validation |
+| `packages/datasets` | Dataset domain contracts, corpus parsing and offline evaluation |
+| `packages/datasets-infrastructure` | Dataset persistence, storage, AI adapters, media processing and workers |
+| `ops/brand-jobs` | Scheduled Cloudflare Worker for Brand refresh and Creative media recovery |
+| `docs` | Developer references, runbooks, plans and dated verification evidence |
 
-## Fastlane replica
+See the [architecture reference](docs/architecture.md) and [documentation index](docs/README.md). Product and visual records are [PRODUCT.md](apps/web/PRODUCT.md) and [DESIGN.md](apps/web/DESIGN.md); captured media origins are in [PROVENANCE.json](apps/web/public/media/PROVENANCE.json).
 
-Open `/home` (or `/`) after starting the web app. The replica includes Home and chats, Strategy and calendar, campaign planning, Studio's 46 format entries and creation forms, the 24-post Library, Influencers, Radar, Analytics, all Brand tabs, referrals, Support, and Settings.
+## Deployment
 
-The UI reproduces the observed `harbourhack` workspace with 610 credits and an ended plan. Brand edits, captions, preferences, and other supported local edits use browser storage. The workspace fixture is independent of your signed-in Fastlane account. Media generation, social publication, billing, invitations, and account-security actions require live integrations; the interface identifies those boundaries rather than executing them.
+The web application has Vercel configuration; dataset media work runs separately using [Dockerfile.dataset-worker](Dockerfile.dataset-worker) and [heroku.yml](heroku.yml). Brand refresh and media recovery scheduling are documented in the [Brand scheduler runbook](ops/brand-jobs/README.md). Deploying the web app does not start these workers or apply database migrations.
 
-Captured media origins are recorded in `apps/web/public/media/PROVENANCE.json`. The app's product and visual-system records are `apps/web/PRODUCT.md` and `apps/web/DESIGN.md`.
+Production `*.vercel.app` requests redirect to `https://slowlane.michaelfeng.me` in the checked-in Next.js configuration. Configure `APP_ORIGIN` and Clerk for the actual origin. Keep server credentials in the host secret manager.
 
-## Social post datasets
-
-The internal `/datasets` workspace adds recording ingestion, asynchronous extraction with the Vercel AI SDK, evidence-backed review, hybrid retrieval and dataset export. It is disabled by default and requires trusted workspace provisioning, private storage and a separate media worker. See [setup, verification and production prerequisites](docs/dataset-pipeline-operations.md).
-
-## Relay chat
-
-Relay uses Vercel AI SDK 7 (`useChat`, `DefaultChatTransport`, and streaming UI messages) with the OpenAI provider. Set `OPENAI_API_KEY` in the ignored `apps/web/.env.local`; `CHAT_MODEL` optionally overrides the default `gpt-6.1-sol`. Production needs the same server-side environment variables configured in its hosting environment.
-
-Send from Home, Studio, or a new chat. Replies stream in place, Stop cancels a response, and Try again retries a failed response. Conversations are stored in PostgreSQL, scoped to the signed-in Clerk user and selected workspace, and sync across devices using the same account. The sidebar shows the 30 most recent conversations (eight at a time); older conversations remain available by URL. History refreshes on window focus and every ten seconds. Existing browser-only chats import automatically without overwriting newer database history; the local copies remain as backups. The API requires authentication and validates text-only messages and conversation size. Relay drafts content and plans; media attachments, generated images/videos, publishing, and workspace data access are not connected.
-
-
-Apply the chat-history schema with `pnpm db:migrate` before running this version. Every deployment must use the same PostgreSQL database and Clerk instance for cross-device history. The chat API saves submitted messages before generation and saves assistant replies on the server, including partial replies when a stream is cancelled. Version checks reject simultaneous or stale device updates rather than overwriting conversations; abandoned generation locks expire after two minutes. Database failures are shown in the UI. Browser storage is only used to import older chat history, never as the source of truth for new messages.
-
-### Reconciled recovery migrations and native tests
-
-The migration journal preserves main's six applied migrations, then applies
-`0006_recovery_domains.sql` for Brand, Intelligence, Planning, Creative, Publishing,
-Advertising, Performance, Billing and Provisioning. The older domain SQL files
-remain as immutable historical test fixtures; only journal entries are deployed.
-The schema generator includes every domain and the combined snapshot.
-
-`pnpm test` runs embedded migration tests for both fresh databases and upgrades
-from main, including preserving existing chat history. CI also sets
-`TEST_DATABASE_URL_UNPOOLED` to its isolated `test_fastlane` PostgreSQL database.
-The historical Billing native suites require separate explicit variables:
-`BILLING_CAPTURE_TEST_DATABASE_URL`, `BILLING_CAPTURE_TERMINAL_TEST_DATABASE_URL`,
-and `BILLING_SUMMARY_TEST_DATABASE_URL`. Their original database identity and
-port guards still apply; they are not enabled by the generic CI database URL.
-Other historical native fixture authority requirements remain in their tests.
-
-Relay chats retain `/home/:id`; workspace planning conversations use
-`/home/planning/:id` so both histories remain accessible.
+The documented Vercel project policy is automatic production deployment from `main` with automatic feature previews disabled. That policy is a project setting, not enforced by this repository. Check the current setting before relying on it. For a preview, create a deployment from the pushed feature branch or commit in the Vercel dashboard and select the Preview target. Recreate the preview after relevant changes.
 
 ## Work tracking
 
-Use [GitHub Issues](https://github.com/f1shyfang/fastlane-proj/issues) and the
-[Fastlane delivery project](https://github.com/users/f1shyfang/projects/2).
-See [the tracking workflow](docs/issue-tracking.md) for intake, triage, acceptance,
-and project synchronization.
+Use [GitHub Issues](https://github.com/f1shyfang/fastlane-proj/issues) and the [Fastlane delivery project](https://github.com/users/f1shyfang/projects/2). Follow the [tracking workflow](docs/issue-tracking.md). New branches on this computer use the `MichaelF/` prefix.
