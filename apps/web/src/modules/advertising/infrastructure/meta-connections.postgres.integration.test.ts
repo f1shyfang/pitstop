@@ -10,7 +10,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as coreSchema from "@/lib/db/schema";
-import { createWorkspaceWithDb } from "@/modules/identity/application/core";
 import { userId } from "@/modules/identity/domain/ids";
 import * as publishingSchema from "@/modules/publishing/infrastructure/schema";
 import { createCredentialVault } from "@/modules/publishing/infrastructure/secrets";
@@ -52,8 +51,8 @@ async function fixture() {
       await readFile(join(process.cwd(), "drizzle", migration), "utf8"),
     );
   }
-  // This fixture stops before the canonical enrollment migration, while the
-  // application schema includes its identity_operations purpose column.
+  // This legacy fixture stops before Billing enrollment because its subjects
+  // are Advertising credential lifecycle, not new-workspace grants.
   await embedded.exec(
     "ALTER TABLE identity_operations ADD COLUMN purpose varchar(32) NOT NULL DEFAULT 'workspace_create'",
   );
@@ -69,9 +68,24 @@ async function fixture() {
     clerkUserId,
     sessionId: `session_${randomUUID()}`,
   } as Actor;
-  const workspace = await createWorkspaceWithDb(db, actor, {
-    name: "Meta portable store regression",
-    operationId: randomUUID(),
+  const workspace = await db.transaction(async (tx) => {
+    await tx.insert(coreSchema.identityPreferences).values({ userId: user.id });
+    const [created] = await tx
+      .insert(coreSchema.identityWorkspaces)
+      .values({ name: "Meta portable store regression", ownerUserId: user.id })
+      .returning({ id: coreSchema.identityWorkspaces.id });
+    await tx.insert(coreSchema.identityMemberships).values({
+      workspaceId: created.id,
+      userId: user.id,
+    });
+    await tx.insert(coreSchema.identityWorkspacePreferences).values({
+      workspaceId: created.id,
+    });
+    await tx.insert(coreSchema.identityMemberPreferences).values({
+      workspaceId: created.id,
+      userId: user.id,
+    });
+    return created;
   });
   const credentials = createMetaOAuthCredentialTransactionPort({
     keyring: null,

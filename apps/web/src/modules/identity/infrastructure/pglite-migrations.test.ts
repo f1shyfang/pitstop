@@ -12,7 +12,10 @@ import type { AppDb } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { identityWorkspaces } from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
-import { beginPilotEnrollmentInTransaction } from "@/modules/billing/application/pilot-service";
+import {
+  beginPilotEnrollmentInTransaction,
+  installPilotPolicyInTransaction,
+} from "@/modules/billing/application/pilot-service";
 import {
   PILOT_POLICY_HASH,
   PILOT_POLICY_VERSION,
@@ -92,6 +95,9 @@ describe("identity migrations on PGlite", () => {
     await migrateCanonicalPrefix();
     await seedUsers();
     applicationDb = drizzle(database, { schema }) as unknown as AppDb;
+    await applicationDb.transaction((tx) =>
+      installPilotPolicyInTransaction(tx),
+    );
   });
   afterAll(async () => database.close());
 
@@ -486,13 +492,23 @@ describe("identity migrations on PGlite", () => {
 
   it("paginates member tuples without truncating PostgreSQL microseconds", async () => {
     const secondMember = "10000000-0000-4000-8000-000000000004";
+    const microOwner = "10000000-0000-4000-8000-000000000005";
     await database.query(
       "insert into users (id,email,clerk_user_id) values ($1,'microsecond-member@example.test','user_microsecond_member')",
       [secondMember],
     );
+    await database.query(
+      "insert into users (id,email,clerk_user_id) values ($1,'microsecond-owner@example.test','user_microsecond_owner')",
+      [microOwner],
+    );
+    const microOwnerActor = {
+      userId: userId(microOwner),
+      clerkUserId: "user_microsecond_owner",
+      sessionId: "session_microsecond_owner",
+    } as Actor;
     const microWorkspace = await createWorkspaceWithDb(
       applicationDb,
-      ownerActor,
+      microOwnerActor,
       {
         name: "Microsecond cursor workspace",
         operationId: "40000000-0000-4000-8000-000000000004",
@@ -505,12 +521,12 @@ describe("identity migrations on PGlite", () => {
     );
     await database.query(
       "update identity_memberships set joined_at=$3 where workspace_id=$1 and user_id=$2",
-      [microWorkspace.id, owner, precise],
+      [microWorkspace.id, microOwner, precise],
     );
 
     const first = await listMembersWithDb(
       applicationDb,
-      ownerActor,
+      microOwnerActor,
       microWorkspace.id,
       undefined,
       1,
@@ -522,7 +538,7 @@ describe("identity migrations on PGlite", () => {
     );
     const second = await listMembersWithDb(
       applicationDb,
-      ownerActor,
+      microOwnerActor,
       microWorkspace.id,
       first.nextCursor ?? undefined,
       1,
@@ -620,9 +636,19 @@ describe("identity migrations on PGlite", () => {
     const priorScopes = process.env.INTERNAL_JOB_SCOPES;
     process.env.INTERNAL_JOB_TOKEN = "synthetic-pglite-runner-token-0123456789";
     process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
+    const removedOwner = "10000000-0000-4000-8000-000000000006";
+    await database.query(
+      "insert into users (id,email,clerk_user_id) values ($1,'removed-owner@example.test','user_removed_owner')",
+      [removedOwner],
+    );
+    const removedOwnerActor = {
+      userId: userId(removedOwner),
+      clerkUserId: "user_removed_owner",
+      sessionId: "session_removed_owner",
+    } as Actor;
     const removedWorkspace = await createWorkspaceWithDb(
       applicationDb,
-      ownerActor,
+      removedOwnerActor,
       {
         name: "Removed requester runner",
         operationId: "30000000-0000-4000-8000-000000000091",
@@ -637,7 +663,7 @@ describe("identity migrations on PGlite", () => {
          values
          ($1,$3,'removed-one@example.test',$2,'key1','removednonce1','removedhash1','pending',now()+interval '14 days',1,'queued'),
          ($4,$3,'removed-two@example.test',$2,'key1','removednonce2','removedhash2','pending',now()+interval '14 days',1,'queued')`,
-        [firstId, owner, removedWorkspace.id, secondId],
+        [firstId, removedOwner, removedWorkspace.id, secondId],
       );
       await database.query(
         `insert into identity_invitation_attempts
