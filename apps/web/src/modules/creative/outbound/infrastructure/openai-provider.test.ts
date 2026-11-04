@@ -182,10 +182,10 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v9:54f68fc40cc20b4284a151cca6d0b8a9",
+      "outbound-grounded-en-v10:7b03bd5b2eefaa142f7497d75515d5fc",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v5:c8da5dbc87c3090fc6e34ad58cafe5bd",
+      "outbound-semantic-en-v5:c64128b3086bc71da7cb2f54f7a27c2f",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -213,7 +213,7 @@ describe("outbound strict provider boundary", () => {
       "one or two short, complete, natural English sentences",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v9:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v10:[a-f0-9]{32}$/,
     );
   });
   it("keeps the connection-request note composer out of existing-connection generation", async () => {
