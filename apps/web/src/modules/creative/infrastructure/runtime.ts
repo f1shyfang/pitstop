@@ -9,6 +9,7 @@ import {
   type GenerationAccessPort,
   type GenerationBillingPort,
   type GenerationCapabilityPort,
+  type GenerationReferenceImagePort,
   type GenerationRepository,
   GenerationUnavailableError,
   type OutputMaterializer,
@@ -33,6 +34,7 @@ import { createCreativeRunnerHandler } from "../presentation/runner-handler";
 import { createScriptHandlers } from "../presentation/script-handlers";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { createPostgresGenerationAccess } from "./generation-access";
+import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createConfiguredMediaProbe } from "./media/configured-media-probe";
 import {
   createCreativeMediaQuotaEvidencePort,
@@ -69,6 +71,7 @@ export function createCreativeRuntime(input: {
   generationRepository: GenerationRepository;
   access: GenerationAccessPort;
   capabilities: GenerationCapabilityPort;
+  referenceImages?: GenerationReferenceImagePort;
   billing: GenerationBillingPort;
   providerFor: (input: {
     operation: string;
@@ -92,12 +95,14 @@ export function createCreativeRuntime(input: {
     repository: input.generationRepository,
     access: input.access,
     capabilities: input.capabilities,
+    referenceImages: input.referenceImages,
     billing: input.billing,
     outputMaterializer: input.materializer,
   });
   const runner = createGenerationRunner({
     repository: input.generationRepository,
     access: input.access,
+    referenceImages: input.referenceImages,
     billing: input.billing,
     providerFor: (job) =>
       input.providerFor({
@@ -266,23 +271,7 @@ export function getCreativeRuntime() {
           });
         },
       },
-      billing: {
-        async quote() {
-          throw new GenerationUnavailableError("Billing is not configured.");
-        },
-        async reserve() {
-          return { status: "unknown" };
-        },
-        async capture() {
-          return "unknown";
-        },
-        async release() {
-          return "unknown";
-        },
-        async lookup() {
-          return { status: "unknown" };
-        },
-      },
+      billing: createGenerationBillingAdapter(mediaBilling),
       providerFor,
       materializer,
       authorizeRunner(request) {

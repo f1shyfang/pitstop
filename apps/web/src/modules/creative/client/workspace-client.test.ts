@@ -68,6 +68,7 @@ describe("uploadCreativeMedia", () => {
       "/api/workspaces/:workspaceId/creative/media/uploads",
       {
         method: "POST",
+        headers: { "Idempotency-Key": expect.any(String) },
         body: JSON.stringify({ context: "library", declaredBytes: 3 }),
       },
     );
@@ -118,7 +119,17 @@ describe("uploadCreativeMedia", () => {
         ],
         expiresAt: "2030-01-01T00:00:00.000Z",
       })
-      .mockResolvedValueOnce({ media: { status: "ready" } });
+      .mockResolvedValueOnce({
+        media: {
+          id: "media-chunked",
+          context: "custom",
+          mimeType: "video/mp4",
+          bytes: partSize + 2,
+          mediaType: "video",
+          status: "ready",
+          version: 1,
+        },
+      });
     const file = Object.assign(
       new Blob([new Uint8Array(partSize + 2)], { type: "video/mp4" }),
       { name: "clip.mp4" },

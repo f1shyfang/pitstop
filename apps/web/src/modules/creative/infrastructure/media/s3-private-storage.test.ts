@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -252,6 +253,7 @@ describe.each(["s3", "r2"] as const)(
         send: vi.fn(async (command: unknown) => {
           if (command instanceof CreateMultipartUploadCommand)
             return { UploadId: "x".repeat(4_000) };
+          if (command instanceof AbortMultipartUploadCommand) return {};
           throw new Error("Unexpected S3 request.");
         }),
       });
@@ -269,6 +271,139 @@ describe.each(["s3", "r2"] as const)(
       await expect(session(storage)).rejects.toThrow(
         "Multipart upload token exceeds the session limit.",
       );
+    });
+
+    it("reissues fresh URLs for the persisted MPU without creating another session", async () => {
+      const { storage, send } = setup(provider);
+      const expiresAt = new Date(Date.now() + 120_000);
+      const declaredBytes = 8_388_609;
+      const original = await storage.begin({
+        workspaceId,
+        uploadId,
+        context: "library",
+        declaredBytes,
+        expiresAt,
+      });
+      const createdBeforeResume = send.mock.calls.filter(
+        ([command]) => command instanceof CreateMultipartUploadCommand,
+      ).length;
+      const resume = storage.resume;
+      const resumed = await resume({
+        workspaceId,
+        uploadId,
+        objectKey: original.objectKey,
+        multipartUploadId: original.multipartUploadId,
+        context: "library",
+        declaredBytes,
+        expiresAt,
+        partSize: original.partSize,
+        expectedParts: original.expectedParts,
+      });
+      const originalClaim = JSON.parse(
+        Buffer.from(original.uploadToken.split(".")[0]!, "base64url").toString(
+          "utf8",
+        ),
+      ) as {
+        workspaceId: string;
+        uploadId: string;
+        objectKey: string;
+        multipartUploadId: string;
+        context: string;
+        declaredBytes: number;
+        partSize: number;
+        expectedParts: number;
+        expiresAt: number;
+        nonce: string;
+      };
+      const resumedClaim = JSON.parse(
+        Buffer.from(resumed.uploadToken.split(".")[0]!, "base64url").toString(
+          "utf8",
+        ),
+      ) as typeof originalClaim;
+
+      expect(resumed.objectKey).toBe(original.objectKey);
+      expect(resumed.multipartUploadId).toBe(original.multipartUploadId);
+      expect(resumed.partSize).toBe(original.partSize);
+      expect(resumed.expectedParts).toBe(2);
+      expect(resumed.parts.map((part) => part.headers)).toEqual([
+        { "Content-Type": "application/octet-stream" },
+        { "Content-Type": "application/octet-stream" },
+      ]);
+      expect(
+        resumed.parts.map((part) =>
+          new URL(part.url).searchParams.get("uploadId"),
+        ),
+      ).toEqual([original.multipartUploadId, original.multipartUploadId]);
+      expect(resumed.uploadToken).not.toBe(original.uploadToken);
+      expect(resumedClaim.nonce).not.toBe(originalClaim.nonce);
+      expect(resumedClaim).toMatchObject({
+        workspaceId,
+        uploadId,
+        objectKey: original.objectKey,
+        multipartUploadId: original.multipartUploadId,
+        context: "library",
+        declaredBytes,
+        partSize: original.partSize,
+        expectedParts: original.expectedParts,
+        expiresAt: expiresAt.getTime(),
+      });
+      expect(resumed.uploadTokenHash).toBe(
+        createHash("sha256").update(resumed.uploadToken).digest("hex"),
+      );
+      expect(
+        send.mock.calls.filter(
+          ([command]) => command instanceof CreateMultipartUploadCommand,
+        ),
+      ).toHaveLength(createdBeforeResume);
+      expect(send).toHaveBeenCalledTimes(createdBeforeResume);
+    });
+
+    it("fails closed for missing or mismatched persisted MPU descriptors", async () => {
+      const { storage, send } = setup(provider);
+      const expiresAt = new Date(Date.now() + 60_000);
+      const base = {
+        workspaceId,
+        uploadId,
+        objectKey: storage.uploadKey({ workspaceId, uploadId }),
+        multipartUploadId: "persisted-mpu",
+        context: "library" as const,
+        declaredBytes: bytes.length,
+        expiresAt,
+        partSize: 8_388_608,
+        expectedParts: 1,
+      };
+      for (const invalid of [
+        { multipartUploadId: "" },
+        { objectKey: `${base.objectKey}-foreign` },
+        { partSize: 1 },
+        { expectedParts: 2 },
+        { expiresAt: new Date(0) },
+      ]) {
+        await expect(
+          storage.resume({ ...base, ...invalid }),
+        ).rejects.toBeInstanceOf(MediaValidationError);
+      }
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("binds each multipart URL to its exact configured part length", async () => {
+      const { storage } = setup(provider);
+      const result = await storage.begin({
+        workspaceId,
+        uploadId,
+        context: "library",
+        declaredBytes: 8_388_609,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      expect(result.parts.map((part) => part.headers)).toEqual([
+        { "Content-Type": "application/octet-stream" },
+        { "Content-Type": "application/octet-stream" },
+      ]);
+      expect(
+        result.parts.map((part) =>
+          new URL(part.url).searchParams.get("X-Amz-SignedHeaders"),
+        ),
+      ).toEqual(["content-length;host", "content-length;host"]);
     });
 
     it("validates ListParts ETags and exact aggregate bytes before server completion", async () => {

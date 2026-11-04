@@ -92,6 +92,13 @@
       "when": 1793796103679,
       "tag": "0018_relay_pricing_validation",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793796442845,
+      "tag": "0019_generated_output_capacity",
+      "breakpoints": true
     }
   ]
 }
