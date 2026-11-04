@@ -417,11 +417,22 @@ export async function indexCorpus(
       await service.scope(user, workspaceId, "administrator", async (db) => {
         const original = await source(db, workspaceId, sourceId);
         if (!ownsLease(original)) throw leaseLost();
-        const current = await loadGenerationExamples(db, {
-          workspaceId,
-          platform: "x",
-          postIds: batch.rows.map((row) => String(row.id)),
-        });
+        const current: Row[] = [];
+        for (const platform of ["x", "linkedin"] as const) {
+          const postIds = batch.rows
+            .filter(
+              (row) => (row.observed as Observation).platform === platform,
+            )
+            .map((row) => String(row.id));
+          if (postIds.length)
+            current.push(
+              ...(await loadGenerationExamples(db, {
+                workspaceId,
+                platform,
+                postIds,
+              })),
+            );
+        }
         if (
           !allowed(original) ||
           original.permission_version !== batch.sourceVersion ||

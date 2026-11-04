@@ -575,6 +575,76 @@ describe("persistent corpus admission and batched indexing", () => {
       Object.assign(service.ai, old);
     }
   });
+  it("admits and indexes LinkedIn posts and comments with platform-scoped search and citations", async () => {
+    const linkedin = [false, true].map((comment, n) => ({
+      ...sourceRows[n],
+      postId: randomUUID(),
+      observed: {
+        ...observation(n),
+        platform: "linkedin",
+        author: comment ? "Reader" : "Lyra",
+        body: comment
+          ? "Comment about Lyra workload and burnout"
+          : "Lyra hiring and employee wellbeing",
+        relationship: comment
+          ? {
+              kind: "reply",
+              visibleTarget: "https://www.linkedin.com/posts/lyra-123",
+            }
+          : null,
+      },
+    }));
+    const admitted = await importCorpus(service, actor, {
+      ...input(),
+      key: "linkedin-corpus",
+      text: linkedin.map((r) => JSON.stringify(r)).join("\n"),
+    });
+    expect(
+      await indexCorpus(service, actor, workspace, admitted.sourceId),
+    ).toMatchObject({ indexed: 2, remaining: 0 });
+    const found = await service.search(actor, {
+      workspaceId: workspace,
+      query: "burnout",
+      mode: "keyword",
+      filters: { platform: "linkedin" },
+    });
+    expect(found.items).toHaveLength(1);
+    expect(found.items[0].observed).toMatchObject({
+      platform: "linkedin",
+      author: "Reader",
+    });
+    expect(
+      (
+        await service.search(actor, {
+          workspaceId: workspace,
+          query: "burnout",
+          mode: "keyword",
+          filters: { platform: "x" },
+        })
+      ).items,
+    ).toHaveLength(0);
+    const answer: DatasetAnswer = {
+      status: "answered",
+      statements: [{ text: "Workload concern", sourceIds: ["S1"] }],
+      sources: [
+        {
+          sourceId: "S1",
+          postId: String(found.items[0].id),
+          revisionId: String(found.items[0].revision_id),
+          platform: "linkedin",
+          author: null,
+          body: "",
+          truncated: false,
+        },
+      ],
+      model: "fixture",
+      promptVersion: "v1",
+      usage: null,
+    };
+    expect(
+      (await service.readAnswer(actor, workspace, answer)).sources[0].body,
+    ).toContain("burnout");
+  });
   it("revocation excludes all imported posts and blocks indexing without provider spend", async () => {
     const before = embedMany.mock.calls.length;
     const [recording] = await db.query(

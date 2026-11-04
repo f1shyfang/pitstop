@@ -2,6 +2,7 @@ export * from "./ai";
 export * from "./corpus";
 export * from "./db";
 export * from "./generation";
+export * from "./lyra";
 export * from "./media";
 export * from "./operations";
 export * from "./pricing";
