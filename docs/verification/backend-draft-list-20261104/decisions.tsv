@@ -1,3 +1,4 @@
 ts	phase	decision	why	evidence	result
 2026-11-04T11:59:17.432174+00:00	frame	Merged71 and selected bounded draft-list pagination for design	Verified currentread unbounded; separate test worktree avoids shared edits	pr71-premerge.json; pr71-forge.json; pr71-shipping.log; f1f94383; grounding.md	71MERGED at11:57:17Z; independent8testsPASS; CI1757webtests/buildPASS; nextdesignpending
 2026-11-04T12:00:00.465814+00:00	baseline	Captured unmodified merged-main regressions	Separate old behavior from new pagination contract	baseline.log; f1f94383	214passed14skipped4todo; designpending
+2026-11-04T12:04:54.988003+00:00	design	Selected page envelope and three-field metadata projection	No production array caller; avoids Link adaptation and rawreason exposure, exacttime prevents skipped rows	judgment.md; candidate-a.md; candidate-b.md	Independent A10/10 B9/10 GO; native precision test leased to contractworker
