@@ -559,7 +559,7 @@ async function readOnlyDatabase(actorId, workspaceIds, responseLossProof = null)
     const auditEvidence = responseLossProof ? await Promise.all(workspaceIds.map(async (workspaceId) => {
       const [audits, openings] = await Promise.all([
         sql`select id::text, action, target_type, target_id, metadata from identity_audit_events where actor_user_id=${actorId} and workspace_id=${workspaceId} and action in ('identity.workspace.created','billing.pilot.granted','billing.pilot.opening_recorded') order by action, id`,
-        sql`select id::text, grant_id::text, audit_id::text, sequence, source_kind from billing_pilot_opening_headers where issuer_actor_id=${actorId} and workspace_id=${workspaceId} order by sequence, id`,
+        sql`select id::text, grant_id::text, audit_id::text, sequence::text as sequence, source_kind from billing_pilot_opening_headers where issuer_actor_id=${actorId} and workspace_id=${workspaceId} order by sequence, id`,
       ]);
       return { workspaceId, audits, openings };
     })) : null;
@@ -585,7 +585,7 @@ async function readOnlyDatabase(actorId, workspaceIds, responseLossProof = null)
         return creation.length === 1 && creation[0].target_type === 'workspace' && creation[0].target_id === workspaceId &&
           granted.length === 1 && granted[0].target_type === 'pilot_grant' && granted[0].target_id === grant?.id &&
           opening.length === 1 && opening[0].target_type === 'pilot_grant' && opening[0].target_id === grant?.id &&
-          openings.length === 1 && header?.grant_id === grant?.id && header?.sequence === 1 && header?.source_kind === 'initial_enrollment' &&
+          openings.length === 1 && header?.grant_id === grant?.id && header?.sequence === '1' && header?.source_kind === 'initial_enrollment' &&
           header?.audit_id === opening[0].id && opening[0].metadata?.opening_id === header?.id && Number(opening[0].metadata?.sequence) === 1;
       });
       const originalOperation = sourceRows.filter((row) => row.operation_id === responseLossProof.operationId);
@@ -601,6 +601,8 @@ async function readOnlyDatabase(actorId, workspaceIds, responseLossProof = null)
           workspaceCreatedAuditCount: audits.filter((row) => row.action === 'identity.workspace.created').length,
           pilotGrantedAuditCount: audits.filter((row) => row.action === 'billing.pilot.granted').length,
           openingHeaderCount: openings.length,
+          openingSequence: openings[0]?.sequence ?? null,
+          openingSourceKind: openings[0]?.source_kind ?? null,
           openingRecordedAuditCount: audits.filter((row) => row.action === 'billing.pilot.opening_recorded').length,
           openingAuditMatchesHeader: openings.length === 1 && audits.some((row) => row.id === openings[0].audit_id && row.action === 'billing.pilot.opening_recorded' && row.metadata?.opening_id === openings[0].id),
         })),
