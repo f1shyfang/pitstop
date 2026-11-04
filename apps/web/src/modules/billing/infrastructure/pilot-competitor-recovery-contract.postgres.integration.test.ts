@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
@@ -540,7 +540,9 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
     const authenticSource = createPilotCompetitorRecoverySource(
       recoverySource.sha256,
     );
-    const distortedRuntime = (mode: "fingerprint" | "omission") => {
+    const distortedRuntime = (
+      mode: "fingerprint" | "omit-first" | "omit-last" | "omit-all",
+    ) => {
       const distortedSource: PilotCompetitorRecoverySource = {
         id: authenticSource.id,
         sourceHash: authenticSource.sourceHash,
@@ -563,7 +565,11 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
               ],
             };
           }
-          return { ...page, entries: page.entries.slice(1) };
+          if (mode === "omit-first")
+            return { ...page, entries: page.entries.slice(1) };
+          if (mode === "omit-last")
+            return { ...page, entries: page.entries.slice(0, -1) };
+          return { ...page, entries: [] };
         },
       };
       return createPilotRuntime({}, {}, {}, undefined, distortedSource);
@@ -633,7 +639,12 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
     await expect(
       runRecovery(randomUUID(), transportFailureRuntime),
     ).rejects.toThrow("synthetic competitor source transport failure");
-    for (const mode of ["fingerprint", "omission"] as const) {
+    for (const mode of [
+      "fingerprint",
+      "omit-first",
+      "omit-last",
+      "omit-all",
+    ] as const) {
       const operationId = randomUUID();
       await expect(
         runRecovery(operationId, distortedRuntime(mode)),
@@ -654,6 +665,46 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
         { headers: 0, entries: 0, intents: 0, usage_sequence: "1" },
       ]);
     }
+    const immediateConstraintSource: PilotCompetitorRecoverySource = {
+      id: authenticSource.id,
+      sourceHash: authenticSource.sourceHash,
+      async readPageInTransaction(tx, permit, afterSourceId, limit) {
+        const page = await authenticSource.readPageInTransaction(
+          tx,
+          permit,
+          afterSourceId,
+          limit,
+        );
+        await tx.execute(sql.raw("SET CONSTRAINTS ALL IMMEDIATE"));
+        return page;
+      },
+    };
+    const immediateConstraintRuntime = createPilotRuntime(
+      {},
+      {},
+      {},
+      undefined,
+      immediateConstraintSource,
+    );
+    const immediateOperationId = randomUUID();
+    await expect(
+      runRecovery(immediateOperationId, immediateConstraintRuntime),
+    ).rejects.toThrow();
+    const afterIncompleteImmediate = await admin<
+      {
+        headers: number;
+        entries: number;
+        intents: number;
+        usage_sequence: string;
+      }[]
+    >`SELECT
+      (SELECT count(*)::int FROM billing_pilot_opening_headers WHERE workspace_id=${workspaceId} AND recovery_operation_id IS NOT NULL) AS headers,
+      (SELECT count(*)::int FROM billing_pilot_opening_entries e JOIN billing_pilot_opening_headers h ON h.id=e.header_id WHERE h.workspace_id=${workspaceId} AND h.recovery_operation_id IS NOT NULL) AS entries,
+      (SELECT count(*)::int FROM identity_operations WHERE actor_user_id=${ownerId} AND operation_id=${immediateOperationId}) AS intents,
+      (SELECT opening_meter_sequence::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='intelligence.competitors') AS usage_sequence`;
+    expect(afterIncompleteImmediate).toEqual([
+      { headers: 0, entries: 0, intents: 0, usage_sequence: "1" },
+    ]);
 
     // Force a real deferred-COMMIT failure after the recovery header, entries,
     // births, usage adoption and Identity intent have all been written.
@@ -695,6 +746,161 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
       `DROP TRIGGER reject_recovery_commit ON "${schema}".billing_pilot_opening_headers`,
     );
     await admin.unsafe(`DROP FUNCTION "${schema}".reject_recovery_commit()`);
+
+    // At deferred COMMIT, after the real header/snapshot/entry validation events,
+    // inject one out-of-range append. Production guards remain enabled.
+    await admin.unsafe(`
+      CREATE FUNCTION "${schema}".append_after_recovery_validation() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.recovery_operation_id IS NOT NULL THEN
+          INSERT INTO "${schema}".billing_pilot_opening_entries
+            (header_id,workspace_id,grant_id,meter,entry_ordinal,source_kind,source_id,source_fingerprint,resource_kind,resource_id,classification,quantity,known_lower_bound,known_used_lower_bound,known_held_lower_bound,backing_provenance,source_version,backing_hash)
+          SELECT e.header_id,e.workspace_id,e.grant_id,e.meter,s.entry_count,e.source_kind,gen_random_uuid(),e.source_fingerprint,e.resource_kind,e.resource_id,e.classification,e.quantity,e.known_lower_bound,e.known_used_lower_bound,e.known_held_lower_bound,jsonb_set(e.backing_provenance,'{kind}','"opening_allocation"'),e.source_version,e.backing_hash
+          FROM "${schema}".billing_pilot_opening_entries e
+          JOIN "${schema}".billing_pilot_opening_meter_snapshots s USING(header_id,workspace_id,grant_id,meter)
+          WHERE e.header_id=NEW.id AND e.meter='intelligence.competitors' AND e.entry_ordinal=0;
+        END IF;
+        RETURN NEW;
+      END $$;
+      CREATE CONSTRAINT TRIGGER zzz_append_after_recovery_validation
+      AFTER INSERT ON "${schema}".billing_pilot_opening_headers
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+      EXECUTE FUNCTION "${schema}".append_after_recovery_validation();
+    `);
+    const lateAppendOperationId = randomUUID();
+    await expect(runRecovery(lateAppendOperationId)).rejects.toThrow(
+      "recovery entry ordinal is outside its immutable snapshot",
+    );
+    const afterLateAppend = await admin<
+      {
+        headers: number;
+        entries: number;
+        births: number;
+        intents: number;
+        usage_sequence: string;
+      }[]
+    >`SELECT
+      (SELECT count(*)::int FROM billing_pilot_opening_headers WHERE workspace_id=${workspaceId} AND recovery_operation_id IS NOT NULL) AS headers,
+      (SELECT count(*)::int FROM billing_pilot_opening_entries e JOIN billing_pilot_opening_headers h ON h.id=e.header_id WHERE h.workspace_id=${workspaceId} AND h.recovery_operation_id IS NOT NULL) AS entries,
+      (SELECT count(*)::int FROM billing_pilot_allocation_generations g WHERE g.workspace_id=${workspaceId} AND g.opening_header_id IN (SELECT id FROM billing_pilot_opening_headers WHERE workspace_id=${workspaceId} AND recovery_operation_id IS NOT NULL)) AS births,
+      (SELECT count(*)::int FROM identity_operations WHERE actor_user_id=${ownerId} AND operation_id=${lateAppendOperationId}) AS intents,
+      (SELECT opening_meter_sequence::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='intelligence.competitors') AS usage_sequence`;
+    expect(afterLateAppend).toEqual([
+      { headers: 0, entries: 0, births: 0, intents: 0, usage_sequence: "1" },
+    ]);
+    await admin.unsafe(
+      `DROP TRIGGER zzz_append_after_recovery_validation ON "${schema}".billing_pilot_opening_headers`,
+    );
+    await admin.unsafe(
+      `DROP FUNCTION "${schema}".append_after_recovery_validation()`,
+    );
+
+    // Duplicate the first valid current-inventory entry during its original
+    // INSERT transaction. The valid row passes production guards; uniqueness
+    // must reject the second row by the ordinal primary key.
+    await admin.unsafe(`
+      CREATE FUNCTION "${schema}".duplicate_recovery_entry() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.backing_provenance->>'kind'='current_inventory' AND pg_trigger_depth()=1 THEN
+          INSERT INTO "${schema}".billing_pilot_opening_entries
+          SELECT NEW.*;
+        END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER zzz_duplicate_recovery_entry
+      AFTER INSERT ON "${schema}".billing_pilot_opening_entries
+      FOR EACH ROW EXECUTE FUNCTION "${schema}".duplicate_recovery_entry();
+    `);
+    const duplicateOperationId = randomUUID();
+    let duplicateError: unknown;
+    try {
+      await runRecovery(duplicateOperationId);
+    } catch (error) {
+      duplicateError = error;
+    }
+    expect(duplicateError).toMatchObject({
+      cause: {
+        code: "23505",
+        constraint_name: "billing_pilot_opening_entries_pk",
+      },
+    });
+    const afterDuplicate = await admin<
+      {
+        headers: number;
+        entries: number;
+        births: number;
+        intents: number;
+        usage_sequence: string;
+      }[]
+    >`SELECT
+      (SELECT count(*)::int FROM billing_pilot_opening_headers WHERE workspace_id=${workspaceId} AND recovery_operation_id IS NOT NULL) AS headers,
+      (SELECT count(*)::int FROM billing_pilot_opening_entries e JOIN billing_pilot_opening_headers h ON h.id=e.header_id WHERE h.workspace_id=${workspaceId} AND h.recovery_operation_id IS NOT NULL) AS entries,
+      (SELECT count(*)::int FROM billing_pilot_allocation_generations g WHERE g.workspace_id=${workspaceId} AND g.opening_header_id IN (SELECT id FROM billing_pilot_opening_headers WHERE workspace_id=${workspaceId} AND recovery_operation_id IS NOT NULL)) AS births,
+      (SELECT count(*)::int FROM identity_operations WHERE actor_user_id=${ownerId} AND operation_id=${duplicateOperationId}) AS intents,
+      (SELECT opening_meter_sequence::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='intelligence.competitors') AS usage_sequence`;
+    expect(afterDuplicate).toEqual([
+      { headers: 0, entries: 0, births: 0, intents: 0, usage_sequence: "1" },
+    ]);
+    await admin.unsafe(
+      `DROP TRIGGER zzz_duplicate_recovery_entry ON "${schema}".billing_pilot_opening_entries`,
+    );
+    await admin.unsafe(`DROP FUNCTION "${schema}".duplicate_recovery_entry()`);
+
+    // Exercise the exact post-stage ordering in the command's original AppTx:
+    // force the completed deferred checks, then attempt an out-of-range append.
+    const immediateLateOperationId = randomUUID();
+    await expect(
+      db.transaction(async (tx) => {
+        const appTx = tx as unknown as AppTx;
+        const owner = await requireWorkspaceInTransaction(
+          appTx,
+          actorState as Actor,
+          workspaceId,
+          "owner",
+        );
+        const accepted =
+          await getPilotStorageComposition().pilot.recoverPilotCompetitorCapacityInTransaction(
+            appTx,
+            owner,
+            {
+              operationId: immediateLateOperationId,
+              disclosureVersion: PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION,
+            },
+          );
+        await tx.execute(sql.raw("SET CONSTRAINTS ALL IMMEDIATE"));
+        await tx.execute(sql`
+          INSERT INTO billing_pilot_opening_entries
+            (header_id,workspace_id,grant_id,meter,entry_ordinal,source_kind,source_id,source_fingerprint,resource_kind,resource_id,classification,quantity,known_lower_bound,known_used_lower_bound,known_held_lower_bound,backing_provenance,source_version,backing_hash)
+          SELECT e.header_id,e.workspace_id,e.grant_id,e.meter,s.entry_count,e.source_kind,${randomUUID()}::uuid,e.source_fingerprint,e.resource_kind,e.resource_id,e.classification,e.quantity,e.known_lower_bound,e.known_used_lower_bound,e.known_held_lower_bound,jsonb_set(e.backing_provenance,'{kind}','"opening_allocation"'),e.source_version,e.backing_hash
+          FROM billing_pilot_opening_entries e
+          JOIN billing_pilot_opening_meter_snapshots s USING(header_id,workspace_id,grant_id,meter)
+          WHERE e.header_id=${accepted.receipt.evidenceId}::uuid
+            AND e.meter='intelligence.competitors' AND e.entry_ordinal=0
+        `);
+      }),
+    ).rejects.toMatchObject({
+      cause: {
+        code: "23514",
+        message: "recovery entry ordinal is outside its immutable snapshot",
+      },
+    });
+    const afterImmediateLateAppend = await admin<
+      {
+        headers: number;
+        entries: number;
+        births: number;
+        intents: number;
+        usage_sequence: string;
+      }[]
+    >`SELECT
+      (SELECT count(*)::int FROM billing_pilot_opening_headers WHERE workspace_id=${workspaceId} AND recovery_operation_id IS NOT NULL) AS headers,
+      (SELECT count(*)::int FROM billing_pilot_opening_entries e JOIN billing_pilot_opening_headers h ON h.id=e.header_id WHERE h.workspace_id=${workspaceId} AND h.recovery_operation_id IS NOT NULL) AS entries,
+      (SELECT count(*)::int FROM billing_pilot_allocation_generations g WHERE g.workspace_id=${workspaceId} AND g.opening_header_id IN (SELECT id FROM billing_pilot_opening_headers WHERE workspace_id=${workspaceId} AND recovery_operation_id IS NOT NULL)) AS births,
+      (SELECT count(*)::int FROM identity_operations WHERE actor_user_id=${ownerId} AND operation_id=${immediateLateOperationId}) AS intents,
+      (SELECT opening_meter_sequence::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='intelligence.competitors') AS usage_sequence`;
+    expect(afterImmediateLateAppend).toEqual([
+      { headers: 0, entries: 0, births: 0, intents: 0, usage_sequence: "1" },
+    ]);
 
     const recoveryResponse = await recoveryPost(
       new Request(
@@ -863,6 +1069,69 @@ nativeSuite("native existing-grant competitor recovery baseline", () => {
     expect(afterReplayEvidence).toEqual([
       { header_count: 2, recovery_entry_count: 2 },
     ]);
+    await expect(
+      admin.unsafe(`
+        INSERT INTO "${schema}".billing_pilot_opening_entries
+        SELECT '${initialHeader.id}',e.workspace_id,e.grant_id,e.meter,e.entry_ordinal,e.source_kind,e.source_id,e.source_fingerprint,e.resource_kind,e.resource_id,e.classification,e.quantity,e.known_lower_bound,e.known_used_lower_bound,e.known_held_lower_bound,e.backing_provenance,e.source_version,e.backing_hash
+        FROM "${schema}".billing_pilot_opening_entries e
+        WHERE e.header_id='${result.receipt.evidenceId}' AND e.meter='intelligence.competitors' AND e.entry_ordinal=0
+      `),
+    ).rejects.toThrow(
+      "current competitor entry does not match its exact observed source",
+    );
+    const wrongHeaderEntry = await admin<{ count: number }[]>`
+      SELECT count(*)::int AS count FROM billing_pilot_opening_entries
+      WHERE header_id=${initialHeader.id} AND meter='intelligence.competitors'
+    `;
+    expect(wrongHeaderEntry).toEqual([{ count: 0 }]);
+    const rejectedEntryBase = `
+      INSERT INTO "${schema}".billing_pilot_opening_entries
+        (header_id,workspace_id,grant_id,meter,entry_ordinal,source_kind,source_id,source_fingerprint,resource_kind,resource_id,classification,quantity,known_lower_bound,known_used_lower_bound,known_held_lower_bound,backing_provenance,source_version,backing_hash)
+    `;
+    await expect(
+      admin.unsafe(
+        `${rejectedEntryBase} VALUES ('${result.receipt.evidenceId}','${workspaceId}','${result.receipt.grantId}','storage.bytes',0,'creative_media','${randomUUID()}','${"a".repeat(64)}','creative_media','${randomUUID()}','used',1,1,1,0,'{}','1','${"b".repeat(64)}')`,
+      ),
+    ).rejects.toThrow(
+      "recovery entry ordinal is outside its immutable snapshot",
+    );
+    await expect(
+      admin.unsafe(`
+        ${rejectedEntryBase}
+        SELECT e.header_id,e.workspace_id,e.grant_id,e.meter,s.entry_count,e.source_kind,'${randomUUID()}'::uuid,e.source_fingerprint,e.resource_kind,e.resource_id,e.classification,e.quantity,e.known_lower_bound,e.known_used_lower_bound,e.known_held_lower_bound,
+          jsonb_set(e.backing_provenance,'{kind}','"opening_allocation"'),e.source_version,e.backing_hash
+        FROM "${schema}".billing_pilot_opening_entries e
+        JOIN "${schema}".billing_pilot_opening_meter_snapshots s USING(header_id,workspace_id,grant_id,meter)
+        WHERE e.header_id='${result.receipt.evidenceId}' AND e.meter='intelligence.competitors' AND e.entry_ordinal=0
+      `),
+    ).rejects.toThrow(
+      "recovery entry ordinal is outside its immutable snapshot",
+    );
+    await expect(
+      admin.unsafe(`
+        ${rejectedEntryBase}
+        SELECT e.header_id,e.workspace_id,e.grant_id,e.meter,e.entry_ordinal,e.source_kind,e.source_id,e.source_fingerprint,e.resource_kind,e.resource_id,e.classification,e.quantity,e.known_lower_bound,e.known_used_lower_bound,e.known_held_lower_bound,e.backing_provenance,e.source_version,e.backing_hash
+        FROM "${schema}".billing_pilot_opening_entries e
+        WHERE e.header_id='${result.receipt.evidenceId}' AND e.meter='intelligence.competitors' AND e.entry_ordinal=0
+      `),
+    ).rejects.toThrow(
+      "current competitor entry does not match its exact observed source",
+    );
+    await expect(
+      admin.begin(async (tx) => {
+        await tx`SET CONSTRAINTS ALL IMMEDIATE`;
+        await tx.unsafe(`
+          ${rejectedEntryBase}
+          SELECT e.header_id,e.workspace_id,e.grant_id,e.meter,s.entry_count,e.source_kind,'${randomUUID()}'::uuid,e.source_fingerprint,e.resource_kind,e.resource_id,e.classification,e.quantity,e.known_lower_bound,e.known_used_lower_bound,e.known_held_lower_bound,
+            jsonb_set(e.backing_provenance,'{kind}','"opening_allocation"'),e.source_version,e.backing_hash
+          FROM "${schema}".billing_pilot_opening_entries e
+          JOIN "${schema}".billing_pilot_opening_meter_snapshots s USING(header_id,workspace_id,grant_id,meter)
+          WHERE e.header_id='${result.receipt.evidenceId}' AND e.meter='intelligence.competitors' AND e.entry_ordinal=0
+        `);
+      }),
+    ).rejects.toThrow(
+      "recovery entry ordinal is outside its immutable snapshot",
+    );
     const archivedOrdinal = await admin<{ entry_ordinal: number }[]>`
       SELECT entry_ordinal FROM billing_pilot_opening_entries
       WHERE header_id=${result.receipt.evidenceId} AND meter='intelligence.competitors'
