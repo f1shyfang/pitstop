@@ -1371,7 +1371,8 @@
       "verification_status": "unverified",
       "evidence": [
         "apps/web/src/modules/identity/client/settings.tsx:174 account displays app actor; :196 clears then signs out; :200 refreshes after failure, contrary to no tenant restoration.",
-        "apps/web/src/modules/identity/client/settings.tsx contains useClerk but no openUserProfile/security binding in inspected account component."
+        "apps/web/src/modules/identity/client/settings.tsx contains useClerk but no openUserProfile/security binding in inspected account component.",
+        "Real Clerk signOut resolved and removed session cookies. Separate rejection path automatically refreshes tenant and hides unmounted Account error, contrary to approved recovery. Fix in progress; see signout-diagnosis.md."
       ],
       "dependencies": [
         "IDENTITY-01"
@@ -1815,10 +1816,11 @@
         "docs/slowlane/feature-planning/identity/prd.md:37 (R11)"
       ],
       "implementation_status": "partial",
-      "verification_status": "unverified",
+      "verification_status": "partial",
       "evidence": [
         "apps/web/src/lib/client/api-fetch.ts:128401 clears, :129403/404 refresh.",
-        "apps/web/src/modules/identity/client/settings.tsx:183 loading, :208 alert; live account/menu/profile and signout failure gaps remain."
+        "apps/web/src/modules/identity/client/settings.tsx:183 loading, :208 alert; live account/menu/profile and signout failure gaps remain.",
+        "Real Clerk TEST diagnostic at176fec39: unauthenticated API redirects307 tosign-in; followed HTML200 is NOT authenticated API data. JSON401 contract unresolved; see signout-diagnosis.md."
       ],
       "dependencies": [
         "IDENTITY-02",
