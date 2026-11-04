@@ -25,6 +25,7 @@ const harness = vi.hoisted(() => ({
   },
   request: vi.fn(),
 }));
+let workspaceSequence = 0;
 
 vi.mock("@/components/providers/workspace-provider", () => ({
   useWorkspace: () => ({
@@ -135,11 +136,12 @@ function setCryptoId(id: string) {
 
 describe("pilot storage panel", () => {
   beforeEach(() => {
+    workspaceSequence += 1;
     harness.workspace.status = "ready";
     harness.workspace.generation = 1;
     harness.workspace.actor = { id: "actor-a" };
     harness.workspace.selectedWorkspace = {
-      id: "workspace-a",
+      id: `workspace-${workspaceSequence}`,
       name: "Studio",
       role: "owner",
     };
@@ -490,9 +492,9 @@ describe("pilot storage panel", () => {
 
     harness.workspace.status = "loading";
     harness.workspace.generation += 1;
-    view.rerender(<Brand path="/brand" notify={notify} />);
+    view.unmount();
     harness.workspace.status = "ready";
-    view.rerender(<Brand path="/brand" notify={notify} />);
+    render(<Brand path="/brand" notify={notify} />);
     await screen.findByRole("heading", {
       name: "Restore competitor capacity tracking",
     });
@@ -595,7 +597,109 @@ describe("pilot storage panel", () => {
     ).toBeNull();
   });
 
-  it("keeps an accepted recovery in a read-only refresh state when the summary GET fails", async () => {
+  it("uses a separate recovery intent after an actual actor and workspace remount", async () => {
+    const firstOperation = "cc002c15-93b8-4995-a6d2-774d729bda3d";
+    const secondOperation = "f0214ed2-a55c-47ca-bd15-1c5583ca8e68";
+    vi.stubGlobal("crypto", {
+      randomUUID: vi
+        .fn()
+        .mockReturnValueOnce(firstOperation)
+        .mockReturnValueOnce(secondOperation),
+    });
+    let resolveOldPost!: (value: unknown) => void;
+    let postAttempt = 0;
+    harness.request.mockImplementation((_path: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        postAttempt += 1;
+        if (postAttempt === 1)
+          return new Promise((resolve) => {
+            resolveOldPost = resolve;
+          });
+        return Promise.resolve({
+          delivery: "accepted",
+          receipt: {
+            evidenceId: "evidence-b",
+            workspaceId: "workspace-b",
+            grantId: "grant-b",
+            observedAt: "2026-11-05T00:00:00.000Z",
+            activeCompetitors: "4",
+            archivedCompetitors: "1",
+          },
+        });
+      }
+      return Promise.resolve(missingCompetitorBinding);
+    });
+
+    const notify = vi.fn();
+    const view = render(<Brand path="/brand" notify={notify} />);
+    await screen.findByRole("heading", {
+      name: "Restore competitor capacity tracking",
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /record the current competitor inventory/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Record current inventory" }),
+    );
+
+    harness.workspace.status = "loading";
+    harness.workspace.generation += 1;
+    view.unmount();
+    harness.workspace.actor = { id: "actor-b" };
+    harness.workspace.selectedWorkspace = {
+      id: "workspace-b",
+      name: "Other studio",
+      role: "owner",
+    };
+    harness.workspace.status = "ready";
+    render(<Brand path="/brand" notify={notify} />);
+    await screen.findByRole("heading", {
+      name: "Restore competitor capacity tracking",
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /record the current competitor inventory/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Record current inventory" }),
+    );
+    expect(
+      await screen.findByText(/4 active and 1 archived competitors/i),
+    ).toBeTruthy();
+    await act(async () => {
+      resolveOldPost({
+        delivery: "accepted",
+        receipt: {
+          evidenceId: "evidence-a",
+          workspaceId: "workspace-a",
+          grantId: "grant-a",
+          observedAt: "2026-11-04T00:00:00.000Z",
+          activeCompetitors: "1",
+          archivedCompetitors: "0",
+        },
+      });
+    });
+
+    const posts = harness.request.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === "POST",
+    );
+    expect(posts).toHaveLength(2);
+    expect(
+      posts.map(
+        ([, init]) =>
+          JSON.parse((init as RequestInit).body as string).operationId,
+      ),
+    ).toEqual([firstOperation, secondOperation]);
+    expect(
+      screen.getByText(/4 active and 1 archived competitors/i),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps an accepted recovery read-only after a summary GET failure and app remount", async () => {
     const operationId = "116e8958-8e93-4691-a66e-c4c752989482";
     setCryptoId(operationId);
     let getAttempts = 0;
@@ -613,11 +717,14 @@ describe("pilot storage panel", () => {
           },
         });
       getAttempts += 1;
-      if (getAttempts === 1) return Promise.resolve(missingCompetitorBinding);
+      if (getAttempts === 1 || getAttempts === 3)
+        return Promise.resolve(missingCompetitorBinding);
+      if (getAttempts === 4) return Promise.resolve(activeSummary());
       return Promise.reject(new Error("summary read unavailable"));
     });
 
-    render(<PilotStoragePanel />);
+    const notify = vi.fn();
+    const view = render(<Brand path="/brand" notify={notify} />);
     await screen.findByRole("heading", {
       name: "Restore competitor capacity tracking",
     });
@@ -637,9 +744,34 @@ describe("pilot storage panel", () => {
     expect(
       screen.queryByRole("button", { name: /record current inventory/i }),
     ).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
-    await screen.findByText(/pilot status could not be refreshed/i);
-    expect(getAttempts).toBe(3);
+
+    harness.workspace.status = "loading";
+    harness.workspace.generation += 1;
+    view.unmount();
+    harness.workspace.status = "ready";
+    render(<Brand path="/brand" notify={notify} />);
+    expect(
+      await screen.findByText(
+        /latest read competitor capacity: capacity could not be verified/i,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", {
+        name: "Saved competitor inventory receipt",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: /record current inventory/i }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh current status" }),
+    );
+    expect(
+      await screen.findByText(
+        /latest read competitor capacity: 2 active and 0 held/i,
+      ),
+    ).toBeTruthy();
+    expect(getAttempts).toBe(4);
     expect(
       harness.request.mock.calls.filter(
         ([, init]) => (init as RequestInit | undefined)?.method === "POST",

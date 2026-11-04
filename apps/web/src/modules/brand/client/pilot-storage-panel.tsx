@@ -5,6 +5,12 @@ import { useWorkspace } from "@/components/providers/workspace-provider";
 import { useWorkspaceApi } from "@/lib/client/api-fetch";
 import type { PilotCompetitorRecoveryResult } from "@/modules/billing/application/pilot-ports";
 import type { PilotSummaryDto } from "@/modules/billing/presentation/pilot-summary";
+import {
+  getOrCreatePilotCompetitorRecoveryOperationId,
+  markPilotCompetitorRecoveryAlreadyExists,
+  readPilotCompetitorRecoveryIntent,
+  recordPilotCompetitorRecoveryResult,
+} from "./pilot-recovery-intent-store";
 
 type QueryState =
   | { scope: string; status: "loading" }
@@ -71,19 +77,13 @@ export function PilotStoragePanel() {
   const [submitError, setSubmitError] = useState("");
   const [refreshError, setRefreshError] = useState("");
   const enrollmentOperations = useRef(new Map<string, string>());
-  const recoveryOperations = useRef(new Map<string, string>());
   const [recoveryAcknowledged, setRecoveryAcknowledged] = useState(false);
   const [recoveryPendingAttempt, setRecoveryPendingAttempt] = useState<{
     scope: string;
     sequence: number;
   } | null>(null);
   const [recoveryError, setRecoveryError] = useState("");
-  const [recoveryReceipt, setRecoveryReceipt] = useState<{
-    intentScope: string;
-    value: PilotCompetitorRecoveryResult;
-  } | null>(null);
-  const [recoveryConflictIntentScope, setRecoveryConflictIntentScope] =
-    useState<string | null>(null);
+  const [, setRecoveryIntentVersion] = useState(0);
   const requestSequence = useRef(0);
   const submitting = submittingScope === scope;
 
@@ -216,9 +216,12 @@ export function PilotStoragePanel() {
     competitorMeter?.totals.state === "unavailable" &&
     competitorMeter.totals.reason === "missing_source_binding";
   const recoveryPending = recoveryPendingAttempt?.scope === scope;
-  const currentRecoveryReceipt =
-    recoveryReceipt?.intentScope === intentScope ? recoveryReceipt.value : null;
-  const recoveryAlreadyExists = recoveryConflictIntentScope === intentScope;
+  const storedRecoveryIntent = readPilotCompetitorRecoveryIntent(
+    actorId,
+    workspaceId,
+  );
+  const currentRecoveryReceipt = storedRecoveryIntent?.result ?? null;
+  const recoveryAlreadyExists = storedRecoveryIntent?.alreadyRecovered === true;
   const canRecoverCompetitors =
     recoveryEligible && !currentRecoveryReceipt && !recoveryAlreadyExists;
 
@@ -252,10 +255,10 @@ export function PilotStoragePanel() {
         current.selectedWorkspace?.id === workspaceIdAtAttempt
       );
     };
-    const operation =
-      recoveryOperations.current.get(intentScope) ??
-      globalThis.crypto.randomUUID();
-    recoveryOperations.current.set(intentScope, operation);
+    const operation = getOrCreatePilotCompetitorRecoveryOperationId(
+      actorIdAtAttempt,
+      workspaceIdAtAttempt,
+    );
     const sequence = ++requestSequence.current;
     setRecoveryPendingAttempt({ scope, sequence });
     setRecoveryError("");
@@ -269,7 +272,13 @@ export function PilotStoragePanel() {
         },
       );
       if (!attemptIsCurrent(sequence)) return;
-      setRecoveryReceipt({ intentScope, value: result });
+      recordPilotCompetitorRecoveryResult(
+        actorIdAtAttempt,
+        workspaceIdAtAttempt,
+        operation,
+        result,
+      );
+      setRecoveryIntentVersion((version) => version + 1);
 
       // The stored receipt describes the accepted observation. Refresh the live
       // read model separately so historical evidence cannot look like fresh state.
@@ -287,7 +296,12 @@ export function PilotStoragePanel() {
     } catch (error) {
       if (!attemptIsCurrent(sequence)) return;
       if (isAlreadyRecoveredError(error)) {
-        setRecoveryConflictIntentScope(intentScope);
+        markPilotCompetitorRecoveryAlreadyExists(
+          actorIdAtAttempt,
+          workspaceIdAtAttempt,
+          operation,
+        );
+        setRecoveryIntentVersion((version) => version + 1);
         setRecoveryError("");
         await refresh();
       } else if (!isAbortError(error)) {
@@ -307,7 +321,6 @@ export function PilotStoragePanel() {
     recoveryAcknowledged,
     recoveryPending,
     request,
-    intentScope,
     scope,
     refresh,
     workspace,
@@ -473,6 +486,18 @@ export function PilotStoragePanel() {
           Competitor recovery is already recorded for this grant.
         </p>
       )}
+
+      {(currentRecoveryReceipt || recoveryAlreadyExists) &&
+        recoveryEligible &&
+        !refreshError && (
+          <button
+            type="button"
+            className="button"
+            onClick={() => void refresh()}
+          >
+            Refresh current status
+          </button>
+        )}
 
       {currentRecoveryReceipt && (
         <div aria-live="polite">

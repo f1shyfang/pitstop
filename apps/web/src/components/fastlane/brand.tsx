@@ -35,11 +35,14 @@ export function Brand({
   path: string;
   notify: (s: string) => void;
 }) {
+  const workspace = useCreativeWorkspace();
   return (
     <>
       <PageHeader title="Brand" />
       <Tabs items={brandTabs} current={path} />
-      {path.startsWith("/brand/competitors") ? null : <PilotStoragePanel />}
+      {path.startsWith("/brand/competitors") ? null : (
+        <PilotStoragePanel key={workspaceScopeKey(workspace)} />
+      )}
       {path === "/brand" ? (
         <BrandProfileWorkspace notify={notify} />
       ) : path === "/brand/competitors" ? (
