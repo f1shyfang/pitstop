@@ -1,5 +1,5 @@
 "use client";
-import { SignInButton, useClerk } from "@clerk/nextjs";
+import { SignInButton } from "@clerk/nextjs";
 import {
   type ReactNode,
   useEffect,
@@ -173,9 +173,7 @@ function useWorkspacePage<T extends { id: string }>(
 export function IdentityAccount() {
   const identity = useWorkspace();
   const { actor, status } = identity;
-  const clerk = useClerk();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   return (
     <section className="surface section-space">
       <h2 className="label">Signed-in account</h2>
@@ -192,20 +190,15 @@ export function IdentityAccount() {
         disabled={busy}
         onClick={async () => {
           setBusy(true);
-          setError("");
           try {
-            identity.clear();
-            await clerk.signOut();
-          } catch (cause) {
-            await identity.refresh();
-            setError(messageOf(cause));
+            await identity.signOut();
+          } finally {
             setBusy(false);
           }
         }}
       >
         Sign out
       </Button>
-      {error && <p role="alert">{error}</p>}
     </section>
   );
 }
