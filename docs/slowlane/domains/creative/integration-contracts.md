@@ -1,5 +1,7 @@
 # Creative integration contracts
 
+For the composed Brand image quota/credit path, see the current [generated-output terminal runtime](generated-output-terminal-runtime.md). The checkpoint descriptions below retain historical interfaces and do not override its bounded configuration and acceptance gates.
+
 This note records the exact shared service surfaces used by Creative and the contracts that still need a concrete binding. It is a delivery checklist, not an implementation of Identity, Billing, object storage, or provider auth.
 
 ## Identity and application runtime

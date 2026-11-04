@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -183,10 +184,160 @@ function setup(
     probe,
     quota,
   });
-  return { materializer, provider, storage, quota, events };
+  return { materializer, provider, storage, quota, probe, events };
 }
 
 describe("private output materializer", () => {
+  it("uses the exact-version generation port and skips legacy quota commits in terminal mode", async () => {
+    const { provider, storage, probe, quota } = setup([
+      { bytes: new Uint8Array([1, 2, 3]), contentType: "image/png" },
+    ]);
+    const events: string[] = [];
+    const checksumSha256 = createHash("sha256")
+      .update(new Uint8Array([1, 2, 3]))
+      .digest("hex");
+    let deleteRequestCount = 0;
+    const generatedOutputStorage = {
+      keyForAttempt: vi.fn(
+        ({ writeAttemptKey }: { writeAttemptKey: string }) =>
+          `creative/private/${workspaceId}/${jobId}/${writeAttemptKey}`,
+      ),
+      put: vi.fn(async ({ writeAttemptKey }: { writeAttemptKey: string }) => ({
+        objectKey: `creative/private/${workspaceId}/${jobId}/${writeAttemptKey}`,
+        objectVersion: "generation-version-1",
+        byteSize: 3,
+        checksumSha256,
+        requestId: "put-request-1",
+      })),
+      delete: vi.fn(async () => ({
+        deleted: true as const,
+        requestId: `delete-request-${++deleteRequestCount}`,
+      })),
+    };
+    const materializer = createPrivateOutputMaterializer({
+      storage,
+      generatedOutputStorage,
+      probe,
+    });
+    const receipts: string[] = [];
+    const manifest = await materializer.verifyAndStore({
+      workspaceId,
+      actorId: "33333333-3333-4333-8333-333333333333",
+      jobId,
+      operation: "image",
+      provider,
+      outputUrls: ["https://provider.invalid/output"],
+      outputQuotaReservationId: "quota:job",
+      outputQuotaKey: `creative:pilot-output:${jobId}`,
+      maxOutputBytes: 3,
+      recordIntent: async (_index, value) => {
+        events.push(`intent:${String(value.writeAttemptKey)}`);
+      },
+      recordStored: async (_index, objectKey, objectVersion) => {
+        events.push(`stored:${objectKey}:${objectVersion}`);
+      },
+      recordQuotaState: async () => {
+        throw new Error(
+          "Legacy quota projection must not run in terminal mode.",
+        );
+      },
+      terminalEvidence: {
+        append: async ({ receiptType }) => {
+          receipts.push(receiptType);
+          return { id: `${receiptType}-receipt`, receiptHash: "b".repeat(64) };
+        },
+      },
+    });
+
+    expect(generatedOutputStorage.put).toHaveBeenCalledTimes(1);
+    expect(generatedOutputStorage.delete).not.toHaveBeenCalled();
+    expect(storage.putImmutable).not.toHaveBeenCalled();
+    expect(quota.commit).not.toHaveBeenCalled();
+    expect(receipts).toEqual(["output_put_intent", "output_put_confirmed"]);
+    expect(events).toHaveLength(2);
+    expect(manifest.objects).toEqual([
+      expect.objectContaining({
+        objectVersion: "generation-version-1",
+        byteSize: 3,
+        checksumSha256,
+      }),
+    ]);
+
+    const deleteReceipts: string[] = [];
+    const persistedDeleteEvidence = new Map<
+      string,
+      {
+        id: string;
+        receiptHash: string;
+        objectKey: string | null;
+        objectVersion: string | null;
+        providerRequestId: string | null;
+        payload: Record<string, unknown>;
+      }
+    >();
+    const cleanupInputFor = () =>
+      cleanupInput(
+        {
+          "0": {
+            writeAttemptKey: "attempt-1",
+            objectKey: `creative/private/${workspaceId}/${jobId}/attempt-1`,
+            objectVersion: "generation-version-1",
+            cleanupState: "pending",
+          },
+        },
+        {
+          terminalEvidence: {
+            append: async (receipt) => {
+              deleteReceipts.push(receipt.receiptType);
+              const item = {
+                id: `${receipt.receiptType}-receipt`,
+                receiptHash: "c".repeat(64),
+                objectKey: receipt.objectKey,
+                objectVersion: receipt.objectVersion,
+                providerRequestId: receipt.providerRequestId ?? null,
+                payload: {
+                  ...receipt.payload,
+                  ...(receipt.deleteIntentReceiptId
+                    ? { deleteIntentReceiptId: receipt.deleteIntentReceiptId }
+                    : {}),
+                },
+              };
+              persistedDeleteEvidence.set(receipt.receiptType, item);
+              return { id: item.id, receiptHash: item.receiptHash };
+            },
+            find: async ({ receiptType }) =>
+              persistedDeleteEvidence.get(receiptType) ?? null,
+          },
+          recordQuotaState: async () => {
+            throw new Error(
+              "Legacy quota release must not run in terminal mode.",
+            );
+          },
+        },
+      );
+    await materializer.cleanup?.(cleanupInputFor());
+    // Simulate a crash after the confirmation receipt committed but before the
+    // cleanup projection changed from pending to complete.
+    await materializer.cleanup?.(cleanupInputFor());
+    expect(generatedOutputStorage.delete).toHaveBeenCalledWith({
+      workspaceId,
+      jobId,
+      writeAttemptKey: "attempt-1",
+      objectKey: `creative/private/${workspaceId}/${jobId}/attempt-1`,
+      objectVersion: "generation-version-1",
+    });
+    expect(generatedOutputStorage.delete).toHaveBeenCalledTimes(1);
+    expect(deleteReceipts).toEqual([
+      "output_delete_intent",
+      "output_delete_confirmed",
+    ]);
+    expect(
+      persistedDeleteEvidence.get("output_delete_confirmed")?.providerRequestId,
+    ).toBe("delete-request-1");
+    expect(storage.remove).not.toHaveBeenCalled();
+    expect(quota.release).not.toHaveBeenCalled();
+  });
+
   it("persists a deterministic intent before immutable storage and records the stored version", async () => {
     const { materializer, provider, events } = setup([
       { bytes: new Uint8Array([1, 2, 3]), contentType: "image/png" },
@@ -691,6 +842,7 @@ describe("private output materializer", () => {
       outputQuotaReservationId: "quota-1",
       outputQuotaKey: "quota-key",
       outputQuotaState: "release_pending",
+      claimFence: 1,
     } satisfies GenerationJob;
     const repository = {
       getDueWork: vi.fn(async () => [work]),

@@ -557,6 +557,7 @@ describe("Brand context dispatch", () => {
       outputQuotaKey: "output-key",
       outputQuotaBytes: 1,
       outputQuotaState: "reserved",
+      claimFence: 1,
     };
     const submit = vi.fn(async (_input: unknown) => ({
       provider: "controlled",
@@ -699,6 +700,7 @@ describe("Brand reference image dispatch", () => {
         options.executionState === "running" ? 10_485_760 : null,
       outputQuotaState:
         options.executionState === "running" ? "reserved" : "none",
+      claimFence: 1,
     };
     const submit = vi.fn(async (_input: unknown) => ({
       provider: "controlled",

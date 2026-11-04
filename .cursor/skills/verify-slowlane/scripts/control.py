@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import secrets
 from pathlib import Path
 import shutil
 import signal
@@ -31,6 +32,10 @@ def save(path, state):
 
 def cleanup(path):
     state = json.loads(path.read_text())
+    # Stop local jobs even when fixture cleanup must be recovered separately.
+    scheduler = state.get('brand_refresh', {}).get('scheduler')
+    if scheduler:
+        stop_owned_process(scheduler)
     scratch = Path(state['scratch'])
     if (scratch / 'clerk-fixtures.json').exists():
         raise RuntimeError('Pending Clerk fixtures: run authenticated.mjs with --cleanup-auth before local cleanup')
@@ -59,10 +64,36 @@ def cleanup(path):
     save(path, state)
     print(f'Cleaned owned instance; evidence retained: {path.parent}')
 
+def stop_owned_process(owned):
+    pid = owned.get('pid')
+    if not pid or not owned.get('started') or stamp(pid) != owned['started']:
+        return
+    try:
+        os.killpg(pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        if subprocess.run(['kill', '-0', str(pid)], capture_output=True).returncode == 0:
+            os.kill(pid, signal.SIGTERM)
+    for _ in range(50):
+        if not stamp(pid):
+            return
+        time.sleep(.1)
+    if stamp(pid) == owned['started']:
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            if subprocess.run(['kill', '-0', str(pid)], capture_output=True).returncode == 0:
+                os.kill(pid, signal.SIGKILL)
+
 def doctor(path):
     state = json.loads(path.read_text())
     assert not state.get('cleaned'), 'Instance already cleaned'
     assert stamp(state['pid']) == state['started'], 'Owned Next process missing or replaced'
+    refresh = state.get('brand_refresh', {})
+    if refresh.get('enabled'):
+        scheduler = refresh.get('scheduler') or {}
+        assert scheduler.get('pid') and stamp(scheduler['pid']) == scheduler.get('started'), 'Owned local Brand scheduler missing or replaced'
+        assert os.getpgid(scheduler['pid']) == scheduler['pid'], 'Brand scheduler process group is not owned by this run'
+        assert refresh.get('schedule_mode') == 'isolated-local-periodic-runner', 'Unexpected Brand refresh mode'
     owners = subprocess.check_output(['lsof', '-nP', f"-iTCP:{state['port']}", '-sTCP:LISTEN', '-t'], text=True).split()
     assert owners and all(os.getpgid(int(pid)) == state['pid'] for pid in owners), 'Port is not owned by this run'
     with urllib.request.urlopen(state['url'], timeout=30) as response:
@@ -71,7 +102,7 @@ def doctor(path):
     sql = "select count(*) from drizzle.__drizzle_migrations; select count(*) from identity_workspaces;"
     result = subprocess.check_output([state['pgbin'] + '/psql', state['database'], '-Atc', sql], text=True).strip().splitlines()
     assert int(result[0]) == state['migrations'], 'Migrations incomplete'
-    result = {'status': 'ready-public', 'url': state['url'], 'pid': state['pid'], 'revision': state['revision'], 'node': state['node_version'], 'migrations': int(result[0]), 'workspace_count': int(result[1]), 'authenticated': False}
+    result = {'status': 'ready-public', 'url': state['url'], 'pid': state['pid'], 'revision': state['revision'], 'node': state['node_version'], 'migrations': int(result[0]), 'workspace_count': int(result[1]), 'authenticated': False, 'brand_refresh': {'enabled': bool(refresh.get('enabled')), 'schedule_mode': refresh.get('schedule_mode')}}
     save(path.parent / 'doctor.json', result)
     print(json.dumps(result))
 
@@ -82,13 +113,14 @@ def launch(path):
     pgbin = os.environ.get('VERIFY_PGBIN', '/opt/homebrew/opt/postgresql@17/bin')
     node = shutil.which(os.environ.get('VERIFY_NODE', 'node'))
     assert node, 'Node not found'
-    state = {'scratch': str(scratch), 'pgbin': pgbin, 'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(), 'node_version': subprocess.check_output([node, '--version'], text=True).strip()}
+    verify_brand_refresh = os.environ.get('VERIFY_BRAND_REFRESH') == '1'
+    state = {'scratch': str(scratch), 'pgbin': pgbin, 'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(), 'node_version': subprocess.check_output([node, '--version'], text=True).strip(), 'brand_refresh': {'enabled': verify_brand_refresh, 'schedule_mode': 'isolated-local-periodic-runner' if verify_brand_refresh else None}}
     save(path, state)
     try:
         # Copy current tracked bytes, including uncommitted tracked edits. No .env or .next.
         files = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
         for name in filter(None, files):
-            if name.startswith('apps/web/public/'):
+            if name.startswith(('apps/web/public/', 'vods_to_process/')):
                 continue
             source = ROOT / name
             if not source.is_file() or any(p in {'.env', '.env.local', 'node_modules', '.next'} for p in Path(name).parts):
@@ -97,6 +129,9 @@ def launch(path):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
         repo = scratch / 'repo'
+        scheduler_target = repo / '.cursor/skills/verify-slowlane/scripts/brand-refresh-scheduler.mjs'
+        if verify_brand_refresh and not scheduler_target.is_file():
+            raise RuntimeError('Brand scheduler helper is not tracked into the disposable checkout')
         for relative in ('node_modules', 'apps/web/node_modules', 'apps/web/public'):
             (repo / relative).symlink_to(ROOT / relative, target_is_directory=True)
         # Load only Clerk configuration. Never copy DB URLs, model keys, or provider credentials.
@@ -118,6 +153,9 @@ def launch(path):
         run([pgbin + '/pg_ctl', '-D', scratch / 'pg', '-l', path.parent / 'postgres.log', '-o', f'-h 127.0.0.1 -p {pgport} -k {scratch}', '-w', 'start'], stdout=subprocess.DEVNULL)
         run([pgbin + '/createdb', '-h', '127.0.0.1', '-p', pgport, 'slowlane_verify'])
         env.update(DATABASE_URL=database, DATABASE_URL_UNPOOLED=database, APP_ORIGIN=state['url'], CLERK_DISABLE_AUTO_PROXY='true', DATASETS_ENABLED='false', INVITATION_DELIVERY='disabled', DATASET_MAX_AI_CALLS='0', NEXT_TELEMETRY_DISABLED='1')
+        if verify_brand_refresh:
+            refresh_token = secrets.token_urlsafe(48)
+            env.update(INTERNAL_JOB_TOKEN=refresh_token, INTERNAL_JOB_SCOPES='brand.jobs.run', BRAND_REFRESH_SCHEDULE_CONFIGURED='true')
         if state['producer_fixtures']:
             fixture_env = {
                 'PUBLISHING_KEYRING_ACTIVE_ID': 'slowlane-verify-fixture-v1',
@@ -159,11 +197,31 @@ def launch(path):
                 raise RuntimeError('Next exited; inspect next.log')
             try:
                 with urllib.request.urlopen(state['url'], timeout=5) as response:
-                    if response.status == 200:
-                        doctor(path)
-                        return
+                    ready = response.status == 200
             except (OSError, TimeoutError):
-                time.sleep(1)
+                ready = False
+            if ready:
+                if verify_brand_refresh:
+                    scheduler_log = (path.parent / 'brand-refresh-scheduler.log').open('w')
+                    try:
+                        scheduler = subprocess.Popen(
+                            [node, str(scheduler_target), str(repo / 'apps/web/scripts/brand-refresh-runner.mjs')],
+                            cwd=repo,
+                            env={**env, 'BRAND_REFRESH_RUNNER_URL': f"{state['url']}/api/internal/brand/refresh-jobs", 'INTERNAL_JOB_TOKEN': refresh_token},
+                            stdout=scheduler_log,
+                            stderr=subprocess.STDOUT,
+                            start_new_session=True,
+                        )
+                    finally:
+                        scheduler_log.close()
+                    state['brand_refresh']['scheduler'] = {'pid': scheduler.pid, 'started': stamp(scheduler.pid)}
+                    save(path, state)
+                    time.sleep(.2)
+                    if scheduler.poll() is not None:
+                        raise RuntimeError('Owned Brand scheduler exited; inspect brand-refresh-scheduler.log')
+                doctor(path)
+                return
+            time.sleep(1)
         raise RuntimeError('Next readiness timed out; inspect next.log')
     except BaseException:
         cleanup(path)

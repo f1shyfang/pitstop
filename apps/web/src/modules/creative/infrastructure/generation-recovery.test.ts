@@ -22,12 +22,16 @@ import type {
 const migrationPath = fileURLToPath(
   new URL("../../../../drizzle/0006_creative.sql", import.meta.url),
 );
+const claimFenceFixturePath = fileURLToPath(
+  new URL("./creative-claim-fence-test.sql", import.meta.url),
+);
 const workspaceId = "00000000-0000-4000-8000-000000000001";
 const actorId = "00000000-0000-4000-8000-000000000002";
 
 async function createDb() {
   const db = new PGlite();
   await db.exec(await readFile(migrationPath, "utf8"));
+  await db.exec(await readFile(claimFenceFixturePath, "utf8"));
   const sql: CreativeSql = {
     async unsafe<T extends Record<string, unknown>>(
       query: string,
