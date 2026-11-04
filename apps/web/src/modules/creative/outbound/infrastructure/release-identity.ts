@@ -3,11 +3,11 @@ export const OUTBOUND_RELEASE_IDENTITY = Object.freeze({
   releaseVersion: "linkedin-outbound-en-v1",
   generationModel: "gpt-5.4-2026-03-05",
   reviewerModel: "gpt-5.4-2026-03-05",
-  generatorVersion: "outbound-grounded-en-v12:d0f0e13987f6a6598b066dbfe5a9e1ec",
-  validatorVersion: "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+  generatorVersion: "outbound-grounded-en-v12:2334886dae89331c5cb934ecee385a50",
+  validatorVersion: "outbound-semantic-en-v7:249e94174d8271e259fbd2734bb4b44b",
   promptVersion: "outbound-grounded-en-v12",
   schemaVersion: "outbound-json-v2-exact-slots",
-  settingsVersion: "outbound-bounded-no-tools-v2",
+  settingsVersion: "outbound-bounded-no-tools-v3",
 } as const);
 
 /** Set true only after the pinned identity passes the complete release gate. */

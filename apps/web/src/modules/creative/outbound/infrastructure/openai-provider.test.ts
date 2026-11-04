@@ -185,13 +185,58 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v12:d0f0e13987f6a6598b066dbfe5a9e1ec",
+      "outbound-grounded-en-v12:2334886dae89331c5cb934ecee385a50",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v7:689dec80678fd71bd3dfa44ba12630f9",
+      "outbound-semantic-en-v7:249e94174d8271e259fbd2734bb4b44b",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
+  });
+  it("dispatches pinned medium generation reasoning while keeping review low", async () => {
+    const model = "gpt-5.4-2026-03-05";
+    const provider = createOutboundOpenAIProvider({
+      apiKey: "synthetic-test-key",
+      generationModel: model,
+      reviewerModel: model,
+    });
+    const input = request();
+    generate.mockResolvedValueOnce({
+      output: {
+        candidates: Array.from({ length: 3 }, () => ({
+          slot: "note",
+          text: "May I share an overview?",
+          factIds: [],
+        })),
+        conflicts: [],
+      },
+      response: { id: "medium-generation" },
+    });
+    expect((await provider.generator.generate(input)).ok).toBe(true);
+    expect(generate.mock.calls[0][0]).toMatchObject({
+      maxRetries: 0,
+      maxOutputTokens: 3000,
+      providerOptions: { openai: { store: false, reasoningEffort: "medium" } },
+    });
+    generate.mockResolvedValueOnce({
+      output: { conflicts: [], findings: [], mappings: [] },
+      response: { id: "low-review" },
+    });
+    const reviewed = await provider.reviewer.review({
+      context: input.context,
+      confirmedFacts: input.context.facts,
+      precedingTexts: [],
+      validatorVersion: outboundValidatorVersion(model),
+      attemptKey: input.attemptKey,
+      deadline: input.deadline,
+      signal: input.signal,
+    });
+    expect(reviewed.ok).toBe(true);
+    expect(generate.mock.calls[1][0]).toMatchObject({
+      maxRetries: 0,
+      maxOutputTokens: 4000,
+      providerOptions: { openai: { store: false, reasoningEffort: "low" } },
+    });
   });
   it("appends the note composer in selective connection-request generation", async () => {
     generate.mockResolvedValue({

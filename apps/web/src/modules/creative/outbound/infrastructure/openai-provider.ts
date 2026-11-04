@@ -19,7 +19,7 @@ import {
 export const OUTBOUND_PROMPT_VERSION = "outbound-grounded-en-v12";
 export const OUTBOUND_SCHEMA_VERSION = "outbound-json-v2-exact-slots";
 export const OUTBOUND_VALIDATOR_VERSION = "outbound-semantic-en-v7";
-export const OUTBOUND_SETTINGS_VERSION = "outbound-bounded-no-tools-v2";
+export const OUTBOUND_SETTINGS_VERSION = "outbound-bounded-no-tools-v3";
 
 const reviewSchemaContract = Object.freeze({
   version: "outbound-review-json-v1-input-bounded",
@@ -184,13 +184,22 @@ function generationShapeForInput(input: {
   });
 }
 
-const settingsFor = (model: string, maxOutputTokens: number) => ({
+const settingsFor = (
+  model: string,
+  maxOutputTokens: number,
+  purpose: "generation" | "review",
+) => ({
+  purpose,
   maxRetries: 0,
   maxOutputTokens,
   timeoutMs: ATTEMPT_TIMEOUT_MS,
   storage: false,
   tools: "none" as const,
-  reasoningEffort: model.startsWith("gpt-5") ? "low" : null,
+  reasoningEffort: model.startsWith("gpt-5")
+    ? purpose === "generation"
+      ? ("medium" as const)
+      : ("low" as const)
+    : null,
 });
 
 function outputError(safeCode: string): Error & { safeCode: string } {
@@ -230,7 +239,11 @@ export function outboundGeneratorVersion(model: string): string {
         outputPolicy: generationOutputPolicy,
         settings: {
           version: OUTBOUND_SETTINGS_VERSION,
-          effective: settingsFor(model, GENERATION_MAX_OUTPUT_TOKENS),
+          effective: settingsFor(
+            model,
+            GENERATION_MAX_OUTPUT_TOKENS,
+            "generation",
+          ),
         },
         policy: "outbound-policy-v1",
       }),
@@ -252,7 +265,7 @@ export function outboundValidatorVersion(model: string): string {
         },
         settings: {
           version: OUTBOUND_SETTINGS_VERSION,
-          effective: settingsFor(model, REVIEW_MAX_OUTPUT_TOKENS),
+          effective: settingsFor(model, REVIEW_MAX_OUTPUT_TOKENS, "review"),
         },
         policy: "outbound-policy-v1",
       }),
@@ -351,6 +364,11 @@ export function createOutboundOpenAIProvider(config: {
             evidence: proof,
           },
         };
+      const settings = settingsFor(
+        config.generationModel,
+        GENERATION_MAX_OUTPUT_TOKENS,
+        "generation",
+      );
       try {
         const result = await generateText({
           model: openai(config.generationModel),
@@ -367,20 +385,17 @@ export function createOutboundOpenAIProvider(config: {
           output: Output.object({
             schema: generationShapeForInput(input),
           }),
-          maxRetries: settingsFor(
-            config.generationModel,
-            GENERATION_MAX_OUTPUT_TOKENS,
-          ).maxRetries,
-          maxOutputTokens: GENERATION_MAX_OUTPUT_TOKENS,
+          maxRetries: settings.maxRetries,
+          maxOutputTokens: settings.maxOutputTokens,
           abortSignal: AbortSignal.any([
             input.signal,
-            AbortSignal.timeout(Math.min(timeout, ATTEMPT_TIMEOUT_MS)),
+            AbortSignal.timeout(Math.min(timeout, settings.timeoutMs)),
           ]),
           providerOptions: {
             openai: {
               store: false,
-              ...(config.generationModel.startsWith("gpt-5")
-                ? { reasoningEffort: "low" as const }
+              ...(settings.reasoningEffort
+                ? { reasoningEffort: settings.reasoningEffort }
                 : {}),
             },
           },
@@ -474,6 +489,11 @@ export function createOutboundOpenAIProvider(config: {
             evidence: proof,
           },
         };
+      const settings = settingsFor(
+        config.reviewerModel,
+        REVIEW_MAX_OUTPUT_TOKENS,
+        "review",
+      );
       try {
         const result = await generateText({
           model: openai(config.reviewerModel),
@@ -489,20 +509,17 @@ export function createOutboundOpenAIProvider(config: {
             precedingTexts: input.precedingTexts,
           }),
           output: Output.object({ schema: reviewShapeForInput(input) }),
-          maxRetries: settingsFor(
-            config.reviewerModel,
-            REVIEW_MAX_OUTPUT_TOKENS,
-          ).maxRetries,
-          maxOutputTokens: REVIEW_MAX_OUTPUT_TOKENS,
+          maxRetries: settings.maxRetries,
+          maxOutputTokens: settings.maxOutputTokens,
           abortSignal: AbortSignal.any([
             input.signal,
-            AbortSignal.timeout(Math.min(timeout, ATTEMPT_TIMEOUT_MS)),
+            AbortSignal.timeout(Math.min(timeout, settings.timeoutMs)),
           ]),
           providerOptions: {
             openai: {
               store: false,
-              ...(config.reviewerModel.startsWith("gpt-5")
-                ? { reasoningEffort: "low" as const }
+              ...(settings.reasoningEffort
+                ? { reasoningEffort: settings.reasoningEffort }
                 : {}),
             },
           },
