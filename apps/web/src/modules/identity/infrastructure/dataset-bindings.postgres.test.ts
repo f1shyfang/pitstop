@@ -7,7 +7,6 @@ import type { Actor } from "@/lib/auth/actor";
 import type { AppDb } from "@/lib/db";
 import { queryInTransaction } from "@/lib/db/query";
 import * as schema from "@/lib/db/schema";
-import { createWorkspaceWithDb } from "../application/core";
 import {
   bindDatasetWorkspaceWithDb,
   resolveDatasetBindingInTransaction,
@@ -15,6 +14,35 @@ import {
 import { userId } from "../domain/ids";
 
 const connection = process.env.TEST_DATABASE_URL_UNPOOLED;
+async function createLegacyWorkspaceFixture(
+  db: AppDb,
+  actor: Actor,
+  name: string,
+) {
+  return db.transaction(async (tx) => {
+    await tx
+      .insert(schema.identityPreferences)
+      .values({ userId: actor.userId })
+      .onConflictDoNothing();
+    const [workspace] = await tx
+      .insert(schema.identityWorkspaces)
+      .values({ name, ownerUserId: actor.userId })
+      .returning({ id: schema.identityWorkspaces.id });
+    await tx.insert(schema.identityMemberships).values({
+      workspaceId: workspace.id,
+      userId: actor.userId,
+    });
+    await tx.insert(schema.identityWorkspacePreferences).values({
+      workspaceId: workspace.id,
+    });
+    await tx.insert(schema.identityMemberPreferences).values({
+      workspaceId: workspace.id,
+      userId: actor.userId,
+    });
+    return workspace;
+  });
+}
+
 describe.skipIf(!connection)(
   "Identity/Dataset bridge on isolated native PostgreSQL",
   () => {
@@ -87,16 +115,14 @@ describe.skipIf(!connection)(
       for (const actor of [owner, member, outsider])
         await client`insert into users(id,clerk_user_id) values (${actor.userId},${actor.clerkUserId})`;
       workspace = (
-        await createWorkspaceWithDb(db, owner, {
-          name: "Identity workspace",
-          operationId: randomUUID(),
-        })
+        await createLegacyWorkspaceFixture(db, owner, "Identity workspace")
       ).id;
       otherWorkspace = (
-        await createWorkspaceWithDb(db, owner, {
-          name: "Another identity workspace",
-          operationId: randomUUID(),
-        })
+        await createLegacyWorkspaceFixture(
+          db,
+          owner,
+          "Another identity workspace",
+        )
       ).id;
       await client`insert into identity_memberships(workspace_id,user_id) values (${workspace},${member.userId})`;
       await client`insert into dataset_workspaces(id,name) values (${dataset},'Existing Dataset'),(${raceDataset},'Race Dataset')`;
@@ -225,18 +251,10 @@ describe.skipIf(!connection)(
       });
     });
     it("serializes competing active bindings using real independent connections", async () => {
-      const third = (
-        await createWorkspaceWithDb(db, owner, {
-          name: "Race one",
-          operationId: randomUUID(),
-        })
-      ).id;
-      const fourth = (
-        await createWorkspaceWithDb(db, owner, {
-          name: "Race two",
-          operationId: randomUUID(),
-        })
-      ).id;
+      const third = (await createLegacyWorkspaceFixture(db, owner, "Race one"))
+        .id;
+      const fourth = (await createLegacyWorkspaceFixture(db, owner, "Race two"))
+        .id;
       let release!: () => void;
       const held = new Promise<void>((resolve) => {
         release = resolve;

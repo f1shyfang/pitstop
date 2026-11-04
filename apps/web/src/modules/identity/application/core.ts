@@ -10,6 +10,7 @@ import type {
 import { IdentityError } from "@/lib/api/errors";
 import { appendAudit } from "@/lib/audit";
 import { type Actor, provisionActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import { type AppDb, getDb } from "@/lib/db";
 import {
   identityMemberPreferences,
@@ -20,6 +21,8 @@ import {
   identityWorkspaces,
   users,
 } from "@/lib/db/schema";
+import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
+import { beginPilotEnrollmentInTransaction } from "@/modules/billing/application/pilot-service";
 import { decodeCursor, encodeCursor } from "@/modules/identity/domain/cursor";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 
@@ -233,14 +236,9 @@ export async function createWorkspaceWithDb(
       "Workspace name must contain 1–80 visible characters.",
     );
   const hash = createHash("sha256").update(normalized).digest("hex");
+  const { pilot } = getPilotStorageComposition();
   return db.transaction(async (tx) => {
-    await tx
-      .insert(identityPreferences)
-      .values({ userId: actor.userId })
-      .onConflictDoNothing();
-    await tx.execute(
-      sql`select user_id from identity_preferences where user_id = ${actor.userId} for update`,
-    );
+    const actorLock = await beginPilotEnrollmentInTransaction(tx, actor);
     const [prior] = await tx
       .select()
       .from(identityOperations)
@@ -314,6 +312,18 @@ export async function createWorkspaceWithDb(
       targetId: ws.id,
       metadata: {},
     });
+    const owner = await requireWorkspaceInTransaction(
+      tx,
+      actor,
+      ws.id,
+      "owner",
+    );
+    await pilot.grantPilotWorkspaceInTransaction(
+      tx,
+      owner,
+      { operationId: input.operationId, source: "workspace_create" },
+      actorLock,
+    );
     return {
       id: ws.id,
       name: ws.name,
