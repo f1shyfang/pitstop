@@ -6,6 +6,10 @@ import {
   brandProviderInputFits,
   providerBrandContext,
 } from "../infrastructure/providers/brand-context";
+import {
+  PINNED_BRAND_REFERENCE_MODEL_KEY,
+  PINNED_BRAND_REFERENCE_MODEL_VERSION,
+} from "../infrastructure/providers/brand-image-reference";
 import type {
   GenerationProvider,
   ProviderJobSnapshot,
@@ -240,7 +244,67 @@ export interface GenerationBillingPort {
   }>;
 }
 
+/** Pilot admission is acquired before credit locks and attached after job insert in one AppTx. */
+export interface GenerationOutputAdmissionPort {
+  prepareInTransaction(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+  }): Promise<void>;
+  holdInTransaction(input: {
+    tx: CreativeTransaction;
+    workspaceId: string;
+    actorId: string;
+    jobId: string;
+  }): Promise<{ reservationId: string; requestedBytes: string }>;
+}
+
+/** The coordinator atomically settles Pilot bytes, original credits, and output visibility. */
+export interface GenerationTerminalSettlementPort {
+  assertHeld(input: {
+    job: GenerationJob;
+    leaseToken: string;
+    claimFence: number;
+  }): Promise<void>;
+  capture(input: {
+    job: GenerationJob;
+    leaseToken: string;
+    claimFence: number;
+  }): Promise<void>;
+  release(input: {
+    job: GenerationJob;
+    leaseToken: string;
+    claimFence: number;
+  }): Promise<void>;
+}
+
 export interface GenerationRepository {
+  recordEvidence?(
+    input: import("../infrastructure/generated-output-terminal-evidence").GenerationReceiptInsert & {
+      leaseToken: string;
+    },
+  ): Promise<{ id: string; receiptHash: string }>;
+  recordTerminalFailure?(input: {
+    evidence: import("../infrastructure/generated-output-terminal-evidence").GenerationReceiptInsert & {
+      leaseToken: string;
+    };
+    errorCode: string;
+  }): Promise<{ id: string; receiptHash: string }>;
+  findEvidence?(input: {
+    workspaceId: string;
+    jobId: string;
+    leaseToken: string;
+    claimFence: number;
+    receiptType: "output_delete_intent" | "output_delete_confirmed";
+    attemptKey: string;
+  }): Promise<{
+    id: string;
+    receiptHash: string;
+    objectKey: string | null;
+    objectVersion: string | null;
+    providerRequestId: string | null;
+    payload: Record<string, unknown>;
+  } | null>;
   findBrandPreparation?(input: {
     tx: CreativeTransaction;
     workspaceId: string;
@@ -484,12 +548,16 @@ export type GenerationJob = {
   outputQuotaKey?: string | null;
   outputQuotaBytes?: number | null;
   outputQuotaState?: string;
+  hasTerminalFailureReceipt?: boolean;
+  /** Monotonically increases for each successful claim/reclaim. */
+  claimFence: number;
 };
 
 export type GenerationWorkItem = {
   id: string;
   workspaceId: string;
   jobId: string;
+  operationKey?: string;
   kind:
     | "reserve"
     | "dispatch"
@@ -509,6 +577,8 @@ export interface OutputMaterializer {
     outputUrls: string[];
     outputQuotaReservationId: string;
     outputQuotaKey: string;
+    maxOutputBytes?: number;
+    existingIntents?: Record<string, Record<string, unknown>>;
     deadlineAt?: number;
     recordIntent(index: number, intent: Record<string, unknown>): Promise<void>;
     recordStored(
@@ -517,6 +587,21 @@ export interface OutputMaterializer {
       objectVersion: string,
     ): Promise<void>;
     recordQuotaState(state: "commit_pending" | "committed"): Promise<void>;
+    terminalEvidence?: {
+      append(input: {
+        receiptType:
+          | "output_put_intent"
+          | "output_put_confirmed"
+          | "output_put_unknown"
+          | "output_put_failed";
+        attemptKey: string;
+        objectKey: string;
+        objectVersion?: string;
+        intentReceiptId?: string;
+        providerRequestId?: string;
+        payload: Record<string, unknown>;
+      }): Promise<{ id: string; receiptHash: string }>;
+    };
   }): Promise<Record<string, unknown>>;
   cleanup?(input: {
     workspaceId: string;
@@ -527,6 +612,28 @@ export interface OutputMaterializer {
     outputQuotaState: string;
     recordIntent(index: number, intent: Record<string, unknown>): Promise<void>;
     recordQuotaState(state: "release_pending" | "released"): Promise<void>;
+    terminalEvidence?: {
+      append(input: {
+        receiptType: "output_delete_intent" | "output_delete_confirmed";
+        attemptKey: string;
+        objectKey: string;
+        objectVersion: string;
+        deleteIntentReceiptId?: string;
+        providerRequestId?: string;
+        payload: Record<string, unknown>;
+      }): Promise<{ id: string; receiptHash: string }>;
+      find(input: {
+        receiptType: "output_delete_intent" | "output_delete_confirmed";
+        attemptKey: string;
+      }): Promise<{
+        id: string;
+        receiptHash: string;
+        objectKey: string | null;
+        objectVersion: string | null;
+        providerRequestId: string | null;
+        payload: Record<string, unknown>;
+      } | null>;
+    };
   }): Promise<void>;
   issueRead?(input: {
     workspaceId: string;
@@ -570,6 +677,7 @@ export function createGenerationService(dependencies: {
   billing: GenerationBillingPort;
   referenceImages?: GenerationReferenceImagePort;
   outputMaterializer?: OutputMaterializer;
+  outputAdmission?: GenerationOutputAdmissionPort;
   now?: () => Date;
 }) {
   const now = dependencies.now ?? (() => new Date());
@@ -699,6 +807,11 @@ export function createGenerationService(dependencies: {
             capabilityVersion: capability.version,
             sources: resolved.authorizedSources,
           });
+        assertPinnedBrandReferenceReady(
+          normalizedRequest,
+          capability.version,
+          referenceImageAllowed,
+        );
         assertBrandProviderMediaSupported(
           resolved.authorizedSources,
           normalizedRequest.brandRef !== undefined,
@@ -812,6 +925,11 @@ export function createGenerationService(dependencies: {
           capabilityVersion: capability.version,
           sources: resolved.authorizedSources,
         });
+      assertPinnedBrandReferenceReady(
+        normalizedRequest,
+        capability.version,
+        referenceImageAllowed,
+      );
       assertBrandProviderMediaSupported(
         resolved.authorizedSources,
         normalizedRequest.brandRef !== undefined,
@@ -1116,6 +1234,11 @@ export function createGenerationService(dependencies: {
         throw new GenerationUnavailableError(
           "Approval requires the current Identity workspace transaction.",
         );
+      await dependencies.outputAdmission?.prepareInTransaction({
+        tx: input.tx,
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+      });
       const requestHash = hashCreativeInput({
         quoteId: input.quoteId,
         approved: true,
@@ -1204,7 +1327,7 @@ export function createGenerationService(dependencies: {
         throw new GenerationUnavailableError(
           "Billing reservation could not be confirmed.",
         );
-      return dependencies.repository.consumeQuoteAndEnqueue({
+      const queued = await dependencies.repository.consumeQuoteAndEnqueue({
         tx: input.tx,
         workspaceId: input.workspaceId,
         actorId: input.actorId,
@@ -1214,6 +1337,14 @@ export function createGenerationService(dependencies: {
         requestHash,
         approvedAt: now(),
       });
+      if (dependencies.outputAdmission)
+        await dependencies.outputAdmission.holdInTransaction({
+          tx: input.tx,
+          workspaceId: input.workspaceId,
+          actorId: input.actorId,
+          jobId: queued.jobId,
+        });
+      return queued;
     },
 
     async getJob(input: {
@@ -1292,6 +1423,22 @@ function canPrepareReferenceImage(
   } catch {
     return false;
   }
+}
+
+function assertPinnedBrandReferenceReady(
+  request: GenerationRequest,
+  capabilityVersion: string,
+  referenceImageAllowed: boolean,
+) {
+  if (
+    request.model === PINNED_BRAND_REFERENCE_MODEL_KEY &&
+    capabilityVersion === PINNED_BRAND_REFERENCE_MODEL_VERSION &&
+    request.operation === "image" &&
+    !referenceImageAllowed
+  )
+    throw new GenerationValidationError(
+      "This pinned Brand image model requires one captured, authorized Brand image.",
+    );
 }
 
 function snapshotHasBrandMedia(snapshot: Record<string, unknown>): boolean {
@@ -1382,6 +1529,7 @@ export function createGenerationRunner(dependencies: {
   repository: GenerationRepository;
   billing: GenerationBillingPort;
   outputQuota?: import("./media-service").MediaQuotaPort;
+  terminalSettlement?: GenerationTerminalSettlementPort;
   access: GenerationAccessPort;
   referenceImages?: GenerationReferenceImagePort;
   providerFor: (job: GenerationJob) => GenerationProvider | null;
@@ -1444,6 +1592,107 @@ export function createGenerationRunner(dependencies: {
         })
       : await dependencies.repository.getJob(work.jobId);
     if (!job) throw new GenerationUnavailableError("Job not found.");
+    if (
+      dependencies.terminalSettlement &&
+      job.hasTerminalFailureReceipt === true &&
+      job.executionState === "failed_definitive" &&
+      ["release_pending", "none"].includes(job.settlementState) &&
+      ["dispatch", "reconcile"].includes(work.kind) &&
+      (work.operationKey === `creative:${job.id}:dispatch` ||
+        work.operationKey === `creative:${job.id}:reconcile:provider` ||
+        work.operationKey === `creative:${job.id}:reconcile:settlement`)
+    )
+      return;
+    const appendEvidence = async (input: {
+      receiptType:
+        | "dispatch_intent"
+        | "provider_observation"
+        | "never_dispatched"
+        | "output_rejected"
+        | "output_put_intent"
+        | "output_put_confirmed"
+        | "output_put_unknown"
+        | "output_put_failed"
+        | "output_delete_intent"
+        | "output_delete_confirmed";
+      payload: Record<string, unknown>;
+      attemptKey?: string;
+      providerKey?: string;
+      providerExternalId?: string;
+      objectKey?: string;
+      providerRequestId?: string;
+      objectVersion?: string;
+      terminalFailureCode?: string;
+    }) => {
+      if (!dependencies.terminalSettlement) return;
+      if (
+        !dependencies.repository.recordEvidence &&
+        !dependencies.repository.recordTerminalFailure
+      )
+        throw new GenerationUnavailableError(
+          "Durable generation evidence is unavailable.",
+        );
+      const evidence = {
+        workspaceId: job.workspaceId,
+        jobId: job.id,
+        leaseToken: token,
+        claimFence: job.claimFence,
+        receiptType: input.receiptType,
+        ...(input.attemptKey ? { attemptKey: input.attemptKey } : {}),
+        ...(input.providerKey ? { providerKey: input.providerKey } : {}),
+        ...(input.receiptType !== "never_dispatched"
+          ? { providerClientRef: job.providerClientRef }
+          : {}),
+        ...(input.providerExternalId
+          ? { providerExternalId: input.providerExternalId }
+          : {}),
+        ...(input.objectKey ? { objectKey: input.objectKey } : {}),
+        ...(input.objectVersion ? { objectVersion: input.objectVersion } : {}),
+        ...(input.providerRequestId
+          ? { providerRequestId: input.providerRequestId }
+          : {}),
+        payload: {
+          workspaceId: job.workspaceId,
+          jobId: job.id,
+          actorId: job.actorId,
+          inputHash: job.inputHash,
+          operation: job.operation,
+          ...input.payload,
+        },
+      };
+      if (
+        input.terminalFailureCode &&
+        dependencies.repository.recordTerminalFailure
+      )
+        return dependencies.repository.recordTerminalFailure({
+          evidence,
+          errorCode: input.terminalFailureCode,
+        });
+      if (input.terminalFailureCode)
+        throw new GenerationUnavailableError(
+          "Atomic terminal failure recording is unavailable.",
+        );
+      if (!dependencies.repository.recordEvidence)
+        throw new GenerationUnavailableError(
+          "Durable generation evidence is unavailable.",
+        );
+      return dependencies.repository.recordEvidence(evidence);
+    };
+    const failBeforeDispatch = async (errorCode: string) => {
+      if (dependencies.terminalSettlement) {
+        await appendEvidence({
+          receiptType: "never_dispatched",
+          payload: { preflightErrorCode: errorCode },
+          terminalFailureCode: errorCode,
+        });
+        return;
+      }
+      await dependencies.repository.markProvider({
+        jobId: job.id,
+        leaseToken: token,
+        state: "failed_definitive",
+      });
+    };
     if (work.kind === "cleanup") {
       if (!dependencies.materializer.cleanup)
         throw new GenerationUnavailableError(
@@ -1469,7 +1718,66 @@ export function createGenerationRunner(dependencies: {
             leaseToken: token,
             state,
           }),
+        ...(dependencies.terminalSettlement
+          ? {
+              terminalEvidence: {
+                append: (receipt: {
+                  receiptType:
+                    | "output_delete_intent"
+                    | "output_delete_confirmed";
+                  attemptKey: string;
+                  objectKey: string;
+                  objectVersion: string;
+                  deleteIntentReceiptId?: string;
+                  providerRequestId?: string;
+                  payload: Record<string, unknown>;
+                }) =>
+                  appendEvidence({
+                    receiptType: receipt.receiptType,
+                    attemptKey: receipt.attemptKey,
+                    objectKey: receipt.objectKey,
+                    objectVersion: receipt.objectVersion,
+                    providerRequestId: receipt.providerRequestId,
+                    payload: {
+                      ...receipt.payload,
+                      ...(receipt.deleteIntentReceiptId
+                        ? {
+                            deleteIntentReceiptId:
+                              receipt.deleteIntentReceiptId,
+                          }
+                        : {}),
+                    },
+                  }).then((result) => {
+                    if (!result)
+                      throw new GenerationUnavailableError(
+                        "Terminal evidence is not enabled.",
+                      );
+                    return result;
+                  }),
+                find: (receipt: {
+                  receiptType:
+                    | "output_delete_intent"
+                    | "output_delete_confirmed";
+                  attemptKey: string;
+                }) => {
+                  if (!dependencies.repository.findEvidence)
+                    throw new GenerationUnavailableError(
+                      "Exact generated-output receipt lookup is unavailable.",
+                    );
+                  return dependencies.repository.findEvidence({
+                    workspaceId: job.workspaceId,
+                    jobId: job.id,
+                    leaseToken: token,
+                    claimFence: job.claimFence,
+                    receiptType: receipt.receiptType,
+                    attemptKey: receipt.attemptKey,
+                  });
+                },
+              },
+            }
+          : {}),
       });
+      if (dependencies.terminalSettlement) await settleRelease(job, token);
       return;
     }
     if (job.executionState === "output_verified") {
@@ -1662,11 +1970,7 @@ export function createGenerationRunner(dependencies: {
       const hasBrandMedia = snapshotHasBrandMedia(job.inputSnapshot);
       let referenceImageJob = false;
       if (firstSubmission && job.runnerAuthority === "reconciliation") {
-        await dependencies.repository.markProvider({
-          jobId: job.id,
-          leaseToken: token,
-          state: "failed_definitive",
-        });
+        await failBeforeDispatch("RECONCILIATION_CANNOT_DISPATCH");
         return;
       }
       if (firstSubmission && hasBrandMedia) {
@@ -1685,11 +1989,7 @@ export function createGenerationRunner(dependencies: {
           },
         );
         if (!referenceImageJob) {
-          await dependencies.repository.markProvider({
-            jobId: job.id,
-            leaseToken: token,
-            state: "failed_definitive",
-          });
+          await failBeforeDispatch("BRAND_REFERENCE_UNSUPPORTED");
           return;
         }
       } else if (!firstSubmission) {
@@ -1703,11 +2003,7 @@ export function createGenerationRunner(dependencies: {
           snapshot: job.inputSnapshot,
         }))
       ) {
-        await dependencies.repository.markProvider({
-          jobId: job.id,
-          leaseToken: token,
-          state: "failed_definitive",
-        });
+        await failBeforeDispatch("ACCESS_REVOKED_BEFORE_DISPATCH");
         return;
       }
       if (
@@ -1716,20 +2012,20 @@ export function createGenerationRunner(dependencies: {
       )
         return;
       const provider = dependencies.providerFor(job);
-      if (!provider)
-        throw new GenerationUnavailableError(
-          "No configured provider supports this operation.",
-        );
+      if (!provider) {
+        if (firstSubmission) await failBeforeDispatch("PROVIDER_UNAVAILABLE");
+        else
+          throw new GenerationUnavailableError(
+            "No configured provider supports this operation.",
+          );
+        return;
+      }
       const request = job.inputSnapshot;
       let referenceImage: ProviderReferenceImage | undefined;
       if (firstSubmission && referenceImageJob) {
         const captured = capturedBrandReferenceIdentity(job.inputSnapshot);
         if (!captured || !dependencies.referenceImages) {
-          await dependencies.repository.markProvider({
-            jobId: job.id,
-            leaseToken: token,
-            state: "failed_definitive",
-          });
+          await failBeforeDispatch("BRAND_REFERENCE_UNAVAILABLE");
           return;
         }
         let materialized: Awaited<
@@ -1741,11 +2037,7 @@ export function createGenerationRunner(dependencies: {
             leaseToken: token,
           });
         } catch {
-          await dependencies.repository.markProvider({
-            jobId: job.id,
-            leaseToken: token,
-            state: "failed_definitive",
-          });
+          await failBeforeDispatch("BRAND_REFERENCE_PREPARATION_FAILED");
           return;
         }
         if (
@@ -1754,11 +2046,7 @@ export function createGenerationRunner(dependencies: {
           materialized.referenceImage.version !== captured.version ||
           materialized.referenceImage.mime !== captured.mime
         ) {
-          await dependencies.repository.markProvider({
-            jobId: job.id,
-            leaseToken: token,
-            state: "failed_definitive",
-          });
+          await failBeforeDispatch("BRAND_REFERENCE_CHANGED");
           return;
         }
         if (
@@ -1768,16 +2056,53 @@ export function createGenerationRunner(dependencies: {
             snapshot: job.inputSnapshot,
           }))
         ) {
-          await dependencies.repository.markProvider({
-            jobId: job.id,
-            leaseToken: token,
-            state: "failed_definitive",
-          });
+          await failBeforeDispatch("BRAND_REFERENCE_ACCESS_REVOKED");
           return;
         }
         referenceImage = materialized.referenceImage;
       }
+      const submitInput = {
+        operation:
+          job.operation === "image" ||
+          job.operation === "persona_base" ||
+          request.modeKey === "ai:image"
+            ? ("image" as const)
+            : ("video" as const),
+        model: String(request.model ?? ""),
+        prompt: String(request.prompt ?? ""),
+        brandContext: providerBrandContext(
+          (request.references as Record<string, unknown> | undefined)?.brand,
+        ),
+        ...(referenceImage ? { brandReferenceImage: referenceImage } : {}),
+        options: (request.options ?? {}) as Record<
+          string,
+          string | number | boolean | null
+        >,
+        clientReference: job.providerClientRef,
+        timeoutMs: remainingProviderBudget(deadlineAt),
+      };
+      if (firstSubmission && dependencies.terminalSettlement) {
+        const preflight = provider.preflight?.(submitInput);
+        if (
+          !preflight?.ok ||
+          preflight.modelVersion !== job.capabilityVersion
+        ) {
+          await failBeforeDispatch(
+            preflight?.errorCode ?? "PREFLIGHT_UNAVAILABLE",
+          );
+          return;
+        }
+      }
       if (firstSubmission) {
+        await appendEvidence({
+          receiptType: "dispatch_intent",
+          providerKey: provider.id,
+          payload: {
+            clientReference: job.providerClientRef,
+            model: String(request.model ?? ""),
+            modelVersion: job.capabilityVersion ?? "",
+          },
+        });
         await dependencies.repository.markProvider({
           jobId: job.id,
           leaseToken: token,
@@ -1787,27 +2112,7 @@ export function createGenerationRunner(dependencies: {
       let snapshot: ProviderJobSnapshot;
       if (firstSubmission) {
         try {
-          snapshot = await provider.submit({
-            operation:
-              job.operation === "image" ||
-              job.operation === "persona_base" ||
-              request.modeKey === "ai:image"
-                ? "image"
-                : "video",
-            model: String(request.model ?? ""),
-            prompt: String(request.prompt ?? ""),
-            brandContext: providerBrandContext(
-              (request.references as Record<string, unknown> | undefined)
-                ?.brand,
-            ),
-            ...(referenceImage ? { brandReferenceImage: referenceImage } : {}),
-            options: (request.options ?? {}) as Record<
-              string,
-              string | number | boolean | null
-            >,
-            clientReference: job.providerClientRef,
-            timeoutMs: remainingProviderBudget(deadlineAt),
-          });
+          snapshot = await provider.submit(submitInput);
         } catch (error) {
           await dependencies.repository.markProvider({
             jobId: job.id,
@@ -1821,7 +2126,73 @@ export function createGenerationRunner(dependencies: {
           job.providerClientRef,
           job.providerExternalId ?? undefined,
           remainingProviderBudget(deadlineAt),
+          {
+            model: String(request.model ?? ""),
+            modelVersion: job.capabilityVersion ?? "",
+          },
         );
+      }
+      let providerObservationReceiptId: string | undefined;
+      if (dependencies.terminalSettlement) {
+        const verified = snapshot.verifiedObservation;
+        if (
+          !verified ||
+          verified.authenticated !== true ||
+          verified.modelVersion !== job.capabilityVersion ||
+          verified.responseId !== snapshot.providerJobId
+        ) {
+          await dependencies.repository.markProvider({
+            jobId: job.id,
+            leaseToken: token,
+            state: "reconciling",
+          });
+          throw new GenerationUnavailableError(
+            "Provider observation is not authenticated for the pinned model.",
+          );
+        }
+        const observationAttemptKey = `provider:${verified.responseId}:${verified.observedAt}`;
+        const providerOutputCount =
+          snapshot.outputCount ?? snapshot.outputUrls.length;
+        const terminalFailureCode =
+          snapshot.status === "failed" || snapshot.status === "canceled"
+            ? "PROVIDER_FAILED"
+            : snapshot.status === "succeeded" &&
+                providerOutputCount === 0 &&
+                snapshot.outputUrls.length === 0
+              ? "PROVIDER_NO_OUTPUT"
+              : undefined;
+        const providerReceipt = await appendEvidence({
+          receiptType: "provider_observation",
+          attemptKey: observationAttemptKey,
+          providerKey: provider.id,
+          providerExternalId: verified.responseId,
+          payload: {
+            authenticated: true,
+            modelVersion: verified.modelVersion,
+            status: snapshot.status,
+            observedAt: verified.observedAt,
+            outputCount: providerOutputCount,
+          },
+          ...(terminalFailureCode ? { terminalFailureCode } : {}),
+        });
+        if (!providerReceipt?.id)
+          throw new GenerationUnavailableError(
+            "Verified provider observation was not durably recorded.",
+          );
+        providerObservationReceiptId = providerReceipt.id;
+        if (terminalFailureCode) return;
+      }
+      if (
+        dependencies.terminalSettlement &&
+        snapshot.status === "succeeded" &&
+        snapshot.verifiedObservation
+      ) {
+        await dependencies.repository.markProvider({
+          jobId: job.id,
+          leaseToken: token,
+          externalId: snapshot.verifiedObservation.responseId,
+          state: "running",
+        });
       }
       if (snapshot.status === "accepted" || snapshot.status === "running") {
         await dependencies.repository.markProvider({
@@ -1855,6 +2226,39 @@ export function createGenerationRunner(dependencies: {
         return;
       }
       if (
+        dependencies.terminalSettlement &&
+        snapshot.status === "succeeded" &&
+        ((snapshot.outputCount ?? snapshot.outputUrls.length) !== 1 ||
+          snapshot.outputUrls.length !== 1)
+      ) {
+        const outputCount = snapshot.outputCount ?? snapshot.outputUrls.length;
+        if (outputCount > 0 || snapshot.outputUrls.length > 0) {
+          await appendEvidence({
+            receiptType: "output_rejected",
+            attemptKey: `rejected:${providerObservationReceiptId}`,
+            providerKey: provider.id,
+            providerExternalId: snapshot.providerJobId,
+            payload: {
+              providerObservationReceiptId,
+              modelVersion: snapshot.verifiedObservation!.modelVersion,
+              outputCount,
+              reasonCode:
+                outputCount === 1 && snapshot.outputUrls.length === 0
+                  ? "OUTPUT_URL_INVALID"
+                  : "OUTPUT_COUNT_INVALID",
+            },
+            terminalFailureCode: "OUTPUT_COUNT_INVALID",
+          });
+        }
+        if (outputCount > 0 || snapshot.outputUrls.length > 0) return;
+        await dependencies.repository.markOutputFailed({
+          jobId: job.id,
+          leaseToken: token,
+          errorCode: "PROVIDER_NO_OUTPUT",
+        });
+        return;
+      }
+      if (
         referenceImageJob &&
         ((snapshot.outputCount ?? snapshot.outputUrls.length) !== 1 ||
           snapshot.outputUrls.length !== 1)
@@ -1881,6 +2285,8 @@ export function createGenerationRunner(dependencies: {
           outputUrls: snapshot.outputUrls,
           outputQuotaReservationId: job.outputQuotaReservationId!,
           outputQuotaKey: job.outputQuotaKey!,
+          maxOutputBytes: job.outputQuotaBytes ?? undefined,
+          existingIntents: job.materializationIntents,
           deadlineAt,
           recordIntent: (index, intent) =>
             dependencies.repository.recordMaterializationIntent({
@@ -1903,9 +2309,68 @@ export function createGenerationRunner(dependencies: {
               leaseToken: token,
               state,
             }),
+          ...(dependencies.terminalSettlement
+            ? {
+                terminalEvidence: {
+                  append: (receipt: {
+                    receiptType:
+                      | "output_put_intent"
+                      | "output_put_confirmed"
+                      | "output_put_unknown"
+                      | "output_put_failed";
+                    attemptKey: string;
+                    objectKey: string;
+                    objectVersion?: string;
+                    intentReceiptId?: string;
+                    providerRequestId?: string;
+                    payload: Record<string, unknown>;
+                  }) =>
+                    appendEvidence({
+                      receiptType: receipt.receiptType,
+                      attemptKey: receipt.attemptKey,
+                      objectKey: receipt.objectKey,
+                      objectVersion: receipt.objectVersion,
+                      providerRequestId: receipt.providerRequestId,
+                      providerKey: provider.id,
+                      payload: {
+                        ...receipt.payload,
+                        ...(receipt.intentReceiptId
+                          ? { intentReceiptId: receipt.intentReceiptId }
+                          : {}),
+                      },
+                    }).then((result) => {
+                      if (!result)
+                        throw new GenerationUnavailableError(
+                          "Terminal evidence is not enabled.",
+                        );
+                      return result;
+                    }),
+                },
+              }
+            : {}),
         });
       } catch (error) {
         if (error instanceof OutputVerificationError) {
+          if (
+            dependencies.terminalSettlement &&
+            snapshot.status === "succeeded" &&
+            providerObservationReceiptId
+          ) {
+            await appendEvidence({
+              receiptType: "output_rejected",
+              terminalFailureCode: error.code,
+              attemptKey: `rejected:${providerObservationReceiptId}`,
+              providerKey: provider.id,
+              providerExternalId: snapshot.providerJobId,
+              payload: {
+                providerObservationReceiptId,
+                modelVersion: snapshot.verifiedObservation!.modelVersion,
+                outputCount: snapshot.outputCount ?? snapshot.outputUrls.length,
+                reasonCode: error.code,
+              },
+            });
+            return;
+          }
           await dependencies.repository.markOutputFailed({
             jobId: job.id,
             leaseToken: token,
@@ -1934,6 +2399,14 @@ export function createGenerationRunner(dependencies: {
   async function settleCapture(job: GenerationJob, token: string) {
     if (!job.reservationId)
       throw new GenerationUnavailableError("Reserved credit is missing.");
+    if (dependencies.terminalSettlement) {
+      await dependencies.terminalSettlement.capture({
+        job,
+        leaseToken: token,
+        claimFence: job.claimFence,
+      });
+      return;
+    }
     const key = `creative:${job.id}:capture`;
     if (job.settlementState === "reconciling") {
       const outcome = await dependencies.billing.lookup({
@@ -1976,6 +2449,14 @@ export function createGenerationRunner(dependencies: {
 
   async function settleRelease(job: GenerationJob, token: string) {
     if (!job.reservationId) return;
+    if (dependencies.terminalSettlement) {
+      await dependencies.terminalSettlement.release({
+        job,
+        leaseToken: token,
+        claimFence: job.claimFence,
+      });
+      return;
+    }
     const key = `creative:${job.id}:release`;
     if (job.settlementState === "reconciling") {
       const outcome = await dependencies.billing.lookup({
@@ -2021,6 +2502,23 @@ export function createGenerationRunner(dependencies: {
     token: string,
     referenceImageJob = false,
   ): Promise<boolean> {
+    if (dependencies.terminalSettlement) {
+      if (
+        job.outputQuotaState !== "reserved" ||
+        !job.outputQuotaReservationId ||
+        !job.outputQuotaKey ||
+        job.outputQuotaBytes == null
+      )
+        throw new GenerationUnavailableError(
+          "Approved Pilot output hold is missing.",
+        );
+      await dependencies.terminalSettlement.assertHeld({
+        job,
+        leaseToken: token,
+        claimFence: job.claimFence,
+      });
+      return true;
+    }
     const quota = dependencies.outputQuota;
     if (!quota)
       throw new GenerationUnavailableError(

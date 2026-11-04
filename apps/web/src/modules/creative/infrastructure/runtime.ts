@@ -1,6 +1,9 @@
 import { formats as studioFormats } from "@/components/fastlane/data";
-import { requireServiceCapability } from "@/lib/jobs/service";
-import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { getDb } from "@/lib/db";
+import {
+  requireServiceCapability,
+  serviceCapabilityForCli,
+} from "@/lib/jobs/service";
 import { createAnnotationService } from "../application/annotations";
 import { createCreativeService } from "../application/creative-service";
 import {
@@ -9,8 +12,10 @@ import {
   type GenerationAccessPort,
   type GenerationBillingPort,
   type GenerationCapabilityPort,
+  type GenerationOutputAdmissionPort,
   type GenerationReferenceImagePort,
   type GenerationRepository,
+  type GenerationTerminalSettlementPort,
   GenerationUnavailableError,
   type OutputMaterializer,
 } from "../application/generation-jobs";
@@ -33,9 +38,12 @@ import { createGenerationHandlers } from "../presentation/generation-handlers";
 import { createCreativeRunnerHandler } from "../presentation/runner-handler";
 import { createScriptHandlers } from "../presentation/script-handlers";
 import { createAppCreativeSql } from "./app-creative-sql";
+import { createBrandReferenceImageMaterializer } from "./brand-reference-image-materializer";
 import { createPostgresGenerationAccess } from "./generation-access";
 import { createGenerationBillingAdapter } from "./generation-billing-adapter";
+import { createGenerationTerminalRuntime } from "./generation-terminal-runtime";
 import { createConfiguredMediaProbe } from "./media/configured-media-probe";
+import { createS3GeneratedOutputStorageFromEnv } from "./media/generated-output-storage";
 import {
   createCreativeMediaQuotaEvidencePort,
   verifyCreativeMediaRecoveryScope,
@@ -50,6 +58,10 @@ import { postgresAnnotationRepository } from "./postgres-annotation-repository";
 import { createPostgresCreativeRepository } from "./postgres-creative-repository";
 import { createPostgresGenerationRepository } from "./postgres-generation-repository";
 import { postgresScriptRepository } from "./postgres-script-repository";
+import {
+  PINNED_BRAND_REFERENCE_MODEL_KEY,
+  PINNED_BRAND_REFERENCE_MODEL_VERSION,
+} from "./providers/brand-image-reference";
 import type { GenerationProvider } from "./providers/contracts";
 import { createReplicateProviderFromEnv } from "./providers/replicate-provider";
 import { sharedCreativeIdentity } from "./shared-identity";
@@ -73,6 +85,8 @@ export function createCreativeRuntime(input: {
   capabilities: GenerationCapabilityPort;
   referenceImages?: GenerationReferenceImagePort;
   billing: GenerationBillingPort;
+  outputAdmission?: GenerationOutputAdmissionPort;
+  terminalSettlement?: GenerationTerminalSettlementPort;
   providerFor: (input: {
     operation: string;
     model: string;
@@ -98,12 +112,14 @@ export function createCreativeRuntime(input: {
     referenceImages: input.referenceImages,
     billing: input.billing,
     outputMaterializer: input.materializer,
+    outputAdmission: input.outputAdmission,
   });
   const runner = createGenerationRunner({
     repository: input.generationRepository,
     access: input.access,
     referenceImages: input.referenceImages,
     billing: input.billing,
+    terminalSettlement: input.terminalSettlement,
     providerFor: (job) =>
       input.providerFor({
         operation: job.operation,
@@ -176,34 +192,85 @@ export function getCreativeRuntime() {
         return null;
       }
     })();
-    const mediaBilling = createBillingConsumerRuntime({
-      ...createCreativeMediaQuotaEvidencePort(),
-      verifyMediaRecoveryScope: verifyCreativeMediaRecoveryScope,
+    const terminalRuntime = createGenerationTerminalRuntime({
+      database: getDb(),
+      capability: () => serviceCapabilityForCli("creative.jobs.run"),
+      billingOptions: {
+        ...createCreativeMediaQuotaEvidencePort(),
+        verifyMediaRecoveryScope: verifyCreativeMediaRecoveryScope,
+      },
     });
-    const outputQuota: MediaQuotaPort | null = null;
+    const mediaBilling = terminalRuntime.billing;
+    const generatedOutputStorage = (() => {
+      try {
+        return createS3GeneratedOutputStorageFromEnv();
+      } catch {
+        return null;
+      }
+    })();
+    const imageReferences =
+      privateStorage && probe
+        ? createBrandReferenceImageMaterializer({
+            sql,
+            storage: privateStorage,
+            probe,
+          })
+        : undefined;
+    const referenceImages: GenerationReferenceImagePort | undefined =
+      imageReferences
+        ? {
+            canPrepare: (preparation) =>
+              imageReferences.canPrepare(preparation),
+            materialize: (claim) =>
+              imageReferences.materialize({
+                ...claim,
+                capability: serviceCapabilityForCli("creative.jobs.run"),
+              }),
+          }
+        : undefined;
     const materializer =
-      privateStorage && probe && outputQuota
+      privateStorage && probe && generatedOutputStorage
         ? createPrivateOutputMaterializer({
             storage: privateStorage,
             probe,
-            quota: outputQuota,
+            generatedOutputStorage,
           })
         : {
             async verifyAndStore() {
               throw new GenerationUnavailableError(
-                "Private output storage is not configured.",
+                "Image generation is not configured for this workspace.",
               );
             },
           };
+    const runnerConfigured = (() => {
+      try {
+        serviceCapabilityForCli("creative.jobs.run");
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+    const terminalConfigured = Boolean(
+      privateStorage &&
+        probe &&
+        generatedOutputStorage &&
+        referenceImages &&
+        runnerConfigured,
+    );
     const providerFor = (input: { operation: string; model: string }) => {
-      const supported = replicate
-        .capabilities()
-        .some(
-          (capability) =>
-            capability.model === input.model &&
-            capability.operation === input.operation,
-        );
-      return supported && privateStorage ? replicate : null;
+      const operation =
+        input.operation === "persona_base" ? "image" : input.operation;
+      const supported =
+        input.model === PINNED_BRAND_REFERENCE_MODEL_KEY &&
+        operation === "image" &&
+        replicate
+          .capabilities()
+          .some(
+            (capability) =>
+              capability.model === input.model &&
+              capability.operation === operation,
+          );
+      return supported && terminalConfigured ? replicate : null;
     };
     activeRuntime = createCreativeRuntime({
       identity: sharedCreativeIdentity,
@@ -214,34 +281,47 @@ export function getCreativeRuntime() {
         async resolve(input) {
           const operation =
             input.operation === "persona_base" ? "image" : input.operation;
+          const boundedImage =
+            operation === "image" &&
+            input.model === PINNED_BRAND_REFERENCE_MODEL_KEY &&
+            input.formatKey === "ai" &&
+            input.modeKey === "ai:image";
           const providerAvailable = replicate
             .capabilities()
             .some(
               (capability) =>
-                capability.operation === operation &&
-                capability.model === input.model,
+                capability.operation === "image" &&
+                capability.model === PINNED_BRAND_REFERENCE_MODEL_KEY,
             );
-          const version =
-            operation === "image"
-              ? (process.env.CREATIVE_REPLICATE_IMAGE_VERSION ?? "unconfigured")
-              : (process.env.CREATIVE_REPLICATE_VIDEO_VERSION ??
-                "unconfigured");
+          const enabled =
+            boundedImage && providerAvailable && terminalConfigured;
           return {
-            enabled: false,
-            version,
-            reason: !providerAvailable
-              ? "No configured provider supports this model."
-              : !privateStorage || !probe
-                ? "Private output storage and validation are not configured."
-                : "Billing, source authorization, and generated-output quota are not configured.",
+            enabled,
+            version: boundedImage
+              ? PINNED_BRAND_REFERENCE_MODEL_VERSION
+              : "unavailable",
+            ...(enabled
+              ? {}
+              : {
+                  reason: boundedImage
+                    ? "Image generation is not configured for this workspace."
+                    : "This generation format is unavailable.",
+                }),
           };
         },
         async list() {
-          const models = replicate.capabilities().map((capability) => ({
-            id: capability.model,
-            label: capability.model,
-            operation: capability.operation,
-          }));
+          const models = replicate
+            .capabilities()
+            .filter(
+              (capability) =>
+                capability.model === PINNED_BRAND_REFERENCE_MODEL_KEY &&
+                capability.operation === "image",
+            )
+            .map((capability) => ({
+              id: capability.model,
+              label: "Brand reference image",
+              operation: capability.operation,
+            }));
           return studioFormats.flatMap((format) => {
             const formatKey = format.slug.split("?")[0];
             const modeKeys =
@@ -255,23 +335,34 @@ export function getCreativeRuntime() {
               const supportedModels = models.filter(
                 (model) => model.operation === operation,
               );
+              const available =
+                terminalConfigured &&
+                formatKey === "ai" &&
+                modeKey === "ai:image" &&
+                supportedModels.length > 0;
               return {
                 formatKey,
                 modeKey,
-                available: false,
-                reason: !supportedModels.length
-                  ? "No generation provider is configured for this operation."
-                  : !privateStorage || !probe
-                    ? "Private output storage and validation are not configured."
-                    : "Billing, source authorization, and generated-output quota are not configured.",
+                available,
+                ...(available
+                  ? {}
+                  : {
+                      reason:
+                        formatKey === "ai" && modeKey === "ai:image"
+                          ? "Image generation is not configured for this workspace."
+                          : "This generation format is unavailable.",
+                    }),
                 models: supportedModels,
-                options: [],
+                options: available ? ["aspectRatio", "seed"] : [],
               };
             });
           });
         },
       },
       billing: createGenerationBillingAdapter(mediaBilling),
+      outputAdmission: terminalRuntime.admission,
+      terminalSettlement: terminalRuntime.settlement,
+      referenceImages,
       providerFor,
       materializer,
       authorizeRunner(request) {

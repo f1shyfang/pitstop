@@ -120,7 +120,7 @@ suite("native Intelligence competitor opening collector", () => {
       await readFile(`${migrationsDirectory}meta/_journal.json`, "utf8"),
     ) as { entries: { tag: string }[] };
     migrationTags = journal.entries.map((entry) => entry.tag);
-    expect(migrationTags).toContain("0020_pilot_competitor_archive_lineage");
+    expect(migrationTags).toContain("0021_pilot_competitor_archive_lineage");
     for (const entry of journal.entries) {
       const text = (
         await readFile(`${migrationsDirectory}${entry.tag}.sql`, "utf8")

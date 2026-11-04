@@ -1,5 +1,5 @@
 {
-  "id": "d1a05bff-7178-459a-b9ad-1d4cd2533176",
+  "id": "754b228e-6e08-495e-8f61-b98182a56754",
   "prevId": "ff307741-496d-473d-af43-a83f3c648972",
   "version": "7",
   "dialect": "postgresql",
@@ -9082,6 +9082,282 @@
       },
       "isRLSEnabled": false
     },
+    "public.creative_generation_receipts": {
+      "name": "creative_generation_receipts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "receipt_type": {
+          "name": "receipt_type",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempt_key": {
+          "name": "attempt_key",
+          "type": "varchar(220)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claim_fence": {
+          "name": "claim_fence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claim_token": {
+          "name": "claim_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_key": {
+          "name": "provider_key",
+          "type": "varchar(80)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_client_ref": {
+          "name": "provider_client_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_external_id": {
+          "name": "provider_external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "object_version": {
+          "name": "object_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_request_id": {
+          "name": "provider_request_id",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "receipt_hash": {
+          "name": "receipt_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "receipt_sequence": {
+          "name": "receipt_sequence",
+          "type": "bigserial",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "creative_generation_receipts_job_type_idx": {
+          "name": "creative_generation_receipts_job_type_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "job_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "receipt_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "creative_generation_receipts_attempt_event_uq": {
+          "name": "creative_generation_receipts_attempt_event_uq",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "job_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "receipt_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "attempt_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"creative_generation_receipts\".\"attempt_key\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "creative_generation_receipts_dispatch_exclusion_uq": {
+          "name": "creative_generation_receipts_dispatch_exclusion_uq",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "job_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "receipt_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"creative_generation_receipts\".\"receipt_type\" IN ('dispatch_intent','never_dispatched')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "creative_generation_receipts_job_fk": {
+          "name": "creative_generation_receipts_job_fk",
+          "tableFrom": "creative_generation_receipts",
+          "tableTo": "creative_jobs",
+          "columnsFrom": ["workspace_id", "job_id"],
+          "columnsTo": ["workspace_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "creative_generation_receipts_workspace_id_uq": {
+          "name": "creative_generation_receipts_workspace_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "id"]
+        },
+        "creative_generation_receipts_scope_id_uq": {
+          "name": "creative_generation_receipts_scope_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "job_id", "id"]
+        },
+        "creative_generation_receipts_receipt_sequence_key": {
+          "name": "creative_generation_receipts_receipt_sequence_key",
+          "nullsNotDistinct": false,
+          "columns": ["receipt_sequence"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "creative_generation_receipts_type_check": {
+          "name": "creative_generation_receipts_type_check",
+          "value": "\"creative_generation_receipts\".\"receipt_type\" IN ('dispatch_intent','provider_observation','never_dispatched','output_rejected','output_put_intent','output_put_confirmed','output_put_failed','output_put_unknown','output_delete_intent','output_delete_confirmed','terminal_proof')"
+        },
+        "creative_generation_receipts_fence_check": {
+          "name": "creative_generation_receipts_fence_check",
+          "value": "\"creative_generation_receipts\".\"claim_fence\" > 0"
+        },
+        "creative_generation_receipts_hash_check": {
+          "name": "creative_generation_receipts_hash_check",
+          "value": "\"creative_generation_receipts\".\"receipt_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "creative_generation_receipts_payload_check": {
+          "name": "creative_generation_receipts_payload_check",
+          "value": "jsonb_typeof(\"creative_generation_receipts\".\"payload\") = 'object'"
+        },
+        "creative_generation_receipts_never_dispatched_check": {
+          "name": "creative_generation_receipts_never_dispatched_check",
+          "value": "\"creative_generation_receipts\".\"receipt_type\" <> 'never_dispatched' OR (\"creative_generation_receipts\".\"provider_key\" IS NULL AND \"creative_generation_receipts\".\"provider_client_ref\" IS NULL AND \"creative_generation_receipts\".\"provider_external_id\" IS NULL AND \"creative_generation_receipts\".\"attempt_key\" IS NULL)"
+        },
+        "creative_generation_receipts_attempt_check": {
+          "name": "creative_generation_receipts_attempt_check",
+          "value": "\"creative_generation_receipts\".\"receipt_type\" NOT IN ('output_rejected','output_put_intent','output_put_confirmed','output_put_failed','output_put_unknown','output_delete_intent','output_delete_confirmed','provider_observation') OR (\"creative_generation_receipts\".\"attempt_key\" IS NOT NULL AND length(\"creative_generation_receipts\".\"attempt_key\") BETWEEN 1 AND 220)"
+        },
+        "creative_generation_receipts_provider_observation_check": {
+          "name": "creative_generation_receipts_provider_observation_check",
+          "value": "\"creative_generation_receipts\".\"receipt_type\" <> 'provider_observation' OR (\"creative_generation_receipts\".\"provider_key\" IS NOT NULL AND \"creative_generation_receipts\".\"provider_client_ref\" IS NOT NULL AND \"creative_generation_receipts\".\"provider_external_id\" IS NOT NULL)"
+        },
+        "creative_generation_receipts_output_rejected_check": {
+          "name": "creative_generation_receipts_output_rejected_check",
+          "value": "\"creative_generation_receipts\".\"receipt_type\" <> 'output_rejected' OR (\"creative_generation_receipts\".\"provider_key\" IS NOT NULL AND \"creative_generation_receipts\".\"provider_client_ref\" IS NOT NULL AND \"creative_generation_receipts\".\"provider_external_id\" IS NOT NULL AND \"creative_generation_receipts\".\"attempt_key\" IS NOT NULL)"
+        },
+        "creative_generation_receipts_terminal_attempt_check": {
+          "name": "creative_generation_receipts_terminal_attempt_check",
+          "value": "\"creative_generation_receipts\".\"receipt_type\" <> 'terminal_proof' OR \"creative_generation_receipts\".\"attempt_key\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.creative_job_events": {
       "name": "creative_job_events",
       "schema": "",
@@ -9321,6 +9597,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "claim_fence": {
+          "name": "claim_fence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "attempts": {
           "name": "attempts",
           "type": "integer",
@@ -9447,6 +9730,14 @@
           "name": "creative_jobs_result_check",
           "value": "(\"creative_jobs\".\"execution_state\" = 'output_verified') = (\"creative_jobs\".\"result_manifest\" IS NOT NULL)"
         },
+        "creative_jobs_claim_fence_check": {
+          "name": "creative_jobs_claim_fence_check",
+          "value": "\"creative_jobs\".\"claim_fence\" >= 0"
+        },
+        "creative_jobs_lease_pair_check": {
+          "name": "creative_jobs_lease_pair_check",
+          "value": "(\"creative_jobs\".\"lease_token\" IS NULL) = (\"creative_jobs\".\"lease_until\" IS NULL)"
+        },
         "creative_jobs_materialization_intents_check": {
           "name": "creative_jobs_materialization_intents_check",
           "value": "jsonb_typeof(\"creative_jobs\".\"materialization_intents\") = 'object'"
@@ -9548,7 +9839,7 @@
         },
         "quota_ledger_family": {
           "name": "quota_ledger_family",
-          "type": "varchar(8)",
+          "type": "varchar(16)",
           "primaryKey": false,
           "notNull": false
         },
@@ -9769,7 +10060,7 @@
       "checkConstraints": {
         "creative_media_quota_ledger_family_check": {
           "name": "creative_media_quota_ledger_family_check",
-          "value": "\"creative_media\".\"quota_ledger_family\" IS NULL OR \"creative_media\".\"quota_ledger_family\" IN ('legacy', 'pilot')"
+          "value": "\"creative_media\".\"quota_ledger_family\" IS NULL OR \"creative_media\".\"quota_ledger_family\" IN ('legacy', 'pilot', 'generated')"
         },
         "creative_media_context_check": {
           "name": "creative_media_context_check",
@@ -9777,7 +10068,7 @@
         },
         "creative_media_generated_output_check": {
           "name": "creative_media_generated_output_check",
-          "value": "\"creative_media\".\"context\" <> 'generated_output' OR (\"creative_media\".\"source_job_id\" IS NOT NULL AND \"creative_media\".\"reservation_id\" IS NOT NULL AND \"creative_media\".\"quota_state\" = 'committed')"
+          "value": "\"creative_media\".\"context\" <> 'generated_output' OR (\"creative_media\".\"source_job_id\" IS NOT NULL AND \"creative_media\".\"reservation_id\" IS NOT NULL AND ((\"creative_media\".\"quota_state\" = 'committed' AND \"creative_media\".\"status\" = 'ready') OR (\"creative_media\".\"quota_state\" = 'deleted' AND \"creative_media\".\"status\" = 'archived')))"
         },
         "creative_media_byte_size_check": {
           "name": "creative_media_byte_size_check",
@@ -21095,6 +21386,508 @@
       },
       "isRLSEnabled": false
     },
+    "public.billing_pilot_generated_output_allocations": {
+      "name": "billing_pilot_generated_output_allocations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input_hash": {
+          "name": "input_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operation": {
+          "name": "operation",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_bytes": {
+          "name": "requested_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actual_bytes": {
+          "name": "actual_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "state": {
+          "name": "state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "binding_hash": {
+          "name": "binding_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "current_effect_id": {
+          "name": "current_effect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_generated_output_allocations_job_fk": {
+          "name": "billing_pilot_generated_output_allocations_job_fk",
+          "tableFrom": "billing_pilot_generated_output_allocations",
+          "tableTo": "creative_jobs",
+          "columnsFrom": ["workspace_id", "job_id"],
+          "columnsTo": ["workspace_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_allocations_grant_fk": {
+          "name": "billing_pilot_generated_output_allocations_grant_fk",
+          "tableFrom": "billing_pilot_generated_output_allocations",
+          "tableTo": "billing_pilot_grants",
+          "columnsFrom": ["grant_id", "workspace_id"],
+          "columnsTo": ["id", "workspace_id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_allocations_reservation_fk": {
+          "name": "billing_pilot_generated_output_allocations_reservation_fk",
+          "tableFrom": "billing_pilot_generated_output_allocations",
+          "tableTo": "billing_pilot_reservations",
+          "columnsFrom": ["reservation_id", "workspace_id", "grant_id"],
+          "columnsTo": ["id", "workspace_id", "grant_id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_allocations_actor_fk": {
+          "name": "billing_pilot_generated_output_allocations_actor_fk",
+          "tableFrom": "billing_pilot_generated_output_allocations",
+          "tableTo": "users",
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_current_effect_fk": {
+          "name": "billing_pilot_generated_output_current_effect_fk",
+          "tableFrom": "billing_pilot_generated_output_allocations",
+          "tableTo": "billing_pilot_generated_output_effects",
+          "columnsFrom": ["id", "current_effect_id"],
+          "columnsTo": ["allocation_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_pilot_generated_output_allocations_reservation_uq": {
+          "name": "billing_pilot_generated_output_allocations_reservation_uq",
+          "nullsNotDistinct": false,
+          "columns": ["reservation_id"]
+        },
+        "billing_pilot_generated_output_allocations_job_uq": {
+          "name": "billing_pilot_generated_output_allocations_job_uq",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "grant_id", "job_id"]
+        },
+        "billing_pilot_generated_output_allocations_scope_uq": {
+          "name": "billing_pilot_generated_output_allocations_scope_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "reservation_id",
+            "workspace_id",
+            "grant_id",
+            "job_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_generated_output_allocations_terminal_state_check": {
+          "name": "billing_pilot_generated_output_allocations_terminal_state_check",
+          "value": "(\"billing_pilot_generated_output_allocations\".\"state\"='held' AND \"billing_pilot_generated_output_allocations\".\"actual_bytes\" IS NULL) OR (\"billing_pilot_generated_output_allocations\".\"state\"='used' AND \"billing_pilot_generated_output_allocations\".\"actual_bytes\" BETWEEN 1 AND \"billing_pilot_generated_output_allocations\".\"requested_bytes\") OR (\"billing_pilot_generated_output_allocations\".\"state\"='released' AND (\"billing_pilot_generated_output_allocations\".\"actual_bytes\" IS NULL OR \"billing_pilot_generated_output_allocations\".\"actual_bytes\" BETWEEN 1 AND \"billing_pilot_generated_output_allocations\".\"requested_bytes\"))"
+        },
+        "billing_pilot_generated_output_allocations_bounds_check": {
+          "name": "billing_pilot_generated_output_allocations_bounds_check",
+          "value": "\"billing_pilot_generated_output_allocations\".\"input_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_allocations\".\"binding_hash\" ~ '^[0-9a-f]{64}$' AND ((\"billing_pilot_generated_output_allocations\".\"operation\" IN ('image','persona_base') AND \"billing_pilot_generated_output_allocations\".\"requested_bytes\"=10485760) OR (\"billing_pilot_generated_output_allocations\".\"operation\"='video' AND \"billing_pilot_generated_output_allocations\".\"requested_bytes\"=52428800)) AND (\"billing_pilot_generated_output_allocations\".\"actual_bytes\" IS NULL OR \"billing_pilot_generated_output_allocations\".\"actual_bytes\" BETWEEN 1 AND \"billing_pilot_generated_output_allocations\".\"requested_bytes\") AND \"billing_pilot_generated_output_allocations\".\"state\" IN ('held','used','released') AND \"billing_pilot_generated_output_allocations\".\"version\" BETWEEN 0 AND 9000000000000000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_pilot_generated_output_effects": {
+      "name": "billing_pilot_generated_output_effects",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "allocation_id": {
+          "name": "allocation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input_hash": {
+          "name": "input_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operation": {
+          "name": "operation",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before_state": {
+          "name": "before_state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after_state": {
+          "name": "after_state",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_bytes": {
+          "name": "requested_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actual_bytes": {
+          "name": "actual_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "binding_hash": {
+          "name": "binding_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "object_version": {
+          "name": "object_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checksum_sha256": {
+          "name": "checksum_sha256",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "output_effect_id": {
+          "name": "output_effect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "no_output_effect_id": {
+          "name": "no_output_effect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deletion_effect_id": {
+          "name": "deletion_effect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_request_id": {
+          "name": "provider_request_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "terminal_receipt_id": {
+          "name": "terminal_receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "terminal_receipt_hash": {
+          "name": "terminal_receipt_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "job_claim_token": {
+          "name": "job_claim_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "evidence_revision": {
+          "name": "evidence_revision",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_fence": {
+          "name": "job_fence",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "previous_effect_id": {
+          "name": "previous_effect_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_version": {
+          "name": "previous_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "audit_id": {
+          "name": "audit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result_hash": {
+          "name": "result_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_pilot_generated_output_effects_allocation_fk": {
+          "name": "billing_pilot_generated_output_effects_allocation_fk",
+          "tableFrom": "billing_pilot_generated_output_effects",
+          "tableTo": "billing_pilot_generated_output_allocations",
+          "columnsFrom": [
+            "allocation_id",
+            "reservation_id",
+            "workspace_id",
+            "grant_id",
+            "job_id"
+          ],
+          "columnsTo": [
+            "id",
+            "reservation_id",
+            "workspace_id",
+            "grant_id",
+            "job_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_effects_actor_fk": {
+          "name": "billing_pilot_generated_output_effects_actor_fk",
+          "tableFrom": "billing_pilot_generated_output_effects",
+          "tableTo": "users",
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_effects_audit_fk": {
+          "name": "billing_pilot_generated_output_effects_audit_fk",
+          "tableFrom": "billing_pilot_generated_output_effects",
+          "tableTo": "identity_audit_events",
+          "columnsFrom": ["audit_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_effects_predecessor_fk": {
+          "name": "billing_pilot_generated_output_effects_predecessor_fk",
+          "tableFrom": "billing_pilot_generated_output_effects",
+          "tableTo": "billing_pilot_generated_output_effects",
+          "columnsFrom": ["previous_effect_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_terminal_receipt_fk": {
+          "name": "billing_pilot_generated_output_terminal_receipt_fk",
+          "tableFrom": "billing_pilot_generated_output_effects",
+          "tableTo": "creative_generation_receipts",
+          "columnsFrom": ["workspace_id", "job_id", "terminal_receipt_id"],
+          "columnsTo": ["workspace_id", "job_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_source_receipt_fk": {
+          "name": "billing_pilot_generated_output_source_receipt_fk",
+          "tableFrom": "billing_pilot_generated_output_effects",
+          "tableTo": "creative_generation_receipts",
+          "columnsFrom": ["workspace_id", "job_id", "output_effect_id"],
+          "columnsTo": ["workspace_id", "job_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_no_output_receipt_fk": {
+          "name": "billing_pilot_generated_output_no_output_receipt_fk",
+          "tableFrom": "billing_pilot_generated_output_effects",
+          "tableTo": "creative_generation_receipts",
+          "columnsFrom": ["workspace_id", "job_id", "no_output_effect_id"],
+          "columnsTo": ["workspace_id", "job_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "billing_pilot_generated_output_delete_receipt_fk": {
+          "name": "billing_pilot_generated_output_delete_receipt_fk",
+          "tableFrom": "billing_pilot_generated_output_effects",
+          "tableTo": "creative_generation_receipts",
+          "columnsFrom": ["workspace_id", "job_id", "deletion_effect_id"],
+          "columnsTo": ["workspace_id", "job_id", "id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_pilot_generated_output_effects_kind_uq": {
+          "name": "billing_pilot_generated_output_effects_kind_uq",
+          "nullsNotDistinct": false,
+          "columns": ["allocation_id", "kind"]
+        },
+        "billing_pilot_generated_output_effects_audit_uq": {
+          "name": "billing_pilot_generated_output_effects_audit_uq",
+          "nullsNotDistinct": false,
+          "columns": ["audit_id"]
+        },
+        "billing_pilot_generated_output_effects_allocation_id_uq": {
+          "name": "billing_pilot_generated_output_effects_allocation_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["allocation_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_pilot_generated_output_effects_transition_check": {
+          "name": "billing_pilot_generated_output_effects_transition_check",
+          "value": "(\"billing_pilot_generated_output_effects\".\"kind\"='hold' AND \"billing_pilot_generated_output_effects\".\"before_state\" IS NULL AND \"billing_pilot_generated_output_effects\".\"after_state\"='held' AND \"billing_pilot_generated_output_effects\".\"actual_bytes\" IS NULL AND \"billing_pilot_generated_output_effects\".\"object_key\" IS NULL AND \"billing_pilot_generated_output_effects\".\"object_version\" IS NULL AND \"billing_pilot_generated_output_effects\".\"checksum_sha256\" IS NULL AND \"billing_pilot_generated_output_effects\".\"output_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"no_output_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"deletion_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"provider_request_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"previous_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"previous_version\"=0 AND \"billing_pilot_generated_output_effects\".\"terminal_receipt_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"terminal_receipt_hash\" IS NULL AND \"billing_pilot_generated_output_effects\".\"job_claim_token\" IS NULL) OR (\"billing_pilot_generated_output_effects\".\"kind\"='capture' AND \"billing_pilot_generated_output_effects\".\"before_state\"='held' AND \"billing_pilot_generated_output_effects\".\"after_state\"='used' AND \"billing_pilot_generated_output_effects\".\"actual_bytes\" BETWEEN 1 AND \"billing_pilot_generated_output_effects\".\"requested_bytes\" AND \"billing_pilot_generated_output_effects\".\"object_key\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"object_key\"<>'' AND \"billing_pilot_generated_output_effects\".\"object_version\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"object_version\"<>'' AND \"billing_pilot_generated_output_effects\".\"checksum_sha256\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_effects\".\"output_effect_id\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"no_output_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"provider_request_id\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"terminal_receipt_id\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"terminal_receipt_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_effects\".\"job_claim_token\" IS NOT NULL) OR (\"billing_pilot_generated_output_effects\".\"kind\"='release_held' AND \"billing_pilot_generated_output_effects\".\"before_state\"='held' AND \"billing_pilot_generated_output_effects\".\"after_state\"='released' AND \"billing_pilot_generated_output_effects\".\"actual_bytes\" IS NULL AND \"billing_pilot_generated_output_effects\".\"no_output_effect_id\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"output_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"terminal_receipt_id\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"terminal_receipt_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_effects\".\"job_claim_token\" IS NOT NULL) OR (\"billing_pilot_generated_output_effects\".\"kind\"='release_used' AND \"billing_pilot_generated_output_effects\".\"before_state\"='used' AND \"billing_pilot_generated_output_effects\".\"after_state\"='released' AND \"billing_pilot_generated_output_effects\".\"actual_bytes\" BETWEEN 1 AND \"billing_pilot_generated_output_effects\".\"requested_bytes\" AND \"billing_pilot_generated_output_effects\".\"object_key\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"object_key\"<>'' AND \"billing_pilot_generated_output_effects\".\"object_version\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"object_version\"<>'' AND \"billing_pilot_generated_output_effects\".\"checksum_sha256\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_effects\".\"deletion_effect_id\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"output_effect_id\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"no_output_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"terminal_receipt_id\" IS NOT NULL AND \"billing_pilot_generated_output_effects\".\"terminal_receipt_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_effects\".\"job_claim_token\" IS NOT NULL)"
+        },
+        "billing_pilot_generated_output_effects_job_fence_check": {
+          "name": "billing_pilot_generated_output_effects_job_fence_check",
+          "value": "(\"billing_pilot_generated_output_effects\".\"kind\"='hold' AND \"billing_pilot_generated_output_effects\".\"job_fence\"=0 AND \"billing_pilot_generated_output_effects\".\"previous_version\"=0) OR (\"billing_pilot_generated_output_effects\".\"kind\"<>'hold' AND \"billing_pilot_generated_output_effects\".\"job_fence\" BETWEEN 1 AND 9000000000000000 AND \"billing_pilot_generated_output_effects\".\"previous_version\">=1)"
+        },
+        "billing_pilot_generated_output_effects_binding_check": {
+          "name": "billing_pilot_generated_output_effects_binding_check",
+          "value": "\"billing_pilot_generated_output_effects\".\"input_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_effects\".\"binding_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_effects\".\"result_hash\" ~ '^[0-9a-f]{64}$' AND ((\"billing_pilot_generated_output_effects\".\"operation\" IN ('image','persona_base') AND \"billing_pilot_generated_output_effects\".\"requested_bytes\"=10485760) OR (\"billing_pilot_generated_output_effects\".\"operation\"='video' AND \"billing_pilot_generated_output_effects\".\"requested_bytes\"=52428800)) AND ((\"billing_pilot_generated_output_effects\".\"operation\" IN ('image','persona_base') AND (\"billing_pilot_generated_output_effects\".\"object_key\" IS NULL OR \"billing_pilot_generated_output_effects\".\"object_key\"<>'') AND (\"billing_pilot_generated_output_effects\".\"checksum_sha256\" IS NULL OR \"billing_pilot_generated_output_effects\".\"checksum_sha256\" ~ '^[0-9a-f]{64}$')) OR \"billing_pilot_generated_output_effects\".\"operation\"='video')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.billing_pilot_grants": {
       "name": "billing_pilot_grants",
       "schema": "",
@@ -24132,458 +24925,6 @@
         "provisioning_units_state": {
           "name": "provisioning_units_state",
           "value": "\"provisioning_units\".\"state\" in ('available', 'reserved', 'delivered', 'quarantined', 'retired')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.billing_pilot_generated_output_allocations": {
-      "name": "billing_pilot_generated_output_allocations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "reservation_id": {
-          "name": "reservation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "input_hash": {
-          "name": "input_hash",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "operation": {
-          "name": "operation",
-          "type": "varchar(24)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requested_bytes": {
-          "name": "requested_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actual_bytes": {
-          "name": "actual_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "binding_hash": {
-          "name": "binding_hash",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "current_effect_id": {
-          "name": "current_effect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "version": {
-          "name": "version",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "0"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "billing_pilot_generated_output_allocations_job_fk": {
-          "name": "billing_pilot_generated_output_allocations_job_fk",
-          "tableFrom": "billing_pilot_generated_output_allocations",
-          "tableTo": "creative_jobs",
-          "columnsFrom": ["workspace_id", "job_id"],
-          "columnsTo": ["workspace_id", "id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "billing_pilot_generated_output_allocations_grant_fk": {
-          "name": "billing_pilot_generated_output_allocations_grant_fk",
-          "tableFrom": "billing_pilot_generated_output_allocations",
-          "tableTo": "billing_pilot_grants",
-          "columnsFrom": ["grant_id", "workspace_id"],
-          "columnsTo": ["id", "workspace_id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "billing_pilot_generated_output_allocations_reservation_fk": {
-          "name": "billing_pilot_generated_output_allocations_reservation_fk",
-          "tableFrom": "billing_pilot_generated_output_allocations",
-          "tableTo": "billing_pilot_reservations",
-          "columnsFrom": ["reservation_id", "workspace_id", "grant_id"],
-          "columnsTo": ["id", "workspace_id", "grant_id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "billing_pilot_generated_output_allocations_actor_fk": {
-          "name": "billing_pilot_generated_output_allocations_actor_fk",
-          "tableFrom": "billing_pilot_generated_output_allocations",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "billing_pilot_generated_output_current_effect_fk": {
-          "name": "billing_pilot_generated_output_current_effect_fk",
-          "tableFrom": "billing_pilot_generated_output_allocations",
-          "tableTo": "billing_pilot_generated_output_effects",
-          "columnsFrom": ["id", "current_effect_id"],
-          "columnsTo": ["allocation_id", "id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "billing_pilot_generated_output_allocations_reservation_uq": {
-          "name": "billing_pilot_generated_output_allocations_reservation_uq",
-          "nullsNotDistinct": false,
-          "columns": ["reservation_id"]
-        },
-        "billing_pilot_generated_output_allocations_job_uq": {
-          "name": "billing_pilot_generated_output_allocations_job_uq",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "grant_id", "job_id"]
-        },
-        "billing_pilot_generated_output_allocations_scope_uq": {
-          "name": "billing_pilot_generated_output_allocations_scope_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "reservation_id",
-            "workspace_id",
-            "grant_id",
-            "job_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "billing_pilot_generated_output_allocations_hold_only_check": {
-          "name": "billing_pilot_generated_output_allocations_hold_only_check",
-          "value": "\"billing_pilot_generated_output_allocations\".\"state\"='held' AND \"billing_pilot_generated_output_allocations\".\"actual_bytes\" IS NULL"
-        },
-        "billing_pilot_generated_output_allocations_bounds_check": {
-          "name": "billing_pilot_generated_output_allocations_bounds_check",
-          "value": "\"billing_pilot_generated_output_allocations\".\"input_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_allocations\".\"binding_hash\" ~ '^[0-9a-f]{64}$' AND ((\"billing_pilot_generated_output_allocations\".\"operation\" IN ('image','persona_base') AND \"billing_pilot_generated_output_allocations\".\"requested_bytes\"=10485760) OR (\"billing_pilot_generated_output_allocations\".\"operation\"='video' AND \"billing_pilot_generated_output_allocations\".\"requested_bytes\"=52428800)) AND (\"billing_pilot_generated_output_allocations\".\"actual_bytes\" IS NULL OR \"billing_pilot_generated_output_allocations\".\"actual_bytes\" BETWEEN 1 AND \"billing_pilot_generated_output_allocations\".\"requested_bytes\") AND \"billing_pilot_generated_output_allocations\".\"state\" IN ('held','used','released') AND \"billing_pilot_generated_output_allocations\".\"version\" BETWEEN 0 AND 9000000000000000"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.billing_pilot_generated_output_effects": {
-      "name": "billing_pilot_generated_output_effects",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "allocation_id": {
-          "name": "allocation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reservation_id": {
-          "name": "reservation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "grant_id": {
-          "name": "grant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "input_hash": {
-          "name": "input_hash",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "operation": {
-          "name": "operation",
-          "type": "varchar(24)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "before_state": {
-          "name": "before_state",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "after_state": {
-          "name": "after_state",
-          "type": "varchar(16)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requested_bytes": {
-          "name": "requested_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actual_bytes": {
-          "name": "actual_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "binding_hash": {
-          "name": "binding_hash",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "object_key": {
-          "name": "object_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "object_version": {
-          "name": "object_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checksum_sha256": {
-          "name": "checksum_sha256",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "output_effect_id": {
-          "name": "output_effect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "no_output_effect_id": {
-          "name": "no_output_effect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deletion_effect_id": {
-          "name": "deletion_effect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "provider_request_id": {
-          "name": "provider_request_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "evidence_revision": {
-          "name": "evidence_revision",
-          "type": "varchar(128)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "job_fence": {
-          "name": "job_fence",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "previous_effect_id": {
-          "name": "previous_effect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "previous_version": {
-          "name": "previous_version",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "audit_id": {
-          "name": "audit_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "result_hash": {
-          "name": "result_hash",
-          "type": "varchar(64)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "billing_pilot_generated_output_effects_allocation_fk": {
-          "name": "billing_pilot_generated_output_effects_allocation_fk",
-          "tableFrom": "billing_pilot_generated_output_effects",
-          "tableTo": "billing_pilot_generated_output_allocations",
-          "columnsFrom": [
-            "allocation_id",
-            "reservation_id",
-            "workspace_id",
-            "grant_id",
-            "job_id"
-          ],
-          "columnsTo": [
-            "id",
-            "reservation_id",
-            "workspace_id",
-            "grant_id",
-            "job_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "billing_pilot_generated_output_effects_actor_fk": {
-          "name": "billing_pilot_generated_output_effects_actor_fk",
-          "tableFrom": "billing_pilot_generated_output_effects",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "billing_pilot_generated_output_effects_audit_fk": {
-          "name": "billing_pilot_generated_output_effects_audit_fk",
-          "tableFrom": "billing_pilot_generated_output_effects",
-          "tableTo": "identity_audit_events",
-          "columnsFrom": ["audit_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "billing_pilot_generated_output_effects_predecessor_fk": {
-          "name": "billing_pilot_generated_output_effects_predecessor_fk",
-          "tableFrom": "billing_pilot_generated_output_effects",
-          "tableTo": "billing_pilot_generated_output_effects",
-          "columnsFrom": ["previous_effect_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "billing_pilot_generated_output_effects_kind_uq": {
-          "name": "billing_pilot_generated_output_effects_kind_uq",
-          "nullsNotDistinct": false,
-          "columns": ["allocation_id", "kind"]
-        },
-        "billing_pilot_generated_output_effects_audit_uq": {
-          "name": "billing_pilot_generated_output_effects_audit_uq",
-          "nullsNotDistinct": false,
-          "columns": ["audit_id"]
-        },
-        "billing_pilot_generated_output_effects_allocation_id_uq": {
-          "name": "billing_pilot_generated_output_effects_allocation_id_uq",
-          "nullsNotDistinct": false,
-          "columns": ["allocation_id", "id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "billing_pilot_generated_output_effects_hold_only_check": {
-          "name": "billing_pilot_generated_output_effects_hold_only_check",
-          "value": "\"billing_pilot_generated_output_effects\".\"kind\"='hold'"
-        },
-        "billing_pilot_generated_output_effects_transition_check": {
-          "name": "billing_pilot_generated_output_effects_transition_check",
-          "value": "\"billing_pilot_generated_output_effects\".\"kind\"='hold' AND \"billing_pilot_generated_output_effects\".\"before_state\" IS NULL AND \"billing_pilot_generated_output_effects\".\"after_state\"='held' AND \"billing_pilot_generated_output_effects\".\"actual_bytes\" IS NULL AND \"billing_pilot_generated_output_effects\".\"object_key\" IS NULL AND \"billing_pilot_generated_output_effects\".\"object_version\" IS NULL AND \"billing_pilot_generated_output_effects\".\"checksum_sha256\" IS NULL AND \"billing_pilot_generated_output_effects\".\"output_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"no_output_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"deletion_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"provider_request_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"previous_effect_id\" IS NULL AND \"billing_pilot_generated_output_effects\".\"previous_version\"=0"
-        },
-        "billing_pilot_generated_output_effects_job_fence_check": {
-          "name": "billing_pilot_generated_output_effects_job_fence_check",
-          "value": "\"billing_pilot_generated_output_effects\".\"kind\"='hold' AND \"billing_pilot_generated_output_effects\".\"job_fence\"=0 AND \"billing_pilot_generated_output_effects\".\"previous_version\" BETWEEN 0 AND 9000000000000000"
-        },
-        "billing_pilot_generated_output_effects_binding_check": {
-          "name": "billing_pilot_generated_output_effects_binding_check",
-          "value": "\"billing_pilot_generated_output_effects\".\"input_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_effects\".\"binding_hash\" ~ '^[0-9a-f]{64}$' AND \"billing_pilot_generated_output_effects\".\"result_hash\" ~ '^[0-9a-f]{64}$' AND ((\"billing_pilot_generated_output_effects\".\"operation\" IN ('image','persona_base') AND \"billing_pilot_generated_output_effects\".\"requested_bytes\"=10485760) OR (\"billing_pilot_generated_output_effects\".\"operation\"='video' AND \"billing_pilot_generated_output_effects\".\"requested_bytes\"=52428800)) AND ((\"billing_pilot_generated_output_effects\".\"operation\" IN ('image','persona_base') AND (\"billing_pilot_generated_output_effects\".\"object_key\" IS NULL OR \"billing_pilot_generated_output_effects\".\"object_key\"<>'') AND (\"billing_pilot_generated_output_effects\".\"checksum_sha256\" IS NULL OR \"billing_pilot_generated_output_effects\".\"checksum_sha256\" ~ '^[0-9a-f]{64}$')) OR \"billing_pilot_generated_output_effects\".\"operation\"='video')"
         }
       },
       "isRLSEnabled": false

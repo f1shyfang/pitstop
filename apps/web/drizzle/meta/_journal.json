@@ -103,8 +103,15 @@
     {
       "idx": 14,
       "version": "7",
-      "when": 1793808739357,
-      "tag": "0020_pilot_competitor_archive_lineage",
+      "when": 1793803766017,
+      "tag": "0020_generated_output_terminal",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793813400000,
+      "tag": "0021_pilot_competitor_archive_lineage",
       "breakpoints": true
     }
   ]

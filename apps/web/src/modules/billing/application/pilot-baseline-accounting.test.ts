@@ -952,6 +952,24 @@ describe("pilot capacity backing SQL", () => {
           PRIMARY KEY (workspace_id, actor_id, operation, key)
         );
       `);
+      // This isolated Billing DDL fixture supplies Creative's real receipt table
+      // for the terminal-effect FK; cross-domain lifecycle proof runs natively.
+      const creativeTerminalSource = await readFile(
+        new URL(
+          "../../creative/infrastructure/generated-output-terminal.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+      const receiptTable = splitSqlStatements(creativeTerminalSource).find(
+        (statement) =>
+          /^CREATE TABLE creative_generation_receipts\s*\(/u.test(
+            statement.trim(),
+          ),
+      );
+      if (!receiptTable)
+        throw new Error("Creative receipt table DDL is missing");
+      await embedded.exec(receiptTable);
       for (const [index, statement] of splitSqlStatements(source).entries()) {
         try {
           await embedded.exec(statement);
