@@ -2532,11 +2532,12 @@
         "docs/slowlane/feature-planning/billing/prd.md:17 (B1)"
       ],
       "implementation_status": "partial",
-      "verification_status": "unverified",
+      "verification_status": "partial",
       "evidence": [
         "apps/web/src/modules/billing/application/queries.ts:272 catalog unavailable without enabled mapping; :320 catalog output.",
         "apps/web/src/modules/billing/application/consumer-contracts.ts:393 missing approved price unavailable; :443 persisted quote.",
-        "apps/web/src/modules/billing/client/BillingSettings.tsx:228 checking catalog state."
+        "apps/web/src/modules/billing/client/BillingSettings.tsx:228 checking catalog state.",
+        "Native defaultsummary route7/7PASS at4eb13517product; evidence/billing-summary-baseline/native.log. Limited summary availability/authorization evidence, notwholecriterion."
       ],
       "dependencies": [
         "IDENTITY-12"
@@ -2919,10 +2920,11 @@
         "docs/slowlane/feature-planning/billing/prd.md:26 (B10)"
       ],
       "implementation_status": "partial",
-      "verification_status": "unverified",
+      "verification_status": "partial",
       "evidence": [
         "apps/web/src/modules/billing/application/queries.ts:130 entitlement resolution and :208 unavailable; consumer-contracts.ts:413 missing feature mapping unavailable.",
-        "apps/web/src/modules/billing/application/publishing-capacity.ts and media-quota.ts provide specific consumers; full all-action registry/atomic bundle is not established."
+        "apps/web/src/modules/billing/application/publishing-capacity.ts and media-quota.ts provide specific consumers; full all-action registry/atomic bundle is not established.",
+        "Native defaultsummary route7/7PASS at4eb13517product; evidence/billing-summary-baseline/native.log. Limited summary availability/authorization evidence, notwholecriterion."
       ],
       "dependencies": [
         "BILLING-01",
