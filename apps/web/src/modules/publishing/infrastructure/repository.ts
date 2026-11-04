@@ -522,7 +522,7 @@ export class PublishingRepository {
           eq(publishingOAuthFlows.actorUserId, input.actorUserId),
           eq(publishingOAuthFlows.provider, input.provider),
           eq(publishingOAuthFlows.status, "pending"),
-          sql`${publishingOAuthFlows.expiresAt} > ${input.now}`,
+          sql`${publishingOAuthFlows.expiresAt} > ${input.now.toISOString()}`,
         ),
       )
       .returning();
