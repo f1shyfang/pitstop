@@ -1,13 +1,12 @@
 import "server-only";
 import { DatasetError } from "@repo/datasets";
 import { datasetService } from "./dataset-composition";
+import { primaryLibrary } from "./primary-library";
 
 export async function relayUsage(user: string) {
   try {
     const service = datasetService();
-    const workspace = (await service.workspaces(user)).find(
-      (w) => w.has_corpus,
-    );
+    const workspace = primaryLibrary(await service.workspaces(user));
     if (!workspace) return null;
     return {
       ...(await service.usage(user, String(workspace.id))),

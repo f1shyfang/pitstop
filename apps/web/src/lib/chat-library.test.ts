@@ -67,6 +67,33 @@ beforeEach(() => {
   service.readAnswer.mockResolvedValue(reply.answer);
 });
 describe("automatic contextual library", () => {
+  it("keeps retrieval on the original admitted library when another sorts first", async () => {
+    service.workspaces.mockResolvedValue([
+      {
+        id: randomUUID(),
+        name: "LinkedIn",
+        has_corpus: true,
+        first_corpus_at: "2026-11-04T13:25:00Z",
+      },
+      {
+        id: workspace,
+        name: "X",
+        has_corpus: true,
+        first_corpus_at: "2026-10-30T10:08:00Z",
+      },
+    ]);
+    await chatLibrary.respond?.(
+      "owner",
+      [user("What does Chris say about cloud deployment?")],
+      new AbortController().signal,
+    );
+    expect(service.answer).toHaveBeenCalledWith(
+      "owner",
+      expect.objectContaining({ workspaceId: workspace }),
+      expect.any(AbortSignal),
+      expect.any(Object),
+    );
+  });
   it("routes source-specific questions without requiring keywords or a composer toggle", async () => {
     const result = await chatLibrary.respond?.(
       "owner",

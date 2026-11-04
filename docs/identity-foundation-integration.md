@@ -1,5 +1,7 @@
 # Identity foundation and Dataset workspace bridge
 
+> Historical integration checkpoint (29 October 2026). For the current combined migration chain and runtime overview, see [architecture](architecture.md) and [local development](development.md). Branch-specific gates and test results below describe this checkpoint.
+
 Date: 2026-10-29, Australia/Sydney.
 
 This is the next dependency in the [social-post implementation plan](https://github.com/f1shyfang/fastlane-proj/issues/16#issuecomment-6495415619),

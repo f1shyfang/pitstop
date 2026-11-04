@@ -158,6 +158,21 @@ export class DatasetService {
       return fn(db);
     });
   }
+  async readScope<T>(
+    user: string,
+    workspace: string,
+    required: Role,
+    fn: (db: Database) => Promise<T>,
+  ) {
+    return this.db.transaction(async (db) => {
+      await db.query(
+        "SELECT id FROM dataset_workspaces WHERE id=$1 FOR SHARE",
+        [workspace],
+      );
+      await this.authorize(db, user, workspace, required);
+      return fn(db);
+    });
+  }
   async record(id: string) {
     const [row] = await this.db.query<Recording>(
       "SELECT * FROM dataset_recordings WHERE id=$1 AND deleted_at IS NULL",
@@ -212,7 +227,7 @@ export class DatasetService {
   }
   async workspaces(user: string) {
     return this.db.query(
-      "SELECT w.id,w.name,m.role,EXISTS(SELECT 1 FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.deleted_at IS NULL AND s.metadata->>'kind'='jsonl-corpus') AS has_corpus FROM dataset_workspaces w JOIN dataset_memberships m ON m.workspace_id=w.id WHERE m.user_id=$1 AND m.enabled AND w.enabled ORDER BY w.name,w.id",
+      "SELECT w.id,w.name,m.role,EXISTS(SELECT 1 FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.deleted_at IS NULL AND s.metadata->>'kind'='jsonl-corpus') AS has_corpus,(SELECT min(s.created_at) FROM dataset_recordings s WHERE s.workspace_id=w.id AND s.metadata->>'kind'='jsonl-corpus') AS first_corpus_at FROM dataset_workspaces w JOIN dataset_memberships m ON m.workspace_id=w.id WHERE m.user_id=$1 AND m.enabled AND w.enabled ORDER BY w.name,w.id",
       [user],
     );
   }
@@ -729,7 +744,7 @@ export class DatasetService {
     });
   }
   async usage(user: string, workspace: string) {
-    return this.scope(user, workspace, "consumer", async (db) => {
+    return this.readScope(user, workspace, "consumer", async (db) => {
       const [budget] = await db.query(
         "SELECT calls,call_limit FROM dataset_budget WHERE workspace_id=$1",
         [workspace],
@@ -1054,12 +1069,7 @@ export class DatasetService {
     workspaceId: string,
     answer: DatasetAnswer,
   ): Promise<DatasetAnswer> {
-    return this.db.transaction(async (db) => {
-      await db.query(
-        "SELECT id FROM dataset_workspaces WHERE id=$1 FOR SHARE",
-        [workspaceId],
-      );
-      await this.authorize(db, user, workspaceId, "consumer");
+    return this.readScope(user, workspaceId, "consumer", async (db) => {
       const rows = await db.query(
         `WITH eligible AS (${generationEligibleSql}) SELECT * FROM eligible WHERE workspace_id=$1 AND id=ANY($2::uuid[])`,
         [workspaceId, answer.sources.map((s) => s.postId)],

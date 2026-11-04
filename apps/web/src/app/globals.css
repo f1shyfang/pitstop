@@ -990,6 +990,24 @@ textarea {
   color: #77716b;
   opacity: 1;
 }
+.relay-pricing-warning {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #b7791f;
+  border-radius: 8px;
+  background: #fff5dc;
+  color: #684310;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.relay-pricing-warning p {
+  margin: 5px 0 0;
+}
+.dark-theme .relay-pricing-warning {
+  background: #36280f;
+  color: #ffe2a3;
+  border-color: #b88a42;
+}
 .relay-usage {
   margin-top: 10px;
   font-size: 12px;

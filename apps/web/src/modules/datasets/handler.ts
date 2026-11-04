@@ -74,11 +74,15 @@ export function createDatasetHandler(deps: {
         if (kind === "workspaces") result = { items: await s.workspaces(user) };
         else if (kind === "corpora" && !resource) {
           const workspaceId = workspace();
-          const sources = await s.scope(user, workspaceId, "consumer", (db) =>
-            db.query(
-              "SELECT id FROM dataset_recordings WHERE workspace_id=$1 AND deleted_at IS NULL AND metadata->>'kind'='jsonl-corpus' ORDER BY created_at,id",
-              [workspaceId],
-            ),
+          const sources = await s.readScope(
+            user,
+            workspaceId,
+            "consumer",
+            (db) =>
+              db.query(
+                "SELECT id FROM dataset_recordings WHERE workspace_id=$1 AND deleted_at IS NULL AND metadata->>'kind'='jsonl-corpus' ORDER BY created_at,id",
+                [workspaceId],
+              ),
           );
           result = {
             items: await Promise.all(

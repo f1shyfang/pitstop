@@ -5,7 +5,7 @@ Visitors can learn what Slowlane does, choose sign-in or registration, and are d
 ## Sub-features
 
 - `landing-sign-in`: both existing-account links reach a usable auth form.
-- `landing-sign-up`: both registration links reach a usable auth form with the Home redirect in their href.
+- `landing-sign-up`: both registration links reach a usable auth form with the Relay console redirect in their href.
 - `home-protected`: an anonymous `/home` request redirects to sign-in.
 
 ## How to get to it (user POV)
@@ -20,11 +20,13 @@ Preconditions: healthy isolated instance, fresh anonymous browser context, local
 
 - **Baseline.** `await page.goto(baseURL)`; require `page.getByRole('heading', {name:'Make room for the work that moves you forward.', exact:true})` visible. Capture before action.
 - **Each sign-in entry.** From `/`, click `page.getByRole('link', {name:'Log in', exact:true})`; repeat from `/` with `I already have an account`. Require `/sign-in` and `page.getByRole('textbox').first()` visible.
-- **Each registration entry.** From `/`, click `Get started`; repeat with `Start with Relay`. Both hrefs must be `/sign-up?redirect_url=%2Fhome`; require `/sign-up` and a visible auth textbox. Do not submit registration in this navigation journey.
+- **Each registration entry.** From `/`, click `Get started`; repeat with `Start with Relay`. Both hrefs must be `/sign-up?redirect_url=%2Fhome%2Fnew`; require `/sign-up` and a visible auth textbox. Do not submit registration in this navigation journey.
 - **Protected entry.** `await page.goto(baseURL + '/home')`; require `/sign-in` and a visible auth textbox.
 - **Automated proof.** `node .cursor/skills/verify-slowlane/scripts/landing.mjs "$RUN_DIR/run.json"`; require `result.json` status `passed`, action records for every entry point, and before/after screenshots plus ARIA snapshots. See SKILL.md for Playwright runtime setup.
 
 ## Gotchas
+
+- After OAuth, the default destination is `/home/new`. A signed-in user without a workspace sees the workspace creation form there. Submit a workspace name, wait for identity bootstrap and selection to finish, then require the `What should we work on?` heading and `Message Relay` textbox at the same URL. A failed creation must keep setup visible with the error. This authenticated journey requires a designated test account; the anonymous helper does not prove it.
 
 - `/` is a public landing page, not the authenticated Home fixture described in old docs.
 - A correct href alone does not prove usable auth: require the Clerk form to render.
