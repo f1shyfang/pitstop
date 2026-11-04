@@ -14,3 +14,8 @@ No new migration allocated by backend completion program. Before allocating or m
 ## Main advancement (5 November2026)
 
 PR77merged18020e5a and nowcanonical0018_relay_pricing_validation.sql+meta0012;latestmainadae660c. PR64unmergedclaimmustreconciletoanewunappliednumber/snapshot beforeadmission;refreshitscurrentheadfirst. No newprogramreservationallocated. Preservecanonical0018history.
+
+
+## Competitor capacity reservation, 5 November2026
+
+Fresh origin/main6825373b inventory ends at0019_generated_output_capacity and journalidx13. Root reserves **0020_pilot_competitor_archive_lineage.sql**, journalidx14, for the independently reviewed revision1 competitor capacity plan. This is a forward replacement of billing_pilot_validate_capacity_effect only; no applied migration bytes or table/model shape changes. Worker owns the newSQL and only that function region in the existing pilot-schema.sql mirror. Root owns final journal/snapshot integration. Current other Brand terminal lane changes generated-output regions of pilot-schema.sql/ts; preserve those changes and reconcile before merge. If another new canonical migration lands first, re-inventory and renumber only this unapplied candidate. No production migration is authorized.
