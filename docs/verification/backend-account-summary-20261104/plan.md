@@ -2,7 +2,7 @@
 
 - [x] Read operating principles and ground the next backend gap.
 - [x] Capture baseline and independently approve the existing AccountSummary contract.
-- [ ] Reproduce the populated account response leak through the real bound route.
+- [x] Reproduce the populated account response leak through the real bound route.
 - [ ] Replace the composition spread with the explicit seven-field projection.
 - [ ] Independently verify capability reasons, tenant admission, privacy and read-only behavior.
 - [ ] Merge74 only after exact-head CI passes; rebase this increment onto confirmed main.
