@@ -122,6 +122,8 @@ const runId = randomUUID().slice(0, 8);
 const workspaceName = `Media picker ${runId}`;
 const events = [];
 const network = [];
+const requests = [];
+const requestRecords = new Map();
 const browserErrors = [];
 let browser;
 let context;
@@ -152,6 +154,35 @@ async function api(pathname) {
   if (response.status !== 200)
     throw Error(`Read-only API returned HTTP ${response.status}.`);
   return response.body.data ?? response.body;
+}
+function isMediaRequest(record) {
+  return (
+    record.path.startsWith(`/api/brand/${workspaceId}/media`) ||
+    (record.path.startsWith(`/api/workspaces/${workspaceId}/creative/`) &&
+      /media|upload|finalize/i.test(record.path))
+  );
+}
+async function settleMediaRequests(timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  const pending = () =>
+    requests.filter(
+      (record) => isMediaRequest(record) && record.state === "pending",
+    );
+  while (pending().length && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  return {
+    pending: pending().map((record) => ({
+      method: record.method,
+      path: record.path,
+    })),
+    failed: requests
+      .filter((record) => isMediaRequest(record) && record.state === "failed")
+      .map((record) => ({
+        method: record.method,
+        path: record.path,
+        failure: record.failure,
+      })),
+  };
 }
 async function saveEvidence() {
   await Promise.all([
@@ -204,14 +235,41 @@ try {
   page = await context.newPage();
   page.setDefaultTimeout(45000);
   page.on("pageerror", (error) => browserErrors.push(error.message));
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin !== state.url || !url.pathname.startsWith("/api/")) return;
+    const record = {
+      method: request.method(),
+      path: url.pathname,
+      state: "pending",
+      status: null,
+      failure: null,
+    };
+    requests.push(record);
+    requestRecords.set(request, record);
+  });
+  page.on("requestfinished", (request) => {
+    const record = requestRecords.get(request);
+    if (record?.state === "pending") record.state = "finished";
+  });
+  page.on("requestfailed", (request) => {
+    const record = requestRecords.get(request);
+    if (record) {
+      record.state = "failed";
+      record.failure = request.failure()?.errorText ?? "request failed";
+    }
+  });
   page.on("response", (response) => {
     const url = new URL(response.url());
-    if (url.origin === state.url && url.pathname.startsWith("/api/"))
+    if (url.origin === state.url && url.pathname.startsWith("/api/")) {
+      const record = requestRecords.get(response.request());
+      if (record) record.status = response.status();
       network.push({
         method: response.request().method(),
         path: url.pathname,
         status: response.status(),
       });
+    }
   });
 
   await setupClerkTestingToken({ page });
@@ -379,16 +437,17 @@ try {
     linksAfter.items?.length !== 0
   )
     throw Error("Opening the picker changed saved Brand state.");
-  const mediaMutations = network.filter(
-    (entry) =>
-      entry.method !== "GET" &&
-      (entry.path.startsWith(`/api/brand/${workspaceId}/media`) ||
-        (entry.path.startsWith(`/api/workspaces/${workspaceId}/creative/`) &&
-          /media|upload|finalize/i.test(entry.path))),
+  const requestDiagnostics = await settleMediaRequests();
+  const mediaMutations = requests.filter(
+    (record) => isMediaRequest(record) && record.method !== "GET",
   );
   if (mediaMutations.length)
     throw Error(
       "Opening the picker made an unexpected media mutation request.",
+    );
+  if (requestDiagnostics.pending.length || requestDiagnostics.failed.length)
+    throw Error(
+      "Media requests did not complete cleanly within the bounded wait.",
     );
 
   result = {
@@ -409,6 +468,16 @@ try {
       savedGeneralPhotos: linksAfter.items.length,
     },
     mediaMutationRequests: mediaMutations.length,
+    mediaRequestDiagnostics: requestDiagnostics,
+    mediaRequests: requests
+      .filter(isMediaRequest)
+      .map(({ method, path, state: requestState, status, failure }) => ({
+        method,
+        path,
+        state: requestState,
+        status,
+        failure,
+      })),
     existingReadySelectionAssociationAndReload:
       "not-run: isolated browser DB has no safe deterministic authenticated upload fixture",
   };
