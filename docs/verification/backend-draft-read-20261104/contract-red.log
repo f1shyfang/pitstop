@@ -1,0 +1,78 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-draft-read-contract-20261104/apps/web
+
+ ❯ src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts (5 tests | 5 failed) 3887ms
+     × returns only the five public fields and leaves persisted state unchanged 1100ms
+     × uses the current snapshot caption and redacts stale payload authority 637ms
+     × fails closed for malformed plain data and missing current snapshot history 699ms
+     × reads empty and maximum captions and the maximum stored revision 735ms
+     × masks absent, foreign, and revoked targets and validates path IDs 715ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts > bound draft detail read contract > returns only the five public fields and leaves persisted state unchanged
+TypeError: GET is not a function
+ ❯ src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts:144:25
+    142|     );
+    143|
+    144|     const first = await draftDetail(readRequest(path(draftId)));
+       |                         ^
+    145|     const second = await draftDetail(readRequest(path(draftId)));
+    146|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts > bound draft detail read contract > uses the current snapshot caption and redacts stale payload authority
+TypeError: GET is not a function
+ ❯ src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts:174:28
+    172|     await database().exec(`UPDATE publishing_placements SET draft_payl…
+    173|
+    174|     const response = await draftDetail(readRequest(path(draftId)));
+       |                            ^
+    175|     expect(response.status).toBe(200);
+    176|     expectPrivate(response);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts > bound draft detail read contract > fails closed for malformed plain data and missing current snapshot history
+TypeError: GET is not a function
+ ❯ src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts:191:37
+    189|     const malformed = await createDraft("Bad payload", "30000000-0000-…
+    190|     await database().exec(`UPDATE publishing_placements SET draft_payl…
+    191|     const malformedResponse = await draftDetail(readRequest(path(malfo…
+       |                                     ^
+    192|     expect(malformedResponse.status).toBe(409);
+    193|     expectPrivate(malformedResponse);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts > bound draft detail read contract > reads empty and maximum captions and the maximum stored revision
+TypeError: GET is not a function
+ ❯ src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts:207:33
+    205|   it("reads empty and maximum captions and the maximum stored revision…
+    206|     const empty = await createDraft("", "30000000-0000-4000-8000-00000…
+    207|     const emptyResponse = await draftDetail(readRequest(path(empty)));
+       |                                 ^
+    208|     expect(emptyResponse.status).toBe(200);
+    209|     expect((await emptyResponse.json()).data).toMatchObject({ caption:…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts > bound draft detail read contract > masks absent, foreign, and revoked targets and validates path IDs
+TypeError: GET is not a function
+ ❯ src/modules/publishing/infrastructure/draft-detail-contract.integration.test.ts:225:26
+    223|   it("masks absent, foreign, and revoked targets and validates path ID…
+    224|     const draftId = await createDraft("Visible to members", "30000000-…
+    225|     const absent = await draftDetail(readRequest(path("10000000-0000-4…
+       |                          ^
+    226|     const foreign = await draftDetail(readRequest(path(draftId, foreig…
+    227|     expect(absent.status).toBe(404);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed (5)
+   Start at  22:24:14
+   Duration  4.57s (transform 213ms, setup 0ms, import 599ms, tests 3.89s, environment 0ms)
+

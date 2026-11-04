@@ -26,7 +26,7 @@ Before adding GET, the bound POST→GET→PATCH→GET regression failed at the G
 - Next route type generation passed with a task-local placeholder `DATABASE_URL`; generated `next-env.d.ts` changes were restored.
 - TypeScript `tsc --noEmit` passed.
 - `git diff --check` passed.
-- Biome lint was unavailable in this sparse worktree because its package is not installed. No dependency installation was attempted.
+- The worker did not locate Biome. Root subsequently used the existing root-level binary, corrected formatting in five files, and passed full web lint (945 files; 727 existing warnings, 26 infos). No dependency installation was attempted.
 
 ## Throughput status
 
