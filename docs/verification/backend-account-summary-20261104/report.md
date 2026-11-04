@@ -1,13 +1,35 @@
 # Account summary verification
 
-Status: baseline and scope approved; populated runtime reproduction and fix pending. PR74 quality CI remains pending; no merge yet.
+Status: VERIFIED locally; final artifact audit and publication pending. New-head CI/build remains pending.
 
-The public account-list composition currently spreads an internal repository row. That returns raw modeCapabilities and credentialKeyId/ExpiresAt/RevokedAt beyond the existing AccountSummary contract. This is vault metadata exposure, not evidence that token bytes are returned. The correction will explicitly project id/provider/displayName/handle/status/grantedScopes/capabilities and retain the existing array and capability calculation. Internal repository/scheduling/Planning data remains available to its trusted consumers.
+## Result
 
-The independent reviewer approved a mechanical correction within the existing composition function. No new API contract or architecture is designed. Paginating accounts is a separate planned increment requiring ConnectionsClient continuation behavior; it is deliberately not bundled with this privacy correction.
+The public account-list composition spread an internal repository row and returned modeCapabilities plus credentialKeyId/ExpiresAt/RevokedAt beyond AccountSummary. The correction explicitly projects id/provider/displayName/handle/status/grantedScopes/capabilities and declares Promise<AccountSummary[]>. This is vault metadata exposure, not evidence that token bytes were returned.
 
-Baseline at1832ff6f:228 passed,15 skipped,4 todo. Independent PR74 shipping rerun:8bound route tests passed, product unchanged from reviewed source. Existing types of tests use actual database-backed Identity admission with an external Clerk stub; this does not establish live authentication/browser/provider acceptance.
+The production diff is confined to one existing composition function and its type import. Capability calculation, credential inputs, array shape, current-member admission, repository SQL and internal scheduling/Planning consumers are unchanged. Database constraints support the field-scoped provider/status type narrowing. A type annotation alone would not remove extra JavaScript properties; the explicit object projection fixes the runtime leak.
 
-Verification will retain an actual failing populated route test before the fix, final route/capability results, root affected regression/type/lint logs, and an independent source/evidence audit. No new native test is required for a JavaScript response projection. No production deploy/provider action is planned. The original dirty checkout remains untouched; sparse worktrees and existing linked dependencies avoid installs. New-head canonical CI/build remains required before any later merge.
+Pagination remains a separate planned increment requiring ConnectionsClient continuation behavior. No schema, UI, provider integration, new response contract or architecture was needed for this correction. The independent reviewer approved mechanical alignment with the existing AccountSummary type.
 
-A raw conversation transcript artifact is unavailable. Source, retained logs and tool observations support the append-only decisions.tsv trail.
+## Shipping and workflow
+
+PR74 merged into main as 4505b6b5fbe47a12fa34990ef4e8c3329cc7d8f4 at 2026-11-04T12:37:13Z. The exact head 1832ff6f passed all three CI checks; quality passed 1,779 web tests and production build with 40 static pages. An independent reviewer personally reran eight bound list tests. Watcher and merge evidence are retained here. Copilot's quota prevented its automated review; that was not treated as approval. These checks validate #74, not the new projection correction.
+
+This increment started at 1832ff6f and rebased onto 4505b6b5, including unrelated Relay #73 already on main. Publishing source/tests were identical before/after rebase. Baseline: 228 passed, 15 skipped, 4 TODOs is recorded separately. Independent test ownership used a separate sparse worktree. Existing linked dependencies/direct Node 24 avoided installs; original dirty checkout remained untouched. No native database was started this turn.
+
+## Evidence
+
+Root and the independent test worker each observed the actual populated GET fail on four extra properties before the fix (root-red.log, contract-red.log). The tests are ordered before the fix in commit history. Expanded old-code coverage produced one failure and three passes (contract-expanded-red.log); the leak assertion failed while existing behavior checks passed.
+
+The independent final suite passed four cases (contract-green.log): exact seven-field/nested capability response; ready/unconfigured/expired/revoked/missing/mismatched credential/disabled/unsupported/insufficient-grant reasons; owner/member/anonymous/revoked admission and tenant isolation; no durable changes. An inbox fixture expectation was corrected to insufficient_grant when only video.publish was supplied; independent review confirmed this matches existing policy. No production policy changed for that correction.
+
+The implementation worker passed 48 focused tests covering the new regression, existing bound routes, Planning account options and scheduling (fix-focused.log). Root Next type generation and TypeScript passed (root-types.log); full web Biome passed 959 files with727 existing warnings and 26 infos (root-lint.log). Generated next-env.d.ts was restored. Initial worker checks without generated route types could not resolve RouteContext; normal typegen resolved that prerequisite without source changes.
+
+Independent gpt-6.1-sol exact source/test review passed 5a5399f7, including the 12-line source diff and 313-line bound regression suite. Root affected-suite verification passed 232 tests in 34 files, with 15 skipped and 4 TODOs (root-portable.log). Skips are not passes. Final artifact audit pending. Retained logs are actual command output, with trailing whitespace trimmed only.
+
+## Proof boundaries and remaining work
+
+Portable tests exercise real PGlite/Drizzle and database-backed Identity admission with a stub only for external Clerk identity. Synthetic provider settings and key material do not invoke providers. No live authentication/browser/provider or deployment acceptance is claimed. No new native precision/concurrency proof is needed for response projection; skipped native tests are not passes.
+
+The next PR's canonical CI/build is required before a later merge. Linked-dependency local production builds are not a verified gate. No raw conversation transcript artifact is available; source, retained logs and tool observations support decisions.tsv. The reviewer is independent of implementation and test authors, within the same OpenAI model family rather than a different provider.
+
+Principles applied: Boundary Discipline keeps internal credential state behind the public DTO; Test Behavior, Not Implementation proves the observable response; Separate Before Serializing Shared State gives independent tests their own worktree; Prove It Works requires root reproduction and final regression gates.
