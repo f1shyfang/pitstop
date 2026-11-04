@@ -1,6 +1,6 @@
 # Backend saved-draft editing verification
 
-Status: local behavioral, type and lint gates verified at integrated source `ac7b5767`. Independent source/test/artifact review passed with disclosed limits at6a34e9d2; draft publication pending.
+Status: local behavioral, type and lint gates verified at integrated source `ac7b5767`. Independent source/test/artifact review passed with disclosed limits at6a34e9d2; published as [draft PR68](https://github.com/f1shyfang/fastlane-proj/pull/68). New-head CI/build remains pending.
 
 The next planned backend increment adds PATCH for an unlinked saved draft. A successful command replaces its caption, increments its revision, and preserves original creator and creation-request identity. Generic editing cannot change any placement with review, retention or execution history, including a pending reschedule draft. No UI, media attachment, provider effect, schema change or production operation is included.
 

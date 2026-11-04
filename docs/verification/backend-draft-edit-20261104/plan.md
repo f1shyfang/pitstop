@@ -11,7 +11,7 @@ Done predicate: a currently authorized member edits only a saved unreviewed draf
 - [x] Independently prove native contention and portable/auth boundaries.
 - [x] Full lint including generated JSON, normal typegen/tsc, source/evidence review (PASS+NOTES at6a34e9d2).
 - [x] Merge PR67 only after exact-head CI and independent shipping verdict (259c0672).
-- [ ] Rebase onto merged main and publish next draft PR with acceptance limits.
+- [x] Rebase onto merged main and publish next draft PR with acceptance limits ([PR68](https://github.com/f1shyfang/fastlane-proj/pull/68); CI pending).
 
 Root owns integration, docs and PR67 shipping; separate file/worktree owners will implement application versus native tests. Original /Users/mf/dev/fastlane-proj remains untouched. Use installed dependencies with local @repo links and direct Node24; no pnpm install. Isolated local DB only, one lease holder; no live authentication or provider claims. Source began at edfd3fec and was rebased onto the confirmed PR67 main merge259c0672 before final verification.
 
