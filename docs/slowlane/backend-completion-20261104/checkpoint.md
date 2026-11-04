@@ -1,36 +1,30 @@
 # Backend completion checkpoint
 
-Updated 2026-11-05 Australia/Sydney. Execution continues autonomously until all approved acceptance criteria are implemented and verified, or only genuine external dependencies remain after independent work. This checkpoint is not a completion claim.
+Updated 2026-11-05 Australia/Sydney. Continue autonomously until every approved criterion is implemented and verified, or only genuine external dependencies remain after all independent work. Do not stop at a PR or milestone. No domain or whole-program completion is claimed.
 
-## Authority and current state
+## Approved scope and authoritative backlog
 
-Current user authorizes merging every subsequent independently verified PR after exact-head CI passes. This supersedes historical owner-merge and planning-only stops. Product scope remains the ten reviewed feature-planning packages; authority.md records their provenance and exclusions. backlog.json enumerates all 83 existing plan slices. The134criterion rows carry current-source acceptance/dependency classification. Exact mandatory implementation-plan clause coverage remains under audit; no completion follows from inventory alone.
+Read latest authorization in ../program.md, authority.md, backlog.json and plan-clause-map.json. The134 unique acceptance criteria cover ten reviewed feature-planning packages.83original slices map reciprocally to those criteria;22mandatory detail annexes preserve existing execution limits, load tests, retention, backfill and rollback gates. These are approved detail, not new scope. Independent fresh conformance review PASS at6b97745e confirmed IDs, mappings, exact quotations/hashes and no blocking omissions. All criteria remain open; implementation and runtime evidence are separate. Each criterion includes exact requirements, dependency seams and verification limits. Producer contracts do not require circular completion of entire dependent criteria.
 
-PR76 merged as 4eb13517af93e9f12aa3c6ffa488850b00373dd5 at 2026-11-04T13:03:18Z. Exact head40bf2b62a65cf4f9e2710d49426d1a42ebc3616a passed quality, native-postgres and image build; independent account-summary route verification passed10/10. Source audits pin this head and must reconcile later deltas before acceptance.
+## Merged and active increments
 
-## Active work and next actions
+- PR76 merged4eb13517af93e9f12aa3c6ffa488850b00373dd5 at2026-11-04T13:03:18Z after exacthead40bf2b62 all3CI and independent10route testsPASS.
+- PR79 feed continuation, head7b8fd0440ce197e5fbb459f735ba75275a50c1a3, based4eb13517. Fresh independent source reviewPASS; focused5/5PASS; root post-rebase237PASS15skip4TODO,types/lintPASS. NativeCI and imageCI passed; qualityCI build pending atlastcheck. Watchsession85972 writes/tmp/pr79-checks-watch.log. Recheckactualexacthead/allCI thenmergewithoutasking. Evidence stored evidence/pr79 to preserve testedPRhead.
+- Invitation workflow implementation: /Users/mf/dev/fastlane-account-contract-20261104 branchMichaelF/backend-invitations-20261105, worker/root/invitation_workflow_implementation. Owns20/hour creation bound, removedacceptedreplay422, capability-bound delivery completion and relatedclient/tests. Initial31PASS2skip and12nativePASS; rawredreproduction and lock-waitcapabilityrace refinements pending. Needcommit,freshindependentreview,rootgates,PRCI,merge.
+- Atomic order implementation: /Users/mf/dev/fastlane-cancel-20261104 branchMichaelF/backend-atomic-orders-20261105, worker/root/atomic_order_implementation. Plan+freshreviewPASS in atomic-order-plan*.md. Implement increment1 only: sameAppTx order/Billingintent, outage-safecommittedreplay, no providerIOintransaction, truthfullypendingcheckout. UsesexistingBillingexports; sharedBilling/migrationeditsnotleased. Laterpaymentprelock/refund/handoffincrements remainrequired.
 
-- Foundation source audit: Identity/Billing/Provisioning; scratch foundation.json/md.
-- Content source audit: Brand/Creative/Planning; scratch content.json/md.
-- Distribution source audit: Publishing/Advertising/Intelligence/Performance; scratch distribution.json/md.
-- Scratch directory: /tmp/backend-program-reconciliation-20261104. Integrate all reports into this durable directory, classify each criterion, record dependencies, inspect open PR overlap before selecting further work.
-- Already-started Publishing feed continuation fix: /Users/mf/dev/fastlane-account-pagination-20261104 branch MichaelF/publishing-feed-continuation-20261104, head453b743a, product542792c3. Reproduced bounded-feed cursor skipping unread events. Five focused route contracts green; root integrated gates and fresh review still required. Rebase onto PR76 merge, verify, publish, wait exact-head CI, merge, update backlog; do not stop there.
-- Open overlap PRs at inventory: 78/77/72 Relay,64/60/54/52/46 Brand;26 LinkedIn outside approved scope. Do not blindly merge their heads.
+## Evidence and limitations
 
-## Verification limits and workspace preservation
+Source inventories pin40bf2b62. Main4eb13517 includes PR75testpool changes; laterincrements must reconcilecurrentmain and openPRs. Native Identity baseline12/12PASS and defaultBilling summary7/7PASS on4eb13517product. Fixture migration sequences are historical, not fullcanonicalparity. Billing/Provisioningportable baseline209PASS61skip; skippednativecasesremainunverified. See evidence directories. MockedClerk/PGlite/native tests do not establish liveprovider/browser/production acceptance.
 
-Original /Users/mf/dev/fastlane-proj user checkout stays untouched. New branches use MichaelF/. Existing owned worktrees reuse already-present verified dependency links; no new installation or production build is implied. CI performs canonical install/build. Local PostgreSQL17 test cluster at /tmp/fastlane-backend-native-20261104 is stopped. No production migrations or live paid/provider actions are authorized by development completion. Existing tests alone do not prove execution; skips, mocks and unavailable live integrations remain explicit.
+## Ownership and environment
 
-## Resume
+Original /Users/mf/dev/fastlane-proj usercheckout stays untouched. EverynewbranchMichaelF/. RootprogramdocsbranchMichaelF/backend-program-20261104 in /Users/mf/dev/fastlane-publishing-continuation-20261104. Feedworktree/Users/mf/dev/fastlane-account-pagination-20261104. Existingownedworktreesreusealreadyavailabledependencies; no new dependencylinks/install or localproductionbuild claimed. DirectNode24 /opt/homebrew/opt/node@24/bin/node. CIcanonicalinstall/build required.
 
-Read program.md latest authorization, authority.md, backlog.json and this checkpoint. Refresh actual main/open PR states. Finish inventory and current feed gates, then choose highest-priority dependency-ready workflow. Root owns program docs/migration registry/integration; delegate isolated implementation/test ownership and fresh independent reviews. Update this checkpoint and evidence after every merged increment. Never declare full completion from a local milestone.
+LocalPostgreSQL17 running127.0.0.1:55484 from/tmp/fastlane-backend-native-20261104/data, rolebackend_test. DBbackend_reschedule for randomschema suites; newslowlane_test_summary_20261026 forguardedsummarytest. No productionDB/providerpaidactions. Completedownedcancelcheckout was clean before sparseexclusion ofduplicatetrackedvods_to_process; source/history/originalfiles retained. About1GiBdiskfree atlastcheck.
 
-## Domain acceptance inventory complete; plan-clause coverage audit ongoing
+ActiveindependentlyownedPR64Brand/Creative and77/78/72Relay must not be overwritten. migration-registry.md records64/77competing0018SQL+0012metadata claims; refreshheads andserializebefore any schema integration. PR26LinkedInoutside this approvedscope but sharedBillingchanges canoverlap; inspectbeforeleasedits. Provider/commercial/privacy unknowns require confirmation from actualauthority, not invented defaults or inferred credentialabsence.
 
-All ten domains mapped into134 finite approved acceptance rows.83original plan headings are a separate organizational index; exact mandatory plan-clause mapping is still being audited. Source pin40bf2b62; later main4eb13517 adds test-pool changes and merges account projection. No criterion marked runtime-verified merely from source. Priority1 invitation acceptance/delivery workflow; priority2 atomic Billing/Provisioning order workflow; priority3 scheduled Publishing dispatch. Parallel planning can proceed without overlapping product ownership. Fresh reviewer passed feedPR79 at7b8fd044, focused5/5; post-rebase broad tests/CI pending.
+## Resume and execution order
 
-Identity native baseline at4eb13517 product passed12/12 on local PostgreSQL17; see evidence/identity-baseline/limits.md for historical fixture migration limitation. Invitation worker owns existing isolated /Users/mf/dev/fastlane-account-contract-20261104 onMichaelF/backend-invitations-20261105. Atomic order planner and full plan-clause mapper run in parallel. PostgreSQL17 now running localhost55484. Completed owned cancel worktree was clean and converted to sparse excluding duplicate tracked vods_to_process; files remain in Git/original checkout, freeing706MiB.
-
-## Mandatory plan coverage resolved
-
-plan-clause-map.json preserves exact83slice contract sections/hashes and maps each to existing criteria, with no orphan criterion.22mandatory detail annexes add precise existing limits/load/retention/backfill/rollback gates to criterion plan_gate_refs. These are controlling acceptance, not new scope. Earlier notes about mapping pending are superseded by this entry. No runtime completion implied.
+Refreshactualmain/openPRstate and watcher. Finish79merge, invitationreview/merge and atomicadmissionincrement. Reassessfullbacklogaftereachmerge. Nextdependentworkflowstages: atomicpaymentprelocks/refundeligibility/Publishinghandoff; scheduledPublishingdispatch; remainingBrand/Creative/Planning/Intelligence/Advertising/Performance workflows pertheirapprovedcriteria. Reuseactiveworkers,assignisolatedownership,requirefreshindependentreviewandmeaningfulauthorization/tenant/persistence/retry/failureproof. Addconcreteevidencetobacklogwithoutclosingwholecriteriabasedonpartialtests. Exhaustindependentworkbefore reportingexternalblockers. Keepthischeckpointcommitted/pushed acrosscontextlimits.
