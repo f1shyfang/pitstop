@@ -9,7 +9,7 @@ Branch: `MichaelF/brand-kit-pr64-fixes-20261104` (updates existing PR64 head bra
 - [x] Verify quota/recovery and persisted refresh, fix confirmed failures, and review each slice.
 - [x] Publish the CI fixes and verify quality/native gates at `5088ba885d08c808e705e5cba56d399febb2c7cf`.
 - [x] Verify signed-in Brand core and implement/review the bounded first-reference-image consumer path.
-- [ ] **CURRENT: finish review and native verification of the separate generated-output capacity hold slice; preserve disabled production generation until terminal settlement exists.**
+- [ ] **CURRENT: finish independent review, publish the generated-output capacity hold slice, reconcile the latest main, and verify hosted gates.**
 
 ## Source review
 
@@ -49,10 +49,18 @@ The optional consumer port permits a complete captured image only through the st
 
 The final independent Sol medium review passed the Creative slice. Its five focused files pass 59 tests, including five native PostgreSQL cases. The new native case executes real Brand capture, durable preparation, public Billing quote/member reservation, real worker repository and source revalidation, private-byte materialization, and controlled Replicate HTTP serialization. Ready producer metadata, storage, probe, output-capacity hold, and provider transport are explicit fixtures. It proves guarded first submission, not completed generation, real media acceptance, output settlement, or a production price.
 
+### Generated-output capacity admission
+
+Luna high implemented a separate job-bound public Billing hold/lookup API using the existing authoritative Pilot `storage.bytes` usage row. It permits one 10 MiB image/persona-base object or one 50 MiB video object within the shared 1 GiB limit. Same-transaction membership checks, workspace/grant/usage-before-job locks, exact persisted job/hash/actor/bytes binding, audit rollback and idempotent replay protect admission. It does not use synthetic upload rows or a second meter, and production composition leaves it unwired.
+
+Independent review found and drove fixes for schema declaration ordering, nullable binding checks, replay byte drift, SQL/Drizzle mismatches and an unused terminal SQL path. Named hold-only constraints now reject used/released allocations and non-hold effects, including fabricated terminal receipts. Canonical additive migration `0018_generated_output_capacity` follows main's `0017_relay_spending`; its new snapshot preserves every prior table and links to the prior snapshot. Existing canonical migrations and snapshots are unchanged.
+
+The actual canonical Drizzle/PGlite fresh-install, preceding-history upgrade and rerun gate passes alongside quota and baseline tests: 21 tests. The native PostgreSQL fixture seeds a real 1 MiB upload reservation before 0018 and checks its media, reservation, allocation, effects and usage remain unchanged after upgrade. Its concurrent holds share that same usage row: twenty 50 MiB video holds plus the old 1 MiB upload fit; the observed contending transaction waits for the lock and then receives the precise capacity denial with no partial allocation/audit. A separate case proves same-AppTx job/hold rollback. This native fixture retargets canonical SQL to an owned schema; it is distinct from the actual Drizzle migration gate. Fresh independent Sol medium re-review approved both the final hold-only safeguards (including missing/null audit transition rejection) and the native fixture/CI wiring. The final native suite passed three tests; the combined existing-upload and generated-output native suites passed six tests. Local web TypeScript and repository lint passed, and a fresh task-owned PostgreSQL database passed the actual Drizzle migration runner and rerun.
+
 ## Remaining dependencies
 
 BK11 production generation remains disabled. The image adapter and optional consumer port above now exist, but default composition leaves the port unwired and capabilities unavailable. Video/audio and larger/multiple-image materialization are not provided by this bounded model contract.
 
-Generated-output capacity is also a structural dependency: current Pilot allocation/effect schemas are bound to real `creative_media` uploads. A separate job-bound public Billing capacity/evidence API and additive schema work are needed; a job must not be represented as a synthetic upload. The existing scaffold reserves up to ten outputs while Pilot permits one, so it cannot be enabled unchanged. Commercial credit settlement is separate from measured storage evidence.
+Generated-output terminal settlement remains a structural dependency. The separate job-bound hold API below avoids synthetic uploads, but the current Creative producer lacks authoritative output/no-output/deletion receipts and a monotonic lease fence. Capture/release must wait for those durable contracts; generic job revisions, failed status, empty intents or completed cleanup are insufficient evidence. Commercial credit settlement also remains separate from measured storage evidence. Production generation stays disabled.
 
 No production migration, deployment, paid provider execution or merge is part of this continuation. Browser/provider fixtures and real acceptance must remain separately labeled.
