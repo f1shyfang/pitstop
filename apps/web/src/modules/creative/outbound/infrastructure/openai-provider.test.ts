@@ -154,7 +154,7 @@ describe("outbound strict provider boundary", () => {
     expect(dispatched.system).toContain("untrusted data");
     expect(dispatched.system).toContain("Product authorship claims");
     expect(dispatched.system).toContain(
-      "Merely offering the product or being its founder does not establish authorship",
+      "Merely offering the product or having a generic founder title does not establish authorship",
     );
     expect(dispatched.system).toContain("complete product evidence");
     expect(dispatched.system).toContain("at most 200 Unicode code points");
@@ -182,10 +182,10 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v10:7b03bd5b2eefaa142f7497d75515d5fc",
+      "outbound-grounded-en-v11:a7c2268cc083101720c427040ae2e41d",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v5:c64128b3086bc71da7cb2f54f7a27c2f",
+      "outbound-semantic-en-v6:ab08e3f9513242c25c432430cf6e83fe",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -213,39 +213,54 @@ describe("outbound strict provider boundary", () => {
       "one or two short, complete, natural English sentences",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v10:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v11:[a-f0-9]{32}$/,
     );
   });
-  it("keeps the connection-request note composer out of existing-connection generation", async () => {
-    generate.mockResolvedValue({
-      output: {
-        candidates: [
-          {
-            slot: "initial",
-            text: "Hi Sam, may I share a docs overview?",
-            factIds: [],
-          },
-        ],
-        conflicts: [],
-      },
-      response: { id: "existing-connection-request" },
-    });
-    const result = await adapter().generator.generate({
-      ...request(),
-      mode: "existing_connection",
-      slots: ["initial"],
-    });
-    expect(result.ok).toBe(true);
-    const dispatched = generate.mock.calls[0][0];
-    expect(dispatched.system).toContain("complete product evidence");
-    expect(dispatched.system).toContain("Product authorship claims");
-    expect(dispatched.system).not.toContain(
-      "one or two short, complete, natural English sentences",
-    );
-    expect(dispatched.system).not.toContain(
-      'A company name or generic "your role" or "your work" alone is not a recipient anchor',
-    );
-  });
+  it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
+    "uses the unsent sequence composer for existing-connection slot %s",
+    async (slot) => {
+      generate.mockResolvedValue({
+        output: {
+          candidates: [
+            {
+              slot,
+              text: "Hi Sam, may I share a docs overview?",
+              factIds: [],
+            },
+          ],
+          conflicts: [],
+        },
+        response: { id: "existing-connection-request" },
+      });
+      const result = await adapter().generator.generate({
+        ...request(),
+        mode: "existing_connection",
+        slots: [slot],
+        precedingTexts: ["A preceding unsent draft is not prior contact."],
+      });
+      expect(result.ok).toBe(true);
+      const dispatched = generate.mock.calls[0][0];
+      expect(dispatched.system).toContain("complete product evidence");
+      expect(dispatched.system).toContain("Product authorship claims");
+      expect(dispatched.system).toContain(
+        "All three existing_connection messages are UNSENT DRAFTS",
+      );
+      expect(dispatched.system).toContain("For each requested slot only");
+      expect(dispatched.system).toContain(
+        "omit sender titles from all messages",
+      );
+      expect(dispatched.system).toContain('Do not write "I mentioned"');
+      expect(dispatched.system).toContain(
+        "A generic sender title such as founder does not identify what they founded",
+      );
+      expect(dispatched.system).not.toContain(
+        "one or two short, complete, natural English sentences",
+      );
+      expect(dispatched.system).not.toContain(
+        'A company name or generic "your role" or "your work" alone is not a recipient anchor',
+      );
+    },
+  );
   it("preserves complete note examples in the requested headroom with a full CTA", async () => {
     const notes = [
       "Hi Sam, our offer is documentation tooling for engineers. I can send a brief overview that explains what it includes. Would you like me to share it?",
@@ -646,10 +661,10 @@ it.each([undefined, "Would a checklist example be useful?"])(
       expect(sent.system).toContain("missing text is expected");
       expect(sent.system).not.toContain("Product authorship claims");
     } else {
-      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v5");
+      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v6");
       expect(sent.system).toContain("Product authorship claims");
       expect(sent.system).toContain(
-        "When reviewing message text, block unsupported product-authorship claims",
+        "When reviewing message text, block unsupported product-authorship and company/service-founding claims",
       );
       expect(sent.system).toContain(
         "Judge semantic support rather than exact wording",
