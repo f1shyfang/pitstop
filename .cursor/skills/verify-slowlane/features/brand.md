@@ -16,4 +16,17 @@ The script records each UI action and its path, waits for Brand write responses 
 
 The second workspace must retain revision `0` and empty Brand fields/products. After switching back, the primary workspace must still show its saved service text. Text products are archived through the UI and must disappear from the active list after reload. Evidence includes hydrated screenshots and ARIA snapshots for pronunciation save, confirmation, invalidation, and the second session; `brand-network.json` records the corresponding UI write/read methods and statuses; `brand-persisted-read.json` and `brand-second-session-read.json` contain read-only profile state. Clerk fixtures are removed by the runner's `finally` cleanup.
 
-The distinct-member revocation journey is not currently supported by this live UI path: the isolated launcher disables invitation delivery, and `/invitations/accept` is a static pilot-unavailable page. Do not create workspace membership with SQL, internal setters, or API fixture writes to bypass that gap. This recipe also does not exercise real Brand media uploads, storage providers, decoder/private-preview acceptance, pronunciation audio, website extraction, or worker jobs.
+The distinct-member revocation journey is not currently supported by this live UI path: the isolated launcher disables invitation delivery, and `/invitations/accept` is a static pilot-unavailable page. Do not create workspace membership with SQL, internal setters, or API fixture writes to bypass that gap. The default recipe does not exercise real Brand media uploads, storage providers, decoder/private-preview acceptance, pronunciation audio, or worker jobs.
+
+### Optional real website refresh
+
+The refresh journey is opt-in and uses the same authenticated Brand browser run:
+
+```sh
+VERIFY_BRAND_REFRESH=1 python3 .cursor/skills/verify-slowlane/scripts/control.py launch "$RUN_DIR/run.json"
+"$VERIFY_NODE" .cursor/skills/verify-slowlane/scripts/brand.mjs "$RUN_DIR/run.json"
+```
+
+This mode creates a per-run internal job token in memory, grants only `brand.jobs.run` in the isolated app, and starts an owned local scheduler that invokes the existing one-job runner against the run's loopback endpoint every 10 seconds. Doctor checks the scheduler PID/start time and process group; cleanup stops that scheduler before Next and PostgreSQL. The token is never written to the manifest or logs. The mode sets `BRAND_REFRESH_SCHEDULE_CONFIGURED` only inside this isolated run because its local scheduler is active. Evidence represents a local scheduled invocation through the production route and extractor; it does not represent a deployed production schedule. Evidence records the scheduler mode and process metadata, never the credential.
+
+The browser saves `https://example.com` through the Brand UI, enqueues refresh, waits for the sourced result, selects only the Brand name suggestion, applies it, reloads, and confirms an independently saved `What you do` value and pronunciation remain intact. This makes a real bounded public HTTPS request from the production safe extractor; it does not call a paid model or provider. The journey records UI request methods/statuses, hydrated suggestion and reload screenshots, and read-only job/profile state. A stale-revision conflict is not manufactured by direct API calls; it remains unverified by this slice.

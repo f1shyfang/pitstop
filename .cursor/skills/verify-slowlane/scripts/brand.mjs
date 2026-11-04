@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -18,11 +19,24 @@ const {
   setupClerkTestingToken,
 } = require("@clerk/testing/playwright");
 const { chromium, expect } = require("@playwright/test");
-try {
-  process.loadEnvFile(path.join(root, "apps/web/.env.local"));
-} catch (e) {
-  if (e.code !== "ENOENT") throw e;
-}
+const clerkEnvKeys = [
+  "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+  "CLERK_SECRET_KEY",
+  "NEXT_PUBLIC_CLERK_SIGN_IN_URL",
+  "NEXT_PUBLIC_CLERK_SIGN_UP_URL",
+  "NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL",
+  "NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL",
+];
+const loadClerkEnv = `try { process.loadEnvFile(process.argv[1]); } catch (e) { if (e.code !== "ENOENT") throw e; } console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([key]) => ${JSON.stringify(clerkEnvKeys)}.includes(key)))));`;
+const configuredClerkEnv = JSON.parse(
+  execFileSync(
+    process.execPath,
+    ["-e", loadClerkEnv, path.join(root, "apps/web/.env.local")],
+    { encoding: "utf8" },
+  ),
+);
+for (const [key, value] of Object.entries(configuredClerkEnv))
+  process.env[key] = value;
 if (
   !process.env.CLERK_SECRET_KEY?.startsWith("sk_test_") ||
   !process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith("pk_test_")
@@ -82,7 +96,6 @@ if (process.argv.includes("--cleanup-auth")) {
   await cleanupAuth();
   process.exit(0);
 }
-const { execFileSync } = await import("node:child_process");
 execFileSync(
   process.env.VERIFY_PYTHON || "python3",
   [
@@ -1012,6 +1025,179 @@ try {
             profile: secondSessionProfile,
             authorizedSession:
               "fresh Clerk sign-in for the same disposable test user",
+          },
+          null,
+          2,
+        ),
+      );
+    });
+  }
+
+  if (state.brand_refresh?.enabled) {
+    await test("brand-website-refresh", async () => {
+      await page.goto(`${state.url}/brand`);
+      await capture("brand-refresh-before", page);
+      const manualDescription = `Manual service detail ${runId}`;
+      const whatYouDo = page
+        .locator("button.brand-field")
+        .filter({ has: page.getByText("What you do", { exact: true }) })
+        .first();
+      await action(
+        "save manual What you do before website refresh",
+        async () => {
+          await whatYouDo.click();
+          const dialog = page.getByRole("dialog", { name: "What you do" });
+          await dialog
+            .getByRole("textbox", { name: "What you do", exact: true })
+            .fill(manualDescription);
+          const response = page.waitForResponse(
+            (r) =>
+              r.request().method() === "PATCH" &&
+              new URL(r.url()).pathname.endsWith("/profile"),
+          );
+          await dialog
+            .getByRole("button", { name: "Save", exact: true })
+            .click();
+          const saved = await response;
+          if (!saved.ok())
+            throw Error(`Manual field save returned HTTP ${saved.status()}`);
+        },
+      );
+
+      const website = "https://example.com";
+      await action("save public website for extraction", async () => {
+        await page
+          .getByRole("button", { name: "Edit website", exact: true })
+          .click();
+        const dialog = page.getByRole("dialog", { name: "Website" });
+        await dialog
+          .getByRole("textbox", { name: "Website", exact: true })
+          .fill(website);
+        const response = page.waitForResponse(
+          (r) =>
+            r.request().method() === "PATCH" &&
+            new URL(r.url()).pathname.endsWith("/profile"),
+        );
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        const saved = await response;
+        if (!saved.ok())
+          throw Error(`Website save returned HTTP ${saved.status()}`);
+      });
+
+      const before = await api(profilePath);
+      if (
+        before.website?.value !== "https://example.com/" ||
+        before.fields.whatYouDo?.value !== manualDescription
+      )
+        throw Error("Website or manual field did not persist before refresh");
+      const enqueueResponse = page.waitForResponse(
+        (r) =>
+          r.request().method() === "POST" &&
+          new URL(r.url()).pathname === `/api/brand/${primaryId}/refresh`,
+      );
+      await action("enqueue refresh from the Brand UI", () =>
+        page
+          .getByRole("button", { name: "Refresh brand profile", exact: true })
+          .click(),
+      );
+      const queued = await enqueueResponse;
+      if (queued.status() !== 202)
+        throw Error(`Refresh enqueue returned HTTP ${queued.status()}`);
+      const queuedBody = await queued.json();
+      const jobId = queuedBody?.data?.jobId;
+      if (typeof jobId !== "string")
+        throw Error("Refresh enqueue did not return a job ID");
+      await expect(
+        page.getByText("Review the sourced suggestions below.", {
+          exact: true,
+        }),
+      ).toBeVisible({ timeout: 90_000 });
+      const refreshPath = `/api/brand/${primaryId}/refresh/${jobId}`;
+      const completedJob = await api(refreshPath);
+      if (
+        completedJob.status !== "succeeded" ||
+        !completedJob.suggestions.some(
+          (suggestion) =>
+            suggestion.field === "name" &&
+            suggestion.value === "Example Domain" &&
+            suggestion.sourceUrl === "https://example.com/",
+        )
+      )
+        throw Error(
+          "Real public extractor result did not match the reviewed UI suggestion",
+        );
+      await page.screenshot({
+        path: path.join(out, "brand-refresh-suggestions.png"),
+        fullPage: true,
+      });
+      await writeFile(
+        path.join(out, "brand-refresh-suggestions.aria.txt"),
+        await page.locator("body").ariaSnapshot(),
+      );
+
+      const suggestions = page.locator(
+        "section[aria-label='Website refresh status'] label",
+      );
+      const nameSuggestion = suggestions.filter({
+        has: page.getByText("Brand name", { exact: true }),
+      });
+      const nameCheckbox = nameSuggestion.getByRole("checkbox");
+      await action("select only the sourced Brand name suggestion", () =>
+        nameCheckbox.check(),
+      );
+      await expect(nameCheckbox).toBeChecked();
+      const applyResponse = page.waitForResponse(
+        (r) =>
+          r.request().method() === "POST" &&
+          new URL(r.url()).pathname === refreshPath,
+      );
+      await action("apply selected website suggestion", () =>
+        page
+          .getByRole("button", { name: "Apply selected", exact: true })
+          .click(),
+      );
+      const applied = await applyResponse;
+      if (!applied.ok())
+        throw Error(`Refresh apply returned HTTP ${applied.status()}`);
+      await expect(
+        page.getByText("Selected website suggestions applied.", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await page.reload();
+      const after = await api(profilePath);
+      if (
+        after.fields.name?.value !== "Example Domain" ||
+        after.fields.whatYouDo?.value !== manualDescription ||
+        after.pronunciation?.text?.value !==
+          before.pronunciation?.text?.value ||
+        after.website?.value !== "https://example.com/"
+      )
+        throw Error(
+          "Refresh apply changed a field outside the selected suggestion",
+        );
+      await expect(
+        page.locator("button.brand-field").filter({
+          has: page.getByText("Example Domain", { exact: true }),
+        }),
+      ).toBeVisible();
+      await expect(
+        page.locator("button.brand-field").filter({
+          has: page.getByText(manualDescription, { exact: true }),
+        }),
+      ).toBeVisible();
+      await capture("brand-refresh-selected-applied-reloaded", page);
+      await writeFile(
+        path.join(out, "brand-refresh-persisted-read.json"),
+        JSON.stringify(
+          {
+            workspaceId: primaryId,
+            selectedSuggestion: completedJob.suggestions.find(
+              (suggestion) => suggestion.field === "name",
+            ),
+            before,
+            after,
+            schedulerMode: state.brand_refresh.schedule_mode,
           },
           null,
           2,
