@@ -130,6 +130,7 @@ let context;
 let page;
 let workspaceId;
 let result;
+let phase = "initializing";
 
 async function capture(name) {
   await page.screenshot({
@@ -206,9 +207,11 @@ async function saveEvidence() {
 }
 
 try {
+  phase = "Clerk test setup";
   await clerkSetup();
   const password = `Verify-${randomUUID()}-Aa9!`;
   const email = `slowlane-picker-${runId}+clerk_test@example.com`;
+  phase = "create owned Clerk test user";
   const user = await clerk.users.createUser({
     emailAddress: [email],
     emailAddressIdentificationStatus: ["verified"],
@@ -218,6 +221,7 @@ try {
   });
   owned.userId = user.id;
   await persistOwned();
+  phase = "create owned Clerk test organization";
   const organization = await clerk.organizations.createOrganization({
     name: `Verification ${runId}`,
     createdBy: user.id,
@@ -272,12 +276,16 @@ try {
     }
   });
 
+  phase = "open sign-in page";
   await setupClerkTestingToken({ page });
   await page.goto(`${state.url}/sign-in`);
+  phase = "submit Clerk test email";
   await page.getByRole("textbox", { name: /email address/i }).fill(email);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  phase = "submit Clerk test password";
   await page.getByRole("textbox", { name: /password/i }).fill(password);
   await page.getByRole("button", { name: /^(Continue|Sign in)$/i }).click();
+  phase = "wait for Clerk OTP, organization choice, or completed sign-in";
   const otp = page.getByRole("textbox", {
     name: "Enter verification code",
     exact: true,
@@ -294,6 +302,7 @@ try {
     )
     .toBeTruthy();
   if (await otp.isVisible().catch(() => false)) {
+    phase = "complete Clerk test OTP";
     await page.waitForFunction(() => {
       const verification =
         globalThis.Clerk?.client?.signIn?.secondFactorVerification;
@@ -305,6 +314,7 @@ try {
     });
     await otp.fill("424242");
   }
+  phase = "wait for Clerk organization choice or completed sign-in";
   await expect
     .poll(
       async () =>
@@ -317,8 +327,10 @@ try {
     .toBeTruthy();
   if (new URL(page.url()).pathname.startsWith("/sign-in"))
     await page.getByText(organization.name, { exact: true }).click();
+  phase = "wait for authenticated app navigation";
   await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
 
+  phase = "create app workspace through Settings UI";
   await page.goto(`${state.url}/settings/workspaces`);
   const workspaceResponse = page.waitForResponse(
     (response) =>
@@ -343,6 +355,7 @@ try {
     );
   });
 
+  phase = "verify selected owner workspace through read-only Identity APIs";
   const me = await api("/api/identity/me");
   const workspaces = await api("/api/identity/workspaces?limit=100");
   workspaceId = me.selectedWorkspaceId;
@@ -359,6 +372,7 @@ try {
     workspaceName,
   );
 
+  phase = "verify empty Brand state before picker";
   const profileBefore = await api(`/api/brand/${workspaceId}/profile`);
   const linksBefore = await api(
     `/api/brand/${workspaceId}/media?usage=general_photo`,
@@ -368,6 +382,7 @@ try {
       "New workspace Brand state was not empty before opening the picker.",
     );
 
+  phase = "open Brand photos page";
   await page.goto(`${state.url}/brand/photos`);
   await expect(
     page.getByRole("heading", { name: "Photos and videos", exact: true }),
@@ -380,6 +395,7 @@ try {
       response.request().method() === "GET"
     );
   });
+  phase = "open existing Creative media picker and read ready-media list";
   await action("open existing Creative media picker", () =>
     page
       .getByRole("button", {
@@ -428,6 +444,7 @@ try {
   ).toBeDisabled();
   await capture("brand-existing-media-empty-picker");
 
+  phase = "verify Brand state and media request ledger after picker";
   const profileAfter = await api(`/api/brand/${workspaceId}/profile`);
   const linksAfter = await api(
     `/api/brand/${workspaceId}/media?usage=general_photo`,
@@ -484,9 +501,18 @@ try {
   await saveEvidence();
   console.log("PASS empty-picker-only");
 } catch (error) {
+  const failurePageState = page
+    ? {
+        path: new URL(page.url()).pathname,
+        title: await page.title().catch(() => ""),
+      }
+    : null;
+  if (page) await capture("brand-existing-media-empty-failure").catch(() => {});
   result = {
     status: "failed",
     scope: "empty-picker-only",
+    phase,
+    page: failurePageState,
     error: String(error?.message ?? error),
     existingReadySelectionAssociationAndReload: "not-run",
   };
