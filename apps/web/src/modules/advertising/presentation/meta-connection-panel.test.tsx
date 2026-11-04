@@ -328,6 +328,26 @@ describe("MetaConnectionPanel", () => {
     ).toBe(true);
   });
 
+  it.each([
+    candidate.expiresAt,
+    new Date(Date.parse(candidate.expiresAt) + 1000).toISOString(),
+  ])("rejects pending choices at or after their expiry (%s)", async (now) => {
+    vi.mocked(Date.now).mockReturnValue(Date.parse(now));
+    installFetch();
+    render(<MetaConnectionPanel onAccountsChange={notify} />);
+    const radio = await screen.findByLabelText(/Pending account/);
+    const save = screen.getByRole("button", { name: "Save selected account" });
+    expect(radio.hasAttribute("disabled")).toBe(true);
+    expect(save.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(radio);
+    fireEvent.click(save);
+    expect(
+      testState.fetch.mock.calls.some(([url]) =>
+        String(url).endsWith("/select"),
+      ),
+    ).toBe(false);
+  });
+
   it("uses the shared API error envelope for HTTP 417 and reloads before a deliberate retry", async () => {
     installFetch((url, init) => {
       if (url.pathname.endsWith("/select"))
