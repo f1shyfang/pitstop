@@ -1258,7 +1258,10 @@ function trackedRepositoryHash(repositoryRoot: string): string {
       throw new Error(
         "HOLD: tracked source closure scan exceeded the bounded preflight.",
       );
-    const bytes = readFileSync(join(repositoryRoot, relative));
+    const path = join(repositoryRoot, relative);
+    const bytes = lstatSync(path).isSymbolicLink()
+      ? Buffer.from(readlinkSync(path))
+      : readFileSync(path);
     if (Date.now() >= preflightDeadline)
       throw new Error(
         "HOLD: tracked source closure scan exceeded the bounded preflight.",

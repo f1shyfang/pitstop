@@ -4,6 +4,8 @@ import { access, chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadAppEnvironment } from './env.mjs'
+import postgres from 'postgres'
+import { runnerDatabaseUrl, runnerTarget } from './runner-target.mjs'
 
 if (process.argv[2] === '--attestation-probe') {
 	setInterval(() => {}, 1_000)
@@ -18,9 +20,19 @@ async function startApp() {
 process.env.PROVISIONING_SUPPLIER_BASE_URL = ''
 process.env.PROVISIONING_SUPPLIER_API_KEY = ''
 loadAppEnvironment()
-const host = '127.0.0.1'
-const port = 3200
-const databaseUrl = `postgresql://mf@localhost:5432/test_slowlane_backend_20261025`
+const { appHost: host, appPort: port, database: databaseName } = runnerTarget
+const databaseUrl = runnerDatabaseUrl()
+const targetSql = postgres(databaseUrl, { max: 1, prepare: false, connect_timeout: 5, idle_timeout: 5 })
+let databaseOid
+try {
+	const [row] = await targetSql`select current_database() as name, oid::text from pg_database where datname = current_database()`
+	if (row?.name !== databaseName || row.oid !== runnerTarget.databaseOid) {
+		throw new Error('Dedicated browser-test database identity check failed.')
+	}
+	databaseOid = row.oid
+} finally {
+	await targetSql.end({ timeout: 5 })
+}
 const workspaceRoot = resolve(process.cwd(), '../..')
 const privateDir = resolve(process.cwd(), '.private')
 const attestationPath = resolve(privateDir, 'runtime-attestation.json')
@@ -73,7 +85,10 @@ const forward = (stream, target) => {
 					origin: `http://${host}:${port}`,
 					host,
 					port,
-					database: 'test_slowlane_backend_20261025',
+					database: databaseName,
+					databaseOid,
+					databaseHost: runnerTarget.host,
+					databasePort: runnerTarget.port,
 					pid: process.pid,
 					startedAt: new Date().toISOString(),
 				}), { mode: 0o600 })

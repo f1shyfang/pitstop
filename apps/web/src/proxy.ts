@@ -1,12 +1,51 @@
+import { randomUUID } from "node:crypto";
+import type { ClerkMiddlewareAuth } from "@clerk/nextjs/server";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { type NextRequest, NextResponse } from "next/server";
+import type { ApiFailure } from "@/lib/api/contracts";
 import { isServiceRoute } from "@/lib/auth/service-route";
 
 const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/sign-up(.*)"]);
 
-export default clerkMiddleware(async (auth, request) => {
-  if (!isPublicRoute(request) && !isServiceRoute(request.nextUrl.pathname))
-    await auth.protect();
-});
+function isApiRoute(pathname: string): boolean {
+  return ["/api", "/trpc"].some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+export async function handleProxyRequest(
+  auth: ClerkMiddlewareAuth,
+  request: NextRequest,
+): Promise<Response | undefined> {
+  const pathname = request.nextUrl.pathname;
+  if (isPublicRoute(request) || isServiceRoute(pathname)) return;
+
+  if (isApiRoute(pathname)) {
+    const { userId, sessionId } = await auth();
+    if (!userId || !sessionId) {
+      const requestId = randomUUID();
+      const body: ApiFailure = {
+        error: {
+          code: "UNAUTHENTICATED",
+          message: "Sign in to continue.",
+          requestId,
+        },
+      };
+      return NextResponse.json(body, {
+        status: 401,
+        headers: {
+          "Cache-Control": "private, no-store",
+          Vary: "Cookie",
+          "X-Request-Id": requestId,
+        },
+      });
+    }
+  }
+
+  await auth.protect();
+}
+
+export default clerkMiddleware(handleProxyRequest);
 
 export const config = {
   matcher: [
