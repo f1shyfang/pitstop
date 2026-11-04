@@ -2009,7 +2009,8 @@
         "SLICE-BILLING-04"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-02",
@@ -2055,7 +2056,8 @@
         "SLICE-BILLING-02"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-03",
@@ -2108,7 +2110,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-04",
@@ -2154,7 +2157,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-05",
@@ -2207,7 +2211,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-06",
@@ -2261,7 +2266,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-07",
@@ -2315,7 +2321,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-08",
@@ -2368,7 +2375,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-09",
@@ -2414,7 +2422,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-10",
@@ -2469,7 +2478,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-11",
@@ -2531,7 +2541,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-12",
@@ -2593,7 +2604,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BILLING-13",
@@ -2659,7 +2671,8 @@
         "SLICE-BILLING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PROVISIONING-01",
@@ -3442,7 +3455,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K2",
@@ -3476,7 +3490,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K3",
@@ -3511,7 +3526,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K4",
@@ -3546,7 +3562,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K5",
@@ -3582,7 +3599,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K6",
@@ -3617,7 +3635,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K7",
@@ -3652,7 +3671,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K8",
@@ -3702,7 +3722,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K9",
@@ -3737,7 +3758,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K10",
@@ -3779,7 +3801,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K11",
@@ -3818,7 +3841,8 @@
       "plan_gate_refs": [
         "BRAND-BODY"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K12",
@@ -3863,7 +3887,8 @@
       "plan_gate_refs": [
         "BRAND-HEALTH"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K13",
@@ -3907,7 +3932,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K14",
@@ -3960,7 +3986,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-K15",
@@ -3995,7 +4022,8 @@
         "SLICE-BRAND-08"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC01",
@@ -4037,7 +4065,8 @@
         "SLICE-CREATIVE-11"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC02",
@@ -4080,7 +4109,8 @@
         "SLICE-CREATIVE-11"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC03",
@@ -4123,7 +4153,8 @@
         "SLICE-CREATIVE-11"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC04",
@@ -4168,7 +4199,8 @@
         "SLICE-CREATIVE-11"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC05",
@@ -4212,7 +4244,8 @@
       "plan_gate_refs": [
         "CREATIVE-BYTE-APPROVAL"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC06",
@@ -4265,7 +4298,8 @@
       "plan_gate_refs": [
         "CREATIVE-BYTE-APPROVAL"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC07",
@@ -4318,7 +4352,8 @@
       "plan_gate_refs": [
         "CREATIVE-MEDIA-PROTOCOL"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC08",
@@ -4364,7 +4399,8 @@
       "plan_gate_refs": [
         "CREATIVE-LIBRARY"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC09",
@@ -4409,7 +4445,8 @@
       "plan_gate_refs": [
         "CREATIVE-TRAINING-VALIDATION"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC10",
@@ -4454,7 +4491,8 @@
         "SLICE-CREATIVE-11"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC11",
@@ -4496,7 +4534,8 @@
         "SLICE-CREATIVE-11"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC12",
@@ -4536,7 +4575,8 @@
         "SLICE-CREATIVE-11"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC13",
@@ -4594,7 +4634,8 @@
         "CREATIVE-MEDIA-PROTOCOL",
         "CREATIVE-LOAD-ROLLOUT"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC14",
@@ -4646,7 +4687,8 @@
         "SLICE-CREATIVE-11"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-AC15",
@@ -4697,7 +4739,8 @@
       "plan_gate_refs": [
         "CREATIVE-LOAD-ROLLOUT"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C01",
@@ -4732,7 +4775,8 @@
         "SLICE-PLANNING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C02",
@@ -4769,7 +4813,8 @@
         "SLICE-PLANNING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C03",
@@ -4805,7 +4850,8 @@
         "SLICE-PLANNING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C04",
@@ -4841,7 +4887,8 @@
         "SLICE-PLANNING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C05",
@@ -4883,7 +4930,8 @@
         "SLICE-PLANNING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C06",
@@ -4920,7 +4968,8 @@
       "plan_gate_refs": [
         "PLANNING-ADMISSION"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C07",
@@ -4974,7 +5023,8 @@
       "plan_gate_refs": [
         "PLANNING-RUNNER"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C08",
@@ -5010,7 +5060,8 @@
         "SLICE-PLANNING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C09",
@@ -5046,7 +5097,8 @@
         "SLICE-PLANNING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C10",
@@ -5094,7 +5146,8 @@
         "SLICE-PLANNING-07"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C11",
@@ -5143,7 +5196,8 @@
       "plan_gate_refs": [
         "PLANNING-ADMISSION"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-C12",
@@ -5197,7 +5251,8 @@
         "PLANNING-ADMISSION",
         "PLANNING-RUNNER"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-S4-S5",
@@ -5238,7 +5293,8 @@
       "plan_gate_refs": [
         "BRAND-HEALTH"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "BRAND-S6A",
@@ -5278,7 +5334,8 @@
       "plan_gate_refs": [
         "BRAND-OBS"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-S0A",
@@ -5318,7 +5375,8 @@
         "SLICE-CREATIVE-11"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "CREATIVE-S6",
@@ -5357,7 +5415,8 @@
         "SLICE-CREATIVE-11"
       ],
       "plan_gate_refs": [],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PLANNING-S7",
@@ -5397,7 +5456,8 @@
       "plan_gate_refs": [
         "PLANNING-OPERATIONS"
       ],
-      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion.",
+      "source_delta_review": "PR64 delta audit pending; original40bf2b62 assessment must not drive duplicate implementation. Current main1823004c."
     },
     {
       "id": "PUBLISHING-P1",
@@ -7734,6 +7794,6 @@
   ],
   "acceptance_id_namespace": "Only acceptance_criteria[].id denotes requirements/dependencies; SLICE-* identifiers denote organizational plan headings, not separately completed requirements.",
   "coverage_status": "All83existingplan slices semantically mapped to134criteria;22mandatorydetail annexes preserved in plan-clause-map.json. No omitted product workflow identified. Source coverage is not implementation/runtime completion.",
-  "latest_main_reconciled": "adae660c5672db43da453e113a2091da53dc5f84",
-  "main_delta_assessment": "Since4eb13517:PR78historyreadlocking,PR77Relaypricing/schema0018,PR72corpusdocs/tests,PR80datasetassets,PR79feedcontinuation. No additional wholebackendcriterion accepted; migration registryupdated."
+  "latest_main_reconciled": "1823004c07964c5827d44f451cc90b1f5d4ccf63",
+  "main_delta_assessment": "PR64 merged as da84cfe5; canonical0019/meta0013 resolves prior migration collision. Brand/Creative/Billing quota criteria undergoing targeted delta reconciliation before further selection. PR81 merged reviewed finite program checkpoint."
 }
