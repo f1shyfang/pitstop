@@ -10,21 +10,11 @@
       "title": "Slice 0 \u2014 Pin and reconcile the existing implementation",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "IDENTITY-01",
-        "IDENTITY-02",
-        "IDENTITY-03",
-        "IDENTITY-04",
-        "IDENTITY-05",
-        "IDENTITY-06",
-        "IDENTITY-07",
-        "IDENTITY-08",
-        "IDENTITY-09",
-        "IDENTITY-10",
-        "IDENTITY-11",
         "IDENTITY-12",
         "IDENTITY-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-IDENTITY-00"
     },
     {
       "id": "SLICE-IDENTITY-01",
@@ -34,20 +24,11 @@
       "classification": "approved_plan_organization",
       "criterion_ids": [
         "IDENTITY-01",
-        "IDENTITY-02",
-        "IDENTITY-03",
-        "IDENTITY-04",
-        "IDENTITY-05",
-        "IDENTITY-06",
-        "IDENTITY-07",
-        "IDENTITY-08",
-        "IDENTITY-09",
-        "IDENTITY-10",
         "IDENTITY-11",
-        "IDENTITY-12",
-        "IDENTITY-13"
+        "IDENTITY-12"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-IDENTITY-01"
     },
     {
       "id": "SLICE-IDENTITY-02",
@@ -56,21 +37,13 @@
       "title": "Slice 2 \u2014 Account UI and actor-safe workspace bootstrap",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "IDENTITY-01",
         "IDENTITY-02",
-        "IDENTITY-03",
         "IDENTITY-04",
         "IDENTITY-05",
-        "IDENTITY-06",
-        "IDENTITY-07",
-        "IDENTITY-08",
-        "IDENTITY-09",
-        "IDENTITY-10",
-        "IDENTITY-11",
-        "IDENTITY-12",
-        "IDENTITY-13"
+        "IDENTITY-11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-IDENTITY-02"
     },
     {
       "id": "SLICE-IDENTITY-03",
@@ -79,21 +52,14 @@
       "title": "Slice 3 \u2014 Persistent workspace and member administration",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "IDENTITY-01",
-        "IDENTITY-02",
         "IDENTITY-03",
         "IDENTITY-04",
         "IDENTITY-05",
         "IDENTITY-06",
-        "IDENTITY-07",
-        "IDENTITY-08",
-        "IDENTITY-09",
-        "IDENTITY-10",
-        "IDENTITY-11",
-        "IDENTITY-12",
-        "IDENTITY-13"
+        "IDENTITY-11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-IDENTITY-03"
     },
     {
       "id": "SLICE-IDENTITY-04",
@@ -102,21 +68,13 @@
       "title": "Slice 4 \u2014 Invitation consent from owner list to accepted membership",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "IDENTITY-01",
-        "IDENTITY-02",
-        "IDENTITY-03",
-        "IDENTITY-04",
-        "IDENTITY-05",
         "IDENTITY-06",
         "IDENTITY-07",
         "IDENTITY-08",
-        "IDENTITY-09",
-        "IDENTITY-10",
-        "IDENTITY-11",
-        "IDENTITY-12",
-        "IDENTITY-13"
+        "IDENTITY-11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-IDENTITY-04"
     },
     {
       "id": "SLICE-IDENTITY-05",
@@ -125,21 +83,11 @@
       "title": "Slice 5 \u2014 Durable invitation delivery and truthful recovery",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "IDENTITY-01",
-        "IDENTITY-02",
-        "IDENTITY-03",
-        "IDENTITY-04",
-        "IDENTITY-05",
-        "IDENTITY-06",
-        "IDENTITY-07",
         "IDENTITY-08",
-        "IDENTITY-09",
-        "IDENTITY-10",
-        "IDENTITY-11",
-        "IDENTITY-12",
-        "IDENTITY-13"
+        "IDENTITY-12"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-IDENTITY-05"
     },
     {
       "id": "SLICE-IDENTITY-06",
@@ -148,21 +96,12 @@
       "title": "Slice 6 \u2014 Preferences and real identity activity",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "IDENTITY-01",
-        "IDENTITY-02",
-        "IDENTITY-03",
-        "IDENTITY-04",
-        "IDENTITY-05",
-        "IDENTITY-06",
-        "IDENTITY-07",
-        "IDENTITY-08",
         "IDENTITY-09",
         "IDENTITY-10",
-        "IDENTITY-11",
-        "IDENTITY-12",
-        "IDENTITY-13"
+        "IDENTITY-11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-IDENTITY-06"
     },
     {
       "id": "SLICE-IDENTITY-07",
@@ -185,7 +124,8 @@
         "IDENTITY-12",
         "IDENTITY-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-IDENTITY-07"
     },
     {
       "id": "SLICE-BRAND-00",
@@ -194,25 +134,11 @@
       "title": "S0 \u2014 Reconcile source, dependencies and schema",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BRAND-K1",
-        "BRAND-K2",
-        "BRAND-K3",
-        "BRAND-K4",
-        "BRAND-K5",
-        "BRAND-K6",
-        "BRAND-K7",
-        "BRAND-K8",
-        "BRAND-K9",
-        "BRAND-K10",
         "BRAND-K11",
-        "BRAND-K12",
-        "BRAND-K13",
-        "BRAND-K14",
-        "BRAND-K15",
-        "BRAND-S4-S5",
-        "BRAND-S6A"
+        "BRAND-K14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BRAND-00"
     },
     {
       "id": "SLICE-BRAND-01",
@@ -225,21 +151,11 @@
         "BRAND-K2",
         "BRAND-K3",
         "BRAND-K4",
-        "BRAND-K5",
-        "BRAND-K6",
-        "BRAND-K7",
-        "BRAND-K8",
-        "BRAND-K9",
-        "BRAND-K10",
         "BRAND-K11",
-        "BRAND-K12",
-        "BRAND-K13",
-        "BRAND-K14",
-        "BRAND-K15",
-        "BRAND-S4-S5",
-        "BRAND-S6A"
+        "BRAND-K14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BRAND-01"
     },
     {
       "id": "SLICE-BRAND-02",
@@ -248,25 +164,14 @@
       "title": "S2 \u2014 Product/service knowledge with atomic photos",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BRAND-K1",
-        "BRAND-K2",
-        "BRAND-K3",
-        "BRAND-K4",
-        "BRAND-K5",
         "BRAND-K6",
         "BRAND-K7",
         "BRAND-K8",
-        "BRAND-K9",
-        "BRAND-K10",
-        "BRAND-K11",
-        "BRAND-K12",
         "BRAND-K13",
-        "BRAND-K14",
-        "BRAND-K15",
-        "BRAND-S4-S5",
-        "BRAND-S6A"
+        "BRAND-K14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BRAND-02"
     },
     {
       "id": "SLICE-BRAND-03",
@@ -275,25 +180,13 @@
       "title": "S3 \u2014 General media and competitor surfaces through their owners",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BRAND-K1",
-        "BRAND-K2",
-        "BRAND-K3",
-        "BRAND-K4",
-        "BRAND-K5",
-        "BRAND-K6",
-        "BRAND-K7",
         "BRAND-K8",
         "BRAND-K9",
         "BRAND-K10",
-        "BRAND-K11",
-        "BRAND-K12",
-        "BRAND-K13",
-        "BRAND-K14",
-        "BRAND-K15",
-        "BRAND-S4-S5",
-        "BRAND-S6A"
+        "BRAND-K14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BRAND-03"
     },
     {
       "id": "SLICE-BRAND-04",
@@ -302,25 +195,13 @@
       "title": "S4 \u2014 Durable website job recovery and bounded admission",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BRAND-K1",
-        "BRAND-K2",
-        "BRAND-K3",
-        "BRAND-K4",
         "BRAND-K5",
-        "BRAND-K6",
-        "BRAND-K7",
-        "BRAND-K8",
-        "BRAND-K9",
-        "BRAND-K10",
         "BRAND-K11",
         "BRAND-K12",
-        "BRAND-K13",
-        "BRAND-K14",
-        "BRAND-K15",
-        "BRAND-S4-S5",
-        "BRAND-S6A"
+        "BRAND-S4-S5"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BRAND-04"
     },
     {
       "id": "SLICE-BRAND-05",
@@ -329,25 +210,12 @@
       "title": "S5 \u2014 Safe extraction and operational scheduler health",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BRAND-K1",
-        "BRAND-K2",
-        "BRAND-K3",
-        "BRAND-K4",
         "BRAND-K5",
-        "BRAND-K6",
-        "BRAND-K7",
-        "BRAND-K8",
-        "BRAND-K9",
-        "BRAND-K10",
-        "BRAND-K11",
         "BRAND-K12",
-        "BRAND-K13",
-        "BRAND-K14",
-        "BRAND-K15",
-        "BRAND-S4-S5",
-        "BRAND-S6A"
+        "BRAND-S4-S5"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BRAND-05"
     },
     {
       "id": "SLICE-BRAND-06",
@@ -356,25 +224,11 @@
       "title": "S6 \u2014 Consistent context and cross-workstream contracts",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BRAND-K1",
-        "BRAND-K2",
-        "BRAND-K3",
-        "BRAND-K4",
-        "BRAND-K5",
-        "BRAND-K6",
-        "BRAND-K7",
-        "BRAND-K8",
-        "BRAND-K9",
-        "BRAND-K10",
-        "BRAND-K11",
-        "BRAND-K12",
         "BRAND-K13",
-        "BRAND-K14",
-        "BRAND-K15",
-        "BRAND-S4-S5",
-        "BRAND-S6A"
+        "BRAND-K15"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BRAND-06"
     },
     {
       "id": "SLICE-BRAND-07",
@@ -383,25 +237,11 @@
       "title": "S6a \u2014 Content-free outcomes and operational visibility",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BRAND-K1",
-        "BRAND-K2",
-        "BRAND-K3",
-        "BRAND-K4",
-        "BRAND-K5",
-        "BRAND-K6",
-        "BRAND-K7",
-        "BRAND-K8",
-        "BRAND-K9",
-        "BRAND-K10",
-        "BRAND-K11",
-        "BRAND-K12",
-        "BRAND-K13",
-        "BRAND-K14",
-        "BRAND-K15",
-        "BRAND-S4-S5",
-        "BRAND-S6A"
+        "BRAND-S6A",
+        "BRAND-K14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BRAND-07"
     },
     {
       "id": "SLICE-BRAND-08",
@@ -410,6 +250,7 @@
       "title": "S7 \u2014 Integrated acceptance, review and future release decision",
       "classification": "approved_plan_organization",
       "criterion_ids": [
+        "BRAND-K14",
         "BRAND-K1",
         "BRAND-K2",
         "BRAND-K3",
@@ -423,12 +264,10 @@
         "BRAND-K11",
         "BRAND-K12",
         "BRAND-K13",
-        "BRAND-K14",
-        "BRAND-K15",
-        "BRAND-S4-S5",
-        "BRAND-S6A"
+        "BRAND-K15"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BRAND-08"
     },
     {
       "id": "SLICE-INTELLIGENCE-00",
@@ -437,23 +276,10 @@
       "title": "Slice 0 \u2014 Reconcile recovery and establish safe integration baseline",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "INTELLIGENCE-AC1",
-        "INTELLIGENCE-AC2",
-        "INTELLIGENCE-AC3",
-        "INTELLIGENCE-AC4",
-        "INTELLIGENCE-AC5",
-        "INTELLIGENCE-AC6",
-        "INTELLIGENCE-AC7",
-        "INTELLIGENCE-AC8",
-        "INTELLIGENCE-AC9",
-        "INTELLIGENCE-AC10",
-        "INTELLIGENCE-AC11",
-        "INTELLIGENCE-AC12",
-        "INTELLIGENCE-AC13",
-        "INTELLIGENCE-AC14",
-        "INTELLIGENCE-AC15"
+        "INTELLIGENCE-AC14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-INTELLIGENCE-00"
     },
     {
       "id": "SLICE-INTELLIGENCE-01",
@@ -466,19 +292,12 @@
         "INTELLIGENCE-AC2",
         "INTELLIGENCE-AC3",
         "INTELLIGENCE-AC4",
-        "INTELLIGENCE-AC5",
-        "INTELLIGENCE-AC6",
-        "INTELLIGENCE-AC7",
-        "INTELLIGENCE-AC8",
-        "INTELLIGENCE-AC9",
-        "INTELLIGENCE-AC10",
-        "INTELLIGENCE-AC11",
-        "INTELLIGENCE-AC12",
         "INTELLIGENCE-AC13",
         "INTELLIGENCE-AC14",
         "INTELLIGENCE-AC15"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-INTELLIGENCE-01"
     },
     {
       "id": "SLICE-INTELLIGENCE-02",
@@ -488,22 +307,11 @@
       "classification": "approved_plan_organization",
       "criterion_ids": [
         "INTELLIGENCE-AC1",
-        "INTELLIGENCE-AC2",
         "INTELLIGENCE-AC3",
-        "INTELLIGENCE-AC4",
-        "INTELLIGENCE-AC5",
-        "INTELLIGENCE-AC6",
-        "INTELLIGENCE-AC7",
-        "INTELLIGENCE-AC8",
-        "INTELLIGENCE-AC9",
-        "INTELLIGENCE-AC10",
-        "INTELLIGENCE-AC11",
-        "INTELLIGENCE-AC12",
-        "INTELLIGENCE-AC13",
-        "INTELLIGENCE-AC14",
-        "INTELLIGENCE-AC15"
+        "INTELLIGENCE-AC11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-INTELLIGENCE-02"
     },
     {
       "id": "SLICE-INTELLIGENCE-03",
@@ -513,22 +321,13 @@
       "classification": "approved_plan_organization",
       "criterion_ids": [
         "INTELLIGENCE-AC1",
-        "INTELLIGENCE-AC2",
         "INTELLIGENCE-AC3",
-        "INTELLIGENCE-AC4",
         "INTELLIGENCE-AC5",
         "INTELLIGENCE-AC6",
-        "INTELLIGENCE-AC7",
-        "INTELLIGENCE-AC8",
-        "INTELLIGENCE-AC9",
-        "INTELLIGENCE-AC10",
-        "INTELLIGENCE-AC11",
-        "INTELLIGENCE-AC12",
-        "INTELLIGENCE-AC13",
-        "INTELLIGENCE-AC14",
-        "INTELLIGENCE-AC15"
+        "INTELLIGENCE-AC13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-INTELLIGENCE-03"
     },
     {
       "id": "SLICE-INTELLIGENCE-04",
@@ -537,23 +336,14 @@
       "title": "Slice 4 \u2014 Erasure, retention, opportunity links and safe cross-domain use",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "INTELLIGENCE-AC1",
-        "INTELLIGENCE-AC2",
-        "INTELLIGENCE-AC3",
-        "INTELLIGENCE-AC4",
-        "INTELLIGENCE-AC5",
         "INTELLIGENCE-AC6",
         "INTELLIGENCE-AC7",
-        "INTELLIGENCE-AC8",
-        "INTELLIGENCE-AC9",
-        "INTELLIGENCE-AC10",
         "INTELLIGENCE-AC11",
         "INTELLIGENCE-AC12",
-        "INTELLIGENCE-AC13",
-        "INTELLIGENCE-AC14",
-        "INTELLIGENCE-AC15"
+        "INTELLIGENCE-AC13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-INTELLIGENCE-04"
     },
     {
       "id": "SLICE-INTELLIGENCE-05",
@@ -562,23 +352,13 @@
       "title": "Slice 5 \u2014 Versioned discovery APIs and real bounded transports",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "INTELLIGENCE-AC1",
-        "INTELLIGENCE-AC2",
-        "INTELLIGENCE-AC3",
         "INTELLIGENCE-AC4",
         "INTELLIGENCE-AC5",
-        "INTELLIGENCE-AC6",
-        "INTELLIGENCE-AC7",
         "INTELLIGENCE-AC8",
-        "INTELLIGENCE-AC9",
-        "INTELLIGENCE-AC10",
-        "INTELLIGENCE-AC11",
-        "INTELLIGENCE-AC12",
-        "INTELLIGENCE-AC13",
-        "INTELLIGENCE-AC14",
-        "INTELLIGENCE-AC15"
+        "INTELLIGENCE-AC13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-INTELLIGENCE-05"
     },
     {
       "id": "SLICE-INTELLIGENCE-06",
@@ -587,23 +367,16 @@
       "title": "Slice 6 \u2014 Durable one-call research, Billing unknown states and revoked-terminal recovery",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "INTELLIGENCE-AC1",
-        "INTELLIGENCE-AC2",
-        "INTELLIGENCE-AC3",
-        "INTELLIGENCE-AC4",
-        "INTELLIGENCE-AC5",
-        "INTELLIGENCE-AC6",
-        "INTELLIGENCE-AC7",
         "INTELLIGENCE-AC8",
         "INTELLIGENCE-AC9",
         "INTELLIGENCE-AC10",
-        "INTELLIGENCE-AC11",
         "INTELLIGENCE-AC12",
         "INTELLIGENCE-AC13",
         "INTELLIGENCE-AC14",
         "INTELLIGENCE-AC15"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-INTELLIGENCE-06"
     },
     {
       "id": "SLICE-INTELLIGENCE-07",
@@ -628,7 +401,8 @@
         "INTELLIGENCE-AC14",
         "INTELLIGENCE-AC15"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-INTELLIGENCE-07"
     },
     {
       "id": "SLICE-PLANNING-00",
@@ -637,21 +411,12 @@
       "title": "Slice 0 \u2014 reconcile published sources and establish a candidate",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PLANNING-C01",
-        "PLANNING-C02",
-        "PLANNING-C03",
-        "PLANNING-C04",
-        "PLANNING-C05",
-        "PLANNING-C06",
-        "PLANNING-C07",
-        "PLANNING-C08",
         "PLANNING-C09",
         "PLANNING-C10",
-        "PLANNING-C11",
-        "PLANNING-C12",
-        "PLANNING-S7"
+        "PLANNING-C12"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PLANNING-00"
     },
     {
       "id": "SLICE-PLANNING-01",
@@ -661,20 +426,12 @@
       "classification": "approved_plan_organization",
       "criterion_ids": [
         "PLANNING-C01",
-        "PLANNING-C02",
         "PLANNING-C03",
-        "PLANNING-C04",
-        "PLANNING-C05",
-        "PLANNING-C06",
-        "PLANNING-C07",
-        "PLANNING-C08",
-        "PLANNING-C09",
         "PLANNING-C10",
-        "PLANNING-C11",
-        "PLANNING-C12",
-        "PLANNING-S7"
+        "PLANNING-C11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PLANNING-01"
     },
     {
       "id": "SLICE-PLANNING-02",
@@ -683,21 +440,14 @@
       "title": "Slice 2 \u2014 audience/angle readiness and immutable human-approved brief",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PLANNING-C01",
         "PLANNING-C02",
         "PLANNING-C03",
         "PLANNING-C04",
-        "PLANNING-C05",
-        "PLANNING-C06",
-        "PLANNING-C07",
-        "PLANNING-C08",
-        "PLANNING-C09",
         "PLANNING-C10",
-        "PLANNING-C11",
-        "PLANNING-C12",
-        "PLANNING-S7"
+        "PLANNING-C11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PLANNING-02"
     },
     {
       "id": "SLICE-PLANNING-03",
@@ -706,21 +456,12 @@
       "title": "Slice 3 \u2014 persistent conversations and request admission without provider effects",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PLANNING-C01",
-        "PLANNING-C02",
-        "PLANNING-C03",
-        "PLANNING-C04",
-        "PLANNING-C05",
         "PLANNING-C06",
-        "PLANNING-C07",
-        "PLANNING-C08",
-        "PLANNING-C09",
         "PLANNING-C10",
-        "PLANNING-C11",
-        "PLANNING-C12",
-        "PLANNING-S7"
+        "PLANNING-C11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PLANNING-03"
     },
     {
       "id": "SLICE-PLANNING-04",
@@ -729,21 +470,13 @@
       "title": "Slice 4 \u2014 fenced Relay execution, recovery and real Billing composition",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PLANNING-C01",
-        "PLANNING-C02",
-        "PLANNING-C03",
-        "PLANNING-C04",
-        "PLANNING-C05",
-        "PLANNING-C06",
         "PLANNING-C07",
-        "PLANNING-C08",
-        "PLANNING-C09",
         "PLANNING-C10",
         "PLANNING-C11",
-        "PLANNING-C12",
-        "PLANNING-S7"
+        "PLANNING-C12"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PLANNING-04"
     },
     {
       "id": "SLICE-PLANNING-05",
@@ -752,21 +485,14 @@
       "title": "Slice 5 \u2014 suggestions, proposals and existing recommendation intake",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PLANNING-C01",
         "PLANNING-C02",
-        "PLANNING-C03",
-        "PLANNING-C04",
-        "PLANNING-C05",
-        "PLANNING-C06",
         "PLANNING-C07",
-        "PLANNING-C08",
         "PLANNING-C09",
         "PLANNING-C10",
-        "PLANNING-C11",
-        "PLANNING-C12",
-        "PLANNING-S7"
+        "PLANNING-C11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PLANNING-05"
     },
     {
       "id": "SLICE-PLANNING-06",
@@ -775,21 +501,13 @@
       "title": "Slice 6 \u2014 preference/policy persistence and authoritative calendar integration",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PLANNING-C01",
-        "PLANNING-C02",
-        "PLANNING-C03",
-        "PLANNING-C04",
         "PLANNING-C05",
-        "PLANNING-C06",
-        "PLANNING-C07",
         "PLANNING-C08",
-        "PLANNING-C09",
         "PLANNING-C10",
-        "PLANNING-C11",
-        "PLANNING-C12",
-        "PLANNING-S7"
+        "PLANNING-C11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PLANNING-06"
     },
     {
       "id": "SLICE-PLANNING-07",
@@ -798,6 +516,7 @@
       "title": "Slice 7 \u2014 integration, migration rehearsal and release evidence",
       "classification": "approved_plan_organization",
       "criterion_ids": [
+        "PLANNING-S7",
         "PLANNING-C01",
         "PLANNING-C02",
         "PLANNING-C03",
@@ -809,10 +528,10 @@
         "PLANNING-C09",
         "PLANNING-C10",
         "PLANNING-C11",
-        "PLANNING-C12",
-        "PLANNING-S7"
+        "PLANNING-C12"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PLANNING-07"
     },
     {
       "id": "SLICE-CREATIVE-00",
@@ -821,25 +540,12 @@
       "title": "S0 \u2014 Intake and preserve recovered work",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "CREATIVE-AC01",
-        "CREATIVE-AC02",
-        "CREATIVE-AC03",
-        "CREATIVE-AC04",
-        "CREATIVE-AC05",
-        "CREATIVE-AC06",
-        "CREATIVE-AC07",
-        "CREATIVE-AC08",
-        "CREATIVE-AC09",
-        "CREATIVE-AC10",
-        "CREATIVE-AC11",
-        "CREATIVE-AC12",
-        "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
         "CREATIVE-S0A",
-        "CREATIVE-S6"
+        "CREATIVE-AC12",
+        "CREATIVE-AC13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-00"
     },
     {
       "id": "SLICE-CREATIVE-01",
@@ -848,25 +554,10 @@
       "title": "S0A \u2014 Admit the schema before any persisted new draft path",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "CREATIVE-AC01",
-        "CREATIVE-AC02",
-        "CREATIVE-AC03",
-        "CREATIVE-AC04",
-        "CREATIVE-AC05",
-        "CREATIVE-AC06",
-        "CREATIVE-AC07",
-        "CREATIVE-AC08",
-        "CREATIVE-AC09",
-        "CREATIVE-AC10",
-        "CREATIVE-AC11",
-        "CREATIVE-AC12",
-        "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
-        "CREATIVE-S0A",
-        "CREATIVE-S6"
+        "CREATIVE-S0A"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-01"
     },
     {
       "id": "SLICE-CREATIVE-02",
@@ -879,21 +570,11 @@
         "CREATIVE-AC02",
         "CREATIVE-AC03",
         "CREATIVE-AC04",
-        "CREATIVE-AC05",
-        "CREATIVE-AC06",
-        "CREATIVE-AC07",
-        "CREATIVE-AC08",
-        "CREATIVE-AC09",
         "CREATIVE-AC10",
-        "CREATIVE-AC11",
-        "CREATIVE-AC12",
-        "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
-        "CREATIVE-S0A",
-        "CREATIVE-S6"
+        "CREATIVE-AC12"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-02"
     },
     {
       "id": "SLICE-CREATIVE-03",
@@ -902,25 +583,14 @@
       "title": "S2 \u2014 Private media upload-to-Library",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "CREATIVE-AC01",
-        "CREATIVE-AC02",
-        "CREATIVE-AC03",
-        "CREATIVE-AC04",
-        "CREATIVE-AC05",
-        "CREATIVE-AC06",
         "CREATIVE-AC07",
         "CREATIVE-AC08",
-        "CREATIVE-AC09",
-        "CREATIVE-AC10",
-        "CREATIVE-AC11",
         "CREATIVE-AC12",
         "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
-        "CREATIVE-S0A",
-        "CREATIVE-S6"
+        "CREATIVE-AC14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-03"
     },
     {
       "id": "SLICE-CREATIVE-04",
@@ -929,25 +599,12 @@
       "title": "S3 \u2014 Sets, private Library and retention-safe archive",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "CREATIVE-AC01",
-        "CREATIVE-AC02",
-        "CREATIVE-AC03",
-        "CREATIVE-AC04",
-        "CREATIVE-AC05",
-        "CREATIVE-AC06",
-        "CREATIVE-AC07",
         "CREATIVE-AC08",
-        "CREATIVE-AC09",
-        "CREATIVE-AC10",
-        "CREATIVE-AC11",
         "CREATIVE-AC12",
-        "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
-        "CREATIVE-S0A",
-        "CREATIVE-S6"
+        "CREATIVE-AC14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-04"
     },
     {
       "id": "SLICE-CREATIVE-05",
@@ -956,25 +613,12 @@
       "title": "S4 \u2014 Quote, explicit approval and one durable paid job",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "CREATIVE-AC01",
-        "CREATIVE-AC02",
-        "CREATIVE-AC03",
-        "CREATIVE-AC04",
         "CREATIVE-AC05",
         "CREATIVE-AC06",
-        "CREATIVE-AC07",
-        "CREATIVE-AC08",
-        "CREATIVE-AC09",
-        "CREATIVE-AC10",
-        "CREATIVE-AC11",
-        "CREATIVE-AC12",
-        "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
-        "CREATIVE-S0A",
-        "CREATIVE-S6"
+        "CREATIVE-AC13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-05"
     },
     {
       "id": "SLICE-CREATIVE-06",
@@ -983,25 +627,12 @@
       "title": "S5 \u2014 Fenced provider execution, materialization, settlement and cancellation",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "CREATIVE-AC01",
-        "CREATIVE-AC02",
-        "CREATIVE-AC03",
-        "CREATIVE-AC04",
-        "CREATIVE-AC05",
         "CREATIVE-AC06",
         "CREATIVE-AC07",
-        "CREATIVE-AC08",
-        "CREATIVE-AC09",
-        "CREATIVE-AC10",
-        "CREATIVE-AC11",
-        "CREATIVE-AC12",
-        "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
-        "CREATIVE-S0A",
-        "CREATIVE-S6"
+        "CREATIVE-AC13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-06"
     },
     {
       "id": "SLICE-CREATIVE-07",
@@ -1010,25 +641,13 @@
       "title": "S6 \u2014 Every named format and applicable controls",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "CREATIVE-AC01",
         "CREATIVE-AC02",
         "CREATIVE-AC03",
         "CREATIVE-AC04",
-        "CREATIVE-AC05",
-        "CREATIVE-AC06",
-        "CREATIVE-AC07",
-        "CREATIVE-AC08",
-        "CREATIVE-AC09",
-        "CREATIVE-AC10",
-        "CREATIVE-AC11",
-        "CREATIVE-AC12",
-        "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
-        "CREATIVE-S0A",
         "CREATIVE-S6"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-07"
     },
     {
       "id": "SLICE-CREATIVE-08",
@@ -1037,25 +656,11 @@
       "title": "S7 \u2014 Revisions, captions, feedback and immutable defaults",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "CREATIVE-AC01",
-        "CREATIVE-AC02",
-        "CREATIVE-AC03",
         "CREATIVE-AC04",
-        "CREATIVE-AC05",
-        "CREATIVE-AC06",
-        "CREATIVE-AC07",
-        "CREATIVE-AC08",
-        "CREATIVE-AC09",
-        "CREATIVE-AC10",
-        "CREATIVE-AC11",
-        "CREATIVE-AC12",
-        "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
-        "CREATIVE-S0A",
-        "CREATIVE-S6"
+        "CREATIVE-AC10"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-08"
     },
     {
       "id": "SLICE-CREATIVE-09",
@@ -1064,25 +669,11 @@
       "title": "S8 \u2014 Persona four-stage workflow and private training artifacts",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "CREATIVE-AC01",
-        "CREATIVE-AC02",
-        "CREATIVE-AC03",
-        "CREATIVE-AC04",
-        "CREATIVE-AC05",
-        "CREATIVE-AC06",
-        "CREATIVE-AC07",
-        "CREATIVE-AC08",
         "CREATIVE-AC09",
-        "CREATIVE-AC10",
-        "CREATIVE-AC11",
-        "CREATIVE-AC12",
-        "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
-        "CREATIVE-S0A",
-        "CREATIVE-S6"
+        "CREATIVE-AC13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-09"
     },
     {
       "id": "SLICE-CREATIVE-10",
@@ -1091,25 +682,14 @@
       "title": "S9 \u2014 Downstream exact revisions, provenance and retention contracts",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "CREATIVE-AC01",
-        "CREATIVE-AC02",
-        "CREATIVE-AC03",
-        "CREATIVE-AC04",
-        "CREATIVE-AC05",
-        "CREATIVE-AC06",
-        "CREATIVE-AC07",
-        "CREATIVE-AC08",
-        "CREATIVE-AC09",
         "CREATIVE-AC10",
         "CREATIVE-AC11",
         "CREATIVE-AC12",
         "CREATIVE-AC13",
-        "CREATIVE-AC14",
-        "CREATIVE-AC15",
-        "CREATIVE-S0A",
-        "CREATIVE-S6"
+        "CREATIVE-AC14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-10"
     },
     {
       "id": "SLICE-CREATIVE-11",
@@ -1136,7 +716,8 @@
         "CREATIVE-S0A",
         "CREATIVE-S6"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-CREATIVE-11"
     },
     {
       "id": "SLICE-PUBLISHING-00",
@@ -1147,14 +728,11 @@
       "criterion_ids": [
         "PUBLISHING-P1",
         "PUBLISHING-P2",
-        "PUBLISHING-P3",
-        "PUBLISHING-P4",
-        "PUBLISHING-P5",
-        "PUBLISHING-P6",
         "PUBLISHING-P7",
         "PUBLISHING-P8"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PUBLISHING-00"
     },
     {
       "id": "SLICE-PUBLISHING-01",
@@ -1164,15 +742,10 @@
       "classification": "approved_plan_organization",
       "criterion_ids": [
         "PUBLISHING-P1",
-        "PUBLISHING-P2",
-        "PUBLISHING-P3",
-        "PUBLISHING-P4",
-        "PUBLISHING-P5",
-        "PUBLISHING-P6",
-        "PUBLISHING-P7",
-        "PUBLISHING-P8"
+        "PUBLISHING-P7"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PUBLISHING-01"
     },
     {
       "id": "SLICE-PUBLISHING-02",
@@ -1181,16 +754,13 @@
       "title": "3. Reviewed immutable placement and temporary-retention lifecycle (P2,P3,P4,P7)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PUBLISHING-P1",
         "PUBLISHING-P2",
         "PUBLISHING-P3",
         "PUBLISHING-P4",
-        "PUBLISHING-P5",
-        "PUBLISHING-P6",
-        "PUBLISHING-P7",
-        "PUBLISHING-P8"
+        "PUBLISHING-P7"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PUBLISHING-02"
     },
     {
       "id": "SLICE-PUBLISHING-03",
@@ -1199,16 +769,13 @@
       "title": "4. Dated calendar, safe reschedule/cancel and Studio scheduling (P2,P3,P4,P8)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PUBLISHING-P1",
         "PUBLISHING-P2",
         "PUBLISHING-P3",
         "PUBLISHING-P4",
-        "PUBLISHING-P5",
-        "PUBLISHING-P6",
-        "PUBLISHING-P7",
         "PUBLISHING-P8"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PUBLISHING-03"
     },
     {
       "id": "SLICE-PUBLISHING-04",
@@ -1217,16 +784,12 @@
       "title": "5. Owner automation/disclosures and canonical Planning bridge (P6,P7,P8)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PUBLISHING-P1",
-        "PUBLISHING-P2",
-        "PUBLISHING-P3",
-        "PUBLISHING-P4",
-        "PUBLISHING-P5",
         "PUBLISHING-P6",
         "PUBLISHING-P7",
         "PUBLISHING-P8"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PUBLISHING-04"
     },
     {
       "id": "SLICE-PUBLISHING-05",
@@ -1235,16 +798,13 @@
       "title": "6. Bounded durable dispatch and provider evidence (P4,P5,P6,P7)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PUBLISHING-P1",
-        "PUBLISHING-P2",
-        "PUBLISHING-P3",
         "PUBLISHING-P4",
         "PUBLISHING-P5",
         "PUBLISHING-P6",
-        "PUBLISHING-P7",
-        "PUBLISHING-P8"
+        "PUBLISHING-P7"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PUBLISHING-05"
     },
     {
       "id": "SLICE-PUBLISHING-06",
@@ -1262,7 +822,8 @@
         "PUBLISHING-P7",
         "PUBLISHING-P8"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PUBLISHING-06"
     },
     {
       "id": "SLICE-ADVERTISING-00",
@@ -1272,17 +833,11 @@
       "classification": "approved_plan_organization",
       "criterion_ids": [
         "ADVERTISING-R1",
-        "ADVERTISING-R2",
-        "ADVERTISING-R3",
-        "ADVERTISING-R4",
-        "ADVERTISING-R5",
-        "ADVERTISING-R6",
-        "ADVERTISING-R7",
         "ADVERTISING-R8",
-        "ADVERTISING-R9",
         "ADVERTISING-R10"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-ADVERTISING-00"
     },
     {
       "id": "SLICE-ADVERTISING-01",
@@ -1291,18 +846,14 @@
       "title": "1 Additive state/storage safety",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "ADVERTISING-R1",
         "ADVERTISING-R2",
-        "ADVERTISING-R3",
         "ADVERTISING-R4",
-        "ADVERTISING-R5",
         "ADVERTISING-R6",
         "ADVERTISING-R7",
-        "ADVERTISING-R8",
-        "ADVERTISING-R9",
-        "ADVERTISING-R10"
+        "ADVERTISING-R8"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-ADVERTISING-01"
     },
     {
       "id": "SLICE-ADVERTISING-02",
@@ -1311,18 +862,12 @@
       "title": "2 Persistent draft journey",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "ADVERTISING-R1",
         "ADVERTISING-R2",
         "ADVERTISING-R3",
-        "ADVERTISING-R4",
-        "ADVERTISING-R5",
-        "ADVERTISING-R6",
-        "ADVERTISING-R7",
-        "ADVERTISING-R8",
-        "ADVERTISING-R9",
-        "ADVERTISING-R10"
+        "ADVERTISING-R9"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-ADVERTISING-02"
     },
     {
       "id": "SLICE-ADVERTISING-03",
@@ -1332,17 +877,10 @@
       "classification": "approved_plan_organization",
       "criterion_ids": [
         "ADVERTISING-R1",
-        "ADVERTISING-R2",
-        "ADVERTISING-R3",
-        "ADVERTISING-R4",
-        "ADVERTISING-R5",
-        "ADVERTISING-R6",
-        "ADVERTISING-R7",
-        "ADVERTISING-R8",
-        "ADVERTISING-R9",
-        "ADVERTISING-R10"
+        "ADVERTISING-R9"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-ADVERTISING-03"
     },
     {
       "id": "SLICE-ADVERTISING-04",
@@ -1351,18 +889,13 @@
       "title": "4 Paused-create durable operation",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "ADVERTISING-R1",
-        "ADVERTISING-R2",
         "ADVERTISING-R3",
         "ADVERTISING-R4",
-        "ADVERTISING-R5",
-        "ADVERTISING-R6",
-        "ADVERTISING-R7",
         "ADVERTISING-R8",
-        "ADVERTISING-R9",
         "ADVERTISING-R10"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-ADVERTISING-04"
     },
     {
       "id": "SLICE-ADVERTISING-05",
@@ -1371,18 +904,13 @@
       "title": "5 Stop/cancel safety vertical slice",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "ADVERTISING-R1",
-        "ADVERTISING-R2",
-        "ADVERTISING-R3",
-        "ADVERTISING-R4",
-        "ADVERTISING-R5",
         "ADVERTISING-R6",
         "ADVERTISING-R7",
         "ADVERTISING-R8",
-        "ADVERTISING-R9",
-        "ADVERTISING-R10"
+        "ADVERTISING-R9"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-ADVERTISING-05"
     },
     {
       "id": "SLICE-ADVERTISING-06",
@@ -1391,18 +919,12 @@
       "title": "6 Separate activation with stop prerequisite",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "ADVERTISING-R1",
-        "ADVERTISING-R2",
-        "ADVERTISING-R3",
-        "ADVERTISING-R4",
         "ADVERTISING-R5",
         "ADVERTISING-R6",
-        "ADVERTISING-R7",
-        "ADVERTISING-R8",
-        "ADVERTISING-R9",
-        "ADVERTISING-R10"
+        "ADVERTISING-R7"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-ADVERTISING-06"
     },
     {
       "id": "SLICE-ADVERTISING-07",
@@ -1422,7 +944,8 @@
         "ADVERTISING-R9",
         "ADVERTISING-R10"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-ADVERTISING-07"
     },
     {
       "id": "SLICE-PERFORMANCE-00",
@@ -1432,21 +955,12 @@
       "classification": "approved_plan_organization",
       "criterion_ids": [
         "PERFORMANCE-P1",
-        "PERFORMANCE-P2",
-        "PERFORMANCE-P3",
-        "PERFORMANCE-P4",
-        "PERFORMANCE-P5",
-        "PERFORMANCE-P6",
-        "PERFORMANCE-P7",
-        "PERFORMANCE-P8",
-        "PERFORMANCE-P9",
-        "PERFORMANCE-P10",
         "PERFORMANCE-P11",
         "PERFORMANCE-P12",
-        "PERFORMANCE-P13",
         "PERFORMANCE-P14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PERFORMANCE-00"
     },
     {
       "id": "SLICE-PERFORMANCE-01",
@@ -1458,19 +972,11 @@
         "PERFORMANCE-P1",
         "PERFORMANCE-P2",
         "PERFORMANCE-P3",
-        "PERFORMANCE-P4",
-        "PERFORMANCE-P5",
-        "PERFORMANCE-P6",
-        "PERFORMANCE-P7",
-        "PERFORMANCE-P8",
-        "PERFORMANCE-P9",
         "PERFORMANCE-P10",
-        "PERFORMANCE-P11",
-        "PERFORMANCE-P12",
-        "PERFORMANCE-P13",
-        "PERFORMANCE-P14"
+        "PERFORMANCE-P13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PERFORMANCE-01"
     },
     {
       "id": "SLICE-PERFORMANCE-02",
@@ -1479,22 +985,12 @@
       "title": "2. Verified source setup and immutable configuration (P11,P13; foundation for P4)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PERFORMANCE-P1",
-        "PERFORMANCE-P2",
-        "PERFORMANCE-P3",
-        "PERFORMANCE-P4",
-        "PERFORMANCE-P5",
-        "PERFORMANCE-P6",
-        "PERFORMANCE-P7",
-        "PERFORMANCE-P8",
-        "PERFORMANCE-P9",
-        "PERFORMANCE-P10",
         "PERFORMANCE-P11",
-        "PERFORMANCE-P12",
         "PERFORMANCE-P13",
-        "PERFORMANCE-P14"
+        "PERFORMANCE-P4"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PERFORMANCE-02"
     },
     {
       "id": "SLICE-PERFORMANCE-03",
@@ -1503,22 +999,13 @@
       "title": "3. Durable real protocol sync with evidence coverage (P2,P3,P4,P11)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PERFORMANCE-P1",
         "PERFORMANCE-P2",
         "PERFORMANCE-P3",
         "PERFORMANCE-P4",
-        "PERFORMANCE-P5",
-        "PERFORMANCE-P6",
-        "PERFORMANCE-P7",
-        "PERFORMANCE-P8",
-        "PERFORMANCE-P9",
-        "PERFORMANCE-P10",
-        "PERFORMANCE-P11",
-        "PERFORMANCE-P12",
-        "PERFORMANCE-P13",
-        "PERFORMANCE-P14"
+        "PERFORMANCE-P11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PERFORMANCE-03"
     },
     {
       "id": "SLICE-PERFORMANCE-04",
@@ -1527,22 +1014,11 @@
       "title": "4. Privacy authority and consent/retention foundation (P9,P12)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PERFORMANCE-P1",
-        "PERFORMANCE-P2",
-        "PERFORMANCE-P3",
-        "PERFORMANCE-P4",
-        "PERFORMANCE-P5",
-        "PERFORMANCE-P6",
-        "PERFORMANCE-P7",
-        "PERFORMANCE-P8",
         "PERFORMANCE-P9",
-        "PERFORMANCE-P10",
-        "PERFORMANCE-P11",
-        "PERFORMANCE-P12",
-        "PERFORMANCE-P13",
-        "PERFORMANCE-P14"
+        "PERFORMANCE-P12"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PERFORMANCE-04"
     },
     {
       "id": "SLICE-PERFORMANCE-05",
@@ -1551,22 +1027,13 @@
       "title": "5. Authenticated conversion and touchpoint ingestion with attribution (P5,P6,P9,P12)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PERFORMANCE-P1",
-        "PERFORMANCE-P2",
-        "PERFORMANCE-P3",
-        "PERFORMANCE-P4",
         "PERFORMANCE-P5",
         "PERFORMANCE-P6",
-        "PERFORMANCE-P7",
-        "PERFORMANCE-P8",
         "PERFORMANCE-P9",
-        "PERFORMANCE-P10",
-        "PERFORMANCE-P11",
-        "PERFORMANCE-P12",
-        "PERFORMANCE-P13",
-        "PERFORMANCE-P14"
+        "PERFORMANCE-P12"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PERFORMANCE-05"
     },
     {
       "id": "SLICE-PERFORMANCE-06",
@@ -1575,22 +1042,12 @@
       "title": "6. Comparable learning and durable draft recommendation (P7,P8,P14)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PERFORMANCE-P1",
-        "PERFORMANCE-P2",
-        "PERFORMANCE-P3",
-        "PERFORMANCE-P4",
-        "PERFORMANCE-P5",
-        "PERFORMANCE-P6",
         "PERFORMANCE-P7",
         "PERFORMANCE-P8",
-        "PERFORMANCE-P9",
-        "PERFORMANCE-P10",
-        "PERFORMANCE-P11",
-        "PERFORMANCE-P12",
-        "PERFORMANCE-P13",
         "PERFORMANCE-P14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PERFORMANCE-06"
     },
     {
       "id": "SLICE-PERFORMANCE-07",
@@ -1614,7 +1071,8 @@
         "PERFORMANCE-P13",
         "PERFORMANCE-P14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PERFORMANCE-07"
     },
     {
       "id": "SLICE-BILLING-00",
@@ -1637,7 +1095,8 @@
         "BILLING-12",
         "BILLING-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BILLING-00"
     },
     {
       "id": "SLICE-BILLING-01",
@@ -1648,19 +1107,13 @@
       "criterion_ids": [
         "BILLING-01",
         "BILLING-02",
-        "BILLING-03",
-        "BILLING-04",
-        "BILLING-05",
-        "BILLING-06",
         "BILLING-07",
-        "BILLING-08",
-        "BILLING-09",
         "BILLING-10",
-        "BILLING-11",
         "BILLING-12",
         "BILLING-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BILLING-01"
     },
     {
       "id": "SLICE-BILLING-02",
@@ -1669,21 +1122,15 @@
       "title": "2 \u2014 Financial and multi-meter atomicity (B2,B3,B4,B6,B10,B13)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BILLING-01",
         "BILLING-02",
         "BILLING-03",
         "BILLING-04",
-        "BILLING-05",
         "BILLING-06",
-        "BILLING-07",
-        "BILLING-08",
-        "BILLING-09",
         "BILLING-10",
-        "BILLING-11",
-        "BILLING-12",
         "BILLING-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BILLING-02"
     },
     {
       "id": "SLICE-BILLING-03",
@@ -1692,21 +1139,12 @@
       "title": "3 \u2014 Storage and funding continuity (B5,B8,B13)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BILLING-01",
-        "BILLING-02",
-        "BILLING-03",
-        "BILLING-04",
         "BILLING-05",
-        "BILLING-06",
-        "BILLING-07",
         "BILLING-08",
-        "BILLING-09",
-        "BILLING-10",
-        "BILLING-11",
-        "BILLING-12",
         "BILLING-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BILLING-03"
     },
     {
       "id": "SLICE-BILLING-04",
@@ -1716,20 +1154,13 @@
       "classification": "approved_plan_organization",
       "criterion_ids": [
         "BILLING-01",
-        "BILLING-02",
-        "BILLING-03",
-        "BILLING-04",
-        "BILLING-05",
         "BILLING-06",
         "BILLING-07",
-        "BILLING-08",
-        "BILLING-09",
-        "BILLING-10",
-        "BILLING-11",
         "BILLING-12",
         "BILLING-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BILLING-04"
     },
     {
       "id": "SLICE-BILLING-05",
@@ -1738,21 +1169,11 @@
       "title": "5 \u2014 Purchase recovery and consumer admission (B11,B13)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BILLING-01",
-        "BILLING-02",
-        "BILLING-03",
-        "BILLING-04",
-        "BILLING-05",
-        "BILLING-06",
-        "BILLING-07",
-        "BILLING-08",
-        "BILLING-09",
-        "BILLING-10",
         "BILLING-11",
-        "BILLING-12",
         "BILLING-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BILLING-05"
     },
     {
       "id": "SLICE-BILLING-06",
@@ -1761,21 +1182,12 @@
       "title": "6 \u2014 Personal referral rewards (B9,B12,B13)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BILLING-01",
-        "BILLING-02",
-        "BILLING-03",
-        "BILLING-04",
-        "BILLING-05",
-        "BILLING-06",
-        "BILLING-07",
-        "BILLING-08",
         "BILLING-09",
-        "BILLING-10",
-        "BILLING-11",
         "BILLING-12",
         "BILLING-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BILLING-06"
     },
     {
       "id": "SLICE-BILLING-07",
@@ -1784,8 +1196,6 @@
       "title": "7 \u2014 Durable recovery and complete experience (B3\u2013B13)",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "BILLING-01",
-        "BILLING-02",
         "BILLING-03",
         "BILLING-04",
         "BILLING-05",
@@ -1798,7 +1208,8 @@
         "BILLING-12",
         "BILLING-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-BILLING-07"
     },
     {
       "id": "SLICE-PROVISIONING-00",
@@ -1807,22 +1218,11 @@
       "title": "0. Reconcile and admit the existing candidate",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PROVISIONING-01",
-        "PROVISIONING-02",
-        "PROVISIONING-03",
-        "PROVISIONING-04",
-        "PROVISIONING-05",
-        "PROVISIONING-06",
-        "PROVISIONING-07",
-        "PROVISIONING-08",
-        "PROVISIONING-09",
-        "PROVISIONING-10",
-        "PROVISIONING-11",
         "PROVISIONING-12",
-        "PROVISIONING-13",
         "PROVISIONING-14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PROVISIONING-00"
     },
     {
       "id": "SLICE-PROVISIONING-01",
@@ -1833,20 +1233,12 @@
       "criterion_ids": [
         "PROVISIONING-01",
         "PROVISIONING-02",
-        "PROVISIONING-03",
-        "PROVISIONING-04",
         "PROVISIONING-05",
-        "PROVISIONING-06",
-        "PROVISIONING-07",
-        "PROVISIONING-08",
-        "PROVISIONING-09",
-        "PROVISIONING-10",
-        "PROVISIONING-11",
         "PROVISIONING-12",
-        "PROVISIONING-13",
-        "PROVISIONING-14"
+        "PROVISIONING-13"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PROVISIONING-01"
     },
     {
       "id": "SLICE-PROVISIONING-02",
@@ -1855,22 +1247,13 @@
       "title": "2. Atomic one-account order to Billing checkout intent",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PROVISIONING-01",
-        "PROVISIONING-02",
         "PROVISIONING-03",
         "PROVISIONING-04",
-        "PROVISIONING-05",
         "PROVISIONING-06",
-        "PROVISIONING-07",
-        "PROVISIONING-08",
-        "PROVISIONING-09",
-        "PROVISIONING-10",
-        "PROVISIONING-11",
-        "PROVISIONING-12",
-        "PROVISIONING-13",
-        "PROVISIONING-14"
+        "PROVISIONING-09"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PROVISIONING-02"
     },
     {
       "id": "SLICE-PROVISIONING-03",
@@ -1879,22 +1262,14 @@
       "title": "3. Authorized supplier lifecycle, capture and safe cancellation/recovery",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PROVISIONING-01",
-        "PROVISIONING-02",
-        "PROVISIONING-03",
-        "PROVISIONING-04",
-        "PROVISIONING-05",
         "PROVISIONING-06",
         "PROVISIONING-07",
         "PROVISIONING-08",
         "PROVISIONING-09",
-        "PROVISIONING-10",
-        "PROVISIONING-11",
-        "PROVISIONING-12",
-        "PROVISIONING-13",
-        "PROVISIONING-14"
+        "PROVISIONING-12"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PROVISIONING-03"
     },
     {
       "id": "SLICE-PROVISIONING-04",
@@ -1903,22 +1278,12 @@
       "title": "4. Captured assignment and atomic refund eligibility revocation",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PROVISIONING-01",
-        "PROVISIONING-02",
-        "PROVISIONING-03",
-        "PROVISIONING-04",
-        "PROVISIONING-05",
         "PROVISIONING-06",
-        "PROVISIONING-07",
-        "PROVISIONING-08",
-        "PROVISIONING-09",
         "PROVISIONING-10",
-        "PROVISIONING-11",
-        "PROVISIONING-12",
-        "PROVISIONING-13",
-        "PROVISIONING-14"
+        "PROVISIONING-11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PROVISIONING-04"
     },
     {
       "id": "SLICE-PROVISIONING-05",
@@ -1927,22 +1292,10 @@
       "title": "5. Durable handoff and secure Publishing boundary",
       "classification": "approved_plan_organization",
       "criterion_ids": [
-        "PROVISIONING-01",
-        "PROVISIONING-02",
-        "PROVISIONING-03",
-        "PROVISIONING-04",
-        "PROVISIONING-05",
-        "PROVISIONING-06",
-        "PROVISIONING-07",
-        "PROVISIONING-08",
-        "PROVISIONING-09",
-        "PROVISIONING-10",
-        "PROVISIONING-11",
-        "PROVISIONING-12",
-        "PROVISIONING-13",
-        "PROVISIONING-14"
+        "PROVISIONING-11"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PROVISIONING-05"
     },
     {
       "id": "SLICE-PROVISIONING-06",
@@ -1952,13 +1305,8 @@
       "classification": "approved_plan_organization",
       "criterion_ids": [
         "PROVISIONING-01",
-        "PROVISIONING-02",
         "PROVISIONING-03",
-        "PROVISIONING-04",
         "PROVISIONING-05",
-        "PROVISIONING-06",
-        "PROVISIONING-07",
-        "PROVISIONING-08",
         "PROVISIONING-09",
         "PROVISIONING-10",
         "PROVISIONING-11",
@@ -1966,7 +1314,8 @@
         "PROVISIONING-13",
         "PROVISIONING-14"
       ],
-      "mapping_limit": "Domain-level coverage index; criterion normative refs control acceptance. Exact slice-to-criterion mapping remains unverified."
+      "mapping_limit": "Semantic coverage traced to exact source sections in plan-clause-map.json; no implementation or runtime verification implied.",
+      "plan_contract_ref": "plan-clause-map.json#SLICE-PROVISIONING-06"
     }
   ],
   "acceptance_criteria": [
@@ -1999,7 +1348,13 @@
       "implementation_status_scope": "Code coverage judgment only; implemented does not assert release completion.",
       "inventory_artifact": "foundation.json",
       "dependency_seams": [],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-01",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-02",
@@ -2038,7 +1393,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-02",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-03",
@@ -2078,7 +1439,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-03",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-04",
@@ -2118,7 +1485,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-02",
+        "SLICE-IDENTITY-03",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-05",
@@ -2165,7 +1539,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-02",
+        "SLICE-IDENTITY-03",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-06",
@@ -2205,7 +1586,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-03",
+        "SLICE-IDENTITY-04",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-07",
@@ -2249,7 +1637,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-04",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [
+        "ID-INVITE-BOUNDS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-08",
@@ -2291,7 +1687,16 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-04",
+        "SLICE-IDENTITY-05",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [
+        "ID-INVITE-BOUNDS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-09",
@@ -2337,7 +1742,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-06",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-10",
@@ -2384,7 +1795,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-06",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-11",
@@ -2430,7 +1847,17 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-01",
+        "SLICE-IDENTITY-02",
+        "SLICE-IDENTITY-03",
+        "SLICE-IDENTITY-04",
+        "SLICE-IDENTITY-06",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-12",
@@ -2479,7 +1906,17 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-00",
+        "SLICE-IDENTITY-01",
+        "SLICE-IDENTITY-05",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [
+        "ID-EXECUTED-GATES"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "IDENTITY-13",
@@ -2518,7 +1955,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-IDENTITY-00",
+        "SLICE-IDENTITY-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-01",
@@ -2559,7 +2002,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-01",
+        "SLICE-BILLING-04"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-02",
@@ -2598,7 +2048,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-01",
+        "SLICE-BILLING-02"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-03",
@@ -2644,7 +2101,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-02",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-04",
@@ -2683,7 +2147,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-02",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-05",
@@ -2729,7 +2200,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-03",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-06",
@@ -2775,7 +2253,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-02",
+        "SLICE-BILLING-04",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-07",
@@ -2821,7 +2307,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-01",
+        "SLICE-BILLING-04",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-08",
@@ -2867,7 +2361,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-03",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-09",
@@ -2906,7 +2407,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-06",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-10",
@@ -2953,7 +2461,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-01",
+        "SLICE-BILLING-02",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-11",
@@ -3008,7 +2524,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-05",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-12",
@@ -3061,7 +2584,16 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-01",
+        "SLICE-BILLING-04",
+        "SLICE-BILLING-06",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BILLING-13",
@@ -3115,7 +2647,19 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-BILLING-00",
+        "SLICE-BILLING-01",
+        "SLICE-BILLING-02",
+        "SLICE-BILLING-03",
+        "SLICE-BILLING-04",
+        "SLICE-BILLING-05",
+        "SLICE-BILLING-06",
+        "SLICE-BILLING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-01",
@@ -3154,7 +2698,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-01",
+        "SLICE-PROVISIONING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-02",
@@ -3194,7 +2744,12 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-01"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-03",
@@ -3249,7 +2804,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-02",
+        "SLICE-PROVISIONING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-04",
@@ -3295,7 +2856,12 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-02"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-05",
@@ -3341,7 +2907,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-01",
+        "SLICE-PROVISIONING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-06",
@@ -3389,7 +2961,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-02",
+        "SLICE-PROVISIONING-03",
+        "SLICE-PROVISIONING-04"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-07",
@@ -3428,7 +3007,12 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-03"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-08",
@@ -3474,7 +3058,12 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-03"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-09",
@@ -3520,7 +3109,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-02",
+        "SLICE-PROVISIONING-03",
+        "SLICE-PROVISIONING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-10",
@@ -3559,7 +3155,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-04",
+        "SLICE-PROVISIONING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-11",
@@ -3606,7 +3208,16 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-04",
+        "SLICE-PROVISIONING-05",
+        "SLICE-PROVISIONING-06"
+      ],
+      "plan_gate_refs": [
+        "PROVISIONING-BACKFILL-FLAGS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-12",
@@ -3653,7 +3264,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-00",
+        "SLICE-PROVISIONING-01",
+        "SLICE-PROVISIONING-03",
+        "SLICE-PROVISIONING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-13",
@@ -3706,7 +3325,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-01",
+        "SLICE-PROVISIONING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PROVISIONING-14",
@@ -3774,7 +3399,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PROVISIONING-00",
+        "SLICE-PROVISIONING-06"
+      ],
+      "plan_gate_refs": [
+        "PROVISIONING-BACKFILL-FLAGS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K1",
@@ -3803,7 +3436,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-01",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K2",
@@ -3831,7 +3470,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-01",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K3",
@@ -3860,7 +3505,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-01",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K4",
@@ -3889,7 +3540,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-01",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K5",
@@ -3918,7 +3575,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-04",
+        "SLICE-BRAND-05",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K6",
@@ -3947,7 +3611,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-02",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K7",
@@ -3976,7 +3646,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-02",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K8",
@@ -4019,7 +3695,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-02",
+        "SLICE-BRAND-03",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K9",
@@ -4048,7 +3731,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-03",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K10",
@@ -4084,7 +3773,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-03",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K11",
@@ -4113,7 +3808,17 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-00",
+        "SLICE-BRAND-01",
+        "SLICE-BRAND-04",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [
+        "BRAND-BODY"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K12",
@@ -4149,7 +3854,16 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-04",
+        "SLICE-BRAND-05",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [
+        "BRAND-HEALTH"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K13",
@@ -4186,7 +3900,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-02",
+        "SLICE-BRAND-06",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K14",
@@ -4229,7 +3950,17 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-00",
+        "SLICE-BRAND-01",
+        "SLICE-BRAND-02",
+        "SLICE-BRAND-03",
+        "SLICE-BRAND-07",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-K15",
@@ -4258,7 +3989,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-06",
+        "SLICE-BRAND-08"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC01",
@@ -4294,7 +4031,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-02",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC02",
@@ -4330,7 +4073,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-02",
+        "SLICE-CREATIVE-07",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC03",
@@ -4366,7 +4116,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-02",
+        "SLICE-CREATIVE-07",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC04",
@@ -4403,7 +4160,15 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-02",
+        "SLICE-CREATIVE-07",
+        "SLICE-CREATIVE-08",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC05",
@@ -4439,7 +4204,15 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-05",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [
+        "CREATIVE-BYTE-APPROVAL"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC06",
@@ -4483,7 +4256,16 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-05",
+        "SLICE-CREATIVE-06",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [
+        "CREATIVE-BYTE-APPROVAL"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC07",
@@ -4527,7 +4309,16 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-03",
+        "SLICE-CREATIVE-06",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [
+        "CREATIVE-MEDIA-PROTOCOL"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC08",
@@ -4564,7 +4355,16 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-03",
+        "SLICE-CREATIVE-04",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [
+        "CREATIVE-LIBRARY"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC09",
@@ -4601,7 +4401,15 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-09",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [
+        "CREATIVE-TRAINING-VALIDATION"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC10",
@@ -4638,7 +4446,15 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-02",
+        "SLICE-CREATIVE-08",
+        "SLICE-CREATIVE-10",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC11",
@@ -4674,7 +4490,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-10",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC12",
@@ -4704,7 +4526,17 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-00",
+        "SLICE-CREATIVE-02",
+        "SLICE-CREATIVE-03",
+        "SLICE-CREATIVE-04",
+        "SLICE-CREATIVE-10",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC13",
@@ -4748,7 +4580,21 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-00",
+        "SLICE-CREATIVE-03",
+        "SLICE-CREATIVE-05",
+        "SLICE-CREATIVE-06",
+        "SLICE-CREATIVE-09",
+        "SLICE-CREATIVE-10",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [
+        "CREATIVE-MEDIA-PROTOCOL",
+        "CREATIVE-LOAD-ROLLOUT"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC14",
@@ -4792,7 +4638,15 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-03",
+        "SLICE-CREATIVE-04",
+        "SLICE-CREATIVE-10",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-AC15",
@@ -4836,7 +4690,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [
+        "CREATIVE-LOAD-ROLLOUT"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C01",
@@ -4865,7 +4726,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-01",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C02",
@@ -4895,7 +4762,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-02",
+        "SLICE-PLANNING-05",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C03",
@@ -4924,7 +4798,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-01",
+        "SLICE-PLANNING-02",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C04",
@@ -4954,7 +4835,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-02",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C05",
@@ -4990,7 +4877,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-06",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C06",
@@ -5019,7 +4912,15 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-03",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [
+        "PLANNING-ADMISSION"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C07",
@@ -5064,7 +4965,16 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-04",
+        "SLICE-PLANNING-05",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [
+        "PLANNING-RUNNER"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C08",
@@ -5094,7 +5004,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-06",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C09",
@@ -5123,7 +5039,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-00",
+        "SLICE-PLANNING-05",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C10",
@@ -5159,7 +5082,19 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-00",
+        "SLICE-PLANNING-01",
+        "SLICE-PLANNING-02",
+        "SLICE-PLANNING-03",
+        "SLICE-PLANNING-04",
+        "SLICE-PLANNING-05",
+        "SLICE-PLANNING-06",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C11",
@@ -5195,7 +5130,20 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-01",
+        "SLICE-PLANNING-02",
+        "SLICE-PLANNING-03",
+        "SLICE-PLANNING-04",
+        "SLICE-PLANNING-05",
+        "SLICE-PLANNING-06",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [
+        "PLANNING-ADMISSION"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-C12",
@@ -5239,7 +5187,17 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-00",
+        "SLICE-PLANNING-04",
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [
+        "PLANNING-ADMISSION",
+        "PLANNING-RUNNER"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-S4-S5",
@@ -5272,7 +5230,15 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-04",
+        "SLICE-BRAND-05"
+      ],
+      "plan_gate_refs": [
+        "BRAND-HEALTH"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "BRAND-S6A",
@@ -5305,7 +5271,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-BRAND-07"
+      ],
+      "plan_gate_refs": [
+        "BRAND-OBS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-S0A",
@@ -5338,7 +5311,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-00",
+        "SLICE-CREATIVE-01",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "CREATIVE-S6",
@@ -5371,7 +5351,13 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-CREATIVE-07",
+        "SLICE-CREATIVE-11"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PLANNING-S7",
@@ -5404,7 +5390,14 @@
       ],
       "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
       "external_blocker": null,
-      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked."
+      "external_dependency_assessment": "No confirmed blocker established by source-only audit; missing provider/configuration must be checked before declaring blocked.",
+      "plan_slice_refs": [
+        "SLICE-PLANNING-07"
+      ],
+      "plan_gate_refs": [
+        "PLANNING-OPERATIONS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PUBLISHING-P1",
@@ -5443,7 +5436,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PUBLISHING-00",
+        "SLICE-PUBLISHING-01",
+        "SLICE-PUBLISHING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PUBLISHING-P2",
@@ -5497,7 +5497,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PUBLISHING-00",
+        "SLICE-PUBLISHING-02",
+        "SLICE-PUBLISHING-03",
+        "SLICE-PUBLISHING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PUBLISHING-P3",
@@ -5536,7 +5544,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PUBLISHING-02",
+        "SLICE-PUBLISHING-03",
+        "SLICE-PUBLISHING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PUBLISHING-P4",
@@ -5575,7 +5590,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PUBLISHING-02",
+        "SLICE-PUBLISHING-03",
+        "SLICE-PUBLISHING-05",
+        "SLICE-PUBLISHING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PUBLISHING-P5",
@@ -5641,7 +5664,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PUBLISHING-05",
+        "SLICE-PUBLISHING-06"
+      ],
+      "plan_gate_refs": [
+        "PUBLISHING-EXECUTION-BOUNDS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PUBLISHING-P6",
@@ -5694,7 +5725,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PUBLISHING-04",
+        "SLICE-PUBLISHING-05",
+        "SLICE-PUBLISHING-06"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PUBLISHING-P7",
@@ -5735,7 +5773,20 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PUBLISHING-00",
+        "SLICE-PUBLISHING-01",
+        "SLICE-PUBLISHING-02",
+        "SLICE-PUBLISHING-04",
+        "SLICE-PUBLISHING-05",
+        "SLICE-PUBLISHING-06"
+      ],
+      "plan_gate_refs": [
+        "PUBLISHING-EXECUTION-BOUNDS",
+        "PUBLISHING-RETENTION-ROLLOUT"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PUBLISHING-P8",
@@ -5791,7 +5842,17 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PUBLISHING-00",
+        "SLICE-PUBLISHING-03",
+        "SLICE-PUBLISHING-04",
+        "SLICE-PUBLISHING-06"
+      ],
+      "plan_gate_refs": [
+        "PUBLISHING-RETENTION-ROLLOUT"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "ADVERTISING-R1",
@@ -5830,7 +5891,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-ADVERTISING-00",
+        "SLICE-ADVERTISING-03",
+        "SLICE-ADVERTISING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "ADVERTISING-R2",
@@ -5862,7 +5930,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-ADVERTISING-01",
+        "SLICE-ADVERTISING-02",
+        "SLICE-ADVERTISING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "ADVERTISING-R3",
@@ -5908,7 +5983,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-ADVERTISING-02",
+        "SLICE-ADVERTISING-04",
+        "SLICE-ADVERTISING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "ADVERTISING-R4",
@@ -5961,7 +6043,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-ADVERTISING-01",
+        "SLICE-ADVERTISING-04",
+        "SLICE-ADVERTISING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "ADVERTISING-R5",
@@ -6006,7 +6095,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-ADVERTISING-06",
+        "SLICE-ADVERTISING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "ADVERTISING-R6",
@@ -6044,7 +6139,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-ADVERTISING-01",
+        "SLICE-ADVERTISING-05",
+        "SLICE-ADVERTISING-06",
+        "SLICE-ADVERTISING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "ADVERTISING-R7",
@@ -6075,7 +6178,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-ADVERTISING-01",
+        "SLICE-ADVERTISING-05",
+        "SLICE-ADVERTISING-06",
+        "SLICE-ADVERTISING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "ADVERTISING-R8",
@@ -6128,7 +6239,16 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-ADVERTISING-00",
+        "SLICE-ADVERTISING-01",
+        "SLICE-ADVERTISING-04",
+        "SLICE-ADVERTISING-05",
+        "SLICE-ADVERTISING-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "ADVERTISING-R9",
@@ -6176,7 +6296,17 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-ADVERTISING-02",
+        "SLICE-ADVERTISING-03",
+        "SLICE-ADVERTISING-05",
+        "SLICE-ADVERTISING-07"
+      ],
+      "plan_gate_refs": [
+        "ADVERTISING-TIMING"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "ADVERTISING-R10",
@@ -6223,7 +6353,16 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-ADVERTISING-00",
+        "SLICE-ADVERTISING-04",
+        "SLICE-ADVERTISING-07"
+      ],
+      "plan_gate_refs": [
+        "ADVERTISING-TIMING"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC1",
@@ -6255,7 +6394,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-01",
+        "SLICE-INTELLIGENCE-02",
+        "SLICE-INTELLIGENCE-03",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC2",
@@ -6285,7 +6432,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-01",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC3",
@@ -6318,7 +6471,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-01",
+        "SLICE-INTELLIGENCE-02",
+        "SLICE-INTELLIGENCE-03",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC4",
@@ -6350,7 +6511,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-01",
+        "SLICE-INTELLIGENCE-05",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC5",
@@ -6381,7 +6549,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-03",
+        "SLICE-INTELLIGENCE-05",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC6",
@@ -6420,7 +6595,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-03",
+        "SLICE-INTELLIGENCE-04",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC7",
@@ -6457,7 +6639,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-04",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [
+        "INTELLIGENCE-RETENTION"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC8",
@@ -6495,7 +6685,16 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-05",
+        "SLICE-INTELLIGENCE-06",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [
+        "INTELLIGENCE-ENTRY-BOUNDS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC9",
@@ -6527,7 +6726,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-06",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [
+        "INTELLIGENCE-ENTRY-BOUNDS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC10",
@@ -6565,7 +6772,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-06",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC11",
@@ -6596,7 +6809,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-02",
+        "SLICE-INTELLIGENCE-04",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC12",
@@ -6635,7 +6855,16 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-04",
+        "SLICE-INTELLIGENCE-06",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [
+        "INTELLIGENCE-RETENTION"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC13",
@@ -6681,7 +6910,20 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-01",
+        "SLICE-INTELLIGENCE-03",
+        "SLICE-INTELLIGENCE-04",
+        "SLICE-INTELLIGENCE-05",
+        "SLICE-INTELLIGENCE-06",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [
+        "INTELLIGENCE-ENTRY-BOUNDS",
+        "INTELLIGENCE-LOAD"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC14",
@@ -6719,7 +6961,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-00",
+        "SLICE-INTELLIGENCE-01",
+        "SLICE-INTELLIGENCE-06",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "INTELLIGENCE-AC15",
@@ -6749,7 +6999,17 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-INTELLIGENCE-01",
+        "SLICE-INTELLIGENCE-06",
+        "SLICE-INTELLIGENCE-07"
+      ],
+      "plan_gate_refs": [
+        "INTELLIGENCE-ENTRY-BOUNDS",
+        "INTELLIGENCE-LOAD"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P1",
@@ -6786,7 +7046,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-00",
+        "SLICE-PERFORMANCE-01",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P2",
@@ -6824,7 +7091,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-01",
+        "SLICE-PERFORMANCE-03",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P3",
@@ -6856,7 +7130,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-01",
+        "SLICE-PERFORMANCE-03",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P4",
@@ -6901,7 +7182,16 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-02",
+        "SLICE-PERFORMANCE-03",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [
+        "PERFORMANCE-SYNC-BOUNDS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P5",
@@ -6939,7 +7229,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-05",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P6",
@@ -6983,7 +7279,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-05",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P7",
@@ -7027,7 +7329,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-06",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P8",
@@ -7071,7 +7379,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-06",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P9",
@@ -7116,7 +7430,16 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-04",
+        "SLICE-PERFORMANCE-05",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [
+        "PERFORMANCE-PRIVACY-RESTORE"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P10",
@@ -7155,7 +7478,13 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-01",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P11",
@@ -7200,7 +7529,15 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-00",
+        "SLICE-PERFORMANCE-02",
+        "SLICE-PERFORMANCE-03",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P12",
@@ -7238,7 +7575,17 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-00",
+        "SLICE-PERFORMANCE-04",
+        "SLICE-PERFORMANCE-05",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [
+        "PERFORMANCE-PRIVACY-RESTORE"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P13",
@@ -7279,7 +7626,16 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-01",
+        "SLICE-PERFORMANCE-02",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [
+        "PERFORMANCE-SYNC-BOUNDS"
+      ],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     },
     {
       "id": "PERFORMANCE-P14",
@@ -7330,7 +7686,14 @@
           "resolution": "contract-level mapping pending workflow planning"
         }
       ],
-      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges."
+      "dependency_interpretation": "Original audit references retained; use dependency_seams for scheduling, not all-or-nothing criterion edges.",
+      "plan_slice_refs": [
+        "SLICE-PERFORMANCE-00",
+        "SLICE-PERFORMANCE-06",
+        "SLICE-PERFORMANCE-07"
+      ],
+      "plan_gate_refs": [],
+      "acceptance_rule": "Criterion text plus linked exact mandatory plan contract sections/detail annexes and normative specification. A subset pass never closes the criterion."
     }
   ],
   "priority_workflows": [
@@ -7369,5 +7732,5 @@
     "Active Brand/Creative PR64 and Relay PR77/78/72 ownership preserved; inspect current deltas before integration."
   ],
   "acceptance_id_namespace": "Only acceptance_criteria[].id denotes requirements/dependencies; SLICE-* identifiers denote organizational plan headings, not separately completed requirements.",
-  "coverage_status": "All ten domain PRD criteria inventoried; exact mandatory implementation-plan clause mapping under audit. No whole-plan coverage or completion claimed."
+  "coverage_status": "All83existingplan slices semantically mapped to134criteria;22mandatorydetail annexes preserved in plan-clause-map.json. No omitted product workflow identified. Source coverage is not implementation/runtime completion."
 }
