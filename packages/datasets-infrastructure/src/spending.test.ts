@@ -37,6 +37,15 @@ describe("strict USD gate at the actual OpenAI dispatch boundary", () => {
     await pg.exec(
       await readFile(
         new URL(
+          "../../../apps/web/drizzle/0018_relay_pricing_validation.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    await pg.exec(
+      await readFile(
+        new URL(
           "../../../apps/web/drizzle/0017_relay_spending.sql",
           import.meta.url,
         ),
@@ -55,6 +64,10 @@ describe("strict USD gate at the actual OpenAI dispatch boundary", () => {
   });
   beforeEach(async () => {
     vi.restoreAllMocks();
+    await db.query(
+      "INSERT INTO dataset_pricing_validation(policy,status,checked_at,valid_until,next_attempt_at,fingerprint) VALUES('relay-low-cost-2026-11-04','verified',now(),now()+interval '72 hours',now()+interval '24 hours',$1) ON CONFLICT(policy) DO UPDATE SET status='verified',checked_at=now(),valid_until=now()+interval '72 hours',next_attempt_at=now()+interval '24 hours',fingerprint=$1",
+      ["a".repeat(64)],
+    );
     workspace = randomUUID();
     await db.query("INSERT INTO dataset_workspaces(id) VALUES($1)", [
       workspace,
@@ -179,9 +192,11 @@ describe("strict USD gate at the actual OpenAI dispatch boundary", () => {
       await expect(metered(url, request(extra))).rejects.toMatchObject({
         code: "AI_SPEND_REQUIRED",
       });
-    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-01T00:00:00Z"));
+    await db.query(
+      "UPDATE dataset_pricing_validation SET status='review_required',valid_until=NULL",
+    );
     await expect(metered(url, request())).rejects.toMatchObject({
-      code: "AI_SPEND_REQUIRED",
+      code: "AI_PRICING_UNVERIFIED",
     });
     expect(dispatch).not.toHaveBeenCalled();
   });

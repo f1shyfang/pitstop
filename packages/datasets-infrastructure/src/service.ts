@@ -30,6 +30,7 @@ import {
   loadGenerationExamples,
   rankGenerationExamples,
 } from "./generation";
+import { ensurePricing } from "./pricing";
 import { ROUTING_RESERVE, spendingUsage } from "./spending";
 import { type ObjectStore, parseRange } from "./storage";
 
@@ -780,6 +781,10 @@ export class DatasetService {
         400,
         "Conversation context is too long.",
       );
+    if (this.ai.forWorkspace) {
+      await this.authorize(this.db, user, workspaceId, "consumer");
+      await ensurePricing(this.db);
+    }
     await this.scope(user, workspaceId, "consumer", async (db) => {
       if (!this.ai.planChat)
         throw new DatasetError(

@@ -85,6 +85,13 @@
       "when": 1793793843998,
       "tag": "0017_relay_spending",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793796103679,
+      "tag": "0018_relay_pricing_validation",
+      "breakpoints": true
     }
   ]
 }

@@ -29,6 +29,15 @@ describe("permission-scoped Relay answers (embedded PostgreSQL)", () => {
         "utf8",
       ),
     );
+    await pg.exec(
+      await readFile(
+        new URL(
+          "../../../apps/web/drizzle/0018_relay_pricing_validation.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
     type Conn = {
       query: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
     };
