@@ -378,3 +378,51 @@ describe("evidence source classification compatibility", () => {
     );
   });
 });
+
+it.each(["discovered_source", null])(
+  "fact-only persistence associates only known class %s without finalizing the job",
+  async (sourceClass) => {
+    const { tx, queries } = fixture({ prior: true, sourceClass });
+    const result = await repository.persistResearchObservations(tx, {
+      workspaceId,
+      jobId: id,
+      type: "customer_sources",
+      provider: "tavily",
+      digestSecret: "fixture",
+      results: [
+        {
+          result: {
+            provider: "tavily",
+            version: "search",
+            outcome: "succeeded",
+            observations: [
+              {
+                title: "source",
+                excerpt: "source",
+                url: "https://example.com/",
+                observedAt: null,
+                externalId: "source-id",
+              },
+            ],
+          },
+        },
+      ],
+    });
+    expect(result).toMatchObject({
+      inserted: 0,
+      observations: sourceClass ? 1 : 0,
+      batchId: id,
+    });
+    expect(
+      queries.some((q) =>
+        q.sql.startsWith("UPDATE intelligence_research_jobs"),
+      ),
+    ).toBe(false);
+    expect(
+      queries.filter((q) =>
+        q.sql.startsWith("INSERT INTO intelligence_batch_observations"),
+      ),
+    ).toHaveLength(sourceClass ? 1 : 0);
+    expect(revisionWrites(queries)).toHaveLength(0);
+  },
+);
