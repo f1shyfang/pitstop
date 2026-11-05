@@ -120,6 +120,13 @@
       "when": 1793816605054,
       "tag": "0022_pilot_competitor_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793842799694,
+      "tag": "0023_pilot_research_protocol",
+      "breakpoints": true
     }
   ]
 }
