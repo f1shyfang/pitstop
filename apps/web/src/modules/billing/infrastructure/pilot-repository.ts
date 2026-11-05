@@ -71,6 +71,7 @@ import type {
   PilotProducerEvidenceCommand,
   PilotProducerEvidenceRegistry,
   PilotReadSummary,
+  PilotResearchPorts,
   PilotReservationCommand,
   PilotReservationReceipt,
   PilotSealedOwnerCapacityProof,
@@ -101,6 +102,10 @@ import {
   type PilotMeter,
   type PilotProducer,
 } from "../domain/pilot-policy";
+import {
+  withResearchAdmissionScope,
+  withResearchTerminalScope,
+} from "./pilot-research-scope";
 import {
   billingPilotActorSlots,
   billingPilotAllocationGenerations,
@@ -4305,11 +4310,32 @@ export async function reservePilotActionInTransaction(
   context: WorkspaceContext,
   command: PilotReservationCommand,
 ): Promise<PilotReservationReceipt> {
+  const { current, grant } = await lockPilotReservationGrant(
+    tx,
+    context,
+    "member",
+  );
+  const prepared = await preparePilotReservation(tx, grant, command);
+  if (prepared.kind === "replay") return prepared.receipt;
+  const usage = await readPilotReservationUsage(
+    tx,
+    grant,
+    prepared.lines,
+    true,
+  );
+  return commitPilotReservation(tx, current, grant, prepared, usage);
+}
+
+async function lockPilotReservationGrant(
+  tx: AppTx,
+  context: WorkspaceContext,
+  required: "member" | "owner",
+) {
   const current = await requireWorkspaceInTransaction(
     tx,
     context.actor,
     context.workspaceId,
-    "member",
+    required,
   );
   await assertInstalledPolicy(tx, false);
   const grant = await findGrant(tx, current.workspaceId, true);
@@ -4327,6 +4353,14 @@ export async function reservePilotActionInTransaction(
       "Pilot policy does not match this server.",
     );
 
+  return { current, grant };
+}
+
+async function preparePilotReservation(
+  tx: AppTx,
+  grant: GrantRow,
+  command: PilotReservationCommand,
+) {
   const lines = validatePilotProducerReservationLines(
     command.producer,
     command.lines,
@@ -4382,10 +4416,13 @@ export async function reservePilotActionInTransaction(
         "Pilot reservation idempotency key was reused with different input.",
       );
     return {
-      reservationId: replay.id,
-      state: replay.state as PilotReservationReceipt["state"],
-      policyHash: replay.policyHash,
-      intentHash: replay.intentHash,
+      kind: "replay" as const,
+      receipt: {
+        reservationId: replay.id,
+        state: replay.state as PilotReservationReceipt["state"],
+        policyHash: replay.policyHash,
+        intentHash: replay.intentHash,
+      },
     };
   }
 
@@ -4404,6 +4441,25 @@ export async function reservePilotActionInTransaction(
       "Pilot operation was already reserved with another idempotency key.",
     );
 
+  return {
+    kind: "new" as const,
+    command: { ...command },
+    lines,
+    intent,
+    intentHash,
+  };
+}
+type PreparedPilotReservation = Extract<
+  Awaited<ReturnType<typeof preparePilotReservation>>,
+  { kind: "new" }
+>;
+
+async function readPilotReservationUsage(
+  tx: AppTx,
+  grant: Pick<GrantRow, "id">,
+  lines: PilotReservationCommand["lines"],
+  lock: boolean,
+) {
   const usage = new Map<
     PilotMeter,
     { limit: bigint; used: bigint; held: bigint }
@@ -4411,7 +4467,7 @@ export async function reservePilotActionInTransaction(
   for (const line of [...lines].sort((a, b) =>
     a.meter.localeCompare(b.meter),
   )) {
-    const [meter] = await tx
+    const query = tx
       .select({
         kind: billingPilotUsage.meterKind,
         limit: billingPilotUsage.meterLimit,
@@ -4424,8 +4480,8 @@ export async function reservePilotActionInTransaction(
           eq(billingPilotUsage.grantId, grant.id),
           eq(billingPilotUsage.meter, line.meter),
         ),
-      )
-      .for("update");
+      );
+    const [meter] = await (lock ? query.for("update") : query);
     if (!meter)
       throw new PilotPersistenceError(
         "PILOT_POLICY_MISMATCH",
@@ -4456,6 +4512,19 @@ export async function reservePilotActionInTransaction(
       held: meter.held,
     });
   }
+  return usage;
+}
+
+async function commitPilotReservation(
+  tx: AppTx,
+  current: WorkspaceContext,
+  grant: GrantRow,
+  prepared: PreparedPilotReservation,
+  usage: Awaited<ReturnType<typeof readPilotReservationUsage>>,
+  reservationId?: string,
+  beforeWrite: () => void = () => {},
+): Promise<PilotReservationReceipt> {
+  const { command, lines, intent, intentHash } = prepared;
   for (const line of lines) {
     const currentUsage = usage.get(line.meter);
     if (!currentUsage)
@@ -4471,9 +4540,11 @@ export async function reservePilotActionInTransaction(
     );
   }
 
+  beforeWrite();
   const [reservation] = await tx
     .insert(billingPilotReservations)
     .values({
+      ...(reservationId ? { id: reservationId } : {}),
       grantId: grant.id,
       workspaceId: current.workspaceId,
       producer: command.producer,
@@ -4486,6 +4557,7 @@ export async function reservePilotActionInTransaction(
     })
     .returning({ id: billingPilotReservations.id });
   if (!reservation) throw new Error("Pilot reservation insert returned no row");
+  beforeWrite();
   await tx.insert(billingPilotReservationLines).values(
     lines.map((line) => ({
       reservationId: reservation.id,
@@ -4496,6 +4568,7 @@ export async function reservePilotActionInTransaction(
     })),
   );
   for (const line of lines) {
+    beforeWrite();
     await tx
       .update(billingPilotUsage)
       .set({
@@ -4511,9 +4584,10 @@ export async function reservePilotActionInTransaction(
         ),
       );
   }
+  beforeWrite();
   await appendAuditReturningId(tx, {
     workspaceId: current.workspaceId,
-    actorUserId: context.actor.userId,
+    actorUserId: current.actor.userId,
     actorKind: "user",
     action: "billing.pilot.reservation_held",
     targetType: "pilot_reservation",
@@ -4525,6 +4599,247 @@ export async function reservePilotActionInTransaction(
     state: "held",
     policyHash: grant.policy_hash,
     intentHash,
+  };
+}
+
+/** Internal only: callers must supply the real composed producer registry. */
+export function createPilotResearchRepositoryPorts(
+  verifiers: Partial<PilotProducerEvidenceRegistry>,
+): PilotResearchPorts {
+  const researchVerifier = verifiers.intelligence;
+  const researchVerifiers: Partial<PilotProducerEvidenceRegistry> =
+    researchVerifier
+      ? {
+          intelligence: {
+            producer: "intelligence",
+            async verifyPersistedEvidenceInTransaction(
+              tx,
+              capability,
+              command,
+            ) {
+              const proof =
+                await researchVerifier.verifyPersistedEvidenceInTransaction(
+                  tx,
+                  capability,
+                  command,
+                );
+              const line = proof.lines[0];
+              if (
+                proof.producer !== "intelligence" ||
+                proof.lines.length !== 1 ||
+                !line ||
+                line.meter !== "intelligence.research" ||
+                line.originallyHeld !== "1" ||
+                line.approvedGrowth !== "0" ||
+                line.stillHeld !== "0" ||
+                !(
+                  (line.committed === "1" && line.released === "0") ||
+                  (line.committed === "0" && line.released === "1")
+                )
+              )
+                throw conflict(
+                  "Research final proof must settle exactly its original one-unit hold.",
+                );
+              return proof;
+            },
+          },
+        }
+      : {};
+  const assertBound = () => {
+    if (
+      researchVerifier?.producer !== "intelligence" ||
+      typeof researchVerifier.verifyPersistedEvidenceInTransaction !==
+        "function"
+    )
+      unboundVerifier("Intelligence research");
+  };
+  const researchLines = [
+    { meter: "intelligence.research", units: "1" },
+  ] as const;
+  return {
+    async withAdmissionInTransaction(tx, owner, run) {
+      assertBound();
+      const { current: authorized, grant } = await lockPilotReservationGrant(
+        tx,
+        owner,
+        "owner",
+      );
+      const current = Object.freeze({
+        ...authorized,
+        actor: Object.freeze({ ...authorized.actor }),
+      });
+      await readPilotReservationUsage(tx, grant, researchLines, true);
+      return withResearchAdmissionScope({
+        tx,
+        owner: current,
+        grantId: grant.id,
+        policyHash: grant.policy_hash,
+        run,
+        async prepare(input) {
+          if (!isCanonicalUuid(input.jobId))
+            throw new IdentityError(
+              "VALIDATION_ERROR",
+              "Research job identity is invalid.",
+            );
+          const prepared = await preparePilotReservation(tx, grant, {
+            ...input,
+            producer: "intelligence",
+            jobOrResourceId: input.jobId,
+            lines: researchLines,
+          });
+          if (prepared.kind === "replay") return prepared;
+          const usage = await readPilotReservationUsage(
+            tx,
+            grant,
+            researchLines,
+            false,
+          );
+          const meter = usage.get("intelligence.research");
+          if (!meter) throw new Error("Research usage is missing");
+          admitPilotHold(
+            meter.limit.toString(),
+            meter.used.toString(),
+            meter.held.toString(),
+            "1",
+          );
+          return {
+            kind: "new",
+            record: prepared,
+            intentHash: prepared.intentHash,
+          };
+        },
+        async commit(prepared, reservationId, assertActive) {
+          // Locks are already owned; refresh same-transaction grant and totals without reacquiring the prefix.
+          assertActive();
+          await assertInstalledPolicy(tx, false);
+          const authority = rows<{ owner_user_id: string; member: boolean }>(
+            await tx.execute(sql`
+            SELECT w.owner_user_id,EXISTS(SELECT 1 FROM identity_memberships m WHERE m.workspace_id=w.id AND m.user_id=${current.actor.userId}) AS member
+            FROM identity_workspaces w WHERE w.id=${current.workspaceId}`),
+          )[0];
+          if (
+            authority?.owner_user_id !== current.actor.userId ||
+            !authority.member
+          )
+            throw conflict(
+              "Research owner authority changed after preparation.",
+            );
+          const actualGrant = await findGrant(tx, current.workspaceId, false);
+          if (
+            actualGrant?.id !== grant.id ||
+            actualGrant.state !== "active" ||
+            actualGrant.policy_hash !== grant.policy_hash ||
+            actualGrant.policy_version !== grant.policy_version
+          )
+            throw conflict("Research grant changed after preparation.");
+          const usage = await readPilotReservationUsage(
+            tx,
+            grant,
+            researchLines,
+            false,
+          );
+          return commitPilotReservation(
+            tx,
+            current,
+            grant,
+            prepared,
+            usage,
+            reservationId,
+            assertActive,
+          );
+        },
+      });
+    },
+    async withTerminalInTransaction(tx, capability, locator, run) {
+      assertBound();
+      const immutableLocator = Object.freeze({ ...locator });
+      const prefix = await lockPilotSettlementPrefix(tx, capability, {
+        ...immutableLocator,
+        evidenceRevision: "research-prefix-only",
+      });
+      if (
+        prefix.candidate.producer !== "intelligence" ||
+        prefix.savedLines.length !== 1 ||
+        prefix.savedLines[0]?.meter !== "intelligence.research"
+      )
+        throw conflict(
+          "Research settlement requires its original research reservation.",
+        );
+      const [binding] = await tx
+        .select({ operationId: billingPilotReservations.operationId })
+        .from(billingPilotReservations)
+        .where(eq(billingPilotReservations.id, immutableLocator.reservationId));
+      assertServiceCapability(capability, "intelligence.jobs.run");
+      if (binding?.operationId !== immutableLocator.producerOperationId)
+        throw conflict(
+          "Research operation differs from the original reservation.",
+        );
+      return withResearchTerminalScope({
+        tx,
+        capability,
+        locator: immutableLocator,
+        run,
+        async settle(command, assertActive) {
+          if (
+            typeof command.evidenceRevision !== "string" ||
+            command.evidenceRevision.length < 1 ||
+            command.evidenceRevision.length > 256
+          )
+            throw new IdentityError(
+              "VALIDATION_ERROR",
+              "Pilot settlement identifiers are invalid.",
+            );
+          assertActive();
+          await assertInstalledPolicy(tx, false);
+          const actualGrant = await findGrant(
+            tx,
+            prefix.candidate.workspaceId,
+            false,
+          );
+          if (
+            actualGrant?.id !== prefix.candidate.grantId ||
+            actualGrant.policy_hash !== prefix.grant.policyHash ||
+            actualGrant.policy_version !== prefix.grant.policyVersion
+          )
+            throw conflict("Research original grant binding changed.");
+          prefix.grant.state = actualGrant.state;
+          const [original] = await tx
+            .select({
+              workspaceId: billingPilotReservations.workspaceId,
+              grantId: billingPilotReservations.grantId,
+              producer: billingPilotReservations.producer,
+              policyHash: billingPilotReservations.policyHash,
+              operationId: billingPilotReservations.operationId,
+            })
+            .from(billingPilotReservations)
+            .where(
+              eq(billingPilotReservations.id, immutableLocator.reservationId),
+            );
+          if (
+            original?.workspaceId !== prefix.candidate.workspaceId ||
+            original.grantId !== prefix.candidate.grantId ||
+            original.producer !== "intelligence" ||
+            original.policyHash !== prefix.candidate.policyHash ||
+            original.operationId !== immutableLocator.producerOperationId
+          )
+            throw conflict("Research original reservation binding changed.");
+          prefix.usageByMeter = await readPilotReservationUsage(
+            tx,
+            { id: prefix.candidate.grantId },
+            researchLines,
+            false,
+          );
+          return settleWithPilotPrefix(
+            tx,
+            capability,
+            command,
+            researchVerifiers,
+            prefix,
+            assertActive,
+          );
+        },
+      });
+    },
   };
 }
 
@@ -4568,6 +4883,15 @@ export async function settlePilotActionInTransaction(
   command: PilotProducerEvidenceCommand,
   verifiers: Partial<PilotProducerEvidenceRegistry>,
 ): Promise<PilotSettlementReceipt> {
+  const prefix = await lockPilotSettlementPrefix(tx, capability, command);
+  return settleWithPilotPrefix(tx, capability, command, verifiers, prefix);
+}
+
+async function lockPilotSettlementPrefix(
+  tx: AppTx,
+  capability: import("@/lib/jobs/service").ServiceCapability,
+  command: PilotProducerEvidenceCommand,
+) {
   if (
     !isUuid(command.reservationId) ||
     !isUuid(command.producerOperationId) ||
@@ -4688,6 +5012,26 @@ export async function settlePilotActionInTransaction(
     });
   }
 
+  assertServiceCapability(capability, `${candidate.producer}.jobs.run`);
+  return {
+    candidate: { ...candidate, producer: candidate.producer as PilotProducer },
+    grant,
+    savedLines,
+    usageByMeter,
+  };
+}
+
+async function settleWithPilotPrefix(
+  tx: AppTx,
+  capability: import("@/lib/jobs/service").ServiceCapability,
+  command: PilotProducerEvidenceCommand,
+  verifiers: Partial<PilotProducerEvidenceRegistry>,
+  prefix: Awaited<ReturnType<typeof lockPilotSettlementPrefix>>,
+  beforeWrite: () => void = () => {},
+): Promise<PilotSettlementReceipt> {
+  const { candidate, grant, savedLines, usageByMeter } = prefix;
+  assertServiceCapability(capability, `${candidate.producer}.jobs.run`);
+  beforeWrite();
   const verifier = verifiers[candidate.producer];
   if (!verifier || verifier.producer !== candidate.producer)
     return unboundVerifier(`${candidate.producer} settlement`);
@@ -4729,6 +5073,7 @@ export async function settlePilotActionInTransaction(
   )
     throw conflict("Producer proof line family changed.");
 
+  assertServiceCapability(capability, `${candidate.producer}.jobs.run`);
   let replayCount = 0;
   const applied: Array<{
     proof: (typeof verified.lines)[number];
@@ -4754,7 +5099,11 @@ export async function settlePilotActionInTransaction(
     const result = applyVerifiedPilotSettlementLine(
       previous,
       proof,
-      usage,
+      {
+        limit: usage.limit.toString(),
+        used: usage.used.toString(),
+        held: usage.held.toString(),
+      },
       PILOT_POLICY.meters[proof.meter as PilotMeter].kind,
       grant.state as PilotGrantState,
     );
@@ -4783,6 +5132,7 @@ export async function settlePilotActionInTransaction(
     })),
   );
   for (const { proof, usage } of applied) {
+    beforeWrite();
     await tx
       .update(billingPilotUsage)
       .set({
@@ -4799,6 +5149,7 @@ export async function settlePilotActionInTransaction(
           eq(billingPilotUsage.meter, proof.meter),
         ),
       );
+    beforeWrite();
     await tx
       .update(billingPilotReservationLines)
       .set({
@@ -4841,6 +5192,7 @@ export async function settlePilotActionInTransaction(
     .where(eq(billingPilotSettlementEvidence.reservationId, candidate.id))
     .orderBy(sql`${billingPilotSettlementEvidence.evidenceVersion} DESC`)
     .limit(1);
+  beforeWrite();
   await tx.insert(billingPilotSettlementEvidence).values({
     reservationId: candidate.id,
     workspaceId: workspaceId(candidate.workspaceId),
@@ -4851,6 +5203,7 @@ export async function settlePilotActionInTransaction(
     resultHash,
     outcome: familyState === "released" ? "release" : "capture",
   });
+  beforeWrite();
   await tx
     .update(billingPilotReservations)
     .set({
@@ -4859,6 +5212,7 @@ export async function settlePilotActionInTransaction(
       updatedAt: new Date(),
     })
     .where(eq(billingPilotReservations.id, candidate.id));
+  beforeWrite();
   await appendAuditReturningId(tx, {
     workspaceId: workspaceId(candidate.workspaceId),
     actorUserId: null,
@@ -4916,6 +5270,7 @@ export async function lockPilotSettlementWorkspaceInTransaction(
       FOR UPDATE
     `),
   );
+  assertServiceCapability(capability, `${producer}.jobs.run`);
   if (locked.length !== 1)
     throw conflict("Pilot settlement workspace was not found.");
 }
