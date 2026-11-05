@@ -1,0 +1,45 @@
+# Source-only pilot execution — frozen implementation for independent review
+
+Checkout `/Users/mf/dev/fastlane-grant-recovery-boundary-20261105`, branch `MichaelF/backend-research-source-execution-20261105`, base7205a7272c2d9ae177cd0808baa2f896dd2ed1c4. Only four leased source/test files changed. No commit/push, canonical SQL/Billing/runtime handlers/composition edits, app/browser/provider/external network/real-key/native PostgreSQL effects. Existing provider adapter is reused unchanged. No native suite was added or executed pending review and rootGO.
+
+## File/API boundary
+
+`pilot-research-execution.ts` exports `createPilotResearchExecutionService`, requiring actual AppDb, original-prefix PilotResearchPorts, the repository fact methods, a trusted existing ResearchConfig/configRevision/full keyring resolver, existing TavilyConfig and nonempty existing content dedup secret. No default readiness/privacy policy, synthetic production verifier or provider outcome API is supplied. Methods:
+
+- `execute({workspaceId,jobId}, genuineCapability)` — locate original reservation, enter real Billing terminal-prefix callback, lock Intelligence rows, validate accepted source-only plan, current owner/member/grant/config/generation/privacy and retained-key request/query digests, claim queued attempt0 into attempt1 with bounded execution lease, and insert sole immutable authorization. Only acknowledged outer transaction completion permits the initiating process to call the existing single-POST Tavily adapter once outside every transaction. Existing authorization returns unknown/no resend; final/precluded/unsent entry returns not-dispatched.
+- `retryPersistence(privateHandle, genuineCapability)` — retry only DB persistence of that service instance's complete validated in-memory result, requiring current normal content/execution authority. No HTTP, caller result/quantity/hash, durable inbox or reconstructed handle is accepted.
+- `reconcile(privateHandle, genuineCapability)` — under original Billing prefix, acquire actual persisted incremented reconciliation epoch/fresh token/30-second lease, record only the trusted original outcome, and settle using canonical hashes plus actual configured verifier. Does not consult unavailable current readiness/owner/keyring for content, because it never writes content/associations/deliveries. Exact token/epoch/live lease is checked before and after terminal work. No resend/new allocation/new child.
+- `cancel(locator, genuineCapability)` — mark original operation cancelled; no authorization permits not_submitted and release in the same original-prefix transaction. Existing authorization remains unknown/held; only execution presentation/fence is cancelled. Existing final commitment is replayed via verifier/settlement.
+
+Private WeakMap result handles are created only after the unchanged adapter returns its complete bounded validated response. Copied/forged/other-instance handles cannot authorize work; settled handles are discarded. If response or handle is lost, unknown may remain indefinitely as selected. Returned not-dispatched means only that **this invocation made no HTTP call**; it is not accounting-final and does not imply released/refunded usage.
+
+## Dispatch and outcome contract
+
+Dispatch authority linearizes at the **acknowledged authorization COMMIT**. A later cancellation/revocation can race the physical HTTP window; no claim is made that every physical send after such a later event is prevented. The durable marker prohibits another send, and lost authorization acknowledgement makes this invocation send zero HTTP. Genuine capability is checked immediately before transport. Failed HTTP/non-OK/timeout/abort/invalid JSON/envelope/invalid normalized URL all remain unknown, with no aggregate/settlement; no exception text/status is treated as authoritative rejection.
+
+The existing Tavily parser validates bounded complete response before normalization. Invalid envelope/structural items throw and remain unknown; only structurally valid normalized entries with empty trimmed content are filtered as unusable. A complete valid empty/all-filtered result can release. No raw/normalized response inbox is persisted.
+
+## Persistence and terminal ordering
+
+Extracted `IntelligenceRepository.persistResearchObservations` contains the existing batch/evidence/dedup/revision/association/outbox/receipt-source operations only. Legacy finishResearchJob retains its accepted job validation and unchanged finalization afterward. Both callers derive provider classification from their accepted job. Existing head kind is preserved across source dedup; redacted/unknown/incompatible prior revisions are not silently rewritten or associated.
+
+The execution service uses this fact method under the original prefix with capability-guarded actual SQL executor. Delivery rows are derived by INSERT/SELECT from actual same-workspace current unredacted discovered-source revision+batch association, including unchanged dedup, not the raw observation count or a caller Boolean. SQL birth guards retain the final exact usable predicate. Producer finality and aggregate hashes are computed by actual canonical SQL functions, operation pointer/job presentation updated, registered-verifier Billing settlement performed, then Intelligence system terminal audit appended in the same AppTx. Finality kind=result requires original dispatch; not_submitted requires no authorization. Any rollback retains the separately committed authorization and permits only DB-only same-result retry.
+
+Normal persistence checks current original execution lease/fence, owner/member/grant/config/generation/privacy and retained query commitments; erased input_refs cannot resurrect content. Immutable authorization lease and current readiness are rechecked after terminal writes, before outer commit. Reconciliation suppresses all content, including while current owner/config/privacy is unavailable, and derives capture/release from historical actual deliveries. Capability remains current after waits and immediately before mutations. Provider_request_id/usage are never settlement authority.
+
+## Verification and limitations
+
+Final focused controlled tests: **63/63 PASS**, `/tmp/research-execution-pure-final.log`, across execution service, source-class repository suite and legacy worker runtime suite. Tests exercise real genuine service capabilities and the real Tavily parser over a synthetic fetch; execution transaction/SQL/Billing ports are controlled test doubles, explicitly **not native accounting proof**. Existing worker tests use their in-memory embedded PostgreSQL fixture; no external database connection was made.
+
+Covered: authorization acknowledgement before fetch outside transactions; lost authorization acknowledgement0HTTP and marker no-resend; malformed/ambiguous result unknown; valid zero/release; normal capture; persistence/audit rollback; private/copy/foreign handle denial; current capability loss after acknowledged authorization and after awaited persistence; lost terminal acknowledgement exact revision retry; owner/member/revoke/config/generation/privacy/fence/lease/erased-input loss suppressing content followed by persisted original-hold reconciliation; unsent cancel release versus authorized unknown cancellation; fact-only unchanged dedup association and unknown-class exclusion without job finalization. Existing source-class/legacy terminal regressions remain passing.
+
+TypeScript full web `tsc --noEmit --incremental false` PASS (`/tmp/research-execution-types-final.log`), Biome four files PASS (`/tmp/research-execution-biome-final.log`), git diff --check PASS. Retained first invocation `/tmp/research-execution-pure-attempt1.log` had wrong cwd for the embedded worker fixture and failed file loading before that suite; corrected apps/web invocation passed56/56, later strengthened runs61/61 and63/63. No production source failure was hidden by that test-invocation correction.
+
+Still required before integration/activation: independent exact-source review; canonical native service tests proving actual authorization visibility from another session before controlled HTTP, real prefix/constraint/audit/settlement behavior and concurrency/rollback/lease races; legacy versus pilot selector/worker separation; actual default composition/API/readiness/privacy consumer binding; controlled real application flow under root effects lease. Current file does not alter default runtime or route handlers, does not claim actual external Tavily success, and does not implement Meta or synthesis. Native test construction/execution must await root lease authorization.
+
+## Frozen SHA256
+
+- pilot-research-execution.ts `30a01c5fea22b0ee427325bb2b57a5e759acf40e0b1215ce0c11029ec557bc5d`
+- pilot-research-execution.test.ts `c67345acb27d863e534406eb5d9cdfa0057726d47f9f3bcf0c9cdeb10d7a9e34`
+- drizzle-repository.ts `0d4457f1b196c82bf2594fbeaf91c9145a9d445142846d93e17309e158efd886`
+- evidence-source-class.test.ts `229b01794358d3a08f969b24322d8f0226df659f2ab1a8d5aba987a7c1d6ae3a`
