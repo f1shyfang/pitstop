@@ -72,12 +72,46 @@ try {
       mode: 0o500,
     },
   ]);
+  const preflight = await sandbox.runCommand({
+    cmd: "/bin/bash",
+    args: [
+      "-ceu",
+      `
+    if test -e /input/media; then echo '{"phase":"preflight","code":"unexpected-input-state"}'; exit 31; fi
+    if getent passwd 1001 >/dev/null || getent group 1001 >/dev/null; then echo '{"phase":"preflight","code":"decoder-uid-gid-conflict"}'; exit 32; fi
+    if ! test -x /usr/local/bin/node; then echo '{"phase":"preflight","code":"node-binary-unavailable"}'; exit 33; fi
+    if test "$(/usr/local/bin/node -p 'process.versions.node.split(".")[0]')" != 24; then echo '{"phase":"preflight","code":"node-major-version-mismatch"}'; exit 34; fi
+    for tool in apt-get apt-cache getent groupadd useradd; do
+      if ! command -v "$tool" >/dev/null; then echo '{"phase":"preflight","code":"required-base-tool-unavailable"}'; exit 35; fi
+    done
+    echo '{"phase":"preflight","code":"ready"}'
+  `,
+    ],
+    sudo: true,
+    timeoutMs: 5_000,
+  });
+  if (preflight.exitCode !== 0) {
+    console.log(
+      JSON.stringify({
+        phase: "preflight-failed",
+        exitCode: preflight.exitCode,
+        stdout: (await preflight.stdout()).slice(-2_000),
+        stderr: (await preflight.stderr()).slice(-2_000),
+      }),
+    );
+    throw new Error("Decoder base preflight failed.");
+  }
+  console.log(
+    JSON.stringify({
+      phase: "preflight",
+      result: (await preflight.stdout()).trim().slice(-300),
+    }),
+  );
   const installation = await sandbox.runCommand({
     cmd: "/bin/bash",
     args: [
       "-ceu",
       `
-    test ! -e /input/media
     /usr/local/bin/node - <<'CHECK_REPOSITORIES'
     const fs = require("node:fs");
     const allowed = new Set(["archive.ubuntu.com", "security.ubuntu.com", "ports.ubuntu.com"]);
@@ -92,18 +126,24 @@ try {
       fs.writeFileSync(file, text);
     }
 CHECK_REPOSITORIES
+    echo 'DECODER_PHASE:apt-update:start'
     apt-get update -qq
+    echo 'DECODER_PHASE:apt-update:complete'
+    echo 'DECODER_PHASE:verified-package-staging:start'
     /usr/local/bin/node /vercel/sandbox/stage-apt-packages.mjs ffmpeg=7:8.0.1-3ubuntu2 imagemagick=8:7.1.2.18+dfsg1-1 util-linux=2.41.3-3ubuntu2.2 libseccomp-dev=2.6.0-2ubuntu5 gcc=4:15.2.0-5ubuntu1 libc6-dev=2.43-2ubuntu2.4
-    apt-get --no-download install -y --no-install-recommends ffmpeg=7:8.0.1-3ubuntu2 imagemagick=8:7.1.2.18+dfsg1-1 util-linux=2.41.3-3ubuntu2.2 libseccomp-dev=2.6.0-2ubuntu5 gcc=4:15.2.0-5ubuntu1 libc6-dev=2.43-2ubuntu2.4
-    getent passwd 1001 >/dev/null && exit 1
+    echo 'DECODER_PHASE:verified-package-staging:complete'
+    echo 'DECODER_PHASE:pinned-package-install:start'
+    DEBIAN_FRONTEND=noninteractive apt-get --no-download install -y --no-install-recommends ffmpeg=7:8.0.1-3ubuntu2 imagemagick=8:7.1.2.18+dfsg1-1 util-linux=2.41.3-3ubuntu2.2 libseccomp-dev=2.6.0-2ubuntu5 gcc=4:15.2.0-5ubuntu1 libc6-dev=2.43-2ubuntu2.4
+    echo 'DECODER_PHASE:pinned-package-install:complete'
+    echo 'DECODER_PHASE:decoder-identity-create:start'
     groupadd -g 1001 creative-decoder
     useradd -u 1001 -g 1001 -M -s /usr/sbin/nologin creative-decoder
+    echo 'DECODER_PHASE:decoder-identity-create:complete'
     install -d -o root -g root -m 0755 /opt/creative-decoder /input
     install -d -o 1001 -g 1001 -m 0700 /tmp/creative-decoder
-    command -v node >/dev/null
-    test -x /usr/local/bin/node
-    test "$(/usr/local/bin/node -p 'process.versions.node.split(".")[0]')" = 24
+    echo 'DECODER_PHASE:workspace-permissions:complete'
     rm -rf /var/lib/apt/lists/* /root/.cache /root/.npm
+    echo 'DECODER_PHASE:apt-installation:complete'
   `,
     ],
     sudo: true,
@@ -113,7 +153,9 @@ CHECK_REPOSITORIES
     console.log(
       JSON.stringify({
         phase: "installation-failed",
-        diagnostics: (await installation.stderr()).slice(-8000),
+        exitCode: installation.exitCode,
+        stdout: (await installation.stdout()).slice(-8_000),
+        stderr: (await installation.stderr()).slice(-8_000),
       }),
     );
     throw new Error("Pinned decoder installation failed.");
