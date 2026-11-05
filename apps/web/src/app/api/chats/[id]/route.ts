@@ -15,3 +15,4 @@ export async function GET(
 ) {
   return handle(request, (await context.params).id);
 }
+export const HEAD = GET;

@@ -1,0 +1,38 @@
+{
+  "verdict": "VERIFIED",
+  "origin": "https://slowlane.michaelfeng.me",
+  "browser": "real signed-in owner session",
+  "corpus_counts": {
+    "imported": 233,
+    "available": 233,
+    "indexed": 233
+  },
+  "workspace_created_via_ui": true,
+  "keyword_search": {
+    "query": "strawberry picking",
+    "expected_author": "Chris Yoo",
+    "passed": true
+  },
+  "semantic_search": {
+    "query": "Running an agricultural AI model remotely in the cloud",
+    "first_author": "Chris Yoo",
+    "passed": true
+  },
+  "relay": {
+    "answer_received": true,
+    "citation_opened": true,
+    "model": "gpt-6-luna",
+    "input_tokens": 878,
+    "output_tokens": 78,
+    "post_id": "662b8b78-3382-5b2d-a372-29f3fbc9b9e9",
+    "revision_id": "bb8ed280-0d3e-5bec-8508-c67128b7bff9"
+  },
+  "final_deployment_reload": {
+    "corpus_counts_persisted": true,
+    "keyword_search_passed": true
+  },
+  "screenshot": "relay-citation.png",
+  "limitations": [
+    "No artificial extraction job or new recording was submitted to the production worker."
+  ]
+}

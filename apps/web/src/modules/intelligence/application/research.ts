@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { IntelligenceError } from "../domain/errors";
 import type { AppTxExecutor } from "../infrastructure/drizzle-repository";
+import { validatedSourceQuery } from "./source-query";
 
 export type ResearchType =
   | "competitor_ads"
@@ -75,8 +76,7 @@ export function validateResearchCommand(
   } else {
     if (!config.tavilyReady)
       throw new IntelligenceError("unavailable", "tavily_not_configured");
-    if (!command.query?.trim() || command.query.length > 500)
-      throw new IntelligenceError("validation", "invalid_search_query");
+    validatedSourceQuery(command.query);
   }
   if (!config.workerReady)
     throw new IntelligenceError("unavailable", "durable_worker_not_configured");

@@ -1,0 +1,14 @@
+{
+  "productionOwner": {
+    "role": "administrator",
+    "enabled": true
+  },
+  "developmentSubject": {
+    "role": "administrator",
+    "enabled": false
+  },
+  "applicationRole": {
+    "rolsuper": false,
+    "rolbypassrls": false
+  }
+}

@@ -20,6 +20,12 @@ import {
   PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
   verifyPilotOwnerEnrollmentInTransaction,
 } from "@/modules/identity/application/pilot-enrollment";
+import {
+  PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION,
+  type PilotCompetitorRecoveryIdentity,
+  recordPilotCompetitorRecoveryIntentInTransaction,
+  verifyPilotCompetitorRecoveryInTransaction,
+} from "@/modules/identity/application/pilot-recovery";
 import { workspaceId } from "@/modules/identity/domain/ids";
 import { identityOperations } from "@/modules/identity/infrastructure/schema";
 import type { Receipt } from "@/modules/intelligence/application/idempotency";
@@ -33,6 +39,12 @@ import {
 } from "../application/pilot-enrollment-lock";
 import type {
   PilotCapacityMeter,
+  PilotCompetitorRecoveryCommand,
+  PilotCompetitorRecoveryPage,
+  PilotCompetitorRecoveryPermit,
+  PilotCompetitorRecoveryReceipt,
+  PilotCompetitorRecoveryResult,
+  PilotCompetitorRecoverySource,
   PilotDecision,
   PilotFirstOwnerCapacityPorts,
   PilotGrantState,
@@ -189,7 +201,8 @@ export class PilotPersistenceError extends Error {
       | "PILOT_UNCONFIGURED"
       | "PILOT_POLICY_MISMATCH"
       | "PILOT_VERIFIER_UNBOUND"
-      | "PILOT_BASELINE_UNAVAILABLE",
+      | "PILOT_BASELINE_UNAVAILABLE"
+      | "PILOT_RECOVERY_ALREADY_EXISTS",
     message: string,
   ) {
     super(message);
@@ -1862,6 +1875,355 @@ export async function runPilotOpeningScanInTransaction(
   return result;
 }
 
+type PilotCompetitorRecoveryEntry = PilotOpeningEntry & {
+  readonly resource: Readonly<{ kind: "competitor"; id: string }>;
+  readonly classification: "used" | "released";
+  readonly quantity: "1";
+};
+type PilotCompetitorRecoveryScan = Readonly<{
+  permit: PilotCompetitorRecoveryPermit;
+  entries: readonly PilotCompetitorRecoveryEntry[];
+  activeCount: string;
+  archivedCount: string;
+  entryHash: string;
+  sourceSummaryHash: string;
+  inventoryHash: string;
+  firstSourceId: string | null;
+  lastSourceId: string | null;
+}>;
+type PilotCompetitorRecoveryPermitBinding = Readonly<{
+  tx: AppTx;
+  permit: PilotCompetitorRecoveryPermit;
+  deadline: number;
+}>;
+const competitorRecoveryPermitBindings = new WeakMap<
+  object,
+  PilotCompetitorRecoveryPermitBinding
+>();
+
+/** Internal source boundary. The permit is live only in its exact caller transaction. */
+export function assertPilotCompetitorRecoveryPermit(
+  tx: AppTx,
+  permit: PilotCompetitorRecoveryPermit,
+  expected: Readonly<{
+    collectorId: PilotCompetitorRecoveryPermit["collectorId"];
+    collectorSourceHash: string;
+  }>,
+): void {
+  const binding =
+    permit && typeof permit === "object"
+      ? competitorRecoveryPermitBindings.get(permit)
+      : undefined;
+  if (
+    !binding ||
+    binding.tx !== tx ||
+    binding.permit !== permit ||
+    permit.protocol !== "mvp-current-competitor-v1" ||
+    permit.collectorId !== expected.collectorId ||
+    permit.collectorSourceHash !== expected.collectorSourceHash ||
+    permit.meter !== "intelligence.competitors" ||
+    !isCanonicalUuid(permit.workspaceId) ||
+    !isCanonicalUuid(permit.grantId) ||
+    !isCanonicalUuid(permit.headerId) ||
+    !isCanonicalUuid(permit.operationId) ||
+    !isSha256(permit.collectorSourceHash)
+  )
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "Competitor recovery permit is not bound to this transaction and source.",
+    );
+}
+
+function issuePilotCompetitorRecoveryPermit(input: {
+  tx: AppTx;
+  workspaceId: string;
+  grantId: string;
+  headerId: string;
+  headerSequence: string;
+  cutoverAt: Date;
+  observedAt: Date;
+  operationId: string;
+  source: PilotCompetitorRecoverySource;
+}): PilotCompetitorRecoveryPermit {
+  if (
+    input.source.id !== "intelligence.competitors.current.v1" ||
+    !isSha256(input.source.sourceHash)
+  )
+    throw new PilotOpeningScanError("missing_source_binding");
+  const permit = Object.freeze({
+    protocol: "mvp-current-competitor-v1" as const,
+    scanRunId: randomUUID(),
+    workspaceId: input.workspaceId,
+    grantId: input.grantId,
+    headerId: input.headerId,
+    headerSequence: input.headerSequence,
+    cutoverAt: input.cutoverAt.toISOString(),
+    observedAt: input.observedAt.toISOString(),
+    operationId: input.operationId,
+    collectorId: input.source.id,
+    collectorSourceHash: input.source.sourceHash,
+    meter: "intelligence.competitors" as const,
+    pageSize: 200 as const,
+    maximumEntries: 10_000 as const,
+  }) as PilotCompetitorRecoveryPermit;
+  competitorRecoveryPermitBindings.set(permit, {
+    tx: input.tx,
+    permit,
+    deadline: performance.now() + 10_000,
+  });
+  return permit;
+}
+
+async function scanPilotCurrentCompetitorsInTransaction(input: {
+  tx: AppTx;
+  workspaceId: string;
+  grantId: string;
+  headerId: string;
+  headerSequence: string;
+  cutoverAt: Date;
+  observedAt: Date;
+  operationId: string;
+  source: PilotCompetitorRecoverySource;
+}): Promise<PilotCompetitorRecoveryScan> {
+  const { tx } = input;
+  const permit = issuePilotCompetitorRecoveryPermit(input);
+  try {
+    assertPilotCompetitorRecoveryPermit(tx, permit, {
+      collectorId: input.source.id,
+      collectorSourceHash: input.source.sourceHash,
+    });
+    const [timeoutRow] = rows<{ statement_timeout: string }>(
+      await tx.execute(
+        sql`SELECT current_setting('statement_timeout') AS statement_timeout`,
+      ),
+    );
+    const baseStatementTimeout = timeoutRow?.statement_timeout;
+    if (typeof baseStatementTimeout !== "string")
+      throw new PilotOpeningScanError("missing_measurement");
+    const existingTimeoutMs = parsePostgresTimeoutMs(baseStatementTimeout);
+    const binding = competitorRecoveryPermitBindings.get(permit);
+    if (!binding) throw new PilotOpeningScanError("missing_source_binding");
+    const entries: PilotCompetitorRecoveryEntry[] = [];
+    const seen = new Set<string>();
+    let activeCount = 0;
+    let archivedCount = 0;
+    let firstSourceId: string | null = null;
+    let lastSourceId: string | null = null;
+    let afterSourceId: string | null = null;
+
+    while (true) {
+      const remaining = binding.deadline - performance.now();
+      if (remaining <= 0)
+        throw new PilotOpeningScanError("missing_measurement");
+      const sourceTimeoutMs = Math.max(
+        1,
+        Math.min(
+          Math.floor(remaining),
+          existingTimeoutMs === null
+            ? Number.MAX_SAFE_INTEGER
+            : existingTimeoutMs,
+        ),
+      );
+      await tx.execute(
+        sql`SELECT set_config('statement_timeout', ${`${sourceTimeoutMs}ms`}, true)`,
+      );
+      let page: PilotCompetitorRecoveryPage;
+      try {
+        page = freezeDeep(
+          structuredClone(
+            await input.source.readPageInTransaction(
+              tx,
+              permit,
+              afterSourceId,
+              200,
+            ),
+          ),
+        );
+      } finally {
+        await tx.execute(
+          sql`SELECT set_config('statement_timeout', ${baseStatementTimeout}, true)`,
+        );
+      }
+      if (performance.now() > binding.deadline)
+        throw new PilotOpeningScanError("missing_measurement");
+      if (
+        !page ||
+        typeof page !== "object" ||
+        !Array.isArray(page.entries) ||
+        typeof page.sourceExhausted !== "boolean" ||
+        page.entries.length > 200
+      )
+        throw new PilotOpeningScanError("ambiguous_backing");
+      let priorId = afterSourceId;
+      for (const observation of page.entries) {
+        if (
+          !observation ||
+          !isCanonicalUuid(observation.sourceId) ||
+          (priorId !== null && observation.sourceId <= priorId) ||
+          seen.has(observation.sourceId) ||
+          !/^[1-9][0-9]{0,15}$/.test(observation.sourceVersion) ||
+          !isSha256(observation.sourceFingerprint) ||
+          (observation.classification !== "used" &&
+            observation.classification !== "released") ||
+          observation.quantity !== "1"
+        )
+          throw new PilotOpeningScanError("ambiguous_backing");
+        if (entries.length >= permit.maximumEntries)
+          throw new PilotOpeningScanError("inventory_limit_exceeded");
+        priorId = observation.sourceId;
+        seen.add(observation.sourceId);
+        firstSourceId ??= observation.sourceId;
+        lastSourceId = observation.sourceId;
+        const active = observation.classification === "used";
+        if (active) activeCount++;
+        else archivedCount++;
+        const backingProvenance: PilotOpeningEntry["backingProvenance"] = {
+          protocol: "mvp-opening-backing-v1",
+          kind: "current_inventory",
+          reason: null,
+          allocationId: null,
+          generation: null,
+          reservationId: null,
+          reservationOperationId: null,
+          reservationLineVersion: null,
+          openingHeaderId: null,
+          openingEntryOrdinal: null,
+          openingAuditId: null,
+          currentEffectId: null,
+          effectOperationId: null,
+          effectAuditId: null,
+          requestBindingId: null,
+          domainReceiptId: null,
+          domainOperationId: null,
+          domainAuditId: null,
+          resourceVersion: null,
+          backingState: observation.classification,
+          backingQuantity: "1",
+        };
+        const entryWithoutHash = {
+          ordinal: entries.length,
+          sourceKind: "intelligence_competitor" as const,
+          sourceId: observation.sourceId,
+          sourceFingerprint: observation.sourceFingerprint,
+          sourceVersion: observation.sourceVersion,
+          resource: { kind: "competitor" as const, id: observation.sourceId },
+          classification: observation.classification,
+          quantity: "1" as const,
+          knownLowerBound: active ? "1" : "0",
+          knownUsedLowerBound: active ? "1" : "0",
+          knownHeldLowerBound: "0",
+          backingProvenance,
+        };
+        const entry = {
+          ...entryWithoutHash,
+          backingHash: currentCompetitorEntryBackingHash(
+            entryWithoutHash,
+            permit,
+          ),
+        };
+        entries.push(entry);
+      }
+      if (page.sourceExhausted) break;
+      if (page.entries.length === 0)
+        throw new PilotOpeningScanError("missing_measurement");
+      afterSourceId = page.entries[page.entries.length - 1]!.sourceId;
+    }
+    if (performance.now() > binding.deadline)
+      throw new PilotOpeningScanError("missing_measurement");
+    const entryHash = openingEntryHash(entries);
+    const sourceSummaryHash = openingSourceSummaryHash(entries);
+    const inventoryHash = createHash("sha256")
+      .update(
+        [
+          "intelligence.competitors",
+          "verified",
+          String(activeCount),
+          "0",
+          String(activeCount),
+          "0",
+          "~",
+          String(entries.length),
+          entryHash,
+          sourceSummaryHash,
+        ].join(":"),
+        "utf8",
+      )
+      .digest("hex");
+    return {
+      permit,
+      entries: Object.freeze(entries),
+      activeCount: String(activeCount),
+      archivedCount: String(archivedCount),
+      entryHash,
+      sourceSummaryHash,
+      inventoryHash,
+      firstSourceId,
+      lastSourceId,
+    };
+  } finally {
+    competitorRecoveryPermitBindings.delete(permit);
+  }
+}
+
+function currentCompetitorEntryBackingHash(
+  entry: Omit<PilotCompetitorRecoveryEntry, "backingHash">,
+  permit: PilotCompetitorRecoveryPermit,
+): string {
+  const provenance = entry.backingProvenance;
+  const fields: Array<string | null> = [
+    "mvp-opening-entry-backing-v1",
+    permit.headerId,
+    permit.workspaceId,
+    permit.grantId,
+    "intelligence.competitors",
+    String(entry.ordinal),
+    entry.sourceKind,
+    entry.sourceId,
+    entry.sourceFingerprint,
+    entry.sourceVersion,
+    "competitor",
+    entry.resource.id,
+    entry.classification,
+    entry.quantity,
+    entry.knownLowerBound,
+    entry.knownUsedLowerBound,
+    entry.knownHeldLowerBound,
+    provenance.protocol,
+    provenance.kind,
+    provenance.reason,
+    provenance.allocationId,
+    provenance.generation,
+    provenance.reservationId,
+    provenance.reservationOperationId,
+    provenance.reservationLineVersion,
+    provenance.openingHeaderId,
+    provenance.openingEntryOrdinal,
+    provenance.openingAuditId,
+    provenance.currentEffectId,
+    provenance.effectOperationId,
+    provenance.effectAuditId,
+    provenance.requestBindingId,
+    provenance.domainReceiptId,
+    provenance.domainOperationId,
+    provenance.domainAuditId,
+    provenance.resourceVersion,
+    provenance.backingState,
+    provenance.backingQuantity,
+  ];
+  const hash = createHash("sha256");
+  for (const value of fields) {
+    if (value === null) hash.update("N;", "ascii");
+    else {
+      const bytes = Buffer.from(value, "utf8");
+      hash
+        .update(`S${bytes.length}:`, "ascii")
+        .update(bytes)
+        .update(";", "ascii");
+    }
+  }
+  return hash.digest("hex");
+}
+
 function openingScanResultHash(result: PilotOpeningMeterResult): string {
   return createHash("sha256")
     .update(canonicalJson(result), "utf8")
@@ -3191,47 +3553,45 @@ export async function grantPilotWorkspaceInTransaction(
     targetId: created.id,
     metadata: { sequence: 1, opening_id: openingHeaderId },
   });
-  await tx.insert(billingPilotOpeningHeaders).values({
-    id: openingHeaderId,
-    grantId: created.id,
-    workspaceId: current.workspaceId,
-    policyVersion: PILOT_POLICY_VERSION,
-    policyHash: PILOT_POLICY_HASH,
-    sequence: openingSequence,
-    predecessorId: null,
-    cutoverAt,
-    capturedAt: cutoverAt,
-    issuerActorId: owner.actor.userId,
-    sourceKind: "initial_enrollment",
-    collectorVersion: "mvp-opening-v1",
-    collectorSourceHash,
-    inventoryHash,
-    provenance: {
-      protocol: "mvp-opening-v1",
-      collectors: unboundCollectors,
-      stage_manifests: Object.fromEntries(
-        openingMeters.map((meter) => {
-          const collectorId = collectorForMeter[meter];
-          const result = openingResults.get(meter);
-          const stages = collectorStages[
-            collectorId
-          ] as readonly PilotOpeningSourceKind[];
-          return [
-            meter,
-            result?.stageManifest ??
-              stages.map((sourceKind) => ({
-                sourceKind,
-                entryCount: 0,
-                firstSourceId: null,
-                lastSourceId: null,
-                exhausted: false,
-              })),
-          ];
-        }),
-      ),
-    },
-    auditId: openingAuditId,
-  });
+  const initialProvenance = {
+    protocol: "mvp-opening-v1",
+    collectors: unboundCollectors,
+    stage_manifests: Object.fromEntries(
+      openingMeters.map((meter) => {
+        const collectorId = collectorForMeter[meter];
+        const result = openingResults.get(meter);
+        const stages = collectorStages[
+          collectorId
+        ] as readonly PilotOpeningSourceKind[];
+        return [
+          meter,
+          result?.stageManifest ??
+            stages.map((sourceKind) => ({
+              sourceKind,
+              entryCount: 0,
+              firstSourceId: null,
+              lastSourceId: null,
+              exhausted: false,
+            })),
+        ];
+      }),
+    ),
+  };
+  // Keep the v1 initial insert column set stable as recovery-only nullable columns are added.
+  await tx.execute(sql`
+    INSERT INTO billing_pilot_opening_headers (
+      id,grant_id,workspace_id,policy_version,policy_hash,sequence,predecessor_id,
+      cutover_at,captured_at,issuer_actor_id,source_kind,collector_version,
+      collector_source_hash,inventory_hash,provenance,audit_id
+    ) VALUES (
+      ${openingHeaderId}::uuid,${created.id}::uuid,${current.workspaceId}::uuid,
+      ${PILOT_POLICY_VERSION},${PILOT_POLICY_HASH},${openingSequence},NULL,
+      ${cutoverAt.toISOString()}::timestamptz,${cutoverAt.toISOString()}::timestamptz,
+      ${owner.actor.userId}::uuid,'initial_enrollment','mvp-opening-v1',
+      ${collectorSourceHash},${inventoryHash},${JSON.stringify(initialProvenance)}::jsonb,
+      ${openingAuditId}::uuid
+    )
+  `);
   await tx.insert(billingPilotOpeningMeterSnapshots).values(snapshotRows);
   for (const meter of openingMeters) {
     const result = openingResults.get(meter);
@@ -3359,6 +3719,585 @@ export async function grantPilotWorkspaceInTransaction(
   const grant = await findGrant(tx, current.workspaceId);
   if (!grant) throw new Error("Created pilot grant could not be reloaded");
   return readDecisionForGrant(tx, grant, ownerCapacity, storageQuota);
+}
+
+/**
+ * Accept one current-owner competitor inventory for an existing eligible grant.
+ * The caller owns the AppTx; all intent, evidence, births and the usage CAS commit together.
+ */
+export async function recoverPilotCompetitorCapacityInTransaction(
+  tx: AppTx,
+  owner: WorkspaceContext,
+  command: PilotCompetitorRecoveryCommand,
+  source: PilotCompetitorRecoverySource,
+): Promise<PilotCompetitorRecoveryResult> {
+  if (
+    owner.role !== "owner" ||
+    !isCanonicalUuid(command.operationId) ||
+    command.disclosureVersion !== PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION
+  )
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Competitor recovery request is invalid.",
+    );
+  const current = await requireWorkspaceInTransaction(
+    tx,
+    owner.actor,
+    owner.workspaceId,
+    "owner",
+  );
+  if (
+    current.actor.userId !== owner.actor.userId ||
+    current.workspaceId !== owner.workspaceId ||
+    current.role !== "owner"
+  )
+    throw new IdentityError("FORBIDDEN", "Workspace owner access required.");
+  await assertInstalledPolicy(tx, false);
+  const grant = await findGrant(tx, current.workspaceId, true);
+  if (!grant)
+    throw new PilotPersistenceError(
+      "PILOT_UNCONFIGURED",
+      "Existing pilot access is required for competitor recovery.",
+    );
+  if (
+    grant.policy_version !== PILOT_POLICY_VERSION ||
+    grant.policy_hash !== PILOT_POLICY_HASH
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Pilot policy does not match this server.",
+    );
+
+  const identity: PilotCompetitorRecoveryIdentity = {
+    actorUserId: current.actor.userId,
+    operationId: command.operationId,
+    workspaceId: current.workspaceId,
+    grantId: grant.id,
+    policyVersion: PILOT_POLICY_VERSION,
+    policyHash: grant.policy_hash,
+    disclosureVersion: command.disclosureVersion,
+  };
+  await recordPilotCompetitorRecoveryIntentInTransaction(
+    tx,
+    current.actor,
+    identity,
+  );
+  if (!(await verifyPilotCompetitorRecoveryInTransaction(tx, identity)))
+    throw conflict("Competitor recovery intent does not match this grant.");
+
+  const priorForOperation = rows<{
+    id: string;
+    grant_id: string;
+    workspace_id: string;
+    issuer_actor_id: string;
+    recovery_operation_id: string | null;
+    source_kind: string;
+    provenance: Record<string, unknown>;
+  }>(
+    await tx.execute(sql`
+      SELECT id,grant_id,workspace_id,issuer_actor_id,recovery_operation_id,source_kind,provenance
+      FROM billing_pilot_opening_headers
+      WHERE issuer_actor_id=${current.actor.userId}::uuid
+        AND recovery_operation_id=${command.operationId}::uuid
+      FOR UPDATE
+    `),
+  )[0];
+  if (priorForOperation) {
+    if (
+      priorForOperation.grant_id !== grant.id ||
+      priorForOperation.workspace_id !== current.workspaceId ||
+      priorForOperation.issuer_actor_id !== current.actor.userId ||
+      priorForOperation.source_kind !== "reconciliation"
+    )
+      throw conflict("Recovery operation key was already used.");
+    return {
+      delivery: "replayed",
+      receipt: await recoveryReceiptFromHeader(tx, priorForOperation),
+    };
+  }
+
+  const priorForGrant = rows<{ id: string }>(
+    await tx.execute(sql`
+      SELECT id FROM billing_pilot_opening_headers
+      WHERE grant_id=${grant.id}::uuid AND recovery_operation_id IS NOT NULL
+      FOR UPDATE
+    `),
+  )[0];
+  if (priorForGrant)
+    throw new PilotPersistenceError(
+      "PILOT_RECOVERY_ALREADY_EXISTS",
+      "Competitor capacity was already recovered for this grant.",
+    );
+  if (grant.state !== "active")
+    throw new PilotPersistenceError(
+      "PILOT_UNCONFIGURED",
+      "Active pilot access is required for first competitor recovery.",
+    );
+  if (
+    source.id !== "intelligence.competitors.current.v1" ||
+    !isSha256(source.sourceHash)
+  )
+    throw new PilotOpeningScanError("missing_source_binding");
+
+  const lockedUsage = rows<{
+    meter: string;
+    totals_state: string;
+    used: bigint | null;
+    held: bigint | null;
+    known_used_lower_bound: bigint | string;
+    known_held_lower_bound: bigint | string;
+    unavailable_reason: string | null;
+    opening_header_id: string;
+    opening_meter_sequence: bigint | string;
+    version: bigint | string;
+  }>(
+    await tx.execute(sql`
+      SELECT meter,totals_state,used,held,known_used_lower_bound,known_held_lower_bound,
+        unavailable_reason,opening_header_id,opening_meter_sequence,version
+      FROM billing_pilot_usage
+      WHERE grant_id=${grant.id}::uuid AND meter_kind='capacity'
+      ORDER BY meter FOR UPDATE
+    `),
+  );
+  const competitorUsage = lockedUsage.find(
+    (usage) => usage.meter === "intelligence.competitors",
+  );
+  const storageUsage = lockedUsage.find(
+    (usage) => usage.meter === "storage.bytes",
+  );
+  if (
+    !competitorUsage ||
+    !storageUsage ||
+    lockedUsage.length !== PILOT_CAPACITY_METERS.length ||
+    competitorUsage.totals_state !== "unavailable" ||
+    competitorUsage.used !== null ||
+    competitorUsage.held !== null ||
+    competitorUsage.unavailable_reason !== "missing_source_binding" ||
+    BigInt(competitorUsage.known_used_lower_bound) !== BigInt(0) ||
+    BigInt(competitorUsage.known_held_lower_bound) !== BigInt(0) ||
+    BigInt(competitorUsage.opening_meter_sequence) !== BigInt(1) ||
+    storageUsage.totals_state !== "verified" ||
+    storageUsage.used === null ||
+    storageUsage.held === null
+  )
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "This grant is outside the supported competitor recovery cohort.",
+    );
+
+  const originalHeaders = rows<{
+    id: string;
+    sequence: bigint | string;
+    predecessor_id: string | null;
+    cutover_at: Date | string;
+    policy_version: string;
+    policy_hash: string;
+    issuer_actor_id: string;
+    source_kind: string;
+    collector_version: string;
+    collector_source_hash: string;
+    inventory_hash: string;
+    provenance: Record<string, unknown>;
+  }>(
+    await tx.execute(sql`
+      SELECT id,sequence,predecessor_id,cutover_at,policy_version,policy_hash,
+        issuer_actor_id,source_kind,collector_version,collector_source_hash,
+        inventory_hash,provenance
+      FROM billing_pilot_opening_headers
+      WHERE id=${competitorUsage.opening_header_id}::uuid AND grant_id=${grant.id}::uuid
+      FOR UPDATE
+    `),
+  );
+  const originalHeader = originalHeaders[0];
+  const originalCutoverAt = exactSqlDate(originalHeader?.cutover_at);
+  const originalSnapshot = rows<{
+    totals_state: string;
+    reason: string | null;
+    entry_count: number;
+    known_used_lower_bound: bigint | string;
+    known_held_lower_bound: bigint | string;
+  }>(
+    await tx.execute(sql`
+      SELECT totals_state,reason,entry_count,known_used_lower_bound,known_held_lower_bound
+      FROM billing_pilot_opening_meter_snapshots
+      WHERE header_id=${competitorUsage.opening_header_id}::uuid
+        AND grant_id=${grant.id}::uuid AND workspace_id=${current.workspaceId}::uuid
+        AND meter='intelligence.competitors' AND header_sequence=1
+    `),
+  )[0];
+  const priorLineage = rows<{ present: boolean }>(
+    await tx.execute(sql`
+      SELECT (
+        EXISTS(SELECT 1 FROM billing_pilot_resource_allocations WHERE grant_id=${grant.id}::uuid AND workspace_id=${current.workspaceId}::uuid AND meter='intelligence.competitors') OR
+        EXISTS(SELECT 1 FROM billing_pilot_allocation_generations WHERE grant_id=${grant.id}::uuid AND workspace_id=${current.workspaceId}::uuid AND meter='intelligence.competitors') OR
+        EXISTS(SELECT 1 FROM billing_pilot_capacity_effects WHERE grant_id=${grant.id}::uuid AND workspace_id=${current.workspaceId}::uuid AND meter='intelligence.competitors') OR
+        EXISTS(SELECT 1 FROM billing_pilot_capacity_request_bindings WHERE grant_id=${grant.id}::uuid AND workspace_id=${current.workspaceId}::uuid AND domain_operation LIKE 'intelligence.competitor.%') OR
+        EXISTS(SELECT 1 FROM billing_pilot_reservations r JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id AND l.workspace_id=r.workspace_id WHERE r.grant_id=${grant.id}::uuid AND r.workspace_id=${current.workspaceId}::uuid AND l.meter='intelligence.competitors')
+      ) AS present
+    `),
+  )[0]?.present;
+  const originalCompetitorEntries = rows<{ count: number }>(
+    await tx.execute(sql`
+      SELECT count(*)::int AS count FROM billing_pilot_opening_entries
+      WHERE header_id=${competitorUsage.opening_header_id}::uuid
+        AND grant_id=${grant.id}::uuid AND workspace_id=${current.workspaceId}::uuid
+        AND meter='intelligence.competitors'
+    `),
+  )[0]?.count;
+  const grantSource = rows<{
+    source: string;
+    source_operation_id: string;
+    issued_by: string;
+    created_at: Date | string;
+  }>(
+    await tx.execute(sql`
+      SELECT source,source_operation_id,issued_by,created_at
+      FROM billing_pilot_grants WHERE id=${grant.id}::uuid AND workspace_id=${current.workspaceId}::uuid
+    `),
+  )[0];
+  const sourceOperation = grantSource
+    ? rows<{ purpose: string; result_workspace_id: string }>(
+        await tx.execute(sql`
+          SELECT purpose,result_workspace_id FROM identity_operations
+          WHERE actor_user_id=${grantSource.issued_by}::uuid
+            AND operation_id=${grantSource.source_operation_id}::uuid
+        `),
+      )[0]
+    : undefined;
+  const sourceIsGenuine = Boolean(
+    grantSource &&
+      originalHeader &&
+      exactSqlBigInt(originalHeader.sequence) === BigInt(1) &&
+      originalHeader.predecessor_id === null &&
+      originalHeader.source_kind === "initial_enrollment" &&
+      originalCutoverAt !== null &&
+      originalCutoverAt.getTime() ===
+        exactSqlDate(grantSource.created_at)?.getTime() &&
+      originalHeader.policy_version === grant.policy_version &&
+      originalHeader.policy_hash === grant.policy_hash &&
+      originalHeader.issuer_actor_id === grantSource.issued_by &&
+      ((grantSource.source === "owner_enrollment" &&
+        sourceOperation?.purpose === "pilot_owner_enrollment" &&
+        sourceOperation.result_workspace_id === current.workspaceId &&
+        (await verifyPilotOwnerEnrollmentInTransaction(tx, {
+          actorUserId: grantSource.issued_by,
+          operationId: grantSource.source_operation_id,
+          workspaceId: current.workspaceId,
+          policyVersion: PILOT_POLICY_VERSION,
+          policyHash: grant.policy_hash,
+          disclosureVersion: PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+        }))) ||
+        (grantSource.source === "workspace_create" &&
+          sourceOperation?.purpose === "workspace_create" &&
+          sourceOperation.result_workspace_id === current.workspaceId)),
+  );
+  if (
+    !sourceIsGenuine ||
+    !originalSnapshot ||
+    originalSnapshot.totals_state !== "unavailable" ||
+    originalSnapshot.reason !== "missing_source_binding" ||
+    originalSnapshot.entry_count !== 0 ||
+    exactSqlBigInt(originalSnapshot.known_used_lower_bound) !== BigInt(0) ||
+    exactSqlBigInt(originalSnapshot.known_held_lower_bound) !== BigInt(0) ||
+    originalCompetitorEntries !== 0 ||
+    priorLineage
+  )
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "This grant is outside the supported competitor recovery cohort.",
+    );
+
+  const latestHeaders = rows<{
+    id: string;
+    sequence: bigint | string;
+    cutover_at: Date | string;
+    policy_version: string;
+    policy_hash: string;
+  }>(
+    await tx.execute(sql`
+      SELECT id,sequence,cutover_at,policy_version,policy_hash
+      FROM billing_pilot_opening_headers
+      WHERE grant_id=${grant.id}::uuid ORDER BY sequence DESC LIMIT 1 FOR UPDATE
+    `),
+  );
+  const predecessor = latestHeaders[0];
+  if (
+    !predecessor ||
+    !originalCutoverAt ||
+    exactSqlDate(predecessor.cutover_at)?.getTime() !==
+      originalCutoverAt.getTime() ||
+    predecessor.policy_version !== grant.policy_version ||
+    predecessor.policy_hash !== grant.policy_hash
+  )
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "The existing grant history cannot accept a competitor recovery successor.",
+    );
+
+  const observedRows = rows<{ observed_at: Date | string }>(
+    await tx.execute(sql`SELECT clock_timestamp() AS observed_at`),
+  );
+  const observedAt = new Date(observedRows[0]?.observed_at ?? Number.NaN);
+  if (
+    !Number.isFinite(observedAt.getTime()) ||
+    !originalCutoverAt ||
+    observedAt.getTime() < originalCutoverAt.getTime()
+  )
+    throw new PilotOpeningScanError("missing_measurement");
+  const headerId = randomUUID();
+  const predecessorSequence = exactSqlBigInt(predecessor.sequence);
+  if (predecessorSequence === null)
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "The existing grant history has an invalid sequence.",
+    );
+  const sequence = predecessorSequence + BigInt(1);
+  let scan: PilotCompetitorRecoveryScan;
+  try {
+    scan = await scanPilotCurrentCompetitorsInTransaction({
+      tx,
+      workspaceId: current.workspaceId,
+      grantId: grant.id,
+      headerId,
+      headerSequence: sequence.toString(),
+      cutoverAt: originalCutoverAt,
+      observedAt,
+      operationId: command.operationId,
+      source,
+    });
+  } catch (error) {
+    if (error instanceof PilotOpeningScanError)
+      throw new PilotPersistenceError(
+        "PILOT_BASELINE_UNAVAILABLE",
+        "Current competitor inventory could not be verified.",
+      );
+    throw error;
+  }
+  const provenance = {
+    protocol: "mvp-current-competitor-v1",
+    observation_mode: "current_inventory",
+    operation_id: command.operationId,
+    original_header_id: originalHeader!.id,
+    predecessor_header_id: predecessor.id,
+    observed_at: observedAt.toISOString(),
+    collector_id: source.id,
+    collector_source_hash: source.sourceHash,
+    source_stage_manifest: {
+      source_kind: "intelligence_competitor",
+      entry_count: scan.entries.length,
+      first_source_id: scan.firstSourceId,
+      last_source_id: scan.lastSourceId,
+      exhausted: true,
+    },
+    active_competitors: String(scan.activeCount),
+    archived_competitors: String(scan.archivedCount),
+  } as const;
+  const auditId = await appendAuditReturningId(tx, {
+    workspaceId: current.workspaceId,
+    actorUserId: current.actor.userId,
+    actorKind: "user",
+    action: "billing.pilot.opening_recorded",
+    targetType: "pilot_grant",
+    targetId: grant.id,
+    metadata: { sequence: Number(sequence), opening_id: headerId },
+  });
+  await tx.insert(billingPilotOpeningHeaders).values({
+    id: headerId,
+    grantId: grant.id,
+    workspaceId: current.workspaceId,
+    policyVersion: grant.policy_version,
+    policyHash: grant.policy_hash,
+    sequence,
+    predecessorId: predecessor.id,
+    cutoverAt: originalCutoverAt,
+    capturedAt: observedAt,
+    issuerActorId: current.actor.userId,
+    sourceKind: "reconciliation",
+    collectorVersion: source.id,
+    collectorSourceHash: source.sourceHash,
+    inventoryHash: scan.inventoryHash,
+    provenance,
+    auditId,
+    recoveryOperationId: command.operationId,
+  });
+  await tx.insert(billingPilotOpeningMeterSnapshots).values({
+    headerId,
+    workspaceId: current.workspaceId,
+    grantId: grant.id,
+    headerSequence: sequence,
+    meter: "intelligence.competitors",
+    totalsState: "verified",
+    used: BigInt(scan.activeCount),
+    held: BigInt(0),
+    knownUsedLowerBound: BigInt(scan.activeCount),
+    knownHeldLowerBound: BigInt(0),
+    reason: null,
+    entryCount: scan.entries.length,
+    entryHash: scan.entryHash,
+    collectorVersion: source.id,
+    sourceSummaryHash: scan.sourceSummaryHash,
+  });
+  const entryInsertBatchSize = 250;
+  for (
+    let offset = 0;
+    offset < scan.entries.length;
+    offset += entryInsertBatchSize
+  ) {
+    const batch = scan.entries.slice(offset, offset + entryInsertBatchSize);
+    await tx.insert(billingPilotOpeningEntries).values(
+      batch.map((entry) => ({
+        headerId,
+        workspaceId: current.workspaceId,
+        grantId: grant.id,
+        meter: "intelligence.competitors",
+        entryOrdinal: entry.ordinal,
+        sourceKind: entry.sourceKind,
+        sourceId: entry.sourceId,
+        sourceFingerprint: entry.sourceFingerprint,
+        resourceKind: entry.resource.kind,
+        resourceId: entry.resource.id,
+        classification: entry.classification,
+        quantity: BigInt(entry.quantity),
+        knownLowerBound: BigInt(entry.knownLowerBound),
+        knownUsedLowerBound: BigInt(entry.knownUsedLowerBound),
+        knownHeldLowerBound: BigInt(entry.knownHeldLowerBound),
+        backingProvenance: serializeOpeningBacking(entry.backingProvenance),
+        sourceVersion: entry.sourceVersion,
+        backingHash: entry.backingHash,
+      })),
+    );
+  }
+  for (const entry of scan.entries) {
+    if (entry.classification !== "used") continue;
+    const allocationId = randomUUID();
+    await tx.insert(billingPilotResourceAllocations).values({
+      id: allocationId,
+      workspaceId: current.workspaceId,
+      grantId: grant.id,
+      meter: "intelligence.competitors",
+      producer: "intelligence",
+      resourceKind: "competitor",
+      resourceId: entry.resource.id,
+      currentGeneration: BigInt(1),
+      rowVersion: BigInt(1),
+    });
+    await tx.insert(billingPilotAllocationGenerations).values({
+      allocationId,
+      generation: BigInt(1),
+      workspaceId: current.workspaceId,
+      grantId: grant.id,
+      meter: "intelligence.competitors",
+      backing: "opening_capacity",
+      openingHeaderId: headerId,
+      openingEntryOrdinal: entry.ordinal,
+      reservationId: null,
+      birthOperationId: headerId,
+      state: "used",
+      quantity: BigInt(1),
+      currentEffectId: null,
+      rowVersion: BigInt(1),
+    });
+  }
+  const updated = rows<{ version: bigint }>(
+    await tx.execute(sql`
+      UPDATE billing_pilot_usage SET totals_state='verified',used=${BigInt(scan.activeCount)},held=0,
+        known_used_lower_bound=${BigInt(scan.activeCount)},known_held_lower_bound=0,
+        unavailable_reason=NULL,opening_header_id=${headerId}::uuid,
+        opening_meter_sequence=${sequence},version=version+1,
+        updated_at=${observedAt.toISOString()}::timestamptz
+      WHERE grant_id=${grant.id}::uuid AND workspace_id=${current.workspaceId}::uuid
+        AND meter='intelligence.competitors' AND version=${competitorUsage.version}
+        AND opening_header_id=${competitorUsage.opening_header_id}::uuid
+        AND opening_meter_sequence=${competitorUsage.opening_meter_sequence}
+        AND totals_state='unavailable' AND unavailable_reason='missing_source_binding'
+        AND known_used_lower_bound=0 AND known_held_lower_bound=0
+      RETURNING version
+    `),
+  );
+  if (updated.length !== 1)
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Competitor usage changed during recovery.",
+    );
+
+  return {
+    delivery: "accepted",
+    receipt: {
+      evidenceId: headerId,
+      workspaceId: current.workspaceId,
+      grantId: grant.id,
+      observedAt: observedAt.toISOString(),
+      activeCompetitors: scan.activeCount,
+      archivedCompetitors: scan.archivedCount,
+    },
+  };
+}
+
+async function recoveryReceiptFromHeader(
+  tx: AppTx,
+  header: {
+    id: string;
+    grant_id: string;
+    workspace_id: string;
+    provenance: Record<string, unknown>;
+  },
+): Promise<PilotCompetitorRecoveryReceipt> {
+  const provenance = header.provenance;
+  const stage = provenance.source_stage_manifest as
+    | Record<string, unknown>
+    | undefined;
+  if (
+    provenance.protocol !== "mvp-current-competitor-v1" ||
+    provenance.observation_mode !== "current_inventory" ||
+    typeof provenance.operation_id !== "string" ||
+    !isCanonicalUuid(provenance.operation_id) ||
+    typeof provenance.observed_at !== "string" ||
+    !Number.isFinite(new Date(provenance.observed_at).getTime()) ||
+    !stage ||
+    stage.source_kind !== "intelligence_competitor" ||
+    stage.exhausted !== true ||
+    !Number.isSafeInteger(stage.entry_count) ||
+    typeof provenance.collector_id !== "string" ||
+    provenance.collector_id !== "intelligence.competitors.current.v1" ||
+    typeof provenance.collector_source_hash !== "string" ||
+    !isSha256(provenance.collector_source_hash) ||
+    typeof provenance.active_competitors !== "string" ||
+    !/^(0|[1-9][0-9]*)$/.test(provenance.active_competitors) ||
+    typeof provenance.archived_competitors !== "string" ||
+    !/^(0|[1-9][0-9]*)$/.test(provenance.archived_competitors)
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Accepted competitor recovery receipt is malformed.",
+    );
+  const snapshots = rows<{
+    used: bigint | string | null;
+    entry_count: number;
+  }>(
+    await tx.execute(sql`
+      SELECT used,entry_count FROM billing_pilot_opening_meter_snapshots
+      WHERE header_id=${header.id}::uuid AND workspace_id=${header.workspace_id}::uuid
+        AND grant_id=${header.grant_id}::uuid AND meter='intelligence.competitors'
+    `),
+  );
+  if (
+    snapshots.length !== 1 ||
+    exactSqlBigInt(snapshots[0]?.used) !==
+      exactSqlBigInt(provenance.active_competitors) ||
+    snapshots[0]?.entry_count !== stage.entry_count
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Accepted competitor recovery receipt does not match its evidence.",
+    );
+  return {
+    evidenceId: header.id,
+    workspaceId: header.workspace_id,
+    grantId: header.grant_id,
+    observedAt: provenance.observed_at,
+    activeCompetitors: String(provenance.active_competitors ?? ""),
+    archivedCompetitors: String(provenance.archived_competitors ?? ""),
+  };
 }
 
 export async function reservePilotActionInTransaction(
@@ -4194,6 +5133,19 @@ async function assertInstalledPolicy(tx: AppTx, lock: boolean): Promise<void> {
 function rows<T>(value: unknown): T[] {
   if (Array.isArray(value)) return value as T[];
   return (value as { rows?: T[] } | null)?.rows ?? [];
+}
+function exactSqlBigInt(value: unknown): bigint | null {
+  if (typeof value === "bigint") return value;
+  if (typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value))
+    return BigInt(value);
+  if (typeof value === "number" && Number.isSafeInteger(value))
+    return BigInt(value);
+  return null;
+}
+function exactSqlDate(value: unknown): Date | null {
+  if (!(value instanceof Date) && typeof value !== "string") return null;
+  const date = value instanceof Date ? new Date(value) : new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
 }
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(

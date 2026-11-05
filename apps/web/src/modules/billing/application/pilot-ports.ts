@@ -264,6 +264,7 @@ export type PilotOwnerCapacityRegistry = Partial<
 >;
 
 declare const pilotOpeningPermitBrand: unique symbol;
+declare const pilotCompetitorRecoveryPermitBrand: unique symbol;
 declare const pilotOpeningCursorBrand: unique symbol;
 declare const pilotOpeningBackingBrand: unique symbol;
 declare const pilotOpeningCompletionBrand: unique symbol;
@@ -389,6 +390,7 @@ export type PilotOpeningBackingProvenance = Readonly<{
   protocol: "mvp-opening-backing-v1";
   kind:
     | "precutover_inventory"
+    | "current_inventory"
     | "opening_allocation"
     | "pilot_allocation"
     | "unavailable";
@@ -460,6 +462,65 @@ export type PilotOpeningCollectorRegistry = Readonly<
   Record<PilotCapacityMeter, PilotOpeningCollector>
 >;
 
+/** A server-owned one-shot mutation; callers cannot choose inventory or accounting facts. */
+export type PilotCompetitorRecoveryCommand = Readonly<{
+  operationId: string;
+  disclosureVersion: "current-competitor-capacity-v1";
+}>;
+export type PilotCompetitorRecoveryReceipt = Readonly<{
+  evidenceId: string;
+  workspaceId: string;
+  grantId: string;
+  observedAt: string;
+  activeCompetitors: string;
+  archivedCompetitors: string;
+}>;
+export type PilotCompetitorRecoveryResult = Readonly<{
+  delivery: "accepted" | "replayed";
+  receipt: PilotCompetitorRecoveryReceipt;
+}>;
+
+/** Internal, opaque authority minted by Billing and bound to one live AppTx. */
+export type PilotCompetitorRecoveryPermit = Readonly<{
+  readonly [pilotCompetitorRecoveryPermitBrand]: true;
+  protocol: "mvp-current-competitor-v1";
+  scanRunId: string;
+  workspaceId: string;
+  grantId: string;
+  headerId: string;
+  headerSequence: string;
+  cutoverAt: string;
+  observedAt: string;
+  operationId: string;
+  collectorId: "intelligence.competitors.current.v1";
+  collectorSourceHash: string;
+  meter: "intelligence.competitors";
+  pageSize: 200;
+  maximumEntries: 10000;
+}>;
+export type PilotCompetitorRecoveryObservation = Readonly<{
+  sourceId: string;
+  sourceVersion: string;
+  sourceFingerprint: string;
+  classification: "used" | "released";
+  quantity: "1";
+}>;
+export type PilotCompetitorRecoveryPage = Readonly<{
+  entries: readonly PilotCompetitorRecoveryObservation[];
+  sourceExhausted: boolean;
+}>;
+/** Intelligence owns the read; Billing owns permit issuance, validation and accounting. */
+export interface PilotCompetitorRecoverySource {
+  readonly id: "intelligence.competitors.current.v1";
+  readonly sourceHash: string;
+  readPageInTransaction(
+    tx: AppTx,
+    permit: PilotCompetitorRecoveryPermit,
+    afterSourceId: string | null,
+    limit: 200,
+  ): Promise<PilotCompetitorRecoveryPage>;
+}
+
 export type PilotOwnerConnectionCommand = Readonly<{
   reservationId: string;
   operationId: string;
@@ -500,6 +561,13 @@ export interface PilotPorts {
     source: PilotWorkspaceGrantSource,
     enrollmentLock: PilotEnrollmentLock,
   ): Promise<PilotDecision>;
+
+  /** Explicit current-owner recovery of one existing grant's competitor baseline. */
+  recoverPilotCompetitorCapacityInTransaction(
+    tx: AppTx,
+    owner: WorkspaceContext,
+    command: PilotCompetitorRecoveryCommand,
+  ): Promise<PilotCompetitorRecoveryResult>;
 
   /**
    * Revalidates current membership/grant and the closed producer map under the supplied tx.

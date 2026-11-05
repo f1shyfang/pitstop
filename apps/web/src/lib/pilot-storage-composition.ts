@@ -7,6 +7,8 @@ import { createCreativePilotStorageEvidenceBinding } from "@/modules/creative/in
 import { createCreativePilotStorageOpeningCollector } from "@/modules/creative/infrastructure/media/pilot-storage-opening";
 import { createIntelligencePilotCapacityCollector } from "@/modules/intelligence/infrastructure/pilot-capacity-evidence";
 import intelligenceCapacitySource from "@/modules/intelligence/infrastructure/pilot-capacity-source.json";
+import { createPilotCompetitorRecoverySource } from "@/modules/intelligence/infrastructure/pilot-competitor-recovery-source";
+import recoverySource from "@/modules/intelligence/infrastructure/pilot-competitor-recovery-source.json";
 
 let composition:
   | { pilot: PilotPorts; storageQuota: BillingPilotStorageQuota }
@@ -28,6 +30,7 @@ export function getPilotStorageComposition() {
         },
         {},
         storageQuota,
+        createPilotCompetitorRecoverySource(recoverySource.sha256),
       ),
     };
   }

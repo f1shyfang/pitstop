@@ -267,7 +267,8 @@ export const identityAuditEvents = pgTable(
 );
 export type IdentityOperationPurpose =
   | "workspace_create"
-  | "pilot_owner_enrollment";
+  | "pilot_owner_enrollment"
+  | "pilot_competitor_recovery";
 
 export const identityOperations = pgTable(
   "identity_operations",
@@ -295,7 +296,7 @@ export const identityOperations = pgTable(
     ),
     check(
       "identity_operations_purpose_check",
-      sql`${t.purpose} IN ('workspace_create','pilot_owner_enrollment')`,
+      sql`${t.purpose} IN ('workspace_create','pilot_owner_enrollment','pilot_competitor_recovery')`,
     ),
   ],
 );

@@ -1,0 +1,8 @@
+{
+  "negative_exit": 0,
+  "negative_result": "{\"code\":\"ERR_TLS_CERT_ALTNAME_INVALID\",\"hostnameRejected\":true}\n",
+  "ca_identity": "sha256 Fingerprint=80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA\nsubject=C=US, ST=Delware, L=New Castle, O=Supabase Inc, CN=Supabase Root 2021 CA\nnotBefore=Apr 28 10:56:53 2021 GMT\nnotAfter=Apr 26 10:56:53 2031 GMT\n",
+  "bootstrap_sha256": "cafe6b0f419dc1140336a266dd457f01e5f31685b30952194757fa94c9058b83",
+  "active_bootstrap_sha256": "06a99c83cf5d08b7f72ca7da1a2e9a462a42d53ff0816ff65d1d203e0c5d83cf",
+  "earlier_negative_control_source_differed_only_in_formatting": true
+}
