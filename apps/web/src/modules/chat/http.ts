@@ -89,6 +89,18 @@ export function createHistoryHandler(deps: {
         throw new ChatError(400, "Invalid chat or workspace.");
       const scope = { userId, workspace: workspace.data };
       const repository = deps.repository();
+      if (request.method === "HEAD" && id) {
+        const status = await repository.status(scope, id);
+        if (!status) throw new ChatError(404, "Chat unavailable.");
+        return new Response(null, {
+          headers: {
+            "Cache-Control": "no-store",
+            "X-Chat-Version": String(status.version),
+            "X-Chat-Busy": String(status.busy),
+            "X-Chat-Library": String(status.hasLibrary),
+          },
+        });
+      }
       const result = id
         ? await repository.get(scope, id)
         : await repository.list(scope);

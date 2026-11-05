@@ -62,6 +62,7 @@ describe("persistent corpus admission and batched indexing", () => {
     service: DatasetService,
     root: string,
     sourceId: string;
+  let indexReadSizes: number[] | null = null;
   const workspace = randomUUID(),
     other = randomUUID(),
     actor = "user_admin";
@@ -96,8 +97,14 @@ describe("persistent corpus admission and batched indexing", () => {
       query: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
     };
     const adapt = (conn: Conn): Database => ({
-      query: async <T extends Row>(sql: string, params: unknown[] = []) =>
-        (await conn.query(sql, params)).rows as T[],
+      query: async <T extends Row>(sql: string, params: unknown[] = []) => {
+        const rows = (await conn.query(sql, params)).rows as T[];
+        if (indexReadSizes)
+          indexReadSizes.push(
+            rows.filter((row) => row.observed && row.patterns).length,
+          );
+        return rows;
+      },
       transaction: (fn) => pg.transaction((tx) => fn(adapt(tx))),
     });
     db = adapt(pg);
@@ -206,8 +213,12 @@ describe("persistent corpus admission and batched indexing", () => {
     }
   });
   it("indexes in four bounded calls and makes retries reuse posts and vectors", async () => {
+    indexReadSizes = [];
     const result = await indexCorpus(service, actor, workspace, sourceId);
+    const maxContentRows = Math.max(...indexReadSizes);
+    indexReadSizes = null;
     expect(result).toMatchObject({ indexed: 233, batches: 4, remaining: 0 });
+    expect(maxContentRows).toBeLessThanOrEqual(64);
     expect(embedMany.mock.calls.map(([texts]) => texts.length)).toEqual([
       64, 64, 64, 41,
     ]);
@@ -237,6 +248,52 @@ describe("persistent corpus admission and batched indexing", () => {
     await expect(
       corpusStats(service, actor, other, sourceId),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+  it("returns corpus counts without transferring post content or the embedding catalog", async () => {
+    let bytes = 0;
+    const meter = (connection: Database): Database => ({
+      query: async <T extends Row>(sql: string, params?: unknown[]) => {
+        const rows = await connection.query<T>(sql, params);
+        bytes += Buffer.byteLength(JSON.stringify(rows));
+        return rows;
+      },
+      transaction: (fn) => connection.transaction((tx) => fn(meter(tx))),
+    });
+    const measured = new DatasetService(
+      meter(db),
+      service.storage,
+      service.ai,
+      service.embeddingModel,
+      service.callLimit,
+    );
+    const stats = await corpusStats(measured, actor, workspace, sourceId);
+    expect(stats).toMatchObject({ imported: 233, eligible: 233, indexed: 233 });
+    if (process.env.CORPUS_EGRESS_EVIDENCE)
+      await writeFile(
+        process.env.CORPUS_EGRESS_EVIDENCE,
+        JSON.stringify({ posts: 233, resultBytes: bytes, stats }, null, 2),
+      );
+    expect(bytes).toBeLessThan(16000);
+  });
+  it("does not count a stale content hash as indexed", async () => {
+    const [embedding] = await db.query(
+      "SELECT revision_id,content_hash FROM dataset_embeddings WHERE workspace_id=$1 LIMIT 1",
+      [workspace],
+    );
+    await db.query(
+      "UPDATE dataset_embeddings SET content_hash='stale' WHERE revision_id=$1",
+      [embedding.revision_id],
+    );
+    try {
+      expect(
+        await corpusStats(service, actor, workspace, sourceId),
+      ).toMatchObject({ eligible: 233, indexed: 232 });
+    } finally {
+      await db.query(
+        "UPDATE dataset_embeddings SET content_hash=$2 WHERE revision_id=$1",
+        [embedding.revision_id, embedding.content_hash],
+      );
+    }
   });
   it("rejects changed snapshots and never resurrects a removed or edited post", async () => {
     await expect(
@@ -540,5 +597,28 @@ describe("persistent corpus admission and batched indexing", () => {
       indexCorpus(service, actor, workspace, sourceId),
     ).rejects.toMatchObject({ code: "CORPUS_UNAVAILABLE" });
     expect(embedMany).toHaveBeenCalledTimes(before);
+  });
+  it("preserves embedding hash compatibility for escaped and Unicode pattern values", async () => {
+    const imported = await importCorpus(service, actor, {
+      ...input(),
+      key: "escaped-patterns",
+      text: JSON.stringify({
+        ...sourceRows[0],
+        patterns: {
+          ...patterns,
+          explanation: 'quote " slash \\ newline \n tab \t emoji 🐟 café 漢字',
+          hook: "\b\f\r\u0001",
+        },
+      }),
+    });
+    expect(
+      await indexCorpus(service, actor, workspace, imported.sourceId),
+    ).toMatchObject({ indexed: 1 });
+    expect(
+      await corpusStats(service, actor, workspace, imported.sourceId),
+    ).toMatchObject({ eligible: 1, indexed: 1 });
+    expect(
+      await indexCorpus(service, actor, workspace, imported.sourceId),
+    ).toMatchObject({ indexed: 0 });
   });
 });
