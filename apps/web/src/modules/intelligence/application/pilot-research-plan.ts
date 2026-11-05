@@ -132,3 +132,82 @@ export function researchReservationIntent(input: unknown, children: unknown) {
     planHash: plan.planHash,
   });
 }
+
+const commandSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("customer_sources"), query: z.string() }),
+  z.strictObject({ type: z.literal("trend_sources"), query: z.string() }),
+  z.strictObject({
+    type: z.literal("competitor_ads"),
+    competitorIds: z.array(canonicalUuid).length(1),
+  }),
+]);
+
+/** Permanent request identity is distinct from command and provider-request identity. */
+export function researchRequestDigests(
+  clientKey: string,
+  command: unknown,
+  key: ResearchDigestKey,
+) {
+  if (
+    typeof clientKey !== "string" ||
+    !/^[\x21-\x7e]{16,128}$/u.test(clientKey)
+  )
+    invalid();
+  const parsed = commandSchema.safeParse(command);
+  if (!parsed.success) invalid();
+  const value =
+    parsed.data.type === "competitor_ads"
+      ? parsed.data
+      : {
+          type: parsed.data.type,
+          query: validatedSourceQuery(parsed.data.query),
+        };
+  return Object.freeze({
+    keyId: key.id,
+    requestKeyDigest: keyedDigest(key, "request-key", clientKey),
+    commandDigest: keyedDigest(key, "command", value),
+  });
+}
+
+const competitorRequestSchema = z.strictObject({
+  competitorId: canonicalUuid,
+  targetVersion: z.number().int().positive().max(2_147_483_647),
+  metaPageId: z.string().regex(/^\d{1,32}$/u),
+  apiVersion: z.string().regex(/^v\d+\.\d+$/u),
+  // Preserve actual wire ordering/case; do not silently normalize the request.
+  countries: z.array(z.string().min(1).max(64)).min(1).max(256),
+});
+
+/** One admitted Meta target/page; only the provider commitment includes mutable inputs. */
+export function competitorResearchDigests(
+  input: unknown,
+  key: ResearchDigestKey,
+) {
+  const parsed = competitorRequestSchema.safeParse(input);
+  if (!parsed.success) invalid();
+  const value = parsed.data;
+  return Object.freeze({
+    keyId: key.id,
+    semanticScopeHash: keyedDigest(key, "semantic-scope", {
+      type: "competitor_ads",
+      competitorIds: [value.competitorId],
+    }),
+    requestDigest: keyedDigest(key, "provider-request", {
+      provider: "meta_ad_library",
+      adapterProtocol: "meta-ad-library/v1",
+      competitorId: value.competitorId,
+      targetVersion: value.targetVersion,
+      method: "GET",
+      apiVersion: value.apiVersion,
+      metaPageId: value.metaPageId,
+      countries: value.countries,
+      fields: [
+        "id",
+        "ad_snapshot_url",
+        "ad_creative_bodies",
+        "ad_delivery_start_time",
+      ],
+      limit: 100,
+    }),
+  });
+}
