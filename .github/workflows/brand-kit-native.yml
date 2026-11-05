@@ -159,6 +159,25 @@ jobs:
           src/modules/planning/infrastructure/postgres-relay-store.test.ts
           src/modules/planning/infrastructure/brand-consumer.integration.test.ts
           --no-file-parallelism
+      - name: Planning consumer staging SQL upgrade guards
+        env:
+          SLOWLANE_TEST_DATABASE_MARKER: planning-consumer-upgrade
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/planning/infrastructure/planning-consumer-upgrade.postgres.integration.test.ts
+          --no-file-parallelism
+      - name: Planning canonical journal old-to-new upgrade
+        env:
+          PLANNING_CONSUMER_CANONICAL_UPGRADE_MARKER: create-owned-temp0-database
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/planning/infrastructure/planning-consumer-canonical-upgrade.postgres.integration.test.ts
+          --no-file-parallelism
+      - name: Planning and Billing public consumer workflow
+        run: >-
+          pnpm --filter @repo/web exec vitest run
+          src/modules/billing/infrastructure/planning-consumer-workflow.postgres.integration.test.ts
+          --no-file-parallelism
       - name: Opt-in actual public website extractor acceptance
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         env:
