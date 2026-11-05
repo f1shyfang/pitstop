@@ -24,6 +24,24 @@ function localFailure(code) {
 export function safeErrorCode(error) {
   return localFailures.get(error) || "UNCLASSIFIED_FAILURE";
 }
+export function safeSdkFailure(error) {
+  let status = null;
+  try {
+    const value = Object.getOwnPropertyDescriptor(error, "status")?.value;
+    if (Number.isInteger(value) && value >= 100 && value <= 599) status = value;
+  } catch {
+    // Never invoke error getters or retain external strings.
+  }
+  const category =
+    status === 429
+      ? "http-rate-limited"
+      : status >= 400 && status <= 499
+        ? "http-client-error"
+        : status >= 500 && status <= 599
+          ? "http-server-error"
+          : "unclassified";
+  return { status, category };
+}
 export function resolvedSignedOut(input) {
   return (
     input?.loaded === true && input.userId === null && input.sessionId === null
@@ -900,6 +918,15 @@ async function main() {
     await bounded(
       Promise.resolve()
         .then(fn)
+        .catch(async (error) => {
+          entry.sdkFailure = safeSdkFailure(error);
+          try {
+            await persist();
+          } catch {
+            // Diagnostic persistence must not replace the operation failure.
+          }
+          throw error;
+        })
         .then(async (result) => {
           await accept(result);
           entry.state = "known";

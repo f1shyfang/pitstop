@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import {
+  safeSdkFailure,
   assertZeroState,
   cacheActionProjection,
   cacheActionTransport,
@@ -244,6 +245,7 @@ test("unknown Backend creation is recorded once and never retried or made cleanu
     source.indexOf("async function deleteExact("),
   );
   const env = {
+    safeSdkFailure,
     run: { authEffects: [] },
     fixtureProvisioningUnknown: false,
     persist: async () => {},
@@ -2282,3 +2284,111 @@ test("actual B reload refuses changed owned route", async () => {
   await assert.rejects(h.call(), /SECOND_ROUTE_CHANGED/);
   assert.equal(h.actions.includes("assert-current"), false);
 });
+
+for (const [status, category] of [
+  [429, "http-rate-limited"],
+  [403, "http-client-error"],
+  [500, "http-server-error"],
+  [200, "unclassified"],
+  [undefined, "unclassified"],
+  ["429", "unclassified"],
+  [600, "unclassified"],
+  [429.5, "unclassified"],
+])
+  test(`SDK diagnostic is closed for status ${status}`, () => {
+    const error = {
+      status,
+      message: "SECRET",
+      code: "SECRET",
+      errors: [{ code: "SECRET" }],
+      clerkTraceId: "SECRET",
+    };
+    const result = safeSdkFailure(error);
+    assert.equal(result.category, category);
+    assert.equal(
+      result.status,
+      Number.isInteger(status) && status >= 100 && status <= 599
+        ? status
+        : null,
+    );
+    assert.equal(JSON.stringify(result).includes("SECRET"), false);
+  });
+test("SDK diagnostic ignores accessors and hostile objects", () => {
+  let called = false;
+  const accessor = {
+    get status() {
+      called = true;
+      throw Error("SECRET");
+    },
+  };
+  for (const value of [
+    accessor,
+    null,
+    undefined,
+    new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor() {
+          throw Error("SECRET");
+        },
+      },
+    ),
+  ])
+    assert.deepEqual(safeSdkFailure(value), {
+      status: null,
+      category: "unclassified",
+    });
+  assert.equal(called, false);
+});
+for (const failure of ["sdk", "diagnostic-write", "accept", "result-write"])
+  test(`actual authEffect diagnostic preserves ${failure} outcome`, async () => {
+    const primary = Object.assign(Error("SECRET"), { status: 429 });
+    const env = {
+      run: { authEffects: [] },
+      fixtureProvisioningUnknown: false,
+      safeSdkFailure,
+      durableAuthBarrier: async () => {},
+      bounded: (p) => p,
+      persist: async () => {
+        if (failure === "diagnostic-write" || failure === "result-write")
+          throw primary;
+      },
+    };
+    vm.createContext(env);
+    vm.runInContext(
+      source.slice(
+        source.indexOf("  async function authEffect("),
+        source.indexOf("  async function deleteExact("),
+      ),
+      env,
+    );
+    let calls = 0;
+    await assert.rejects(
+      env.authEffect(
+        "synthetic",
+        { purpose: "second-B" },
+        async () => {
+          calls++;
+          if (failure === "sdk" || failure === "diagnostic-write")
+            throw primary;
+          return {};
+        },
+        async () => {
+          if (failure === "accept") throw primary;
+        },
+      ),
+      (error) => error === primary,
+    );
+    assert.equal(calls, 1);
+    assert.equal(env.fixtureProvisioningUnknown, true);
+    const entry = env.run.authEffects[0];
+    if (failure === "sdk" || failure === "diagnostic-write") {
+      assert.deepEqual(entry.sdkFailure, {
+        status: 429,
+        category: "http-rate-limited",
+      });
+      assert.equal(entry.state, "pending");
+    } else assert.equal(entry.sdkFailure, undefined);
+    assert.equal(JSON.stringify(entry).includes("SECRET"), false);
+    assert.equal(safeErrorCode(primary), "UNCLASSIFIED_FAILURE");
+  });
