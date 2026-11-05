@@ -806,6 +806,7 @@ export class IntelligenceRepository
   ) {
     await this.lockWorkspace(workspaceId, tx);
     const [job] = await rows<{
+      accounting_protocol: string;
       id: string;
       state: string;
       provider: string;
@@ -815,8 +816,13 @@ export class IntelligenceRepository
       expired: boolean;
     }>(
       tx,
-      sql`SELECT id,state,provider,input_refs,generation,config_revision,((state='queued' AND queued_at<=now()-interval '5 minutes') OR (state='running' AND lease_until<=now())) AS expired FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND type=${type} AND scope_hash=${scopeHash} AND state IN ('queued','running') FOR UPDATE`,
+      sql`SELECT accounting_protocol,id,state,provider,input_refs,generation,config_revision,((state='queued' AND queued_at<=now()-interval '5 minutes') OR (state='running' AND lease_until<=now())) AS expired FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND type=${type} AND scope_hash=${scopeHash} AND state IN ('queued','running') FOR UPDATE`,
     );
+    if (job && job.accounting_protocol !== "legacy")
+      throw new IntelligenceError(
+        "conflict",
+        "research_accounting_protocol_conflict",
+      );
     if (job?.expired) {
       await this.reconcileExpiredResearchJob(tx, workspaceId, job.id);
       return null;
@@ -907,7 +913,7 @@ export class IntelligenceRepository
       if (same)
         return { id: existing.id, state: existing.state, deduplicated: true };
       await tx.execute(
-        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${input.workspaceId}::uuid AND id=${existing.id}::uuid AND state IN ('queued','running')`,
+        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now(),lease_until=NULL,fencing_token=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE accounting_protocol='legacy' AND workspace_id=${input.workspaceId}::uuid AND id=${existing.id}::uuid AND state IN ('queued','running')`,
       );
     }
     const refs = input.query
@@ -963,7 +969,7 @@ export class IntelligenceRepository
       type: ResearchType;
     }>(
       tx,
-      sql`SELECT workspace_id,id,requested_by,type FROM intelligence_research_jobs WHERE state='queued' AND queued_at>now()-interval '5 minutes' ORDER BY queued_at,id LIMIT ${limit}`,
+      sql`SELECT workspace_id,id,requested_by,type FROM intelligence_research_jobs WHERE accounting_protocol='legacy' AND state='queued' AND queued_at>now()-interval '5 minutes' ORDER BY queued_at,id LIMIT ${limit}`,
     );
   }
 
@@ -1018,7 +1024,7 @@ export class IntelligenceRepository
       state: string;
     }>(
       tx,
-      sql`SELECT workspace_id,id,requested_by,provider,type,billing_reference,attempt,fencing_token,state FROM intelligence_research_jobs WHERE (state='queued' AND queued_at<=now()-interval '5 minutes') OR (state='running' AND lease_until<=clock_timestamp()) ORDER BY queued_at,id LIMIT ${limit}`,
+      sql`SELECT workspace_id,id,requested_by,provider,type,billing_reference,attempt,fencing_token,state FROM intelligence_research_jobs WHERE accounting_protocol='legacy' AND ((state='queued' AND queued_at<=now()-interval '5 minutes') OR (state='running' AND lease_until<=clock_timestamp())) ORDER BY queued_at,id LIMIT ${limit}`,
     );
   }
 
@@ -1046,7 +1052,7 @@ export class IntelligenceRepository
       config_revision: string;
     }>(
       tx,
-      sql`SELECT id,workspace_id,requested_by,provider,type,billing_reference,attempt,fencing_token,lease_until,state,config_revision FROM intelligence_research_jobs WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid FOR UPDATE`,
+      sql`SELECT id,workspace_id,requested_by,provider,type,billing_reference,attempt,fencing_token,lease_until,state,config_revision FROM intelligence_research_jobs WHERE accounting_protocol='legacy' AND workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid FOR UPDATE`,
     );
     return job ? { ...job, owner_user_id: workspace.owner_user_id } : null;
   }
@@ -1068,7 +1074,7 @@ export class IntelligenceRepository
     input.beforeWrite();
     const [row] = await rows<{ id: string }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='initiator_revoked',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown' WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND requested_by=${input.requestedBy}::uuid AND provider=${input.provider} AND type=${input.type} AND billing_reference=${input.reservationId} AND attempt=${input.attempt} AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='initiator_revoked',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown' WHERE accounting_protocol='legacy' AND workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND requested_by=${input.requestedBy}::uuid AND provider=${input.provider} AND type=${input.type} AND billing_reference=${input.reservationId} AND attempt=${input.attempt} AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
     );
     return Boolean(row);
   }
@@ -1091,7 +1097,7 @@ export class IntelligenceRepository
     input.beforeWrite();
     const [row] = await rows<{ id: string }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown',safe_reason=${input.reason.slice(0, 64)} WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND requested_by=${input.requestedBy}::uuid AND provider=${input.provider} AND type=${input.type} AND billing_reference=${input.reservationId} AND attempt=${input.attempt} AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown',safe_reason=${input.reason.slice(0, 64)} WHERE accounting_protocol='legacy' AND workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND requested_by=${input.requestedBy}::uuid AND provider=${input.provider} AND type=${input.type} AND billing_reference=${input.reservationId} AND attempt=${input.attempt} AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
     );
     return Boolean(row);
   }
@@ -1113,7 +1119,7 @@ export class IntelligenceRepository
     input.beforeWrite();
     const [row] = await rows<{ id: string }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown',safe_reason='interrupted' WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND requested_by=${input.requestedBy}::uuid AND provider=${input.provider} AND type=${input.type} AND billing_reference=${input.reservationId} AND attempt=${input.attempt} AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until<=clock_timestamp() RETURNING id`,
+      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown',safe_reason='interrupted' WHERE accounting_protocol='legacy' AND workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND requested_by=${input.requestedBy}::uuid AND provider=${input.provider} AND type=${input.type} AND billing_reference=${input.reservationId} AND attempt=${input.attempt} AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until<=clock_timestamp() RETURNING id`,
     );
     return Boolean(row);
   }
@@ -1126,7 +1132,7 @@ export class IntelligenceRepository
     await this.lockWorkspace(workspaceId, tx);
     const [row] = await rows<{ id: string; state: string }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=now(),fencing_token=NULL,lease_until=NULL,billing_state=CASE WHEN billing_state IN ('reserved','unknown') THEN 'unknown' ELSE billing_state END,safe_reason=CASE WHEN state='queued' THEN 'queue_expired' ELSE 'interrupted' END WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND ((state='queued' AND queued_at<=now()-interval '5 minutes') OR (state='running' AND lease_until<=now())) RETURNING id,state`,
+      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=now(),fencing_token=NULL,lease_until=NULL,billing_state=CASE WHEN billing_state IN ('reserved','unknown') THEN 'unknown' ELSE billing_state END,safe_reason=CASE WHEN state='queued' THEN 'queue_expired' ELSE 'interrupted' END WHERE accounting_protocol='legacy' AND workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND ((state='queued' AND queued_at<=now()-interval '5 minutes') OR (state='running' AND lease_until<=now())) RETURNING id,state`,
     );
     return Boolean(row);
   }
@@ -1150,7 +1156,7 @@ export class IntelligenceRepository
       billing_reference: string | null;
     }>(
       tx,
-      sql`SELECT id,requested_by,type,provider,input_refs,generation,config_revision,state,billing_reference FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid FOR UPDATE`,
+      sql`SELECT id,requested_by,type,provider,input_refs,generation,config_revision,state,billing_reference FROM intelligence_research_jobs WHERE accounting_protocol='legacy' AND workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid FOR UPDATE`,
     );
     if (job?.state !== "queued" || !job?.billing_reference) return null;
     if (
@@ -1158,7 +1164,7 @@ export class IntelligenceRepository
       job.config_revision !== currentConfigRevision
     ) {
       await tx.execute(
-        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='config_changed',finished_at=now(),fencing_token=NULL,lease_until=NULL WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued'`,
+        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='config_changed',finished_at=now(),fencing_token=NULL,lease_until=NULL WHERE accounting_protocol='legacy' AND workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued'`,
       );
       return null;
     }
@@ -1168,7 +1174,7 @@ export class IntelligenceRepository
     );
     if (job.generation !== state?.generation) {
       await tx.execute(
-        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_invalidated',finished_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued'`,
+        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_invalidated',finished_at=now() WHERE accounting_protocol='legacy' AND workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued'`,
       );
       return null;
     }
@@ -1194,7 +1200,7 @@ export class IntelligenceRepository
         )
       ) {
         await tx.execute(
-          sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now() WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued'`,
+          sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='inputs_changed',finished_at=now() WHERE accounting_protocol='legacy' AND workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued'`,
         );
         return null;
       }
@@ -1202,7 +1208,7 @@ export class IntelligenceRepository
     const token = randomUUID();
     const [claimed] = await rows<{ fencing_token: string; attempt: number }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state='running',attempt=1,fencing_token=${token}::uuid,lease_until=clock_timestamp()+interval '90 seconds',started_at=clock_timestamp() WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued' AND billing_state='reserved' RETURNING fencing_token,attempt`,
+      sql`UPDATE intelligence_research_jobs SET state='running',attempt=1,fencing_token=${token}::uuid,lease_until=clock_timestamp()+interval '90 seconds',started_at=clock_timestamp() WHERE accounting_protocol='legacy' AND workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state='queued' AND billing_state='reserved' RETURNING fencing_token,attempt`,
     );
     if (!claimed) return null;
     return {
@@ -1251,7 +1257,7 @@ export class IntelligenceRepository
       provider: string;
     }>(
       tx,
-      sql`SELECT id,type,provider,generation,state,input_refs,config_revision FROM intelligence_research_jobs WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() FOR UPDATE`,
+      sql`SELECT id,type,provider,generation,state,input_refs,config_revision FROM intelligence_research_jobs WHERE accounting_protocol='legacy' AND workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() FOR UPDATE`,
     );
     const [state] = await rows<{ generation: number }>(
       tx,
@@ -1286,7 +1292,7 @@ export class IntelligenceRepository
       input.beforeWrite?.();
       const [cancelled] = await rows<{ id: string }>(
         tx,
-        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason=${!validConfig ? "config_changed" : "inputs_changed"},finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown' WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+        sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason=${!validConfig ? "config_changed" : "inputs_changed"},finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state='unknown' WHERE accounting_protocol='legacy' AND workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
       );
       if (!cancelled) return { committed: false, inserted: 0 };
       return { committed: false, inserted: 0, cancelled: true };
@@ -1307,7 +1313,7 @@ export class IntelligenceRepository
     input.beforeWrite?.();
     const [finished] = await rows<{ id: string }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state=${finishedState},finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state=${input.billingState ?? "unknown"},provider_request_id=${requestId},safe_reason=${partial ? (truncated ? "observation_limit" : "provider_partial") : null} WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+      sql`UPDATE intelligence_research_jobs SET state=${finishedState},finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state=${input.billingState ?? "unknown"},provider_request_id=${requestId},safe_reason=${partial ? (truncated ? "observation_limit" : "provider_partial") : null} WHERE accounting_protocol='legacy' AND workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
     );
     if (!finished) throw new Error("research_terminal_fence_lost");
     return { committed: true, inserted, observations, outcome: finishedState };
@@ -1528,7 +1534,7 @@ export class IntelligenceRepository
     input.beforeWrite?.();
     const [row] = await rows<{ id: string }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state=${input.billingState ?? "unknown"},safe_reason=${input.reason.slice(0, 64)} WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+      sql`UPDATE intelligence_research_jobs SET state='failed',finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state=${input.billingState ?? "unknown"},safe_reason=${input.reason.slice(0, 64)} WHERE accounting_protocol='legacy' AND workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
     );
     return Boolean(row);
   }
@@ -1539,9 +1545,19 @@ export class IntelligenceRepository
     jobId: string,
   ) {
     await this.lockWorkspace(workspaceId, tx);
+    const [protocol] = await rows<{ accounting_protocol: string }>(
+      tx,
+      sql`SELECT accounting_protocol FROM intelligence_research_jobs WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid FOR UPDATE`,
+    );
+    if (protocol && protocol.accounting_protocol !== "legacy")
+      throw new IntelligenceError(
+        "unavailable",
+        "pilot_research_cancel_unavailable",
+      );
+
     const [job] = await rows<{ id: string; state: string }>(
       tx,
-      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='user_cancelled',finished_at=now(),fencing_token=NULL,lease_until=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state IN ('queued','running') RETURNING id,state`,
+      sql`UPDATE intelligence_research_jobs SET state='cancelled',safe_reason='user_cancelled',finished_at=now(),fencing_token=NULL,lease_until=NULL,billing_state=CASE WHEN billing_state='reserved' THEN 'unknown' ELSE billing_state END WHERE accounting_protocol='legacy' AND workspace_id=${workspaceId}::uuid AND id=${jobId}::uuid AND state IN ('queued','running') RETURNING id,state`,
     );
     if (job) return { id: job.id, state: job.state };
     return this.researchStatus(tx, workspaceId, jobId);
