@@ -200,6 +200,23 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
         "utf8",
       ),
     );
+    // This embedded worker fixture uses the legacy minimal schema, plus the
+    // canonical evidence classification now written by the real repository.
+    // Full pilot accounting migrations/guards are covered by the native suite.
+    const protocol = await readFile(
+      resolve(process.cwd(), "drizzle/0023_pilot_research_protocol.sql"),
+      "utf8",
+    );
+    const sourceClassStatements = protocol
+      .split("--> statement-breakpoint")
+      .map((statement) => statement.trim())
+      .filter((statement) =>
+        /^ALTER TABLE "intelligence_evidence_revisions" ADD (?:COLUMN "source_class"|CONSTRAINT "intelligence_revision_source_class_ck")/.test(
+          statement,
+        ),
+      );
+    expect(sourceClassStatements).toHaveLength(2);
+    for (const statement of sourceClassStatements) await client.exec(statement);
     process.env.INTERNAL_JOB_SCOPES = "intelligence.jobs.run";
     process.env.INTERNAL_JOB_TOKEN =
       "pglite-worker-fixture-service-token-123456789";
@@ -292,6 +309,14 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
     });
     expect(await batchCount(fixture.jobId)).toBe(1);
     expect(await observationCount(fixture.jobId)).toBe(1);
+    expect(
+      rows(
+        await db.execute(
+          sql`SELECT source_class FROM intelligence_evidence_revisions WHERE workspace_id=${fixture.workspaceId}`,
+        ),
+      ),
+    ).toEqual([{ source_class: "competitor_ad" }]);
+
     expect(await auditOutcomes(fixture.jobId)).toContainEqual({
       action: "intelligence.research.succeeded",
       metadata: { outcome: "succeeded" },
