@@ -8318,7 +8318,7 @@
     "main": "2258e5003f69b9e470eeb01059c5e7ef3a7d6e27",
     "active_pr": 106,
     "active_head": "28ac617e09aa83294a0c1fd5e85dd49d193c8355",
-    "status": "PR10628ac combinedmainCIpending+independent70PASS. W01run09overallFAIL fullycleaned, middlewarelocal-route mismatch diagnosed; proxyfixreproactive onmerged3a769base. Reviewer nativeexecution21soleDBlease. Workerprotocolisolation291portable/78independentPASS, actualcanonicalproofpending. No whole obligation accepted.",
+    "status": "PR10628ac native/imagePASS qualitypending. W01proxyfix1c75131focused/helper148/lifecycle5PASS, freshbrowserpending;09FAILfullycleaned. Executionnativefirst20/21 fixtureinvalidownerdelete; validtransfercorrectionfocused1PASS/full21running underreviewerlease. Legacy35bc21portable291PASS/36SKIP/root78PASS,newcanonical11sourceapprovednotrun. Planningconcreteplanread-only. No whole obligation accepted.",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
     "evidence": "checkpoint.md latest continuation; mvp-research-delivery-birth-fixed-final-20261105.md; mvp-w01-signup-entry-run01-diagnosis-20261105.md",
@@ -8328,6 +8328,6 @@
     "research_accounting_head": "6b618113a8568c85b01c32d00a957d2160f4953e",
     "research_protocol_head": "28ac617e09aa83294a0c1fd5e85dd49d193c8355",
     "research_protocol_working_tree": "Clean pushed foundation plus two CI fixture corrections. Previous exact canonical native32/32 PASS; current-head CI required. Execution reviewed but not integrated/activated; default dispatch/privacy/Planning incomplete.",
-    "identity_verification_head": "4c44fe512e1a403178d15b567dc91492ed3ad626"
+    "identity_verification_head": "1c751017016c01fcccc27654558d3d535478f66e"
   }
 }

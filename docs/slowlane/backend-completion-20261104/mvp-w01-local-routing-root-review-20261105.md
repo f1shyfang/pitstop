@@ -1,0 +1,5 @@
+# Independent root review of middleware local routes
+
+PASS for proxy.ts SHA7b2e23a204bd0be639cd00082cf4f34366a517e56cb05eae241701c2f525e123 and proxy.test.ts SHA2443562daf0d99e22fe4023c38de9edf984ef1c0ec3a9a89b7a0c7d2855c06da. Only middleware factory options changed, matching existing layout routes. Main2258 invitation exemption, API401/cache boundary, service exemptions, protected-page behavior and matcher are unchanged. Tests wrap the actual middleware factory and invoke the actual installed backend URL builder with a synthetic key, no network. Independently ran31/31 proxy cases; source and original missing-options RED inspected. Root log /tmp/mvp-w01-local-routing-root-review-20261105.log.
+
+Run09's exact final foreign destination was not retained, so this is a grounded routing mismatch correction, not retrospective proof of that URL. Fresh real revocation navigation and complete A/B session journey remain required. No request-observation waiver or external-auth surface allowance was introduced.

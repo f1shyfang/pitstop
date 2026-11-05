@@ -1,0 +1,5 @@
+# Independent root review of native protocol isolation suite
+
+PASS for first native execution: exact new file a83dcb422463561ca0a56f33414ec01b561c3c73f14493a7eaaa1061fc7d484c in separation checkout35bc21d8. Inspected all11 cases and actual canonical fixture reuse. Pilot rows use actual admission; running state comes from real service authorization and controlled throwing fetch, never fake family insertion. Negative calls assert exact return/typed application error inside the actual transaction, so deferred COMMIT rejection cannot impersonate a pass. Full family/accounting/content snapshot compares committed state before/after; real historical legacy positive remains selectable/claimable/terminal. Controlled mutable lease shortening occurs after original authorization birth. Queued-age expiry stays an explicit embedded-only limitation, no immutable timestamps or guards modified.
+
+No native execution performed by this review. Requires sole-lease run, exact fixture namespace cleanup and independent session readback. No schema, composition or real provider behavior is claimed.
