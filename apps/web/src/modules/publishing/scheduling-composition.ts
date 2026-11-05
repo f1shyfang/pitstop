@@ -13,6 +13,10 @@ import {
   createPublishingMediaPort,
   distributionDisclosurePolicy,
 } from "@/modules/creative/infrastructure/publishing-media";
+import {
+  lockPlanningResearchPrefix,
+  type PlanningResearchResolver,
+} from "@/modules/planning/infrastructure/campaign-research";
 import { createPlanningReviewReferences } from "@/modules/planning/infrastructure/campaign-review-references";
 import { rowsFromExecution } from "@/modules/planning/infrastructure/planning-sql-connection";
 import {
@@ -63,7 +67,19 @@ async function campaign(
   tx: AppTx,
   context: WorkspaceContext,
   id: string,
+  researchResolver?: PlanningResearchResolver,
 ): Promise<SchedulingCampaign> {
+  await lockPlanningResearchPrefix(tx, context.workspaceId);
+  const refs = createPlanningReviewReferences(
+    context.actor,
+    "approved",
+    researchResolver,
+  );
+  await refs.prepareResearchReview(
+    tx,
+    { workspaceId: context.workspaceId, actorId: context.actor.userId },
+    id,
+  );
   const [row] = rowsFromExecution<{
     id: string;
     version: number;
@@ -84,7 +100,6 @@ async function campaign(
       "CONFLICT",
       "Choose a currently approved campaign from this workspace.",
     );
-  const refs = createPlanningReviewReferences(context.actor, "approved");
   if (
     (await refs.verifyApproval(
       tx,
@@ -104,6 +119,13 @@ async function campaign(
     label: row.label,
     accountIds: row.accounts.map((account) => account.id),
   };
+}
+/** Same actual scheduling verifier, explicitly composed; default linked research stays unavailable. */
+export function createPlanningSchedulingCampaignResolver(
+  researchResolver?: PlanningResearchResolver,
+) {
+  return (tx: AppTx, context: WorkspaceContext, id: string) =>
+    campaign(tx, context, id, researchResolver);
 }
 const billing = createBillingConsumerRuntime({});
 async function requireEntitlement(tx: AppTx, context: WorkspaceContext) {
@@ -134,7 +156,7 @@ function service() {
     commands: createSchedulingService({
       creative,
       accounts: accountsWithCapabilities,
-      campaign,
+      campaign: createPlanningSchedulingCampaignResolver(),
       requireEntitlement,
     }),
   };

@@ -21,6 +21,11 @@ import { createCampaignReviewService } from "../application/campaign-review";
 import type { PlanningCapability } from "../domain/contracts";
 import { ensurePlanningAuditActionsRegistered } from "./audit-actions";
 import { capturePlanningCampaignBrandSnapshot } from "./brand-snapshot-runtime";
+import {
+  createCampaignResearchService,
+  lockPlanningResearchPrefix,
+  type PlanningResearchResolver,
+} from "./campaign-research";
 import { createPlanningReviewReferences } from "./campaign-review-references";
 
 ensurePlanningAuditActionsRegistered();
@@ -61,7 +66,9 @@ export function toSqlConnection(tx: AppTx): PlanningSqlConnection {
   return connection;
 }
 
-export function createPlanningIdentityPorts(): PlanningHttpPorts {
+export function createPlanningIdentityPorts(
+  researchResolver?: PlanningResearchResolver,
+): PlanningHttpPorts {
   return {
     guardMutation,
     async resolveScope(request, capability: PlanningCapability) {
@@ -90,12 +97,13 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
       const actor = await requireActor();
       const workspaceId = command.scope.workspaceId;
       const campaignReviewService = createCampaignReviewService(
-        createPlanningReviewReferences(actor),
+        createPlanningReviewReferences(actor, "review", researchResolver),
       );
       const path = command.segments.join("/");
       const body = command.body ?? {};
       const mutationRole =
         path.endsWith("/approve") ||
+        (path.endsWith("/research") && command.method !== "GET") ||
         path === "audiences" ||
         path.startsWith("audiences/") ||
         (path.startsWith("relay-policies/") && body.enabled === true)
@@ -105,6 +113,69 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
         tx: AppTx,
         context: Awaited<ReturnType<typeof requireWorkspaceInTransaction>>,
       ) => {
+        if (
+          path === "campaigns" ||
+          path.startsWith("campaigns/") ||
+          (command.method !== "GET" &&
+            (path === "audiences" || path.startsWith("audiences/")))
+        )
+          await lockPlanningResearchPrefix(tx, workspaceId);
+        const research = createCampaignResearchService(researchResolver);
+        if (
+          command.segments.length === 3 &&
+          command.segments[0] === "campaigns" &&
+          command.segments[2] === "research"
+        ) {
+          const campaignId = requireUuid(command.segments[1], "campaignId");
+          if (command.method === "GET")
+            return { data: await research.read(tx, context, campaignId) };
+          if (command.method !== "POST")
+            throw new PlanningError(
+              "NOT_FOUND",
+              "Planning route not found.",
+              404,
+            );
+          const detach = body.action === "detach";
+          if (!detach && body.action !== "link")
+            throw new PlanningError(
+              "INVALID_INPUT",
+              "Research action must be link or detach.",
+              422,
+            );
+          assertFields(
+            body,
+            detach
+              ? ["action", "expectedCampaignVersion"]
+              : [
+                  "action",
+                  "expectedCampaignVersion",
+                  "opportunityId",
+                  "expectedOpportunityVersion",
+                ],
+          );
+          return {
+            data: await research.change(tx, context, {
+              campaignId,
+              expectedCampaignVersion: positiveInteger(
+                body.expectedCampaignVersion,
+                "expectedCampaignVersion",
+              ),
+              idempotencyKey: requireKey(command.idempotencyKey),
+              ...(!detach
+                ? {
+                    opportunityId: requireUuid(
+                      body.opportunityId,
+                      "opportunityId",
+                    ),
+                    expectedOpportunityVersion: positiveInteger(
+                      body.expectedOpportunityVersion,
+                      "expectedOpportunityVersion",
+                    ),
+                  }
+                : {}),
+            }),
+          };
+        }
         const connection = toSqlConnection(tx);
         const repo = new PlanningPostgresRepository(connection);
         const settings = new PlanningSettingsRepository(connection);

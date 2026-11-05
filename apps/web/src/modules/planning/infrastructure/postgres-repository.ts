@@ -917,6 +917,18 @@ export class PlanningPostgresRepository {
         "Campaign changed. Reload to keep both edits.",
         409,
       );
+    if (audienceChanged) {
+      // The caller holds Identity then Intelligence before entering this mutation.
+      // Returning to the old audience cannot revive the previously selected use.
+      await this.connection.query(
+        `UPDATE planning_campaign_research_uses AS u SET state='stale',
+         invalidated_generation=GREATEST(u.source_generation,COALESCE(u.invalidated_generation,0),s.generation)
+         FROM intelligence_workspace_state s
+         WHERE u.workspace_id=$1 AND u.campaign_id=$2 AND u.is_current AND u.state='current'
+           AND s.workspace_id=u.workspace_id`,
+        [input.workspaceId, input.campaignId],
+      );
+    }
     if (patch.angleIds !== undefined || audienceChanged) {
       const selected = audienceChanged ? [] : (requestedAngleIds ?? []);
       await this.connection.query(

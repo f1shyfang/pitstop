@@ -33,6 +33,16 @@ const routes: Array<{
   path: RegExp;
   capability: PlanningCapability;
 }> = [
+  {
+    method: "GET",
+    path: /^campaigns\/[^/]+\/research$/u,
+    capability: "planning.read",
+  },
+  {
+    method: "POST",
+    path: /^campaigns\/[^/]+\/research$/u,
+    capability: "planning.approve",
+  },
   { method: "GET", path: /^objective$/u, capability: "planning.read" },
   { method: "PATCH", path: /^objective$/u, capability: "planning.edit" },
   {

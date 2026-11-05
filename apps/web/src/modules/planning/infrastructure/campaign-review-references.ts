@@ -1,6 +1,10 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import type { Actor } from "@/lib/auth/actor";
+import {
+  requireWorkspaceInTransaction,
+  type WorkspaceContext,
+} from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import { IntelligenceError } from "@/modules/intelligence/domain/errors";
 import {
@@ -21,6 +25,12 @@ import {
 } from "../domain/model";
 import { capturePlanningCampaignBrandSnapshot } from "./brand-snapshot-runtime";
 import {
+  createCampaignResearchService,
+  lockPlanningResearchPrefix,
+  type PlanningResearchResolver,
+  type ResearchReviewDraft,
+} from "./campaign-research";
+import {
   createPlanningSqlConnection,
   rowsFromExecution,
 } from "./planning-sql-connection";
@@ -37,7 +47,30 @@ function repository(tx: AppTx) {
 export function createPlanningReviewReferences(
   actor: Actor,
   requiredState: "review" | "approved" = "review",
+  researchResolver?: PlanningResearchResolver,
 ): CampaignReviewReferencePort<AppTx> {
+  const research = createCampaignResearchService(researchResolver);
+  const contexts = new WeakMap<AppTx, WorkspaceContext>();
+  async function authorized(tx: AppTx, scope: CampaignReviewScope) {
+    if (actor.userId !== scope.actorId)
+      throw new PlanningError(
+        "FORBIDDEN",
+        "Campaign actor does not match.",
+        403,
+      );
+    let context = contexts.get(tx);
+    if (!context || context.workspaceId !== scope.workspaceId) {
+      context = await requireWorkspaceInTransaction(
+        tx,
+        actor,
+        scope.workspaceId,
+        "member",
+      );
+      contexts.set(tx, context);
+    }
+    await lockPlanningResearchPrefix(tx, scope.workspaceId);
+    return context;
+  }
   async function currentContext(
     tx: AppTx,
     scope: CampaignReviewScope,
@@ -151,6 +184,33 @@ export function createPlanningReviewReferences(
   }
 
   return {
+    async lockResearchPrefix(tx, scope) {
+      await authorized(tx, scope);
+    },
+    async prepareResearchReview(tx, scope, campaignId) {
+      return research.prepareReview(
+        tx,
+        await authorized(tx, scope),
+        campaignId,
+      );
+    },
+    async persistResearchReview(tx, scope, campaignId, briefId, draft) {
+      await research.persistReview(
+        tx,
+        await authorized(tx, scope),
+        campaignId,
+        briefId,
+        draft as ResearchReviewDraft,
+      );
+    },
+    async verifyResearchReview(tx, scope, campaignId, briefId) {
+      return research.verifyReview(
+        tx,
+        await authorized(tx, scope),
+        campaignId,
+        briefId,
+      );
+    },
     async createVerifiedSnapshot(tx, scope, campaignId) {
       const campaign = await campaignIn(tx, scope, campaignId);
       const context = await currentContext(tx, scope, campaign);
@@ -163,6 +223,15 @@ export function createPlanningReviewReferences(
       }
     },
     async verifyApproval(tx, scope, campaignId, briefId) {
+      if (
+        !(await research.verifyReview(
+          tx,
+          await authorized(tx, scope),
+          campaignId,
+          briefId,
+        ))
+      )
+        return "denied";
       const campaign = await campaignIn(tx, scope, campaignId);
       if (
         campaign.reviewBriefId !== briefId ||
