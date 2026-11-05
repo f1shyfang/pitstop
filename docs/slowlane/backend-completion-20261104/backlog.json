@@ -8063,7 +8063,7 @@
       ],
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Complete coherent research pilot accounting/schema/registered verifier and real Tavily vertical before activation; preserve unknown holds and content-free delivered facts; then strict single-target Meta, evidence/insight/opportunity UI and actual Planning apply+ack.",
-      "active_increment": "PR97 competitor capacity merged; PR99 existing-grant recovery pending final browser gate. Research composed design selected and bounded Planning consumer inventory grounded. PR102 query admission bounds fixed/reviewed; isolated Billing prepared-reservation/terminal scope implementation active."
+      "active_increment": "PR97 and PR102 merged; PR99 browser gate remains. Research scoped Billing implementation and seven models reviewed, unbound. SQL prototypes not canonical migration. Source classification grounded in four approved revision classes; provider-origin verified DTO defect selected for bounded reproduced fix. Full workflow not accepted."
     },
     {
       "id": "MVP-W04",
@@ -8251,17 +8251,17 @@
     "Essential auth PR83 split and real current Clerk/session/browser proof"
   ],
   "latest_execution_checkpoint": {
-    "main": "3ea28c6696171adf09bde0225fa6a00e3ef8b386",
+    "main": "53ebf58a89e815904c9a847a945dd370862f09cb",
     "active_pr": 99,
-    "active_head": "3e2ce8219b47682d9258f1d190fbcbbc4abe6531",
-    "status": "PR99 draft; owner04 failed specific worker-event sticky flag; exact cleanup passed; synthetic worker observation experiment and independent amendment review active; CI pending",
+    "active_head": "dd5b95500200e86c4cdf3369fa880dd507613923",
+    "status": "PR99 currentmain merged and independently reviewed worker observer+launch helper committed; fresh owner run05 active on dd5b9550, newheadCI pending; no owner acceptance yet.",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
     "evidence": "checkpoint.md: Continuation: response-loss merged; recovery browser reconciliation",
-    "parallel_pr": 102,
-    "parallel_head": "69b6e2eb734e0de2164f7de25f84b0d223015976",
-    "parallel_status": "PR102 merged3ea28c66 after all3CI and independent10/10+typesPASS; research accounting and plan primitives implemented/reviewed but unbound",
+    "parallel_pr": 104,
+    "parallel_head": "f7fb2d7a37ac98297641fe36ebd9a9cc1dbdccbc",
+    "parallel_status": "Truthful evidence DTO fix reproduced3fail2pass, fixed5/5plusfulltypes/Biome and independentreview PASS. PR104 ready, currentheadCI pending. Controlledqueryrows only; no persistence change.",
     "research_accounting_head": "6b618113a8568c85b01c32d00a957d2160f4953e",
-    "research_protocol_head": "14735111"
+    "research_protocol_head": "e0a0d98a96caf0196509da5c8978ab95f1d566a5"
   }
 }
