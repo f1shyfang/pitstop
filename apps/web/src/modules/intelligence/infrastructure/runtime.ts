@@ -22,6 +22,19 @@ import { readIntelligencePilotCapacityEvidenceInTransaction } from "./pilot-capa
 import { researchProviderConfigRevision } from "./provider-config";
 
 registerAuditActions("intelligence", {
+  "opportunity.created": {
+    targetType: "audience_opportunity",
+    metadata: { outcome: { kind: "enum", values: ["created"] } },
+  },
+  "opportunity.updated": {
+    targetType: "audience_opportunity",
+    metadata: { outcome: { kind: "enum", values: ["updated"] } },
+  },
+  "opportunity.archived": {
+    targetType: "audience_opportunity",
+    metadata: { outcome: { kind: "enum", values: ["archived"] } },
+  },
+
   "competitor.created": {
     targetType: "competitor",
     metadata: { outcome: { kind: "enum", values: ["created"] } },
