@@ -8318,7 +8318,7 @@
     "main": "f8330a297316134cd19865634b31b5c93c78a348",
     "active_pr": null,
     "active_head": "672944195b44670913231d7b6cbcd6e24ef6869a",
-    "status": "PR107merged/all3CI+review. W01run13failedBpostreloadSDKassertion,exact2actorcleanupPASS; controlled7RED\u2192170GREENboundedBreadywaitfix underreview. PlanningproducerreviewPASS/schema4findingsawaitnativeRED/consumerfreeze/readinessgrounding. No wholeobligation accepted.",
+    "status": "PR107merged. W01run13failed/fullycleaned; boundedBfix independently170JS+6Python PASS, integratedmainf833 as6a39 awaitingfresh14 after schema sole-native lease releases. Producerreviewed/integratedb50c; consumerreview ongoing;0024 actualPG42704/42703 reproduced/repair underway. Retentionplan grounding remains unfinished. No wholeobligation accepted.",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
     "evidence": "checkpoint.md latest continuation; mvp-research-delivery-birth-fixed-final-20261105.md; mvp-w01-signup-entry-run01-diagnosis-20261105.md",
@@ -8328,6 +8328,6 @@
     "research_accounting_head": "6b618113a8568c85b01c32d00a957d2160f4953e",
     "research_protocol_head": "69e434034a358e8834270eb4891345c57155d3df",
     "research_protocol_working_tree": "Foundation and execution/isolation merged.64nativePASS;295portablePASS/68explicit opt-in skips. Actual provider/default composition/Planning acceptance remain open.",
-    "identity_verification_head": "481a01e28772638eb93d5913a9740507aee21398"
+    "identity_verification_head": "6a39c588b313e9b504c6f6831e88f0b029d51346"
   }
 }
