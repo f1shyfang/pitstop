@@ -3,14 +3,13 @@ import test from "node:test";
 import { inspectCreativeProviderReadiness } from "./creative-provider-readiness.mjs";
 
 const complete = {
-  REPLICATE_API_TOKEN: "test-replicate-token",
-  CREATIVE_REPLICATE_BRAND_REFERENCE_ENABLED: "enabled",
-  CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
-  CREATIVE_MEDIA_STORAGE_PROVIDER: "s3",
-  CREATIVE_MEDIA_S3_BUCKET: "isolated-test-bucket",
-  AWS_REGION: "ap-southeast-2",
-  AWS_ACCESS_KEY_ID: "test-access-key",
-  AWS_SECRET_ACCESS_KEY: "test-storage-secret",
+  OPENAI_API_KEY: "test-openai-key",
+  CREATIVE_OPENAI_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
+  CREATIVE_MEDIA_STORAGE_PROVIDER: "r2",
+  CREATIVE_MEDIA_R2_ACCOUNT_ID: "a".repeat(32),
+  CREATIVE_MEDIA_R2_BUCKET: "isolated-test-bucket",
+  CREATIVE_MEDIA_R2_ACCESS_KEY_ID: "test-access-key",
+  CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY: "test-storage-secret",
   CREATIVE_MEDIA_SESSION_SECRET: "x".repeat(32),
   CREATIVE_MEDIA_DECODER_PROVIDER: "bwrap",
   CREATIVE_BWRAP_PATH: "/tools/bwrap",
@@ -21,7 +20,7 @@ const complete = {
   CREATIVE_FFMPEG_PATH: "/tools/ffmpeg",
 };
 
-test("readiness requires Brand provider config, S3 storage and all decoder tools", () => {
+test("readiness requires OpenAI, Cloudflare R2 and all decoder tools", () => {
   const result = inspectCreativeProviderReadiness(complete, {
     isExecutable: () => true,
   });
@@ -32,11 +31,11 @@ test("readiness requires Brand provider config, S3 storage and all decoder tools
   );
 });
 
-test("R2 cannot satisfy generated-output storage readiness", () => {
+test("AWS cannot satisfy project storage readiness", () => {
   const result = inspectCreativeProviderReadiness(
     {
       ...complete,
-      CREATIVE_MEDIA_STORAGE_PROVIDER: "r2",
+      CREATIVE_MEDIA_STORAGE_PROVIDER: "s3",
     },
     { isExecutable: () => true },
   );
@@ -49,14 +48,19 @@ test("report only exposes presence and never configured secret values", () => {
     isExecutable: () => true,
   });
   const serialized = JSON.stringify(result);
-  assert.equal(serialized.includes(complete.REPLICATE_API_TOKEN), false);
-  assert.equal(serialized.includes(complete.AWS_SECRET_ACCESS_KEY), false);
+  assert.equal(serialized.includes(complete.OPENAI_API_KEY), false);
+  assert.equal(
+    serialized.includes(complete.CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY),
+    false,
+  );
   assert.equal(
     serialized.includes(complete.CREATIVE_MEDIA_SESSION_SECRET),
     false,
   );
   assert.equal(
-    serialized.includes("CREATIVE_REPLICATE_BRAND_REFERENCE_ENABLED=enabled"),
+    serialized.includes(
+      "CREATIVE_OPENAI_MANUAL_UNCERTAINTY_RECONCILIATION=enabled",
+    ),
     true,
   );
 });
@@ -65,8 +69,8 @@ test("missing provider token or opt-in is reported without values", () => {
   const result = inspectCreativeProviderReadiness(
     {
       ...complete,
-      REPLICATE_API_TOKEN: "",
-      CREATIVE_REPLICATE_BRAND_REFERENCE_ENABLED: "off",
+      OPENAI_API_KEY: "",
+      CREATIVE_OPENAI_MANUAL_UNCERTAINTY_RECONCILIATION: "off",
     },
     { isExecutable: () => true },
   );

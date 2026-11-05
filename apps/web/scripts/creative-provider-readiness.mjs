@@ -27,33 +27,38 @@ export function inspectCreativeProviderReadiness(
   const checkExecutable =
     options.isExecutable ??
     ((name, override) => executable(name, env, override));
-  const hasToken = isSet(env, "REPLICATE_API_TOKEN");
-  const hasBrandOptIn =
-    env.CREATIVE_REPLICATE_BRAND_REFERENCE_ENABLED === "enabled";
+  const hasToken = isSet(env, "OPENAI_API_KEY");
   const hasUncertaintyGate =
-    env.CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION === "enabled";
+    env.CREATIVE_OPENAI_MANUAL_UNCERTAINTY_RECONCILIATION === "enabled";
 
   const providerChecks = [
-    ["REPLICATE_API_TOKEN", hasToken],
-    ["CREATIVE_REPLICATE_BRAND_REFERENCE_ENABLED=enabled", hasBrandOptIn],
+    ["OPENAI_API_KEY", hasToken],
     [
-      "CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION=enabled",
+      "CREATIVE_OPENAI_MANUAL_UNCERTAINTY_RECONCILIATION=enabled",
       hasUncertaintyGate,
     ],
   ];
 
-  const storageProvider = env.CREATIVE_MEDIA_STORAGE_PROVIDER ?? "s3";
-  const bucket = isSet(env, "CREATIVE_MEDIA_S3_BUCKET");
-  const region = isSet(env, "AWS_REGION") || isSet(env, "AWS_DEFAULT_REGION");
-  const sessionSecret = (env.CREATIVE_MEDIA_SESSION_SECRET ?? "").length >= 32;
+  const storageProvider = env.CREATIVE_MEDIA_STORAGE_PROVIDER ?? "r2";
+  const bucket = isSet(env, "CREATIVE_MEDIA_R2_BUCKET");
+  const account = /^[a-f0-9]{32}$/i.test(
+    env.CREATIVE_MEDIA_R2_ACCOUNT_ID ?? "",
+  );
+  const sessionSecret =
+    Buffer.byteLength(env.CREATIVE_MEDIA_SESSION_SECRET ?? "") >= 32;
   const storageChecks = [
+    ["CREATIVE_MEDIA_STORAGE_PROVIDER=r2", storageProvider === "r2"],
+    ["CREATIVE_MEDIA_R2_ACCOUNT_ID (valid account ID)", account],
+    ["CREATIVE_MEDIA_R2_BUCKET", bucket],
     [
-      "CREATIVE_MEDIA_STORAGE_PROVIDER=s3 (R2 output versioning is unsupported)",
-      storageProvider === "s3",
+      "CREATIVE_MEDIA_R2_ACCESS_KEY_ID",
+      isSet(env, "CREATIVE_MEDIA_R2_ACCESS_KEY_ID"),
     ],
-    ["CREATIVE_MEDIA_S3_BUCKET", bucket],
-    ["AWS_REGION or AWS_DEFAULT_REGION", region],
-    ["CREATIVE_MEDIA_SESSION_SECRET (at least 32 characters)", sessionSecret],
+    [
+      "CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY",
+      isSet(env, "CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY"),
+    ],
+    ["CREATIVE_MEDIA_SESSION_SECRET (at least 32 bytes)", sessionSecret],
   ];
 
   const decoderProvider = env.CREATIVE_MEDIA_DECODER_PROVIDER ?? "bwrap";
@@ -104,9 +109,9 @@ export function inspectCreativeProviderReadiness(
         : [["CREATIVE_MEDIA_DECODER_PROVIDER must be bwrap or sandbox", false]];
 
   const groups = [
-    { name: "replicate-brand-image configuration", checks: providerChecks },
+    { name: "OpenAI Brand image configuration", checks: providerChecks },
     {
-      name: "immutable generated-output storage configuration",
+      name: "Cloudflare R2 generated-output configuration",
       checks: storageChecks,
     },
     { name: "bounded decoder configuration", checks: decoderChecks },
@@ -124,7 +129,7 @@ export function inspectCreativeProviderReadiness(
         status: ok ? "present" : "missing",
       })),
     })),
-    note: "Local preflight only: it does not contact Replicate, S3, Vercel Sandbox, or the database; presence does not validate credentials, bucket versioning, worker composition, quota readiness, or provider acceptance. It never prints configured values.",
+    note: "Local preflight only: it does not contact OpenAI, Cloudflare R2, Vercel Sandbox, or the database; presence does not validate credentials, the create-once storage protocol, worker composition, quota readiness, or provider acceptance. It never prints configured values.",
   };
 }
 

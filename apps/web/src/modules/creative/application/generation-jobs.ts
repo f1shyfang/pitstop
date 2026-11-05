@@ -6,15 +6,12 @@ import {
   brandProviderInputFits,
   providerBrandContext,
 } from "../infrastructure/providers/brand-context";
-import {
-  PINNED_BRAND_REFERENCE_MODEL_KEY,
-  PINNED_BRAND_REFERENCE_MODEL_VERSION,
-} from "../infrastructure/providers/brand-image-reference";
 import type {
   GenerationProvider,
   ProviderJobSnapshot,
   ProviderReferenceImage,
 } from "../infrastructure/providers/contracts";
+import { isSupportedBrandImageContract } from "../infrastructure/providers/supported-brand-image";
 import { hashCreativeInput } from "./creative-service";
 
 const knownFormatKeys = new Set(
@@ -472,6 +469,7 @@ export interface GenerationRepository {
   markProvider(input: {
     jobId: string;
     leaseToken: string;
+    providerKey?: string;
     externalId?: string;
     state: "submitting" | "running" | "reconciling" | "failed_definitive";
   }): Promise<void>;
@@ -1431,8 +1429,7 @@ function assertPinnedBrandReferenceReady(
   referenceImageAllowed: boolean,
 ) {
   if (
-    request.model === PINNED_BRAND_REFERENCE_MODEL_KEY &&
-    capabilityVersion === PINNED_BRAND_REFERENCE_MODEL_VERSION &&
+    isSupportedBrandImageContract(request.model, capabilityVersion) &&
     request.operation === "image" &&
     !referenceImageAllowed
   )
@@ -2106,6 +2103,7 @@ export function createGenerationRunner(dependencies: {
         await dependencies.repository.markProvider({
           jobId: job.id,
           leaseToken: token,
+          providerKey: provider.id,
           state: "submitting",
         });
       }

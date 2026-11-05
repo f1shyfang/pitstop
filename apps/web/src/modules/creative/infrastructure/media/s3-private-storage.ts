@@ -69,6 +69,18 @@ type VersionClaim = {
   key: string;
   versionId?: string;
 };
+type GeneratedOutputClaim = {
+  purpose: "generated-output";
+  workspaceId: string;
+  jobId: string;
+  writeAttemptKey: string;
+  key: string;
+  mime: string;
+  byteSize: number;
+  checksumSha256: string;
+  requestId: string;
+};
+type PrivateObjectClaim = VersionClaim | GeneratedOutputClaim;
 
 function b64(value: Uint8Array | string) {
   return Buffer.from(value).toString("base64url");
@@ -116,6 +128,67 @@ function decodeVersion(value: string, workspaceId: string): VersionClaim {
   )
     throw new Error("Immutable object scope mismatch.");
   return claim;
+}
+function decodeGeneratedOutputClaim(
+  value: string,
+  workspaceId: string,
+  secret: string,
+): GeneratedOutputClaim {
+  try {
+    const [payload, signature, extra] = value.split(".");
+    if (
+      !payload ||
+      !signature ||
+      extra ||
+      !safeEqual(signature, sign(payload, secret))
+    )
+      throw new Error("Invalid generated output signature.");
+    const claim = JSON.parse(decode(payload)) as Partial<GeneratedOutputClaim>;
+    const expectedKey =
+      typeof claim.jobId === "string" &&
+      typeof claim.writeAttemptKey === "string"
+        ? `${STORAGE_PREFIX}/${workspaceId}/generated-output/${createHmac(
+            "sha256",
+            secret,
+          )
+            .update(
+              JSON.stringify([workspaceId, claim.jobId, claim.writeAttemptKey]),
+            )
+            .digest("hex")}`
+        : undefined;
+    if (
+      claim.purpose !== "generated-output" ||
+      claim.workspaceId !== workspaceId ||
+      typeof claim.jobId !== "string" ||
+      typeof claim.writeAttemptKey !== "string" ||
+      typeof claim.key !== "string" ||
+      typeof claim.mime !== "string" ||
+      !(
+        claim.mime === "image/jpeg" ||
+        claim.mime === "image/png" ||
+        claim.mime === "image/webp" ||
+        claim.mime === "video/mp4" ||
+        claim.mime === "video/quicktime"
+      ) ||
+      !Number.isSafeInteger(claim.byteSize) ||
+      claim.byteSize! < 1 ||
+      claim.byteSize! >
+        (claim.mime.startsWith("image/")
+          ? 10 * 1024 * 1024
+          : 50 * 1024 * 1024) ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(claim.jobId) ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(claim.writeAttemptKey) ||
+      typeof claim.checksumSha256 !== "string" ||
+      !/^[0-9a-f]{64}$/.test(claim.checksumSha256) ||
+      typeof claim.requestId !== "string" ||
+      claim.requestId.length === 0 ||
+      claim.key !== expectedKey
+    )
+      throw new Error("Invalid generated output scope.");
+    return claim as GeneratedOutputClaim;
+  } catch {
+    throw new Error("Invalid authenticated generated output identity.");
+  }
 }
 function assertWorkspace(value: string) {
   if (!/^[0-9a-f-]{36}$/i.test(value))
@@ -241,7 +314,13 @@ export function createS3PrivateMediaStorage(
     }
   }
 
-  function objectClaim(value: string, workspaceId: string) {
+  function objectClaim(value: string, workspaceId: string): PrivateObjectClaim {
+    if (config.provider === "r2" && value.includes("."))
+      return decodeGeneratedOutputClaim(
+        value,
+        workspaceId,
+        config.sessionSecret,
+      );
     const claim = decodeVersion(value, workspaceId);
     if (config.provider === "r2" && claim.versionId) throw new R2VersionError();
     return claim;
@@ -509,6 +588,7 @@ export function createS3PrivateMediaStorage(
     workspaceId: string,
     maxBytes: number,
     versionId?: string,
+    expectedGenerated?: GeneratedOutputClaim,
   ) {
     const head = await headObject(key);
     if (!head || head.Metadata?.workspace !== workspaceId)
@@ -526,10 +606,30 @@ export function createS3PrivateMediaStorage(
         ...(versionId || head.VersionId
           ? { VersionId: versionId ?? head.VersionId }
           : {}),
+        ...(config.provider === "r2" && expectedGenerated && head.ETag
+          ? { IfMatch: head.ETag }
+          : {}),
       }),
     );
     const bytes = await readBody(result.Body, maxBytes);
-    if (bytes.byteLength !== head.ContentLength)
+    if (
+      bytes.byteLength !== head.ContentLength ||
+      (expectedGenerated &&
+        (head.ContentLength !== expectedGenerated.byteSize ||
+          head.ContentType !== expectedGenerated.mime ||
+          head.Metadata?.job !== expectedGenerated.jobId ||
+          head.Metadata?.attempt !== expectedGenerated.writeAttemptKey ||
+          head.Metadata?.sha256 !== expectedGenerated.checksumSha256 ||
+          createHash("sha256").update(bytes).digest("hex") !==
+            expectedGenerated.checksumSha256 ||
+          result.ContentLength !== expectedGenerated.byteSize ||
+          result.ContentType !== expectedGenerated.mime ||
+          result.Metadata?.workspace !== workspaceId ||
+          result.Metadata?.job !== expectedGenerated.jobId ||
+          result.Metadata?.attempt !== expectedGenerated.writeAttemptKey ||
+          result.Metadata?.sha256 !== expectedGenerated.checksumSha256 ||
+          (result.ETag && result.ETag !== head.ETag)))
+    )
       throw new Error("Stored media changed while being verified.");
     return { bytes, versionId: versionId ?? head.VersionId, head };
   }
@@ -1060,6 +1160,10 @@ export function createS3PrivateMediaStorage(
         : undefined;
       if (claim && claim.key !== input.objectKey)
         throw new Error("Storage key and object version do not match.");
+      if (claim?.purpose === "generated-output")
+        throw new Error(
+          "Generated output cleanup must use its fenced generation storage adapter.",
+        );
       let providerRequestId: string | undefined;
       if (input.multipartUploadId) {
         const aborted = await send<any>(
@@ -1095,8 +1199,10 @@ export function createS3PrivateMediaStorage(
       }
       if (claim) {
         providerRequestId =
-          (await deleteObjectVersions(claim.key, claim.versionId)) ??
-          providerRequestId;
+          (await deleteObjectVersions(
+            claim.key,
+            claim.purpose === "object" ? claim.versionId : undefined,
+          )) ?? providerRequestId;
       } else {
         providerRequestId =
           (await deleteObjectVersions(input.objectKey)) ?? providerRequestId;
@@ -1112,12 +1218,22 @@ export function createS3PrivateMediaStorage(
       const claim = objectClaim(input.objectVersion, input.workspaceId);
       if (claim.key !== input.objectKey)
         throw new Error("Storage key and object version do not match.");
+      if (claim.purpose === "generated-output")
+        await readObject(
+          claim.key,
+          input.workspaceId,
+          claim.byteSize,
+          undefined,
+          claim,
+        );
       return getSignedUrl(
         s3,
         new GetObjectCommand({
           Bucket: config.bucket,
           Key: claim.key,
-          ...(claim.versionId ? { VersionId: claim.versionId } : {}),
+          ...(claim.purpose === "object" && claim.versionId
+            ? { VersionId: claim.versionId }
+            : {}),
         }),
         { expiresIn: input.ttlSeconds },
       );
@@ -1144,7 +1260,8 @@ export function createS3PrivateMediaStorage(
         claim.key,
         input.workspaceId,
         input.maxBytes,
-        claim.versionId,
+        claim.purpose === "object" ? claim.versionId : undefined,
+        claim.purpose === "generated-output" ? claim : undefined,
       );
       return stored.bytes;
     },
@@ -1167,6 +1284,31 @@ export function createS3PrivateMediaStorage(
       const claim = objectClaim(input.objectVersion, input.workspaceId);
       if (claim.key !== input.objectKey)
         throw new Error("Object version and key do not match.");
+      if (claim.purpose === "generated-output") {
+        if (
+          input.expectedChecksumSha256 !== claim.checksumSha256 ||
+          input.endInclusive >= claim.byteSize
+        )
+          throw new Error("Generated output range identity does not match.");
+        const stored = await readObject(
+          claim.key,
+          input.workspaceId,
+          claim.byteSize,
+          undefined,
+          claim,
+        );
+        const bytes = stored.bytes.slice(input.start, input.endInclusive + 1);
+        if (bytes.byteLength !== length)
+          throw new Error("Generated output range is unavailable.");
+        return {
+          bytes,
+          start: input.start,
+          endInclusive: input.endInclusive,
+          totalBytes: claim.byteSize,
+          objectVersion: input.objectVersion,
+          checksumSha256: claim.checksumSha256,
+        };
+      }
       const head = await headObject(claim.key, claim.versionId);
       if (
         !head ||

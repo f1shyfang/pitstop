@@ -1,5 +1,7 @@
 # Brand invitations and provider readiness — 5 November 2026
 
+> Historical browser/readiness report. The provider choice and live acceptance status below are superseded by the [OpenAI/R2 follow-up](2026-11-05-brand-openai-r2-verification.md). The original multi-member browser evidence remains scoped to that run.
+
 Follow-up to merged PR #95, based on main `3c73281c`. Luna high workers implemented the provider-readiness and invitation/browser slices. Independent Sol medium reviews passed the provider tooling, application changes, and final browser harness/evidence.
 
 ## Changes
