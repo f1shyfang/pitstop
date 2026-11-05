@@ -70,5 +70,17 @@
       "file": "accepted-rust-eze.txt",
       "sha256": "ffb3ac1cbd059ba649484721bc8ee488b11a1d747ec35dc812f11b990404312b"
     }
-  ]
+  ],
+  "cleanup": {
+    "localInstance": "cleaned; scratch removed and recorded owned app/database processes absent",
+    "testAuthentication": {
+      "schemaVersion": 1,
+      "status": "CLEANED_OWNED_CLERK_FIXTURES",
+      "organizationDeleted": true,
+      "userDeleted": true,
+      "credentialPersisted": false
+    },
+    "evidenceRetained": true,
+    "interactiveDemoStillRunning": false
+  }
 }

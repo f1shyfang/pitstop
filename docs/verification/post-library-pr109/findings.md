@@ -46,3 +46,12 @@ Live setup exposed namespaced corpus ID mapping, PostgreSQL address rendering, c
 Frozen heldout inputs and prompts were not retuned to make these scores pass. The corrected product paths have deterministic regression checks and separate browser evidence; their existence does not turn the earlier model-quality results into passes. Production pilot enablement remains disabled until the quality gaps are resolved and evaluated on fresh frozen data.
 
 The three Inter font warnings were reviewed and narrowly suppressed by value: the library and deterministic browser fixtures intentionally match the established bundled Inter typography in the app’s global stylesheet. No font redesign or broad rule/file suppression was made.
+
+
+## Final reconciled verification (6 November, Australia/Sydney)
+
+The branch was reconciled with the newer Pitstop rebrand/blog changes from main and is conflict-free at code revision `c6ff3277`. Local route generation and TypeScript passed, alongside 67 web/library/social-post tests and 14 analysis integration tests; the three analysis domain regression tests passed before that branding-only merge. The native app walkthrough above predates the merge and is retained as evidence of the feature path, rather than reusing paid calls to retest copy-only conflict resolution.
+
+Fresh hosted checks did not execute any test steps. GitHub rejected all three jobs before startup because recent account payments failed or the spending limit needs increasing ([quality run](https://github.com/f1shyfang/fastlane-proj/actions/runs/42030463922)). This is an external CI blocker, not a passing check or a code-test verdict. Account billing was not changed.
+
+During final checking a separate local cleanup removed the temporary checkout and demo scratch. The committed branch was restored and local checks rerun. Exact owned Clerk test-user and organization IDs were recovered from retained setup evidence, ownership was checked with development credentials, and both were deleted. The verification cleanup command completed; screenshots, reports and exact export text survive outside scratch. The interactive demo is no longer running.

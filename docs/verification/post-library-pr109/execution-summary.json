@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "verifiedCodeRevision": "c6ff3277b3ff1587c8b5758e3b46d32c02593792",
+  "localVerification": {
+    "routeGeneration": "PASS",
+    "webTypeScript": "PASS",
+    "webTests": 67,
+    "analysisIntegrationTests": 14,
+    "analysisDomainTestsBeforeBrandingMerge": 3
+  },
+  "hostedCI": {
+    "status": "BLOCKED_BEFORE_TEST_START",
+    "reason": "GitHub account payments failed or spending limit must increase",
+    "qualityRun": "https://github.com/f1shyfang/fastlane-proj/actions/runs/42030463922",
+    "testStepsExecuted": 0
+  },
+  "modelQualityReleaseDecision": "NOT_READY",
+  "productionRollout": "NOT_ENABLED",
+  "cleanup": "Owned test user and organization deleted; local verification cleanup completed; retained evidence survives."
+}
