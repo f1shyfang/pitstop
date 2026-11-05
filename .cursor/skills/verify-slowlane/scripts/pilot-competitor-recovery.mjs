@@ -21,6 +21,21 @@ const postgres = require('postgres');
 const { chromium, expect } = require('@playwright/test');
 const { loadAppEnvironment } = await import(pathToFileURL(path.join(toolsDir, 'scripts/env.mjs')).href);
 
+// Preserve the installed Playwright defaults: Chromium does not promise to merge
+// repeated feature switches. Fail closed if the reviewed bundle layout changes.
+async function recoveryChromiumArgs() {
+  const bundle = await readFile(path.join(path.dirname(require.resolve('playwright-core/package.json')), 'lib/coreBundle.js'), 'utf8');
+  const marker = '"packages/playwright-core/src/server/chromium/chromiumSwitches.ts"() {';
+  const section = bundle.split(marker);
+  if (section.length !== 2) throw new Error('Unrecognized Playwright Chromium switches module.');
+  const match = section[1].match(/^\s*"use strict";\s*disabledFeatures = \[([\s\S]*?)\]\.filter\(Boolean\);/);
+  if (!match) throw new Error('Unrecognized Playwright disabled features.');
+  const literal = match[1].split('\n').filter(line => !line.trim().startsWith('//')).join('\n');
+  const defaults = JSON.parse(`[${literal}]`);
+  if (!Array.isArray(defaults) || defaults.length < 1 || defaults.some(value => typeof value !== 'string' || !/^[A-Za-z0-9]+$/.test(value))) throw new Error('Invalid Playwright disabled features.');
+  return [`--disable-features=${[...new Set([...defaults, 'WebUIOmniboxPopup', 'WebUIOmniboxAimPopup'])].join(',')}`];
+}
+
 const evidence = path.dirname(runPath);
 const run = { status: 'failed', stages: [], requests: [], actions: [], cleanup: { clerk: 'pending', local: 'pending' }, emptyInventoryOnly: true, historicalComposition: 'disclosed f7234fd22a49b04c0d1dac0c5101845afeca6333 fixture' };
 let state, clerk, browser, context, page, fixturePath, fixtureClaimed = false, fixtureConflict = false, signedIn = false;
@@ -34,7 +49,7 @@ const diagnosticErrors = new WeakMap();
 const DIAGNOSTIC_CODES = new Set([
   'ASSERTION_FAILED', 'STOP_PROOF_PRECONDITION', 'FREEZE_PROBE_FAILED',
   'FREEZE_SURFACE_MISMATCH', 'FREEZE_NAVIGATION_FAILED', 'FREEZE_NOT_QUIET',
-  'FREEZE_OBSERVER_DRAIN_FAILED', 'FREEZE_STICKY_UNKNOWN',
+  'FREEZE_OBSERVER_DRAIN_FAILED', 'FREEZE_STICKY_UNKNOWN', 'SURFACE_OBSERVER_START_FAILED', 'SURFACE_FREEZE_FAILED',
 ]);
 function diagnosticError(code) {
   const error = new Error('Verification gate failed.');
@@ -43,7 +58,7 @@ function diagnosticError(code) {
 }
 function markMutationUnknown(code, entry = null, ownedPageEvent = null) {
   mutationUnknown = true;
-  const allowed = new Set(['LEDGER_PERSIST_FAILED', 'LEDGER_PERSIST_ENOSPC', 'LEDGER_PERSIST_EEXIST', 'LEDGER_PERSIST_EACCES', 'LEDGER_PERSIST_EIO', 'LEDGER_PERSIST_ENOENT', 'MUTATION_5XX', 'DRAIN_TASKS_PENDING', 'DRAIN_UNRESOLVED_MUTATION', 'UNEXPECTED_PAGE_EVENT', 'UNEXPECTED_WORKER_EVENT', 'MUTATION_WHILE_FROZEN', 'INVALID_BOOTSTRAP_INTENT', 'INVALID_OPERATION_INTENT', 'FINISH_WITHOUT_RESPONSE', 'RESPONSE_LOOKUP_FAILED', 'TRANSPORT_FAILURE', 'CONTEXT_CLOSE_FAILED', 'BROWSER_CLOSE_FAILED']);
+  const allowed = new Set(['LEDGER_PERSIST_FAILED', 'LEDGER_PERSIST_ENOSPC', 'LEDGER_PERSIST_EEXIST', 'LEDGER_PERSIST_EACCES', 'LEDGER_PERSIST_EIO', 'LEDGER_PERSIST_ENOENT', 'MUTATION_5XX', 'DRAIN_TASKS_PENDING', 'DRAIN_UNRESOLVED_MUTATION', 'UNEXPECTED_PAGE_EVENT', 'UNEXPECTED_WORKER_EVENT', 'MUTATION_WHILE_FROZEN', 'INVALID_BOOTSTRAP_INTENT', 'INVALID_OPERATION_INTENT', 'FINISH_WITHOUT_RESPONSE', 'RESPONSE_LOOKUP_FAILED', 'TRANSPORT_FAILURE', 'CONTEXT_CLOSE_FAILED', 'BROWSER_CLOSE_FAILED', 'SURFACE_OBSERVER_LOST', 'UNSUPPORTED_TARGET', 'TARGET_OWNERSHIP_AMBIGUOUS', 'TARGET_TRACKING_GAP', 'SURFACE_TRACKING_OVERFLOW', 'WORKER_WHILE_FROZEN', 'WORKER_TRACKING_GAP', 'SURFACE_INVENTORY_MISMATCH']);
   const reasons = run.mutationUnknownReasons ||= [];
   if (reasons.length >= 32) { run.additionalUnknownReasonCount = (run.additionalUnknownReasonCount || 0) + 1; return; }
   reasons.push({ code: allowed.has(code) ? code : 'UNCLASSIFIED_UNKNOWN', stage: failureStage, requestIndex: entry ? run.requests.indexOf(entry) : null, ...(typeof ownedPageEvent === 'boolean' ? { eventWasOwnedPage: ownedPageEvent } : {}) });
@@ -59,11 +74,126 @@ function freezeProbe(phase) {
     probe.pageCount = pages.length; probe.solePageIsOwned = pages.length === 1 && pages[0] === page;
     probe.pageClosed = page.isClosed(); probe.pageIsAboutBlank = page.url() === 'about:blank';
     probe.dedicatedWorkerCount = page.workers().length; probe.serviceWorkerCount = context.serviceWorkers().length;
+    probe.surfaceObserverStarted = workerObservation.startedBeforeNavigation; probe.surfaceObserverHealthy = workerObservation.healthy; probe.unsupportedTargetsSeen = workerObservation.unsupportedTargetsSeen;
     probe.completed = true;
     return probe;
   } catch {
     probe.completed = false;
     throw diagnosticError('FREEZE_PROBE_FAILED');
+  }
+}
+// Dedicated and nested workers are observed through two independent lifetime
+// inventories. CDP catches shared/service/unknown targets that Playwright's
+// context mutation events do not cover. IDs stay in memory; evidence uses indices.
+let browserCdp, pageCdp, ownedContextId, ownedPageTargetId, observerClosingAllowed = false;
+const workerRecords = new WeakMap(), targetRecords = new Map();
+const workerObservation = { protocol: 'owned-dedicated-workers-v1', startedBeforeNavigation: false, healthy: true, observerLosses: 0, unsupportedTargetsSeen: 0, workers: [], targets: [] };
+run.workerObservation = workerObservation;
+const TARGET_FILTER = [{ type: 'browser', exclude: true }, { type: 'tab', exclude: true }, {}];
+function surfaceLost() {
+  workerObservation.healthy = false; workerObservation.observerLosses++;
+  markMutationUnknown('SURFACE_OBSERVER_LOST');
+}
+function unsupportedSurface(code = 'UNSUPPORTED_TARGET') {
+  workerObservation.unsupportedTargetsSeen++;
+  markMutationUnknown(code);
+}
+function observeDedicatedWorker(worker) {
+  if (workerRecords.has(worker)) { markMutationUnknown('WORKER_TRACKING_GAP'); return; }
+  if (workerObservation.workers.length >= 256) { markMutationUnknown('SURFACE_TRACKING_OVERFLOW'); return; }
+  const record = { index: workerObservation.workers.length, closed: false };
+  workerRecords.set(worker, record); workerObservation.workers.push(record);
+  if (!workerObservation.startedBeforeNavigation) markMutationUnknown('WORKER_TRACKING_GAP');
+  if (frozen) markMutationUnknown('WORKER_WHILE_FROZEN');
+  worker.on('close', () => { record.closed = true; });
+}
+function observeTarget(info, baseline = false, fromChange = false) {
+  if (!info || typeof info.targetId !== 'string') { surfaceLost(); return; }
+  let record = targetRecords.get(info.targetId);
+  const supportedType = ['page', 'iframe', 'worker'].includes(info.type);
+  const type = supportedType || ['shared_worker', 'service_worker'].includes(info.type) ? info.type : 'unsupported';
+  if (!record) {
+    if (fromChange && workerObservation.startedBeforeNavigation) markMutationUnknown('TARGET_TRACKING_GAP');
+    if (targetRecords.size >= 512) { markMutationUnknown('SURFACE_TRACKING_OVERFLOW'); return; }
+    record = { index: targetRecords.size, type, closed: false, owned: info.browserContextId === ownedContextId };
+    targetRecords.set(info.targetId, record); workerObservation.targets.push(record);
+    if (frozen && type !== 'page') markMutationUnknown('WORKER_WHILE_FROZEN');
+  } else if (record.closed || record.type !== type) {
+    markMutationUnknown('TARGET_TRACKING_GAP');
+  }
+  if (!supportedType) {
+    if (!record.unsupported) { record.unsupported = true; unsupportedSurface(); }
+  } else if (!record.owned || (type === 'page' && info.targetId !== ownedPageTargetId) || info.subtype) {
+    if (!record.ownershipRejected) { record.ownershipRejected = true; unsupportedSurface('TARGET_OWNERSHIP_AMBIGUOUS'); }
+  }
+  if (baseline && type !== 'page') markMutationUnknown('TARGET_TRACKING_GAP');
+}
+function observeTargetClosed(targetId) {
+  const record = targetRecords.get(targetId);
+  if (!record) { if (!observerClosingAllowed) markMutationUnknown('TARGET_TRACKING_GAP'); return; }
+  record.closed = true;
+  if (targetId === ownedPageTargetId && !observerClosingAllowed) surfaceLost();
+}
+async function startSurfaceObserver() {
+  browser.on('disconnected', () => { if (!observerClosingAllowed) surfaceLost(); });
+  context.on('close', () => { if (!observerClosingAllowed) surfaceLost(); });
+  context.on('serviceworker', () => unsupportedSurface());
+  try {
+    requireFact(page.url() === 'about:blank' && run.requests.length === 0 && page.workers().length === 0 && context.serviceWorkers().length === 0, 'Observer must start before navigation.');
+    pageCdp = await bounded(context.newCDPSession(page));
+    // This installed Playwright runtime emits CDPSession "close", not the
+    // historical "Disconnected" event (verified in its local client source).
+    pageCdp.on('close', () => { if (!observerClosingAllowed) surfaceLost(); });
+    const { targetInfo } = await bounded(pageCdp.send('Target.getTargetInfo'));
+    requireFact(targetInfo.type === 'page' && typeof targetInfo.browserContextId === 'string' && targetInfo.browserContextId && typeof targetInfo.targetId === 'string', 'Owned page target identity unavailable.');
+    ownedContextId = targetInfo.browserContextId; ownedPageTargetId = targetInfo.targetId;
+    browserCdp = await bounded(browser.newBrowserCDPSession());
+    browserCdp.on('close', () => { if (!observerClosingAllowed) surfaceLost(); });
+    browserCdp.on('Target.targetCreated', ({ targetInfo }) => observeTarget(targetInfo));
+    browserCdp.on('Target.targetInfoChanged', ({ targetInfo }) => observeTarget(targetInfo, false, true));
+    browserCdp.on('Target.targetDestroyed', ({ targetId }) => observeTargetClosed(targetId));
+    browserCdp.on('Target.targetCrashed', () => surfaceLost());
+    await bounded(browserCdp.send('Target.setDiscoverTargets', { discover: true, filter: TARGET_FILTER }));
+    const { targetInfos } = await bounded(browserCdp.send('Target.getTargets', { filter: TARGET_FILTER }));
+    for (const info of targetInfos) observeTarget(info, true);
+    requireFact(targetInfos.length === 1 && targetInfos[0].targetId === ownedPageTargetId && workerObservation.healthy && !mutationUnknown, 'Unexpected baseline browser execution surface.');
+    workerObservation.startedBeforeNavigation = true;
+  } catch {
+    surfaceLost(); throw diagnosticError('SURFACE_OBSERVER_START_FAILED');
+  }
+}
+function surfaceProof(snapshot) {
+  const targets = workerObservation.targets;
+  const dedicated = targets.filter(t => t.type === 'worker');
+  const currentIds = new Set(snapshot.map(info => info.targetId));
+  const liveIds = [...targetRecords].filter(([, record]) => !record.closed).map(([id]) => id);
+  const inventoryMatch = currentIds.size === liveIds.length && liveIds.every(id => currentIds.has(id));
+  return { protocol: workerObservation.protocol, startedBeforeNavigation: workerObservation.startedBeforeNavigation, discoveryHealthy: workerObservation.healthy, observerLosses: workerObservation.observerLosses, unsupportedTargetsSeen: workerObservation.unsupportedTargetsSeen, workersSeen: workerObservation.workers.length, workersClosed: workerObservation.workers.filter(w => w.closed).length, dedicatedTargetsSeen: dedicated.length, dedicatedTargetsClosed: dedicated.filter(t => t.closed).length, livePageWorkers: page.workers().length, liveServiceWorkers: context.serviceWorkers().length, liveDedicatedTargets: snapshot.filter(t => t.type === 'worker').length, liveSharedServiceTargets: snapshot.filter(t => ['shared_worker', 'service_worker'].includes(t.type)).length, liveIframeTargets: snapshot.filter(t => t.type === 'iframe').length, inventoryMatch };
+}
+function surfaceProofComplete(proof) {
+  return proof.startedBeforeNavigation && proof.discoveryHealthy && proof.observerLosses === 0 && proof.unsupportedTargetsSeen === 0 && proof.workersSeen === proof.workersClosed && proof.workersSeen === proof.dedicatedTargetsSeen && proof.dedicatedTargetsSeen === proof.dedicatedTargetsClosed && proof.livePageWorkers === 0 && proof.liveServiceWorkers === 0 && proof.liveDedicatedTargets === 0 && proof.liveSharedServiceTargets === 0 && proof.liveIframeTargets === 0 && proof.inventoryMatch;
+}
+async function attestFrozenSurfaces() {
+  const deadline = Date.now() + 10_000;
+  try {
+    while (Date.now() < deadline) {
+      const { targetInfos } = await bounded(browserCdp.send('Target.getTargets', { filter: TARGET_FILTER }), 5000);
+      // Snapshot discovery supplements the lifetime observer; it cannot erase a
+      // previously observed unsupported target or substitute for a missing event.
+      for (const info of targetInfos) {
+        if (!targetRecords.has(info.targetId)) markMutationUnknown('TARGET_TRACKING_GAP');
+        observeTarget(info);
+      }
+      const proof = surfaceProof(targetInfos); run.lastSurfaceProof = proof;
+      if (!workerObservation.healthy || workerObservation.unsupportedTargetsSeen || mutationUnknown) throw diagnosticError('SURFACE_FREEZE_FAILED');
+      if (surfaceProofComplete(proof)) return proof;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    markMutationUnknown('SURFACE_INVENTORY_MISMATCH');
+    throw diagnosticError('SURFACE_FREEZE_FAILED');
+  } catch (error) {
+    if (diagnosticErrors.get(error) !== 'SURFACE_FREEZE_FAILED') surfaceLost();
+    throw diagnosticError('SURFACE_FREEZE_FAILED');
   }
 }
 let recoveryWrite = Promise.resolve();
@@ -145,6 +275,7 @@ async function freezeOwnedPage() {
   frozen = true;
   const parked = freezeProbe('after-navigation');
   requireFact(parked.pageIsAboutBlank && parked.dedicatedWorkerCount === 0 && parked.serviceWorkerCount === 0, 'Owned browser work was not frozen.', 'FREEZE_NOT_QUIET');
+  run.surfaceFreezeProof = await attestFrozenSurfaces();
   const drained = await drain(10_000, true);
   freezeProbe(drained ? 'after-observer-drain' : 'observer-drain-failed');
   requireFact(drained, 'Observers or non-bootstrap mutations did not drain after freeze.', 'FREEZE_OBSERVER_DRAIN_FAILED');
@@ -169,7 +300,7 @@ async function reconcileStopped(phase) {
   const stopBytes = await readFile(path.join(evidence, `recovery-stop-${phase}.json`));
   const stop = JSON.parse(stopBytes);
   requireFact(stop.status === 'stopped-attested' && stop.revision === state.revision && stop.pid === state.pid && stop.started === state.started && stop.postgres.otherSessions === 0 && stop.postgres.dataDirectory === database.attestation.dataDirectory, 'Stopped readback attestation mismatch.');
-  const proof = { status: 'verified-while-stopped', phase, revision: state.revision, stopSha256: sha256(stopBytes), assertions: phase === 'current' ? 'original-owner-grant-baseline' : 'accepted-recovery-lineage-and-reload', clerkUserId: actor.userId, actorId: run.actorId, workspaceId: run.workspaceId, freeze: run.freeze, database, requests: run.requests.map(r => ({ ...r })), limitation: 'Unobserved bootstrap delivery and individual writes are not proven.' };
+  const proof = { status: 'verified-while-stopped', phase, revision: state.revision, stopSha256: sha256(stopBytes), assertions: phase === 'current' ? 'original-owner-grant-baseline' : 'accepted-recovery-lineage-and-reload', clerkUserId: actor.userId, actorId: run.actorId, workspaceId: run.workspaceId, freeze: run.freeze, surfaceObserver: run.surfaceFreezeProof, database, requests: run.requests.map(r => ({ ...r })), limitation: 'Unobserved bootstrap delivery and individual writes are not proven.' };
   const proofPath = path.join(evidence, `recovery-state-${phase}.json`);
   await privateJson(proofPath, proof);
   const proofHash = sha256(await readFile(proofPath));
@@ -342,10 +473,10 @@ try {
   fixtureProvisioningUnknown = false;
   process.env.CLERK_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   const { clerkSetup, setupClerkTestingToken } = require('@clerk/testing/playwright'); await bounded(clerkSetup());
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: await recoveryChromiumArgs() });
   context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 1000 } }); page = await context.newPage(); page.setDefaultTimeout(30_000);
   context.on('page', observedPage => { markMutationUnknown('UNEXPECTED_PAGE_EVENT', null, observedPage === page); });
-  page.on('worker', () => { markMutationUnknown('UNEXPECTED_WORKER_EVENT'); });
+  page.on('worker', observeDedicatedWorker);
   context.on('request', req => {
     const u = new URL(req.url());
     if (u.origin !== state.url || ['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return;
@@ -392,6 +523,8 @@ try {
     if (!bootstrapCommitObserved(e) && !unobservedBootstrap(e)) { e.state = 'unknown'; markMutationUnknown('TRANSPORT_FAILURE', e); }
     persistRequestLedger();
   });
+  failureStage = 'start-owned-browser-surface-observer';
+  await startSurfaceObserver();
   failureStage = 'real-clerk-test-sign-in';
   await signIn({ email, password, organizationName: orgName, setupClerkTestingToken });
   failureStage = 'ui-workspace-creation';
@@ -468,7 +601,12 @@ try {
     try { await reconcileStopped('final'); stoppedVerified = true; run.cleanup.finalAttestation = 'stopped-state-verified'; }
     catch (error) { run.status = 'failed'; run.failedStage = 'final-stop-and-state-proof'; run.error = safeError(error); run.cleanup.finalAttestation = 'failed-preserved'; }
   }
+  // Only a verified, frozen, stopped final state permits expected observer
+  // shutdown. Any earlier disconnect remains sticky and cannot authorize cleanup.
+  observerClosingAllowed = stoppedVerified && !mutationUnknown && workerObservation.healthy && surfaceProofComplete(run.surfaceFreezeProof);
   if (context) await bounded(context.close(), 10_000).catch(() => { markMutationUnknown('CONTEXT_CLOSE_FAILED'); });
+  if (pageCdp) await bounded(pageCdp.detach(), 5000).catch(() => { if (!observerClosingAllowed) surfaceLost(); });
+  if (browserCdp) await bounded(browserCdp.detach(), 5000).catch(() => { if (!observerClosingAllowed) surfaceLost(); });
   if (browser) await bounded(browser.close(), 10_000).catch(() => { markMutationUnknown('BROWSER_CLOSE_FAILED'); });
   const drained = await drain();
   const unknown = fixtureProvisioningUnknown || lifecycleUnknown || mutationUnknown || !drained || run.requests.some(r => !requestResolved(r));

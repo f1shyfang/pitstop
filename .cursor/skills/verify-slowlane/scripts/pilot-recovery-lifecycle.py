@@ -147,6 +147,16 @@ def validate_recorded_proof(proof, state, label):
     assert proof['status'] == 'verified-while-stopped' and proof['phase'] == label and proof['revision'] == state['revision']
     assert proof['assertions'] == ('original-owner-grant-baseline' if label == 'current' else 'accepted-recovery-lineage-and-reload')
     assert proof['freeze'] == {'page': 'about:blank', 'contexts': 1, 'pages': 1, 'dedicatedWorkers': 0, 'serviceWorkers': 0}
+    surfaces = proof['surfaceObserver']
+    assert surfaces['protocol'] == 'owned-dedicated-workers-v1'
+    assert surfaces['startedBeforeNavigation'] is True and surfaces['discoveryHealthy'] is True
+    counters = ('observerLosses', 'unsupportedTargetsSeen', 'workersSeen', 'workersClosed', 'dedicatedTargetsSeen', 'dedicatedTargetsClosed', 'livePageWorkers', 'liveServiceWorkers', 'liveDedicatedTargets', 'liveSharedServiceTargets', 'liveIframeTargets')
+    assert all(type(surfaces[name]) is int and surfaces[name] >= 0 for name in counters)
+    assert surfaces['observerLosses'] == 0 and surfaces['unsupportedTargetsSeen'] == 0
+    assert 0 <= surfaces['workersSeen'] <= 256
+    assert surfaces['workersSeen'] == surfaces['workersClosed'] == surfaces['dedicatedTargetsSeen'] == surfaces['dedicatedTargetsClosed']
+    assert all(surfaces[name] == 0 for name in ('livePageWorkers', 'liveServiceWorkers', 'liveDedicatedTargets', 'liveSharedServiceTargets', 'liveIframeTargets'))
+    assert surfaces['inventoryMatch'] is True
     requests = proof['requests']
     for entry in requests:
         assert entry.get('dispatchObserved') is True and entry['origin'] == state['url'] and not entry.get('invalidIntent')
