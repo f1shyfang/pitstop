@@ -47,12 +47,12 @@ try {
     ["Log in", "/sign-in"],
     ["I already have an account", "/sign-in"],
     ["Get started", "/sign-up"],
-    ["Start with Relay", "/sign-up"],
+    ["Start with Guido", "/sign-up"],
   ]) {
     await page.goto(manifest.url, { waitUntil: "domcontentloaded" });
     await page
       .getByRole("heading", {
-        name: "Make room for the work that moves you forward.",
+        name: "Every good marketing campaign needs a pitstop",
         exact: true,
       })
       .waitFor();

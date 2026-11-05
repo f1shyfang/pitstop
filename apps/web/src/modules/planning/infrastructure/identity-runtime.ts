@@ -1469,7 +1469,7 @@ export function createPlanningIdentityPorts(): PlanningHttpPorts {
           )
             throw new PlanningError(
               "INVALID_INPUT",
-              "Relay policy place is invalid.",
+              "Guido policy place is invalid.",
               422,
             );
           assertFields(body, ["expectedVersion", "enabled", "dailyLimit"]);

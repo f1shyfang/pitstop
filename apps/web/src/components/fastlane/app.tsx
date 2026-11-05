@@ -28,7 +28,15 @@ import { Extras } from "./extras";
 import { Settings } from "./settings";
 import { Strategy } from "./strategy";
 import { Studio } from "./studio";
-import { Button, Icon, Logo, Modal, PageHeader, useStored } from "./ui";
+import {
+  Button,
+  GuidoAvatar,
+  Icon,
+  Logo,
+  Modal,
+  PageHeader,
+  useStored,
+} from "./ui";
 
 const toastScope = (state: WorkspaceState) =>
   JSON.stringify([
@@ -38,7 +46,7 @@ const toastScope = (state: WorkspaceState) =>
     state.generation,
   ]);
 
-export default function Slowlane() {
+export default function Pitstop() {
   const path = usePathname();
   const identity = useWorkspace();
   const [dark, setDark] = useStored("dark", false);
@@ -46,11 +54,11 @@ export default function Slowlane() {
   const [menu, setMenu] = useState("");
   const [storedChatTitle, setChatTitle] = useStored(
     "chatTitle",
-    "Welcome to the new Slowlane",
+    "Welcome to the new Pitstop",
   );
   const chatTitle =
     storedChatTitle === "Welcome to the new Fastlane"
-      ? "Welcome to the new Slowlane"
+      ? "Welcome to the new Pitstop"
       : storedChatTitle;
   const [mobile, setMobile] = useState(false);
   const [toast, setToast] = useState<{
@@ -79,7 +87,7 @@ export default function Slowlane() {
     setMenu("");
     setMobile(false);
     document.getElementById("v2-main")?.scrollTo(0, 0);
-    document.title = `${path === "/" || path === "/home" ? "Home" : path.split("/").filter(Boolean).pop()?.replaceAll("-", " ") || "Home"} · Slowlane`;
+    document.title = `${path === "/" || path === "/home" ? "Home" : path.split("/").filter(Boolean).pop()?.replaceAll("-", " ") || "Home"} · Pitstop`;
   }, [path]);
   useEffect(() => {
     if (previousToastScope.current === visibleToastScope) return;
@@ -206,12 +214,12 @@ export default function Slowlane() {
         </nav>
         <Link className="new-chat" href="/home/new">
           <span className="plus-key">
-            <Icon name="plus" size={17} />
+            <GuidoAvatar size={30} />
           </span>
           <span>
             Start a chat with
             <br />
-            Relay
+            Guido
           </span>
         </Link>
         <div className="recent">
@@ -224,12 +232,12 @@ export default function Slowlane() {
                 : chatTitle}{" "}
               <time className="matrix">10:11p</time>
             </span>
-            <p>Hi Michael, I&apos;m Relay. Wel...</p>
+            <p>Hi Michael, I&apos;m Guido. Wel...</p>
           </Link>
           <button
             className="recent-more"
             type="button"
-            aria-label="More for Welcome to the new Slowlane"
+            aria-label="More for Welcome to the new Pitstop"
             onClick={() => setMenu(menu === "thread" ? "" : "thread")}
           >
             ···
@@ -320,7 +328,7 @@ export default function Slowlane() {
           path === "/home/new" ? (
           <section className="section-space">
             <h1>Set up your workspace</h1>
-            <p>Create a workspace to start chatting with Relay.</p>
+            <p>Create a workspace to start chatting with Guido.</p>
             <IdentityWorkspaces
               key={identity.actor.id}
               notify={notify}
@@ -580,7 +588,7 @@ function Home({
               {new Date().toLocaleDateString()} · {workspace}
             </small>
           </div>
-          <Button href="/home/new">Ask Relay</Button>
+          <Button href="/home/new">Ask Guido</Button>
           <ThemeSwitch dark={dark} setDark={setDark} />
         </div>
       </header>
@@ -825,7 +833,7 @@ export function Composer({
       )}
       <div className="message-input">
         <textarea
-          aria-label="Message Relay"
+          aria-label="Message Guido"
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           onKeyDown={(event) => {
@@ -842,8 +850,8 @@ export function Composer({
           maxLength={16000}
           placeholder={
             large
-              ? "Write a message for Relay"
-              : "Ask Relay about your strategy or campaign"
+              ? "Write a message for Guido"
+              : "Ask Guido about your strategy or campaign"
           }
         />
         {!large && (
@@ -1082,10 +1090,10 @@ function Thread({ threadId }: { threadId: string | null }) {
         )}
         {!messages.length ? (
           <div className="chat-welcome">
-            <Logo />
+            <GuidoAvatar size={72} />
             <h2>What should we work on?</h2>
             <p>
-              Send a message to start a workspace Relay chat. Previous
+              Send a message to start a workspace Guido chat. Previous
               local-only chats are not imported.
             </p>
             <div className="thread-links">
@@ -1121,7 +1129,14 @@ function Thread({ threadId }: { threadId: string | null }) {
               key={message.id}
             >
               <span className="senna-message-label">
-                {message.role === "assistant" ? "Relay" : "You"}
+                {message.role === "assistant" ? (
+                  <>
+                    {" "}
+                    <GuidoAvatar /> Guido
+                  </>
+                ) : (
+                  "You"
+                )}
                 {message.intent !== "general" ? ` · ${message.intent}` : ""}
               </span>
               <p>{message.text}</p>

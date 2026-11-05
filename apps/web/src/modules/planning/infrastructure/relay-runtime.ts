@@ -32,7 +32,7 @@ export function normalizeRelayDriverRows<T>(result: unknown): T[] {
     return result.rows as T[];
   }
   throw new TypeError(
-    "Planning Relay database driver returned an unsupported result shape.",
+    "Planning Guido database driver returned an unsupported result shape.",
   );
 }
 

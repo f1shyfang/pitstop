@@ -53,7 +53,7 @@ export function RelayUsage({ busy }: { busy: boolean }) {
   if (snapshot.error && !snapshot.usage)
     return (
       <p className="keyboard-hint" role="status">
-        Relay usage unavailable. Your allowance is still enforced.
+        Guido usage unavailable. Your allowance is still enforced.
       </p>
     );
   const usage = snapshot.usage;
@@ -67,7 +67,7 @@ export function RelayUsage({ busy }: { busy: boolean }) {
     <div>
       {snapshot.error && (
         <p className="keyboard-hint" role="status">
-          Relay usage unavailable. Showing the last known status; your allowance
+          Guido usage unavailable. Showing the last known status; your allowance
           is still enforced.
         </p>
       )}
@@ -92,7 +92,7 @@ export function RelayUsage({ busy }: { busy: boolean }) {
           <p>
             {pricing.status === "review_required"
               ? "An administrator must review the pricing change. Automatic checks cannot approve higher prices or changed billing terms."
-              : `Relay retries automatically${pricing.nextCheckAt ? ` after ${new Date(pricing.nextCheckAt).toLocaleString()}` : " when the next check is due"}. This warning clears after successful verification; status updates every minute while Relay is idle.`}
+              : `Guido retries automatically${pricing.nextCheckAt ? ` after ${new Date(pricing.nextCheckAt).toLocaleString()}` : " when the next check is due"}. This warning clears after successful verification; status updates every minute while Guido is idle.`}
           </p>
           <p>The US$5.00 cap and low-cost models stay fixed.</p>
         </div>
@@ -106,7 +106,7 @@ export function RelayUsage({ busy }: { busy: boolean }) {
         <p>
           Shared {usage.workspaceName} allowance · {usage.used} calls used. A
           response can use up to 3 calls. Reusing earlier sources can use up to
-          2. This allowance does not reset automatically. Relay stops at the
+          2. This allowance does not reset automatically. Guido stops at the
           cap. Checking usage and reopening saved answers use no AI calls.
         </p>
         {money && (
@@ -126,7 +126,7 @@ export function RelayUsage({ busy }: { busy: boolean }) {
         )}
         {money && money.remainingMicrousd < money.minimumRequestMicrousd && (
           <p role="status">
-            Dollar budget too low for another request. Relay will stop before
+            Dollar budget too low for another request. Guido will stop before
             contacting the model.
           </p>
         )}

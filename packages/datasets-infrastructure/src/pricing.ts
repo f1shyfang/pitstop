@@ -240,7 +240,7 @@ export async function ensurePricing(db: Database) {
     throw new DatasetError(
       "AI_PRICING_UNVERIFIED",
       503,
-      "Relay cannot verify current model pricing. Paid requests are paused until pricing is verified.",
+      "Guido cannot verify current model pricing. Paid requests are paused until pricing is verified.",
     );
   return status;
 }

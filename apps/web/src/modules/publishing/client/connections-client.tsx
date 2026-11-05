@@ -154,7 +154,7 @@ export function ConnectionsClient({
   return (
     <>
       <section className="surface section-space">
-        <h2 className="label">Where Relay posts</h2>
+        <h2 className="label">Where Guido posts</h2>
         {status === "loading" && (
           <p className="muted" role="status">
             Loading connected accounts…

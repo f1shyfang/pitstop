@@ -119,7 +119,7 @@ export function validateRelayPolicy(input: Record<string, unknown>): {
   )
     throw new PlanningError(
       "INVALID_INPUT",
-      "Unknown Relay policy field.",
+      "Unknown Guido policy field.",
       422,
     );
   if (typeof input.enabled !== "boolean")

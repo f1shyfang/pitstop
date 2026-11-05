@@ -11,7 +11,7 @@ import {
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceProvider } from "@/components/providers/workspace-provider";
-import Slowlane from "./app";
+import Pitstop from "./app";
 
 const fixture = vi.hoisted(() => ({
   path: "/settings/account",
@@ -140,7 +140,7 @@ describe("mounted identity shell signout recovery", () => {
 
     render(
       <WorkspaceProvider>
-        <Slowlane />
+        <Pitstop />
       </WorkspaceProvider>,
     );
     await screen.findByText("Ari Account");
@@ -189,7 +189,7 @@ describe("mounted identity shell signout recovery", () => {
     );
     render(
       <WorkspaceProvider>
-        <Slowlane />
+        <Pitstop />
       </WorkspaceProvider>,
     );
     await screen.findByText("Ari Account");

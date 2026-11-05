@@ -13,7 +13,7 @@ function requireGateway(fetcher?: typeof fetch) {
   return gateway;
 }
 
-describe("configurable Relay gateway contract", () => {
+describe("configurable Guido gateway contract", () => {
   it("is unavailable until a configured HTTPS endpoint, credential and model exist", () => {
     expect(createRelayGateway(undefined)).toBeNull();
     expect(() =>
