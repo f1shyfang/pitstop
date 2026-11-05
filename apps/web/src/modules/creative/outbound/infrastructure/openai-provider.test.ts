@@ -181,7 +181,7 @@ describe("outbound strict provider boundary", () => {
       "one or two short, complete, natural English sentences",
     );
     expect(dispatched.system).toContain(
-      "one concrete supplied professional role or function",
+      "one concrete confirmed recipient work or activity fact",
     );
     expect(dispatched.system).toContain(
       'A company name or generic "your role" or "your work" alone is not a recipient anchor',
@@ -190,7 +190,7 @@ describe("outbound strict provider boundary", () => {
       "without assuming any recipient need, pain, interest, use, fit, or situation",
     );
     expect(dispatched.system).toContain(
-      "integrate the offer, anchor, and ask in one question",
+      "ask that permission directly with its action verb",
     );
     expect(dispatched.system).toContain(
       "aiming for at most 140 Unicode code points",
@@ -201,11 +201,11 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v16:9dbf9a0a730d68553679c594716c734d",
+      "outbound-grounded-en-v17:d3dadb16b3765f58cdbe10d7bd77bc4c",
     );
-    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v16");
+    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v17");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v9:8f91370c0b06ded2dc2bc989933db285",
+      "outbound-semantic-en-v9:e00ce734c63d8090a4de0f42a3785a1f",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -290,7 +290,7 @@ describe("outbound strict provider boundary", () => {
       "Keep non-example calls to action intact",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v16:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v17:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
