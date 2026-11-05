@@ -157,6 +157,9 @@ export const intelligenceEvidenceRevisions = pgTable(
     workspaceId: tenantId(),
     evidenceId: uuid("evidence_id").notNull(),
     revision: integer("revision").notNull(),
+    // Nullable only for historical revisions with unclassifiable provenance.
+    // Canonical SQL requires an explicit, immutable class on new revisions.
+    sourceClass: varchar("source_class", { length: 24 }),
     excerpt: varchar("excerpt", { length: 10000 }),
     payload: jsonb("payload").$type<Record<string, unknown> | null>(),
     referenceUrl: varchar("reference_url", { length: 2048 }),
@@ -183,6 +186,10 @@ export const intelligenceEvidenceRevisions = pgTable(
       sql`${t.payload} is null or octet_length(${t.payload}::text)<=65536`,
     ),
     check("intelligence_revision_version_ck", sql`${t.revision}>0`),
+    check(
+      "intelligence_revision_source_class_ck",
+      sql`${t.sourceClass} IS NULL OR ${t.sourceClass} IN ('manual_review','manual_observation','discovered_source','competitor_ad')`,
+    ),
     check(
       "intelligence_revision_origin_ck",
       sql`${t.origin} in ('manual','provider')`,
@@ -265,6 +272,9 @@ export const intelligenceResearchJobs = pgTable(
       .notNull()
       .references(() => users.id),
     type: varchar("type", { length: 32 }).notNull(),
+    accountingProtocol: varchar("accounting_protocol", { length: 32 })
+      .default("legacy")
+      .notNull(),
     scopeHash: varchar("scope_hash", { length: 128 }).notNull(),
     inputRefs: jsonb("input_refs")
       .$type<Array<Record<string, unknown>>>()
@@ -297,6 +307,14 @@ export const intelligenceResearchJobs = pgTable(
     check(
       "intelligence_jobs_type_ck",
       sql`${t.type} in ('competitor_ads','customer_analysis','trends','customer_sources','trend_sources')`,
+    ),
+    check(
+      "intelligence_jobs_accounting_protocol_ck",
+      sql`${t.accountingProtocol} IN ('legacy','pilot_research_v1')`,
+    ),
+    check(
+      "intelligence_jobs_pilot_intent_ck",
+      sql`${t.accountingProtocol}<>'pilot_research_v1' OR (${t.generation}>0 AND ${t.configRevision} ~ '^[0-9a-f]{64}$')`,
     ),
     check(
       "intelligence_jobs_state_ck",
