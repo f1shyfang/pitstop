@@ -11,7 +11,7 @@ Current candidate is generatorv15 with semantic reviewerv8. The 1ca27eb0 cohort 
 - Both models: `gpt-5.4-2026-03-05`; settings `outbound-bounded-no-tools-v4`, low reasoning.
 - Frozen manifest file SHA: `8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58`.
 
-**Not yet ready to merge. Release attestation remains false.** Fresh targeted generation and positive/negative reviewer controls precede the complete180-generation/540-text,120-validation, all-proof gate and fresh independent grading of every candidate. Final-head CI also gates normal merge. Earlier cohorts and bounded diagnostics never substitute for full acceptance. Models, rubric, fixtures, grading settings and thresholds stay frozen.
+**Not yet ready to merge. Release attestation remains false.** V15 bounded qualification passed18 final grades and mixed reviewer controls. The fresh2296e230 run completed180 generation operations/540 texts,70 context proofs and94 matching validation/cache trials, then stopped on a provider timeout with one expired attempt and no response ID. No full grading began; exact incomplete evidence is retained under v15-provider-timeout-nov5. A new complete180-generation/540-text,120-validation, all-proof gate and fresh independent grading of every candidate remain required. Final-head CI also gates normal merge. Earlier cohorts and bounded diagnostics never substitute for full acceptance. Models, rubric, fixtures, grading settings and thresholds stay frozen.
 
 ## Completed verification
 
