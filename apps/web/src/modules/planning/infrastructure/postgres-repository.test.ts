@@ -13,11 +13,19 @@ import { PlanningPostgresRepository } from "./postgres-repository";
 
 const databases = setupPgliteTestPool();
 
+// Empty sidecar shape for legacy Planning-only fixtures; canonical0024 guards
+// and populated consumer behavior are verified separately in the native suite.
+async function applyResearchUseFixture(db: PGlite) {
+  await db.exec(`CREATE TABLE IF NOT EXISTS intelligence_workspace_state(workspace_id uuid PRIMARY KEY,generation integer NOT NULL DEFAULT 1);
+    CREATE TABLE IF NOT EXISTS planning_campaign_research_uses(workspace_id uuid,campaign_id uuid,version integer,is_current boolean,state text,source_generation integer,invalidated_generation integer);`);
+}
+
 async function applyPlanningSchema(db: PGlite) {
   await db.exec("SET TIME ZONE 'UTC'");
   await db.exec(
     await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
   );
+  await applyResearchUseFixture(db);
   await db.exec(`
     ALTER TABLE planning_briefs
       ADD COLUMN brand_snapshot jsonb,
@@ -200,6 +208,13 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
       } as BrandConsumerSnapshotV2;
       const captureBrandSnapshot = vi.fn(async () => captured);
       const service = createCampaignReviewService({
+        lockResearchPrefix: vi.fn(async () => {}),
+        prepareResearchReview: vi.fn(async () => ({
+          researchEpoch: 0,
+          selectedUseVersion: null,
+        })),
+        persistResearchReview: vi.fn(async () => {}),
+        verifyResearchReview: vi.fn(async () => true),
         createVerifiedSnapshot: vi.fn(async () => briefSnapshot),
         verifyApproval: vi.fn(async () => "allowed" as const),
         captureBrandSnapshot,
@@ -561,6 +576,7 @@ describe("PlanningPostgresRepository with embedded PostgreSQL", () => {
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
+      await applyResearchUseFixture(db);
       const workspaceId = "10000000-0000-4000-8000-000000000001";
       const actorId = "20000000-0000-4000-8000-000000000001";
       const audienceId = "60000000-0000-4000-8000-000000000001";
@@ -797,6 +813,7 @@ describe("Planning campaign organic account references", () => {
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
+      await applyResearchUseFixture(db);
       const workspaceId = "10000000-0000-4000-8000-000000000021";
       const actorId = "20000000-0000-4000-8000-000000000021";
       const repo = new PlanningPostgresRepository({
@@ -959,6 +976,7 @@ describe("Planning campaign organic account references", () => {
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
+      await applyResearchUseFixture(db);
       const workspaceId = "10000000-0000-4000-8000-000000000022";
       const actorId = "20000000-0000-4000-8000-000000000022";
       const repo = new PlanningPostgresRepository({
@@ -1074,6 +1092,7 @@ describe("Planning campaign organic account references", () => {
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
+      await applyResearchUseFixture(db);
       const workspaceId = "10000000-0000-4000-8000-000000000023";
       const actorId = "20000000-0000-4000-8000-000000000023";
       const repo = new PlanningPostgresRepository({
@@ -1137,6 +1156,7 @@ describe("Planning campaign organic account references", () => {
       await db.exec(
         await readFile(`${process.cwd()}/drizzle/0005_planning.sql`, "utf8"),
       );
+      await applyResearchUseFixture(db);
       await db.exec(
         "CREATE TABLE test_campaign_audit (campaign_id uuid NOT NULL)",
       );

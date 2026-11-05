@@ -27,6 +27,7 @@ import {
   type AppTxExecutor,
   IntelligenceRepository,
 } from "./drizzle-repository";
+import type { deliverPlanningInvalidation } from "./planning-invalidation-coordinator";
 import { researchProviderConfigRevision } from "./provider-config";
 import { readCompetitorAds } from "./providers/meta-ad-library";
 import type { ProviderResult } from "./providers/shared";
@@ -46,22 +47,6 @@ function getBillingPort(): IntelligenceBillingPort | null {
 }
 function getPrivacyConsumer(): IntelligenceInvalidationConsumer | null {
   return null;
-}
-
-function auditInvalidation(
-  tx: AppTxExecutor,
-  workspaceId: string,
-  eventId: string,
-) {
-  return appendAudit(tx as AppTx, {
-    workspaceId: workspaceId as never,
-    actorUserId: null,
-    actorKind: "system",
-    action: "intelligence.research.invalidation_delivered",
-    targetType: "invalidation_event",
-    targetId: eventId,
-    metadata: { outcome: "delivered" },
-  });
 }
 
 function audit(
@@ -139,6 +124,7 @@ export function runIntelligenceWorkerWithCapabilityForTests(
   overrides: {
     billing: IntelligenceBillingPort;
     schedulerEnabled: boolean;
+    planningInvalidation?: typeof deliverPlanningInvalidation;
     providerPorts: ResearchProviderPorts;
   },
 ): Promise<WorkerResult> {
@@ -151,6 +137,7 @@ function runWithCapability(
   overrides?: {
     billing?: IntelligenceBillingPort;
     schedulerEnabled?: boolean;
+    planningInvalidation?: typeof deliverPlanningInvalidation;
     providerPorts?: ResearchProviderPorts;
   },
 ): Promise<WorkerResult> {
@@ -246,56 +233,16 @@ function runWithCapability(
         });
 
         let outboxDelivered = 0;
-        if (consumer) {
-          const lifecycle = createResearchWorker({
-            billing: billing as IntelligenceBillingPort,
-            consumers: consumer,
-            providerPorts: {
-              async discover() {
-                throw new IntelligenceError(
-                  "unavailable",
-                  "provider_not_configured",
-                );
-              },
-            },
-          });
+        // Explicit private composition only; default readiness remains unbound.
+        if (overrides?.planningInvalidation) {
           for (const event of outbox) {
             if (options.signal.aborted || Date.now() >= options.deadline) break;
-            const acknowledged = await withServiceWorkspaceMutation(
-              capability,
-              {
+            if (event.destination !== "planning") continue;
+            const acknowledged = await getDb().transaction((tx) =>
+              overrides.planningInvalidation!(tx, capability, {
                 workspaceId: event.workspace_id,
-                initiatorUserId: event.owner_user_id,
-              },
-              "owner",
-              async (tx) =>
-                lifecycle.deliverAndAcknowledge({
-                  tx: tx as unknown as AppTxExecutor,
-                  event: {
-                    id: event.id,
-                    workspaceId: event.workspace_id,
-                    generation: event.generation,
-                    eventType: event.event_type,
-                    evidenceId: event.evidence_id,
-                    insightId: event.insight_id,
-                    destination: event.destination,
-                  },
-                  acknowledge: async (receipt) => {
-                    const acked = await repository.acknowledgeInvalidation(
-                      tx as unknown as AppTxExecutor,
-                      event.workspace_id,
-                      event.id,
-                      receipt,
-                    );
-                    if (acked)
-                      await auditInvalidation(
-                        tx as unknown as AppTxExecutor,
-                        event.workspace_id,
-                        event.id,
-                      );
-                    return acked;
-                  },
-                }),
+                eventId: event.id,
+              }),
             );
             if (acknowledged) outboxDelivered++;
           }

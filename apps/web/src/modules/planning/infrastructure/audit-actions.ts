@@ -10,6 +10,7 @@ export function ensurePlanningAuditActionsRegistered(): void {
       targetType: "objective",
       metadata: { fields: { kind: "fields", values: ["text"] } },
     },
+    "campaign.research_changed": { targetType: "campaign", metadata: {} },
     "campaign.created": { targetType: "campaign", metadata: {} },
     "audience.created": { targetType: "audience", metadata: {} },
     "audience.archived": { targetType: "audience", metadata: {} },
