@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -23,20 +23,37 @@ import {
   grantPilotWorkspaceInTransaction,
   installPilotPolicyInTransaction,
 } from "@/modules/billing/infrastructure/pilot-repository";
+import { BrandService } from "@/modules/brand/application/brand-service";
+import { DrizzleBrandRepository } from "@/modules/brand/infrastructure/drizzle-brand-repository";
+import { brandMediaLinks } from "@/modules/brand/infrastructure/media-schema";
+import {
+  brandCommandReceipts,
+  brandProducts,
+  brandProfiles,
+  brandPromotions,
+  brandRules,
+} from "@/modules/brand/infrastructure/schema";
+import {
+  installBrandCompositionForTests,
+  resetBrandCompositionForTests,
+} from "@/modules/brand/presentation/runtime";
 import {
   PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
   recordPilotOwnerEnrollmentIntentInTransaction,
 } from "@/modules/identity/application/pilot-enrollment";
 import { PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION } from "@/modules/identity/application/pilot-recovery";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
+import type { GeneratedOutputStoragePort } from "../application/generated-output-storage";
 import {
   createGenerationRunner,
   createGenerationService,
+  type GenerationReferenceImagePort,
 } from "../application/generation-jobs";
 import type { PrivateObjectStoragePort } from "../application/media-service";
 import type { CreativeTransaction } from "../domain/contracts";
 import { createAppCreativeSql } from "./app-creative-sql";
 import { appendCreativeAudit } from "./audit";
+import { createBrandReferenceImageMaterializer } from "./brand-reference-image-materializer";
 import { creativeSqlRows, creativeSqlStatement } from "./drizzle-sql-bridge";
 import { appendCreativeGenerationReceipt } from "./generated-output-terminal-evidence";
 import { createPostgresGenerationAccess } from "./generation-access";
@@ -44,11 +61,23 @@ import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createGenerationTerminalRuntime } from "./generation-terminal-runtime";
 import { createS3GeneratedOutputStorage } from "./media/generated-output-storage";
 import { createCreativePilotStorageOpeningCollector } from "./media/pilot-storage-opening";
+import { createR2GeneratedOutputStorage } from "./media/r2-generated-output-storage";
 import { createPrivateOutputMaterializer } from "./output-materializer";
 import { createPostgresGenerationRepository } from "./postgres-generation-repository";
+import type { GenerationProvider } from "./providers/contracts";
+import {
+  OPENAI_BRAND_IMAGE_MODEL_KEY,
+  OPENAI_BRAND_IMAGE_MODEL_VERSION,
+  OPENAI_BRAND_IMAGE_RESPONSES_MODEL,
+} from "./providers/openai-brand-image-reference";
+import { OpenAIGenerationProvider } from "./providers/openai-provider";
 import { ReplicateGenerationProvider } from "./providers/replicate-provider";
 
 const syntheticModelVersion = "c".repeat(64);
+const nativeBrandReferenceBytes = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE2kAAAAASUVORK5CYII=",
+  "base64",
+);
 
 const bound = vi.hoisted(() => ({ database: undefined as AppDb | undefined }));
 vi.mock("server-only", () => ({}));
@@ -150,6 +179,19 @@ describe.skipIf(!target)(
         await client.unsafe(sql);
       }
       bound.database = drizzle(client, { schema }) as unknown as AppDb;
+      const brandDb = drizzle(client, {
+        schema: {
+          brandCommandReceipts,
+          brandProducts,
+          brandProfiles,
+          brandPromotions,
+          brandRules,
+          brandMediaLinks,
+        },
+      });
+      installBrandCompositionForTests({
+        service: new BrandService(new DrizzleBrandRepository(brandDb as never)),
+      } as never);
       await bound.database.transaction((tx) =>
         installPilotPolicyInTransaction(tx),
       );
@@ -166,13 +208,17 @@ describe.skipIf(!target)(
           await client.unsafe(`DROP SCHEMA ${namespace} CASCADE`);
       } finally {
         bound.database = undefined;
+        resetBrandCompositionForTests();
         await client?.end({ timeout: 5 });
         vi.unstubAllEnvs();
       }
     });
 
     async function fixture(
-      options: { recoverCompetitors?: boolean | "after-commit-revoked" } = {},
+      options: {
+        recoverCompetitors?: boolean | "after-commit-revoked";
+        brandReferenceImage?: boolean;
+      } = {},
     ) {
       if (!client || !bound.database)
         throw new Error("Owned native database is missing");
@@ -189,6 +235,38 @@ describe.skipIf(!target)(
         await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${id},'Owned terminal test',${actor.userId})`;
         await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${id},${actor.userId})`;
       });
+      let brandReferenceAssetId: string | undefined;
+      if (options.brandReferenceImage) {
+        brandReferenceAssetId = randomUUID();
+        const checksum = createHash("sha256")
+          .update(nativeBrandReferenceBytes)
+          .digest("hex");
+        const [profile] = await connection`
+          INSERT INTO brand_profiles(workspace_id,revision,fields)
+          VALUES(${id},1,${JSON.stringify({
+            name: {
+              value: "Terminal Acme",
+              provenance: { source: "user", actorId: actor.userId },
+            },
+          })}::jsonb)
+          RETURNING id`;
+        await connection`
+          INSERT INTO creative_media(
+            id,workspace_id,created_by,object_key,storage_version,context,
+            declared_bytes,byte_size,mime,checksum_sha256,width,height,status,
+            upload_state,quota_state,expires_at
+          ) VALUES(
+            ${brandReferenceAssetId},${id},${actor.userId},
+            ${`fixture/private/${brandReferenceAssetId}`},'native-brand-reference-v1',
+            'custom',${nativeBrandReferenceBytes.byteLength},
+            ${nativeBrandReferenceBytes.byteLength},'image/png',${checksum},1,1,
+            'ready','complete','committed',now()+interval '1 day'
+          )`;
+        await connection`
+          INSERT INTO brand_media_links(
+            workspace_id,profile_id,asset_id,asset_version,usage,ordinal
+          ) VALUES(${id},${profile.id},${brandReferenceAssetId},'1','general_photo',0)`;
+      }
       await database.transaction(async (tx) => {
         const enrollment = await beginPilotEnrollmentInTransaction(tx, actor);
         const context = await requireWorkspaceInTransaction(
@@ -273,18 +351,41 @@ describe.skipIf(!target)(
         billingOptions: { identity: identity.consumer },
       });
       const appSql = createAppCreativeSql();
+      const referenceCapability = serviceCapabilityForCli("creative.jobs.run");
+      const brandReferenceRead = vi.fn(async () => nativeBrandReferenceBytes);
+      const brandReferenceMaterializer = createBrandReferenceImageMaterializer({
+        sql: appSql,
+        storage: { readImmutable: brandReferenceRead },
+        probe: {
+          async inspect(_bytes, mime) {
+            return { kind: "image", mime, width: 1, height: 1 };
+          },
+        },
+      });
+      const referenceImages: GenerationReferenceImagePort = {
+        canPrepare: brandReferenceMaterializer.canPrepare,
+        materialize: (command) =>
+          brandReferenceMaterializer.materialize({
+            ...command,
+            capability: referenceCapability,
+          }),
+      };
       const repository = createPostgresGenerationRepository(appSql);
       const service = createGenerationService({
         repository,
         access: createPostgresGenerationAccess(appSql),
         capabilities: {
-          resolve: async () => ({
+          resolve: async ({ model }) => ({
             enabled: true,
-            version: syntheticModelVersion,
+            version:
+              model === OPENAI_BRAND_IMAGE_MODEL_KEY
+                ? OPENAI_BRAND_IMAGE_MODEL_VERSION
+                : syntheticModelVersion,
           }),
         },
         billing: createGenerationBillingAdapter(terminal.billing),
         outputAdmission: terminal.admission,
+        ...(options.brandReferenceImage ? { referenceImages } : {}),
       });
       const quote = await database.transaction(async (tx) => {
         await tx.execute(
@@ -298,16 +399,22 @@ describe.skipIf(!target)(
           tx: creative,
           workspaceId: id,
           actorId: actor.userId,
+          idempotencyKey: `terminal-prepare-${randomUUID()}`,
           request: {
             operation: "image",
             formatKey: "ai",
             modeKey: "ai:image",
-            model: "terminal-test-model",
+            model: options.brandReferenceImage
+              ? OPENAI_BRAND_IMAGE_MODEL_KEY
+              : "terminal-test-model",
             prompt: "Owned native terminal test",
             options: {},
             inspiration: [],
             media: [],
             sets: [],
+            ...(options.brandReferenceImage
+              ? { brandRef: { id, version: "1" } }
+              : {}),
           },
         });
         return service.persistQuote(
@@ -374,6 +481,12 @@ describe.skipIf(!target)(
         leaseToken,
         job,
         recovery,
+        brandReferenceAssetId,
+        brandReferenceBytes: options.brandReferenceImage
+          ? nativeBrandReferenceBytes
+          : undefined,
+        referenceImages,
+        brandReferenceRead,
       };
     }
 
@@ -481,6 +594,9 @@ describe.skipIf(!target)(
         interruptAfterTerminalFailureCommit?: boolean;
         interruptAfterDeleteConfirmationCommit?: boolean;
         interruptBeforeCaptureCommit?: boolean;
+        provider?: GenerationProvider;
+        referenceImages?: GenerationReferenceImagePort;
+        generatedOutputStorage?: GeneratedOutputStoragePort;
       } = {},
     ) {
       const artifactBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -587,15 +703,17 @@ describe.skipIf(!target)(
         },
         destroy() {},
       };
-      const generatedOutputStorage = createS3GeneratedOutputStorage({
-        bucket: "native-terminal-test",
-        region: "us-east-1",
-        sessionSecret: "0123456789abcdef0123456789abcdef",
-        endpoint: "https://s3.test.invalid",
-        accessKeyId: "controlled-test-access-key",
-        secretAccessKey: "controlled-test-secret-key",
-        requestHandler: requestHandler as S3ClientConfig["requestHandler"],
-      });
+      const generatedOutputStorage =
+        options.generatedOutputStorage ??
+        createS3GeneratedOutputStorage({
+          bucket: "native-terminal-test",
+          region: "us-east-1",
+          sessionSecret: "0123456789abcdef0123456789abcdef",
+          endpoint: "https://s3.test.invalid",
+          accessKeyId: "controlled-test-access-key",
+          secretAccessKey: "controlled-test-secret-key",
+          requestHandler: requestHandler as S3ClientConfig["requestHandler"],
+        });
       const probeCalls: string[] = [];
       const materializer = createPrivateOutputMaterializer({
         storage: {
@@ -605,7 +723,7 @@ describe.skipIf(!target)(
         probe: {
           async inspect(_bytes, mime) {
             probeCalls.push(mime);
-            return { kind: "image", mime: "image/png", width: 16, height: 16 };
+            return { kind: "image", mime, width: 16, height: 16 };
           },
         },
       });
@@ -699,8 +817,11 @@ describe.skipIf(!target)(
         billing: createGenerationBillingAdapter(f.terminal.billing),
         terminalSettlement,
         access: createPostgresGenerationAccess(f.appSql),
-        providerFor: () => provider,
+        providerFor: () => options.provider ?? provider,
         materializer,
+        ...(options.referenceImages
+          ? { referenceImages: options.referenceImages }
+          : {}),
         createLeaseToken: options.leaseToken
           ? () => options.leaseToken!
           : randomUUID,
@@ -771,6 +892,316 @@ describe.skipIf(!target)(
         await f.connection`SELECT provider_key FROM creative_generation_receipts
         WHERE job_id=${f.job.id} ORDER BY receipt_sequence`;
       expect(rows.map((row) => row.provider_key)).toEqual(["openai", "openai"]);
+    });
+
+    it("captures Brand, submits its private reference through OpenAI, and settles the output", async () => {
+      const f = await fixture({ brandReferenceImage: true });
+      const referenceBytes = f.brandReferenceBytes;
+      if (!f.brandReferenceAssetId || !referenceBytes)
+        throw new Error("Controlled Brand reference fixture was not created");
+      // Synthetic JPEG bytes and controlled probes/HTTP exercise the adapter
+      // wiring; they do not establish live provider, decoder, or storage acceptance.
+      const outputBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+      const responseId = `resp_${f.job.id.replaceAll("-", "")}`;
+      const imageId = `ig_${f.job.id.replaceAll("-", "")}`;
+      const providerRequests: Array<{ url: string; method: string }> = [];
+      const requestBodies: Array<Record<string, unknown>> = [];
+      let providerResponse: Record<string, unknown> | undefined;
+      const controlledFetch: typeof fetch = async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        providerRequests.push({ url, method });
+        if (
+          url === "https://api.openai.com/v1/responses" &&
+          method === "POST"
+        ) {
+          const request = JSON.parse(String(init?.body)) as Record<
+            string,
+            unknown
+          >;
+          requestBodies.push(request);
+          const metadata = request.metadata as Record<string, unknown>;
+          providerResponse = {
+            id: responseId,
+            model: OPENAI_BRAND_IMAGE_RESPONSES_MODEL,
+            status: "completed",
+            background: true,
+            store: true,
+            max_output_tokens: 512,
+            max_tool_calls: 1,
+            tool_choice: request.tool_choice,
+            tools: request.tools,
+            metadata,
+            output: [
+              {
+                type: "image_generation_call",
+                id: imageId,
+                status: "completed",
+                action: metadata.creative_action,
+                result: Buffer.from(outputBytes).toString("base64"),
+              },
+            ],
+          };
+          return Response.json(providerResponse);
+        }
+        if (
+          url === `https://api.openai.com/v1/responses/${responseId}` &&
+          method === "GET" &&
+          providerResponse
+        )
+          return Response.json(providerResponse);
+        throw new Error(
+          `Unexpected controlled OpenAI request: ${method} ${url}`,
+        );
+      };
+      const provider = new OpenAIGenerationProvider({
+        apiKey: "controlled-native-openai-key",
+        manualUncertaintyReconciliation: true,
+        fetch: controlledFetch,
+      });
+      const r2Requests: Array<{
+        method?: string;
+        path?: string;
+        headers: Record<string, string>;
+      }> = [];
+      let r2Metadata: Record<string, string> = {};
+      const r2Handler = {
+        async handle(request: {
+          method?: string;
+          path?: string;
+          headers: Record<string, string>;
+        }) {
+          r2Requests.push({ ...request, headers: { ...request.headers } });
+          if (request.method === "PUT") {
+            r2Metadata = {
+              workspace: request.headers["x-amz-meta-workspace"] ?? "",
+              job: request.headers["x-amz-meta-job"] ?? "",
+              attempt: request.headers["x-amz-meta-attempt"] ?? "",
+              sha256: request.headers["x-amz-meta-sha256"] ?? "",
+            };
+            return {
+              response: {
+                statusCode: 200,
+                headers: {
+                  "x-amz-request-id": "native-openai-r2-put",
+                  etag: '"native-openai-r2-etag"',
+                },
+                body: Readable.from([]),
+              },
+            };
+          }
+          if (request.method === "HEAD" || request.method === "GET")
+            return {
+              response: {
+                statusCode: 200,
+                headers: {
+                  "x-amz-request-id": `native-openai-r2-${request.method.toLowerCase()}`,
+                  etag: '"native-openai-r2-etag"',
+                  "content-length": String(outputBytes.byteLength),
+                  "content-type": "image/jpeg",
+                  "x-amz-meta-workspace": r2Metadata.workspace ?? "",
+                  "x-amz-meta-job": r2Metadata.job ?? "",
+                  "x-amz-meta-attempt": r2Metadata.attempt ?? "",
+                  "x-amz-meta-sha256": r2Metadata.sha256 ?? "",
+                },
+                body:
+                  request.method === "GET"
+                    ? Readable.from([outputBytes])
+                    : Readable.from([]),
+              },
+            };
+          throw new Error(
+            `Unexpected controlled R2 request: ${request.method}`,
+          );
+        },
+        destroy() {},
+      };
+      const generatedOutputStorage = createR2GeneratedOutputStorage({
+        accountId: "a".repeat(32),
+        bucket: "native-openai-terminal",
+        accessKeyId: "controlled-r2-access-key",
+        secretAccessKey: "controlled-r2-secret-key",
+        sessionSecret: "0123456789abcdef0123456789abcdef",
+        requestHandler: r2Handler as S3ClientConfig["requestHandler"],
+      });
+      await f.repository.rescheduleWork({
+        workId: f.work.id,
+        leaseToken: f.leaseToken,
+        delayMs: 0,
+        errorCode: "native_fixture_claim_released",
+      });
+      const controlled = createControlledNativeRunner(f, {
+        provider,
+        referenceImages: f.referenceImages,
+        generatedOutputStorage,
+      });
+
+      expect(await controlled.runner.runBatch(1)).toMatchObject({
+        claimed: 1,
+        completed: 1,
+      });
+      expect(await controlled.runner.runBatch(1)).toMatchObject({
+        claimed: 1,
+        completed: 1,
+      });
+
+      expect(f.brandReferenceRead).toHaveBeenCalledWith({
+        workspaceId: f.id,
+        objectKey: `fixture/private/${f.brandReferenceAssetId}`,
+        objectVersion: "native-brand-reference-v1",
+        maxBytes: expect.any(Number),
+      });
+      expect(providerRequests.map(({ method }) => method)).toEqual([
+        "POST",
+        "GET",
+      ]);
+      expect(r2Requests.map(({ method }) => method)).toEqual([
+        "PUT",
+        "HEAD",
+        "GET",
+      ]);
+      expect(r2Requests[0]?.headers["if-none-match"]).toBe("*");
+      expect(r2Requests[0]?.headers["x-amz-version-id"]).toBeUndefined();
+      expect(requestBodies).toHaveLength(1);
+      const request = requestBodies.at(0);
+      if (!request) throw new Error("OpenAI request body was not captured");
+      expect(request.model).toBe(OPENAI_BRAND_IMAGE_RESPONSES_MODEL);
+      expect(request).toMatchObject({
+        background: true,
+        store: true,
+        max_output_tokens: 512,
+        max_tool_calls: 1,
+        tools: [
+          {
+            type: "image_generation",
+            model: OPENAI_BRAND_IMAGE_MODEL_VERSION,
+            action: "edit",
+            quality: "low",
+            size: "1024x1024",
+            output_format: "jpeg",
+          },
+        ],
+        tool_choice: { type: "image_generation" },
+      });
+      expect(request.metadata).toMatchObject({
+        creative_client_reference: f.job.providerClientRef,
+        creative_model_version: OPENAI_BRAND_IMAGE_MODEL_VERSION,
+        creative_action: "edit",
+        creative_size: "1024x1024",
+      });
+      const requestInput = request.input as Array<{
+        content: Array<Record<string, unknown>>;
+      }>;
+      const inputContent = requestInput[0]?.content ?? [];
+      expect(inputContent[0]?.text).toContain("Terminal Acme");
+      expect(inputContent[1]?.image_url).toBe(
+        `data:image/png;base64,${referenceBytes.toString("base64")}`,
+      );
+
+      const [persisted] = await f.connection`
+        SELECT j.input_snapshot,j.input_hash,j.result_manifest,
+          j.execution_state,j.settlement_state,j.output_quota_state,
+          j.provider_key,j.provider_external_id,q.input_snapshot AS quote_snapshot,
+          q.input_hash AS quote_hash,
+          q.capability_version,p.input_snapshot AS preparation_snapshot,
+          p.input_hash AS preparation_hash,p.status AS preparation_status,
+          o.state AS credit_state,a.state AS capacity_state,u.used::text,u.held::text,
+          l.captured::text,
+          (SELECT count(*)::int FROM creative_media
+            WHERE source_job_id=j.id AND status='ready') AS media_count
+          FROM creative_jobs j JOIN creative_quotes q
+            ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
+          JOIN creative_brand_preparations p
+            ON p.workspace_id=q.workspace_id AND p.id=q.brand_preparation_id
+          JOIN billing_operations o ON o.id::text=j.reservation_id
+          JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+          JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+          JOIN billing_credit_lots l ON l.account_id=o.account_id
+          WHERE j.id=${f.job.id}`;
+      const brand = (
+        persisted.input_snapshot.references as Record<string, unknown>
+      ).brand as Record<string, unknown>;
+      expect(brand).toMatchObject({
+        schemaVersion: 2,
+        workspaceId: f.id,
+        knowledgeRevision: 1,
+      });
+      expect(brand.contentHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(persisted.input_snapshot).toEqual(persisted.quote_snapshot);
+      expect(persisted.input_hash).toBe(persisted.quote_hash);
+      expect(persisted.input_snapshot).toEqual(persisted.preparation_snapshot);
+      expect(persisted.input_hash).toBe(persisted.preparation_hash);
+      expect(persisted.preparation_status).toBe("quoted");
+      expect(
+        (persisted.result_manifest as Record<string, unknown>).brandSnapshot,
+      ).toEqual(brand);
+      const manifestObjects = (
+        persisted.result_manifest as {
+          objects: Array<{ objectVersion?: unknown }>;
+        }
+      ).objects;
+      const objectVersion = String(manifestObjects[0]?.objectVersion ?? "");
+      const [claimPayload, claimSignature] = objectVersion.split(".");
+      if (!claimPayload || !claimSignature)
+        throw new Error("R2 signed object identity was not persisted");
+      const claim = JSON.parse(
+        Buffer.from(claimPayload, "base64url").toString("utf8"),
+      ) as Record<string, unknown>;
+      expect(claim).toMatchObject({
+        purpose: "generated-output",
+        workspaceId: f.id,
+        jobId: f.job.id,
+        mime: "image/jpeg",
+        byteSize: outputBytes.byteLength,
+        requestId: "native-openai-r2-put",
+        checksumSha256: createHash("sha256").update(outputBytes).digest("hex"),
+      });
+      expect(claim).not.toHaveProperty("versionId");
+      expect(brand.media).toMatchObject({
+        completeness: "complete",
+        assets: [
+          {
+            assetId: f.brandReferenceAssetId,
+            version: "1",
+            usage: "general_photo",
+          },
+        ],
+      });
+      expect(persisted.input_hash).toMatch(/^[0-9a-f]{64}$/);
+      expect(persisted).toMatchObject({
+        execution_state: "output_verified",
+        settlement_state: "captured",
+        output_quota_state: "committed",
+        provider_key: "openai",
+        provider_external_id: responseId,
+        capability_version: OPENAI_BRAND_IMAGE_MODEL_VERSION,
+        credit_state: "captured",
+        capacity_state: "used",
+        used: String(referenceBytes.byteLength + outputBytes.byteLength),
+        held: "0",
+        captured: "7",
+        media_count: 1,
+      });
+      expect(JSON.stringify(persisted.input_snapshot)).not.toContain(
+        "data:image/",
+      );
+      expect(JSON.stringify(persisted.input_snapshot)).not.toContain(
+        `fixture/private/${f.brandReferenceAssetId}`,
+      );
+      const [receipts] = await f.connection`
+        SELECT count(*) FILTER (WHERE receipt_type='dispatch_intent')::int AS dispatches,
+          count(*) FILTER (WHERE receipt_type='provider_observation')::int AS observations,
+          min(provider_key) AS provider_key,
+          min(payload->>'modelVersion') FILTER (
+            WHERE receipt_type='provider_observation'
+          ) AS model_version
+          FROM creative_generation_receipts WHERE job_id=${f.job.id}`;
+      expect(receipts).toEqual({
+        dispatches: 1,
+        observations: 1,
+        provider_key: "openai",
+        model_version: OPENAI_BRAND_IMAGE_MODEL_VERSION,
+      });
     });
 
     it("does not start provider submission when the job lease expires while waiting for its row lock", async () => {
