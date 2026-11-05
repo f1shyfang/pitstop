@@ -820,7 +820,9 @@ describe.skipIf(!target)(
         releaseLock();
         await holder;
         await dispatch.catch(() => undefined);
-        throw new Error("Provider state update did not wait on the locked job.");
+        throw new Error(
+          "Provider state update did not wait on the locked job.",
+        );
       }
 
       releaseLock();
