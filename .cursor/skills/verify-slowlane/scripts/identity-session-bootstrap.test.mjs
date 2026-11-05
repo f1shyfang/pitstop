@@ -1750,3 +1750,188 @@ test("repeat-A rejects foreign or changed owned route without later operations",
     assert.equal(h.actions.includes("bootstrap"), false);
   }
 });
+
+const { verifyRevocationUi, revocationStep } = await import(
+  "./identity-session-bootstrap.mjs"
+);
+const revocationSteps = [
+  "revocation-reload",
+  "revocation-clerk-signed-out",
+  "revocation-sign-in-surface",
+  "revocation-workspace-heading-absent",
+];
+function revocationHarness(
+  failedStep,
+  { probeFails = false, persistFails = false } = {},
+) {
+  const secret = "PRIVATE_EMAIL_TOKEN_URL_ERROR";
+  const primary = new Error(secret);
+  const run = { revocationProbe: { stale: true } };
+  const persisted = [],
+    actions = [],
+    deadlines = [];
+  let failed = false;
+  const action = async () => {
+    await Promise.resolve();
+    assert.equal(persisted.at(-1), run.revocationStep);
+    actions.push(run.revocationStep);
+    if (run.revocationStep === failedStep) {
+      failed = true;
+      throw primary;
+    }
+  };
+  const page = {
+    reload: action,
+    evaluate: async (callback, expected) => {
+      if (failed && probeFails) throw new Error(secret);
+      return vm.runInNewContext(`(${callback.toString()})(expected)`, {
+        expected,
+        Clerk: { loaded: true, user: null, session: null },
+      });
+    },
+    getByText: () => ({ count: async () => 1 }),
+    getByRole: (role, options) => ({
+      isVisible: async () => role === "textbox",
+      count: async () => (options.name === "Your workspaces" ? 0 : 1),
+    }),
+    url: () => `http://owned/sign-in?private=${secret}`,
+  };
+  const expect = () => ({
+    toHaveCount: async (n) => {
+      assert.equal(n, 0);
+      await action();
+    },
+  });
+  expect.poll = (callback, options) => ({
+    toBe: async (n) => {
+      deadlines.push(options.timeout);
+      await action();
+      assert.equal(await callback(), n);
+    },
+  });
+  const persist = async () => {
+    if (failed && persistFails) throw new Error(secret);
+    persisted.push(run.revocationStep);
+  };
+  return {
+    run,
+    primary,
+    persisted,
+    actions,
+    deadlines,
+    page,
+    call: () =>
+      verifyRevocationUi({
+        page,
+        actor: { userId: secret, organizationName: secret },
+        origin: "http://owned",
+        run,
+        persist,
+        expect,
+      }),
+  };
+}
+for (const step of revocationSteps) {
+  test(`revocation actual await retains durable ${step} and safe probe`, async () => {
+    const h = revocationHarness(step);
+    await assert.rejects(h.call, (error) => error === h.primary);
+    assert.equal(h.run.revocationStep, step);
+    assert.equal(h.run.revocationProbe.state, "observed");
+    assert.equal(h.run.revocationProbe.userPresent, false);
+    assert.equal(h.run.revocationProbe.sessionPresent, false);
+    assert.equal(h.run.revocationProbe.workspaceHeadingCount, 0);
+    assert.equal(h.run.revocationProbe.emailVisible, true);
+    assert.doesNotMatch(
+      JSON.stringify(h.run),
+      /PRIVATE_EMAIL_TOKEN_URL_ERROR|http:/,
+    );
+  });
+}
+test("revocation success keeps original checks and deadlines with persist before every await", async () => {
+  const h = revocationHarness();
+  await h.call();
+  assert.deepEqual(h.actions, revocationSteps);
+  assert.deepEqual(h.persisted, revocationSteps);
+  assert.deepEqual(h.deadlines, [15000, 15000]);
+  assert.equal(h.run.revocationProbe, undefined);
+});
+for (const options of [
+  { probeFails: true },
+  { persistFails: true },
+  { probeFails: true, persistFails: true },
+]) {
+  test(`revocation primary error survives diagnostic failure ${JSON.stringify(options)}`, async () => {
+    const h = revocationHarness("revocation-sign-in-surface", options);
+    await assert.rejects(h.call, (error) => error === h.primary);
+    assert.equal(h.run.revocationStep, "revocation-sign-in-surface");
+    assert.doesNotMatch(JSON.stringify(h.run), /PRIVATE_EMAIL_TOKEN_URL_ERROR/);
+  });
+}
+test("revocation step allowlist and durable barrier reject before UI mutation", async () => {
+  let effects = 0;
+  const run = {};
+  await assert.rejects(() =>
+    revocationStep(
+      run,
+      "PRIVATE_EMAIL",
+      async () => effects++,
+      async () => effects++,
+    ),
+  );
+  assert.equal(effects, 0);
+  assert.equal(run.revocationStep, undefined);
+  const primary = new Error("private");
+  await assert.rejects(
+    () =>
+      revocationStep(
+        run,
+        revocationSteps[0],
+        async () => {
+          throw primary;
+        },
+        async () => effects++,
+      ),
+    (e) => e === primary,
+  );
+  assert.equal(effects, 0);
+});
+test("revocation probe timeout does not start late locator reads or mutate returned evidence", async () => {
+  let release;
+  let locators = 0;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  const result = await readAuthCompletionProbe(
+    {
+      evaluate: () => pending,
+      getByRole: () => {
+        locators++;
+        throw new Error("late");
+      },
+      getByText: () => {
+        locators++;
+        throw new Error("late");
+      },
+    },
+    { userId: "private", organizationName: "private" },
+    "http://owned",
+    (p) => p,
+    5,
+    true,
+  );
+  assert.deepEqual(result, { state: "unavailable" });
+  release({ loaded: true });
+  await pending;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(locators, 0);
+  assert.deepEqual(result, { state: "unavailable" });
+});
+test("revocation diagnostics are durably included in private ledger and actual flow invokes helper", async () => {
+  const source = await readFile(
+    new URL("./identity-session-bootstrap.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /revocationStep: run\.revocationStep/);
+  assert.match(source, /revocationProbe: run\.revocationProbe/);
+  assert.match(source, /await verifyRevocationUi\(\{[\s\S]*?page: pa/);
+});

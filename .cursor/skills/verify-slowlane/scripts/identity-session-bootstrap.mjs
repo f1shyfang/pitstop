@@ -98,6 +98,7 @@ export async function readAuthCompletionProbe(
   origin,
   observe = (promise) => promise,
   timeout = 2000,
+  revocation = false,
 ) {
   let timer,
     expired = false;
@@ -105,6 +106,8 @@ export async function readAuthCompletionProbe(
     const pending = Promise.resolve().then(async () => {
       const observation = await page.evaluate(
         (expectedUserId) => ({
+          userPresent: globalThis.Clerk?.user != null,
+          sessionPresent: globalThis.Clerk?.session != null,
           loaded: globalThis.Clerk?.loaded === true,
           sessionStatus: ["active", "pending"].includes(
             globalThis.Clerk?.session?.status,
@@ -131,7 +134,38 @@ export async function readAuthCompletionProbe(
         ? await page.getByText(actor.organizationName, { exact: true }).count()
         : null;
       if (expired) return { state: "unavailable" };
-      return safeAuthCompletionProbe(observation, count, page.url(), origin);
+      const probe = safeAuthCompletionProbe(
+        observation,
+        count,
+        page.url(),
+        origin,
+      );
+      if (!revocation) return probe;
+      const emailVisible = await page
+        .getByRole("textbox", { name: /email address/i })
+        .isVisible();
+      if (expired) return { state: "unavailable" };
+      const signInHeadingVisible = await page
+        .getByRole("heading", { name: "Sign in to continue", exact: true })
+        .isVisible();
+      if (expired) return { state: "unavailable" };
+      const workspaceCount = await page
+        .getByRole("heading", { name: "Your workspaces", exact: true })
+        .count();
+      if (expired) return { state: "unavailable" };
+      return {
+        ...probe,
+        userPresent: observation?.userPresent === true,
+        sessionPresent: observation?.sessionPresent === true,
+        emailVisible: emailVisible === true,
+        signInHeadingVisible: signInHeadingVisible === true,
+        workspaceHeadingCount:
+          workspaceCount === 0 || workspaceCount === 1
+            ? workspaceCount
+            : Number.isSafeInteger(workspaceCount) && workspaceCount > 1
+              ? "multiple"
+              : "unavailable",
+      };
     });
     // Observation is read-only; runtime tracks it for existing teardown even if
     // the diagnostic deadline wins. No late continuation mutates retained state.
@@ -149,6 +183,95 @@ export async function readAuthCompletionProbe(
     return { state: "unavailable" };
   } finally {
     clearTimeout(timer);
+  }
+}
+const REVOCATION_STEPS = new Set([
+  "revocation-reload",
+  "revocation-clerk-signed-out",
+  "revocation-sign-in-surface",
+  "revocation-workspace-heading-absent",
+]);
+export async function revocationStep(run, name, persist, operation) {
+  if (!REVOCATION_STEPS.has(name))
+    throw localFailure("REVOCATION_STEP_INVALID");
+  run.revocationStep = name;
+  await persist();
+  return operation();
+}
+export async function verifyRevocationUi({
+  page,
+  actor,
+  origin,
+  run,
+  persist,
+  expect,
+  observe,
+}) {
+  delete run.revocationProbe;
+  const step = (name, operation) =>
+    revocationStep(run, name, persist, operation);
+  try {
+    await step("revocation-reload", () => page.reload());
+    await step("revocation-clerk-signed-out", () =>
+      expect
+        .poll(
+          async () =>
+            resolvedSignedOut(
+              await page.evaluate(() => ({
+                loaded: globalThis.Clerk?.loaded === true,
+                userId: globalThis.Clerk?.user?.id ?? null,
+                sessionId: globalThis.Clerk?.session?.id ?? null,
+              })),
+            ),
+          { timeout: 15000 },
+        )
+        .toBe(true),
+    );
+    await step("revocation-sign-in-surface", () =>
+      expect
+        .poll(
+          async () => {
+            const url = new URL(page.url());
+            const signInWidget =
+              url.origin === origin &&
+              (url.pathname === "/sign-in" ||
+                url.pathname.startsWith("/sign-in/")) &&
+              (await page
+                .getByRole("textbox", { name: /email address/i })
+                .isVisible());
+            const signedOutAccount = await page
+              .getByRole("heading", {
+                name: "Sign in to continue",
+                exact: true,
+              })
+              .isVisible();
+            return signInWidget || signedOutAccount;
+          },
+          { timeout: 15000 },
+        )
+        .toBe(true),
+    );
+    await step("revocation-workspace-heading-absent", () =>
+      expect(
+        page.getByRole("heading", { name: "Your workspaces", exact: true }),
+      ).toHaveCount(0),
+    );
+  } catch (error) {
+    // Diagnostics cannot replace the original failed await or its closed step.
+    try {
+      run.revocationProbe = await readAuthCompletionProbe(
+        page,
+        actor,
+        origin,
+        observe,
+        2000,
+        true,
+      );
+      await persist();
+    } catch {
+      /* The original failure remains primary; persist retains its own unknown. */
+    }
+    throw error;
   }
 }
 export function localAuthMutation(method, pathname) {
@@ -662,6 +785,8 @@ async function main() {
           protectLoaders: run.protectLoaders,
           authCompletionStep: run.authCompletionStep,
           authCompletionProbe: run.authCompletionProbe,
+          revocationStep: run.revocationStep,
+          revocationProbe: run.revocationProbe,
         }),
       )
       .catch(() => {
@@ -1869,42 +1994,15 @@ async function main() {
       await new Promise((r) => setTimeout(r, 1000));
     }
     requireFact(denied, "REVOKE_DENIAL_TIMEOUT");
-    await pa.reload();
-    await expect
-      .poll(
-        async () =>
-          resolvedSignedOut(
-            await pa.evaluate(() => ({
-              loaded: globalThis.Clerk?.loaded === true,
-              userId: globalThis.Clerk?.user?.id ?? null,
-              sessionId: globalThis.Clerk?.session?.id ?? null,
-            })),
-          ),
-        { timeout: 15000 },
-      )
-      .toBe(true);
-    await expect
-      .poll(
-        async () => {
-          const url = new URL(pa.url());
-          const signInWidget =
-            url.origin === state.url &&
-            (url.pathname === "/sign-in" ||
-              url.pathname.startsWith("/sign-in/")) &&
-            (await pa
-              .getByRole("textbox", { name: /email address/i })
-              .isVisible());
-          const signedOutAccount = await pa
-            .getByRole("heading", { name: "Sign in to continue", exact: true })
-            .isVisible();
-          return signInWidget || signedOutAccount;
-        },
-        { timeout: 15000 },
-      )
-      .toBe(true);
-    await expect(
-      pa.getByRole("heading", { name: "Your workspaces", exact: true }),
-    ).toHaveCount(0);
+    await verifyRevocationUi({
+      page: pa,
+      actor: a,
+      origin: state.url,
+      run,
+      persist,
+      expect,
+      observe: track,
+    });
     run.revocationUi = {
       clerkLoadedSignedOut: true,
       resolvedSignInSurfaceVisible: true,
