@@ -1291,17 +1291,56 @@ export class IntelligenceRepository
       if (!cancelled) return { committed: false, inserted: 0 };
       return { committed: false, inserted: 0, cancelled: true };
     }
+    if (job.type !== input.type)
+      throw new IntelligenceError(
+        "conflict",
+        "research_provider_provenance_mismatch",
+      );
+    const { inserted, observations, partial, truncated, requestId } =
+      await this.persistResearchObservations(tx, {
+        ...input,
+        provider: job.provider,
+      });
+    const finishedState: "partial" | "succeeded" = partial
+      ? "partial"
+      : "succeeded";
+    input.beforeWrite?.();
+    const [finished] = await rows<{ id: string }>(
+      tx,
+      sql`UPDATE intelligence_research_jobs SET state=${finishedState},finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state=${input.billingState ?? "unknown"},provider_request_id=${requestId},safe_reason=${partial ? (truncated ? "observation_limit" : "provider_partial") : null} WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
+    );
+    if (!finished) throw new Error("research_terminal_fence_lost");
+    return { committed: true, inserted, observations, outcome: finishedState };
+  }
+
+  /** Fact persistence only. Caller owns current authority and the ordered transaction;
+   * this never finalizes a job or settles accounting. Legacy and pilot share dedup. */
+  async persistResearchObservations(
+    tx: AppTxExecutor,
+    input: {
+      workspaceId: string;
+      jobId: string;
+      type: string;
+      provider: string;
+      results: Array<{
+        result: ProviderResult;
+        target?: { id: string; version: number };
+      }>;
+      digestSecret: string;
+      beforeWrite?: () => void;
+    },
+  ) {
     const sourceClass =
-      (job.type === "customer_sources" || job.type === "trend_sources") &&
-      job.provider === "tavily"
+      (input.type === "customer_sources" || input.type === "trend_sources") &&
+      input.provider === "tavily"
         ? "discovered_source"
-        : job.type === "competitor_ads" && job.provider === "meta_ad_library"
+        : input.type === "competitor_ads" &&
+            input.provider === "meta_ad_library"
           ? "competitor_ad"
           : null;
     if (
       !sourceClass ||
-      job.type !== input.type ||
-      input.results.some((entry) => entry.result.provider !== job.provider)
+      input.results.some((entry) => entry.result.provider !== input.provider)
     ) {
       throw new IntelligenceError(
         "conflict",
@@ -1409,7 +1448,7 @@ export class IntelligenceRepository
           !previous ||
           previous.source_class !== sourceClass ||
           previous.origin !== "provider" ||
-          previous.provider !== job.provider ||
+          previous.provider !== input.provider ||
           previous.provider_version !== entry.result.version
         )
           continue;
@@ -1460,16 +1499,14 @@ export class IntelligenceRepository
     await tx.execute(
       sql`UPDATE intelligence_research_batches SET inserted_count=${inserted} WHERE workspace_id=${input.workspaceId}::uuid AND id=${batch.id}::uuid`,
     );
-    const finishedState: "partial" | "succeeded" = partial
-      ? "partial"
-      : "succeeded";
-    input.beforeWrite?.();
-    const [finished] = await rows<{ id: string }>(
-      tx,
-      sql`UPDATE intelligence_research_jobs SET state=${finishedState},finished_at=clock_timestamp(),lease_until=NULL,fencing_token=NULL,billing_state=${input.billingState ?? "unknown"},provider_request_id=${requestId},safe_reason=${partial ? (truncated ? "observation_limit" : "provider_partial") : null} WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() RETURNING id`,
-    );
-    if (!finished) throw new Error("research_terminal_fence_lost");
-    return { committed: true, inserted, observations, outcome: finishedState };
+    return {
+      inserted,
+      observations,
+      partial,
+      truncated,
+      requestId,
+      batchId: batch.id,
+    };
   }
 
   async failResearchJob(
