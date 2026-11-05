@@ -139,7 +139,13 @@ export async function openResearchFixture(
     migrationFolders.push(folder);
     mkdirSync(`${folder}/meta`);
     const journal = readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8");
-    assert.equal(JSON.parse(journal).entries.length, 18);
+    // This fixture deliberately pins the canonical research foundation prefix.
+    // Later independent migrations must not change the 17-to-18 upgrade proof.
+    assert.equal(
+      JSON.parse(journal).entries[17]?.tag,
+      "0023_pilot_research_protocol",
+    );
+    assert.ok(prefixLength > 0 && prefixLength <= 18);
     const selected = {
       ...JSON.parse(journal),
       entries: JSON.parse(journal).entries.slice(0, prefixLength),
@@ -496,6 +502,7 @@ export async function openResearchFixture(
       const upgraded = JSON.parse(
         readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8"),
       );
+      upgraded.entries = upgraded.entries.slice(0, 18);
       for (const entry of upgraded.entries) {
         const source = readFileSync(`${root}/drizzle/${entry.tag}.sql`, "utf8");
         writeFileSync(
