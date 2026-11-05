@@ -37,6 +37,10 @@ import {
   type MediaQuotaStorageAdapter,
   type VerifiedUploadFacts,
 } from "../application/media-quota";
+import type {
+  PlanningBillingConsumer,
+  PlanningSettlementVerifier,
+} from "../application/planning-consumer-contract";
 import {
   createPublishingCapacity,
   type OwnerSocialConnectionEvidence,
@@ -55,6 +59,7 @@ import {
   type BillingIdentityConsumerBoundary,
   createBillingIdentityRuntime,
 } from "./identity-runtime";
+import { createPlanningBillingAdapter } from "./planning-billing-adapter";
 import {
   createResearchBillingAdapter,
   createServiceResearchBillingAdapter,
@@ -135,6 +140,8 @@ export type BillingConsumerRuntimeOptions = {
     },
     capability: ServiceWorkspaceContext["service"],
   ) => Promise<CreativeBillingTerminalEvidence | null>;
+  /** Planning-owned persisted receipt verifier. It runs after Billing locks, on the same AppTx. */
+  planningSettlementVerifier?: PlanningSettlementVerifier;
   mediaStorage?: MediaQuotaStorageAdapter;
 };
 
@@ -221,6 +228,27 @@ export function createBillingConsumerRuntime(
     });
     return researchInstance;
   };
+  let planningInstance: PlanningBillingConsumer | undefined;
+  const planning = () =>
+    (planningInstance ??= createPlanningBillingAdapter({
+      authorization,
+      resolveServiceContext: (tx, principal) =>
+        identity.resolveServiceContext(tx, principal),
+      issueQuote: (tx, context, inputs) =>
+        issueConfiguredActionQuoteInTransaction(tx, authorization, context, {
+          action: "planning.relay",
+          inputs,
+        }),
+      reserveCredits: (tx, context, command) =>
+        creditLedger.reserveInTransaction(tx, context, command),
+      lockSettlementScope: (tx, operationId, expected) =>
+        lockSettlementScopeInTransaction(tx, operationId, expected),
+      settleCredits: (tx, outcome, operationId, evidence, scope) =>
+        outcome === "captured"
+          ? creditLedger.captureInTransaction(tx, operationId, evidence, scope)
+          : creditLedger.releaseInTransaction(tx, operationId, evidence, scope),
+      verifyPlanningEvidence: options.planningSettlementVerifier,
+    }));
 
   async function resolveContext(
     tx: ConsumerTx,
@@ -413,6 +441,7 @@ export function createBillingConsumerRuntime(
 
   return {
     resolveContext,
+    planning: planning(),
 
     quote: async (
       tx: ConsumerTx,
