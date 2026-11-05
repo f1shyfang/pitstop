@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         has: [{ type: "host", value: ".*\\.vercel\\.app" }],
-        destination: "https://slowlane.michaelfeng.me/:path*",
+        destination: "https://pitstop.michaelfeng.me/:path*",
         permanent: true,
       },
     ];

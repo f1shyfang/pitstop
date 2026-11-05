@@ -2,6 +2,7 @@
 
 import type { DatasetAnswer } from "@repo/datasets";
 import { useEffect, useRef, useState } from "react";
+import { GuidoAvatar } from "@/components/fastlane/ui";
 import styles from "./workspace.module.css";
 
 export default function DatasetRelay({ workspaceId }: { workspaceId: string }) {
@@ -41,13 +42,13 @@ export default function DatasetRelay({ workspaceId }: { workspaceId: string }) {
       const result = await response.json();
       if (!response.ok)
         throw new Error(
-          result.error?.message ?? "Relay could not answer. Try again.",
+          result.error?.message ?? "Guido could not answer. Try again.",
         );
       if (current === sequence.current) setAnswer(result);
     } catch (cause) {
       if (current === sequence.current && !controller.signal.aborted)
         setError(
-          cause instanceof Error ? cause.message : "Relay could not answer.",
+          cause instanceof Error ? cause.message : "Guido could not answer.",
         );
     } finally {
       if (current === sequence.current) {
@@ -61,7 +62,7 @@ export default function DatasetRelay({ workspaceId }: { workspaceId: string }) {
       <div className={styles.relayIntro}>
         <div>
           <p className={styles.relayLabel}>YOUR POST LIBRARY</p>
-          <h2 id="relay-heading">Ask Relay</h2>
+          <h2 id="relay-heading">Ask Guido</h2>
           <p>
             Explore ideas in your approved posts. Every answer comes with
             sources you can read.
@@ -118,7 +119,7 @@ export default function DatasetRelay({ workspaceId }: { workspaceId: string }) {
             disabled={busy || !question.trim()}
             className={styles.relaySubmit}
           >
-            Ask Relay
+            Ask Guido
           </button>
           {busy && (
             <button
@@ -157,7 +158,12 @@ export default function DatasetRelay({ workspaceId }: { workspaceId: string }) {
           <div className={styles.relayAnswer}>
             <p className={styles.relayLabel}>YOU ASKED</p>
             <h3>{asked}</h3>
-            <p className={styles.relayLabel}>RELAY</p>
+            <p
+              className={styles.relayLabel}
+              style={{ display: "flex", alignItems: "center", gap: 8 }}
+            >
+              <GuidoAvatar size={24} /> GUIDO
+            </p>
             {answer.status === "insufficient_evidence" ? (
               <p>
                 I couldn’t find enough evidence in the approved posts to answer
@@ -233,7 +239,7 @@ export default function DatasetRelay({ workspaceId }: { workspaceId: string }) {
         {!answer && !busy && !error && (
           <p className={styles.relayEmpty}>
             Start with a topic, a writing pattern, or an idea you want to
-            compare. Relay uses only approved posts permitted for AI analysis.
+            compare. Guido uses only approved posts permitted for AI analysis.
           </p>
         )}
       </div>

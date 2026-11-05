@@ -421,7 +421,7 @@ export function Strategy({
       )}
       {modal === "goal" && (
         <Modal title="Your goal" drawer onClose={() => setModal("")}>
-          <p>What should Relay work towards for your business?</p>
+          <p>What should Guido work towards for your business?</p>
           <form
             onSubmit={(event) => {
               event.preventDefault();

@@ -291,6 +291,7 @@ function DatasetWorkspaceContents({
       <header className={styles.header}>
         <div>
           <Link href="/studio/library">← Back to Pitstop</Link>
+          <p className={styles.eyebrow}>CREATIVE INTELLIGENCE</p>
           <h1>Post library</h1>
           <p>
             Find useful examples and shape an original post for your company.

@@ -105,6 +105,8 @@ describe("Clerk proxy authentication boundary", () => {
 
   it.each([
     "/",
+    "/blog",
+    "/blog/a-pitstop-on-marketing",
     "/sign-in",
     "/sign-in/continue",
     "/sign-up",
@@ -121,6 +123,7 @@ describe("Clerk proxy authentication boundary", () => {
 
   it.each([
     "/api/internal/jobs/identity-invitations/run/extra",
+    "/blog-admin",
     "/apiary/identity/me",
     "/trpc-lookalike/call",
     "/invitations/accept/extra",

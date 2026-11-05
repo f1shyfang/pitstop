@@ -20,7 +20,7 @@ const { identity } = vi.hoisted(() => ({
 vi.mock("@clerk/nextjs", () => ({ useUser: () => identity }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./ui", () => ({
-  Logo: () => null,
+  GuidoAvatar: () => null,
   Icon: () => null,
   PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
   Button: ({
@@ -39,7 +39,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-describe("main Relay library stream", () => {
+describe("main Guido library stream", () => {
   it("polls status for unchanged plain chats and reloads history when another device saves", async () => {
     Element.prototype.scrollIntoView = vi.fn();
     let saved: SavedChat = {
@@ -244,7 +244,7 @@ describe("main Relay library stream", () => {
       }),
     );
     const view = render(<ChatThread id={saved.id} workspace="harbourhack" />);
-    const input = await screen.findByRole("textbox", { name: "Message Relay" });
+    const input = await screen.findByRole("textbox", { name: "Message Guido" });
     expect(
       screen
         .getByRole("button", { name: "Post library" })
@@ -265,7 +265,7 @@ describe("main Relay library stream", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Stop" })).toBeNull(),
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "Message Relay" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Message Guido" }), {
       target: { value: "Turn that into a short X post" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));

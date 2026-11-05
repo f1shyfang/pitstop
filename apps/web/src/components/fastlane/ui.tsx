@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import {
   type CSSProperties,
@@ -119,6 +120,17 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
     </svg>
   );
 }
+export function GuidoAvatar({ size = 28 }: { size?: number }) {
+  return (
+    <Image
+      src="/guido-avatar.webp"
+      alt=""
+      width={size}
+      height={size}
+      style={{ borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
+    />
+  );
+}
 export function Logo() {
   return (
     <svg
@@ -126,10 +138,13 @@ export function Logo() {
       height="27"
       viewBox="0 0 88 44"
       fill="currentColor"
-      aria-label="Slowlane"
+      aria-label="Pitstop"
       role="img"
     >
-      <path d="M27 5h57l-9 9H36l-5 5h33l6 6-13 16H0l9-9h39l5-5H20l-6-6Z" />
+      <path
+        fillRule="evenodd"
+        d="M20 5h54l10 10-14 15H30l-6 11H8ZM37 14l-4 7h31l7-7Z"
+      />
     </svg>
   );
 }

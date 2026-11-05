@@ -1047,7 +1047,7 @@ export function IdentityLanguage() {
   return (
     <section className="surface">
       <h2 className="label">Workspace language</h2>
-      <p>Language Relay uses for new posts in this workspace.</p>
+      <p>Language Guido uses for new posts in this workspace.</p>
       <p className="muted">
         Workspace members can choose the language used for new posts.
       </p>
@@ -1483,7 +1483,7 @@ export function InvitationAcceptance() {
         ) : state === "accepted" ? (
           <>
             <p>Invitation accepted. Your workspace access is ready.</p>
-            <a href="/home">Continue to Slowlane</a>
+            <a href="/home">Continue to Pitstop</a>
           </>
         ) : !token ? (
           <p role="alert">{error}</p>

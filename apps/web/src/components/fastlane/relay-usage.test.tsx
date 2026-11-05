@@ -61,7 +61,7 @@ it("shows exhausted allowance and an honest read failure", async () => {
   view.rerender(<RelayUsage busy />);
   view.rerender(<RelayUsage busy={false} />);
   await waitFor(() =>
-    expect(screen.getByText(/Relay usage unavailable/)).toBeTruthy(),
+    expect(screen.getByText(/Guido usage unavailable/)).toBeTruthy(),
   );
   expect(screen.getByText("0 of 250 AI calls remaining")).toBeTruthy();
   expect(screen.getByText(/Showing the last known status/)).toBeTruthy();
@@ -176,7 +176,7 @@ it("exposes a failed refresh outside collapsed details while a previous approval
   });
   expect(warning.textContent).toContain("Automatic pricing refresh failed.");
   expect(warning.textContent).toContain("previous approval is still valid");
-  expect(warning.textContent).toContain("Relay retries automatically");
+  expect(warning.textContent).toContain("Guido retries automatically");
   expect(warning.closest("details")).toBeNull();
   expect(screen.queryByText(/Pricing verified automatically/)).toBeNull();
   expect(
@@ -213,7 +213,7 @@ it("keeps a failed-refresh warning through a usage outage, then recovers automat
     await vi.advanceTimersByTimeAsync(60000);
   });
   expect(screen.queryByRole("status", { name: "Pricing warning" })).toBeNull();
-  expect(screen.queryByText(/Relay usage unavailable/)).toBeNull();
+  expect(screen.queryByText(/Guido usage unavailable/)).toBeNull();
   expect(screen.getByText(/Pricing verified automatically/)).toBeTruthy();
   expect(fetcher).toHaveBeenCalledTimes(3);
   expect(fetcher.mock.calls.every(([url]) => url === "/api/chat/usage")).toBe(

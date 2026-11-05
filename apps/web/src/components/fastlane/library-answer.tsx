@@ -70,7 +70,7 @@ export function LibraryAnswer({
         </>
       )}
       <small>
-        Relay rechecks source access before using these posts in follow-up
+        Guido rechecks source access before using these posts in follow-up
         answers and drafts.
       </small>
     </section>

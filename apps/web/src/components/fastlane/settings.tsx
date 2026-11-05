@@ -133,7 +133,7 @@ export function Settings(props: Props) {
           </div>
           <section className="surface section-space">
             <InfoRow
-              title="Tour of Slowlane"
+              title="Tour of Pitstop"
               description="A short, static guide to five workspace sections."
             >
               <Button onClick={openTour}>Replay the tour</Button>
@@ -165,7 +165,7 @@ export function Settings(props: Props) {
       ) : null}
       {tourOpen && (
         <Modal
-          title={`Tour of Slowlane · ${tour + 1} of 5`}
+          title={`Tour of Pitstop · ${tour + 1} of 5`}
           onClose={() => setModal("")}
         >
           <h2>{tourSteps[tour].title}</h2>
@@ -351,7 +351,7 @@ function PostChoices() {
       <section className="surface section-space">
         <h2 className="label">Text on your posts</h2>
         <h2>Spoken captions</h2>
-        <p>The words Relay puts on a new video as they are spoken.</p>
+        <p>The words Guido puts on a new video as they are spoken.</p>
         <div className="caption-choices">
           {["classic", "outline", "yellow_pop", "headline", "off"].map(
             (style) => (
@@ -503,7 +503,7 @@ function Agent() {
           setError(
             cause instanceof Error
               ? cause.message
-              : "Relay policies could not load.",
+              : "Guido policies could not load.",
           ),
       ),
     [planningFetch],
@@ -544,7 +544,7 @@ function Agent() {
       ]);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Relay policy could not save.",
+        cause instanceof Error ? cause.message : "Guido policy could not save.",
       );
     } finally {
       setBusy("");
@@ -552,7 +552,7 @@ function Agent() {
   };
   return (
     <section className="surface">
-      <h2 className="label">Relay approval policies</h2>
+      <h2 className="label">Guido approval policies</h2>
       <p>
         These saved preferences do not post or schedule anything. Publishing
         checks the current approval and account rules before any later
@@ -643,7 +643,7 @@ function Integrations({
         <h2 className="label">Ads</h2>
         <InfoRow
           title="Meta ad account"
-          description="Relay runs paid posts from it"
+          description="Guido runs paid posts from it"
         >
           <Button href="/settings/integrations/ad-account">
             Open ad account settings ›

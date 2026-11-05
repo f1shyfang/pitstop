@@ -2185,13 +2185,13 @@ export class PlanningPostgresRepository {
     if (!input.executionAvailable || input.authorization === "unavailable")
       throw new PlanningError(
         "DEPENDENCY_UNAVAILABLE",
-        "The Relay runner and entitlement service are not available. The request was not retried.",
+        "The Guido runner and entitlement service are not available. The request was not retried.",
         503,
       );
     if (input.authorization === "denied")
       throw new PlanningError(
         "FORBIDDEN",
-        "Relay access is not available for this workspace.",
+        "Guido access is not available for this workspace.",
         403,
       );
     await this.connection.query(

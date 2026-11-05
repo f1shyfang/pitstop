@@ -1,5 +1,5 @@
 ---
-name: Slowlane
+name: Pitstop
 description: A faithful authenticated Fastlane creative workspace.
 colors:
   ground: "#f1eee8"
@@ -74,13 +74,13 @@ components:
     padding: "24px"
 ---
 
-# Design System: Slowlane
+# Design System: Pitstop
 
 ## Overview
 
-**Creative North Star: "The Slowlane Operating Desk"**
+**Creative North Star: "The Pitstop Operating Desk"**
 
-Slowlane is a warm, tactile operating desk for creative work. Its authenticated reference is the visual authority: paper-like panels, quiet dotted canvas, compact Inter labels, orange emphasis, and visibly raised controls. The interface keeps substantial navigation and working content together without turning the workspace into a marketing page.
+Pitstop is a warm, tactile operating desk for creative work. Its authenticated reference is the visual authority: paper-like panels, quiet dotted canvas, compact Inter labels, orange emphasis, and visibly raised controls. The interface keeps substantial navigation and working content together without turning the workspace into a marketing page.
 
 This is an extracted implementation contract, not a redesign proposal. The source of truth is `src/app/globals.css` and `src/components/fastlane/`; reference evidence is in `.impeccable/review/`. The binding reproduction direction supplies the descriptive language below.
 
@@ -193,6 +193,8 @@ Company context uses labeled fields and explicit confirmation checkboxes. Each a
 - **Don't** imply that a payment, generation, publication, or security action completed without its integration.
 - **Don't** remove keyboard focus visibility or the mobile navigation drawer.
 
-## Slowlane branding
+## Pitstop branding
 
-The app name is Slowlane. The shared logo and browser icon use a solid, angular S with the original mark’s wide proportions, forward slant, and black/current-color treatment. Historical source references retain Fastlane attribution.
+The app name is Pitstop. The shared logo and browser icon use a solid, angular P with the original mark’s wide proportions, forward slant, and black/current-color treatment. Historical source references retain Fastlane attribution.
+
+Guido assistant portraits use `/guido-avatar.webp`: a blue forklift portrait with a warm ivory background, circular crop, 24–30 px message/navigation size and 72 px welcome size. Assistant portraits accompany the Guido label; they are decorative for assistive technology when the name is already present.

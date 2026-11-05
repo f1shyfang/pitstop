@@ -7,6 +7,8 @@ import { isServiceRoute } from "@/lib/auth/service-route";
 
 const isPublicRoute = createRouteMatcher([
   "/",
+  "/blog",
+  "/blog/(.*)",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/invitations/accept",
