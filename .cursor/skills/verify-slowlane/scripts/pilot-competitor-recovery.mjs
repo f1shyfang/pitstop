@@ -58,6 +58,23 @@ function persistRequestLedger() {
   recoveryWrite = recoveryWrite.then(() => privateJson(path.join(evidence, 'clerk-fixture-recovery.json'), { ...actor, requests: run.requests.map(r => ({ ...r })), lifecycleUnknown })).catch(() => { mutationUnknown = true; });
   track(recoveryWrite);
 }
+function bootstrapCommitObserved(entry) {
+  return entry.method === 'POST' && entry.path === '/api/identity/bootstrap' && entry.status === 200 && entry.serverOutcome === 'committed-before-response';
+}
+function observeMutationResponse(entry, status) {
+  entry.status = status;
+  if (entry.method === 'POST' && entry.path === '/api/identity/bootstrap' && status === 200) {
+    // bootstrap() awaits actor provisioning and bootstrapWithDb's transaction;
+    // identityRoute awaits that handler before constructing its JSON 200.
+    // This proves this exact request's server work committed, not body delivery.
+    entry.serverOutcome = 'committed-before-response';
+    entry.state = 'settled';
+  } else if (status >= 500) {
+    entry.serverOutcome = 'unknown'; entry.state = 'unknown'; mutationUnknown = true;
+  } else {
+    entry.serverOutcome = 'response-observed-awaiting-finish';
+  }
+}
 async function drain(timeoutMs = 10_000) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
@@ -213,11 +230,11 @@ try {
   const { clerkSetup, setupClerkTestingToken } = require('@clerk/testing/playwright'); await bounded(clerkSetup());
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
   context = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); page = await context.newPage(); page.setDefaultTimeout(30_000);
-  page.on('request', req => {
+  context.on('request', req => {
     const u = new URL(req.url());
     if (u.origin !== state.url || ['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return;
     const kind = req.method() === 'POST' && u.pathname === '/api/identity/workspaces' ? 'workspace-create' : req.method() === 'POST' && u.pathname === `/api/billing/workspaces/${run.workspaceId}/pilot/competitor-recovery` ? 'competitor-recovery' : 'other-mutation';
-    const entry = { kind, method: req.method(), path: u.pathname, state: 'dispatched', status: null, operationId: null };
+    const entry = { kind, method: req.method(), path: u.pathname, state: 'dispatched', status: null, operationId: null, transport: 'awaiting-finish', serverOutcome: 'unobserved' };
     run.requests.push(entry); requestLedger.set(req, entry);
     if (kind !== 'other-mutation') {
       try {
@@ -228,11 +245,31 @@ try {
     }
     persistRequestLedger();
   });
-  page.on('requestfinished', req => {
-    const e = requestLedger.get(req); if (!e) return;
-    track(req.response().then(r => { e.status = r?.status() ?? null; e.state = r && r.status() < 500 ? 'settled' : 'unknown'; if (e.state === 'unknown') mutationUnknown = true; persistRequestLedger(); }).catch(() => { e.state = 'unknown'; mutationUnknown = true; persistRequestLedger(); }));
+  // Observe the owned context, including requests started by a document that
+  // navigates away. A response event is distinct from body delivery completion.
+  context.on('response', response => {
+    const e = requestLedger.get(response.request()); if (!e) return;
+    observeMutationResponse(e, response.status()); persistRequestLedger();
   });
-  page.on('requestfailed', req => { const e = requestLedger.get(req); if (e) { e.state = 'unknown'; mutationUnknown = true; persistRequestLedger(); } });
+  context.on('requestfinished', req => {
+    const e = requestLedger.get(req); if (!e) return;
+    e.transport = 'finished';
+    track(req.response().then(response => {
+      if (response) observeMutationResponse(e, response.status());
+      e.state = e.status !== null && e.status < 500 ? 'settled' : 'unknown';
+      if (e.state === 'unknown') mutationUnknown = true;
+      persistRequestLedger();
+    }).catch(() => {
+      if (!bootstrapCommitObserved(e)) { e.state = 'unknown'; mutationUnknown = true; }
+      persistRequestLedger();
+    }));
+  });
+  context.on('requestfailed', req => {
+    const e = requestLedger.get(req); if (!e) return;
+    e.transport = 'failed';
+    if (!bootstrapCommitObserved(e)) { e.state = 'unknown'; mutationUnknown = true; }
+    persistRequestLedger();
+  });
   failureStage = 'real-clerk-test-sign-in';
   await signIn({ email, password, organizationName: orgName, setupClerkTestingToken });
   failureStage = 'ui-workspace-creation';
@@ -301,12 +338,15 @@ try {
   run.failedStage = failureStage; run.error = safeError(error); if (page) await pageEvidence('owner-recovery-failure').catch(() => {});
 } finally {
   const drained = await drain();
+  // Stop this owned document from starting new work before cleanup. A bootstrap
+  // with no observed response remains unknown even if navigation cancels it.
+  if (page && drained) await page.goto('about:blank').catch(() => { mutationUnknown = true; });
   if (context) await bounded(context.close(), 10_000).catch(() => { mutationUnknown = true; }); if (browser) await bounded(browser.close(), 10_000).catch(() => { mutationUnknown = true; });
   const finalDrained = await drain();
   const unknown = fixtureProvisioningUnknown || lifecycleUnknown || mutationUnknown || !drained || !finalDrained || run.requests.some(r => r.state !== 'settled');
   if (unknown) {
     run.cleanup.clerk = 'quarantined-unknown-mutation'; run.cleanup.local = 'preserved-for-exact-operation-resolution';
-    run.quarantine = { operations: run.requests.filter(r => r.kind !== 'other-mutation').map(({ kind, operationId, state }) => ({ kind, operationId, state })), lifecycleUnknown, fixtureProvisioningUnknown, note: 'Do not delete the owned local fixture or Clerk identity until the exact operation outcome is resolved.' };
+    run.quarantine = { requests: run.requests.map(entry => ({ ...entry })), operations: run.requests.filter(r => r.kind !== 'other-mutation').map(({ kind, operationId, state }) => ({ kind, operationId, state })), lifecycleUnknown, fixtureProvisioningUnknown, note: 'Do not delete the owned local fixture or Clerk identity until the exact operation outcome is resolved.' };
     if (fixtureClaimed) await privateJson(path.join(evidence, 'clerk-fixture-recovery.json'), { ...actor, quarantine: run.quarantine }).catch(() => { run.cleanup.recovery = 'failed-scratch-preserved'; });
   } else if (fixtureClaimed && clerk) {
     try {
