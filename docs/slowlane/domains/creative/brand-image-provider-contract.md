@@ -1,5 +1,7 @@
 # Brand reference image provider contract
 
+> Historical contract: the configured project runtime now uses [OpenAI](../../openai-creative-image-provider.md) and Cloudflare R2. This Replicate contract is retained for historical records and controlled compatibility tests; it is not an active provider option.
+
 Status: the bounded image contract is composed through the [job-bound terminal runtime](generated-output-terminal-runtime.md). It remains unavailable without all explicit provider/storage/decoder/runner gates and has no live provider acceptance evidence.
 
 ## Pinned provider capability

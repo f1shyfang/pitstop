@@ -19,7 +19,7 @@ import {
 import { createPostgresMediaUploadRepository } from "./postgres-media-repository";
 import { createPostgresMediaSetRepository } from "./postgres-media-set-repository";
 import { createPostgresPersonaRepository } from "./postgres-persona-repository";
-import { createS3PrivateMediaStorageFromEnv } from "./s3-private-storage";
+import { createR2PrivateMediaStorageFromEnv } from "./r2-private-storage";
 
 const unavailable = () => {
   throw new CreativeUnavailableError();
@@ -69,7 +69,7 @@ export function createCreativeMediaRuntime(
     dependencies.storage === undefined
       ? (() => {
           try {
-            return createS3PrivateMediaStorageFromEnv();
+            return createR2PrivateMediaStorageFromEnv();
           } catch {
             return null;
           }

@@ -718,6 +718,61 @@ describe.skipIf(!target)(
       };
     }
 
+    it("binds the selected provider identity before any response can be settled", async () => {
+      const f = await fixture();
+      await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+        receiptType: "dispatch_intent",
+        providerKey: "openai",
+        providerClientRef: f.job.providerClientRef,
+        payload: jobReceiptPayload(f, {
+          model: f.job.inputSnapshot.model,
+          modelVersion: syntheticModelVersion,
+          clientReference: f.job.providerClientRef,
+        }),
+      });
+      await f.repository.markProvider({
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        providerKey: "openai",
+        state: "submitting",
+      });
+      expect((await f.repository.getJob(f.job.id))?.providerKey).toBe("openai");
+      await expect(
+        f.repository.markProvider({
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          providerKey: "another-provider",
+          state: "running",
+        }),
+      ).rejects.toThrow("Job lease or state changed.");
+      await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+        receiptType: "provider_observation",
+        providerKey: "openai",
+        providerClientRef: f.job.providerClientRef,
+        providerExternalId: `resp_${f.job.id.replaceAll("-", "")}`,
+        attemptKey: `provider-${f.job.id}`,
+        payload: jobReceiptPayload(f, {
+          modelVersion: syntheticModelVersion,
+          status: "succeeded",
+          authenticated: true,
+          observedAt: new Date().toISOString(),
+          outputCount: 1,
+        }),
+      });
+      const rows =
+        await f.connection`SELECT provider_key FROM creative_generation_receipts
+        WHERE job_id=${f.job.id} ORDER BY receipt_sequence`;
+      expect(rows.map((row) => row.provider_key)).toEqual(["openai", "openai"]);
+    });
+
     it("keeps unknown PUTs unresolved, rejects stale evidence, and replays durable receipts after reclaim", async () => {
       const f = await fixture();
       await appendSuccessfulProviderEvidence(f);

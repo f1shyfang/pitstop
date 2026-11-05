@@ -9,6 +9,7 @@ import { PaidAdvertisingSettings } from "@/modules/advertising/presentation/paid
 import {
   IdentityAccount,
   IdentityLanguage,
+  IdentityMembers,
   IdentityNotifications,
   IdentityWorkspaces,
 } from "@/modules/identity/client/settings";
@@ -139,7 +140,9 @@ export function Settings(props: Props) {
             </InfoRow>
           </section>
         </>
-      ) : ["billing", "api", "members", "activity"].includes(slug) ? (
+      ) : slug === "members" ? (
+        <IdentityMembers notify={notify} />
+      ) : ["billing", "api", "activity"].includes(slug) ? (
         <DeferredSettings slug={slug} />
       ) : slug === "account" ? (
         <Account />
