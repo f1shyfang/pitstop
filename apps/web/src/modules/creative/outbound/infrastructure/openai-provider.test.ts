@@ -201,11 +201,11 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v17:d3dadb16b3765f58cdbe10d7bd77bc4c",
+      "outbound-grounded-en-v18:c80650578fc39af0d36aedbe5a6ebb16",
     );
-    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v17");
+    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v18");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v9:e00ce734c63d8090a4de0f42a3785a1f",
+      "outbound-semantic-en-v9:1efb1c6e9e32a28689b296b59e4e0d38",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -290,7 +290,7 @@ describe("outbound strict provider boundary", () => {
       "Keep non-example calls to action intact",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v17:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v18:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
