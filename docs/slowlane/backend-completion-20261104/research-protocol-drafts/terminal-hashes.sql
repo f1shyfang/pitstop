@@ -25,6 +25,7 @@ RETURNS text LANGUAGE sql STABLE AS $$
     'protocol','research-aggregate/v1',
     'workspaceId',a.workspace_id::text,'jobId',a.job_id::text,
     'reservationId',o.reservation_id::text,'grantId',o.grant_id::text,'planHash',o.plan_hash,
+    'policyHash',o.policy_hash,'intentHash',o.intent_hash,
     'revisionId',a.revision_id::text,'producerVersion',a.producer_version,
     'reconciliationEpoch',a.reconciliation_epoch,'decision',a.decision,
     'children',coalesce((SELECT jsonb_agg(jsonb_build_object(
