@@ -1123,7 +1123,22 @@
             "Controlled query rows; no live provider or complete research workflow acceptance."
           ]
         }
-      ]
+      ],
+      "bounded_current_evidence": {
+        "source_commit": "f8330a297316134cd19865634b31b5c93c78a348",
+        "prs": [
+          106,
+          107
+        ],
+        "implemented": "Canonical pilot admission, one acknowledged-authorization-before-HTTP source execution, private-result persistence retry, original-reservation unknown reconciliation and legacy worker isolation. Explicit factories; default activation remains absent.",
+        "verified": "Integrated64native tests across protocol/admission/Billing/execution/isolation and295portable tests;68explicit opt-in skips remain explicit; native coverage is limited to the listed64 cases, no blanket skip acceptance. All3currentPR107CI and independentintegratedreview PASS.",
+        "evidence": [
+          "mvp-pr107-integrated-execution-seam-review-20261105.md",
+          "mvp-research-source-execution-native-final-20261105.md",
+          "mvp-research-protocol-isolation-native-root-review-20261105.md"
+        ],
+        "limits": "Controlled provider adapter/native fixtures, no liveprovider/defaultUI/runtime/retention/Planning wholeworkflow proof. Historical source_evidence remains prior-pin history; broad earlier claims that terminal/concurrency primitives are wholly absent are superseded only for this bounded explicit composition."
+      }
     },
     {
       "id": "Intelligence-I07",
@@ -1238,6 +1253,14 @@
         },
         "acceptanceEvidence": [],
         "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      },
+      "current_gap_reconciliation": {
+        "implemented": "Existing local scrub plus frozen opportunity invalidation producer; canonical source/execution safety preserved.",
+        "incomplete": "Durable keyed suppression before clearing identities, complete query/receipt/content graph erasure, expiry shared path, actual Planning consumer/default composition and manual-ingestion readiness gating. privacyReady=false does not gate existing manualPOSTs.",
+        "external_verification_limits": "Actual approved backupTTL/restore suppression/key coverage and operational restore evidence not found in inspected source. Availability not probed; not yet declaring externallyblocked while independentimplementation remains.",
+        "evidence": [
+          "mvp-research-retention-readiness-grounding-20261105.md"
+        ]
       }
     },
     {
@@ -1295,6 +1318,21 @@
         },
         "acceptanceEvidence": [],
         "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
+      },
+      "bounded_current_evidence": {
+        "source_commit": "f8330a297316134cd19865634b31b5c93c78a348",
+        "prs": [
+          106,
+          107
+        ],
+        "implemented": "Canonical pilot admission, one acknowledged-authorization-before-HTTP source execution, private-result persistence retry, original-reservation unknown reconciliation and legacy worker isolation. Explicit factories; default activation remains absent.",
+        "verified": "Integrated64native tests across protocol/admission/Billing/execution/isolation and295portable tests;68explicit opt-in skips remain explicit; native coverage is limited to the listed64 cases, no blanket skip acceptance. All3currentPR107CI and independentintegratedreview PASS.",
+        "evidence": [
+          "mvp-pr107-integrated-execution-seam-review-20261105.md",
+          "mvp-research-source-execution-native-final-20261105.md",
+          "mvp-research-protocol-isolation-native-root-review-20261105.md"
+        ],
+        "limits": "Controlled provider adapter/native fixtures, no liveprovider/defaultUI/runtime/retention/Planning wholeworkflow proof. Historical source_evidence remains prior-pin history; broad earlier claims that terminal/concurrency primitives are wholly absent are superseded only for this bounded explicit composition."
       }
     },
     {
@@ -6008,7 +6046,22 @@
           ],
           "accepted_whole_obligation": false
         }
-      ]
+      ],
+      "bounded_current_evidence": {
+        "source_commit": "f8330a297316134cd19865634b31b5c93c78a348",
+        "prs": [
+          106,
+          107
+        ],
+        "implemented": "Canonical pilot admission, one acknowledged-authorization-before-HTTP source execution, private-result persistence retry, original-reservation unknown reconciliation and legacy worker isolation. Explicit factories; default activation remains absent.",
+        "verified": "Integrated64native tests across protocol/admission/Billing/execution/isolation and295portable tests;68explicit opt-in skips remain explicit; native coverage is limited to the listed64 cases, no blanket skip acceptance. All3currentPR107CI and independentintegratedreview PASS.",
+        "evidence": [
+          "mvp-pr107-integrated-execution-seam-review-20261105.md",
+          "mvp-research-source-execution-native-final-20261105.md",
+          "mvp-research-protocol-isolation-native-root-review-20261105.md"
+        ],
+        "limits": "Controlled provider adapter/native fixtures, no liveprovider/defaultUI/runtime/retention/Planning wholeworkflow proof. Historical source_evidence remains prior-pin history; broad earlier claims that terminal/concurrency primitives are wholly absent are superseded only for this bounded explicit composition."
+      }
     },
     {
       "id": "Pilot-G03",
@@ -6090,6 +6143,21 @@
           "Unknown effects retain holds, stale revision/lease conflicts deny, capacity release is genuine, lifetime usage never refills."
         ],
         "acceptanceQualification": "Actual supplied AppTx/native/default-runtime authority required; type declarations and pure tests do not pass this leaf."
+      },
+      "bounded_current_evidence": {
+        "source_commit": "f8330a297316134cd19865634b31b5c93c78a348",
+        "prs": [
+          106,
+          107
+        ],
+        "implemented": "Canonical pilot admission, one acknowledged-authorization-before-HTTP source execution, private-result persistence retry, original-reservation unknown reconciliation and legacy worker isolation. Explicit factories; default activation remains absent.",
+        "verified": "Integrated64native tests across protocol/admission/Billing/execution/isolation and295portable tests;68explicit opt-in skips remain explicit; native coverage is limited to the listed64 cases, no blanket skip acceptance. All3currentPR107CI and independentintegratedreview PASS.",
+        "evidence": [
+          "mvp-pr107-integrated-execution-seam-review-20261105.md",
+          "mvp-research-source-execution-native-final-20261105.md",
+          "mvp-research-protocol-isolation-native-root-review-20261105.md"
+        ],
+        "limits": "Controlled provider adapter/native fixtures, no liveprovider/defaultUI/runtime/retention/Planning wholeworkflow proof. Historical source_evidence remains prior-pin history; broad earlier claims that terminal/concurrency primitives are wholly absent are superseded only for this bounded explicit composition."
       }
     },
     {
