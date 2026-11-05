@@ -8253,8 +8253,8 @@
   "latest_execution_checkpoint": {
     "main": "53ebf58a89e815904c9a847a945dd370862f09cb",
     "active_pr": 99,
-    "active_head": "dd5b95500200e86c4cdf3369fa880dd507613923",
-    "status": "PR99 currentmain merged and independently reviewed worker observer+launch helper committed; fresh owner run05 active on dd5b9550, newheadCI pending; no owner acceptance yet.",
+    "active_head": "6a831e154c717a7a557ffb85e96c6e7af9829798",
+    "status": "PR99 run05 accepted recovery200/UI but failed helper audit count before reload; exact cleanup passed. Strict two-audit repair independently reviewed and committed6a831e15; fresh run06 active, newheadCI pending. No owner journey acceptance yet.",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
     "evidence": "checkpoint.md: Continuation: response-loss merged; recovery browser reconciliation",
