@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { validatedSourceQuery } from "../../application/source-query";
 import { IntelligenceError } from "../../domain/errors";
 import { boundedJson, type ProviderResult, safeHttpUrl } from "./shared";
 
@@ -27,8 +28,9 @@ export async function searchSources(
   query: string,
   config: TavilyConfig,
 ): Promise<ProviderResult> {
-  if (!config.apiKey || query.trim().length < 3 || query.length > 500)
+  if (!config.apiKey)
     throw new IntelligenceError("unavailable", "tavily_not_configured");
+  const validatedQuery = validatedSourceQuery(query);
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
@@ -46,7 +48,7 @@ export async function searchSources(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          query: query.trim(),
+          query: validatedQuery,
           search_depth: "basic",
           max_results: 10,
           include_answer: false,
