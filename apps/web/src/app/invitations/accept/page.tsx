@@ -6,7 +6,5 @@ export const metadata = {
 };
 
 export default function AcceptInvitationPage() {
-  return (
-    <InvitationAcceptance />
-  );
+  return <InvitationAcceptance />;
 }

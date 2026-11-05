@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import AcceptInvitationPage, { metadata } from "./page";
 
 vi.mock("@/modules/identity/client/settings", () => ({
-  InvitationAcceptance: () => React.createElement("main", null, "Join a workspace"),
+  InvitationAcceptance: () =>
+    React.createElement("main", null, "Join a workspace"),
 }));
 
 vi.mock("next/link", () => ({
@@ -35,9 +36,7 @@ describe("invitation acceptance page", () => {
       referrer: "no-referrer",
       robots: { index: false, follow: false },
     });
-    expect(
-      screen.getByText("Join a workspace"),
-    ).not.toBeNull();
+    expect(screen.getByText("Join a workspace")).not.toBeNull();
     expect(
       screen.queryByText("Invitations are unavailable during the pilot"),
     ).toBeNull();
