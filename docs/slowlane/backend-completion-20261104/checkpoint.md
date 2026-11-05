@@ -478,3 +478,14 @@ Design_two owns Intelligence opportunity producer/service/API and existing produ
 Owner_helper owns Planning consumer/link/review/replay/Publishing-prefix and new Intelligence event coordinator/worker delivery only in fastlane-research-protocol-tests-20261105, branchMichaelF/backend-research-planning-consumer-20261105 from672944. First concrete plan/interface inventory required before source implementation; excludes schema and producer repository/runtime files. All workers have no live effects authorization. Root retains integration, durable backlog and live W01 verification.
 
 PR107 exact672944 image/native CI passed, quality41967224466 remains running. Final integrated seam review PASS contingent CI. No whole obligation accepted.
+
+
+## Run11 cleanup and PR107 merge (current continuation)
+
+PR107 exact672944 passed all3 CI: quality41967224466, native41967224528, image41967224358. No review threads; independent integrated seam reviewPASS. Expected-head squash merge returned f8330a297316134cd19865634b31b5c93c78a348. Bounded64native/295portable evidence retained,68opt-in skips explicit, no default provider activation or whole obligation closure.
+
+W01run11 d2b2 failed return-A NETWORK_NOT_DRAINED after signup/repeat/revocation401/local signed-out UI passed. Exact cache-action candidate manifest was valid except helper incorrectly required40hex; installedNext SERVER_REFERENCE_ID_LENGTH=42. No retrospective request-header provenance claim. Safe private projection retained. Root stopped app and attested unchanged source/one actor/null selection/alltenant0. Cleanup first prewrite failed because exact old session was now404; independent reviewed narrow exact404-as-absence amendment retained all present-session/A/org/Babsence guards. Exact ownedorg+user deletion/readabsence and stoppedDB/source/scratchcleanup PASS. No run11 resources remain; original FAIL retained.
+
+Root42-length correction changes two validators plus testfixtures and adds installedNext format regression and40/41/43 negative coverage. Correctedfixture RED3failures before fix;163JS+6Python GREEN after. Independent delta review pending beforecommit/run12. Root retains sole effects lease for nextW01.
+
+Planning consumer concreteplan approved; three workers implementing isolated schema/producer/consumer seams. Schema draft has19journal entries/five newtables; no native application yet. Added server-stamped campaign epoch transaction and opportunityvalidation transaction markers to enforce birth/revalidation after early constraint flush without blocking later privacy writes. Native author must freeze before independent review and database lease. No new scope.
