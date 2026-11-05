@@ -104,5 +104,41 @@ class ProtectChecks(unittest.TestCase):
             with self.assertRaises((AssertionError, KeyError)):
                 module.validate_proof(p, {'revision':'pin','url':'http://owned'})
 
+
+class CacheActionChecks(unittest.TestCase):
+    def test_independent_binding_and_transport(self):
+        import tempfile
+        import json
+        with tempfile.TemporaryDirectory() as scratch:
+            web = Path(scratch) / 'repo/apps/web'
+            source = web / 'node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js'
+            source.parent.mkdir(parents=True)
+            installed = HERE.parents[3] / 'apps/web/node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js'
+            source.write_bytes(installed.read_bytes())
+            manifest_path = web / '.next/dev/server/server-reference-manifest.json'
+            manifest_path.parent.mkdir(parents=True)
+            action_id = 'a' * 40
+            manifest = {'node': {action_id: {'exportedName':'invalidateCacheAction','filename':str(source),'workers':{module.CACHE_ACTION_WORKER:{}}}}, 'edge':{}, 'encryptionKey':'NEVER_RETAIN'}
+            manifest_path.write_text(json.dumps(manifest))
+            state = {'url':'http://owned','scratch':scratch}
+            binding = module.read_cache_action_binding(state, action_id)
+            self.assertNotIn('NEVER_RETAIN', json.dumps(binding))
+            entry = {'origin':'http://owned','path':'/sign-in','method':'POST','endpointCategory':'owned-clerk-cache-invalidation','accept':'text/x-component','responseType':'text/x-component','state':'settled','transport':'finished','status':200,'actionId':action_id,'cacheAction':binding}
+            module.validate_cache_action(entry,state)
+            for change in ({'origin':'http://other'},{'path':'/sign-in/other'},{'method':'GET'},{'status':400},{'status':500},{'transport':'failed'},{'state':'unobserved'},{'actionId':'b'*40},{'accept':'*/*'},{'responseType':'text/html'}):
+                with self.assertRaises((AssertionError,KeyError)):
+                    module.validate_cache_action(entry | change,state)
+            for field,value in (('source','/forged'),('sourceHash','c'*64),('manifestHash','c'*64),('worker','other'),('exportedName','other')):
+                with self.assertRaises(AssertionError):
+                    module.validate_cache_action(entry | {'cacheAction':binding | {field:value}},state)
+            for edit in (lambda m:m['node'][action_id].update(exportedName='other'),lambda m:m['node'][action_id].update(workers={}),lambda m:m['node'].update({'b'*40:m['node'][action_id]}),lambda m:m['edge'].update({action_id:m['node'][action_id]})):
+                invalid=copy.deepcopy(manifest);edit(invalid);manifest_path.write_text(json.dumps(invalid))
+                with self.assertRaises(AssertionError):
+                    module.read_cache_action_binding(state,action_id)
+            manifest_path.write_text(json.dumps(manifest))
+            source.write_text('changed installed source')
+            with self.assertRaises(AssertionError):
+                module.read_cache_action_binding(state,action_id)
+
 if __name__ == '__main__':
     unittest.main()

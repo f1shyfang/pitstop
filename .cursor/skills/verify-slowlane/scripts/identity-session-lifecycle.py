@@ -203,6 +203,51 @@ def validate_protect(entry, proof):
         assert loader['status'] == 200 and loader['transport'] == 'finished'
 
 
+CACHE_ACTION_SOURCE_HASH = '0024a67c69cafa514a031efb6d02a84f943ad430820ccc67c2c7201c72d8665b'
+CACHE_ACTION_WORKER = 'app/sign-in/[[...sign-in]]/page'
+
+
+def cache_action_projection(manifest, action_id, source, source_hash, manifest_hash):
+    assert isinstance(action_id, str) and re.fullmatch('[a-f0-9]{40}', action_id)
+    assert source_hash == CACHE_ACTION_SOURCE_HASH
+    assert re.fullmatch('[a-f0-9]{64}', manifest_hash)
+    matches = [(key, value) for key, value in manifest.get('node', {}).items() if value.get('exportedName') == 'invalidateCacheAction']
+    assert len(matches) == 1 and matches[0][0] == action_id
+    assert matches[0][1]['filename'] == source
+    assert CACHE_ACTION_WORKER in matches[0][1]['workers']
+    assert action_id not in manifest.get('edge', {})
+    assert not any(item.get('exportedName') == 'invalidateCacheAction' for item in manifest.get('edge', {}).values())
+    return {'protocol': 'owned-clerk-cache-invalidation-v1', 'actionId': action_id,
+            'source': source, 'sourceHash': source_hash, 'manifestHash': manifest_hash,
+            'exportedName': 'invalidateCacheAction', 'worker': CACHE_ACTION_WORKER}
+
+
+def read_cache_action_binding(state, action_id):
+    web = Path(state['scratch']) / 'repo/apps/web'
+    source = (web / 'node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js').resolve(strict=True)
+    def limited(path, limit):
+        with path.open('rb') as handle:
+            value = handle.read(limit + 1)
+        assert 0 < len(value) <= limit
+        return value
+    source_bytes = limited(source, 16384)
+    manifest_bytes = limited(web / '.next/dev/server/server-reference-manifest.json', 1048576)
+    manifest = json.loads(manifest_bytes)
+    for item in manifest.get('node', {}).values():
+        if item.get('exportedName') == 'invalidateCacheAction':
+            item['filename'] = str((web / item['filename']).resolve(strict=True))
+    return cache_action_projection(manifest, action_id, str(source), digest(source_bytes), digest(manifest_bytes))
+
+
+def validate_cache_action(entry, state):
+    assert entry['origin'] == state['url'] and entry['path'] == '/sign-in' and entry['method'] == 'POST'
+    assert entry['endpointCategory'] == 'owned-clerk-cache-invalidation'
+    assert entry['accept'] == entry['responseType'] == 'text/x-component'
+    assert entry['state'] == 'settled' and entry['transport'] == 'finished'
+    assert type(entry['status']) is int and 200 <= entry['status'] < 300
+    assert entry['cacheAction'] == read_cache_action_binding(state, entry['actionId'])
+
+
 def validate_proof(proof, state):
     assert proof['status'] == 'verified-while-stopped' and proof['revision'] == state['revision']
     assert proof['freeze'] == {'pages': 2, 'contexts': 2, 'page': 'about:blank', 'dedicatedWorkers': 0, 'serviceWorkers': 0}
@@ -224,7 +269,10 @@ def validate_proof(proof, state):
         protect = entry.get('protect') is not None
         if protect:
             validate_protect(entry, proof)
-        assert bootstrap or local_auth or external_auth or protect
+        cache_action = entry.get('cacheAction') is not None
+        if cache_action:
+            validate_cache_action(entry, state)
+        assert bootstrap or local_auth or external_auth or protect or cache_action
         if entry['state'] == 'settled':
             assert type(entry['status']) is int and 200 <= entry['status'] < 500
             assert entry['transport'] == 'finished' or (bootstrap and entry['status'] == 200)

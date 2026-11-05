@@ -5,6 +5,8 @@ import test from "node:test";
 import vm from "node:vm";
 import {
   assertZeroState,
+  cacheActionProjection,
+  cacheActionTransport,
   isUnknownBootstrap,
   mutationEndpointCategory,
   ownedSession,
@@ -1934,4 +1936,215 @@ test("revocation diagnostics are durably included in private ledger and actual f
   assert.match(source, /revocationStep: run\.revocationStep/);
   assert.match(source, /revocationProbe: run\.revocationProbe/);
   assert.match(source, /await verifyRevocationUi\(\{[\s\S]*?page: pa/);
+});
+
+const cacheId = "a".repeat(40);
+const cacheSource =
+  "/owned/node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js";
+const cacheHash =
+  "0024a67c69cafa514a031efb6d02a84f943ad430820ccc67c2c7201c72d8665b";
+function cacheManifest() {
+  return {
+    node: {
+      [cacheId]: {
+        exportedName: "invalidateCacheAction",
+        filename: cacheSource,
+        workers: { "app/sign-in/[[...sign-in]]/page": {} },
+      },
+    },
+    edge: {},
+    encryptionKey: "NEVER_RETAIN",
+  };
+}
+test("cache invalidation binds unique exact build action, excludes manifest secrets", () => {
+  const binding = cacheActionProjection(
+    cacheManifest(),
+    cacheId,
+    cacheSource,
+    cacheHash,
+    "b".repeat(64),
+  );
+  assert.equal(binding.actionId, cacheId);
+  assert.equal(JSON.stringify(binding).includes("NEVER_RETAIN"), false);
+  assert.equal(
+    cacheActionTransport({
+      status: 200,
+      transport: "finished",
+      responseType: "text/x-component",
+    }),
+    true,
+  );
+  for (const edit of [
+    (m) => (m.node[cacheId].exportedName = "other"),
+    (m) => (m.node[cacheId].filename = "/other"),
+    (m) => delete m.node[cacheId].workers["app/sign-in/[[...sign-in]]/page"],
+    (m) => (m.node["c".repeat(40)] = m.node[cacheId]),
+    (m) => (m.edge[cacheId] = m.node[cacheId]),
+  ]) {
+    const m = cacheManifest();
+    edit(m);
+    assert.throws(() =>
+      cacheActionProjection(m, cacheId, cacheSource, cacheHash, "b".repeat(64)),
+    );
+  }
+  for (const id of [null, "A".repeat(40), "a".repeat(39), "c".repeat(40)])
+    assert.throws(() =>
+      cacheActionProjection(
+        cacheManifest(),
+        id,
+        cacheSource,
+        cacheHash,
+        "b".repeat(64),
+      ),
+    );
+  assert.throws(() =>
+    cacheActionProjection(
+      cacheManifest(),
+      cacheId,
+      cacheSource,
+      "c".repeat(64),
+      "b".repeat(64),
+    ),
+  );
+  for (const change of [
+    { status: 400 },
+    { status: 500 },
+    { status: null },
+    { transport: "failed" },
+    { transport: "awaiting-finish" },
+    { responseType: "text/html" },
+  ])
+    assert.equal(
+      cacheActionTransport({
+        status: 200,
+        transport: "finished",
+        responseType: "text/x-component",
+        ...change,
+      }),
+      false,
+    );
+});
+
+async function cacheLedgerCase({
+  url = "http://owned/sign-in",
+  id = cacheId,
+  accept = "text/x-component",
+  type = "text/x-component; charset=utf-8",
+  status = 200,
+  finish = true,
+  fail = false,
+  rejectBinding = false,
+} = {}) {
+  const { env, handlers } = ledgerHarness();
+  const tasks = [];
+  env.track = (p) => {
+    tasks.push(Promise.resolve(p));
+    return p;
+  };
+  env.bounded = (p) => Promise.resolve(p);
+  env.requireFact = (ok) => {
+    if (!ok) throw new Error("closed-test-failure");
+  };
+  env.cacheActionTransport = cacheActionTransport;
+  env.readCacheActionBinding = async (_scratch, actionId) => {
+    if (rejectBinding) throw new Error("missing manifest");
+    return cacheActionProjection(
+      cacheManifest(),
+      actionId,
+      cacheSource,
+      cacheHash,
+      "b".repeat(64),
+    );
+  };
+  const seen = [];
+  const request = {
+    method: () => "POST",
+    url: () => url,
+    postData: () => {
+      throw new Error("body must not be read");
+    },
+    headerValue: async (name) => {
+      seen.push(name);
+      return name === "next-action" ? id : accept;
+    },
+    failure: () => ({ errorText: "failed" }),
+  };
+  handlers.request(request);
+  handlers.response({
+    request: () => request,
+    status: () => status,
+    headerValue: async (name) => {
+      assert.equal(name, "content-type");
+      return type;
+    },
+  });
+  if (fail) handlers.requestfailed(request);
+  else if (finish) handlers.requestfinished(request);
+  await Promise.all(tasks);
+  return { env, seen };
+}
+test("actual ledger only settles exact build-bound finished RSC transport without reading body", async () => {
+  const { env, seen } = await cacheLedgerCase();
+  assert.equal(env.unknown, undefined);
+  assert.equal(env.run.requests[0].state, "settled");
+  assert.deepEqual(seen, ["next-action", "accept"]);
+});
+for (const [label, options] of Object.entries({
+  missingId: { id: null },
+  wrongId: { id: "c".repeat(40) },
+  wrongAccept: { accept: "text/html" },
+  wrongType: { type: "text/html" },
+  clientError: { status: 400 },
+  serverError: { status: 500 },
+  transportFailure: { fail: true },
+  missingManifest: { rejectBinding: true },
+  query: { url: "http://owned/sign-in?unknown=1" },
+  foreign: { url: "http://other/sign-in" },
+}))
+  test(`actual cache ledger fails closed: ${label}`, async () => {
+    const { env } = await cacheLedgerCase(options);
+    assert.equal(env.unknown, true);
+  });
+test("actual cache ledger awaits request finish even after 200", async () => {
+  const { env } = await cacheLedgerCase({ finish: false });
+  assert.equal(env.run.requests[0].state, "unobserved");
+});
+
+test("actual auth barrier drains pending action before any next effect", async () => {
+  const events = [];
+  const env = {
+    run: {
+      requests: [{ cacheActionCandidate: true, state: "unobserved" }],
+      authEffects: [],
+    },
+    mutationUnknown: false,
+    persist: async () => events.push("persist"),
+    drain: async (allow) => {
+      assert.equal(allow, true);
+      events.push("drain");
+      throw Error("unknown action");
+    },
+    requireFact: (ok) => {
+      if (!ok) throw Error("unknown");
+    },
+    bounded: (p) => p,
+  };
+  vm.createContext(env);
+  vm.runInContext(
+    source.slice(
+      source.indexOf("  async function durableAuthBarrier"),
+      source.indexOf("  async function deleteExact"),
+    ),
+    env,
+  );
+  await assert.rejects(
+    env.authEffect(
+      "synthetic",
+      { purpose: "second-B" },
+      async () => events.push("EFFECT"),
+      async () => {},
+    ),
+  );
+  assert.deepEqual(events, ["persist", "drain"]);
+  assert.equal(env.run.authEffects[0].state, "pending");
 });

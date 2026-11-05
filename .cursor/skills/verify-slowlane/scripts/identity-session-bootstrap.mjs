@@ -665,6 +665,94 @@ export function ownedSession(session, subject) {
   );
 }
 
+const CACHE_ACTION_SOURCE_HASH =
+  "0024a67c69cafa514a031efb6d02a84f943ad430820ccc67c2c7201c72d8665b";
+const CACHE_ACTION_WORKER = "app/sign-in/[[...sign-in]]/page";
+export function cacheActionProjection(
+  manifest,
+  actionId,
+  source,
+  sourceHash,
+  manifestHash,
+) {
+  const matches = Object.entries(manifest.node || {}).filter(
+    ([, item]) => item.exportedName === "invalidateCacheAction",
+  );
+  if (
+    !/^[a-f0-9]{40}$/.test(actionId || "") ||
+    sourceHash !== CACHE_ACTION_SOURCE_HASH ||
+    !/^[a-f0-9]{64}$/.test(manifestHash || "") ||
+    matches.length !== 1 ||
+    matches[0][0] !== actionId ||
+    matches[0][1].filename !== source ||
+    !Object.hasOwn(matches[0][1].workers || {}, CACHE_ACTION_WORKER) ||
+    Object.values(manifest.edge || {}).some(
+      (item) => item.exportedName === "invalidateCacheAction",
+    ) ||
+    Object.hasOwn(manifest.edge || {}, actionId)
+  )
+    throw localFailure("CACHE_ACTION_BINDING_INVALID");
+  return {
+    protocol: "owned-clerk-cache-invalidation-v1",
+    actionId,
+    source,
+    sourceHash,
+    manifestHash,
+    exportedName: "invalidateCacheAction",
+    worker: CACHE_ACTION_WORKER,
+  };
+}
+export function cacheActionTransport(entry) {
+  return (
+    Number.isInteger(entry.status) &&
+    entry.status >= 200 &&
+    entry.status < 300 &&
+    entry.transport === "finished" &&
+    entry.responseType === "text/x-component"
+  );
+}
+async function boundedLocalBytes(filename, maxBytes) {
+  const file = await open(filename, "r");
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.size < 1 || stat.size > maxBytes)
+      throw localFailure("CACHE_ACTION_FILE_INVALID");
+    const bytes = Buffer.alloc(maxBytes + 1);
+    const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+    if (bytesRead !== stat.size || bytesRead > maxBytes)
+      throw localFailure("CACHE_ACTION_FILE_INVALID");
+    return bytes.subarray(0, bytesRead);
+  } finally {
+    await file.close();
+  }
+}
+export async function readCacheActionBinding(scratch, actionId) {
+  const web = path.join(scratch, "repo/apps/web");
+  const source = await realpath(
+    path.join(
+      web,
+      "node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js",
+    ),
+  );
+  const sourceBytes = await boundedLocalBytes(source, 16384);
+  const manifestBytes = await boundedLocalBytes(
+    path.join(web, ".next/dev/server/server-reference-manifest.json"),
+    1048576,
+  );
+  const manifest = JSON.parse(manifestBytes.toString("utf8"));
+  for (const item of Object.values(manifest.node || {})) {
+    if (item.exportedName === "invalidateCacheAction")
+      item.filename = await realpath(path.resolve(web, item.filename));
+  }
+  return cacheActionProjection(
+    manifest,
+    actionId,
+    source,
+    createHash("sha256").update(sourceBytes).digest("hex"),
+    createHash("sha256").update(manifestBytes).digest("hex"),
+  );
+}
+
 async function main() {
   process.umask(0o077);
   const root = path.resolve(
@@ -798,6 +886,10 @@ async function main() {
   }
   async function durableAuthBarrier() {
     await persist();
+    if (
+      run.requests.some((e) => e.cacheActionCandidate && e.state !== "settled")
+    )
+      await drain(true);
     requireFact(!mutationUnknown, "AUTH_MUTATION_UNKNOWN");
   }
   async function authEffect(kind, actor, fn, accept) {
@@ -1148,6 +1240,8 @@ async function main() {
   function attachLedger(context, surface) {
     const entries = new WeakMap();
     const loaderEntries = new WeakMap();
+    const actionTasks = new WeakMap();
+    const responseTasks = new WeakMap();
     context.on("request", (request) => {
       const loader = protectLoaderObservation(
         request.url(),
@@ -1200,7 +1294,41 @@ async function main() {
         transport: "awaiting-finish",
         validEmptyBody: false,
       };
-      if (local) {
+      const cacheCandidate =
+        local &&
+        entry.method === "POST" &&
+        url.pathname === "/sign-in" &&
+        !url.search &&
+        !url.hash &&
+        !url.username &&
+        !url.password;
+      if (cacheCandidate) {
+        entry.cacheActionCandidate = true;
+        const task = bounded(
+          (async () => {
+            const actionId = await request.headerValue("next-action");
+            const accept = await request.headerValue("accept");
+            requireFact(
+              accept === "text/x-component",
+              "CACHE_ACTION_HEADERS_INVALID",
+            );
+            entry.cacheAction = await readCacheActionBinding(
+              state.scratch,
+              actionId,
+            );
+            entry.actionId = actionId;
+            entry.accept = accept;
+            entry.endpointCategory = "owned-clerk-cache-invalidation";
+          })(),
+          5000,
+        ).catch(() => {
+          entry.state = "unknown";
+          markMutationUnknown("CACHE_ACTION_BINDING_INVALID");
+        });
+        actionTasks.set(request, task);
+        track(task);
+      }
+      if (local && !cacheCandidate) {
         try {
           const body = JSON.parse(request.postData() || "null");
           entry.validEmptyBody =
@@ -1232,6 +1360,19 @@ async function main() {
       const entry = entries.get(response.request());
       if (!entry) return;
       entry.status = response.status();
+      if (actionTasks.has(response.request())) {
+        const task = bounded(response.headerValue("content-type"), 5000)
+          .then((value) => {
+            entry.responseType =
+              typeof value === "string" &&
+              value.split(";", 1)[0].trim().toLowerCase() === "text/x-component"
+                ? "text/x-component"
+                : "other";
+          })
+          .catch(() => markMutationUnknown("CACHE_ACTION_RESPONSE_UNKNOWN"));
+        responseTasks.set(response.request(), task);
+        track(task);
+      }
       if (entry.status >= 500) {
         entry.state = "unknown";
         markMutationUnknown("MUTATION_5XX");
@@ -1250,6 +1391,31 @@ async function main() {
       const entry = entries.get(request);
       if (!entry) return;
       entry.transport = "finished";
+      if (actionTasks.has(request)) {
+        const task = bounded(
+          (async () => {
+            await actionTasks.get(request);
+            requireFact(
+              responseTasks.has(request),
+              "CACHE_ACTION_RESPONSE_UNKNOWN",
+            );
+            await responseTasks.get(request);
+            requireFact(
+              entry.cacheAction && cacheActionTransport(entry),
+              "CACHE_ACTION_TRANSPORT_UNKNOWN",
+            );
+            entry.state = "settled";
+            // Known invocation and finished RSC transport; business/UI proofs remain separate.
+            await persist();
+          })(),
+          5000,
+        ).catch(() => {
+          entry.state = "unknown";
+          markMutationUnknown("CACHE_ACTION_TRANSPORT_UNKNOWN");
+        });
+        track(task);
+        return;
+      }
       if (entry.status >= 200 && entry.status < (entry.protect ? 300 : 500))
         entry.state = "settled";
       else {
