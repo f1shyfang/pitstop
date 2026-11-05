@@ -1,4 +1,9 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  requireServiceWorkspaceReconciliationInTransaction,
+  type ServiceWorkspaceReconciliationContext,
+} from "@/lib/jobs/planning-reconciliation";
 import type {
   PlanningSettlementServiceLocator,
   ServiceCapability,
@@ -10,12 +15,16 @@ import {
   serviceCapabilityForCli,
 } from "@/lib/jobs/service";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
+import { canonicalizeConfiguredBillingInput } from "../application/consumer-contracts";
 import type {
   BillingAuthorizationPort,
   LockedCreditSettlementScope,
 } from "../application/credit-ledger";
 import type {
+  PlanningReconciliationCommand,
+  PlanningReconciliationVerifier,
   PlanningReservationRequest,
+  VerifiedPlanningReconciliationEvidence,
   VerifiedPlanningSettlementEvidence,
 } from "../application/planning-consumer-contract";
 import { BillingError, type WorkspaceContext } from "../domain/contracts";
@@ -29,6 +38,7 @@ const operationId = "50000000-0000-4000-8000-000000000005";
 const quoteId = "50000000-0000-4000-8000-000000000006";
 const outboxId = "50000000-0000-4000-8000-000000000007";
 const outboxToken = "50000000-0000-4000-8000-000000000008";
+const providerOperationId = "provider-operation-001";
 const quoteInputHash =
   "6fbee89961a0a3346551c4fadc7eb92b9ac61dc9ada93f49533a1a6e84d10563";
 const context: WorkspaceContext = {
@@ -89,6 +99,53 @@ const evidence: VerifiedPlanningSettlementEvidence = {
   evidenceHash: "f".repeat(64),
 };
 
+const reconciliationCommand: PlanningReconciliationCommand = {
+  workspaceId,
+  requestId,
+  attemptId,
+  attemptFence: 1,
+  operationId,
+  providerOperationId,
+};
+
+function reconciliationEvidence(): VerifiedPlanningReconciliationEvidence {
+  const payload = {
+    authority: "planning_relay_reconciliation_v1" as const,
+    workspaceId,
+    requestId,
+    attemptId,
+    attemptFence: 1,
+    operationId,
+    providerOperationId,
+    originalActorId: actorId,
+    action: "planning.relay" as const,
+    quoteId,
+    catalogVersion: "catalog-v2",
+    billingUnits: "7",
+    billingInputHash: quoteInputHash,
+    requestInputHash: "b".repeat(64),
+    brandSnapshotHash: "c".repeat(64),
+    brandKnowledgeRevision: 4,
+    clientOperationId: `${requestId}:1`,
+    dispatchIntentReceiptId: outboxId,
+    dispatchIntentReceiptHash: "e".repeat(64),
+    providerObservationReceiptId: outboxToken,
+    providerObservationReceiptHash: "a".repeat(64),
+    providerStatus: "pending" as const,
+    providerId: "provider-v1",
+    providerVersion: "1",
+    modelId: "model-v1",
+    modelVersion: "1",
+    authenticatedIdentityHash: "b".repeat(64),
+  };
+  return {
+    ...payload,
+    evidenceHash: createHash("sha256")
+      .update(canonicalizeConfiguredBillingInput(payload))
+      .digest("hex"),
+  };
+}
+
 async function issueSettlementContext(
   tx: object,
   operation = operationId,
@@ -104,6 +161,24 @@ async function issueSettlementContext(
       attemptId,
       outboxId,
     } satisfies PlanningSettlementServiceLocator,
+  );
+}
+
+async function issueReconciliationContext(
+  tx: object,
+  providerOperation = providerOperationId,
+): Promise<ServiceWorkspaceReconciliationContext> {
+  return requireServiceWorkspaceReconciliationInTransaction(
+    tx as never,
+    principal.service,
+    {
+      workspaceId,
+      initiatorUserId: actorId,
+      operationId,
+      requestId,
+      attemptId,
+      providerOperationId: providerOperation,
+    },
   );
 }
 
@@ -523,5 +598,173 @@ describe("Planning Billing adapter", () => {
       ),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(resolveServiceContext).not.toHaveBeenCalled();
+  });
+
+  it("verifies only a persisted existing provider operation after the Billing hold lock", async () => {
+    const trace: string[] = [];
+    const tx = {
+      execute: vi.fn(async () => ({
+        rows: [
+          {
+            operationId,
+            accountId: scope.accountId,
+            workspaceId,
+            actorId,
+            action: "planning.relay",
+            units: "7",
+            state: "reserved",
+            quoteId,
+            quoteInputHash,
+            catalogVersion: "catalog-v2",
+          },
+        ],
+      })),
+      select: () => ({
+        from: () => ({
+          where: () => ({ limit: async () => [{ id: workspaceId }] }),
+        }),
+      }),
+    };
+    const reconciliationPrincipal = await issueReconciliationContext(tx);
+    const verifyPlanningReconciliationEvidence: PlanningReconciliationVerifier =
+      async (actualTx, command, context) => {
+        expect(actualTx).toBe(tx);
+        expect(command).toEqual(reconciliationCommand);
+        expect(context).toBe(reconciliationPrincipal);
+        trace.push("planning_persisted_proof");
+        return reconciliationEvidence();
+      };
+    const adapter = createPlanningBillingAdapter({
+      authorization: {} as BillingAuthorizationPort,
+      resolveServiceContext: vi.fn(),
+      issueQuote: vi.fn(),
+      reserveCredits: vi.fn(),
+      lockSettlementScope: async () => {
+        trace.push("billing_account_and_operation_lock");
+        return scope;
+      },
+      settleCredits: vi.fn(),
+      verifyPlanningReconciliationEvidence,
+    });
+
+    const result = await adapter.verifyExistingInTransaction(
+      tx as never,
+      reconciliationPrincipal,
+      reconciliationCommand,
+    );
+
+    expect(trace).toEqual([
+      "billing_account_and_operation_lock",
+      "planning_persisted_proof",
+    ]);
+    expect(result).toEqual(reconciliationEvidence());
+    expect(Object.isFrozen(result)).toBe(true);
+  });
+
+  it("rejects reconciliation contexts from another AppTx before touching Billing", async () => {
+    const txA = {
+      execute: vi.fn(),
+      select: () => ({
+        from: () => ({
+          where: () => ({ limit: async () => [{ id: workspaceId }] }),
+        }),
+      }),
+    };
+    const txB = { execute: vi.fn() };
+    const reconciliationPrincipal = await issueReconciliationContext(txA);
+    const lockSettlementScope = vi.fn();
+    const adapter = createPlanningBillingAdapter({
+      authorization: {} as BillingAuthorizationPort,
+      resolveServiceContext: vi.fn(),
+      issueQuote: vi.fn(),
+      reserveCredits: vi.fn(),
+      lockSettlementScope,
+      settleCredits: vi.fn(),
+      verifyPlanningReconciliationEvidence: vi.fn(),
+    });
+
+    await expect(
+      adapter.verifyExistingInTransaction(
+        txB as never,
+        reconciliationPrincipal,
+        reconciliationCommand,
+      ),
+    ).rejects.toThrow();
+    expect(lockSettlementScope).not.toHaveBeenCalled();
+  });
+
+  it("rejects changed or caller-invented provider identity before returning a GET binding", async () => {
+    const tx = {
+      execute: async () => ({
+        rows: [
+          {
+            operationId,
+            accountId: scope.accountId,
+            workspaceId,
+            actorId,
+            action: "planning.relay",
+            units: "7",
+            state: "reserved",
+            quoteId,
+            quoteInputHash,
+            catalogVersion: "catalog-v2",
+          },
+        ],
+      }),
+      select: () => ({
+        from: () => ({
+          where: () => ({ limit: async () => [{ id: workspaceId }] }),
+        }),
+      }),
+    };
+    const reconciliationPrincipal = await issueReconciliationContext(tx);
+    const adapter = createPlanningBillingAdapter({
+      authorization: {} as BillingAuthorizationPort,
+      resolveServiceContext: vi.fn(),
+      issueQuote: vi.fn(),
+      reserveCredits: vi.fn(),
+      lockSettlementScope: async () => scope,
+      settleCredits: vi.fn(),
+      verifyPlanningReconciliationEvidence: async () => ({
+        ...reconciliationEvidence(),
+        providerOperationId: "caller-selected-operation",
+      }),
+    });
+
+    await expect(
+      adapter.verifyExistingInTransaction(
+        tx as never,
+        reconciliationPrincipal,
+        reconciliationCommand,
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("fails closed when the persisted known-operation verifier is absent", async () => {
+    const tx = {
+      execute: vi.fn(),
+      select: () => ({
+        from: () => ({
+          where: () => ({ limit: async () => [{ id: workspaceId }] }),
+        }),
+      }),
+    };
+    const reconciliationPrincipal = await issueReconciliationContext(tx);
+    const adapter = createPlanningBillingAdapter({
+      authorization: {} as BillingAuthorizationPort,
+      resolveServiceContext: vi.fn(),
+      issueQuote: vi.fn(),
+      reserveCredits: vi.fn(),
+      lockSettlementScope: vi.fn(),
+      settleCredits: vi.fn(),
+    });
+
+    await expect(
+      adapter.verifyExistingInTransaction(
+        tx as never,
+        reconciliationPrincipal,
+        reconciliationCommand,
+      ),
+    ).rejects.toBeInstanceOf(BillingError);
   });
 });

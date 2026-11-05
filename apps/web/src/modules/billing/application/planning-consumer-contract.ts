@@ -1,5 +1,9 @@
 import type { AppTx } from "@/lib/db";
 import type {
+  PlanningReconciliationLocator,
+  ServiceWorkspaceReconciliationContext,
+} from "@/lib/jobs/planning-reconciliation";
+import type {
   ServiceWorkspaceContext,
   ServiceWorkspaceSettlementContext,
 } from "@/lib/jobs/service";
@@ -80,6 +84,56 @@ export type PlanningSettlementVerifier = (
   principal: ServiceWorkspaceSettlementContext,
 ) => Promise<VerifiedPlanningSettlementEvidence>;
 
+/** Exact coordinates for a read-only verification of an existing provider call. */
+export type PlanningReconciliationCommand = Readonly<
+  Pick<
+    PlanningReconciliationLocator,
+    "workspaceId" | "requestId" | "attemptId"
+  > & {
+    attemptFence: number;
+    operationId: string;
+    providerOperationId: string;
+  }
+>;
+
+/** Persisted Planning proof used only to authorize an exact provider GET. */
+export type VerifiedPlanningReconciliationEvidence = Readonly<{
+  authority: "planning_relay_reconciliation_v1";
+  workspaceId: string;
+  requestId: string;
+  attemptId: string;
+  attemptFence: number;
+  operationId: string;
+  providerOperationId: string;
+  originalActorId: string;
+  action: "planning.relay";
+  quoteId: string;
+  catalogVersion: string;
+  billingUnits: string;
+  billingInputHash: string;
+  requestInputHash: string;
+  brandSnapshotHash: string | null;
+  brandKnowledgeRevision: number | null;
+  clientOperationId: string;
+  dispatchIntentReceiptId: string;
+  dispatchIntentReceiptHash: string;
+  providerObservationReceiptId: string;
+  providerObservationReceiptHash: string;
+  providerStatus: "pending" | "unknown";
+  providerId: string;
+  providerVersion: string;
+  modelId: string;
+  modelVersion: string;
+  authenticatedIdentityHash: string;
+  evidenceHash: string;
+}>;
+
+export type PlanningReconciliationVerifier = (
+  tx: AppTx,
+  command: PlanningReconciliationCommand,
+  principal: ServiceWorkspaceReconciliationContext,
+) => Promise<VerifiedPlanningReconciliationEvidence>;
+
 export type PlanningSettlementCommand = Readonly<{
   locator: PlanningSettlementLocator;
   operationId: string;
@@ -98,6 +152,10 @@ export type PlanningSettlementResult =
       reason: "unknown";
     }>;
 
+/** Original approved Billing and provider identity binding; grants no financial operation. */
+export type PlanningVerifiedExistingReservation =
+  VerifiedPlanningReconciliationEvidence;
+
 /** Public Planning-specific Billing methods; all share the caller's transaction. */
 export type PlanningBillingConsumer = Readonly<{
   reserveInTransaction(
@@ -110,4 +168,9 @@ export type PlanningBillingConsumer = Readonly<{
     principal: ServiceWorkspaceSettlementContext,
     input: PlanningSettlementCommand,
   ): Promise<PlanningSettlementResult>;
+  verifyExistingInTransaction(
+    tx: AppTx,
+    principal: ServiceWorkspaceReconciliationContext,
+    input: PlanningReconciliationCommand,
+  ): Promise<PlanningVerifiedExistingReservation>;
 }>;

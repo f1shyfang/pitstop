@@ -39,6 +39,7 @@ import {
 } from "../application/media-quota";
 import type {
   PlanningBillingConsumer,
+  PlanningReconciliationVerifier,
   PlanningSettlementVerifier,
 } from "../application/planning-consumer-contract";
 import {
@@ -142,6 +143,8 @@ export type BillingConsumerRuntimeOptions = {
   ) => Promise<CreativeBillingTerminalEvidence | null>;
   /** Planning-owned persisted receipt verifier. It runs after Billing locks, on the same AppTx. */
   planningSettlementVerifier?: PlanningSettlementVerifier;
+  /** Planning-owned persisted known-operation verifier for read-only GET reconciliation. */
+  planningReconciliationVerifier?: PlanningReconciliationVerifier;
   mediaStorage?: MediaQuotaStorageAdapter;
 };
 
@@ -248,6 +251,8 @@ export function createBillingConsumerRuntime(
           ? creditLedger.captureInTransaction(tx, operationId, evidence, scope)
           : creditLedger.releaseInTransaction(tx, operationId, evidence, scope),
       verifyPlanningEvidence: options.planningSettlementVerifier,
+      verifyPlanningReconciliationEvidence:
+        options.planningReconciliationVerifier,
     }));
 
   async function resolveContext(

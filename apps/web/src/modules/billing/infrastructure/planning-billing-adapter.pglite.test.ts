@@ -1,17 +1,25 @@
+import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { requireServiceWorkspaceReconciliationInTransaction } from "@/lib/jobs/planning-reconciliation";
 import type { ServiceCapability } from "@/lib/jobs/service";
 import {
   requireServiceWorkspaceSettlementInTransaction,
   serviceCapabilityForCli,
 } from "@/lib/jobs/service";
+import { canonicalizeConfiguredBillingInput } from "../application/consumer-contracts";
 import type {
   BillingAuthorizationPort,
   LockedCreditSettlementScope,
 } from "../application/credit-ledger";
-import type { PlanningSettlementVerifier } from "../application/planning-consumer-contract";
+import type {
+  PlanningReconciliationCommand,
+  PlanningReconciliationVerifier,
+  PlanningSettlementVerifier,
+  VerifiedPlanningReconciliationEvidence,
+} from "../application/planning-consumer-contract";
 import { createPlanningBillingAdapter } from "./planning-billing-adapter";
 
 const workspaceId = "60000000-0000-4000-8000-000000000001";
@@ -23,6 +31,7 @@ const quoteId = "60000000-0000-4000-8000-000000000006";
 const outboxId = "60000000-0000-4000-8000-000000000007";
 const outboxToken = "60000000-0000-4000-8000-000000000008";
 const accountId = "60000000-0000-4000-8000-000000000009";
+const providerOperationId = "provider-operation-pglite";
 const scope: LockedCreditSettlementScope = {
   accountId,
   workspaceId,
@@ -89,7 +98,10 @@ describe("Planning Billing adapter on PGlite", () => {
     else process.env.INTERNAL_JOB_SCOPES = oldScopes;
   });
 
-  function adapter(verifier?: PlanningSettlementVerifier) {
+  function adapter(
+    verifier?: PlanningSettlementVerifier,
+    reconciliationVerifier?: PlanningReconciliationVerifier,
+  ) {
     return createPlanningBillingAdapter({
       authorization: {} as BillingAuthorizationPort,
       resolveServiceContext: async () => {
@@ -168,7 +180,46 @@ describe("Planning Billing adapter on PGlite", () => {
           evidenceHash: receipt.evidence_hash,
         };
       },
+      verifyPlanningReconciliationEvidence: reconciliationVerifier,
     });
+  }
+
+  function knownOperationEvidence(): VerifiedPlanningReconciliationEvidence {
+    const payload = {
+      authority: "planning_relay_reconciliation_v1" as const,
+      workspaceId,
+      requestId,
+      attemptId,
+      attemptFence: 1,
+      operationId,
+      providerOperationId,
+      originalActorId: actorId,
+      action: "planning.relay" as const,
+      quoteId,
+      catalogVersion: "catalog-v3",
+      billingUnits: "9",
+      billingInputHash: "d".repeat(64),
+      requestInputHash: "b".repeat(64),
+      brandSnapshotHash: null,
+      brandKnowledgeRevision: null,
+      clientOperationId: `${requestId}:1`,
+      dispatchIntentReceiptId: outboxId,
+      dispatchIntentReceiptHash: "e".repeat(64),
+      providerObservationReceiptId: outboxToken,
+      providerObservationReceiptHash: "a".repeat(64),
+      providerStatus: "pending" as const,
+      providerId: "provider-v1",
+      providerVersion: "1",
+      modelId: "model-v1",
+      modelVersion: "1",
+      authenticatedIdentityHash: "b".repeat(64),
+    };
+    return {
+      ...payload,
+      evidenceHash: createHash("sha256")
+        .update(canonicalizeConfiguredBillingInput(payload))
+        .digest("hex"),
+    };
   }
 
   const command = (fence = 2) => ({
@@ -276,6 +327,94 @@ describe("Planning Billing adapter on PGlite", () => {
         );
       }),
     ).rejects.toThrow("current outbox receipt missing");
+    const settlements = await db.execute(sql`select * from test_settlements`);
+    expect(rows(settlements)).toHaveLength(1);
+  });
+
+  it("verifies an existing reserved operation on the same transaction without writing a financial effect", async () => {
+    const command: PlanningReconciliationCommand = {
+      workspaceId,
+      requestId,
+      attemptId,
+      attemptFence: 1,
+      operationId,
+      providerOperationId,
+    };
+    const trace: string[] = [];
+    const consumer = adapter(undefined, async (tx, received) => {
+      expect(received).toEqual(command);
+      trace.push("persisted_planning_verifier");
+      await tx.execute(
+        sql`select id from billing_operations where id=${operationId}`,
+      );
+      return knownOperationEvidence();
+    });
+    const result = await db.transaction(async (tx) => {
+      const reconciliationContext =
+        await requireServiceWorkspaceReconciliationInTransaction(
+          tx as never,
+          capability as ServiceCapability,
+          {
+            workspaceId,
+            initiatorUserId: actorId,
+            operationId,
+            requestId,
+            attemptId,
+            providerOperationId,
+          },
+        );
+      return consumer.verifyExistingInTransaction(
+        tx as never,
+        reconciliationContext,
+        command,
+      );
+    });
+    trace.push("readonly_binding_returned");
+    expect(result).toEqual(knownOperationEvidence());
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(trace).toEqual([
+      "persisted_planning_verifier",
+      "readonly_binding_returned",
+    ]);
+    const settlements = await db.execute(sql`select * from test_settlements`);
+    expect(rows(settlements)).toHaveLength(1);
+  });
+
+  it("rejects a provider operation mismatch and leaves the original hold untouched", async () => {
+    const command: PlanningReconciliationCommand = {
+      workspaceId,
+      requestId,
+      attemptId,
+      attemptFence: 1,
+      operationId,
+      providerOperationId,
+    };
+    const consumer = adapter(undefined, async () => ({
+      ...knownOperationEvidence(),
+      providerOperationId: "another-operation",
+    }));
+    await expect(
+      db.transaction(async (tx) => {
+        const reconciliationContext =
+          await requireServiceWorkspaceReconciliationInTransaction(
+            tx as never,
+            capability as ServiceCapability,
+            {
+              workspaceId,
+              initiatorUserId: actorId,
+              operationId,
+              requestId,
+              attemptId,
+              providerOperationId,
+            },
+          );
+        return consumer.verifyExistingInTransaction(
+          tx as never,
+          reconciliationContext,
+          command,
+        );
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
     const settlements = await db.execute(sql`select * from test_settlements`);
     expect(rows(settlements)).toHaveLength(1);
   });

@@ -3,6 +3,11 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { AppTx } from "@/lib/db";
 import {
+  assertServiceWorkspaceReconciliationContext,
+  type PlanningReconciliationLocator,
+  type ServiceWorkspaceReconciliationContext,
+} from "@/lib/jobs/planning-reconciliation";
+import {
   assertServiceCapability,
   assertServiceWorkspaceSettlementContext,
   type PlanningSettlementServiceLocator,
@@ -20,9 +25,12 @@ import type {
 } from "../application/credit-ledger";
 import type {
   PlanningBillingConsumer,
+  PlanningReconciliationCommand,
+  PlanningReconciliationVerifier,
   PlanningReservationRequest,
   PlanningSettlementCommand,
   PlanningSettlementVerifier,
+  VerifiedPlanningReconciliationEvidence,
   VerifiedPlanningSettlementEvidence,
 } from "../application/planning-consumer-contract";
 import { BillingError, type WorkspaceContext } from "../domain/contracts";
@@ -71,6 +79,7 @@ export type PlanningBillingAdapterDependencies = Readonly<{
     scope: LockedCreditSettlementScope,
   ): Promise<unknown>;
   verifyPlanningEvidence?: PlanningSettlementVerifier;
+  verifyPlanningReconciliationEvidence?: PlanningReconciliationVerifier;
 }>;
 
 const UUID =
@@ -106,6 +115,64 @@ function unavailable(message: string): never {
 
 function validFence(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0;
+}
+
+function assertReconciliationEvidenceMatches(
+  evidence: VerifiedPlanningReconciliationEvidence,
+  input: PlanningReconciliationCommand,
+  principal: ServiceWorkspaceReconciliationContext,
+  operation: OriginalCreditOperation,
+) {
+  const { attemptFence } = input;
+  const { evidenceHash, ...evidencePayload } = evidence;
+  if (
+    evidence.authority !== "planning_relay_reconciliation_v1" ||
+    evidence.workspaceId !== input.workspaceId ||
+    evidence.workspaceId !== principal.workspaceId ||
+    evidence.requestId !== input.requestId ||
+    evidence.requestId !== principal.requestId ||
+    evidence.attemptId !== input.attemptId ||
+    evidence.attemptId !== principal.attemptId ||
+    evidence.attemptFence !== attemptFence ||
+    evidence.operationId !== input.operationId ||
+    evidence.operationId !== principal.operationId ||
+    evidence.providerOperationId !== input.providerOperationId ||
+    evidence.providerOperationId !== principal.providerOperationId ||
+    evidence.originalActorId !== principal.initiatorUserId ||
+    evidence.originalActorId !== operation.actorId ||
+    evidence.action !== "planning.relay" ||
+    evidence.action !== operation.action ||
+    evidence.quoteId !== operation.quoteId ||
+    evidence.catalogVersion !== operation.catalogVersion ||
+    evidence.billingUnits !== operation.units ||
+    evidence.billingInputHash !== operation.quoteInputHash ||
+    evidence.clientOperationId !== `${input.requestId}:${attemptFence}` ||
+    !UUID.test(evidence.dispatchIntentReceiptId) ||
+    !SHA256.test(evidence.dispatchIntentReceiptHash) ||
+    !UUID.test(evidence.providerObservationReceiptId) ||
+    !SHA256.test(evidence.providerObservationReceiptHash) ||
+    !["pending", "unknown"].includes(evidence.providerStatus) ||
+    !evidence.providerId.trim() ||
+    evidence.providerId.length > 120 ||
+    !evidence.providerVersion.trim() ||
+    evidence.providerVersion.length > 120 ||
+    !evidence.modelId.trim() ||
+    evidence.modelId.length > 120 ||
+    !evidence.modelVersion.trim() ||
+    evidence.modelVersion.length > 120 ||
+    !SHA256.test(evidence.authenticatedIdentityHash) ||
+    !SHA256.test(evidence.requestInputHash) ||
+    (evidence.brandSnapshotHash !== null &&
+      !SHA256.test(evidence.brandSnapshotHash)) ||
+    (evidence.brandKnowledgeRevision !== null &&
+      (!Number.isSafeInteger(evidence.brandKnowledgeRevision) ||
+        evidence.brandKnowledgeRevision < 0)) ||
+    !SHA256.test(evidenceHash) ||
+    hash(canonicalizeConfiguredBillingInput(evidencePayload)) !== evidenceHash
+  )
+    forbidden(
+      "Planning reconciliation evidence does not match the original Billing operation",
+    );
 }
 
 function assertReservationRequest(
@@ -433,6 +500,91 @@ export function createPlanningBillingAdapter(
         receiptId: null,
         reason: "unknown",
       };
+    },
+
+    async verifyExistingInTransaction(tx, principal, input) {
+      if (!dependencies.verifyPlanningReconciliationEvidence)
+        unavailable("Planning reconciliation verification is not configured");
+      if (
+        !UUID.test(input.workspaceId) ||
+        input.workspaceId !== principal.workspaceId ||
+        !UUID.test(input.requestId) ||
+        input.requestId !== principal.requestId ||
+        !UUID.test(input.attemptId) ||
+        input.attemptId !== principal.attemptId ||
+        !validFence(input.attemptFence) ||
+        !UUID.test(input.operationId) ||
+        input.operationId !== principal.operationId ||
+        typeof input.providerOperationId !== "string" ||
+        !input.providerOperationId.trim() ||
+        input.providerOperationId.length > 200 ||
+        input.providerOperationId !== principal.providerOperationId
+      )
+        invalid("Planning reconciliation locator is invalid");
+
+      const identityLocator: PlanningReconciliationLocator = {
+        workspaceId: input.workspaceId,
+        initiatorUserId: principal.initiatorUserId,
+        operationId: input.operationId,
+        requestId: input.requestId,
+        attemptId: input.attemptId,
+        providerOperationId: input.providerOperationId,
+      };
+      assertServiceWorkspaceReconciliationContext(
+        tx,
+        principal,
+        identityLocator,
+      );
+      const scope = await dependencies.lockSettlementScope(
+        tx,
+        input.operationId,
+        {
+          workspaceId: input.workspaceId,
+          actorId: principal.initiatorUserId,
+        },
+      );
+      if (
+        scope.state !== "reserved" ||
+        scope.action !== "planning.relay" ||
+        !UUID.test(scope.actorId) ||
+        !INTEGER.test(scope.units)
+      )
+        unavailable(
+          "Only an existing reserved Planning Relay operation can be reconciled",
+        );
+      const operation = await readOriginalOperation(tx, input.operationId);
+      if (
+        operation.state !== "reserved" ||
+        operation.accountId !== scope.accountId ||
+        operation.workspaceId !== scope.workspaceId ||
+        operation.actorId !== scope.actorId ||
+        operation.action !== scope.action ||
+        operation.units !== scope.units ||
+        !UUID.test(operation.quoteId) ||
+        !SHA256.test(operation.quoteInputHash) ||
+        !operation.catalogVersion
+      )
+        unavailable(
+          "Original Planning Billing hold is unavailable for reconciliation",
+        );
+
+      const evidence = await dependencies.verifyPlanningReconciliationEvidence(
+        tx,
+        input,
+        principal,
+      );
+      assertReconciliationEvidenceMatches(
+        evidence,
+        input,
+        principal,
+        operation,
+      );
+      assertServiceWorkspaceReconciliationContext(
+        tx,
+        principal,
+        identityLocator,
+      );
+      return Object.freeze({ ...evidence });
     },
   };
 }
