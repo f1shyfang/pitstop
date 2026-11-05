@@ -7,6 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { isIP } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -122,8 +123,10 @@ export async function openResearchFixture(
     else {
       assert.equal(identity.db, "test_brand_kit_ci");
       assert.equal(identity.role, "brand_kit_ci");
-      assert.equal(identity.address, "127.0.0.1");
-      assert.equal(identity.port, Number(target.port));
+      const containerAddress = process.env.PILOT_RESEARCH_CI_SERVER_ADDRESS;
+      assert(containerAddress && isIP(containerAddress) === 4);
+      assert.equal(identity.address, containerAddress);
+      assert.equal(identity.port, 5432);
       assert(Number(identity.version) >= 160000);
     }
     report(JSON.stringify({ namespace, identity }));
