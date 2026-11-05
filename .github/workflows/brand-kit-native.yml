@@ -145,6 +145,7 @@ jobs:
         run: >-
           pnpm --filter @repo/web exec vitest run
           src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts
+          src/modules/intelligence/infrastructure/pilot-research-admission.postgres.integration.test.ts
           src/modules/billing/infrastructure/pilot-research-scopes.postgres.integration.test.ts
           --no-file-parallelism --disableConsoleIntercept
       - name: Planning PostgreSQL repository and relay regressions
