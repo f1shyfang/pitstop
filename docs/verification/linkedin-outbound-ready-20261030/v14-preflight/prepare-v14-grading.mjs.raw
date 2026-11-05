@@ -1,0 +1,207 @@
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import {
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const verificationRoot = '/Users/mf/.codex/verification/linkedin-outbound';
+const worktree = '/Users/mf/.codex/worktrees/linkedin-outbound-ready/fastlane-proj';
+const appRoot = join(worktree, 'apps/web');
+const sourceCommit = '37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7';
+const sourceTreeSha256 = 'ed5cf14b6224047288d9ee190c767ef5c01b764473b1ca8d44809f8197b5d152';
+const expectedGeneratorVersion = 'outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d';
+const expectedReviewerVersion = 'outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe';
+const sourceNames = [
+  'quality-v14-targeted-diagnostic-nov5.json',
+  'quality-v14-notes-diagnostic-nov5.json',
+  'quality-v14-sequences-diagnostic-nov5.json',
+];
+const outputRoot = join(dirname(new URL(import.meta.url).pathname), 'derived');
+const scorerPath = join(appRoot, 'src/modules/creative/outbound/evaluation/score-quality.ts');
+const scorerBytes = readFileSync(scorerPath);
+const scorerSha256 = createHash('sha256').update(scorerBytes).digest('hex');
+
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function invariant(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function stable(value) {
+  return JSON.stringify(value);
+}
+
+function expectedCandidateRows(operation) {
+  const context = operation.contextForScoring;
+  const scoringContext = {
+    sender: context.sender,
+    offer: context.offer,
+    recipient: {
+      name: context.recipient.name,
+      role: context.recipient.role,
+      company: context.recipient.company,
+    },
+    tone: context.tone,
+    outcome: context.outcome,
+    confirmedFacts: context.confirmedFacts,
+    forbiddenInferences: context.forbiddenInferences,
+  };
+  const providerRequestId = operation.persisted.attempts?.find(
+    (attempt) => attempt.state === 'succeeded' && typeof attempt.providerRequestId === 'string',
+  )?.providerRequestId;
+  invariant(providerRequestId, `Missing successful generation provider request for ${operation.fixtureId}/${operation.mode}/${operation.trial}.`);
+  return operation.persisted.candidates.map((candidate) => ({
+    candidateId: candidate.candidate_id ?? candidate.candidateId,
+    generationJobId: operation.persisted.jobId,
+    generationProviderRequestId: providerRequestId,
+    fixtureId: operation.fixtureId,
+    fixtureCategory: operation.category,
+    trial: operation.trial,
+    mode: operation.mode,
+    slot: candidate.slot,
+    candidateText: candidate.text,
+    context: scoringContext,
+  }));
+}
+
+const gitHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: worktree, encoding: 'utf8' }).trim();
+invariant(gitHead === sourceCommit, `Source checkout HEAD ${gitHead} differs from the pinned v14 commit.`);
+const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: worktree, encoding: 'utf8' }).trim();
+invariant(!dirty, 'Source checkout has uncommitted changes.');
+
+const inputs = [];
+const sourceArtifacts = [];
+const expectedOperations = 22;
+const expectedTexts = 66;
+let sharedMetadata;
+const seenOperations = new Set();
+const seenCandidateIds = new Set();
+
+for (const sourceName of sourceNames) {
+  const sourcePath = join(verificationRoot, sourceName);
+  const sourceBytes = readFileSync(sourcePath);
+  const source = JSON.parse(sourceBytes.toString('utf8'));
+  invariant(source.kind === 'bounded-real-provider-diagnostic', `${sourceName} is not a bounded real-provider diagnostic.`);
+  invariant(source.sourceCommit === sourceCommit && source.sourceTreeSha256 === sourceTreeSha256 && source.sourceDirty === false, `${sourceName} does not match clean pinned source provenance.`);
+  invariant(source.generatorVersion === expectedGeneratorVersion, `${sourceName} has an unexpected generator version.`);
+  invariant(source.reviewerVersion === expectedReviewerVersion && source.validatorVersion === expectedReviewerVersion, `${sourceName} has an unexpected reviewer/validator version.`);
+  invariant(source.generationResults.length > 0 && source.validationResults.length === 0, `${sourceName} has no generation results or contains validation results.`);
+  invariant(source.failureCounts?.providerAttemptFailures === 0 && source.failureCounts?.incompleteProviderJobs === 0 && source.failureCounts?.otherFailures === 0, `${sourceName} contains generation failures.`);
+
+  const metadata = {
+    fixtureVersion: source.fixtureVersion,
+    manifestSha256: source.manifestSha256,
+    sourceCommit: source.sourceCommit,
+    sourceTreeSha256: source.sourceTreeSha256,
+    sourceDirty: source.sourceDirty,
+    dirtyDiffSha256: source.dirtyDiffSha256,
+    model: source.model,
+    promptVersion: source.promptVersion,
+    schemaVersion: source.schemaVersion,
+    validatorVersion: source.validatorVersion,
+    generatorVersion: source.generatorVersion,
+    generationModelVersion: source.generationModelVersion,
+    reviewerModelVersion: source.reviewerModelVersion,
+    reviewerVersion: source.reviewerVersion,
+    settingsVersion: source.settingsVersion,
+    syntheticCatalog: source.syntheticCatalog,
+  };
+  invariant(sharedMetadata === undefined || stable(metadata) === stable(sharedMetadata), `Source metadata differs across v14 artifacts at ${sourceName}.`);
+  sharedMetadata ??= metadata;
+  sourceArtifacts.push({ path: sourcePath, sha256: sha256(sourceBytes), operations: source.generationResults.length });
+
+  for (const [sourceOperationIndex, operation] of source.generationResults.entries()) {
+    invariant(operation.operation === 'whole_set' && operation.expectedCandidateCount === 3, `Operation in ${sourceName} is not a complete whole_set result.`);
+    const operationKey = `${operation.fixtureId}\0${operation.mode}\0${operation.trial}`;
+    invariant(!seenOperations.has(operationKey), `Duplicate operation ${operation.fixtureId}/${operation.mode}/${operation.trial}.`);
+    seenOperations.add(operationKey);
+    invariant(Array.isArray(operation.persisted?.candidates) && operation.persisted.candidates.length === 3, `Operation ${operationKey} does not have exactly three persisted candidates.`);
+    const expectedRows = expectedCandidateRows(operation);
+    invariant(expectedRows.length === 3, `Expected candidate row count is not three for ${operationKey}.`);
+    for (const row of expectedRows) {
+      invariant(!seenCandidateIds.has(row.candidateId), `Candidate ${row.candidateId} appears in multiple source operations.`);
+      seenCandidateIds.add(row.candidateId);
+    }
+
+    const operationProof = operation.contextCacheProof;
+    invariant(operationProof?.purpose === 'generation_context_review_replay' && operationProof.fixtureId === operation.fixtureId && operationProof.contextId === operation.contextId && operationProof.passed === true, `Operation ${operationKey} has no passing matching context-cache replay proof.`);
+    const matchingProofs = source.contextCacheProofs.filter((proof) => proof.purpose === 'generation_context_review_replay' && proof.fixtureId === operation.fixtureId && proof.contextId === operation.contextId);
+    invariant(matchingProofs.length === 1 && stable(matchingProofs[0]) === stable(operationProof), `Operation ${operationKey} does not have exactly one matching top-level context-cache proof.`);
+
+    const bounded = {
+      ...metadata,
+      kind: 'bounded-real-provider-smoke',
+      isolatedSchema: source.isolatedSchema,
+      diagnosticCases: source.diagnosticCases,
+      preflightResults: (source.preflightResults ?? []).filter((entry) => entry.fixtureId === operation.fixtureId),
+      contextCacheProofs: [matchingProofs[0]],
+      validationCacheProofs: [],
+      generationResults: [operation],
+      validationResults: [],
+      note: 'Single complete generation operation derived from immutable v14 provider diagnostics for unchanged quality grading.',
+    };
+    const scorer = await import(pathToFileURL(scorerPath).href);
+    const validated = scorer.validateEvaluationInput(bounded, false);
+    invariant(validated.candidates.length === 3, `Frozen scorer returned ${validated.candidates.length} candidates for ${operationKey}.`);
+    invariant(stable(validated.candidates) === stable(expectedRows), `Derived candidate work differs from source operation candidate IDs, slots, text, context, or provider evidence for ${operationKey}.`);
+    invariant(validated.contextCacheProofs.length === 1 && stable(validated.contextCacheProofs[0]) === stable(matchingProofs[0]), `Frozen scorer did not retain exactly the matching context proof for ${operationKey}.`);
+    invariant(validated.validationEvidence.length === 0 && validated.validationCacheProofs.length === 0, `Derived generation smoke unexpectedly contains validation data for ${operationKey}.`);
+
+    const index = inputs.length + 1;
+    const stem = `op-${String(index).padStart(3, '0')}-${operation.fixtureId}-${operation.mode}-trial-${operation.trial}`;
+    const inputBytes = Buffer.from(`${JSON.stringify(bounded, null, 2)}\n`);
+    inputs.push({
+      index,
+      stem,
+      fixtureId: operation.fixtureId,
+      mode: operation.mode,
+      trial: operation.trial,
+      generationJobId: operation.persisted.jobId,
+      candidateIds: expectedRows.map((row) => row.candidateId),
+      sourceName,
+      sourcePath,
+      sourceArtifactSha256: sha256(sourceBytes),
+      sourceOperationIndex,
+      derivedInputSha256: sha256(inputBytes),
+      bounded,
+      inputBytes,
+    });
+  }
+}
+
+invariant(inputs.length === expectedOperations, `Expected ${expectedOperations} operations; found ${inputs.length}.`);
+invariant(seenCandidateIds.size === expectedTexts, `Expected ${expectedTexts} unique candidate texts; found ${seenCandidateIds.size}.`);
+
+mkdirSync(join(outputRoot, 'inputs'), { recursive: true, mode: 0o700 });
+const plan = inputs.map(({ bounded, inputBytes, ...entry }) => entry);
+for (const entry of inputs) {
+  const outputPath = join(outputRoot, 'inputs', `${entry.stem}-input.json`);
+  writeFileSync(outputPath, entry.inputBytes, { flag: 'wx', mode: 0o600 });
+}
+const manifest = {
+  kind: 'v14-bounded-generation-grading-preflight',
+  sourceCommit,
+  sourceTreeSha256,
+  sourceDirty: false,
+  generatorVersion: expectedGeneratorVersion,
+  reviewerVersion: expectedReviewerVersion,
+  scorerModulePath: scorerPath,
+  scorerModuleSha256: scorerSha256,
+  expectedOperations,
+  expectedTexts,
+  derivedOperationCount: inputs.length,
+  derivedCandidateCount: seenCandidateIds.size,
+  liveScoringCalls: 0,
+  sourceArtifacts,
+  plan,
+  outputRoot,
+  preparedAt: new Date().toISOString(),
+};
+writeFileSync(join(outputRoot, 'prepare-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+console.log(JSON.stringify({ outputRoot, derivedOperations: inputs.length, derivedTexts: seenCandidateIds.size, sourceArtifacts, scorerModuleSha256: scorerSha256, liveScoringCalls: 0 }, null, 2));

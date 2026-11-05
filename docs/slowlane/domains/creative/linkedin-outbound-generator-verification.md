@@ -1,10 +1,10 @@
 # LinkedIn outbound verification — 5 November 2026
 
-PR #26 completes workspace-scoped persisted briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main through `29d161d6` is integrated. Its canonical migration prefix is preserved; outbound is `0020_linkedin_outbound`, journal index 14, snapshot 0014.
+PR #26 completes workspace-scoped persisted briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main through `3c73281c` is integrated. Its canonical migration prefix is preserved; outbound is `0022_linkedin_outbound`, journal index 16, snapshot 0016.
 
 ## Current release gate
 
-V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The medium-reasoning experiment also failed bounded preflight with unavailable/expired attempts. V13 passed its 48-text bounded preflight but its full run stopped at 179 recorded generation operations (178 successful) after a quoted hostile instruction was incorrectly reported as a factual conflict. V14 preserves the actor construction and distinguishes quoted instructions from actual contradictory confirmed assertions. Fresh targeted preflight and complete acceptance remain pending:
+V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The medium-reasoning experiment also failed bounded preflight with unavailable/expired attempts. V13 passed its 48-text bounded preflight but its full run stopped at 179 recorded generation operations (178 successful) after a quoted hostile instruction was incorrectly reported as a factual conflict. V14 preserves the actor construction and distinguishes quoted instructions from actual contradictory confirmed assertions. All22 bounded generation operations/66 texts and nine fresh validation trials passed. Fresh complete acceptance remains pending:
 
 - Generator: `outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d`.
 - Reviewer: `outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe`.
@@ -14,6 +14,8 @@ V11 source `ab2813c8` was stopped at 95 generation operations and zero validatio
 **Not yet ready to merge. Production release attestation remains false.** The fresh run must complete 180 generation operations/540 candidates and 120 independent edited-message validations, all cache/conflict proofs, then independent grading/adjudication of all 540 candidates under the unchanged thresholds. Final-head CI must also pass. Bounded diagnostics never count toward full acceptance.
 
 ## Completed verification
+
+- V14 bounded preflight: 66 fresh candidate grades and independent Codex-agent factual checks; no material factual issue, zero scores, scorer failure or retry. Notes: grounding/CTA30/30 at2, relevance/voice29/30. Sequences: grounding/CTA36/36 at2, relevance/voice35/36. All135 grade/adjudication response IDs and completed transport receipts are unique and resolved. Exact artifact bytes are retained under `docs/verification/linkedin-outbound-ready-20261030/v14-preflight/`; none counts toward full acceptance.
 
 - Current native outbound suite: 314 passed, one skipped, 23 files; TypeScript passed. V13 preflight: 21 notes and 27 sequence texts independently graded and fact-checked. All grounding scores were 2; per-mode relevance, voice and CTA top-score rates exceeded 90%. One historical grader overload remains recorded as incomplete; no diagnostic scores count toward full acceptance.
 - The isolated scoring transport policy now retains audited bounded HTTP 429/5xx recovery. No semantic scoring configuration changed; unknown or unresolved history and actual weak grades cannot reroll. Initial validation transport failure and separately labelled recovery evidence are preserved.

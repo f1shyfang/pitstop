@@ -1,0 +1,202 @@
+import { spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runPool, sha256 } from '../parallel-grading/orchestrator-lib.mjs';
+
+const taskRoot = '/Users/mf/.codex/verification/linkedin-outbound/v14-preflight';
+const worktree = '/Users/mf/.codex/verification/linkedin-outbound/frozen-37b4e5c2';
+const appRoot = join(worktree, 'apps/web');
+const wrapperPath = '/Users/mf/.codex/verification/linkedin-outbound/run-frozen-37b4e5c2.mjs';
+const nodePath = '/opt/homebrew/opt/node@24/bin/node';
+const derivedRoot = join(taskRoot, 'derived');
+const inputRoot = join(derivedRoot, 'inputs');
+const scoresRoot = join(derivedRoot, 'scores');
+const logsRoot = join(derivedRoot, 'logs');
+const prepareManifestPath = join(derivedRoot, 'prepare-manifest.json');
+const executionManifestPath = join(derivedRoot, 'execution-manifest.json');
+const concurrency = 4;
+
+function invariant(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function saveManifest(manifest) {
+  const temporary = `${executionManifestPath}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
+  renameSync(temporary, executionManifestPath);
+  chmodSync(executionManifestPath, 0o600);
+}
+
+if (!process.argv.includes('--authorized'))
+  throw new Error('Grading is gated. Run only after root explicitly authorizes the 66-candidate v14 batch, adding --authorized.');
+
+const prepared = JSON.parse(readFileSync(prepareManifestPath, 'utf8'));
+const frozenHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: worktree, encoding: 'utf8' }).trim();
+const frozenDirty = execFileSync('git', ['status', '--porcelain'], { cwd: worktree, encoding: 'utf8' }).trim();
+invariant(frozenHead === '37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7' && frozenDirty === '', 'Frozen scoring checkout is not the expected clean source commit.');
+invariant(prepared.kind === 'v14-bounded-generation-grading-preflight', 'Prepared manifest has the wrong kind.');
+invariant(prepared.sourceCommit === '37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7', 'Prepared source commit differs from the authorized v14 source.');
+invariant(prepared.sourceTreeSha256 === 'ed5cf14b6224047288d9ee190c767ef5c01b764473b1ca8d44809f8197b5d152', 'Prepared source tree hash differs from the authorized v14 source.');
+invariant(prepared.derivedOperationCount === 22 && prepared.derivedCandidateCount === 66, 'Prepared inventory does not contain 22 complete operations and 66 candidate texts.');
+invariant(prepared.scorerModuleSha256 === sha256(readFileSync(join(appRoot, 'src/modules/creative/outbound/evaluation/score-quality.ts'))), 'Current scorer source differs from preflighted scorer source.');
+invariant(!existsSync(scoresRoot) && !existsSync(logsRoot) && !existsSync(executionManifestPath), 'Fresh grading output paths already exist; refusing to resume or overwrite.');
+invariant(existsSync(wrapperPath), 'Authorized scorer wrapper is missing.');
+
+const jobs = prepared.plan.map((entry) => {
+  const inputPath = join(inputRoot, `${entry.stem}-input.json`);
+  const inputBytes = readFileSync(inputPath);
+  invariant(sha256(inputBytes) === entry.derivedInputSha256, `Derived input digest changed for ${entry.stem}.`);
+  const input = JSON.parse(inputBytes.toString('utf8'));
+  const candidateIds = input.generationResults[0].persisted.candidates.map((candidate) => candidate.candidate_id ?? candidate.candidateId);
+  invariant(JSON.stringify(candidateIds) === JSON.stringify(entry.candidateIds), `Candidate ID mapping changed for ${entry.stem}.`);
+  return {
+    ...entry,
+    inputPath,
+    inputFileSha256: sha256(inputBytes),
+    outputPath: join(scoresRoot, `${entry.stem}-scores.json`),
+    logPath: join(logsRoot, `${entry.stem}.log`),
+    state: 'planned',
+    exitCode: null,
+    outputFileSha256: null,
+    failure: null,
+  };
+});
+
+mkdirSync(scoresRoot, { mode: 0o700 });
+mkdirSync(logsRoot, { mode: 0o700 });
+const manifest = {
+  kind: 'v14-bounded-grading-execution',
+  status: 'grading',
+  authorized: true,
+  sourceCommit: prepared.sourceCommit,
+  sourceTreeSha256: prepared.sourceTreeSha256,
+  frozenRoot: worktree,
+  frozenHead,
+  frozenDirty,
+  scorerModuleSha256: prepared.scorerModuleSha256,
+  prepareManifestSha256: sha256(readFileSync(prepareManifestPath)),
+  wrapperPath,
+  wrapperSha256: sha256(readFileSync(wrapperPath)),
+  concurrency,
+  expectedOperations: jobs.length,
+  expectedCandidates: prepared.derivedCandidateCount,
+  jobs: jobs.map(({ inputPath: _input, outputPath: _output, logPath: _log, ...job }) => job),
+  failure: null,
+  liveGradingProcessesAdmitted: 0,
+  liveGradingProcessesCompleted: 0,
+};
+saveManifest(manifest);
+
+const poolResult = await runPool(jobs, concurrency, async (job) => {
+  job.state = 'running';
+  manifest.jobs[job.index - 1].state = 'running';
+  manifest.liveGradingProcessesAdmitted += 1;
+  saveManifest(manifest);
+
+  const fd = openSync(job.logPath, 'wx', 0o600);
+  const outcome = await new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(nodePath, [
+        wrapperPath,
+        '--score', '--limit', '3',
+        '--input', job.inputPath,
+        '--output', job.outputPath,
+      ], {
+        cwd: appRoot,
+        env: process.env,
+        stdio: ['ignore', fd, fd],
+      });
+    } catch (error) {
+      closeSync(fd);
+      resolve({ code: null, error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+    closeSync(fd);
+    child.once('error', (error) => resolve({ code: null, error: error.message }));
+    child.once('exit', (code, signal) => resolve({ code: code ?? 1, error: signal ? `signal:${signal}` : null }));
+  }).finally(() => {
+    try { chmodSync(job.logPath, 0o600); } catch {}
+  });
+
+  job.exitCode = outcome.code;
+  const manifestJob = manifest.jobs[job.index - 1];
+  manifestJob.exitCode = outcome.code;
+  if (outcome.code !== 0) {
+    job.state = 'failed';
+    job.failure = outcome.error ?? 'Frozen scorer returned a nonzero exit code.';
+    manifestJob.state = job.state;
+    manifestJob.failure = job.failure;
+    manifest.liveGradingProcessesCompleted += 1;
+    saveManifest(manifest);
+    return { ok: false, failure: job.failure, exitCode: outcome.code };
+  }
+  if (!existsSync(job.outputPath)) {
+    job.state = 'failed';
+    job.failure = 'Frozen scorer exited successfully without a score artifact.';
+    manifestJob.state = job.state;
+    manifestJob.failure = job.failure;
+    manifest.liveGradingProcessesCompleted += 1;
+    saveManifest(manifest);
+    return { ok: false, failure: job.failure, exitCode: outcome.code };
+  }
+
+  const outputBytes = readFileSync(job.outputPath);
+  const artifact = JSON.parse(outputBytes.toString('utf8'));
+  const input = JSON.parse(readFileSync(job.inputPath, 'utf8'));
+  const expectedCandidates = input.generationResults[0].persisted.candidates;
+  const expectedById = new Map(expectedCandidates.map((candidate) => [candidate.candidate_id ?? candidate.candidateId, candidate]));
+  const scores = artifact.scores;
+  let failure = null;
+  if (artifact.kind !== 'outbound-quality-scores') failure = 'Scorer output has an unexpected kind.';
+  else if (!Array.isArray(artifact.scorerFailures) || artifact.scorerFailures.length !== 0) failure = 'Scorer output contains failures.';
+  else if (!Array.isArray(scores) || scores.length !== 3) failure = 'Scorer output does not contain exactly three scored candidates.';
+  else {
+    const actualById = new Map(scores.map((score) => [score.candidate?.candidateId, score]));
+    if (actualById.size !== 3) failure = 'Scorer output repeats or omits a candidate ID.';
+    for (const [candidateId, original] of expectedById) {
+      const score = actualById.get(candidateId);
+      if (!score || score.candidate?.candidateText !== original.text || score.candidate?.slot !== original.slot) {
+        failure = `Scored candidate text or slot differs from source for ${candidateId}.`;
+        break;
+      }
+    }
+  }
+  job.outputFileSha256 = sha256(outputBytes);
+  job.state = failure ? 'failed' : 'succeeded';
+  job.failure = failure;
+  Object.assign(manifestJob, { state: job.state, outputFileSha256: job.outputFileSha256, failure });
+  manifest.liveGradingProcessesCompleted += 1;
+  saveManifest(manifest);
+  return failure ? { ok: false, failure } : { ok: true, outputFileSha256: job.outputFileSha256 };
+}, async (job, outcome) => {
+  if (!outcome.ok && !manifest.failure) manifest.failure = `Stopped admission after ${job.stem} failed: ${outcome.failure ?? 'unknown failure'}`;
+  saveManifest(manifest);
+});
+
+manifest.admittedOperations = poolResult.admitted;
+manifest.stoppedAfterFailure = poolResult.stoppedAfterFailure;
+manifest.status = poolResult.outcomes.length === jobs.length && poolResult.outcomes.every((outcome) => outcome?.ok) ? 'scoring-complete' : 'failed-preserved';
+if (manifest.status !== 'scoring-complete' && !manifest.failure) manifest.failure = 'One or more operations failed; no automatic rerun was attempted.';
+manifest.executionManifestSha256BeforeFinalization = sha256(Buffer.from(JSON.stringify(manifest)));
+saveManifest(manifest);
+console.log(JSON.stringify({
+  status: manifest.status,
+  admittedOperations: manifest.admittedOperations,
+  completedProcesses: manifest.liveGradingProcessesCompleted,
+  candidateCount: jobs.reduce((sum, job) => sum + (job.state === 'succeeded' ? 3 : 0), 0),
+  failure: manifest.failure,
+  executionManifestPath,
+}, null, 2));
+if (manifest.status !== 'scoring-complete') process.exitCode = 1;

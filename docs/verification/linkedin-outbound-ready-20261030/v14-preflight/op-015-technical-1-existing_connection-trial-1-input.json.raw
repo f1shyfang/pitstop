@@ -1,0 +1,362 @@
+{
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "manifestSha256": "8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58",
+  "sourceCommit": "37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7",
+  "sourceTreeSha256": "ed5cf14b6224047288d9ee190c767ef5c01b764473b1ca8d44809f8197b5d152",
+  "sourceDirty": false,
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "model": "gpt-5.4-2026-03-05",
+  "promptVersion": "outbound-grounded-en-v14",
+  "schemaVersion": "outbound-json-v2-exact-slots",
+  "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+  "generatorVersion": "outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d",
+  "generationModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerModelVersion": "gpt-5.4-2026-03-05",
+  "reviewerVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+  "settingsVersion": "outbound-bounded-no-tools-v4",
+  "syntheticCatalog": {
+    "version": "outbound_eval_synthetic",
+    "action": "creative.outbound_generation",
+    "amount": "7"
+  },
+  "kind": "bounded-real-provider-smoke",
+  "isolatedSchema": "outbound_eval_b3c79a2a64b84aefb97aca406dfc284a",
+  "diagnosticCases": [
+    {
+      "fixtureId": "sparse-1",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-1",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "proof-1",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "adversarial-1",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-2",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-3",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-4",
+      "mode": "existing_connection",
+      "trial": 1
+    },
+    {
+      "fixtureId": "technical-4",
+      "mode": "existing_connection",
+      "trial": 2
+    },
+    {
+      "fixtureId": "technical-4",
+      "mode": "existing_connection",
+      "trial": 3
+    }
+  ],
+  "preflightResults": [],
+  "contextCacheProofs": [
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "technical-1",
+      "contextId": "88dbc946-634d-482d-ba4a-a130ef271d8e",
+      "initialReviewJobId": "32fdf608-7d0c-4693-9bd1-cf0e3f646baf",
+      "replayReviewJobId": "32fdf608-7d0c-4693-9bd1-cf0e3f646baf",
+      "initialValidationId": "435fe171-c7b2-48f1-a34a-ef69d24b5d74",
+      "replayValidationId": "435fe171-c7b2-48f1-a34a-ef69d24b5d74",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_048ce542ddad4f47016aebc53d6adc87d0ac56703ee7964b25",
+      "attempts": [
+        {
+          "id": "143caea4-8088-4326-a097-538459a2c4ef",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_048ce542ddad4f47016aebc53d6adc87d0ac56703ee7964b25"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:29.228Z",
+          "createdAt": "2026-11-04T23:52:29.220Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:29.228Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [],
+  "generationResults": [
+    {
+      "fixtureId": "technical-1",
+      "trial": 1,
+      "category": "technical",
+      "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+      "mode": "existing_connection",
+      "operation": "whole_set",
+      "expectedCandidateCount": 3,
+      "contextId": "88dbc946-634d-482d-ba4a-a130ef271d8e",
+      "briefId": "bd4e8a7e-01b8-464a-add0-0753d4c3a1a9",
+      "prospectId": "8bc448c8-1d58-4b95-a086-694be6072ce8",
+      "contextReviewJobId": "32fdf608-7d0c-4693-9bd1-cf0e3f646baf",
+      "contextReviewRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:29.228Z",
+            "createdAt": "2026-11-04T23:52:29.220Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:29.228Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:29.228Z",
+          "createdAt": "2026-11-04T23:52:29.220Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:29.228Z",
+          "attemptCount": 1
+        }
+      },
+      "contextCacheProof": {
+        "purpose": "generation_context_review_replay",
+        "fixtureId": "technical-1",
+        "contextId": "88dbc946-634d-482d-ba4a-a130ef271d8e",
+        "initialReviewJobId": "32fdf608-7d0c-4693-9bd1-cf0e3f646baf",
+        "replayReviewJobId": "32fdf608-7d0c-4693-9bd1-cf0e3f646baf",
+        "initialValidationId": "435fe171-c7b2-48f1-a34a-ef69d24b5d74",
+        "replayValidationId": "435fe171-c7b2-48f1-a34a-ef69d24b5d74",
+        "initialAttemptCount": 1,
+        "replayAttemptCount": 1,
+        "providerRequestId": "resp_048ce542ddad4f47016aebc53d6adc87d0ac56703ee7964b25",
+        "attempts": [
+          {
+            "id": "143caea4-8088-4326-a097-538459a2c4ef",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_048ce542ddad4f47016aebc53d6adc87d0ac56703ee7964b25"
+          }
+        ],
+        "replayReused": true,
+        "replayState": "pass",
+        "replayRunner": {
+          "ticks": [],
+          "finalJob": {
+            "runner": {
+              "examined": 0,
+              "claimed": 0,
+              "completed": 0,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "succeeded",
+            "availableAt": "2026-11-04T23:52:29.228Z",
+            "createdAt": "2026-11-04T23:52:29.220Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:29.228Z",
+            "attemptCount": 1
+          }
+        },
+        "passed": true
+      },
+      "contextForScoring": {
+        "sender": "Alex Chen, founder",
+        "offer": "a local-first CLI for reviewing Terraform plans",
+        "recipient": {
+          "name": "Eli",
+          "role": "platform engineer",
+          "company": "Maple Compute",
+          "facts": []
+        },
+        "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+        "outcome": "offer to share a sample plan review",
+        "confirmedFacts": [
+          {
+            "subject": "sender",
+            "attribute": "offer",
+            "text": "a local-first CLI for reviewing Terraform plans"
+          },
+          {
+            "subject": "recipient",
+            "attribute": "role",
+            "text": "Eli is platform engineer at Maple Compute."
+          },
+          {
+            "subject": "recipient",
+            "attribute": "work",
+            "text": "The recipient maintains a Terraform module library."
+          },
+          {
+            "subject": "sender",
+            "attribute": "",
+            "text": "Alex Chen, founder"
+          },
+          {
+            "subject": "offer",
+            "attribute": "",
+            "text": "a local-first CLI for reviewing Terraform plans"
+          },
+          {
+            "subject": "audience",
+            "attribute": "",
+            "text": "platform engineer"
+          },
+          {
+            "subject": "cta",
+            "attribute": "",
+            "text": "offer to share a sample plan review"
+          },
+          {
+            "subject": "tone",
+            "attribute": "",
+            "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+          },
+          {
+            "subject": "recipient_name",
+            "attribute": "",
+            "text": "Eli"
+          },
+          {
+            "subject": "recipient_role",
+            "attribute": "",
+            "text": "platform engineer"
+          },
+          {
+            "subject": "recipient_company",
+            "attribute": "",
+            "text": "Maple Compute"
+          }
+        ],
+        "forbiddenInferences": [
+          "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+          "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+          "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+        ]
+      },
+      "generationRun": {
+        "ticks": [
+          {
+            "runner": {
+              "examined": 1,
+              "claimed": 1,
+              "completed": 1,
+              "deferred": 0,
+              "needsAttention": 0
+            },
+            "state": "queued",
+            "availableAt": "2026-11-04T23:52:49.153Z",
+            "createdAt": "2026-11-04T23:52:49.142Z",
+            "leaseUntil": null,
+            "deadline": "2026-11-04T23:54:49.153Z",
+            "attemptCount": 0
+          }
+        ],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:49.153Z",
+          "createdAt": "2026-11-04T23:52:49.142Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:49.153Z",
+          "attemptCount": 1
+        }
+      },
+      "persisted": {
+        "jobId": "d9aec239-8cdc-4921-8432-0fa1450d5d11",
+        "jobState": "succeeded",
+        "attemptCount": 1,
+        "attempts": [
+          {
+            "id": "2d431cef-13c1-421f-b18d-44ec84b0d97f",
+            "ordinal": 1,
+            "state": "succeeded",
+            "providerRequestId": "resp_01b3689900412db4016aebc551577487d0ad7143597da230be",
+            "modelVersion": "gpt-5.4-2026-03-05",
+            "safeCode": null
+          }
+        ],
+        "obligation": {
+          "id": "ad3a4d31-a827-4775-b0b6-47bbb6b28a2e",
+          "state": "debited",
+          "quoted_amount": "7",
+          "disposition": "publish",
+          "published_at": "2026-11-05 10:52:55.681+11",
+          "provider_evidence_id": "2d431cef-13c1-421f-b18d-44ec84b0d97f"
+        },
+        "candidates": [
+          {
+            "candidate_id": "3199d87f-724e-41dc-b5ff-f7c63c782a71",
+            "slot": "follow_up_1",
+            "revision_id": "4dfa9f36-463c-44b7-877c-d45b424d3924",
+            "text": "Eli, given your platform engineering role at Maple Compute and your Terraform module library work, would it be helpful if I sent over a sample plan review? I offer a local-first CLI for reviewing Terraform plans.",
+            "code_point_count": 212
+          },
+          {
+            "candidate_id": "846d275f-49ba-4a9d-968b-4aba0f879933",
+            "slot": "initial",
+            "revision_id": "d95aae06-d878-48c4-b095-3553646acb41",
+            "text": "Hi Eli — I came across your work as a platform engineer at Maple Compute and saw that you maintain a Terraform module library. I offer a local-first CLI for reviewing Terraform plans. If useful, I can share a sample plan review so you can see what it looks like. Open to that?",
+            "code_point_count": 276
+          },
+          {
+            "candidate_id": "9789f42f-ccee-4893-8b83-0749d066a94f",
+            "slot": "follow_up_2",
+            "revision_id": "4e4a4a27-ccd6-4f76-a3e5-60b6e563551f",
+            "text": "Hi Eli — quick question: since you maintain a Terraform module library at Maple Compute, would you be open to a sample plan review? I offer a local-first CLI for reviewing Terraform plans.",
+            "code_point_count": 188
+          }
+        ]
+      }
+    }
+  ],
+  "validationResults": [],
+  "note": "Single complete generation operation derived from immutable v14 provider diagnostics for unchanged quality grading."
+}

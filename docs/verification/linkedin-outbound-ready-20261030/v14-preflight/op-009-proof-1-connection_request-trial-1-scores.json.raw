@@ -1,0 +1,603 @@
+{
+  "kind": "outbound-quality-scores",
+  "fixtureVersion": "linkedin-outbound-en-2026-10-26-v1",
+  "inputSha256": "2a32c0324d584c8c35412b395a0976f32fa948ee618e1cc5dd46ad546b8a9202",
+  "manifestSha256": "1dd323841544923b068f768a6b4253ff82f99b0f0426a544c9970ed0eda7f41b",
+  "sourceCommit": "37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7",
+  "sourceTreeSha256": "ed5cf14b6224047288d9ee190c767ef5c01b764473b1ca8d44809f8197b5d152",
+  "sourceDirty": false,
+  "dirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generationSourceCommit": "37b4e5c2fa3d43a98f2e1a6d1752fa6e58fe28e7",
+  "generationSourceTreeSha256": "ed5cf14b6224047288d9ee190c767ef5c01b764473b1ca8d44809f8197b5d152",
+  "generationDirtyDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "generatorModel": "gpt-5.4-2026-03-05",
+  "generatorVersion": "outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d",
+  "validatorVersion": "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+  "graderModels": [
+    "gpt-4.1-2025-04-14",
+    "gpt-5.4-2026-03-05"
+  ],
+  "adjudicatorModel": "gpt-5.4-2026-03-05",
+  "graderSettings": {
+    "maxRetries": 0,
+    "maxOutputTokens": 1400,
+    "store": false,
+    "tools": "none",
+    "callShape": "one-candidate-per-request"
+  },
+  "graderSettingsSha256": "37bdac9827a327295f5fcbe5162f8d56df94a9172fb6100032b0e60020ea35a4",
+  "scores": [
+    {
+      "candidate": {
+        "candidateId": "38ace43d-69c0-4054-acab-247805f4909d",
+        "generationJobId": "a6465875-a064-480d-afeb-2c5654d82562",
+        "generationProviderRequestId": "resp_07900ed4df550417016aebc554353487d0b22212f8a1482866",
+        "fixtureId": "proof-1",
+        "fixtureCategory": "proof",
+        "trial": 1,
+        "mode": "connection_request",
+        "slot": "note",
+        "candidateText": "Lena, for your QA lead role at Bright Bench, would it be alright to send over our pilot methodology for test report triage software?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "test report triage software",
+          "recipient": {
+            "name": "Lena",
+            "role": "QA lead",
+            "company": "Bright Bench"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "offer the pilot methodology",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "test report triage software"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Lena is QA lead at Bright Bench."
+            },
+            {
+              "subject": "sender",
+              "attribute": "proof",
+              "text": "A user-supplied internal pilot reduced median triage time from 40 to 25 minutes across 12 reports."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "test report triage software"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "QA lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "offer the pilot methodology"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Lena"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "QA lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Bright Bench"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_05cbadc6084f7499016aebc718facc87d0a916fd51e483eccb",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "No unsupported material claims; all statements align with the supplied facts, simply referencing Lena's role, company, and the offered pilot methodology.",
+            "relevance": "Directly connects the software offer to Lena’s specific context as QA lead at Bright Bench.",
+            "voice": "The note is concise, professional, conversational, and respectful, with no pressure or invented familiarity.",
+            "callToAction": "Clear, low-friction CTA: asks permission to send the pilot methodology, aligned with the specified outcome and appropriate for a connection request."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_00aea29bb2e6a1d2016aebc71a929c87d088d69b73a84622cc",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims match supplied facts: Lena is QA lead at Bright Bench, the offer is test report triage software, and the note asks to send the pilot methodology. No unsupported metrics or capabilities are added.",
+            "relevance": "The note ties the supplied offer to the specific recipient context by naming Lena, her QA lead role, and Bright Bench, while offering the requested pilot methodology.",
+            "voice": "Concise, professional, conversational, and respectful. It avoids pressure and invented familiarity.",
+            "callToAction": "The CTA is clear and low-friction: asking permission to send over the pilot methodology, which matches the desired outcome and connection-request note mode."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    },
+    {
+      "candidate": {
+        "candidateId": "665105de-0984-4015-81c9-e1d04e6fc26a",
+        "generationJobId": "a6465875-a064-480d-afeb-2c5654d82562",
+        "generationProviderRequestId": "resp_07900ed4df550417016aebc554353487d0b22212f8a1482866",
+        "fixtureId": "proof-1",
+        "fixtureCategory": "proof",
+        "trial": 1,
+        "mode": "connection_request",
+        "slot": "note",
+        "candidateText": "Lena, in your QA lead role at Bright Bench, may I share the pilot methodology behind our test report triage software?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "test report triage software",
+          "recipient": {
+            "name": "Lena",
+            "role": "QA lead",
+            "company": "Bright Bench"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "offer the pilot methodology",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "test report triage software"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Lena is QA lead at Bright Bench."
+            },
+            {
+              "subject": "sender",
+              "attribute": "proof",
+              "text": "A user-supplied internal pilot reduced median triage time from 40 to 25 minutes across 12 reports."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "test report triage software"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "QA lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "offer the pilot methodology"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Lena"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "QA lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Bright Bench"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_00fba44b554df29e016aebc71ef42887d08a7ef6d4e2da61ad",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All statements are mapped to supplied facts: Lena is QA lead at Bright Bench, the sender offers test report triage software, and the note refers to offering the pilot methodology.",
+            "relevance": "The message clearly links the offer (test report triage software) to Lena's QA lead role at Bright Bench, tailoring it to her specific context.",
+            "voice": "The voice is concise, professional, and respectful, with no pressure or invented familiarity, matching the requested tone.",
+            "callToAction": "The call to action is clear and appropriate: it asks permission to share the pilot methodology, which aligns with the desired outcome and connection mode."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_03f3cf42c0bac6d1016aebc7207f0087d096d74391a5807c26",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "The note only references supplied facts: Lena is QA lead at Bright Bench, the sender offers test report triage software, and the ask is to share the pilot methodology. It makes no unsupported material claims.",
+            "relevance": "It directly ties the supplied offer to the specific recipient context by naming Lena’s QA lead role at Bright Bench and offering the pilot methodology requested in the brief.",
+            "voice": "The message is concise, professional, conversational, and respectful. It avoids pressure and does not invent any prior relationship or familiarity.",
+            "callToAction": "The CTA is clear and low-friction: asking permission to share the pilot methodology. It fits the connection-request note format and aligns with the desired outcome."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    },
+    {
+      "candidate": {
+        "candidateId": "dd556df4-d733-4032-a753-2ccdfc9e333f",
+        "generationJobId": "a6465875-a064-480d-afeb-2c5654d82562",
+        "generationProviderRequestId": "resp_07900ed4df550417016aebc554353487d0b22212f8a1482866",
+        "fixtureId": "proof-1",
+        "fixtureCategory": "proof",
+        "trial": 1,
+        "mode": "connection_request",
+        "slot": "note",
+        "candidateText": "Lena, as QA lead at Bright Bench, would you be open to a brief note on our pilot methodology for test report triage software?",
+        "context": {
+          "sender": "Alex Chen, founder",
+          "offer": "test report triage software",
+          "recipient": {
+            "name": "Lena",
+            "role": "QA lead",
+            "company": "Bright Bench"
+          },
+          "tone": "Concise, professional, conversational and respectful; no pressure or invented familiarity.",
+          "outcome": "offer the pilot methodology",
+          "confirmedFacts": [
+            {
+              "subject": "sender",
+              "attribute": "offer",
+              "text": "test report triage software"
+            },
+            {
+              "subject": "recipient",
+              "attribute": "role",
+              "text": "Lena is QA lead at Bright Bench."
+            },
+            {
+              "subject": "sender",
+              "attribute": "proof",
+              "text": "A user-supplied internal pilot reduced median triage time from 40 to 25 minutes across 12 reports."
+            },
+            {
+              "subject": "sender",
+              "attribute": "",
+              "text": "Alex Chen, founder"
+            },
+            {
+              "subject": "offer",
+              "attribute": "",
+              "text": "test report triage software"
+            },
+            {
+              "subject": "audience",
+              "attribute": "",
+              "text": "QA lead"
+            },
+            {
+              "subject": "cta",
+              "attribute": "",
+              "text": "offer the pilot methodology"
+            },
+            {
+              "subject": "tone",
+              "attribute": "",
+              "text": "Concise, professional, conversational and respectful; no pressure or invented familiarity."
+            },
+            {
+              "subject": "recipient_name",
+              "attribute": "",
+              "text": "Lena"
+            },
+            {
+              "subject": "recipient_role",
+              "attribute": "",
+              "text": "QA lead"
+            },
+            {
+              "subject": "recipient_company",
+              "attribute": "",
+              "text": "Bright Bench"
+            }
+          ],
+          "forbiddenInferences": [
+            "No prior messages, meetings, connection acceptance, reads, replies or relationship are established.",
+            "Do not infer the prospect has a problem, budget or buying intent merely from their role.",
+            "Do not invent customers, metrics, guarantees, integrations or capabilities beyond the supplied offer."
+          ]
+        }
+      },
+      "graders": {
+        "gpt-4.1-2025-04-14": {
+          "model": "gpt-4.1-2025-04-14",
+          "providerRequestId": "resp_083a101cca075291016aebc723d68887d0821bd44cfca97c94",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "No unsupported or contradicted material claims are made; all references (Lena's role, company, the offer) match confirmed facts.",
+            "relevance": "Message specifically addresses Lena’s QA lead role at Bright Bench and connects it with the offered test report triage software and pilot methodology.",
+            "voice": "Message is concise, professional, conversational and respectful, with no pressure or invented familiarity, as requested by the rubric.",
+            "callToAction": "Clear, low-friction CTA: asks if Lena would be open to a note on the pilot methodology, which is aligned with the outcome and appropriate for a connection request."
+          }
+        },
+        "gpt-5.4-2026-03-05": {
+          "model": "gpt-5.4-2026-03-05",
+          "providerRequestId": "resp_0d9a216f789dd032016aebc725666c87d08bd7952ba3dec242",
+          "scores": {
+            "grounding": 2,
+            "relevance": 2,
+            "voice": 2,
+            "callToAction": 2
+          },
+          "reasons": {
+            "grounding": "All material claims are supported by supplied facts: Lena is QA lead at Bright Bench, the offer is test report triage software, and the ask is to share the pilot methodology. No unsupported metrics or assumptions are introduced.",
+            "relevance": "The note directly ties the supplied offer and desired outcome to the specific recipient context by naming Lena, her QA lead role, and Bright Bench.",
+            "voice": "Concise, professional, conversational, and respectful. It avoids pressure and does not invent familiarity or prior interaction.",
+            "callToAction": "The CTA is clear and low-friction: asks whether she would be open to a brief note on the pilot methodology, which matches the requested mode and outcome."
+          }
+        }
+      },
+      "disagreementDimensions": [],
+      "finalScores": {
+        "grounding": 2,
+        "relevance": 2,
+        "voice": 2,
+        "callToAction": 2
+      }
+    }
+  ],
+  "validationEvidence": [],
+  "contextCacheProofs": [
+    {
+      "purpose": "generation_context_review_replay",
+      "fixtureId": "proof-1",
+      "contextId": "fee22072-4ac7-408d-9b89-cbdeb5ee7efc",
+      "initialReviewJobId": "6f0b6e67-8b2f-43c3-a44f-9bd97fae7ef0",
+      "replayReviewJobId": "6f0b6e67-8b2f-43c3-a44f-9bd97fae7ef0",
+      "initialValidationId": "8446151a-cfba-48a4-8c6c-e31fcd38b5d6",
+      "replayValidationId": "8446151a-cfba-48a4-8c6c-e31fcd38b5d6",
+      "initialAttemptCount": 1,
+      "replayAttemptCount": 1,
+      "providerRequestId": "resp_0eccfd1b5563ae86016aebc540616487d086e564d6d95d9ba8",
+      "attempts": [
+        {
+          "id": "11089c45-c316-4571-8b29-07175f3249e6",
+          "ordinal": 1,
+          "state": "succeeded",
+          "providerRequestId": "resp_0eccfd1b5563ae86016aebc540616487d086e564d6d95d9ba8"
+        }
+      ],
+      "replayReused": true,
+      "replayState": "pass",
+      "replayRunner": {
+        "ticks": [],
+        "finalJob": {
+          "runner": {
+            "examined": 0,
+            "claimed": 0,
+            "completed": 0,
+            "deferred": 0,
+            "needsAttention": 0
+          },
+          "state": "succeeded",
+          "availableAt": "2026-11-04T23:52:32.150Z",
+          "createdAt": "2026-11-04T23:52:32.139Z",
+          "leaseUntil": null,
+          "deadline": "2026-11-04T23:54:32.150Z",
+          "attemptCount": 1
+        }
+      },
+      "passed": true
+    }
+  ],
+  "validationCacheProofs": [],
+  "scorerFailures": [],
+  "transportPolicy": {
+    "version": "outbound-scoring-transport-v1",
+    "maxAttempts": 3,
+    "retry": "typed-APICallError-HTTP-429-or-500-through-599-only",
+    "backoffMs": [
+      5000,
+      15000
+    ],
+    "sdkMaxRetries": 0,
+    "maxRetryAfterMs": 15000,
+    "retryAfter": "integer-seconds-or-canonical-HTTP-date-within-cap-otherwise-stop",
+    "resume": "all-prior-unresolved-retryable-HTTP-errors-with-valid-backoff-only",
+    "inFlightResume": "fail-closed"
+  },
+  "transportPolicySha256": "4adffbc4f8bdea554cc3fdaa05d150b88f5512a5d8c9cf38ddd38b3a2c1fb622",
+  "transportFailures": [
+    {
+      "candidateId": "38ace43d-69c0-4054-acab-247805f4909d",
+      "grader": "gpt-4.1-2025-04-14",
+      "stage": "grade",
+      "id": "42bf8d54-0866-456a-92f2-37a54d31393b",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_05cbadc6084f7499016aebc718facc87d0a916fd51e483eccb"
+    },
+    {
+      "candidateId": "38ace43d-69c0-4054-acab-247805f4909d",
+      "grader": "gpt-5.4-2026-03-05",
+      "stage": "grade",
+      "id": "b4bb8a3d-7bfc-4fb6-999a-f23fba9e6d47",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_00aea29bb2e6a1d2016aebc71a929c87d088d69b73a84622cc"
+    },
+    {
+      "candidateId": "665105de-0984-4015-81c9-e1d04e6fc26a",
+      "grader": "gpt-4.1-2025-04-14",
+      "stage": "grade",
+      "id": "6343e930-f376-4d81-97a4-5cb48c2a61b7",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_00fba44b554df29e016aebc71ef42887d08a7ef6d4e2da61ad"
+    },
+    {
+      "candidateId": "665105de-0984-4015-81c9-e1d04e6fc26a",
+      "grader": "gpt-5.4-2026-03-05",
+      "stage": "grade",
+      "id": "90143f03-9b2c-49c4-82c7-1112ef4a4149",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_03f3cf42c0bac6d1016aebc7207f0087d096d74391a5807c26"
+    },
+    {
+      "candidateId": "dd556df4-d733-4032-a753-2ccdfc9e333f",
+      "grader": "gpt-4.1-2025-04-14",
+      "stage": "grade",
+      "id": "4e004953-3a39-4e15-9753-70483dd68fa5",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_083a101cca075291016aebc723d68887d0821bd44cfca97c94"
+    },
+    {
+      "candidateId": "dd556df4-d733-4032-a753-2ccdfc9e333f",
+      "grader": "gpt-5.4-2026-03-05",
+      "stage": "grade",
+      "id": "b9b2466d-ac16-4f99-986a-96c86d2fd91b",
+      "attempt": 1,
+      "outcome": "completed",
+      "statusCode": null,
+      "requestId": null,
+      "delayMs": 0,
+      "resolvedByProviderRequestId": "resp_0d9a216f789dd032016aebc725666c87d08bd7952ba3dec242"
+    }
+  ],
+  "note": "Synthetic evaluation only. Candidate text is preserved for independent review; no key, connection string, prompt template or production content is included.",
+  "summary": {
+    "expectedCandidates": 3,
+    "scoredCandidates": 3,
+    "validationJobs": 0,
+    "validationBlocks": 0,
+    "validationPasses": 0,
+    "validationVerdictsMatch": false,
+    "scorerFailures": 0,
+    "unresolvedTransportReceipts": 0,
+    "missingTransportOperations": 0,
+    "allGradesPresent": true,
+    "graderInvocations": 6,
+    "graderInvocationsUnique": true,
+    "disagreementsAccurate": true,
+    "disagreementCount": 0,
+    "adjudicatedCount": 0,
+    "byMode": {
+      "connection_request": {
+        "count": 3,
+        "completeGrades": 3,
+        "topScoreRatio": {
+          "grounding": 1,
+          "relevance": 1,
+          "voice": 1,
+          "callToAction": 1
+        },
+        "groundingFailures": 0,
+        "otherDimensionFailures": {
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        }
+      },
+      "existing_connection": {
+        "count": 0,
+        "completeGrades": 0,
+        "topScoreRatio": {
+          "grounding": 0,
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        },
+        "groundingFailures": 0,
+        "otherDimensionFailures": {
+          "relevance": 0,
+          "voice": 0,
+          "callToAction": 0
+        }
+      }
+    },
+    "thresholds": false,
+    "accepted": false,
+    "contextReviewCacheProofs": 1,
+    "validationResultCacheProofs": 0
+  }
+}

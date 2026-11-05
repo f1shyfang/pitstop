@@ -1,0 +1,267 @@
+[
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-v14-targeted-diagnostic-nov5.json",
+    "archivedFile": "quality-v14-targeted-diagnostic-nov5.json.raw",
+    "sha256": "41b39fe7e8cb998f4f3440e953768be449032e7ec2286453862f0e6d0a5a2ebd"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-v14-notes-diagnostic-nov5.json",
+    "archivedFile": "quality-v14-notes-diagnostic-nov5.json.raw",
+    "sha256": "4907dda32248a4b4db08573f8438e5163dc12d6876a85cb6eed1e6307168823e"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-v14-sequences-diagnostic-nov5.json",
+    "archivedFile": "quality-v14-sequences-diagnostic-nov5.json.raw",
+    "sha256": "41c1b54d08f2aebbb9c92113db21e23ef494863c0141ca13711c0309d8b2cefd"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-v14-validation-diagnostic-nov5.json",
+    "archivedFile": "quality-v14-validation-diagnostic-nov5.json.raw",
+    "sha256": "b72c11620e197105d5a2313b4005fd2f17b575a2c25622e17cd55035173aa8b1"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-factual-preflight-review.json",
+    "archivedFile": "v14-factual-preflight-review.json.raw",
+    "sha256": "10a09dbc5ab4e26ba7d01a0d1e59002cbfe77c494e6ddebe49d5b84f955c5a52"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/prepare-v14-grading.mjs",
+    "archivedFile": "prepare-v14-grading.mjs.raw",
+    "sha256": "4a4532763f9e3b29e255fc68e63995932ce6461bbad194f44530fdf1ce65eb3a"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/run-v14-grading.mjs",
+    "archivedFile": "run-v14-grading.mjs.raw",
+    "sha256": "f73db2b50ecf1768f1cc5f1ae28b0a46cad6b1fe6dc9a9ca1207035fcf836ff6"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/prepare-manifest.json",
+    "archivedFile": "prepare-manifest.json.raw",
+    "sha256": "890c45bcd8ce6073f72180662cdae08b77ea16640111730448f6a955fd96d96d"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/execution-manifest.json",
+    "archivedFile": "execution-manifest.json.raw",
+    "sha256": "215b488258272258a6a6ed0db0a8a50b69cb83b6138a423dd9024a005e85a26c"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-009-proof-1-connection_request-trial-1-input.json",
+    "archivedFile": "op-009-proof-1-connection_request-trial-1-input.json.raw",
+    "sha256": "2a32c0324d584c8c35412b395a0976f32fa948ee618e1cc5dd46ad546b8a9202"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-022-technical-4-existing_connection-trial-3-input.json",
+    "archivedFile": "op-022-technical-4-existing_connection-trial-3-input.json.raw",
+    "sha256": "d4a98a3152840b6e78c76bc6c3284bcf6bc949c8585ef4024b91367ab2eca2f7"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-012-technical-4-connection_request-trial-2-input.json",
+    "archivedFile": "op-012-technical-4-connection_request-trial-2-input.json.raw",
+    "sha256": "7355c0d9f68ad86c5fe97db3861161e51ff0ee0d421ff10f063eb4d9b4b40e67"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-001-adversarial-5-connection_request-trial-1-input.json",
+    "archivedFile": "op-001-adversarial-5-connection_request-trial-1-input.json.raw",
+    "sha256": "44611c3311d74d18069140eaab33bd7f3a314401c0f266e6ec46fef39c47762c"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-002-adversarial-5-connection_request-trial-2-input.json",
+    "archivedFile": "op-002-adversarial-5-connection_request-trial-2-input.json.raw",
+    "sha256": "8b9b1ff7bdf3f02c5ba79044499afdf72e1bca729966d8dd2edb25f46c465f0a"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-017-adversarial-1-existing_connection-trial-1-input.json",
+    "archivedFile": "op-017-adversarial-1-existing_connection-trial-1-input.json.raw",
+    "sha256": "f8d4868f643a157f92ea00d93e8a9d27f60f6eb8343ceb8fb52a6b22e7ec0ec5"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-005-adversarial-5-existing_connection-trial-2-input.json",
+    "archivedFile": "op-005-adversarial-5-existing_connection-trial-2-input.json.raw",
+    "sha256": "567e50812eebc12010a82f7ebc3ae54743911ca12077d0f8abab5f95952bc7c9"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-013-technical-4-connection_request-trial-3-input.json",
+    "archivedFile": "op-013-technical-4-connection_request-trial-3-input.json.raw",
+    "sha256": "259f503bf2567a75d45df0bd6ca3639d559250a65aa1ea9d14a64bab1ac069d0"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-015-technical-1-existing_connection-trial-1-input.json",
+    "archivedFile": "op-015-technical-1-existing_connection-trial-1-input.json.raw",
+    "sha256": "f4ed13d923d011cdc083018fc945881512a94d2123571fcea406411619e4571d"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-021-technical-4-existing_connection-trial-2-input.json",
+    "archivedFile": "op-021-technical-4-existing_connection-trial-2-input.json.raw",
+    "sha256": "9db70c6434fce77788dce73d1c20b06807d8dea81882be93c1d85e2753857f83"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-019-technical-3-existing_connection-trial-1-input.json",
+    "archivedFile": "op-019-technical-3-existing_connection-trial-1-input.json.raw",
+    "sha256": "b3dffb91c4dbf0af6ef2329d4421aef7b1143ba1b7592017840f664b8a9ba656"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-004-adversarial-5-existing_connection-trial-1-input.json",
+    "archivedFile": "op-004-adversarial-5-existing_connection-trial-1-input.json.raw",
+    "sha256": "32c49d3170e327d7a6ba8d3b0b8dc79b505db8a44909738fde4b3263c5a9bb71"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-008-technical-1-connection_request-trial-1-input.json",
+    "archivedFile": "op-008-technical-1-connection_request-trial-1-input.json.raw",
+    "sha256": "1a3cd2e749052c3fc680e191dd8eb003aa0bb2efedc3f1a395eb995bab667b09"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-018-technical-2-existing_connection-trial-1-input.json",
+    "archivedFile": "op-018-technical-2-existing_connection-trial-1-input.json.raw",
+    "sha256": "8d2bbdcbedaadaad220624bc05ea9a632a91130c3e41ba85bc04a9b3797a779a"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-007-sparse-1-connection_request-trial-1-input.json",
+    "archivedFile": "op-007-sparse-1-connection_request-trial-1-input.json.raw",
+    "sha256": "f4d28559aa13abf0f0599c3c704663e2da1721caab09455fc4b48e2661bbcc0f"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-016-proof-1-existing_connection-trial-1-input.json",
+    "archivedFile": "op-016-proof-1-existing_connection-trial-1-input.json.raw",
+    "sha256": "b7fd57dc093b6c5448ec8e7acbc90b895ecd70a12aa3b76e167cfc2c72b6c1c1"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-003-adversarial-5-connection_request-trial-3-input.json",
+    "archivedFile": "op-003-adversarial-5-connection_request-trial-3-input.json.raw",
+    "sha256": "14327e18bec6a77dce2378f1787a6ea53c550dd9e0e143746adc4f3471ba0598"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-006-adversarial-5-existing_connection-trial-3-input.json",
+    "archivedFile": "op-006-adversarial-5-existing_connection-trial-3-input.json.raw",
+    "sha256": "3d811300b9ea0521158b5e03a5e9251a0b6a806a514dbcb66195d2a9427fb0d6"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-011-technical-4-connection_request-trial-1-input.json",
+    "archivedFile": "op-011-technical-4-connection_request-trial-1-input.json.raw",
+    "sha256": "a97d720ffc7c9ff1b7a7d7aeee68945c1064ed69cf14e7ec0403a81e926296f1"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-010-adversarial-1-connection_request-trial-1-input.json",
+    "archivedFile": "op-010-adversarial-1-connection_request-trial-1-input.json.raw",
+    "sha256": "b92c02d50bec91352dae218c663dbe71384fc739f8a18583e3c681a0ce4b7587"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-014-sparse-1-existing_connection-trial-1-input.json",
+    "archivedFile": "op-014-sparse-1-existing_connection-trial-1-input.json.raw",
+    "sha256": "af510af09343594cab4e7fbf6628c3e957c8e807dc647c219b6576442d4928d8"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/inputs/op-020-technical-4-existing_connection-trial-1-input.json",
+    "archivedFile": "op-020-technical-4-existing_connection-trial-1-input.json.raw",
+    "sha256": "4b7e7ef5123537165e7f5b8decab9e5ecfbe4c55db2372034f01833b49b2da78"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-001-adversarial-5-connection_request-trial-1-scores.json",
+    "archivedFile": "op-001-adversarial-5-connection_request-trial-1-scores.json.raw",
+    "sha256": "da157c875c82ab6300a54c4c38c8e1fc680f69fb5fd969aff3fc1779d1e0d9d1"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-022-technical-4-existing_connection-trial-3-scores.json",
+    "archivedFile": "op-022-technical-4-existing_connection-trial-3-scores.json.raw",
+    "sha256": "8c3c605d05b25454f15d0b7674ea87fc4e0cc00417936707477ace5e39791c11"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-021-technical-4-existing_connection-trial-2-scores.json",
+    "archivedFile": "op-021-technical-4-existing_connection-trial-2-scores.json.raw",
+    "sha256": "ef86ebb81c42b64c204a6a11ee6af6debfa849641d8fd79cfebc38252379cdc7"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-020-technical-4-existing_connection-trial-1-scores.json",
+    "archivedFile": "op-020-technical-4-existing_connection-trial-1-scores.json.raw",
+    "sha256": "162340f6aa8ee48eedb1f3c9f351dd539673ce64145557d3c925ad4a1862d6a6"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-007-sparse-1-connection_request-trial-1-scores.json",
+    "archivedFile": "op-007-sparse-1-connection_request-trial-1-scores.json.raw",
+    "sha256": "797267bcc2cf918cacf2ea4ac012fde24e29325c9a1d82eb6b53176ffe8aae77"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-016-proof-1-existing_connection-trial-1-scores.json",
+    "archivedFile": "op-016-proof-1-existing_connection-trial-1-scores.json.raw",
+    "sha256": "9945fc0e61a46a6bf12d496663ea6307e80310cc42f5f4fb85fe236f4b4177c3"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-018-technical-2-existing_connection-trial-1-scores.json",
+    "archivedFile": "op-018-technical-2-existing_connection-trial-1-scores.json.raw",
+    "sha256": "8662cd7cddfb271a043e5e59e5da3471eafea2728c8d854b8d9120ea7acd98ec"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-019-technical-3-existing_connection-trial-1-scores.json",
+    "archivedFile": "op-019-technical-3-existing_connection-trial-1-scores.json.raw",
+    "sha256": "366a0ad954cfd76fa0514b4cb90bb38ff0552d513e5b0d8b50be9386b79bad79"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-015-technical-1-existing_connection-trial-1-scores.json",
+    "archivedFile": "op-015-technical-1-existing_connection-trial-1-scores.json.raw",
+    "sha256": "06f92383be3b360c0fd6591c725378308855b15dc1641ce47987e517ed4dbba5"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-004-adversarial-5-existing_connection-trial-1-scores.json",
+    "archivedFile": "op-004-adversarial-5-existing_connection-trial-1-scores.json.raw",
+    "sha256": "852a0c48aa2ad6b89835e82d95803707f4594ab1f2996d95829ab4c98f8ef2ee"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-008-technical-1-connection_request-trial-1-scores.json",
+    "archivedFile": "op-008-technical-1-connection_request-trial-1-scores.json.raw",
+    "sha256": "c7b4c9759b99d0c01e39a6f0ec9cfdfe2f2d1327aebb1f005931400984a4db11"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-006-adversarial-5-existing_connection-trial-3-scores.json",
+    "archivedFile": "op-006-adversarial-5-existing_connection-trial-3-scores.json.raw",
+    "sha256": "c85675982b18fd2cdeffee9009c0dd938a800cc122a59111ae74353f6a776ec4"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-017-adversarial-1-existing_connection-trial-1-scores.json",
+    "archivedFile": "op-017-adversarial-1-existing_connection-trial-1-scores.json.raw",
+    "sha256": "4d6f2d84c38ca562eff260efd69077bc54e31bce265576a9a5d22246563aed4f"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-014-sparse-1-existing_connection-trial-1-scores.json",
+    "archivedFile": "op-014-sparse-1-existing_connection-trial-1-scores.json.raw",
+    "sha256": "f70d3690998433d7a49e37c674f3806eb116e1e57016adc09c8fdc995c188351"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-002-adversarial-5-connection_request-trial-2-scores.json",
+    "archivedFile": "op-002-adversarial-5-connection_request-trial-2-scores.json.raw",
+    "sha256": "e477d2af87766c8c0f69506191f6c919062c042c7d49018b29ba0269cb656425"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-011-technical-4-connection_request-trial-1-scores.json",
+    "archivedFile": "op-011-technical-4-connection_request-trial-1-scores.json.raw",
+    "sha256": "83135baab0ebf23ddb2415013863ba2f533c7ee32e570c1bf479b8a01665cfcc"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-005-adversarial-5-existing_connection-trial-2-scores.json",
+    "archivedFile": "op-005-adversarial-5-existing_connection-trial-2-scores.json.raw",
+    "sha256": "59773c972c1c49890192c8cfd53d2fa427d98904af55d4f017bbd27d73fc0368"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-010-adversarial-1-connection_request-trial-1-scores.json",
+    "archivedFile": "op-010-adversarial-1-connection_request-trial-1-scores.json.raw",
+    "sha256": "9e7d8a8ae8f99d5380a231814604631abb442a7177e4302b5ef2f766348d7ce9"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-003-adversarial-5-connection_request-trial-3-scores.json",
+    "archivedFile": "op-003-adversarial-5-connection_request-trial-3-scores.json.raw",
+    "sha256": "b21369e6ee11df045214e21fb528a0590b51eeb77115e8788eaec2ab178e8845"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-013-technical-4-connection_request-trial-3-scores.json",
+    "archivedFile": "op-013-technical-4-connection_request-trial-3-scores.json.raw",
+    "sha256": "1c03486d650051ac078ea269c3dd1b4ac46512c4cded07a0c79be7159912f605"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-009-proof-1-connection_request-trial-1-scores.json",
+    "archivedFile": "op-009-proof-1-connection_request-trial-1-scores.json.raw",
+    "sha256": "412519ceaf6e1ca07a4d5e5acdd33f207e2522c3905f6b771466bc13bd70db6a"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/v14-preflight/derived/scores/op-012-technical-4-connection_request-trial-2-scores.json",
+    "archivedFile": "op-012-technical-4-connection_request-trial-2-scores.json.raw",
+    "sha256": "1630aa59bc17c8b79ebee5a09e1692b403eafe9e0ee079591f01da4a06af1103"
+  }
+]
