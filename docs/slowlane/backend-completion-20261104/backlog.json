@@ -8297,8 +8297,8 @@
   "latest_execution_checkpoint": {
     "main": "4bfd8d1cdd3e41a774b5983dbf39c96991561fe1",
     "active_pr": 106,
-    "active_head": "a9353f9d8c3cf6fd2c1d19c7cac8667149fa685c",
-    "status": "PR106 open awaiting currentheadCI and finalintegratedreview. W01run05 FAILED safelyfullycleaned; closed authdiagnostics reviewed103purePASS and committed eff4c9ee. Freshlive06 active rootsoleeffectslease. No whole obligation accepted.",
+    "active_head": "7205a727",
+    "status": "PR106 newhead7205a727 pendingCI. Olda935nativeCI failedonlyCIserveridentity (Dockeractualaddress vsloopbackpublishedendpoint); reviewedexactcontainerattestationfix12purePASS committed/pushed. W01run06 failedorgchoicevisible withpositivependingownedtask/0choice; exactcleanupPASS. Boundedreloadrepair pureimplementationactive. Tavilyexecution service separatebranch sourceonly. No whole obligation accepted.",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
     "evidence": "checkpoint.md latest continuation; mvp-research-delivery-birth-fixed-final-20261105.md; mvp-w01-signup-entry-run01-diagnosis-20261105.md",
@@ -8306,7 +8306,7 @@
     "parallel_head": "f7fb2d7a37ac98297641fe36ebd9a9cc1dbdccbc",
     "parallel_status": "PR104 MERGED ee56bef8 aftercurrentf7fb all3CI SUCCESS and independent5/5+types/sourcePASS; no unresolvedthreads. ExternalCopilotquotacomment not a completed review.",
     "research_accounting_head": "6b618113a8568c85b01c32d00a957d2160f4953e",
-    "research_protocol_head": "a9353f9d8c3cf6fd2c1d19c7cac8667149fa685c",
+    "research_protocol_head": "7205a727",
     "research_protocol_working_tree": "Clean pushed PR106 foundation. Native actual3suites32/32 currentmigration9a857 passed; broad modules431PASS/90environmentSKIP, types/lintPASS. Currenthead3CI running; independent integrated review active. Defaultactivation/dispatch/Planning incomplete.",
     "identity_verification_head": "eff4c9ee97d35e51db347fbf3855da4f42dc333a"
   }
