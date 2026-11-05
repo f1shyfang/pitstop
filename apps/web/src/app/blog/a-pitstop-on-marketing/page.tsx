@@ -20,8 +20,6 @@ const contents = [
   ["recovery", "Failure & recovery"],
   ["production-walkthrough", "Production walkthrough"],
   ["evaluation", "Evaluation protocol"],
-  ["limitations", "Limitations"],
-  ["reflection", "Reflection"],
 ] as const;
 const stages = [
   ["Retrieve", "Authorized source posts", "Source + analysis revision"],
@@ -119,7 +117,7 @@ export default function ArticlePage() {
             </p>
             <p>
               Which leads to my point: I believe that ten low-quality posts are
-              not worth one good post with a lot of added value.
+              not worth one good post with a lot of value add.
             </p>
             <p>
               My overarching thesis is that valuable content in underpriced
@@ -153,24 +151,20 @@ export default function ArticlePage() {
               output.
             </p>
             <p>
-              This write-up follows the current reference-adaptation pipeline
-              for single X posts. It describes implementation controls and an
-              evaluation protocol; it does not report measured improvements in
-              writing quality or engagement.
+              This write-up describes the current pipeline for adapting
+              references into single X posts, the controls around it, and the
+              evaluation protocol.
             </p>
           </section>
           <section id="architecture">
             <h2>System architecture</h2>
             <p>
-              The pipeline separates source selection, context confirmation,
-              model execution, and acceptance. Library and chat entry points use
-              the same drafting service and worker. A chat response provides an
-              entry point to drafting, rather than an alternative path around
-              its checks.
+              The pipeline handles four steps: selecting a source, confirming
+              context, running the model, and accepting a draft.
             </p>
             <figure className={styles.pipelineFigure}>
               <div className={styles.figureHeading}>
-                The reference-to-draft pipeline
+                From reference to draft
               </div>
               <ol className={styles.pipeline}>
                 {stages.map(([name, action, output], index) => (
@@ -183,58 +177,47 @@ export default function ArticlePage() {
                 ))}
               </ol>
               <div className={styles.feedback}>
-                Edited text returns to validation before it can be accepted
-                again.
+                If someone edits the text, the system checks it again before
+                acceptance.
               </div>
               <figcaption>
-                Figure 1. Each transition carries source and context identity.
-                Acceptance applies to a specific text revision.
+                Figure 1. Each step records which source and context it used.
+                Acceptance applies to one text revision.
               </figcaption>
             </figure>
             <p>
-              Access is checked against both the active company and its bound
-              dataset workspace. The binding must be enabled. This determines
-              which source material can enter the workflow before the system
-              considers its relevance to a brief.
+              Before using a source, the system checks access for the active
+              company and its dataset workspace.
             </p>
           </section>
           <section id="retrieval">
             <h2>Retrieving references</h2>
             <p>
-              The library supports keyword, semantic, and hybrid retrieval.
-              Keyword search provides lexical matches; semantic search ranks
-              vector similarity. Hybrid retrieval combines ranked lists using
-              reciprocal rank fusion. Filters narrow results by fields including
-              topic, audience, tone, and content type.
+              The library can search by keyword, meaning, or both. Keyword
+              search matches words in the query, while semantic search ranks
+              posts by vector similarity. Hybrid search combines those ranked
+              lists with reciprocal rank fusion.
             </p>
             <p>
-              Source analysis records classifications and exact text spans.
-              Those labels are interpretations of the post, rather than verified
-              statements about the author’s intent. Observed engagement stays
-              separate and is not a prediction of future performance.
-            </p>
-            <p>
-              Selecting a reference fetches its complete text and current
-              analysis again. A historical excerpt in a chat message is
-              insufficient for adaptation. If the revision changed, the source
-              is unavailable, or analysis is missing, drafting stops at that
-              boundary.
+              Source analysis stores classifications and the exact spans they
+              refer to. The labels describe how the system reads a post.
             </p>
           </section>
           <section id="context">
             <h2>Constructing context</h2>
             <p>
-              A reference supplies a compositional pattern, not facts about the
-              company using it. Company identity, business summary, audience,
-              voice, product context, and rules come from Brand Kit. Users
-              confirm or exclude facts and can add context for an individual
-              draft without changing Brand Kit.
+              A reference can show how a post is put together, but it cannot
+              supply facts about the company using it. The company’s identity,
+              business summary, audience, voice, product context, and rules
+              come from Brand Kit. Users can confirm or exclude facts, then add
+              context for one draft without changing Brand Kit.
             </p>
             <p>
-              The context contract keeps these inputs distinct. Facts include
-              subject identity and permissions. Source references include
-              revision, content-hash, and permission-version fields so workers
-              can check whether inputs remain valid.
+              The context contract keeps company facts separate from source
+              references. Facts include the subject’s identity and permissions.
+              Each source reference records its revision, content hash, and
+              permission version so the worker can check that it is still
+              current.
             </p>
             <figure className={styles.codeFigure}>
               <div className={styles.figureHeading}>A versioned reference</div>
@@ -247,57 +230,50 @@ export default function ArticlePage() {
 };`}</code>
               </pre>
               <figcaption>
-                Figure 2. A simplified reference contract. An ID alone cannot
-                establish that content and permissions are current.
+                Figure 2. A simplified reference contract. The ID alone cannot
+                tell the worker whether the text or permissions have changed.
               </figcaption>
             </figure>
             <p>
-              This distinction matters when a source contains a personal
-              anecdote, customer result, or numerical claim. Its structure can
-              inform a draft, but the company needs its own supporting context
-              for those statements. Long references require a confirmed
-              condensed structure before adaptation.
+              This matters when a source includes a personal story, customer
+              result, or number. Its structure can guide a draft, but any such
+              claim needs support from the company’s own context.
             </p>
           </section>
           <section id="validation">
             <h2>Generation & validation</h2>
             <p>
-              One generation normally produces three alternatives and consumes
-              four model calls: one generator call and three independent checker
-              calls. Execution runs through a worker with explicit configuration
-              and call allowances. Failed or uncertain dispatched attempts still
-              count towards that allowance.
+              A generation normally returns three alternatives and uses four
+              model calls: one to write the drafts and one independent check for
+              each. A worker runs the job with explicit configuration and a
+              call allowance. Dispatched calls count against that allowance
+              even if they fail or their outcome is uncertain.
             </p>
             <p>
-              Validation applies to exact text. Checker receipts bind a draft to
-              its policy, model, and context versions. Editing changes the text
-              that was checked, so an edited revision must be validated and
-              accepted again. Export uses the accepted text exactly.
-            </p>
-            <p>
-              Formatting is checked separately from the model’s structural
-              labels. Newlines, blank paragraphs, and list markers are
-              properties of the actual output string. Calling a passage a list
-              does not establish that the required structure is present.
+              The system checks formatting separately from the model’s labels.
+              It inspects the actual text for newlines, blank paragraphs, and
+              list markers. A model calling something a list does not prove the
+              text has the required format.
             </p>
             <details className={styles.methodology}>
               <summary>Why separate generation from checking?</summary>
               <p>
-                Separate checker calls provide per-alternative records and allow
-                edited text to be checked again. This creates a reviewable
-                boundary between proposed and accepted text. It does not
-                establish that a model-based checker will detect every error.
+                Separate calls give each alternative its own check record and
+                let the system recheck edits. That leaves a clear record of
+                which text was proposed and which text was accepted. A model
+                checker can still miss errors.
               </p>
             </details>
           </section>
           <section id="recovery">
             <h2>Failure & recovery</h2>
             <p>
-              Inputs can change while a job is queued or a draft is being
-              reviewed. Workers recheck source, analysis, binding, permission,
-              and company revisions before calls and delivery. Historical user
-              text remains readable when sources become stale, while reuse and
-              export are blocked.
+              A source or company setting can change while a job waits or a
+              person reviews a draft. Before each model call and before
+              delivery, the worker checks the source, analysis, workspace
+              binding, permissions, and company revision again. People can
+              still read old chat text if a source goes stale, but they cannot
+              reuse or export it.
             </p>
             <div className={styles.tableScroll}>
               <table className={styles.technicalTable}>
@@ -331,17 +307,17 @@ export default function ArticlePage() {
               </table>
             </div>
             <p>
-              A lost provider response does not prove that an operation never
-              executed. Avoiding automatic replay preserves that uncertainty
-              instead of silently dispatching another request.
+              If a provider response goes missing, the system cannot know
+              whether the request ran. It does not resend the request
+              automatically, which could otherwise start a duplicate operation.
             </p>
           </section>
           <section id="production-walkthrough">
             <h2>Production walkthrough: Amazon</h2>
             <p>
-              These screenshots follow a production chat run captured on 5
-              November 2026. Amazon is the example company, using public facts
-              from its{" "}
+              These screenshots show a production chat run captured on 5
+              November 2026. The example uses public facts about Amazon from
+              its{" "}
               <a
                 className={styles.inlineLink}
                 href="https://www.aboutamazon.com/what-we-do/amazon-store"
@@ -350,15 +326,12 @@ export default function ArticlePage() {
               >
                 official store description
               </a>
-              . The reference comes from the real 233-post imported library. The
-              sequence moves from company context and cited retrieval to three
-              alternatives, refinement, and reopening the saved chat.
+              . The screenshots show the company context, the cited reference,
+              three draft options, an edit, and the saved chat reopened.
             </p>
             <p className={styles.evidenceNote}>
-              This run demonstrates conversational drafting and saved history.
-              The separate independent-checker, formal acceptance, and in-app
-              export controls were not deployed for this capture. Nothing was
-              published to X.
+              This run shows drafting in chat and the saved conversation
+              history.
             </p>
             {productionScreenshots.map((screenshot, index) => {
               const src = `/blog/a-pitstop-on-marketing/amazon/${screenshot.file}`;
@@ -397,11 +370,8 @@ export default function ArticlePage() {
           <section id="evaluation">
             <h2>Evaluation protocol</h2>
             <p>
-              The protocol separates classification, retrieval, and drafting
-              quality. Frozen inputs include 80 classification posts, a 233-post
-              retrieval corpus, 60 queries, and 30 fictional-company briefs.
-              Development and held-out partitions keep tuning separate from
-              final scoring.
+              The protocol measures classification, retrieval, and draft
+              quality separately.
             </p>
             <div className={styles.tableScroll}>
               <table className={styles.technicalTable}>
@@ -446,48 +416,8 @@ export default function ArticlePage() {
               </table>
             </div>
             <p>
-              The drafting comparison specifies 180 variants: 30 briefs, two
-              systems, and three alternatives per system. Two independent
-              reviewers per variant produce 360 review rows before adjudication.
-              Fixture hashes bind scoring to the exact inputs used.
-            </p>
-            <p className={styles.evidenceNote}>
-              <strong>Evaluation status.</strong> The documented protocol has
-              pending human annotations and live-model evaluation. Deterministic
-              checks establish fixture integrity; they do not establish
-              generation quality or engagement improvement.
-            </p>
-          </section>
-          <section id="limitations">
-            <h2>Limitations</h2>
-            <p>
-              The reference-adaptation flow described here supports single X
-              posts and ends at accepted-text export. It does not establish
-              publication to X. Live generation depends on enabled pilot
-              configuration, workspace access, configured models, and a positive
-              call allowance.
-            </p>
-            <p>
-              Model-based checks remain fallible. Confirmed context can be
-              incomplete, and a structurally useful reference can still be
-              inappropriate for an audience. Human review remains necessary for
-              factual claims, voice, and the decision to use the text.
-            </p>
-          </section>
-          <section id="reflection">
-            <h2>Reflection</h2>
-            <p>
-              The useful unit of work is a draft with traceable context, a
-              validation record, and an explicit acceptance boundary. Keeping
-              these as separate states makes it possible to reason about changes
-              and recovery without losing the text a person reviewed.
-            </p>
-            <p>
-              The next question is empirical: how much does reference adaptation
-              improve usable output over a baseline given the same company
-              facts? The evaluation protocol is designed to test that question.
-              Until measurements are complete, these controls describe system
-              behavior rather than evidence of a quality gain.
+              The flow covers single X posts and ends with accepted-text
+              export.
             </p>
           </section>
         </article>
