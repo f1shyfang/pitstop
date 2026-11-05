@@ -8008,8 +8008,8 @@
         "Pilot-G03"
       ],
       "dependencies": "Real Clerk session, current membership/AppTx, signout quarantine, atomic persistent grant/capacity; no invitations/commercial subscriptions.",
-      "next": "Finish atomic new-workspace grants, native failure/concurrency/replay gates, existing caller fixture integration and browser regression; retain explicit enrollment and no advanced Identity.",
-      "active_increment": "PR91 essential auth merged91d97a85 after exact-head CI and independent/browser verification. Atomic new-workspace grant implementation under review fixes; actual two-slot policy and historical read-only replay retained."
+      "next": "Finish owner recovery browser proof/current review+CI after helper changes, then assess remaining whole W01 criteria; do not restore invitations.",
+      "active_increment": "PR91 essential auth, PR96 atomic workspace grants, and PR100 actual response-loss retry merged after current CI and independent verification. Existing-grant recovery PR99 native20/20 and CI pass; owner-browser proof pending."
     },
     {
       "id": "MVP-W02",
@@ -8062,8 +8062,8 @@
         "Planning-P09"
       ],
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
-      "next": "Bind actual research budget/readiness/terminal ports; build missing evidence/insight UI; verify existing P05 before replacement. Preserve manual controls and immutable brief.",
-      "active_increment": "Competitor capacity implementationb00dbe02 integratedmain727ceb2d; migrationmetadata0191a2a5 independently verified including fresh15-migration rehearsal. Product review requires narrow expected503 mapping and mandatory tombstone/rollback/opening/capability/concurrency proof. Existing-unavailable-grant recovery planning follows."
+      "next": "Complete coherent research pilot accounting/schema/registered verifier and real Tavily vertical before activation; preserve unknown holds and content-free delivered facts; then strict single-target Meta, evidence/insight/opportunity UI and actual Planning apply+ack.",
+      "active_increment": "PR97 competitor capacity merged; PR99 existing-grant recovery pending final browser gate. Research composed design selected and bounded Planning consumer inventory grounded. PR102 query admission bounds fixed/reviewed; isolated Billing prepared-reservation/terminal scope implementation active."
     },
     {
       "id": "MVP-W04",
@@ -8225,6 +8225,10 @@
     {
       "pr": 26,
       "scope": "LinkedIn outbound outside MVP manifest; overlaps Billing/migration/shared runtime; preserve"
+    },
+    {
+      "pr": 101,
+      "scope": "Separately owned invitation restoration and multi-member Brand verification; invitations remain deferred in this task. Preserve without merging or reusing invitation activation. Read-only inventory at4fad5c6a."
     }
   ],
   "pr87_correction": "Actual PR87 a4c8c8cd is docs-only setup/architecture references. It does not implement review-approval-scheduling; gh verified files README/docs only.",
@@ -8247,13 +8251,15 @@
     "Essential auth PR83 split and real current Clerk/session/browser proof"
   ],
   "latest_execution_checkpoint": {
-    "main": "3c73281c66225b10406a5506ab9d55d893204d31",
+    "main": "c469d5dcce9d4fdce354218c7daac8f8e2937918",
     "active_pr": 99,
-    "active_head": "0b5f428d",
-    "status": "draft; native final gates passed and reviewed; owner browser and current CI pending",
+    "active_head": "85e9c2f5194a4673494955e1a77b43249f532c85",
+    "status": "draft; all three current CI checks pass, native20/20 reviewed, owner browser remains incomplete; helper stop/reconciliation repair active",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
-    "evidence": "checkpoint.md: PR99 draft and large-inventory regression",
-    "local_head": "0b5f428d"
+    "evidence": "checkpoint.md: Continuation: response-loss merged; recovery browser reconciliation",
+    "parallel_pr": 102,
+    "parallel_head": "69b6e2eb734e0de2164f7de25f84b0d223015976",
+    "parallel_status": "query bounds reproduced/fixed; independent10/10 PASS; CI pending"
   }
 }
