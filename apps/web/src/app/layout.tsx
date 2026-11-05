@@ -6,7 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Slowlane — A calmer way to market",
   description:
-    "Find your next good idea, shape it into content, and keep your marketing moving with Relay.",
+    "Find your next good idea, shape it into content, and keep your marketing moving with Guido.",
 };
 
 export default function RootLayout({
