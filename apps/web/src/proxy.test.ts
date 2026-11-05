@@ -108,6 +108,7 @@ describe("Clerk proxy authentication boundary", () => {
     "/sign-in",
     "/sign-in/continue",
     "/sign-up",
+    "/invitations/accept",
     "/api/internal/jobs/identity-invitations/run",
     "/api/billing/webhooks/stripe",
   ])("preserves the public or exact service exemption for %s", async (path) => {
@@ -122,6 +123,7 @@ describe("Clerk proxy authentication boundary", () => {
     "/api/internal/jobs/identity-invitations/run/extra",
     "/apiary/identity/me",
     "/trpc-lookalike/call",
+    "/invitations/accept/extra",
   ])("keeps protected route behavior for prefix lookalike %s", async (path) => {
     const auth = makeAuth("user_123", "sess_123");
 
@@ -135,5 +137,16 @@ describe("Clerk proxy authentication boundary", () => {
     expect(await runProxy("/settings", auth, "text/html")).toBeUndefined();
     expect(auth).not.toHaveBeenCalled();
     expect(auth.protect).toHaveBeenCalledOnce();
+  });
+
+  it("keeps invitation acceptance API authenticated while its page is public", async () => {
+    const auth = makeAuth(null, null);
+
+    const response = await runProxy("/api/identity/invitations/accept", auth);
+
+    expect(response?.status).toBe(401);
+    expect(response?.headers.get("location")).toBeNull();
+    expect(auth).toHaveBeenCalledOnce();
+    expect(auth.protect).not.toHaveBeenCalled();
   });
 });
