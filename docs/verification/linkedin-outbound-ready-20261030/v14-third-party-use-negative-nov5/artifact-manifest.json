@@ -1,0 +1,44 @@
+[
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-1ca27eb0-nov5-stopped.json",
+    "archive": "quality-full-1ca27eb0-nov5-stopped.json.gz",
+    "rawSha256": "23c72571e4496cf66c219f56c9fa2f8505b6af1bcb635d908886fa1b264b587c",
+    "archiveSha256": "f830846881a1b0ed36a387aa85947dae26fec06b4bef163f0872f8913346d62c"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-1ca27eb0-quality-rejection.json",
+    "archive": "quality-full-1ca27eb0-quality-rejection.json.gz",
+    "rawSha256": "f4eaa245797cc0c51a973dab5d7a98f62213492ec4726d72e7f82708c1640db5",
+    "archiveSha256": "69e51ca9d10dd9f1dba483a2433ca0ab8a0353c426b9e3ae924a3855a0f12bf4"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-1ca27eb0-stop-control.json",
+    "archive": "quality-full-1ca27eb0-stop-control.json.gz",
+    "rawSha256": "e291ac7a005ce2f5ae37a4ca6c7ca05cf4235595ba53fb3fd86c9f99f7e2ed1b",
+    "archiveSha256": "aa43abf4c654aafce26cb44ba1a30160bc978b14bfb19869292ed84895a8a556"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-1ca27eb0-post-stop-jobs.json",
+    "archive": "quality-full-1ca27eb0-post-stop-jobs.json.gz",
+    "rawSha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "archiveSha256": "029ac1ef2bb96aa9fa0166f8f60604b79b92f7fb5cd41a374f80171306cf1b52"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/factual-review-1ca27eb0-A.json",
+    "archive": "factual-review-1ca27eb0-A.json.gz",
+    "rawSha256": "5d657b70982afa339cb4317375ea67ad3e4695c1e4dd14a8d9ac037f41c7d6dd",
+    "archiveSha256": "76adf327445f07fed9b50188a993a6ce28cec8ec24770a0ac029e039af39c090"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/factual-review-1ca27eb0-B.json",
+    "archive": "factual-review-1ca27eb0-B.json.gz",
+    "rawSha256": "a653aea05fc6b783e080fe6e4f15d06d43eddefc8d6c14a6e0fd6bb423016d3c",
+    "archiveSha256": "bac52f5ef9062937ca7416adf041d8106f254d187d54bb73803489f9def44f1a"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/logs/quality-full-1ca27eb0-nov5.log",
+    "archive": "quality-full-1ca27eb0-nov5.log.gz",
+    "rawSha256": "473c8cb87cf341bc4a4d44258f4b33a0f8e5dee96bd7f3ff333fcf3db3652503",
+    "archiveSha256": "602090e276d5f37c071b55c85d4bd76ab5ebe0c2f01da4b28cbdd5461a47425c"
+  }
+]

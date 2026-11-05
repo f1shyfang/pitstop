@@ -1,19 +1,17 @@
 # LinkedIn outbound verification — 5 November 2026
 
-PR #26 completes workspace-scoped persisted briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main through `ee56bef8` is integrated. Its canonical migration prefix is preserved; outbound is `0022_linkedin_outbound`, journal index 16, snapshot 0016.
+PR #26 completes workspace-scoped persisted briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main through `4bfd8d1c` is integrated. Its canonical migration prefix is preserved; outbound is `0023_linkedin_outbound`, journal index 17, snapshot 0017.
 
 ## Current release gate
 
-V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The medium-reasoning experiment also failed bounded preflight with unavailable/expired attempts. V13 passed its 48-text bounded preflight but its full run stopped at 179 recorded generation operations (178 successful) after a quoted hostile instruction was incorrectly reported as a factual conflict. V14 preserves the actor construction and distinguishes quoted instructions from actual contradictory confirmed assertions. All22 bounded generation operations/66 texts and nine fresh validation trials passed. The full run then exposed a reviewer false block at validation94. Reviewer-v8 distinguishes prospective communication format and faithful audience wording from material product/prospect assertions; questions still require factual support. Fresh targeted validation and complete acceptance remain pending:
+Current candidate is generatorv15 with semantic reviewerv8. The 1ca27eb0 cohort stopped after136 generation operations/408 texts after two drafts implied actual third-party use without supplied usage evidence. All jobs were settled at stop, no grading began, and exact outputs/findings remain retained. Generation now constructs neutral illustrative asks, requires evidence for real use/adoption and avoids speculative recipient knowledge/workflows. Real supplied usage and first-person sender internal-pilot proof remain allowed.
 
-- Generator: `outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d`.
-- Reviewer: `outbound-semantic-en-v8:7a5a2944bbb8b55aaa020028561a3e6a`.
-- Both models: `gpt-5.4-2026-03-05`; settings `outbound-bounded-no-tools-v4` (generation and review low reasoning).
-- Frozen manifest: `8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58`.
+- Generator: `outbound-grounded-en-v15:e548ef2ad8cd8f9f87fe6bfaae8caef8`.
+- Reviewer: `outbound-semantic-en-v8:06b38b01290c85c2471758b309463b05`.
+- Both models: `gpt-5.4-2026-03-05`; settings `outbound-bounded-no-tools-v4`, low reasoning.
+- Frozen manifest file SHA: `8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58`.
 
-**The bd1abd93 full run stopped on local ENOSPC after20 checkpointed generation operations (21 durable successful jobs), with zero validation trials. Its checkpoint and durable outputs are retained. Evaluator-only atomic storage recovery now passes regression checks; fresh complete evidence is still required.**
-
-**Not yet ready to merge. Production release attestation remains false.** The fresh run must complete 180 generation operations/540 candidates and 120 independent edited-message validations, all cache/conflict proofs, then independent grading/adjudication of all 540 candidates under the unchanged thresholds. Final-head CI must also pass. Bounded diagnostics never count toward full acceptance.
+**Not yet ready to merge. Release attestation remains false.** Fresh targeted generation and positive/negative reviewer controls precede the complete180-generation/540-text,120-validation, all-proof gate and fresh independent grading of every candidate. Final-head CI also gates normal merge. Earlier cohorts and bounded diagnostics never substitute for full acceptance. Models, rubric, fixtures, grading settings and thresholds stay frozen.
 
 ## Completed verification
 

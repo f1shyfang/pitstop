@@ -1,0 +1,28 @@
+{
+  "kind": "model-release-and-integration-provenance",
+  "modelEvaluationSource": "1ca27eb01dc84c9635b68b726ef6638709a71120",
+  "modelSourceTreeSha256": "f6a0baa97ad52aeb1f6803b4ba95d339f6f2d46dc97a7e5e0c8ce9743b3cb060",
+  "integrationHead": "633b9a6742f2b2ac3c0d559c9e92b97b21125305",
+  "integratedMain": "4bfd8d1cdd3e41a774b5983dbf39c96991561fe1",
+  "providerRuntimeApplicationDomainCodeIdentical": true,
+  "onlyOutboundDelta": "Mechanical migration filename refs 0022 -> 0023 in evaluation/native harnesses",
+  "changedOutboundFiles": [
+    "apps/web/src/modules/creative/outbound/application/runner.postgres.integration.test.ts",
+    "apps/web/src/modules/creative/outbound/evaluation/run-quality.ts",
+    "apps/web/src/modules/creative/outbound/infrastructure/billing.postgres.integration.test.ts",
+    "apps/web/src/modules/creative/outbound/infrastructure/content-repository.postgres.integration.test.ts",
+    "apps/web/src/modules/creative/outbound/infrastructure/job-repository.postgres.integration.test.ts",
+    "apps/web/src/modules/creative/outbound/infrastructure/persistence.postgres.integration.test.ts",
+    "apps/web/src/modules/creative/outbound/infrastructure/schema.test.ts"
+  ],
+  "outboundSQLSha256": "b60cc01f9adc47785e12de531c918acb592ab8dc56568e013111f0c31f63ba2d",
+  "localVerification": {
+    "outboundPassed": 322,
+    "skipped": 1,
+    "typescript": "passed",
+    "migrationTests": 3,
+    "nativePersistenceContentBilling": 19,
+    "focusedIncomingIntegrationTests": 55
+  },
+  "fullModelGate": "running; not yet acceptance"
+}

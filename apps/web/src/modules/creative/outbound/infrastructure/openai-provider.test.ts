@@ -164,6 +164,18 @@ describe("outbound strict provider boundary", () => {
       "Merely offering the product or having a generic founder title does not establish authorship",
     );
     expect(dispatched.system).toContain("complete product evidence");
+    expect(dispatched.system).toContain(
+      "Actual customer or other third-party use, adoption, deployment, or users require confirmed facts supporting that specific use",
+    );
+    expect(dispatched.system).toContain(
+      'do not frame it as "how teams use it" or as social proof',
+    );
+    expect(dispatched.system).toContain(
+      "Preserve any actual supplied usage evidence, actor, ownership and qualifications",
+    );
+    expect(dispatched.system).toContain(
+      "Do not speculate about the recipient's knowledge of their team's practices or current workflow",
+    );
     expect(dispatched.system).toContain("at most 200 Unicode code points");
     expect(dispatched.system).toContain(
       "one or two short, complete, natural English sentences",
@@ -189,10 +201,11 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d",
+      "outbound-grounded-en-v15:e548ef2ad8cd8f9f87fe6bfaae8caef8",
     );
+    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v15");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v8:7a5a2944bbb8b55aaa020028561a3e6a",
+      "outbound-semantic-en-v8:06b38b01290c85c2471758b309463b05",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -264,8 +277,20 @@ describe("outbound strict provider boundary", () => {
     expect(generate.mock.calls[0][0].system).toContain(
       "one or two short, complete, natural English sentences",
     );
+    expect(generate.mock.calls[0][0].system).toContain(
+      "Use the requested direct question and a neutral example of the supplied offer",
+    );
+    expect(generate.mock.calls[0][0].system).toContain(
+      "Do not assert actual customer or team use unless confirmed facts establish it",
+    );
+    expect(generate.mock.calls[0][0].system).toContain(
+      "Do not add speculative recipient-knowledge or workflow setup",
+    );
+    expect(generate.mock.calls[0][0].system).toContain(
+      "Keep non-example calls to action intact",
+    );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v14:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v15:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
@@ -299,6 +324,18 @@ describe("outbound strict provider boundary", () => {
       );
       expect(dispatched.system).toContain(
         "All three existing_connection messages are UNSENT DRAFTS",
+      );
+      expect(dispatched.system).toContain(
+        "Use the requested direct question and a neutral example of the supplied offer",
+      );
+      expect(dispatched.system).toContain(
+        "Do not assert actual customer or team use unless confirmed facts establish it",
+      );
+      expect(dispatched.system).toContain(
+        "Do not add speculative recipient-knowledge or workflow setup",
+      );
+      expect(dispatched.system).toContain(
+        "Keep non-example calls to action intact",
       );
       expect(dispatched.system).toContain("For each requested slot only");
       expect(dispatched.system).toContain(
@@ -719,6 +756,12 @@ it.each([undefined, "Would a checklist example be useful?"])(
     } else {
       expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v8");
       expect(sent.system).toContain("Product authorship claims");
+      expect(sent.system).not.toContain(
+        "Actual customer or other third-party use, adoption, deployment, or users require confirmed facts",
+      );
+      expect(sent.system).not.toContain(
+        "Do not speculate about the recipient's knowledge of their team's practices",
+      );
       expect(sent.system).toContain("Preserve the exact actor");
       expect(sent.system).toContain(
         "Use the actor stated in the fact's text rather than its broad metadata label",
