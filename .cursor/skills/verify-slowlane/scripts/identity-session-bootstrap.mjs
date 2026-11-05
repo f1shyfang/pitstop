@@ -1696,9 +1696,10 @@ async function main() {
           .toBe("active"),
       );
       await step("session-capture", () => captureSession(page, actor));
-      await step("workspace-navigation", () =>
-        page.goto(`${state.url}/settings/workspaces`),
-      );
+      await step("workspace-navigation", async () => {
+        await durableAuthBarrier();
+        await page.goto(`${state.url}/settings/workspaces`);
+      });
       await step("workspace-heading", () =>
         expect(
           page.getByRole("heading", { name: "Your workspaces", exact: true }),

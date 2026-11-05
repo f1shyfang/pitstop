@@ -1158,6 +1158,73 @@ test("finishAuth successful sequence durably records each unchanged stage in ord
   assert.equal(h.run.authCompletionStep, "workspace-heading");
   assert.equal(h.run.authCompletionProbe, undefined);
 });
+function installNavigationBarrier(h, drain) {
+  h.run.requests = [];
+  const capture = h.env.captureSession;
+  h.env.captureSession = async (...args) => {
+    await capture(...args);
+    h.run.requests.push({ cacheActionCandidate: true, state: "dispatched" });
+  };
+  h.env.drain = drain;
+  h.env.mutationUnknown = false;
+  vm.runInContext(
+    source.slice(
+      source.indexOf("  async function durableAuthBarrier("),
+      source.indexOf("  async function authEffect("),
+    ),
+    h.env,
+  );
+}
+test("finishAuth drains an observed in-flight cache action before workspace navigation", async () => {
+  const h = completionHarness();
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  let drains = 0,
+    navigations = 0;
+  h.page.goto = async () => {
+    navigations++;
+  };
+  installNavigationBarrier(h, async (allowBootstrap) => {
+    assert.equal(allowBootstrap, true);
+    drains++;
+    await pending;
+  });
+  const completion = h.call();
+  completion.catch(() => {});
+  try {
+    for (let n = 0; n < 100 && !drains && !navigations; n++)
+      await Promise.resolve();
+    assert.equal(h.run.authCompletionStep, "workspace-navigation");
+    assert.equal(drains, 1);
+    assert.equal(navigations, 0);
+    h.run.requests[0].state = "settled";
+  } finally {
+    release();
+    await completion;
+  }
+  assert.equal(navigations, 1);
+});
+for (const failure of ["lost-transport", "sticky-unknown"])
+  test(`finishAuth does not navigate after cache action ${failure}`, async () => {
+    const h = completionHarness();
+    let navigations = 0;
+    h.page.goto = async () => {
+      navigations++;
+    };
+    installNavigationBarrier(h, async () => {
+      if (failure === "lost-transport") throw h.primary;
+      h.run.requests[0].state = "settled";
+      h.env.mutationUnknown = true;
+    });
+    h.env.requireFact = (ok) => {
+      if (!ok) throw h.primary;
+    };
+    await assert.rejects(h.call(), (error) => error === h.primary);
+    assert.equal(navigations, 0);
+    assert.equal(h.run.authCompletionStep, "workspace-navigation");
+  });
 test("finishAuth failed probe or diagnostic persistence never replaces primary failure", async () => {
   for (const [probeFails, persistFails] of [
     [true, false],
