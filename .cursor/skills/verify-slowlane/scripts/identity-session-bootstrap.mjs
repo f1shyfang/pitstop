@@ -36,6 +36,118 @@ export function authCompletionState(input, userId) {
     return "organization-task";
   return null;
 }
+const AUTH_COMPLETION_STEPS = new Set([
+  "completion-poll",
+  "completion-read",
+  "organization-create",
+  "organization-choice-visible",
+  "organization-choice-click",
+  "active-session-poll",
+  "session-capture",
+  "workspace-navigation",
+  "workspace-heading",
+]);
+export async function authCompletionStep(run, step, persist, operation) {
+  if (!AUTH_COMPLETION_STEPS.has(step))
+    throw localFailure("AUTH_COMPLETION_STEP_INVALID");
+  run.authCompletionStep = step;
+  await persist();
+  return operation();
+}
+export function safeAuthCompletionProbe(observation, count, value, origin) {
+  let route = signupRouteCategory(value, origin);
+  try {
+    const url = new URL(value);
+    if (url.origin === origin && url.pathname === "/settings/workspaces")
+      route = "workspace-settings";
+  } catch {
+    /* Only the closed invalid route category is retained. */
+  }
+  return {
+    state: "observed",
+    loaded: observation?.loaded === true,
+    sessionStatus: ["active", "pending"].includes(observation?.sessionStatus)
+      ? observation.sessionStatus
+      : observation?.sessionStatus == null
+        ? "missing"
+        : "other",
+    currentTask:
+      observation?.currentTask === "choose-organization"
+        ? "choose-organization"
+        : observation?.currentTask == null
+          ? "none"
+          : "other",
+    subjectMatches: observation?.subjectMatches === true,
+    organizationChoiceCount:
+      count === null
+        ? "not-recorded"
+        : count === 0 || count === 1
+          ? count
+          : Number.isSafeInteger(count) && count > 1
+            ? "multiple"
+            : "unavailable",
+    route,
+  };
+}
+export async function readAuthCompletionProbe(
+  page,
+  actor,
+  origin,
+  observe = (promise) => promise,
+  timeout = 2000,
+) {
+  let timer,
+    expired = false;
+  try {
+    const pending = Promise.resolve().then(async () => {
+      const observation = await page.evaluate(
+        (expectedUserId) => ({
+          loaded: globalThis.Clerk?.loaded === true,
+          sessionStatus: ["active", "pending"].includes(
+            globalThis.Clerk?.session?.status,
+          )
+            ? globalThis.Clerk.session.status
+            : globalThis.Clerk?.session?.status == null
+              ? null
+              : "other",
+          currentTask:
+            globalThis.Clerk?.session?.currentTask?.key ===
+            "choose-organization"
+              ? "choose-organization"
+              : globalThis.Clerk?.session?.currentTask?.key == null
+                ? null
+                : "other",
+          subjectMatches:
+            typeof expectedUserId === "string" &&
+            globalThis.Clerk?.session?.user?.id === expectedUserId,
+        }),
+        actor.userId,
+      );
+      if (expired) return { state: "unavailable" };
+      const count = actor.organizationName
+        ? await page.getByText(actor.organizationName, { exact: true }).count()
+        : null;
+      if (expired) return { state: "unavailable" };
+      return safeAuthCompletionProbe(observation, count, page.url(), origin);
+    });
+    // Observation is read-only; runtime tracks it for existing teardown even if
+    // the diagnostic deadline wins. No late continuation mutates retained state.
+    observe(pending);
+    return await Promise.race([
+      pending,
+      new Promise((resolve) => {
+        timer = setTimeout(() => {
+          expired = true;
+          resolve({ state: "unavailable" });
+        }, timeout);
+      }),
+    ]);
+  } catch {
+    return { state: "unavailable" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 export function localAuthMutation(method, pathname) {
   // Exact observed widget route and source-tested Clerk proxy client endpoint.
   // Other proxy/auth mutations remain blocking until separately grounded.
@@ -545,6 +657,8 @@ async function main() {
           requests: run.requests,
           protectConfiguration: run.protectConfiguration,
           protectLoaders: run.protectLoaders,
+          authCompletionStep: run.authCompletionStep,
+          authCompletionProbe: run.authCompletionProbe,
         }),
       )
       .catch(() => {
@@ -1183,6 +1297,8 @@ async function main() {
     );
   }
   async function finishAuth(page, actor) {
+    const step = (name, operation) =>
+      authCompletionStep(run, name, persist, operation);
     const completion = async () =>
       authCompletionState(
         await page.evaluate(() => ({
@@ -1193,31 +1309,57 @@ async function main() {
         })),
         actor.userId,
       );
-    await expect.poll(completion, { timeout: 30000 }).not.toBe(null);
-    const observed = await completion();
-    requireFact(observed !== null, "AUTH_COMPLETION_CHANGED");
-    if (observed === "organization-task") {
-      actor.organizationTaskObserved = true;
-      await persist();
-      await ensureOrg(actor);
+    try {
+      await step("completion-poll", () =>
+        expect.poll(completion, { timeout: 30000 }).not.toBe(null),
+      );
+      const observed = await step("completion-read", completion);
+      requireFact(observed !== null, "AUTH_COMPLETION_CHANGED");
+      if (observed === "organization-task") {
+        actor.organizationTaskObserved = true;
+        await step("organization-create", () => ensureOrg(actor));
+        const choice = page.getByText(actor.organizationName, { exact: true });
+        await step("organization-choice-visible", () =>
+          expect(choice).toBeVisible(),
+        );
+        await step("organization-choice-click", async () => {
+          await durableAuthBarrier();
+          await choice.click();
+        });
+      }
+      await step("active-session-poll", () =>
+        expect
+          .poll(
+            () =>
+              page.evaluate(() => globalThis.Clerk?.session?.status || null),
+            { timeout: 30000 },
+          )
+          .toBe("active"),
+      );
+      await step("session-capture", () => captureSession(page, actor));
+      await step("workspace-navigation", () =>
+        page.goto(`${state.url}/settings/workspaces`),
+      );
+      await step("workspace-heading", () =>
+        expect(
+          page.getByRole("heading", { name: "Your workspaces", exact: true }),
+        ).toBeVisible(),
+      );
+    } catch (error) {
+      run.authCompletionProbe = await readAuthCompletionProbe(
+        page,
+        actor,
+        state.url,
+        track,
+      );
+      // A diagnostic write failure must not replace the original failed await.
+      try {
+        await persist();
+      } catch {
+        /* persist already marks its unknown ledger failure. */
+      }
+      throw error;
     }
-    if (observed === "organization-task") {
-      const choice = page.getByText(actor.organizationName, { exact: true });
-      await expect(choice).toBeVisible();
-      await durableAuthBarrier();
-      await choice.click();
-    }
-    await expect
-      .poll(
-        () => page.evaluate(() => globalThis.Clerk?.session?.status || null),
-        { timeout: 30000 },
-      )
-      .toBe("active");
-    await captureSession(page, actor);
-    await page.goto(`${state.url}/settings/workspaces`);
-    await expect(
-      page.getByRole("heading", { name: "Your workspaces", exact: true }),
-    ).toBeVisible();
   }
   async function signIn(page, actor, setupClerkTestingToken) {
     const effect = {

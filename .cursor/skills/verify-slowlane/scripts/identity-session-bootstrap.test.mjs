@@ -970,3 +970,306 @@ test("CID grammar and loader URL shape remain exact", () => {
     );
   }
 });
+
+const { authCompletionStep, safeAuthCompletionProbe, readAuthCompletionProbe } =
+  await import("./identity-session-bootstrap.mjs");
+const completionSteps = [
+  "completion-poll",
+  "completion-read",
+  "organization-create",
+  "organization-choice-visible",
+  "organization-choice-click",
+  "active-session-poll",
+  "session-capture",
+  "workspace-navigation",
+  "workspace-heading",
+];
+function completionHarness(
+  failedStep,
+  probeFails = false,
+  persistFails = false,
+) {
+  const run = {},
+    persisted = [],
+    actions = [];
+  const secret = "SENSITIVE_EMAIL_TOKEN_URL_ERROR_SENTINEL";
+  const primary = new Error(secret);
+  const actor = {
+    userId: "owned-user",
+    organizationName: "Owned exact organization",
+  };
+  let probing = false;
+  async function action() {
+    await Promise.resolve();
+    assert.equal(persisted.at(-1), run.authCompletionStep);
+    actions.push(run.authCompletionStep);
+    if (run.authCompletionStep === failedStep) throw primary;
+  }
+  const page = {
+    evaluate: async (_fn, arg) => {
+      if (arg !== undefined) {
+        probing = true;
+        if (probeFails) throw new Error(secret);
+        return {
+          loaded: true,
+          sessionStatus: "pending",
+          currentTask: "choose-organization",
+          subjectMatches: true,
+        };
+      }
+      await action();
+      return run.authCompletionStep === "active-session-poll"
+        ? "active"
+        : {
+            loaded: true,
+            userId: "owned-user",
+            status: "pending",
+            task: "choose-organization",
+          };
+    },
+    getByText: (name, options) => {
+      assert.equal(name, actor.organizationName);
+      assert.deepEqual({ ...options }, { exact: true });
+      return { click: action, count: async () => 1 };
+    },
+    getByRole: () => ({}),
+    goto: action,
+    url: () => `http://owned/sign-up?email=${secret}#${secret}`,
+  };
+  const expectFake = () => ({ toBeVisible: action });
+  expectFake.poll = (callback) => ({
+    not: {
+      toBe: async () => {
+        await callback();
+      },
+    },
+    toBe: async () => {
+      await callback();
+    },
+  });
+  const env = {
+    run,
+    state: { url: "http://owned" },
+    authCompletionStep,
+    authCompletionState,
+    readAuthCompletionProbe,
+    track: (promise) => {
+      promise.catch(() => {});
+      return promise;
+    },
+    persist: async () => {
+      if (probing && persistFails) throw new Error(secret);
+      persisted.push(run.authCompletionStep);
+    },
+    ensureOrg: action,
+    captureSession: action,
+    durableAuthBarrier: async () => {},
+    requireFact: (ok) => {
+      if (!ok) throw new Error("unexpected fixture fact");
+    },
+    expect: expectFake,
+  };
+  vm.createContext(env);
+  vm.runInContext(
+    source.slice(
+      source.indexOf("  async function finishAuth(page, actor) {"),
+      source.indexOf("  async function signIn("),
+    ),
+    env,
+  );
+  return {
+    run,
+    persisted,
+    actions,
+    primary,
+    secret,
+    call: () => env.finishAuth(page, actor),
+  };
+}
+for (const step of completionSteps)
+  test(`finishAuth durably retains pending ${step} across asynchronous rejection`, async () => {
+    const h = completionHarness(step);
+    await assert.rejects(h.call(), (error) => error === h.primary);
+    assert.equal(h.run.authCompletionStep, step);
+    assert.equal(h.persisted.at(-1), step);
+    assert.equal(h.run.authCompletionProbe.state, "observed");
+    assert.equal(h.run.authCompletionProbe.organizationChoiceCount, 1);
+    assert.equal(JSON.stringify(h.run).includes(h.secret), false);
+  });
+test("finishAuth successful sequence durably records each unchanged stage in order", async () => {
+  const h = completionHarness();
+  await h.call();
+  assert.deepEqual(h.persisted, completionSteps);
+  assert.equal(h.run.authCompletionStep, "workspace-heading");
+  assert.equal(h.run.authCompletionProbe, undefined);
+});
+test("finishAuth failed probe or diagnostic persistence never replaces primary failure", async () => {
+  for (const [probeFails, persistFails] of [
+    [true, false],
+    [false, true],
+  ]) {
+    const h = completionHarness(
+      "organization-choice-click",
+      probeFails,
+      persistFails,
+    );
+    await assert.rejects(h.call(), (error) => error === h.primary);
+    assert.equal(h.run.authCompletionStep, "organization-choice-click");
+    assert.equal(
+      h.run.authCompletionProbe.state,
+      probeFails ? "unavailable" : "observed",
+    );
+    assert.equal(JSON.stringify(h.run).includes(h.secret), false);
+  }
+});
+test("completion step rejects unknown tags and persistence failure before running UI action", async () => {
+  const run = {};
+  let touched = false;
+  await assert.rejects(
+    authCompletionStep(
+      run,
+      "secret@example.com",
+      async () => {},
+      async () => {
+        touched = true;
+      },
+    ),
+  );
+  assert.equal(run.authCompletionStep, undefined);
+  const primary = new Error("private persistence failure");
+  await assert.rejects(
+    authCompletionStep(
+      run,
+      "organization-choice-click",
+      async () => {
+        throw primary;
+      },
+      async () => {
+        touched = true;
+      },
+    ),
+    (error) => error === primary,
+  );
+  assert.equal(run.authCompletionStep, "organization-choice-click");
+  assert.equal(touched, false);
+});
+test("safe completion probe is closed and strips unknown payloads and URLs", () => {
+  const secret = "SENSITIVE_PRIVATE_SENTINEL";
+  const probe = safeAuthCompletionProbe(
+    {
+      loaded: secret,
+      sessionStatus: secret,
+      currentTask: secret,
+      subjectMatches: secret,
+      email: secret,
+    },
+    900,
+    `http://owned/settings/workspaces?${secret}#${secret}`,
+    "http://owned",
+  );
+  assert.deepEqual(probe, {
+    state: "observed",
+    loaded: false,
+    sessionStatus: "other",
+    currentTask: "other",
+    subjectMatches: false,
+    organizationChoiceCount: "multiple",
+    route: "workspace-settings",
+  });
+  assert.equal(JSON.stringify(probe).includes(secret), false);
+  assert.equal(
+    safeAuthCompletionProbe(
+      {},
+      null,
+      "https://foreign.example/private",
+      "http://owned",
+    ).route,
+    "foreign-origin",
+  );
+  assert.equal(
+    safeAuthCompletionProbe({}, -1, "invalid", "http://owned")
+      .organizationChoiceCount,
+    "unavailable",
+  );
+});
+test("read-only failure probe times out and late completion cannot change retained result", async () => {
+  let resolve,
+    reads = 0;
+  const pending = new Promise((r) => {
+    resolve = r;
+  });
+  const page = {
+    evaluate: () => pending,
+    getByText: () => {
+      reads++;
+      return { count: async () => 1 };
+    },
+    url: () => "http://owned/",
+  };
+  const result = await readAuthCompletionProbe(
+    page,
+    { userId: "owned", organizationName: "exact" },
+    "http://owned",
+    (promise) => promise.catch(() => {}),
+    5,
+  );
+  assert.deepEqual(result, { state: "unavailable" });
+  resolve({
+    loaded: true,
+    sessionStatus: "active",
+    currentTask: null,
+    subjectMatches: true,
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(result, { state: "unavailable" });
+  assert.equal(reads, 0);
+});
+test("diagnostic persistence retains only closed completion fields in existing private ledger", () => {
+  const block = source.slice(
+    source.indexOf("  function persist() {"),
+    source.indexOf("  async function durableAuthBarrier()"),
+  );
+  assert.match(block, /authCompletionStep: run\.authCompletionStep/);
+  assert.match(block, /authCompletionProbe: run\.authCompletionProbe/);
+  assert.doesNotMatch(block, /error\.message|page\.url\(|\.content\(/);
+});
+
+test("actual browser probe emits only closed fields without raw subject, task or session strings", async () => {
+  const secret = "SENSITIVE_EMAIL_TOKEN_URL_ERROR_SENTINEL";
+  let browserResult;
+  const page = {
+    evaluate: async (callback, expected) => {
+      browserResult = vm.runInNewContext(`(${callback.toString()})(expected)`, {
+        expected,
+        Clerk: {
+          loaded: true,
+          session: {
+            user: { id: secret },
+            status: secret,
+            currentTask: { key: secret },
+          },
+        },
+      });
+      return browserResult;
+    },
+    getByText: () => {
+      throw new Error("unrecorded organization must not be inspected");
+    },
+    url: () => `http://owned/sign-in?email=${secret}`,
+  };
+  const probe = await readAuthCompletionProbe(
+    page,
+    { userId: secret },
+    "http://owned",
+  );
+  assert.equal(JSON.stringify(browserResult).includes(secret), false);
+  assert.deepEqual(probe, {
+    state: "observed",
+    loaded: true,
+    sessionStatus: "other",
+    currentTask: "other",
+    subjectMatches: true,
+    organizationChoiceCount: "not-recorded",
+    route: "sign-in",
+  });
+});
