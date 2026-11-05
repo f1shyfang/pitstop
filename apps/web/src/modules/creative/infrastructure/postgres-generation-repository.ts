@@ -1152,6 +1152,11 @@ export function createPostgresGenerationRepository(
     },
 
     async markProvider(input) {
+      if (
+        input.providerKey !== undefined &&
+        !/^[a-z][a-z0-9._-]{0,79}$/.test(input.providerKey)
+      )
+        throw new GenerationConflictError("Provider identity is invalid.");
       const scope = await jobScope(input.jobId);
       const persist = async (tx: CreativeSqlTransaction) => {
         const [job] = await tx.unsafe<{
@@ -1161,7 +1166,7 @@ export function createPostgresGenerationRepository(
           input_snapshot: Record<string, unknown>;
         }>(
           `UPDATE creative_jobs SET execution_state=$3::varchar(24),
-            provider_key=CASE WHEN $3::text='failed_definitive' THEN provider_key ELSE COALESCE(provider_key,'replicate') END,
+            provider_key=CASE WHEN $3::text='failed_definitive' THEN provider_key ELSE COALESCE(provider_key,$5::text,'replicate') END,
             provider_external_id=COALESCE($4,provider_external_id),
             error_code=CASE WHEN $3::text='failed_definitive' THEN 'PROVIDER_FAILED' ELSE error_code END,
             settlement_state=CASE
@@ -1171,12 +1176,15 @@ export function createPostgresGenerationRepository(
             output_quota_state=CASE WHEN $3::text='failed_definitive' AND output_quota_key IS NOT NULL
               AND output_quota_key NOT LIKE 'creative:pilot-output:%' THEN 'release_pending' ELSE output_quota_state END,
             version=version+1,updated_at=now()
-            WHERE id=$1 AND lease_token=$2 AND lease_until>now() RETURNING workspace_id,reservation_id,output_quota_key,input_snapshot`,
+            WHERE id=$1 AND lease_token=$2 AND lease_until>now()
+              AND ($5::text IS NULL OR provider_key IS NULL OR provider_key=$5::text)
+            RETURNING workspace_id,reservation_id,output_quota_key,input_snapshot`,
           [
             input.jobId,
             input.leaseToken,
             input.state,
             input.externalId ?? null,
+            input.providerKey ?? null,
           ],
         );
         if (!job)

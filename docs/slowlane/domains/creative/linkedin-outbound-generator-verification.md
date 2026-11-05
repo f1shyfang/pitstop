@@ -1,6 +1,6 @@
 # LinkedIn outbound verification — 5 November 2026
 
-PR #26 completes workspace-scoped persisted briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main through `4bfd8d1c` is integrated. Its canonical migration prefix is preserved; outbound is `0023_linkedin_outbound`, journal index 17, snapshot 0017.
+PR #26 completes workspace-scoped persisted briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main through `69e43403` is integrated. Its canonical migration prefix is preserved; outbound is `0024_linkedin_outbound`, journal index 18, snapshot 0018.
 
 ## Current release gate
 

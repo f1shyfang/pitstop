@@ -45,7 +45,11 @@ export interface GeneratedOutputStoragePort {
     writeAttemptKey: string;
   }): string;
   put(input: GeneratedOutputWrite): Promise<GeneratedOutputPutReceipt>;
-  /** Permanently deletes only the specified provider version. */
+  /** Permanently deletes only the exact acknowledged, scoped output identity.
+   * Providers without addressable physical versions must authenticate the
+   * identity token and verify stored bytes before deletion. Callers must prove
+   * the persisted write attempt is quiescent before invoking delete.
+   */
   delete(input: GeneratedOutputDelete): Promise<GeneratedOutputDeleteReceipt>;
 }
 

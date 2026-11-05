@@ -1,5 +1,5 @@
 {
-  "id": "aa6c2f9b-49f4-4412-b959-6e22a9cab09b",
+  "id": "0cc55526-78f9-4b4e-941d-27562f53abed",
   "prevId": "6b4030d2-48c6-445e-a777-d3aa830a9080",
   "version": "7",
   "dialect": "postgresql",
@@ -4525,6 +4525,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "source_class": {
+          "name": "source_class",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "excerpt": {
           "name": "excerpt",
           "type": "varchar(10000)",
@@ -4624,6 +4630,10 @@
         "intelligence_revision_version_ck": {
           "name": "intelligence_revision_version_ck",
           "value": "\"intelligence_evidence_revisions\".\"revision\">0"
+        },
+        "intelligence_revision_source_class_ck": {
+          "name": "intelligence_revision_source_class_ck",
+          "value": "\"intelligence_evidence_revisions\".\"source_class\" IS NULL OR \"intelligence_evidence_revisions\".\"source_class\" IN ('manual_review','manual_observation','discovered_source','competitor_ad')"
         },
         "intelligence_revision_origin_ck": {
           "name": "intelligence_revision_origin_ck",
@@ -5426,6 +5436,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "accounting_protocol": {
+          "name": "accounting_protocol",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'legacy'"
+        },
         "scope_hash": {
           "name": "scope_hash",
           "type": "varchar(128)",
@@ -5606,6 +5623,14 @@
           "name": "intelligence_jobs_type_ck",
           "value": "\"intelligence_research_jobs\".\"type\" in ('competitor_ads','customer_analysis','trends','customer_sources','trend_sources')"
         },
+        "intelligence_jobs_accounting_protocol_ck": {
+          "name": "intelligence_jobs_accounting_protocol_ck",
+          "value": "\"intelligence_research_jobs\".\"accounting_protocol\" IN ('legacy','pilot_research_v1')"
+        },
+        "intelligence_jobs_pilot_intent_ck": {
+          "name": "intelligence_jobs_pilot_intent_ck",
+          "value": "\"intelligence_research_jobs\".\"accounting_protocol\"<>'pilot_research_v1' OR (\"intelligence_research_jobs\".\"generation\">0 AND \"intelligence_research_jobs\".\"config_revision\" ~ '^[0-9a-f]{64}$')"
+        },
         "intelligence_jobs_state_ck": {
           "name": "intelligence_jobs_state_ck",
           "value": "\"intelligence_research_jobs\".\"state\" in ('queued','running','succeeded','partial','failed','cancelled')"
@@ -5672,6 +5697,982 @@
         "intelligence_workspace_state_versions_ck": {
           "name": "intelligence_workspace_state_versions_ck",
           "value": "\"intelligence_workspace_state\".\"generation\">0 AND \"intelligence_workspace_state\".\"audience_set_version\">0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.intelligence_pilot_research_operations": {
+      "name": "intelligence_pilot_research_operations",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reservation_id": {
+          "name": "reservation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_id": {
+          "name": "grant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "protocol": {
+          "name": "protocol",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "policy_hash": {
+          "name": "policy_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "intent_hash": {
+          "name": "intent_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "plan_hash": {
+          "name": "plan_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "planned_count": {
+          "name": "planned_count",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "semantic_scope_hash": {
+          "name": "semantic_scope_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope_key_id": {
+          "name": "scope_key_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "producer_version": {
+          "name": "producer_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "1"
+        },
+        "reconciliation_epoch": {
+          "name": "reconciliation_epoch",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "0"
+        },
+        "reconciliation_token": {
+          "name": "reconciliation_token",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reconciliation_lease_until": {
+          "name": "reconciliation_lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_requested_at": {
+          "name": "cancel_requested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "final_revision_id": {
+          "name": "final_revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "creation_transaction_id": {
+          "name": "creation_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "txid_current()"
+        }
+      },
+      "indexes": {
+        "intelligence_pilot_research_unresolved_scope_uq": {
+          "name": "intelligence_pilot_research_unresolved_scope_uq",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "semantic_scope_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"intelligence_pilot_research_operations\".\"final_revision_id\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "intelligence_pilot_research_job_fk": {
+          "name": "intelligence_pilot_research_job_fk",
+          "tableFrom": "intelligence_pilot_research_operations",
+          "tableTo": "intelligence_research_jobs",
+          "columnsFrom": ["workspace_id", "job_id"],
+          "columnsTo": ["workspace_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_pilot_research_reservation_fk": {
+          "name": "intelligence_pilot_research_reservation_fk",
+          "tableFrom": "intelligence_pilot_research_operations",
+          "tableTo": "billing_pilot_reservations",
+          "columnsFrom": ["reservation_id", "workspace_id", "grant_id"],
+          "columnsTo": ["id", "workspace_id", "grant_id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_pilot_research_final_revision_fk": {
+          "name": "intelligence_pilot_research_final_revision_fk",
+          "tableFrom": "intelligence_pilot_research_operations",
+          "tableTo": "intelligence_research_aggregates",
+          "columnsFrom": ["workspace_id", "job_id", "final_revision_id"],
+          "columnsTo": ["workspace_id", "job_id", "revision_id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "intelligence_pilot_research_operations_pk": {
+          "name": "intelligence_pilot_research_operations_pk",
+          "columns": ["workspace_id", "job_id"]
+        }
+      },
+      "uniqueConstraints": {
+        "intelligence_pilot_research_reservation_uq": {
+          "name": "intelligence_pilot_research_reservation_uq",
+          "nullsNotDistinct": false,
+          "columns": ["reservation_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "intelligence_pilot_research_protocol_ck": {
+          "name": "intelligence_pilot_research_protocol_ck",
+          "value": "\"intelligence_pilot_research_operations\".\"protocol\"='pilot_research_v1'"
+        },
+        "intelligence_pilot_research_hashes_ck": {
+          "name": "intelligence_pilot_research_hashes_ck",
+          "value": "\"intelligence_pilot_research_operations\".\"policy_hash\" ~ '^[0-9a-f]{64}$' AND \"intelligence_pilot_research_operations\".\"intent_hash\" ~ '^[0-9a-f]{64}$' AND \"intelligence_pilot_research_operations\".\"plan_hash\" ~ '^[0-9a-f]{64}$' AND \"intelligence_pilot_research_operations\".\"semantic_scope_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "intelligence_pilot_research_scope_key_ck": {
+          "name": "intelligence_pilot_research_scope_key_ck",
+          "value": "\"intelligence_pilot_research_operations\".\"scope_key_id\" ~ '^[A-Za-z0-9._-]{1,64}$'"
+        },
+        "intelligence_pilot_research_count_ck": {
+          "name": "intelligence_pilot_research_count_ck",
+          "value": "\"intelligence_pilot_research_operations\".\"planned_count\" BETWEEN 1 AND 10"
+        },
+        "intelligence_pilot_research_versions_ck": {
+          "name": "intelligence_pilot_research_versions_ck",
+          "value": "\"intelligence_pilot_research_operations\".\"producer_version\" BETWEEN 1 AND 9000000000000000 AND \"intelligence_pilot_research_operations\".\"reconciliation_epoch\" BETWEEN 0 AND 9000000000000000"
+        },
+        "intelligence_pilot_research_lease_ck": {
+          "name": "intelligence_pilot_research_lease_ck",
+          "value": "(\"intelligence_pilot_research_operations\".\"reconciliation_token\" IS NULL AND \"intelligence_pilot_research_operations\".\"reconciliation_lease_until\" IS NULL) OR (\"intelligence_pilot_research_operations\".\"reconciliation_token\" IS NOT NULL AND \"intelligence_pilot_research_operations\".\"reconciliation_lease_until\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.intelligence_research_aggregates": {
+      "name": "intelligence_research_aggregates",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision_id": {
+          "name": "revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "producer_version": {
+          "name": "producer_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reconciliation_epoch": {
+          "name": "reconciliation_epoch",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decision": {
+          "name": "decision",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result_hash": {
+          "name": "result_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sealed_at": {
+          "name": "sealed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "intelligence_research_aggregate_operation_fk": {
+          "name": "intelligence_research_aggregate_operation_fk",
+          "tableFrom": "intelligence_research_aggregates",
+          "tableTo": "intelligence_pilot_research_operations",
+          "columnsFrom": ["workspace_id", "job_id"],
+          "columnsTo": ["workspace_id", "job_id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "intelligence_research_aggregates_pk": {
+          "name": "intelligence_research_aggregates_pk",
+          "columns": ["workspace_id", "job_id"]
+        }
+      },
+      "uniqueConstraints": {
+        "intelligence_research_aggregate_job_revision_uq": {
+          "name": "intelligence_research_aggregate_job_revision_uq",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "job_id", "revision_id"]
+        },
+        "intelligence_research_aggregate_revision_uq": {
+          "name": "intelligence_research_aggregate_revision_uq",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "revision_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "intelligence_research_aggregate_decision_ck": {
+          "name": "intelligence_research_aggregate_decision_ck",
+          "value": "\"intelligence_research_aggregates\".\"decision\" IN ('capture','release')"
+        },
+        "intelligence_research_aggregate_versions_ck": {
+          "name": "intelligence_research_aggregate_versions_ck",
+          "value": "\"intelligence_research_aggregates\".\"producer_version\" BETWEEN 1 AND 9000000000000000 AND \"intelligence_research_aggregates\".\"reconciliation_epoch\" BETWEEN 0 AND 9000000000000000"
+        },
+        "intelligence_research_aggregate_hash_ck": {
+          "name": "intelligence_research_aggregate_hash_ck",
+          "value": "\"intelligence_research_aggregates\".\"result_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.intelligence_research_authorizations": {
+      "name": "intelligence_research_authorizations",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "child_ordinal": {
+          "name": "child_ordinal",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dispatch_id": {
+          "name": "dispatch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempt": {
+          "name": "attempt",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "execution_fence": {
+          "name": "execution_fence",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "execution_lease_until": {
+          "name": "execution_lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "authorized_at": {
+          "name": "authorized_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        },
+        "request_digest": {
+          "name": "request_digest",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "producer_version": {
+          "name": "producer_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "creation_transaction_id": {
+          "name": "creation_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "txid_current()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "intelligence_research_authorization_child_fk": {
+          "name": "intelligence_research_authorization_child_fk",
+          "tableFrom": "intelligence_research_authorizations",
+          "tableTo": "intelligence_research_children",
+          "columnsFrom": ["workspace_id", "job_id", "child_ordinal"],
+          "columnsTo": ["workspace_id", "job_id", "child_ordinal"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "intelligence_research_authorizations_pk": {
+          "name": "intelligence_research_authorizations_pk",
+          "columns": ["workspace_id", "job_id", "child_ordinal"]
+        }
+      },
+      "uniqueConstraints": {
+        "intelligence_research_authorization_dispatch_uq": {
+          "name": "intelligence_research_authorization_dispatch_uq",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "dispatch_id"]
+        },
+        "intelligence_research_authorization_child_dispatch_uq": {
+          "name": "intelligence_research_authorization_child_dispatch_uq",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "job_id", "child_ordinal", "dispatch_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "intelligence_research_authorization_attempt_ck": {
+          "name": "intelligence_research_authorization_attempt_ck",
+          "value": "\"intelligence_research_authorizations\".\"attempt\"=1"
+        },
+        "intelligence_research_authorization_version_ck": {
+          "name": "intelligence_research_authorization_version_ck",
+          "value": "\"intelligence_research_authorizations\".\"producer_version\" BETWEEN 1 AND 9000000000000000"
+        },
+        "intelligence_research_authorization_digest_ck": {
+          "name": "intelligence_research_authorization_digest_ck",
+          "value": "\"intelligence_research_authorizations\".\"request_digest\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.intelligence_research_children": {
+      "name": "intelligence_research_children",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "child_ordinal": {
+          "name": "child_ordinal",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "adapter_protocol": {
+          "name": "adapter_protocol",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_kind": {
+          "name": "target_kind",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "competitor_id": {
+          "name": "competitor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_version": {
+          "name": "target_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "query_digest": {
+          "name": "query_digest",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "digest_key_id": {
+          "name": "digest_key_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_digest": {
+          "name": "request_digest",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "intelligence_research_child_operation_fk": {
+          "name": "intelligence_research_child_operation_fk",
+          "tableFrom": "intelligence_research_children",
+          "tableTo": "intelligence_pilot_research_operations",
+          "columnsFrom": ["workspace_id", "job_id"],
+          "columnsTo": ["workspace_id", "job_id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_research_child_competitor_fk": {
+          "name": "intelligence_research_child_competitor_fk",
+          "tableFrom": "intelligence_research_children",
+          "tableTo": "intelligence_competitors",
+          "columnsFrom": ["workspace_id", "competitor_id"],
+          "columnsTo": ["workspace_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "intelligence_research_children_pk": {
+          "name": "intelligence_research_children_pk",
+          "columns": ["workspace_id", "job_id", "child_ordinal"]
+        }
+      },
+      "uniqueConstraints": {
+        "intelligence_research_child_request_uq": {
+          "name": "intelligence_research_child_request_uq",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "job_id", "request_digest"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "intelligence_research_child_ordinal_ck": {
+          "name": "intelligence_research_child_ordinal_ck",
+          "value": "\"intelligence_research_children\".\"child_ordinal\" BETWEEN 0 AND 9"
+        },
+        "intelligence_research_child_target_ck": {
+          "name": "intelligence_research_child_target_ck",
+          "value": "(\"intelligence_research_children\".\"target_kind\"='competitor' AND \"intelligence_research_children\".\"competitor_id\" IS NOT NULL AND \"intelligence_research_children\".\"target_version\" IS NOT NULL AND \"intelligence_research_children\".\"target_version\">0 AND \"intelligence_research_children\".\"query_digest\" IS NULL AND \"intelligence_research_children\".\"provider\"='meta_ad_library' AND \"intelligence_research_children\".\"adapter_protocol\"='meta-ad-library/v1') OR (\"intelligence_research_children\".\"target_kind\"='source' AND \"intelligence_research_children\".\"competitor_id\" IS NULL AND \"intelligence_research_children\".\"target_version\" IS NULL AND \"intelligence_research_children\".\"query_digest\" IS NOT NULL AND \"intelligence_research_children\".\"provider\"='tavily' AND \"intelligence_research_children\".\"adapter_protocol\"='tavily-source/v1')"
+        },
+        "intelligence_research_child_digests_ck": {
+          "name": "intelligence_research_child_digests_ck",
+          "value": "\"intelligence_research_children\".\"request_digest\" ~ '^[0-9a-f]{64}$' AND (\"intelligence_research_children\".\"query_digest\" IS NULL OR \"intelligence_research_children\".\"query_digest\" ~ '^[0-9a-f]{64}$') AND \"intelligence_research_children\".\"digest_key_id\" ~ '^[A-Za-z0-9._-]{1,64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.intelligence_research_deliveries": {
+      "name": "intelligence_research_deliveries",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "child_ordinal": {
+          "name": "child_ordinal",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "evidence_id": {
+          "name": "evidence_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_type": {
+          "name": "target_type",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_id": {
+          "name": "target_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_version": {
+          "name": "target_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delivery_id": {
+          "name": "delivery_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "usability_protocol": {
+          "name": "usability_protocol",
+          "type": "varchar(48)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "producer_version": {
+          "name": "producer_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delivered_at": {
+          "name": "delivered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        },
+        "creation_transaction_id": {
+          "name": "creation_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "txid_current()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "intelligence_research_delivery_child_fk": {
+          "name": "intelligence_research_delivery_child_fk",
+          "tableFrom": "intelligence_research_deliveries",
+          "tableTo": "intelligence_research_children",
+          "columnsFrom": ["workspace_id", "job_id", "child_ordinal"],
+          "columnsTo": ["workspace_id", "job_id", "child_ordinal"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_research_delivery_observation_fk": {
+          "name": "intelligence_research_delivery_observation_fk",
+          "tableFrom": "intelligence_research_deliveries",
+          "tableTo": "intelligence_batch_observations",
+          "columnsFrom": [
+            "workspace_id",
+            "batch_id",
+            "evidence_id",
+            "revision",
+            "target_type",
+            "target_id",
+            "target_version"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "batch_id",
+            "evidence_id",
+            "revision",
+            "target_type",
+            "target_id",
+            "target_version"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "intelligence_research_deliveries_pk": {
+          "name": "intelligence_research_deliveries_pk",
+          "columns": [
+            "workspace_id",
+            "job_id",
+            "child_ordinal",
+            "batch_id",
+            "evidence_id",
+            "revision",
+            "target_type",
+            "target_id",
+            "target_version"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "intelligence_research_delivery_id_uq": {
+          "name": "intelligence_research_delivery_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "delivery_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "intelligence_research_delivery_protocol_ck": {
+          "name": "intelligence_research_delivery_protocol_ck",
+          "value": "\"intelligence_research_deliveries\".\"usability_protocol\"='persisted-source-observation/v1'"
+        },
+        "intelligence_research_delivery_version_ck": {
+          "name": "intelligence_research_delivery_version_ck",
+          "value": "\"intelligence_research_deliveries\".\"producer_version\" BETWEEN 1 AND 9000000000000000 AND \"intelligence_research_deliveries\".\"revision\">0 AND \"intelligence_research_deliveries\".\"target_version\">0"
+        },
+        "intelligence_research_delivery_target_ck": {
+          "name": "intelligence_research_delivery_target_ck",
+          "value": "\"intelligence_research_deliveries\".\"target_type\" IN ('source','competitor')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.intelligence_research_finalities": {
+      "name": "intelligence_research_finalities",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "child_ordinal": {
+          "name": "child_ordinal",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "terminal_id": {
+          "name": "terminal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "terminal_kind": {
+          "name": "terminal_kind",
+          "type": "varchar(24)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dispatch_id": {
+          "name": "dispatch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason_code": {
+          "name": "reason_code",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "adapter_protocol": {
+          "name": "adapter_protocol",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "producer_version": {
+          "name": "producer_version",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reconciliation_epoch": {
+          "name": "reconciliation_epoch",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome_hash": {
+          "name": "outcome_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "clock_timestamp()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "intelligence_research_finality_child_fk": {
+          "name": "intelligence_research_finality_child_fk",
+          "tableFrom": "intelligence_research_finalities",
+          "tableTo": "intelligence_research_children",
+          "columnsFrom": ["workspace_id", "job_id", "child_ordinal"],
+          "columnsTo": ["workspace_id", "job_id", "child_ordinal"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_research_finality_authorization_fk": {
+          "name": "intelligence_research_finality_authorization_fk",
+          "tableFrom": "intelligence_research_finalities",
+          "tableTo": "intelligence_research_authorizations",
+          "columnsFrom": [
+            "workspace_id",
+            "job_id",
+            "child_ordinal",
+            "dispatch_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "job_id",
+            "child_ordinal",
+            "dispatch_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "intelligence_research_finalities_pk": {
+          "name": "intelligence_research_finalities_pk",
+          "columns": ["workspace_id", "job_id", "child_ordinal"]
+        }
+      },
+      "uniqueConstraints": {
+        "intelligence_research_finality_terminal_uq": {
+          "name": "intelligence_research_finality_terminal_uq",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "terminal_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "intelligence_research_finality_dispatch_ck": {
+          "name": "intelligence_research_finality_dispatch_ck",
+          "value": "(\"intelligence_research_finalities\".\"terminal_kind\"='not_submitted' AND \"intelligence_research_finalities\".\"dispatch_id\" IS NULL) OR (\"intelligence_research_finalities\".\"terminal_kind\" IN ('result','definitive_failure') AND \"intelligence_research_finalities\".\"dispatch_id\" IS NOT NULL)"
+        },
+        "intelligence_research_finality_adapter_ck": {
+          "name": "intelligence_research_finality_adapter_ck",
+          "value": "\"intelligence_research_finalities\".\"adapter_protocol\" IN ('tavily-source/v1','meta-ad-library/v1')"
+        },
+        "intelligence_research_finality_reason_ck": {
+          "name": "intelligence_research_finality_reason_ck",
+          "value": "\"intelligence_research_finalities\".\"reason_code\" IS NULL OR \"intelligence_research_finalities\".\"reason_code\" ~ '^[a-z][a-z0-9_]{0,63}$'"
+        },
+        "intelligence_research_finality_versions_ck": {
+          "name": "intelligence_research_finality_versions_ck",
+          "value": "\"intelligence_research_finalities\".\"producer_version\" BETWEEN 1 AND 9000000000000000 AND \"intelligence_research_finalities\".\"reconciliation_epoch\" BETWEEN 0 AND 9000000000000000"
+        },
+        "intelligence_research_finality_hash_ck": {
+          "name": "intelligence_research_finality_hash_ck",
+          "value": "\"intelligence_research_finalities\".\"outcome_hash\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.intelligence_research_request_bindings": {
+      "name": "intelligence_research_request_bindings",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_key_digest": {
+          "name": "request_key_digest",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "digest_key_id": {
+          "name": "digest_key_id",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "command_digest": {
+          "name": "command_digest",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "intelligence_research_request_bindings_actor_id_users_id_fk": {
+          "name": "intelligence_research_request_bindings_actor_id_users_id_fk",
+          "tableFrom": "intelligence_research_request_bindings",
+          "tableTo": "users",
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "intelligence_research_request_binding_job_fk": {
+          "name": "intelligence_research_request_binding_job_fk",
+          "tableFrom": "intelligence_research_request_bindings",
+          "tableTo": "intelligence_research_jobs",
+          "columnsFrom": ["workspace_id", "job_id"],
+          "columnsTo": ["workspace_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "intelligence_research_request_bindings_pk": {
+          "name": "intelligence_research_request_bindings_pk",
+          "columns": [
+            "workspace_id",
+            "actor_id",
+            "digest_key_id",
+            "request_key_digest"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "intelligence_research_request_binding_state_ck": {
+          "name": "intelligence_research_request_binding_state_ck",
+          "value": "(\"intelligence_research_request_bindings\".\"state\"='bound' AND \"intelligence_research_request_bindings\".\"command_digest\" IS NOT NULL) OR \"intelligence_research_request_bindings\".\"state\"='scrubbed'"
+        },
+        "intelligence_research_request_binding_digests_ck": {
+          "name": "intelligence_research_request_binding_digests_ck",
+          "value": "\"intelligence_research_request_bindings\".\"request_key_digest\" ~ '^[0-9a-f]{64}$' AND (\"intelligence_research_request_bindings\".\"command_digest\" IS NULL OR \"intelligence_research_request_bindings\".\"command_digest\" ~ '^[0-9a-f]{64}$') AND \"intelligence_research_request_bindings\".\"digest_key_id\" ~ '^[A-Za-z0-9._-]{1,64}$'"
         }
       },
       "isRLSEnabled": false
@@ -11197,2504 +12198,6 @@
         "creative_variants_snapshot_check": {
           "name": "creative_variants_snapshot_check",
           "value": "(\"creative_variants\".\"submitted_input\" IS NULL) = (\"creative_variants\".\"input_hash\" IS NULL)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_acceptances": {
-      "name": "outbound_acceptances",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "draft_id": {
-          "name": "draft_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slot": {
-          "name": "slot",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision_id": {
-          "name": "revision_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "context_id": {
-          "name": "context_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "validation_id": {
-          "name": "validation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "identity": {
-          "name": "identity",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "invalidated_at": {
-          "name": "invalidated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "acknowledged_warning_ids": {
-          "name": "acknowledged_warning_ids",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "outbound_active_acceptance": {
-          "name": "outbound_active_acceptance",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "draft_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "slot",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"outbound_acceptances\".\"active\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "outbound_acceptances_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_acceptances_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_acceptances",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_acceptances_actor_id_users_id_fk": {
-          "name": "outbound_acceptances_actor_id_users_id_fk",
-          "tableFrom": "outbound_acceptances",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_acceptances_workspace_id_prospect_id_draft_id_outbound_draft_sets_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_acceptances_workspace_id_prospect_id_draft_id_outbound_draft_sets_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_acceptances",
-          "tableTo": "outbound_draft_sets",
-          "columnsFrom": ["workspace_id", "prospect_id", "draft_id"],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "outbound_acceptances_workspace_id_draft_id_slot_revision_id_outbound_message_revisions_workspace_id_draft_id_slot_id_fk": {
-          "name": "outbound_acceptances_workspace_id_draft_id_slot_revision_id_outbound_message_revisions_workspace_id_draft_id_slot_id_fk",
-          "tableFrom": "outbound_acceptances",
-          "tableTo": "outbound_message_revisions",
-          "columnsFrom": ["workspace_id", "draft_id", "slot", "revision_id"],
-          "columnsTo": ["workspace_id", "draft_id", "slot", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "outbound_acceptances_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_acceptances_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_acceptances",
-          "tableTo": "outbound_contexts",
-          "columnsFrom": ["workspace_id", "prospect_id", "context_id"],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "outbound_acceptances_workspace_id_draft_id_slot_revision_id_context_id_validation_id_outbound_validations_workspace_id_draft_id_slot_revision_id_context_id_id_fk": {
-          "name": "outbound_acceptances_workspace_id_draft_id_slot_revision_id_context_id_validation_id_outbound_validations_workspace_id_draft_id_slot_revision_id_context_id_id_fk",
-          "tableFrom": "outbound_acceptances",
-          "tableTo": "outbound_validations",
-          "columnsFrom": [
-            "workspace_id",
-            "draft_id",
-            "slot",
-            "revision_id",
-            "context_id",
-            "validation_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "draft_id",
-            "slot",
-            "revision_id",
-            "context_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_acceptances_ws_id": {
-          "name": "outbound_acceptances_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.outbound_attempts": {
-      "name": "outbound_attempts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ordinal": {
-          "name": "ordinal",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fence": {
-          "name": "fence",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempt_key": {
-          "name": "attempt_key",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider_evidence": {
-          "name": "provider_evidence",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "deadline": {
-          "name": "deadline",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_attempts_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_attempts_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_attempts",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_attempts_actor_id_users_id_fk": {
-          "name": "outbound_attempts_actor_id_users_id_fk",
-          "tableFrom": "outbound_attempts",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_attempts_workspace_id_job_id_outbound_jobs_workspace_id_id_fk": {
-          "name": "outbound_attempts_workspace_id_job_id_outbound_jobs_workspace_id_id_fk",
-          "tableFrom": "outbound_attempts",
-          "tableTo": "outbound_jobs",
-          "columnsFrom": ["workspace_id", "job_id"],
-          "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_attempts_ws_id": {
-          "name": "outbound_attempts_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_attempt_ordinal": {
-          "name": "outbound_attempt_ordinal",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "job_id", "ordinal"]
-        },
-        "outbound_attempt_key": {
-          "name": "outbound_attempt_key",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "attempt_key"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_attempt_bounds": {
-          "name": "outbound_attempt_bounds",
-          "value": "\"outbound_attempts\".\"ordinal\" between 1 and 3"
-        },
-        "outbound_attempt_state": {
-          "name": "outbound_attempt_state",
-          "value": "\"outbound_attempts\".\"state\" in ('prepared','dispatched','unknown','succeeded','failed','expired')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_billing_commands": {
-      "name": "outbound_billing_commands",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "obligation_id": {
-          "name": "obligation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "action": {
-          "name": "action",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "action_key": {
-          "name": "action_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "acknowledged_at": {
-          "name": "acknowledged_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_billing_commands_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_billing_commands_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_billing_commands",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_billing_commands_actor_id_users_id_fk": {
-          "name": "outbound_billing_commands_actor_id_users_id_fk",
-          "tableFrom": "outbound_billing_commands",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_billing_commands_workspace_id_obligation_id_outbound_billing_obligations_workspace_id_id_fk": {
-          "name": "outbound_billing_commands_workspace_id_obligation_id_outbound_billing_obligations_workspace_id_id_fk",
-          "tableFrom": "outbound_billing_commands",
-          "tableTo": "outbound_billing_obligations",
-          "columnsFrom": ["workspace_id", "obligation_id"],
-          "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_commands_ws_id": {
-          "name": "outbound_commands_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_command_key": {
-          "name": "outbound_command_key",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "action_key"]
-        },
-        "outbound_command_action": {
-          "name": "outbound_command_action",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "obligation_id", "action"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_command_action_check": {
-          "name": "outbound_command_action_check",
-          "value": "\"outbound_billing_commands\".\"action\" in ('reserve','settle','release','reverse')"
-        },
-        "outbound_command_state": {
-          "name": "outbound_command_state",
-          "value": "\"outbound_billing_commands\".\"state\" in ('prepared','unknown','acknowledged','rejected')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_brief_revisions": {
-      "name": "outbound_brief_revisions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "brief_id": {
-          "name": "brief_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "snapshot": {
-          "name": "snapshot",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_brief_revisions_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_brief_revisions_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_brief_revisions",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_brief_revisions_actor_id_users_id_fk": {
-          "name": "outbound_brief_revisions_actor_id_users_id_fk",
-          "tableFrom": "outbound_brief_revisions",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_brief_revisions_workspace_id_brief_id_outbound_briefs_workspace_id_id_fk": {
-          "name": "outbound_brief_revisions_workspace_id_brief_id_outbound_briefs_workspace_id_id_fk",
-          "tableFrom": "outbound_brief_revisions",
-          "tableTo": "outbound_briefs",
-          "columnsFrom": ["workspace_id", "brief_id"],
-          "columnsTo": ["workspace_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_brief_revisions_ws_id": {
-          "name": "outbound_brief_revisions_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_brief_revisions_version": {
-          "name": "outbound_brief_revisions_version",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "brief_id", "version"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.outbound_briefs": {
-      "name": "outbound_briefs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_briefs_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_briefs_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_briefs",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_briefs_actor_id_users_id_fk": {
-          "name": "outbound_briefs_actor_id_users_id_fk",
-          "tableFrom": "outbound_briefs",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_briefs_ws_id": {
-          "name": "outbound_briefs_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_briefs_version": {
-          "name": "outbound_briefs_version",
-          "value": "\"outbound_briefs\".\"version\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_candidates": {
-      "name": "outbound_candidates",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "draft_id": {
-          "name": "draft_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slot": {
-          "name": "slot",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_candidates_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_candidates_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_candidates",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_candidates_actor_id_users_id_fk": {
-          "name": "outbound_candidates_actor_id_users_id_fk",
-          "tableFrom": "outbound_candidates",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_candidates_workspace_id_draft_id_outbound_draft_sets_workspace_id_id_fk": {
-          "name": "outbound_candidates_workspace_id_draft_id_outbound_draft_sets_workspace_id_id_fk",
-          "tableFrom": "outbound_candidates",
-          "tableTo": "outbound_draft_sets",
-          "columnsFrom": ["workspace_id", "draft_id"],
-          "columnsTo": ["workspace_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_candidates_ws_id": {
-          "name": "outbound_candidates_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_candidates_slot_id": {
-          "name": "outbound_candidates_slot_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "draft_id", "slot", "id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_candidate_slot": {
-          "name": "outbound_candidate_slot",
-          "value": "\"outbound_candidates\".\"slot\" in ('note','initial','follow_up_1','follow_up_2')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_context_conflicts": {
-      "name": "outbound_context_conflicts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "context_id": {
-          "name": "context_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "review_version": {
-          "name": "review_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fact_ids": {
-          "name": "fact_ids",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resolved_context_id": {
-          "name": "resolved_context_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_context_conflicts_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_context_conflicts_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_context_conflicts",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_context_conflicts_actor_id_users_id_fk": {
-          "name": "outbound_context_conflicts_actor_id_users_id_fk",
-          "tableFrom": "outbound_context_conflicts",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_context_conflicts_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_context_conflicts_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_context_conflicts",
-          "tableTo": "outbound_contexts",
-          "columnsFrom": ["workspace_id", "prospect_id", "context_id"],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "outbound_context_conflicts_workspace_id_prospect_id_resolved_context_id_outbound_contexts_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_context_conflicts_workspace_id_prospect_id_resolved_context_id_outbound_contexts_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_context_conflicts",
-          "tableTo": "outbound_contexts",
-          "columnsFrom": ["workspace_id", "prospect_id", "resolved_context_id"],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_conflicts_ws_id": {
-          "name": "outbound_conflicts_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.outbound_contexts": {
-      "name": "outbound_contexts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prospect_revision_id": {
-          "name": "prospect_revision_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "brief_revision_id": {
-          "name": "brief_revision_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "snapshot": {
-          "name": "snapshot",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "digest": {
-          "name": "digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "confirmed_review_version": {
-          "name": "confirmed_review_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_contexts_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_contexts_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_contexts",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_contexts_actor_id_users_id_fk": {
-          "name": "outbound_contexts_actor_id_users_id_fk",
-          "tableFrom": "outbound_contexts",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_contexts_workspace_id_prospect_id_prospect_revision_id_outbound_prospect_revisions_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_contexts_workspace_id_prospect_id_prospect_revision_id_outbound_prospect_revisions_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_contexts",
-          "tableTo": "outbound_prospect_revisions",
-          "columnsFrom": [
-            "workspace_id",
-            "prospect_id",
-            "prospect_revision_id"
-          ],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "outbound_contexts_workspace_id_brief_revision_id_outbound_brief_revisions_workspace_id_id_fk": {
-          "name": "outbound_contexts_workspace_id_brief_revision_id_outbound_brief_revisions_workspace_id_id_fk",
-          "tableFrom": "outbound_contexts",
-          "tableTo": "outbound_brief_revisions",
-          "columnsFrom": ["workspace_id", "brief_revision_id"],
-          "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_contexts_ws_id": {
-          "name": "outbound_contexts_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_contexts_prospect_id": {
-          "name": "outbound_contexts_prospect_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "prospect_id", "id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_context_status": {
-          "name": "outbound_context_status",
-          "value": "\"outbound_contexts\".\"status\" in ('pending','clear','blocked','unavailable','incomplete')"
-        },
-        "outbound_context_confirmation": {
-          "name": "outbound_context_confirmation",
-          "value": "\"outbound_contexts\".\"confirmed_review_version\" is null or (\"outbound_contexts\".\"status\"='clear' and \"outbound_contexts\".\"confirmed_review_version\"=\"outbound_contexts\".\"version\")"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_deletion_boundaries": {
-      "name": "outbound_deletion_boundaries",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "resource_id": {
-          "name": "resource_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_deletion_boundaries_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_deletion_boundaries_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_deletion_boundaries",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_deletion_boundaries_actor_id_users_id_fk": {
-          "name": "outbound_deletion_boundaries_actor_id_users_id_fk",
-          "tableFrom": "outbound_deletion_boundaries",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_deletion_ws_id": {
-          "name": "outbound_deletion_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_deletion_resource": {
-          "name": "outbound_deletion_resource",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "kind", "resource_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_deletion_kind": {
-          "name": "outbound_deletion_kind",
-          "value": "\"outbound_deletion_boundaries\".\"kind\" in ('prospect','draft')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_draft_sets": {
-      "name": "outbound_draft_sets",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "context_id": {
-          "name": "context_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mode": {
-          "name": "mode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "context_epoch": {
-          "name": "context_epoch",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_draft_sets_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_draft_sets_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_draft_sets",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_draft_sets_actor_id_users_id_fk": {
-          "name": "outbound_draft_sets_actor_id_users_id_fk",
-          "tableFrom": "outbound_draft_sets",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_draft_sets_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_draft_sets_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_draft_sets",
-          "tableTo": "outbound_contexts",
-          "columnsFrom": ["workspace_id", "prospect_id", "context_id"],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_drafts_ws_id": {
-          "name": "outbound_drafts_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_drafts_prospect_id": {
-          "name": "outbound_drafts_prospect_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "prospect_id", "id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_draft_mode": {
-          "name": "outbound_draft_mode",
-          "value": "\"outbound_draft_sets\".\"mode\" in ('connection_request','existing_connection')"
-        },
-        "outbound_draft_version": {
-          "name": "outbound_draft_version",
-          "value": "\"outbound_draft_sets\".\"version\">0 and \"outbound_draft_sets\".\"context_epoch\">0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_jobs": {
-      "name": "outbound_jobs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "draft_id": {
-          "name": "draft_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "request_id": {
-          "name": "request_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "cycle": {
-          "name": "cycle",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "attempt_count": {
-          "name": "attempt_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "fence": {
-          "name": "fence",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "lease_token": {
-          "name": "lease_token",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lease_until": {
-          "name": "lease_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deadline": {
-          "name": "deadline",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "available_at": {
-          "name": "available_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "disposition": {
-          "name": "disposition",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "outbound_runnable": {
-          "name": "outbound_runnable",
-          "columns": [
-            {
-              "expression": "state",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "available_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "outbound_jobs_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_jobs_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_jobs",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_jobs_actor_id_users_id_fk": {
-          "name": "outbound_jobs_actor_id_users_id_fk",
-          "tableFrom": "outbound_jobs",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_jobs_ws_id": {
-          "name": "outbound_jobs_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_jobs_prospect_id": {
-          "name": "outbound_jobs_prospect_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "prospect_id", "id"]
-        },
-        "outbound_jobs_request_cycle": {
-          "name": "outbound_jobs_request_cycle",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "request_id", "cycle"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_job_kind": {
-          "name": "outbound_job_kind",
-          "value": "\"outbound_jobs\".\"kind\" in ('generation','context_review','validation')"
-        },
-        "outbound_job_state": {
-          "name": "outbound_job_state",
-          "value": "\"outbound_jobs\".\"state\" in ('queued','running','settling','succeeded','blocked','failed','cancelled')"
-        },
-        "outbound_job_bounds": {
-          "name": "outbound_job_bounds",
-          "value": "\"outbound_jobs\".\"attempt_count\" between 0 and 3 and \"outbound_jobs\".\"fence\">=0 and \"outbound_jobs\".\"cycle\">0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_billing_obligations": {
-      "name": "outbound_billing_obligations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "request_id": {
-          "name": "request_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reservation_id": {
-          "name": "reservation_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quote_id": {
-          "name": "quote_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider_evidence_id": {
-          "name": "provider_evidence_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cleanup_updated_at": {
-          "name": "cleanup_updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "quoted_amount": {
-          "name": "quoted_amount",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "policy_version": {
-          "name": "policy_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "action": {
-          "name": "action",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "disposition": {
-          "name": "disposition",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fence": {
-          "name": "fence",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "published_at": {
-          "name": "published_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_billing_obligations_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_billing_obligations_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_billing_obligations",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_billing_obligations_actor_id_users_id_fk": {
-          "name": "outbound_billing_obligations_actor_id_users_id_fk",
-          "tableFrom": "outbound_billing_obligations",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_billing_obligations_workspace_id_job_id_outbound_jobs_workspace_id_id_fk": {
-          "name": "outbound_billing_obligations_workspace_id_job_id_outbound_jobs_workspace_id_id_fk",
-          "tableFrom": "outbound_billing_obligations",
-          "tableTo": "outbound_jobs",
-          "columnsFrom": ["workspace_id", "job_id"],
-          "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_obligations_ws_id": {
-          "name": "outbound_obligations_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_obligation_request": {
-          "name": "outbound_obligation_request",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "request_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_obligation_amount": {
-          "name": "outbound_obligation_amount",
-          "value": "\"outbound_billing_obligations\".\"quoted_amount\">=0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_prospect_revisions": {
-      "name": "outbound_prospect_revisions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "snapshot": {
-          "name": "snapshot",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_prospect_revisions_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_prospect_revisions_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_prospect_revisions",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_prospect_revisions_actor_id_users_id_fk": {
-          "name": "outbound_prospect_revisions_actor_id_users_id_fk",
-          "tableFrom": "outbound_prospect_revisions",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_prospect_revisions_workspace_id_prospect_id_outbound_prospects_workspace_id_id_fk": {
-          "name": "outbound_prospect_revisions_workspace_id_prospect_id_outbound_prospects_workspace_id_id_fk",
-          "tableFrom": "outbound_prospect_revisions",
-          "tableTo": "outbound_prospects",
-          "columnsFrom": ["workspace_id", "prospect_id"],
-          "columnsTo": ["workspace_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_prospect_revisions_ws_id": {
-          "name": "outbound_prospect_revisions_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_prospect_revisions_parent_id": {
-          "name": "outbound_prospect_revisions_parent_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "prospect_id", "id"]
-        },
-        "outbound_prospect_revisions_version": {
-          "name": "outbound_prospect_revisions_version",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "prospect_id", "version"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.outbound_prospects": {
-      "name": "outbound_prospects",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_prospects_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_prospects_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_prospects",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_prospects_actor_id_users_id_fk": {
-          "name": "outbound_prospects_actor_id_users_id_fk",
-          "tableFrom": "outbound_prospects",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_prospects_ws_id": {
-          "name": "outbound_prospects_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_prospects_version": {
-          "name": "outbound_prospects_version",
-          "value": "\"outbound_prospects\".\"version\">0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_receipts": {
-      "name": "outbound_receipts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "operation": {
-          "name": "operation",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request_key": {
-          "name": "request_key",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body_digest": {
-          "name": "body_digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resource_id": {
-          "name": "resource_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resource_kind": {
-          "name": "resource_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_receipts_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_receipts_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_receipts",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_receipts_actor_id_users_id_fk": {
-          "name": "outbound_receipts_actor_id_users_id_fk",
-          "tableFrom": "outbound_receipts",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_receipts_ws_id": {
-          "name": "outbound_receipts_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_receipt_key": {
-          "name": "outbound_receipt_key",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "actor_id", "operation", "request_key"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.outbound_selections": {
-      "name": "outbound_selections",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "draft_id": {
-          "name": "draft_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slot": {
-          "name": "slot",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision_id": {
-          "name": "revision_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_selections_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_selections_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_selections",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_selections_actor_id_users_id_fk": {
-          "name": "outbound_selections_actor_id_users_id_fk",
-          "tableFrom": "outbound_selections",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_selections_workspace_id_draft_id_slot_revision_id_outbound_message_revisions_workspace_id_draft_id_slot_id_fk": {
-          "name": "outbound_selections_workspace_id_draft_id_slot_revision_id_outbound_message_revisions_workspace_id_draft_id_slot_id_fk",
-          "tableFrom": "outbound_selections",
-          "tableTo": "outbound_message_revisions",
-          "columnsFrom": ["workspace_id", "draft_id", "slot", "revision_id"],
-          "columnsTo": ["workspace_id", "draft_id", "slot", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_selections_ws_id": {
-          "name": "outbound_selections_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_selection_slot": {
-          "name": "outbound_selection_slot",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "draft_id", "slot"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.outbound_staging": {
-      "name": "outbound_staging",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "draft_id": {
-          "name": "draft_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "context_id": {
-          "name": "context_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fingerprint": {
-          "name": "fingerprint",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_staging_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_staging_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_staging",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_staging_actor_id_users_id_fk": {
-          "name": "outbound_staging_actor_id_users_id_fk",
-          "tableFrom": "outbound_staging",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_staging_workspace_id_prospect_id_draft_id_outbound_draft_sets_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_staging_workspace_id_prospect_id_draft_id_outbound_draft_sets_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_staging",
-          "tableTo": "outbound_draft_sets",
-          "columnsFrom": ["workspace_id", "prospect_id", "draft_id"],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "outbound_staging_workspace_id_prospect_id_job_id_outbound_jobs_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_staging_workspace_id_prospect_id_job_id_outbound_jobs_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_staging",
-          "tableTo": "outbound_jobs",
-          "columnsFrom": ["workspace_id", "prospect_id", "job_id"],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_staging_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_staging_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_staging",
-          "tableTo": "outbound_contexts",
-          "columnsFrom": ["workspace_id", "prospect_id", "context_id"],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_staging_ws_id": {
-          "name": "outbound_staging_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_staging_job": {
-          "name": "outbound_staging_job",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "job_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.outbound_message_revisions": {
-      "name": "outbound_message_revisions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "draft_id": {
-          "name": "draft_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "candidate_id": {
-          "name": "candidate_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slot": {
-          "name": "slot",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code_point_count": {
-          "name": "code_point_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provenance": {
-          "name": "provenance",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_message_revisions_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_message_revisions_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_message_revisions",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_message_revisions_actor_id_users_id_fk": {
-          "name": "outbound_message_revisions_actor_id_users_id_fk",
-          "tableFrom": "outbound_message_revisions",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_message_revisions_workspace_id_draft_id_slot_candidate_id_outbound_candidates_workspace_id_draft_id_slot_id_fk": {
-          "name": "outbound_message_revisions_workspace_id_draft_id_slot_candidate_id_outbound_candidates_workspace_id_draft_id_slot_id_fk",
-          "tableFrom": "outbound_message_revisions",
-          "tableTo": "outbound_candidates",
-          "columnsFrom": ["workspace_id", "draft_id", "slot", "candidate_id"],
-          "columnsTo": ["workspace_id", "draft_id", "slot", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_text_ws_id": {
-          "name": "outbound_text_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_text_slot_id": {
-          "name": "outbound_text_slot_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "draft_id", "slot", "id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_text_storage": {
-          "name": "outbound_text_storage",
-          "value": "\"outbound_message_revisions\".\"code_point_count\"=char_length(\"outbound_message_revisions\".\"text\") and \"outbound_message_revisions\".\"code_point_count\"<=10000 and position(chr(13) in \"outbound_message_revisions\".\"text\")=0"
-        },
-        "outbound_text_provenance": {
-          "name": "outbound_text_provenance",
-          "value": "\"outbound_message_revisions\".\"provenance\" in ('edited','generated')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_usage_events": {
-      "name": "outbound_usage_events",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cycle": {
-          "name": "cycle",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        }
-      },
-      "indexes": {
-        "outbound_usage_window": {
-          "name": "outbound_usage_window",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "outbound_usage_events_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_usage_events_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_usage_events",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_usage_events_actor_id_users_id_fk": {
-          "name": "outbound_usage_events_actor_id_users_id_fk",
-          "tableFrom": "outbound_usage_events",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_usage_events_workspace_id_job_id_outbound_jobs_workspace_id_id_fk": {
-          "name": "outbound_usage_events_workspace_id_job_id_outbound_jobs_workspace_id_id_fk",
-          "tableFrom": "outbound_usage_events",
-          "tableTo": "outbound_jobs",
-          "columnsFrom": ["workspace_id", "job_id"],
-          "columnsTo": ["workspace_id", "id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_usage_ws_id": {
-          "name": "outbound_usage_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_usage_job": {
-          "name": "outbound_usage_job",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "job_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_usage_kind": {
-          "name": "outbound_usage_kind",
-          "value": "\"outbound_usage_events\".\"kind\" in ('generation','validation')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.outbound_validations": {
-      "name": "outbound_validations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "prospect_id": {
-          "name": "prospect_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "draft_id": {
-          "name": "draft_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "context_id": {
-          "name": "context_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slot": {
-          "name": "slot",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revision_id": {
-          "name": "revision_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "identity_digest": {
-          "name": "identity_digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "identity": {
-          "name": "identity",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cycle": {
-          "name": "cycle",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "result": {
-          "name": "result",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "outbound_validations_workspace_id_identity_workspaces_id_fk": {
-          "name": "outbound_validations_workspace_id_identity_workspaces_id_fk",
-          "tableFrom": "outbound_validations",
-          "tableTo": "identity_workspaces",
-          "columnsFrom": ["workspace_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_validations_actor_id_users_id_fk": {
-          "name": "outbound_validations_actor_id_users_id_fk",
-          "tableFrom": "outbound_validations",
-          "tableTo": "users",
-          "columnsFrom": ["actor_id"],
-          "columnsTo": ["id"],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "outbound_validations_workspace_id_draft_id_slot_revision_id_outbound_message_revisions_workspace_id_draft_id_slot_id_fk": {
-          "name": "outbound_validations_workspace_id_draft_id_slot_revision_id_outbound_message_revisions_workspace_id_draft_id_slot_id_fk",
-          "tableFrom": "outbound_validations",
-          "tableTo": "outbound_message_revisions",
-          "columnsFrom": ["workspace_id", "draft_id", "slot", "revision_id"],
-          "columnsTo": ["workspace_id", "draft_id", "slot", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "outbound_validations_workspace_id_prospect_id_draft_id_outbound_draft_sets_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_validations_workspace_id_prospect_id_draft_id_outbound_draft_sets_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_validations",
-          "tableTo": "outbound_draft_sets",
-          "columnsFrom": ["workspace_id", "prospect_id", "draft_id"],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "outbound_validations_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk": {
-          "name": "outbound_validations_workspace_id_prospect_id_context_id_outbound_contexts_workspace_id_prospect_id_id_fk",
-          "tableFrom": "outbound_validations",
-          "tableTo": "outbound_contexts",
-          "columnsFrom": ["workspace_id", "prospect_id", "context_id"],
-          "columnsTo": ["workspace_id", "prospect_id", "id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "outbound_validations_ws_id": {
-          "name": "outbound_validations_ws_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "id"]
-        },
-        "outbound_validation_exact_text": {
-          "name": "outbound_validation_exact_text",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "draft_id",
-            "slot",
-            "revision_id",
-            "context_id",
-            "id"
-          ]
-        },
-        "outbound_validations_context_id": {
-          "name": "outbound_validations_context_id",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "context_id", "id"]
-        },
-        "outbound_validation_identity": {
-          "name": "outbound_validation_identity",
-          "nullsNotDistinct": false,
-          "columns": ["workspace_id", "identity_digest"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "outbound_validation_text_scope": {
-          "name": "outbound_validation_text_scope",
-          "value": "(\"outbound_validations\".\"draft_id\" is null and \"outbound_validations\".\"slot\" is null and \"outbound_validations\".\"revision_id\" is null) or (\"outbound_validations\".\"draft_id\" is not null and \"outbound_validations\".\"slot\" is not null and \"outbound_validations\".\"revision_id\" is not null)"
-        },
-        "outbound_validation_status": {
-          "name": "outbound_validation_status",
-          "value": "\"outbound_validations\".\"status\" in ('pending','pass','block','unavailable')"
         }
       },
       "isRLSEnabled": false

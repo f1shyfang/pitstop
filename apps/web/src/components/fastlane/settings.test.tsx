@@ -96,20 +96,20 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("MVP settings deferrals", () => {
+describe("MVP settings", () => {
   it("omits deferred settings from navigation", () => {
     const keys = settingsGroups.flatMap((group) =>
       group.items.map((item) => item[2]),
     );
     expect(keys).toContain("account");
     expect(keys).toContain("workspaces");
-    expect(keys).not.toContain("members");
+    expect(keys).toContain("members");
     expect(keys).not.toContain("activity");
     expect(keys).not.toContain("billing");
     expect(keys).not.toContain("api");
   });
 
-  it.each(["members", "activity", "billing", "api"])(
+  it.each(["activity", "billing", "api"])(
     "renders a static %s notice without mounting deferred data hooks",
     (slug) => {
       render(
@@ -131,6 +131,24 @@ describe("MVP settings deferrals", () => {
       expect(boundaries.apiEntitlement).not.toHaveBeenCalled();
     },
   );
+
+  it("mounts the real workspace member controls on the Members settings page", () => {
+    render(
+      <Settings
+        path="/settings/members"
+        dark={false}
+        setDark={vi.fn()}
+        notify={vi.fn()}
+      />,
+    );
+
+    expect(boundaries.members.mock.calls[0]?.[0]).toEqual({
+      notify: expect.any(Function),
+    });
+    expect(
+      screen.queryByText("This feature is unavailable during the pilot."),
+    ).toBeNull();
+  });
 
   it("keeps Account to actor display and sign-out while deferring administration", () => {
     render(

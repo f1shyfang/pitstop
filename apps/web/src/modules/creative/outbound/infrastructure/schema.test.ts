@@ -174,7 +174,7 @@ describe("outbound candidate schema integrity", () => {
   it("includes SQL-only immutable identity/epoch and mode-slot backstops in the canonical additive migration", async () => {
     const sql = await readFile(
       new URL(
-        "../../../../../drizzle/0023_linkedin_outbound.sql",
+        "../../../../../drizzle/0024_linkedin_outbound.sql",
         import.meta.url,
       ),
       "utf8",

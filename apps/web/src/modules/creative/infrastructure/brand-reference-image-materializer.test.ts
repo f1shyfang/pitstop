@@ -9,6 +9,10 @@ import {
   PINNED_BRAND_REFERENCE_MODEL_KEY,
   PINNED_BRAND_REFERENCE_MODEL_VERSION,
 } from "./providers/brand-image-reference";
+import {
+  OPENAI_BRAND_IMAGE_MODEL_KEY,
+  OPENAI_BRAND_IMAGE_MODEL_VERSION,
+} from "./providers/openai-brand-image-reference";
 import { ReplicateGenerationProvider } from "./providers/replicate-provider";
 
 vi.mock("server-only", () => ({}));
@@ -20,9 +24,12 @@ const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE2kAAAAASUVORK5CYII=",
   "base64",
 );
-function fixture() {
+function fixture(
+  model = PINNED_BRAND_REFERENCE_MODEL_KEY,
+  capabilityVersion = PINNED_BRAND_REFERENCE_MODEL_VERSION,
+) {
   const snapshot = {
-    model: PINNED_BRAND_REFERENCE_MODEL_KEY,
+    model,
     modeKey: "ai:image",
     references: {
       media: [],
@@ -71,7 +78,7 @@ function fixture() {
               input_hash: "a".repeat(64),
               input_snapshot: snapshot,
               operation: "image",
-              capability_version: PINNED_BRAND_REFERENCE_MODEL_VERSION,
+              capability_version: capabilityVersion,
             },
           ]
         : [];
@@ -125,6 +132,33 @@ function fixture() {
 }
 afterEach(() => vi.unstubAllEnvs());
 describe("worker-only captured Brand image materialization", () => {
+  it("materializes an authorized captured image for the exact OpenAI contract", async () => {
+    const f = fixture(
+      OPENAI_BRAND_IMAGE_MODEL_KEY,
+      OPENAI_BRAND_IMAGE_MODEL_VERSION,
+    );
+    expect(
+      f.materializer.canPrepare({
+        workspaceId,
+        operation: "image",
+        model: OPENAI_BRAND_IMAGE_MODEL_KEY,
+        modeKey: "ai:image",
+        capabilityVersion: OPENAI_BRAND_IMAGE_MODEL_VERSION,
+        sources: f.snapshot.references,
+      }),
+    ).toBe(true);
+    await expect(f.materializer.materialize(f.command)).resolves.toMatchObject({
+      referenceImage: { assetId, version: "2", mime: "image/png" },
+    });
+    expect(f.readImmutable).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a changed OpenAI contract before reading private bytes", async () => {
+    const f = fixture(OPENAI_BRAND_IMAGE_MODEL_KEY, "unreviewed-contract");
+    await expect(f.materializer.materialize(f.command)).rejects.toThrow();
+    expect(f.readImmutable).not.toHaveBeenCalled();
+  });
+
   it("materializes the version-8 asset IDs produced by idempotent uploads", async () => {
     const f = fixture();
     const uploadedId = deriveStableMediaUploadId(workspaceId, actorId, assetId);

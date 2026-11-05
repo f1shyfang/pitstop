@@ -380,38 +380,58 @@ describe("workspace-backed Intelligence clients", () => {
     },
   );
 
-  it("blocks direct form submission while a competitor reload is pending", async () => {
-    renderClient(<CompetitorClient notify={vi.fn()} />);
-    await screen.findByText("No competitors yet");
-    fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
-    fireEvent.change(screen.getByLabelText("Name"), {
-      target: { value: "Must not save during refresh" },
-    });
+  it.each([0, 50])(
+    "blocks direct form submission while a competitor reload is pending (bootstrap %ims)",
+    async (latency) => {
+      bootstrapDelay = latency;
+      renderClient(<CompetitorClient notify={vi.fn()} />);
+      // A pre-bootstrap rejected read also renders the empty list. Wait for the
+      // authenticated initial read, otherwise its reload can close this form.
+      await waitFor(() => {
+        expect(screen.getByTestId("workspace-status").textContent).toBe(
+          "ready",
+        );
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByText("Loading competitors…")).toBeNull();
+        expect(screen.getByText("No competitors yet")).toBeTruthy();
+        expect(
+          (screen.getByRole("button", { name: /^Add$/ }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(false);
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
+      fireEvent.change(screen.getByLabelText("Name"), {
+        target: { value: "Must not save during refresh" },
+      });
 
-    holdNextCompetitorRead = "success";
-    act(() =>
-      window.dispatchEvent(new Event("intelligence:competitors-changed")),
-    );
-    await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Add competitor",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-    const form = screen.getByRole("dialog").querySelector("form");
-    expect(form).not.toBeNull();
-    if (form) fireEvent.submit(form);
-    expect(
-      calls.some(
-        (call) => call.method === "POST" && call.path.endsWith("/competitors"),
-      ),
-    ).toBe(false);
-
-    await act(async () => releaseHeldCompetitorRead?.());
-    await screen.findByText("No competitors yet");
-  });
+      holdNextCompetitorRead = "success";
+      act(() =>
+        window.dispatchEvent(new Event("intelligence:competitors-changed")),
+      );
+      try {
+        await waitFor(() => expect(releaseHeldCompetitorRead).toBeTruthy());
+        expect(
+          (
+            screen.getByRole("button", {
+              name: "Add competitor",
+            }) as HTMLButtonElement
+          ).disabled,
+        ).toBe(true);
+        const form = screen.getByRole("dialog").querySelector("form");
+        expect(form).not.toBeNull();
+        if (form) fireEvent.submit(form);
+        expect(
+          calls.some(
+            (call) =>
+              call.method === "POST" && call.path.endsWith("/competitors"),
+          ),
+        ).toBe(false);
+      } finally {
+        await act(async () => releaseHeldCompetitorRead?.());
+      }
+      await screen.findByText("No competitors yet");
+    },
+  );
 
   it("shows persisted Radar count/status and queues refresh only when capabilities allow it", async () => {
     competitors.set("workspace-a", [

@@ -151,6 +151,61 @@ export type PilotReservationReceipt = Readonly<{
   intentHash: string;
 }>;
 
+declare const preparedResearchBrand: unique symbol;
+/** A locator view only; Billing privately verifies token identity and transaction lifetime. */
+export type PilotPreparedResearchReservation = Readonly<{
+  [preparedResearchBrand]: true;
+  reservationId: string;
+  grantId: string;
+  workspaceId: string;
+  operationId: string;
+  jobId: string;
+  policyHash: string;
+  intentHash: string;
+}>;
+export type PilotResearchReservationInput = Readonly<{
+  operationId: string;
+  jobId: string;
+  idempotencyKey: string;
+  canonicalIntent: string;
+}>;
+export type PilotResearchPreparation =
+  | Readonly<{ kind: "replay"; receipt: PilotReservationReceipt }>
+  | Readonly<{ kind: "prepared"; prepared: PilotPreparedResearchReservation }>;
+export interface PilotResearchAdmissionScope {
+  prepareInTransaction(
+    tx: AppTx,
+    owner: WorkspaceContext,
+    input: PilotResearchReservationInput,
+  ): Promise<PilotResearchPreparation>;
+  commitInTransaction(
+    tx: AppTx,
+    owner: WorkspaceContext,
+    prepared: PilotPreparedResearchReservation,
+  ): Promise<PilotReservationReceipt>;
+}
+export interface PilotResearchTerminalScope {
+  settleInTransaction(
+    tx: AppTx,
+    capability: ServiceCapability,
+    command: PilotEvidenceSettlementCommand,
+  ): Promise<PilotSettlementReceipt>;
+}
+/** Internal research integration. Never binds itself into the default public runtime. */
+export interface PilotResearchPorts {
+  withAdmissionInTransaction<T>(
+    tx: AppTx,
+    owner: WorkspaceContext,
+    run: (scope: PilotResearchAdmissionScope) => Promise<T>,
+  ): Promise<T>;
+  withTerminalInTransaction<T>(
+    tx: AppTx,
+    capability: ServiceCapability,
+    locator: Readonly<{ reservationId: string; producerOperationId: string }>,
+    run: (scope: PilotResearchTerminalScope) => Promise<T>,
+  ): Promise<T>;
+}
+
 export type PilotEvidenceSettlementCommand = Readonly<{
   reservationId: string;
   producerOperationId: string;

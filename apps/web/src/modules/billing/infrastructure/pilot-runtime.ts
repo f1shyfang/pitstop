@@ -8,9 +8,11 @@ import type {
   PilotOwnerCapacityRegistry,
   PilotPorts,
   PilotProducerEvidenceRegistry,
+  PilotResearchPorts,
 } from "../application/pilot-ports";
 import type { BillingPilotStorageQuota } from "../application/pilot-storage-quota";
 import {
+  createPilotResearchRepositoryPorts,
   grantPilotWorkspaceInTransaction,
   readPilotDecisionInTransaction,
   readPilotUsageInTransaction,
@@ -104,4 +106,11 @@ export function withIntelligencePilotOwnerCapacityInTransaction<T>(
   run: (ports: PilotFirstOwnerCapacityPorts) => Promise<T>,
 ): Promise<T> {
   return withPilotFirstOwnerCapacityInTransaction(tx, current, run);
+}
+
+/** Deliberately separate from default PilotPorts; composition must bind a real verifier. */
+export function createPilotResearchRuntime(
+  verifiers: Partial<PilotProducerEvidenceRegistry> = {},
+): PilotResearchPorts {
+  return createPilotResearchRepositoryPorts(verifiers);
 }
