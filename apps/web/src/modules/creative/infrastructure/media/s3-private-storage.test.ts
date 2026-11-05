@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -38,6 +38,7 @@ function setup(provider: "s3" | "r2" = "s3") {
     sha256: "checksum",
   };
   let objectLength = bytes.length;
+  let objectContentType = "application/octet-stream";
   let versionEntries: Array<{
     Key: string;
     VersionId: string;
@@ -85,13 +86,22 @@ function setup(provider: "s3" | "r2" = "s3") {
           });
         return {
           ContentLength: objectLength,
+          ContentType: objectContentType,
+          ETag: '"r2-object-etag"',
           Metadata: objectMetadata,
           ...(provider === "s3" ? { VersionId: "v1" } : {}),
         };
       }
       if (command instanceof GetObjectCommand) {
         const input = command.input as { Range?: string };
-        if (!input.Range) return { Body: stream(bytes) };
+        if (!input.Range)
+          return {
+            Body: stream(bytes),
+            ContentLength: objectLength,
+            ContentType: objectContentType,
+            ETag: '"r2-object-etag"',
+            Metadata: objectMetadata,
+          };
         const match = /^bytes=(\d+)-(\d+)$/.exec(input.Range)!;
         const start = Number(match[1]);
         const end = Number(match[2]);
@@ -116,6 +126,8 @@ function setup(provider: "s3" | "r2" = "s3") {
         });
         objectMetadata = (command.input as { Metadata: Record<string, string> })
           .Metadata;
+        objectContentType = (command.input as { ContentType: string })
+          .ContentType;
         objectLength = Number(
           (command.input as { ContentLength: number }).ContentLength,
         );
@@ -605,6 +617,72 @@ describe.each(["s3", "r2"] as const)(
 );
 
 describe("R2 private multipart storage", () => {
+  it("authenticates generated output claims and verifies the stored bytes and metadata", async () => {
+    const { storage, send } = setup("r2");
+    const checksumSha256 = createHash("sha256").update(bytes).digest("hex");
+    const jobId = "job_01";
+    const writeAttemptKey = "attempt_01";
+    const identity = createHmac("sha256", "s".repeat(32))
+      .update(JSON.stringify([workspaceId, jobId, writeAttemptKey]))
+      .digest("hex");
+    const objectKey = `creative/private/${workspaceId}/generated-output/${identity}`;
+    const claim = {
+      purpose: "generated-output",
+      workspaceId,
+      jobId,
+      writeAttemptKey,
+      key: objectKey,
+      mime: "image/png",
+      byteSize: bytes.byteLength,
+      checksumSha256,
+      requestId: "put-request-1",
+    };
+    const payload = Buffer.from(JSON.stringify(claim)).toString("base64url");
+    const signature = createHmac("sha256", "s".repeat(32))
+      .update(payload)
+      .digest("base64url");
+    const objectVersion = `${payload}.${signature}`;
+    await send(
+      new PutObjectCommand({
+        Bucket: "private-bucket",
+        Key: objectKey,
+        Body: bytes,
+        ContentLength: bytes.byteLength,
+        ContentType: "image/png",
+        Metadata: {
+          workspace: workspaceId,
+          job: jobId,
+          attempt: writeAttemptKey,
+          sha256: checksumSha256,
+        },
+      }),
+    );
+
+    await expect(
+      storage.readImmutable({
+        workspaceId,
+        objectKey,
+        objectVersion,
+        maxBytes: 100,
+      }),
+    ).resolves.toEqual(bytes);
+    await expect(
+      storage.remove({ workspaceId, objectKey, objectVersion }),
+    ).rejects.toThrow("fenced generation storage adapter");
+    const get = send.mock.calls.find(
+      ([command]) => command instanceof GetObjectCommand,
+    )?.[0] as GetObjectCommand;
+    expect(get.input.IfMatch).toBe('"r2-object-etag"');
+    await expect(
+      storage.readImmutable({
+        workspaceId,
+        objectKey,
+        objectVersion: `${payload}.${"x".repeat(signature.length)}`,
+        maxBytes: 100,
+      }),
+    ).rejects.toThrow("authenticated generated output identity");
+  });
+
   it("verifies multipart bytes, recovers completion, and deletes unversioned objects", async () => {
     const { storage, send, setCompleteUnknown } = setup("r2");
     const upload = await session(storage);
