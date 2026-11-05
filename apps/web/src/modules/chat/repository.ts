@@ -26,6 +26,24 @@ const serialize = (row: Row): SavedChat => ({
 });
 export function createChatRepository(db: ChatDatabase) {
   return {
+    async status(scope: ChatScope, id: string) {
+      const [row] = await db
+        .select({
+          version: conversations.version,
+          activeUntil: conversations.activeUntil,
+          hasLibrary: sql<boolean>`jsonb_path_exists(${conversations.messages}, '$[*].parts[*] ? (@.type == "data-library")')`,
+        })
+        .from(conversations)
+        .where(scoped(scope, id))
+        .limit(1);
+      return row
+        ? {
+            version: row.version,
+            hasLibrary: row.hasLibrary,
+            busy: !!row.activeUntil && row.activeUntil.getTime() > Date.now(),
+          }
+        : undefined;
+    },
     async list(scope: ChatScope) {
       const rows = await db
         .select({

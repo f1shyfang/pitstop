@@ -1,0 +1,9 @@
+[
+  {
+    "posts": "233",
+    "embeddings": "233",
+    "tables_without_rls": "0",
+    "anon_access": "0",
+    "auth_access": "0"
+  }
+]

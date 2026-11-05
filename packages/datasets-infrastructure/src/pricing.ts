@@ -21,7 +21,7 @@ const fingerprints = {
     "25f51598b7bed6df5f08873fa8a1ec5b9871f73703a1689faea1c245adc72cdd",
   embeddingLimits:
     "f4fbadf7b45adfc4577e720f55b1c2cb432a89bfe20ffcc141b0a6c8fa57a3a5",
-  modifiers: "c0f87228b3d2a59fa6386fd4c93948aec1300792e627ff7031a011a37d36b551",
+  modifiers: "1e870519184c1bd5fb1d684a22fb802534d293aa23d9936735f0b3c13bae361f",
 };
 const digest = (text: string) =>
   createHash("sha256").update(text).digest("hex");

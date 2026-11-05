@@ -21,6 +21,21 @@ const postgres = require('postgres');
 const { chromium, expect } = require('@playwright/test');
 const { loadAppEnvironment } = await import(pathToFileURL(path.join(toolsDir, 'scripts/env.mjs')).href);
 
+// Preserve the installed Playwright defaults: Chromium does not promise to merge
+// repeated feature switches. Fail closed if the reviewed bundle layout changes.
+async function recoveryChromiumArgs() {
+  const bundle = await readFile(path.join(path.dirname(require.resolve('playwright-core/package.json')), 'lib/coreBundle.js'), 'utf8');
+  const marker = '"packages/playwright-core/src/server/chromium/chromiumSwitches.ts"() {';
+  const section = bundle.split(marker);
+  if (section.length !== 2) throw new Error('Unrecognized Playwright Chromium switches module.');
+  const match = section[1].match(/^\s*"use strict";\s*disabledFeatures = \[([\s\S]*?)\]\.filter\(Boolean\);/);
+  if (!match) throw new Error('Unrecognized Playwright disabled features.');
+  const literal = match[1].split('\n').filter(line => !line.trim().startsWith('//')).join('\n');
+  const defaults = JSON.parse(`[${literal}]`);
+  if (!Array.isArray(defaults) || defaults.length < 1 || defaults.some(value => typeof value !== 'string' || !/^[A-Za-z0-9]+$/.test(value))) throw new Error('Invalid Playwright disabled features.');
+  return [`--disable-features=${[...new Set([...defaults, 'WebUIOmniboxPopup', 'WebUIOmniboxAimPopup'])].join(',')}`];
+}
+
 const evidence = path.dirname(runPath);
 const run = { status: 'failed', stages: [], requests: [], actions: [], cleanup: { clerk: 'pending', local: 'pending' }, emptyInventoryOnly: true, historicalComposition: 'disclosed f7234fd22a49b04c0d1dac0c5101845afeca6333 fixture' };
 let state, clerk, browser, context, page, fixturePath, fixtureClaimed = false, fixtureConflict = false, signedIn = false;
@@ -29,6 +44,158 @@ let mutationUnknown = false, lifecycleUnknown = false, fixtureProvisioningUnknow
 let failureStage = 'preflight';
 const requestLedger = new WeakMap();
 const trackedTasks = new Set();
+const taskKinds = new WeakMap();
+const diagnosticErrors = new WeakMap();
+const DIAGNOSTIC_CODES = new Set([
+  'ASSERTION_FAILED', 'STOP_PROOF_PRECONDITION', 'FREEZE_PROBE_FAILED',
+  'FREEZE_SURFACE_MISMATCH', 'FREEZE_NAVIGATION_FAILED', 'FREEZE_NOT_QUIET',
+  'FREEZE_OBSERVER_DRAIN_FAILED', 'FREEZE_STICKY_UNKNOWN', 'SURFACE_OBSERVER_START_FAILED', 'SURFACE_FREEZE_FAILED',
+]);
+function diagnosticError(code) {
+  const error = new Error('Verification gate failed.');
+  diagnosticErrors.set(error, DIAGNOSTIC_CODES.has(code) ? code : 'ASSERTION_FAILED');
+  return error;
+}
+function markMutationUnknown(code, entry = null, ownedPageEvent = null) {
+  mutationUnknown = true;
+  const allowed = new Set(['LEDGER_PERSIST_FAILED', 'LEDGER_PERSIST_ENOSPC', 'LEDGER_PERSIST_EEXIST', 'LEDGER_PERSIST_EACCES', 'LEDGER_PERSIST_EIO', 'LEDGER_PERSIST_ENOENT', 'MUTATION_5XX', 'DRAIN_TASKS_PENDING', 'DRAIN_UNRESOLVED_MUTATION', 'UNEXPECTED_PAGE_EVENT', 'UNEXPECTED_WORKER_EVENT', 'MUTATION_WHILE_FROZEN', 'INVALID_BOOTSTRAP_INTENT', 'INVALID_OPERATION_INTENT', 'FINISH_WITHOUT_RESPONSE', 'RESPONSE_LOOKUP_FAILED', 'TRANSPORT_FAILURE', 'CONTEXT_CLOSE_FAILED', 'BROWSER_CLOSE_FAILED', 'SURFACE_OBSERVER_LOST', 'UNSUPPORTED_TARGET', 'TARGET_OWNERSHIP_AMBIGUOUS', 'TARGET_TRACKING_GAP', 'SURFACE_TRACKING_OVERFLOW', 'WORKER_WHILE_FROZEN', 'WORKER_TRACKING_GAP', 'SURFACE_INVENTORY_MISMATCH']);
+  const reasons = run.mutationUnknownReasons ||= [];
+  if (reasons.length >= 32) { run.additionalUnknownReasonCount = (run.additionalUnknownReasonCount || 0) + 1; return; }
+  reasons.push({ code: allowed.has(code) ? code : 'UNCLASSIFIED_UNKNOWN', stage: failureStage, requestIndex: entry ? run.requests.indexOf(entry) : null, ...(typeof ownedPageEvent === 'boolean' ? { eventWasOwnedPage: ownedPageEvent } : {}) });
+}
+function freezeProbe(phase) {
+  const probes = run.freezeDiagnostics ||= [];
+  const probe = { phase, frozen, mutationUnknown, fixtureProvisioningUnknown, lifecycleUnknown, pendingTaskCount: trackedTasks.size, pendingTaskKinds: [...trackedTasks].map(task => taskKinds.get(task) || 'unspecified').slice(0, 32), unresolvedRequestIndexes: run.requests.flatMap((entry, index) => requestResolved(entry) ? [] : [index]).slice(0, 32), blockingRequestIndexes: run.requests.flatMap((entry, index) => requestResolved(entry) || unobservedBootstrap(entry) ? [] : [index]).slice(0, 32) };
+  if (probes.length < 24) probes.push(probe);
+  try {
+    const contexts = browser.contexts(); const pages = context.pages();
+    probe.browserConnected = browser.isConnected();
+    probe.contextCount = contexts.length; probe.soleContextIsOwned = contexts.length === 1 && contexts[0] === context;
+    probe.pageCount = pages.length; probe.solePageIsOwned = pages.length === 1 && pages[0] === page;
+    probe.pageClosed = page.isClosed(); probe.pageIsAboutBlank = page.url() === 'about:blank';
+    probe.dedicatedWorkerCount = page.workers().length; probe.serviceWorkerCount = context.serviceWorkers().length;
+    probe.surfaceObserverStarted = workerObservation.startedBeforeNavigation; probe.surfaceObserverHealthy = workerObservation.healthy; probe.unsupportedTargetsSeen = workerObservation.unsupportedTargetsSeen;
+    probe.completed = true;
+    return probe;
+  } catch {
+    probe.completed = false;
+    throw diagnosticError('FREEZE_PROBE_FAILED');
+  }
+}
+// Dedicated and nested workers are observed through two independent lifetime
+// inventories. CDP catches shared/service/unknown targets that Playwright's
+// context mutation events do not cover. IDs stay in memory; evidence uses indices.
+let browserCdp, pageCdp, ownedContextId, ownedPageTargetId, observerClosingAllowed = false;
+const workerRecords = new WeakMap(), targetRecords = new Map();
+const workerObservation = { protocol: 'owned-dedicated-workers-v1', startedBeforeNavigation: false, healthy: true, observerLosses: 0, unsupportedTargetsSeen: 0, workers: [], targets: [] };
+run.workerObservation = workerObservation;
+const TARGET_FILTER = [{ type: 'browser', exclude: true }, { type: 'tab', exclude: true }, {}];
+function surfaceLost() {
+  workerObservation.healthy = false; workerObservation.observerLosses++;
+  markMutationUnknown('SURFACE_OBSERVER_LOST');
+}
+function unsupportedSurface(code = 'UNSUPPORTED_TARGET') {
+  workerObservation.unsupportedTargetsSeen++;
+  markMutationUnknown(code);
+}
+function observeDedicatedWorker(worker) {
+  if (workerRecords.has(worker)) { markMutationUnknown('WORKER_TRACKING_GAP'); return; }
+  if (workerObservation.workers.length >= 256) { markMutationUnknown('SURFACE_TRACKING_OVERFLOW'); return; }
+  const record = { index: workerObservation.workers.length, closed: false };
+  workerRecords.set(worker, record); workerObservation.workers.push(record);
+  if (!workerObservation.startedBeforeNavigation) markMutationUnknown('WORKER_TRACKING_GAP');
+  if (frozen) markMutationUnknown('WORKER_WHILE_FROZEN');
+  worker.on('close', () => { record.closed = true; });
+}
+function observeTarget(info, baseline = false, fromChange = false) {
+  if (!info || typeof info.targetId !== 'string') { surfaceLost(); return; }
+  let record = targetRecords.get(info.targetId);
+  const supportedType = ['page', 'iframe', 'worker'].includes(info.type);
+  const type = supportedType || ['shared_worker', 'service_worker'].includes(info.type) ? info.type : 'unsupported';
+  if (!record) {
+    if (fromChange && workerObservation.startedBeforeNavigation) markMutationUnknown('TARGET_TRACKING_GAP');
+    if (targetRecords.size >= 512) { markMutationUnknown('SURFACE_TRACKING_OVERFLOW'); return; }
+    record = { index: targetRecords.size, type, closed: false, owned: info.browserContextId === ownedContextId };
+    targetRecords.set(info.targetId, record); workerObservation.targets.push(record);
+    if (frozen && type !== 'page') markMutationUnknown('WORKER_WHILE_FROZEN');
+  } else if (record.closed || record.type !== type) {
+    markMutationUnknown('TARGET_TRACKING_GAP');
+  }
+  if (!supportedType) {
+    if (!record.unsupported) { record.unsupported = true; unsupportedSurface(); }
+  } else if (!record.owned || (type === 'page' && info.targetId !== ownedPageTargetId) || info.subtype) {
+    if (!record.ownershipRejected) { record.ownershipRejected = true; unsupportedSurface('TARGET_OWNERSHIP_AMBIGUOUS'); }
+  }
+  if (baseline && type !== 'page') markMutationUnknown('TARGET_TRACKING_GAP');
+}
+function observeTargetClosed(targetId) {
+  const record = targetRecords.get(targetId);
+  if (!record) { if (!observerClosingAllowed) markMutationUnknown('TARGET_TRACKING_GAP'); return; }
+  record.closed = true;
+  if (targetId === ownedPageTargetId && !observerClosingAllowed) surfaceLost();
+}
+async function startSurfaceObserver() {
+  browser.on('disconnected', () => { if (!observerClosingAllowed) surfaceLost(); });
+  context.on('close', () => { if (!observerClosingAllowed) surfaceLost(); });
+  context.on('serviceworker', () => unsupportedSurface());
+  try {
+    requireFact(page.url() === 'about:blank' && run.requests.length === 0 && page.workers().length === 0 && context.serviceWorkers().length === 0, 'Observer must start before navigation.');
+    pageCdp = await bounded(context.newCDPSession(page));
+    // This installed Playwright runtime emits CDPSession "close", not the
+    // historical "Disconnected" event (verified in its local client source).
+    pageCdp.on('close', () => { if (!observerClosingAllowed) surfaceLost(); });
+    const { targetInfo } = await bounded(pageCdp.send('Target.getTargetInfo'));
+    requireFact(targetInfo.type === 'page' && typeof targetInfo.browserContextId === 'string' && targetInfo.browserContextId && typeof targetInfo.targetId === 'string', 'Owned page target identity unavailable.');
+    ownedContextId = targetInfo.browserContextId; ownedPageTargetId = targetInfo.targetId;
+    browserCdp = await bounded(browser.newBrowserCDPSession());
+    browserCdp.on('close', () => { if (!observerClosingAllowed) surfaceLost(); });
+    browserCdp.on('Target.targetCreated', ({ targetInfo }) => observeTarget(targetInfo));
+    browserCdp.on('Target.targetInfoChanged', ({ targetInfo }) => observeTarget(targetInfo, false, true));
+    browserCdp.on('Target.targetDestroyed', ({ targetId }) => observeTargetClosed(targetId));
+    browserCdp.on('Target.targetCrashed', () => surfaceLost());
+    await bounded(browserCdp.send('Target.setDiscoverTargets', { discover: true, filter: TARGET_FILTER }));
+    const { targetInfos } = await bounded(browserCdp.send('Target.getTargets', { filter: TARGET_FILTER }));
+    for (const info of targetInfos) observeTarget(info, true);
+    requireFact(targetInfos.length === 1 && targetInfos[0].targetId === ownedPageTargetId && workerObservation.healthy && !mutationUnknown, 'Unexpected baseline browser execution surface.');
+    workerObservation.startedBeforeNavigation = true;
+  } catch {
+    surfaceLost(); throw diagnosticError('SURFACE_OBSERVER_START_FAILED');
+  }
+}
+function surfaceProof(snapshot) {
+  const targets = workerObservation.targets;
+  const dedicated = targets.filter(t => t.type === 'worker');
+  const currentIds = new Set(snapshot.map(info => info.targetId));
+  const liveIds = [...targetRecords].filter(([, record]) => !record.closed).map(([id]) => id);
+  const inventoryMatch = currentIds.size === liveIds.length && liveIds.every(id => currentIds.has(id));
+  return { protocol: workerObservation.protocol, startedBeforeNavigation: workerObservation.startedBeforeNavigation, discoveryHealthy: workerObservation.healthy, observerLosses: workerObservation.observerLosses, unsupportedTargetsSeen: workerObservation.unsupportedTargetsSeen, workersSeen: workerObservation.workers.length, workersClosed: workerObservation.workers.filter(w => w.closed).length, dedicatedTargetsSeen: dedicated.length, dedicatedTargetsClosed: dedicated.filter(t => t.closed).length, livePageWorkers: page.workers().length, liveServiceWorkers: context.serviceWorkers().length, liveDedicatedTargets: snapshot.filter(t => t.type === 'worker').length, liveSharedServiceTargets: snapshot.filter(t => ['shared_worker', 'service_worker'].includes(t.type)).length, liveIframeTargets: snapshot.filter(t => t.type === 'iframe').length, inventoryMatch };
+}
+function surfaceProofComplete(proof) {
+  return proof.startedBeforeNavigation && proof.discoveryHealthy && proof.observerLosses === 0 && proof.unsupportedTargetsSeen === 0 && proof.workersSeen === proof.workersClosed && proof.workersSeen === proof.dedicatedTargetsSeen && proof.dedicatedTargetsSeen === proof.dedicatedTargetsClosed && proof.livePageWorkers === 0 && proof.liveServiceWorkers === 0 && proof.liveDedicatedTargets === 0 && proof.liveSharedServiceTargets === 0 && proof.liveIframeTargets === 0 && proof.inventoryMatch;
+}
+async function attestFrozenSurfaces() {
+  const deadline = Date.now() + 10_000;
+  try {
+    while (Date.now() < deadline) {
+      const { targetInfos } = await bounded(browserCdp.send('Target.getTargets', { filter: TARGET_FILTER }), 5000);
+      // Snapshot discovery supplements the lifetime observer; it cannot erase a
+      // previously observed unsupported target or substitute for a missing event.
+      for (const info of targetInfos) {
+        if (!targetRecords.has(info.targetId)) markMutationUnknown('TARGET_TRACKING_GAP');
+        observeTarget(info);
+      }
+      const proof = surfaceProof(targetInfos); run.lastSurfaceProof = proof;
+      if (!workerObservation.healthy || workerObservation.unsupportedTargetsSeen || mutationUnknown) throw diagnosticError('SURFACE_FREEZE_FAILED');
+      if (surfaceProofComplete(proof)) return proof;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    markMutationUnknown('SURFACE_INVENTORY_MISMATCH');
+    throw diagnosticError('SURFACE_FREEZE_FAILED');
+  } catch (error) {
+    if (diagnosticErrors.get(error) !== 'SURFACE_FREEZE_FAILED') surfaceLost();
+    throw diagnosticError('SURFACE_FREEZE_FAILED');
+  }
+}
 let recoveryWrite = Promise.resolve();
 let frozen = false, stoppedPhase = null;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -45,9 +212,9 @@ async function privateJson(file, value, exclusive = false) {
   await chmod(temp, 0o600); await rename(temp, file); await chmod(file, 0o600);
   const dir = await open(path.dirname(file), 'r'); try { await dir.sync(); } finally { await dir.close(); }
 }
-function track(promise) { const task = Promise.resolve(promise).then(value => ({ ok: true, value }), error => ({ ok: false, error })); trackedTasks.add(task); task.finally(() => trackedTasks.delete(task)); return task; }
+function track(promise, kind = 'unspecified') { const task = Promise.resolve(promise).then(value => ({ ok: true, value }), error => ({ ok: false, error })); trackedTasks.add(task); taskKinds.set(task, ['bounded-operation', 'ledger-write', 'request-response', 'response-wait'].includes(kind) ? kind : 'unspecified'); task.finally(() => trackedTasks.delete(task)); return task; }
 async function bounded(promise, timeoutMs = 30_000) {
-  const observed = track(promise); let timer;
+  const observed = track(promise, 'bounded-operation'); let timer;
   try {
     const result = await Promise.race([observed, new Promise(resolve => { timer = setTimeout(() => resolve({ ok: false, error: new Error('Bounded operation timed out.') }), timeoutMs); })]);
     if (!result.ok) throw result.error;
@@ -57,8 +224,8 @@ async function bounded(promise, timeoutMs = 30_000) {
 function persistRequestLedger() {
   // Serialize writes so a newly observed request cannot overwrite an older
   // unresolved intent or race another atomic rename.
-  recoveryWrite = recoveryWrite.then(() => privateJson(path.join(evidence, 'clerk-fixture-recovery.json'), { ...actor, requests: run.requests.map(r => ({ ...r })), lifecycleUnknown })).catch(() => { mutationUnknown = true; });
-  track(recoveryWrite);
+  recoveryWrite = recoveryWrite.then(() => privateJson(path.join(evidence, 'clerk-fixture-recovery.json'), { ...actor, requests: run.requests.map(r => ({ ...r })), lifecycleUnknown })).catch(error => { markMutationUnknown(['ENOSPC', 'EEXIST', 'EACCES', 'EIO', 'ENOENT'].includes(error?.code) ? `LEDGER_PERSIST_${error.code}` : 'LEDGER_PERSIST_FAILED'); });
+  track(recoveryWrite, 'ledger-write');
 }
 function bootstrapCommitObserved(entry) {
   return entry.method === 'POST' && entry.path === '/api/identity/bootstrap' && entry.status === 200 && entry.serverOutcome === 'committed-before-response';
@@ -72,7 +239,7 @@ function observeMutationResponse(entry, status) {
     entry.serverOutcome = 'committed-before-response';
     entry.state = 'settled';
   } else if (status >= 500) {
-    entry.serverOutcome = 'unknown'; entry.state = 'unknown'; mutationUnknown = true;
+    entry.serverOutcome = 'unknown'; entry.state = 'unknown'; markMutationUnknown('MUTATION_5XX', entry);
   } else {
     entry.serverOutcome = 'response-observed-awaiting-finish';
   }
@@ -93,19 +260,30 @@ async function drain(timeoutMs = 10_000, allowUnobservedForInspection = false) {
   }
   // The narrow unobserved bootstrap class is not waived: only the stopped
   // readback procedure below can give it a separate reconciliation disposition.
-  if (trackedTasks.size || run.requests.some(r => !requestResolved(r) && !unobservedBootstrap(r))) mutationUnknown = true;
+  if (trackedTasks.size) markMutationUnknown('DRAIN_TASKS_PENDING');
+  if (run.requests.some(r => !requestResolved(r) && !unobservedBootstrap(r))) markMutationUnknown('DRAIN_UNRESOLVED_MUTATION');
   return false;
 }
 async function freezeOwnedPage() {
-  requireFact(browser.contexts().length === 1 && browser.contexts()[0] === context && context.pages().length === 1 && context.pages()[0] === page, 'Unexpected owned browser surface; preserve state.');
-  await page.goto('about:blank'); frozen = true;
-  requireFact(page.url() === 'about:blank' && page.workers().length === 0 && context.serviceWorkers().length === 0, 'Owned browser work was not frozen.');
-  requireFact(await drain(10_000, true), 'Observers or non-bootstrap mutations did not drain after freeze.');
-  requireFact(!mutationUnknown && !fixtureProvisioningUnknown && !lifecycleUnknown, 'An unknown non-bootstrap effect cannot be reconciled.');
+  const before = freezeProbe('before-surface-gate');
+  requireFact(before.contextCount === 1 && before.soleContextIsOwned && before.pageCount === 1 && before.solePageIsOwned, 'Unexpected owned browser surface; preserve state.', 'FREEZE_SURFACE_MISMATCH');
+  try { await page.goto('about:blank'); }
+  catch {
+    freezeProbe('navigation-failed');
+    throw diagnosticError('FREEZE_NAVIGATION_FAILED');
+  }
+  frozen = true;
+  const parked = freezeProbe('after-navigation');
+  requireFact(parked.pageIsAboutBlank && parked.dedicatedWorkerCount === 0 && parked.serviceWorkerCount === 0, 'Owned browser work was not frozen.', 'FREEZE_NOT_QUIET');
+  run.surfaceFreezeProof = await attestFrozenSurfaces();
+  const drained = await drain(10_000, true);
+  freezeProbe(drained ? 'after-observer-drain' : 'observer-drain-failed');
+  requireFact(drained, 'Observers or non-bootstrap mutations did not drain after freeze.', 'FREEZE_OBSERVER_DRAIN_FAILED');
+  requireFact(!mutationUnknown && !fixtureProvisioningUnknown && !lifecycleUnknown, 'An unknown non-bootstrap effect cannot be reconciled.', 'FREEZE_STICKY_UNKNOWN');
   run.freeze = { page: 'about:blank', contexts: 1, pages: 1, dedicatedWorkers: 0, serviceWorkers: 0 };
 }
 async function reconcileStopped(phase) {
-  requireFact(['current', 'final'].includes(phase) && run.before && run.workspaceId && run.actorId, 'Stopped proof requires the real UI workspace baseline.');
+  requireFact(['current', 'final'].includes(phase) && run.before && run.workspaceId && run.actorId, 'Stopped proof requires the real UI workspace baseline.', 'STOP_PROOF_PRECONDITION');
   await freezeOwnedPage();
   lifecycle(`stop-${phase}`); stoppedPhase = phase;
   state = JSON.parse(await readFile(runPath, 'utf8'));
@@ -122,7 +300,7 @@ async function reconcileStopped(phase) {
   const stopBytes = await readFile(path.join(evidence, `recovery-stop-${phase}.json`));
   const stop = JSON.parse(stopBytes);
   requireFact(stop.status === 'stopped-attested' && stop.revision === state.revision && stop.pid === state.pid && stop.started === state.started && stop.postgres.otherSessions === 0 && stop.postgres.dataDirectory === database.attestation.dataDirectory, 'Stopped readback attestation mismatch.');
-  const proof = { status: 'verified-while-stopped', phase, revision: state.revision, stopSha256: sha256(stopBytes), assertions: phase === 'current' ? 'original-owner-grant-baseline' : 'accepted-recovery-lineage-and-reload', clerkUserId: actor.userId, actorId: run.actorId, workspaceId: run.workspaceId, freeze: run.freeze, database, requests: run.requests.map(r => ({ ...r })), limitation: 'Unobserved bootstrap delivery and individual writes are not proven.' };
+  const proof = { status: 'verified-while-stopped', phase, revision: state.revision, stopSha256: sha256(stopBytes), assertions: phase === 'current' ? 'original-owner-grant-baseline' : 'accepted-recovery-lineage-and-reload', clerkUserId: actor.userId, actorId: run.actorId, workspaceId: run.workspaceId, freeze: run.freeze, surfaceObserver: run.surfaceFreezeProof, database, requests: run.requests.map(r => ({ ...r })), limitation: 'Unobserved bootstrap delivery and individual writes are not proven.' };
   const proofPath = path.join(evidence, `recovery-state-${phase}.json`);
   await privateJson(proofPath, proof);
   const proofHash = sha256(await readFile(proofPath));
@@ -139,7 +317,7 @@ function lifecycle(phase) {
   const result = execFileSync('python3', [path.join(root, '.cursor/skills/verify-slowlane/scripts/pilot-recovery-lifecycle.py'), phase, runPath], { encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] });
   lifecycleUnknown = false; return result;
 }
-function safeError(error) { return { name: /^[A-Za-z][A-Za-z0-9]{0,31}$/u.test(error?.name || '') ? error.name : 'Error', message: 'Journey failed; inspect private redacted evidence and run logs.' }; }
+function safeError(error) { return { reasonCode: diagnosticErrors.get(error) || 'UNCLASSIFIED_FAILURE', name: /^[A-Za-z][A-Za-z0-9]{0,31}$/u.test(error?.name || '') ? error.name : 'Error', message: 'Journey failed; inspect private redacted evidence and run logs.' }; }
 async function action(name, fn) { run.actions.push({ name, phase: 'before', path: new URL(page.url()).pathname }); await fn(); run.actions.push({ name, phase: 'after', path: new URL(page.url()).pathname }); }
 async function pageEvidence(name) {
   if (!page || !state || !signedIn || !actor.userId || new URL(page.url()).origin !== state.url || !/^\/(?:settings\/workspaces|brand)\/?$/u.test(new URL(page.url()).pathname)) return;
@@ -181,7 +359,7 @@ async function readOnlyDb(workspaceId, actorId, stopped = false) {
   } finally { await sql.end({ timeout: 5 }); }
 }
 function tableRows(snapshot, table) { return (snapshot?.tables?.[table] || []).map((entry) => entry.row); }
-function requireFact(ok, message) { if (!ok) throw new Error(message); }
+function requireFact(ok, message, diagnosticCode) { if (!ok) { if (diagnosticCode) throw diagnosticError(diagnosticCode); throw new Error(message); } }
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const durable = ({ identity, attestation, ...proof }) => proof;
 function assertOwnedIdentity(snapshot) {
@@ -222,7 +400,12 @@ function assertPersistedRecovery(before, after, operationId) {
   const intents = after.identityOperations.filter(row => row.purpose === 'pilot_competitor_recovery');
   requireFact(intents.length === 1 && intents[0].operation_id === operationId && intents[0].actor_user_id === run.actorId && intents[0].result_workspace_id === run.workspaceId && after.identityOperations.length === before.identityOperations.length + 1, 'Exactly one matching recovery intent required.');
   const newAudits = after.audits.filter(a => !before.audits.some(b => b.id === a.id));
-  requireFact(newAudits.length === 1 && newAudits[0].id === header.audit_id && newAudits[0].actor_user_id === run.actorId && newAudits[0].actor_kind === 'user' && newAudits[0].workspace_id === run.workspaceId && newAudits[0].action === 'billing.pilot.opening_recorded' && newAudits[0].target_type === 'pilot_grant' && newAudits[0].target_id === header.grant_id && newAudits[0].metadata.opening_id === header.id && newAudits[0].metadata.sequence === 2, 'Exactly one correlated recovery audit required.');
+  const identityAudits = newAudits.filter(a => a.action === 'identity.workspace.pilot_competitor_recovered');
+  const billingAudits = newAudits.filter(a => a.action === 'billing.pilot.opening_recorded');
+  requireFact(newAudits.length === 2 && identityAudits.length === 1 && billingAudits.length === 1, 'Exactly one identity and one billing recovery audit required.');
+  const identityAudit = identityAudits[0], billingAudit = billingAudits[0];
+  requireFact(identityAudit.actor_user_id === run.actorId && identityAudit.actor_kind === 'user' && identityAudit.workspace_id === run.workspaceId && identityAudit.target_type === 'workspace' && identityAudit.target_id === run.workspaceId && equal(identityAudit.metadata, {}), 'Recovery identity audit tuple mismatch.');
+  requireFact(billingAudit.id === header.audit_id && billingAudit.actor_user_id === run.actorId && billingAudit.actor_kind === 'user' && billingAudit.workspace_id === run.workspaceId && billingAudit.target_type === 'pilot_grant' && billingAudit.target_id === header.grant_id && billingAudit.metadata?.opening_id === header.id && billingAudit.metadata?.sequence === 2, 'Recovery billing audit/header correlation mismatch.');
   const snapshots = tableRows(after, 'billing_pilot_opening_meter_snapshots').filter(x => x.header_id === header.id);
   requireFact(snapshots.length === 1 && snapshots[0].meter === 'intelligence.competitors' && snapshots[0].totals_state === 'verified' && snapshots[0].used === 0 && snapshots[0].held === 0 && snapshots[0].entry_count === 0 && snapshots[0].reason === null && snapshots[0].header_sequence === 2, 'Exactly one verified empty competitor snapshot required.');
   for (const table of ['billing_pilot_opening_headers', 'billing_pilot_opening_meter_snapshots', 'billing_pilot_opening_entries']) {
@@ -295,27 +478,27 @@ try {
   fixtureProvisioningUnknown = false;
   process.env.CLERK_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   const { clerkSetup, setupClerkTestingToken } = require('@clerk/testing/playwright'); await bounded(clerkSetup());
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: await recoveryChromiumArgs() });
   context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 1000 } }); page = await context.newPage(); page.setDefaultTimeout(30_000);
-  context.on('page', () => { mutationUnknown = true; });
-  page.on('worker', () => { mutationUnknown = true; });
+  context.on('page', observedPage => { markMutationUnknown('UNEXPECTED_PAGE_EVENT', null, observedPage === page); });
+  page.on('worker', observeDedicatedWorker);
   context.on('request', req => {
     const u = new URL(req.url());
     if (u.origin !== state.url || ['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return;
     const kind = req.method() === 'POST' && u.pathname === '/api/identity/workspaces' ? 'workspace-create' : req.method() === 'POST' && u.pathname === `/api/billing/workspaces/${run.workspaceId}/pilot/competitor-recovery` ? 'competitor-recovery' : 'other-mutation';
-    if (frozen) mutationUnknown = true;
     const entry = { kind, origin: u.origin, method: req.method(), path: u.pathname, dispatchObserved: true, state: 'unobserved', status: null, operationId: null, transport: 'awaiting-finish', serverOutcome: 'unobserved' };
     run.requests.push(entry); requestLedger.set(req, entry);
+    if (frozen) markMutationUnknown('MUTATION_WHILE_FROZEN', entry);
     if (u.pathname === '/api/identity/bootstrap') {
       try { const body = JSON.parse(req.postData() || 'null'); requireFact(req.method() === 'POST' && body && !Array.isArray(body) && Object.keys(body).length === 0, 'Invalid bootstrap intent.'); }
-      catch { entry.invalidIntent = true; mutationUnknown = true; }
+      catch { entry.invalidIntent = true; markMutationUnknown('INVALID_BOOTSTRAP_INTENT', entry); }
     }
     if (kind !== 'other-mutation') {
       try {
         const body = JSON.parse(req.postData() || '{}'); entry.operationId = typeof body.operationId === 'string' ? body.operationId : null;
         requireFact(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(entry.operationId || ''), 'Missing real operation UUID.');
         if (kind === 'competitor-recovery') { requireFact(Object.keys(body).length === 1, 'Unexpected recovery request fields.'); run.recoveryOperationId = entry.operationId; }
-      } catch { entry.invalidIntent = true; mutationUnknown = true; }
+      } catch { entry.invalidIntent = true; markMutationUnknown('INVALID_OPERATION_INTENT', entry); }
     }
     persistRequestLedger();
   });
@@ -331,26 +514,28 @@ try {
     track(req.response().then(response => {
       if (response) observeMutationResponse(e, response.status());
       e.state = e.status !== null && e.status < 500 ? 'settled' : 'unknown';
-      if (e.state === 'unknown') mutationUnknown = true;
+      if (e.state === 'unknown') markMutationUnknown(e.status === null ? 'FINISH_WITHOUT_RESPONSE' : 'MUTATION_5XX', e);
       persistRequestLedger();
     }).catch(() => {
-      if (!bootstrapCommitObserved(e)) { e.state = 'unknown'; mutationUnknown = true; }
+      if (!bootstrapCommitObserved(e)) { e.state = 'unknown'; markMutationUnknown('RESPONSE_LOOKUP_FAILED', e); }
       persistRequestLedger();
-    }));
+    }), 'request-response');
   });
   context.on('requestfailed', req => {
     const e = requestLedger.get(req); if (!e) return;
     e.transport = 'failed';
     e.failureKind = req.failure()?.errorText === 'net::ERR_ABORTED' ? 'document-cancellation' : 'other-transport-failure';
-    if (!bootstrapCommitObserved(e) && !unobservedBootstrap(e)) { e.state = 'unknown'; mutationUnknown = true; }
+    if (!bootstrapCommitObserved(e) && !unobservedBootstrap(e)) { e.state = 'unknown'; markMutationUnknown('TRANSPORT_FAILURE', e); }
     persistRequestLedger();
   });
+  failureStage = 'start-owned-browser-surface-observer';
+  await startSurfaceObserver();
   failureStage = 'real-clerk-test-sign-in';
   await signIn({ email, password, organizationName: orgName, setupClerkTestingToken });
   failureStage = 'ui-workspace-creation';
   const workspaceName = `Recovery ${runId}`; const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Create a workspace', exact: true }) });
   await section.getByRole('button', { name: 'New workspace', exact: true }).click(); await section.getByRole('textbox', { name: 'Name', exact: true }).fill(workspaceName);
-  const createResponse = track(page.waitForResponse(r => new URL(r.url()).origin === state.url && new URL(r.url()).pathname === '/api/identity/workspaces' && r.request().method() === 'POST', { timeout: 30_000 }));
+  const createResponse = track(page.waitForResponse(r => new URL(r.url()).origin === state.url && new URL(r.url()).pathname === '/api/identity/workspaces' && r.request().method() === 'POST', { timeout: 30_000 }), 'response-wait');
   await action('create-workspace-with-historical-storage-collector', () => section.getByRole('button', { name: 'Create workspace', exact: true }).click()); const created = await createResponse;
   if (!created.ok || created.value.status() !== 200) throw new Error(`Workspace UI creation did not return HTTP 200.`);
   if (!await drain(10_000, true) || run.requests.filter(r => r.kind === 'workspace-create').length !== 1 || run.requests.find(r => r.kind === 'workspace-create')?.state !== 'settled' || run.requests.find(r => r.kind === 'workspace-create')?.status !== 200) throw new Error('Workspace-create operation ID and request did not settle exactly once.');
@@ -380,7 +565,7 @@ try {
   requireFact(equal(durable(before), durable(await readOnlyDb(workspace.id, run.actorId))), 'Composition restart changed persisted historical evidence.');
   const check = page.getByRole('checkbox', { name: /i understand and want to record the current competitor inventory/i });
   await action('acknowledge-current-inventory-disclosure', () => check.check());
-  const post = track(page.waitForResponse(r => new URL(r.url()).origin === state.url && new URL(r.url()).pathname === `/api/billing/workspaces/${workspace.id}/pilot/competitor-recovery` && r.request().method() === 'POST', { timeout: 30_000 }));
+  const post = track(page.waitForResponse(r => new URL(r.url()).origin === state.url && new URL(r.url()).pathname === `/api/billing/workspaces/${workspace.id}/pilot/competitor-recovery` && r.request().method() === 'POST', { timeout: 30_000 }), 'response-wait');
   await action('explicitly-record-current-competitor-inventory', () => page.getByRole('button', { name: 'Record current inventory', exact: true }).click());
   const observed = await post;
   requireFact(observed.ok && observed.value.status() === 200, 'Recovery did not return HTTP 200.');
@@ -421,13 +606,18 @@ try {
     try { await reconcileStopped('final'); stoppedVerified = true; run.cleanup.finalAttestation = 'stopped-state-verified'; }
     catch (error) { run.status = 'failed'; run.failedStage = 'final-stop-and-state-proof'; run.error = safeError(error); run.cleanup.finalAttestation = 'failed-preserved'; }
   }
-  if (context) await bounded(context.close(), 10_000).catch(() => { mutationUnknown = true; });
-  if (browser) await bounded(browser.close(), 10_000).catch(() => { mutationUnknown = true; });
+  // Only a verified, frozen, stopped final state permits expected observer
+  // shutdown. Any earlier disconnect remains sticky and cannot authorize cleanup.
+  observerClosingAllowed = stoppedVerified && !mutationUnknown && workerObservation.healthy && surfaceProofComplete(run.surfaceFreezeProof);
+  if (context) await bounded(context.close(), 10_000).catch(() => { markMutationUnknown('CONTEXT_CLOSE_FAILED'); });
+  if (pageCdp) await bounded(pageCdp.detach(), 5000).catch(() => { if (!observerClosingAllowed) surfaceLost(); });
+  if (browserCdp) await bounded(browserCdp.detach(), 5000).catch(() => { if (!observerClosingAllowed) surfaceLost(); });
+  if (browser) await bounded(browser.close(), 10_000).catch(() => { markMutationUnknown('BROWSER_CLOSE_FAILED'); });
   const drained = await drain();
   const unknown = fixtureProvisioningUnknown || lifecycleUnknown || mutationUnknown || !drained || run.requests.some(r => !requestResolved(r));
   if (!stoppedVerified || unknown) {
     run.cleanup.clerk = 'quarantined-unverified-state'; run.cleanup.local = 'preserved-for-exact-resolution';
-    run.quarantine = { requests: run.requests.map(entry => ({ ...entry })), lifecycleUnknown, fixtureProvisioningUnknown, stoppedPhase, note: 'Preserve exact fixtures and local state; individual unobserved bootstrap outcomes remain unproven.' };
+    run.quarantine = { requests: run.requests.map(entry => ({ ...entry })), mutationUnknown, mutationUnknownReasons: run.mutationUnknownReasons || [], lifecycleUnknown, fixtureProvisioningUnknown, stoppedPhase, note: 'Preserve exact fixtures and local state; individual unobserved bootstrap outcomes remain unproven.' };
     if (fixtureClaimed) await privateJson(path.join(evidence, 'clerk-fixture-recovery.json'), { ...actor, quarantine: run.quarantine }).catch(() => { run.cleanup.recovery = 'failed-scratch-preserved'; });
   } else if (fixtureClaimed && clerk) {
     try {

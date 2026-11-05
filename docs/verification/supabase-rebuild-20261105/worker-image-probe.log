@@ -1,0 +1,5 @@
+2026-11-05T00:50:48.214217+00:00 heroku[worker.2946]: Starting process with command `node -e "eval(Buffer.from('Y29uc3QgcG9zdGdyZXM9cmVxdWlyZSgibm9kZTptb2R1bGUiKS5jcmVhdGVSZXF1aXJlKCIvYXBwL2FwcHMvd2ViL3BhY2thZ2UuanNvbiIpKCJwb3N0Z3JlcyIpO2NvbnN0IHM9cG9zdGdyZXMocHJvY2Vzcy5lbnYuREFUQUJBU0VfVVJMLHtwcmVwYXJlOmZhbHNlLG1heDoxfSk7KGFzeW5jKCk9Pnt0cnl7Y29uc29sZS5sb2coSlNPTi5zdHJpbmdpZnkoe25vZGU6cHJvY2Vzcy52ZXJzaW9uLHJvd3M6YXdhaXQgcy51bnNhZmUoInNlbGVjdCBjdXJyZW50X3VzZXIsY3VycmVudF9kYXRhYmFzZSgpLGNvdW50KCopIGFzIHBvc3RzIGZyb20gZGF0YXNldF9wb3N0cyIpfSkpO31jYXRjaChlKXtjb25zb2xlLmVycm9yKEpTT04uc3RyaW5naWZ5KHtjb2RlOmUuY29kZSxtZXNzYWdlOmUubWVzc2FnZX0pKTtwcm9jZXNzLmV4aXRDb2RlPTE7fWZpbmFsbHl7YXdhaXQgcy5lbmQoKTt9fSkoKTs=','base64').toString())"`
+2026-11-05T00:50:48.804612+00:00 heroku[worker.2946]: State changed from starting to up
+2026-11-05T00:50:50.774950+00:00 app[worker.2946]: {"node":"v24.22.1","rows":[{"current_user":"slowlane_owner","current_database":"postgres","posts":"233"}]}
+2026-11-05T00:50:50.962442+00:00 heroku[worker.2946]: Process exited with status 0
+2026-11-05T00:50:51.008536+00:00 heroku[worker.2946]: State changed from up to complete

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { libraryReply } from "@/modules/chat/library";
 import type { ChatSummary, SavedChat } from "@/modules/chat/model";
 import {
+  chatChanged,
   chatUpdatedEvent,
   createChat,
   listChats,
@@ -370,8 +371,20 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
   lastError.current = error;
   active.current = busy;
   const refresh = useCallback(
-    async (replace = true) => {
+    async (replace = true, checkVersion = false) => {
       try {
+        if (
+          checkVersion &&
+          !(await chatChanged(
+            chat.id,
+            workspace,
+            version.current,
+            current.busy,
+          ))
+        ) {
+          setSyncError("");
+          return;
+        }
         const saved = await loadChat(chat.id, workspace);
         version.current = saved.version;
         setCurrent(saved);
@@ -383,13 +396,13 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
         );
       }
     },
-    [chat.id, workspace, setMessages],
+    [chat.id, workspace, setMessages, current.busy],
   );
   refreshRef.current = refresh;
   useEffect(() => {
     const sync = () => {
       if (!active.current && document.visibilityState === "visible")
-        void refresh(!lastError.current);
+        void refresh(!lastError.current, true);
     };
     const timer = window.setInterval(sync, current.busy ? 1000 : 10000);
     window.addEventListener("focus", sync);

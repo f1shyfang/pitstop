@@ -30,6 +30,33 @@ describe("chat history API", () => {
     });
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
+  it("returns scoped lightweight status without loading or hydrating history", async () => {
+    const status = vi.fn(async () => ({ version: 7, busy: false }));
+    const get = vi.fn();
+    const read = vi.fn();
+    const handle = createHistoryHandler({
+      user: async () => "owner",
+      repository: () => ({ status, get }) as unknown as ChatRepository,
+      library: { read } as never,
+    });
+    const id = randomUUID();
+    const response = await handle(
+      new Request(`https://app.test/api/chats/${id}?workspace=harbourhack`, {
+        method: "HEAD",
+      }),
+      id,
+    );
+    expect(status).toHaveBeenCalledWith(
+      { userId: "owner", workspace: "harbourhack" },
+      id,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Chat-Version")).toBe("7");
+    expect(response.headers.get("X-Chat-Busy")).toBe("false");
+    expect(await response.text()).toBe("");
+    expect(get).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+  });
   it("does not allow imported chats to choose another owner", async () => {
     const create = vi.fn(async () => ({}));
     const handle = createHistoryHandler({

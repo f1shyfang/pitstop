@@ -447,7 +447,8 @@ export class IntelligenceRepository
       sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid AND e.redacted_at IS NULL`,
     );
     if (!row) throw new IntelligenceError("not_found");
-    return { ...row, verified: row.origin === "provider" };
+    // Provider origin records provenance, not independent verification of content.
+    return { ...row, verified: false };
   }
 
   async createManualEvidence(

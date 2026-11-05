@@ -1,0 +1,72 @@
+[
+  {
+    "run": 0,
+    "side": "before",
+    "resultBytes": 293447,
+    "exit": 1,
+    "posts": 233
+  },
+  {
+    "run": 0,
+    "side": "after",
+    "resultBytes": 1282,
+    "exit": 0,
+    "posts": 233
+  },
+  {
+    "run": 1,
+    "side": "before",
+    "resultBytes": 293447,
+    "exit": 1,
+    "posts": 233
+  },
+  {
+    "run": 1,
+    "side": "after",
+    "resultBytes": 1282,
+    "exit": 0,
+    "posts": 233
+  },
+  {
+    "run": 2,
+    "side": "before",
+    "resultBytes": 293447,
+    "exit": 1,
+    "posts": 233
+  },
+  {
+    "run": 2,
+    "side": "after",
+    "resultBytes": 1282,
+    "exit": 0,
+    "posts": 233
+  },
+  {
+    "run": 3,
+    "side": "before",
+    "resultBytes": 293447,
+    "exit": 1,
+    "posts": 233
+  },
+  {
+    "run": 3,
+    "side": "after",
+    "resultBytes": 1282,
+    "exit": 0,
+    "posts": 233
+  },
+  {
+    "run": 4,
+    "side": "before",
+    "resultBytes": 293447,
+    "exit": 1,
+    "posts": 233
+  },
+  {
+    "run": 4,
+    "side": "after",
+    "resultBytes": 1282,
+    "exit": 0,
+    "posts": 233
+  }
+]

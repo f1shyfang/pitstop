@@ -40,6 +40,113 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("main Relay library stream", () => {
+  it("polls status for unchanged plain chats and reloads history when another device saves", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    let saved: SavedChat = {
+      id: crypto.randomUUID(),
+      title: "Plain chat",
+      updatedAt: Date.now(),
+      version: 1,
+      busy: false,
+      messages: [
+        {
+          id: "first",
+          role: "assistant",
+          parts: [{ type: "text", text: "Original saved response" }],
+        },
+      ],
+    };
+    const get = vi.fn(async () => saved);
+    const status = vi.fn(async () => ({
+      version: saved.version,
+      busy: saved.busy,
+    }));
+    const history = createHistoryHandler({
+      user: async () => "owner",
+      repository: () => ({ get, status }) as unknown as ChatRepository,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, options?: RequestInit) =>
+        history(new Request(`https://app.test${input}`, options), saved.id),
+      ),
+    );
+    render(<ChatThread id={saved.id} workspace="harbourhack" />);
+    await screen.findByText("Original saved response");
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(status).toHaveBeenCalledTimes(1));
+    expect(get).toHaveBeenCalledTimes(1);
+    saved = {
+      ...saved,
+      version: 2,
+      messages: [
+        {
+          id: "second",
+          role: "assistant",
+          parts: [{ type: "text", text: "Response saved on another device" }],
+        },
+      ],
+    };
+    window.dispatchEvent(new Event("focus"));
+    await screen.findByText("Response saved on another device");
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+  it("recovers initially redacted library history without a chat version change", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const reply: LibraryReply = {
+      workspaceId: crypto.randomUUID(),
+      workspaceName: "Library",
+      answer: {
+        status: "answered",
+        statements: [{ text: "Library access recovered", sourceIds: [] }],
+        sources: [],
+        model: "fixture",
+        promptVersion: "v1",
+        usage: null,
+      },
+    };
+    const saved: SavedChat = {
+      id: crypto.randomUUID(),
+      title: "Library",
+      version: 1,
+      updatedAt: Date.now(),
+      busy: false,
+      messages: [
+        {
+          id: "answer",
+          role: "assistant",
+          parts: [{ type: "data-library", data: reply }],
+        },
+      ],
+    };
+    const read = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("temporarily unavailable"))
+      .mockResolvedValue(reply);
+    const history = createHistoryHandler({
+      user: async () => "owner",
+      repository: () =>
+        ({
+          get: async () => saved,
+          status: async () => ({ version: 1, busy: false, hasLibrary: true }),
+        }) as unknown as ChatRepository,
+      library: { read } as never,
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, options?: RequestInit) =>
+        history(new Request(`https://app.test${input}`, options), saved.id),
+      ),
+    );
+    render(<ChatThread id={saved.id} workspace="harbourhack" />);
+    await screen.findByText(
+      "This post library answer is no longer available. Its sources or your access have changed.",
+    );
+    window.dispatchEvent(new Event("focus"));
+    await screen.findByText("Library access recovered");
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(saved.version).toBe(1);
+  });
   it("automatically retrieves, drafts a follow-up with citations and restores both turns after reload", async () => {
     Element.prototype.scrollIntoView = vi.fn();
     let saved: SavedChat = {
