@@ -62,7 +62,10 @@ export const intelligencePilotResearchOperations = pgTable(
   },
   // Explicit return type breaks the operations ↔ aggregates inference cycle.
   (t): PgTableExtraConfigValue[] => [
-    primaryKey({ columns: [t.workspaceId, t.jobId] }),
+    primaryKey({
+      name: "intelligence_pilot_research_operations_pk",
+      columns: [t.workspaceId, t.jobId],
+    }),
     unique("intelligence_pilot_research_reservation_uq").on(t.reservationId),
     uniqueIndex("intelligence_pilot_research_unresolved_scope_uq")
       .on(t.workspaceId, t.semanticScopeHash)
@@ -137,7 +140,10 @@ export const intelligenceResearchChildren = pgTable(
     requestDigest: varchar("request_digest", { length: 64 }).notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.workspaceId, t.jobId, t.ordinal] }),
+    primaryKey({
+      name: "intelligence_research_children_pk",
+      columns: [t.workspaceId, t.jobId, t.ordinal],
+    }),
     unique("intelligence_research_child_request_uq").on(
       t.workspaceId,
       t.jobId,
@@ -191,7 +197,10 @@ export const intelligenceResearchAuthorizations = pgTable(
     producerVersion: producerVersion(),
   },
   (t) => [
-    primaryKey({ columns: [t.workspaceId, t.jobId, t.childOrdinal] }),
+    primaryKey({
+      name: "intelligence_research_authorizations_pk",
+      columns: [t.workspaceId, t.jobId, t.childOrdinal],
+    }),
     unique("intelligence_research_authorization_dispatch_uq").on(
       t.workspaceId,
       t.dispatchId,
@@ -243,7 +252,10 @@ export const intelligenceResearchFinalities = pgTable(
     recordedAt: clockTime("recorded_at"),
   },
   (t) => [
-    primaryKey({ columns: [t.workspaceId, t.jobId, t.childOrdinal] }),
+    primaryKey({
+      name: "intelligence_research_finalities_pk",
+      columns: [t.workspaceId, t.jobId, t.childOrdinal],
+    }),
     unique("intelligence_research_finality_terminal_uq").on(
       t.workspaceId,
       t.terminalId,
@@ -310,6 +322,7 @@ export const intelligenceResearchDeliveries = pgTable(
   },
   (t) => [
     primaryKey({
+      name: "intelligence_research_deliveries_pk",
       columns: [
         t.workspaceId,
         t.jobId,
@@ -385,7 +398,10 @@ export const intelligenceResearchAggregates = pgTable(
     sealedAt: clockTime("sealed_at"),
   },
   (t): PgTableExtraConfigValue[] => [
-    primaryKey({ columns: [t.workspaceId, t.jobId] }),
+    primaryKey({
+      name: "intelligence_research_aggregates_pk",
+      columns: [t.workspaceId, t.jobId],
+    }),
     unique("intelligence_research_aggregate_job_revision_uq").on(
       t.workspaceId,
       t.jobId,
@@ -436,6 +452,7 @@ export const intelligenceResearchRequestBindings = pgTable(
   },
   (t) => [
     primaryKey({
+      name: "intelligence_research_request_bindings_pk",
       columns: [t.workspaceId, t.actorId, t.digestKeyId, t.requestKeyDigest],
     }),
     foreignKey({
