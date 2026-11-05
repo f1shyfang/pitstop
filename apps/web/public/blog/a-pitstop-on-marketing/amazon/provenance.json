@@ -1,0 +1,36 @@
+{
+  "origin": "Production Pitstop app screenshots captured in the signed-in browser session",
+  "captured": "2026-11-05",
+  "app": "https://pitstop.michaelfeng.me",
+  "company": "Amazon retail",
+  "companySource": "https://www.aboutamazon.com/what-we-do/amazon-store",
+  "scope": "Conversational drafting and saved history; separate validation, acceptance and in-app export controls were not deployed. No X publication.",
+  "images": [
+    {
+      "file": "01-amazon-brand-kit.png",
+      "sha256": "1cdc6e0fa75364286fd0eb3340eefe0480857d5056b5d27165012b64aa45e4de",
+      "originalSha256": "2996069d6dd81df4e23fb97c02a215feaa69827255e0f87d9c41c6c1e25b6078"
+    },
+    {
+      "file": "02-real-post-reference.png",
+      "sha256": "4dacf89c0a02e41df787e7b14724f2a5260b10e57a17ffa30c12a38ef9f09e89",
+      "originalSha256": "5987d2a4512fbf1e87e98dd8facee6f14fde356305defa1fab8b72657017872b"
+    },
+    {
+      "file": "03-amazon-alternatives.png",
+      "sha256": "fff6cd96ddc2d7fd3b43f4ce76986a72b78e9e4e8236df6945d3badfeb67e5dc",
+      "originalSha256": "ef4e6fbb124a213017167af0a2d8c172e5c6553f24bdc05c88a1dda58c6e2eb5"
+    },
+    {
+      "file": "04-amazon-final-post.png",
+      "sha256": "6656e8eb2a4da3c5005ad3ee130bad293992a7212ddf7fef142a0cb4116e8207",
+      "originalSha256": "bc2f7a3f247392b0d592d9a78f3e7d76c830741ca141fea1d4cd94c0ebf89551"
+    },
+    {
+      "file": "05-reopened-amazon-chat.png",
+      "sha256": "bb6b25b5d78bf3916d9207daab4f6094f600b09bb5164d97e3a142b9ebae0eac",
+      "originalSha256": "e76bcfb9ebd19935da8fd82c77dcf520ca80dd74d1c34cbdbdb8984a530c4b1a"
+    }
+  ],
+  "privacyEdit": "Email and workspace name removed from sidebar labels using image-tool edited background patches. All pixels outside the redaction regions verified unchanged."
+}

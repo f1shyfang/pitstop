@@ -12,6 +12,7 @@ export default function Home() {
           <span>pitstop</span>
         </Link>
         <nav className="landing-nav" aria-label="Main navigation">
+          <Link href="/blog">Blog</Link>
           <Link href="/sign-in">Log in</Link>
           <Link
             className="landing-nav-cta"
