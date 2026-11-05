@@ -56,21 +56,26 @@ describe("closed pilot research plan commitments", () => {
     expect(Object.isFrozen(plan.children)).toBe(true);
   });
 
-  it.each([
-    [],
-    [{ ...source, ordinal: 1 }],
-    [source, source],
-    [{ ...source, rawQuery: "must not persist" }],
-    [{ ...source, queryDigest: "not-a-digest" }],
-    [{ ...source, provider: "other" }],
-    [{ ...source, adapterProtocol: "unknown" }],
-    [{ ...source, competitorId: acceptance.jobId }],
-    Array.from({ length: 11 }, (_, ordinal) => ({ ...source, ordinal })),
-  ])("rejects incomplete, enlarged, or content-bearing plans", (children) => {
-    expect(() => researchPlan("customer_sources", children)).toThrow(
-      "invalid_research_plan",
-    );
-  });
+  it.each(
+    [
+      [],
+      [{ ...source, ordinal: 1 }],
+      [source, source],
+      [{ ...source, rawQuery: "must not persist" }],
+      [{ ...source, queryDigest: "not-a-digest" }],
+      [{ ...source, provider: "other" }],
+      [{ ...source, adapterProtocol: "unknown" }],
+      [{ ...source, competitorId: acceptance.jobId }],
+      Array.from({ length: 11 }, (_, ordinal) => ({ ...source, ordinal })),
+    ].map((children) => ({ children })),
+  )(
+    "rejects incomplete, enlarged, or content-bearing plans",
+    ({ children }) => {
+      expect(() => researchPlan("customer_sources", children)).toThrow(
+        "invalid_research_plan",
+      );
+    },
+  );
 
   it("does not let a target/provider family change beneath a commitment", () => {
     expect(() => researchPlan("competitor_ads", [source])).toThrow();
