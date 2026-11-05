@@ -64,7 +64,7 @@ registerAuditActions("intelligence", {
 /** Test-only canonical fixture. Imports never connect to PostgreSQL. */
 export async function openResearchFixture(
   databaseUrl: string,
-  prefixLength = 18,
+  prefixLength?: number,
 ) {
   const target = new URL(databaseUrl);
   if (
@@ -80,12 +80,18 @@ export async function openResearchFixture(
     target.pathname === "/test_identitycanonical_20261105" &&
     target.username === "backend_test" &&
     !target.password;
+  const outboundResearchLocal =
+    target.port === "55426" &&
+    target.pathname === "/test_outbound_research_ci" &&
+    target.username === "outbound_test" &&
+    !target.password;
   const ci =
     process.env.CI === "true" &&
     target.pathname === "/test_brand_kit_ci" &&
     target.username === "brand_kit_ci" &&
     target.password === "brand_kit_ci_password";
-  if (!local && !ci) throw new Error("refusing_unapproved_research_fixture");
+  if (!local && !outboundResearchLocal && !ci)
+    throw new Error("refusing_unapproved_research_fixture");
   const namespace = `research_foundation_${randomUUID().replaceAll("-", "")}`,
     q = `"${namespace}"`;
   const client = postgres(databaseUrl, {
@@ -120,6 +126,16 @@ export async function openResearchFixture(
         port: 55484,
         oid: 126576,
       });
+    else if (outboundResearchLocal)
+      assert.deepEqual(identity, {
+        directory: "/Users/mf/.codex/verification/linkedin-outbound/pg-data",
+        version: "170011",
+        db: "test_outbound_research_ci",
+        role: "outbound_test",
+        address: "127.0.0.1",
+        port: 55426,
+        oid: 530960,
+      });
     else {
       assert.equal(identity.db, "test_brand_kit_ci");
       assert.equal(identity.role, "brand_kit_ci");
@@ -138,11 +154,29 @@ export async function openResearchFixture(
     );
     migrationFolders.push(folder);
     mkdirSync(`${folder}/meta`);
-    const journal = readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8");
-    assert.equal(JSON.parse(journal).entries.length, 18);
+    const journal = JSON.parse(
+      readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8"),
+    );
+    const researchFoundationLength = 18;
+    assert(journal.entries.length >= researchFoundationLength);
+    assert.deepEqual(
+      journal.entries
+        .slice(0, researchFoundationLength)
+        .map((entry: { idx: number }) => entry.idx),
+      Array.from({ length: researchFoundationLength }, (_, index) => index),
+    );
+    assert.deepEqual(journal.entries[17], {
+      idx: 17,
+      version: "7",
+      when: 1793842799694,
+      tag: "0023_pilot_research_protocol",
+      breakpoints: true,
+    });
+    const selectedPrefixLength = prefixLength ?? journal.entries.length;
+    assert(selectedPrefixLength <= journal.entries.length);
     const selected = {
-      ...JSON.parse(journal),
-      entries: JSON.parse(journal).entries.slice(0, prefixLength),
+      ...journal,
+      entries: journal.entries.slice(0, selectedPrefixLength),
     };
     writeFileSync(`${folder}/meta/_journal.json`, JSON.stringify(selected));
     for (const entry of selected.entries) {
@@ -204,7 +238,7 @@ export async function openResearchFixture(
       migrationsFolder: folder,
       migrationsSchema: namespace,
     });
-    pass(`actual ${prefixLength}-entry migrator fresh and rerun`);
+    pass(`actual ${selectedPrefixLength}-entry migrator fresh and rerun`);
     vi.stubEnv(
       "INTERNAL_JOB_TOKEN",
       "owned-native-research-token".padEnd(64, "x"),
@@ -492,10 +526,16 @@ export async function openResearchFixture(
         ),
       );
     }
-    async function upgrade() {
-      const upgraded = JSON.parse(
+    async function upgrade(targetPrefixLength?: number) {
+      const journal = JSON.parse(
         readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8"),
       );
+      const selectedPrefixLength = targetPrefixLength ?? journal.entries.length;
+      assert(selectedPrefixLength <= journal.entries.length);
+      const upgraded = {
+        ...journal,
+        entries: journal.entries.slice(0, selectedPrefixLength),
+      };
       for (const entry of upgraded.entries) {
         const source = readFileSync(`${root}/drizzle/${entry.tag}.sql`, "utf8");
         writeFileSync(
@@ -523,6 +563,7 @@ export async function openResearchFixture(
       client,
       db,
       namespace,
+      migrationEntryCount: selected.entries.length,
       ownerFixture,
       newCommand,
       reserve,
