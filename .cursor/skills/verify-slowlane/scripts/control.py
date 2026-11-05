@@ -152,7 +152,7 @@ def launch(path):
             run([pgbin + '/initdb', '-D', scratch / 'pg', '-A', 'trust', '--no-locale', '-E', 'UTF8'], stdout=log, stderr=log)
         run([pgbin + '/pg_ctl', '-D', scratch / 'pg', '-l', path.parent / 'postgres.log', '-o', f'-h 127.0.0.1 -p {pgport} -k {scratch}', '-w', 'start'], stdout=subprocess.DEVNULL)
         run([pgbin + '/createdb', '-h', '127.0.0.1', '-p', pgport, 'slowlane_verify'])
-        env.update(DATABASE_URL=database, DATABASE_URL_UNPOOLED=database, APP_ORIGIN=state['url'], CLERK_DISABLE_AUTO_PROXY='true', DATASETS_ENABLED='false', INVITATION_DELIVERY='disabled', DATASET_MAX_AI_CALLS='0', NEXT_TELEMETRY_DISABLED='1')
+        env.update(DATABASE_URL=database, DATABASE_URL_UNPOOLED=database, APP_ORIGIN=state['url'], CLERK_DISABLE_AUTO_PROXY='true', DATASETS_ENABLED='false', INVITATION_DELIVERY='disabled', DATASET_MAX_AI_CALLS='0', NEXT_TELEMETRY_DISABLED='1', NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED='true')
         if verify_brand_refresh:
             refresh_token = secrets.token_urlsafe(48)
             env.update(INTERNAL_JOB_TOKEN=refresh_token, INTERNAL_JOB_SCOPES='brand.jobs.run', BRAND_REFRESH_SCHEDULE_CONFIGURED='true')

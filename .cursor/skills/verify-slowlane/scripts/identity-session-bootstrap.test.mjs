@@ -1,8 +1,10 @@
 import test from "node:test";
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import {
+  mutationEndpointCategory,
   signupEmailPrepared,
   assertZeroState,
   isUnknownBootstrap,
@@ -407,6 +409,7 @@ function ledgerHarness() {
       run: { requests: [] },
       persist: () => {},
       localAuthMutation,
+      mutationEndpointCategory,
       isUnknownBootstrap,
       markMutationUnknown: () => {
         env.unknown = true;
@@ -629,4 +632,97 @@ test("route diagnostic uses only closed categories and discards URL details", ()
     ["invalid sensitive string", "invalid"],
   ])
     assert.equal(signupRouteCategory(value, "http://owned"), category);
+});
+
+test("fixed Clerk telemetry opt-out survives exact isolated env reconstruction without widening keys", () => {
+  const script = `import ast,types
+from pathlib import Path
+root=ast.parse(Path(${JSON.stringify(new URL("./control.py", import.meta.url).pathname)}).read_text())
+assignment=next(n for n in ast.walk(root) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='env' for t in n.targets) and isinstance(n.value,ast.DictComp))
+keys=next(ast.literal_eval(n.value) for n in ast.walk(root) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='clerk_keys' for t in n.targets))
+assert keys == ['NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'CLERK_SECRET_KEY', 'NEXT_PUBLIC_CLERK_SIGN_IN_URL', 'NEXT_PUBLIC_CLERK_SIGN_UP_URL', 'NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL', 'NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL']
+flag='NEXT_PUBLIC_CLERK_TELEMETRY_DISABLED'
+updates=[kw for n in ast.walk(root) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and isinstance(n.func.value,ast.Name) and n.func.value.id=='env' and n.func.attr=='update' for kw in n.keywords if kw.arg==flag]
+assert len(updates)==1 and ast.literal_eval(updates[0].value)=='true'
+for supplied in ['true','false','arbitrary-synthetic']:
+ source={'PATH':'synthetic',flag:supplied,'UNRELATED_SECRET':'synthetic'}
+ env=eval(compile(ast.Expression(assignment.value),'<pure reconstruction>','eval'),{'os':types.SimpleNamespace(environ=source)})
+ env.update({k:v for k,v in source.items() if k in keys})
+ assert flag not in env and 'UNRELATED_SECRET' not in env
+ env[flag]=ast.literal_eval(updates[0].value)
+ assert env[flag]=='true'
+`;
+  assert.equal(
+    execFileSync("python3", ["-B", "-c", script], { encoding: "utf8" }),
+    "",
+  );
+});
+test("actual Backend constructor options disable telemetry explicitly", () => {
+  const expression = source.match(
+    /clerk = createClerkClient\(([\s\S]*?)\);/,
+  )[1];
+  const options = vm.runInNewContext("(" + expression + ")", {
+    process: { env: { CLERK_SECRET_KEY: "synthetic-test-only" } },
+  });
+  assert.equal(options.telemetry.disabled, true);
+  assert.equal(options.secretKey, "synthetic-test-only");
+});
+for (const [url, method, category] of [
+  ["http://owned/api/identity/bootstrap", "POST", "owned-app"],
+  ["https://auth.example/v1/client", "POST", "expected-clerk-frontend"],
+  ["https://clerk-telemetry.com/v1/event", "POST", "clerk-telemetry-event"],
+  [
+    "https://clerk-telemetry.com/v1/logs?discarded=synthetic#discarded",
+    "POST",
+    "clerk-telemetry-logs",
+  ],
+  ["https://sub.clerk-telemetry.com/v1/event", "POST", "unexpected-external"],
+  [
+    "https://clerk-telemetry.com.evil.example/v1/event",
+    "POST",
+    "unexpected-external",
+  ],
+  ["https://clerk-telemetry.com:444/v1/event", "POST", "unexpected-external"],
+  ["http://clerk-telemetry.com/v1/event", "POST", "unexpected-external"],
+  ["https://clerk-telemetry.com/v1/event/other", "POST", "unexpected-external"],
+  ["https://clerk-telemetry.com/v1/event", "DELETE", "unexpected-external"],
+  [
+    "https://synthetic@clerk-telemetry.com/v1/event",
+    "POST",
+    "unexpected-external",
+  ],
+  ["invalid", "POST", "unexpected-external"],
+])
+  test(`closed endpoint category ${method} ${category} for synthetic case`, () => {
+    assert.equal(
+      mutationEndpointCategory(
+        url,
+        method,
+        "http://owned",
+        "https://auth.example",
+      ),
+      category,
+    );
+  });
+test("actual ledger keeps observed telemetry POST204 sticky unknown and retains no URL/query/body", () => {
+  const { env, handlers } = ledgerHarness();
+  const request = {
+    method: () => "POST",
+    url: () =>
+      "https://clerk-telemetry.com/v1/event?synthetic_secret=discarded",
+    postData: () => "synthetic_sensitive_body",
+  };
+  handlers.request(request);
+  handlers.response({ request: () => request, status: () => 204 });
+  handlers.requestfinished(request);
+  const entry = env.run.requests[0];
+  assert.equal(entry.endpointCategory, "clerk-telemetry-event");
+  assert.equal(entry.foreignOriginMatched, false);
+  assert.equal(entry.state, "settled");
+  assert.equal(entry.status, 204);
+  assert.equal(env.unknown, true);
+  assert.doesNotMatch(
+    JSON.stringify(entry),
+    /clerk-telemetry\.com|synthetic_secret|discarded|synthetic_sensitive_body/,
+  );
 });

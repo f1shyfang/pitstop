@@ -45,6 +45,27 @@ export function localAuthMutation(method, pathname) {
   );
 }
 
+export function mutationEndpointCategory(
+  value,
+  method,
+  ownedOrigin,
+  frontendOrigin,
+) {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return "unexpected-external";
+    if (url.origin === ownedOrigin) return "owned-app";
+    if (url.origin === frontendOrigin) return "expected-clerk-frontend";
+    if (method === "POST" && url.origin === "https://clerk-telemetry.com") {
+      if (url.pathname === "/v1/event") return "clerk-telemetry-event";
+      if (url.pathname === "/v1/logs") return "clerk-telemetry-logs";
+    }
+    return "unexpected-external";
+  } catch {
+    return "unexpected-external";
+  }
+}
+
 export function signupRouteCategory(value, origin) {
   try {
     const url = new URL(value);
@@ -705,6 +726,13 @@ async function main() {
         markMutationUnknown("UNEXPECTED_EXTERNAL_MUTATION");
       const entry = {
         surface,
+        // Diagnostic only: telemetry remains an unexpected, blocking origin.
+        endpointCategory: mutationEndpointCategory(
+          request.url(),
+          request.method(),
+          state.url,
+          clerkFrontendOrigin,
+        ),
         foreignOriginMatched: !local && url.origin === clerkFrontendOrigin,
         origin: local ? state.url : "external-auth",
         path: local ? url.pathname : "auth-request",
@@ -1269,7 +1297,10 @@ async function main() {
       "CLERK_TEST_FRONTEND",
     );
     clerkFrontendOrigin = `https://${frontend}`;
-    clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+    clerk = createClerkClient({
+      secretKey: process.env.CLERK_SECRET_KEY,
+      telemetry: { disabled: true },
+    });
     fixturePath = path.join(state.scratch, "clerk-fixtures.json");
     await privateJson(
       fixturePath,
