@@ -794,12 +794,17 @@ describe.skipIf(!target)(
         await new Promise((resolve) => setTimeout(resolve, 1100));
       });
       const holderPid = await locked;
-      const dispatch = f.repository.markProvider({
-        jobId: f.job.id,
-        leaseToken: f.leaseToken,
-        providerKey: "openai",
-        state: "submitting",
-      });
+      const dispatch = f.repository
+        .markProvider({
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          providerKey: "openai",
+          state: "submitting",
+        })
+        .then(
+          () => ({ status: "resolved" as const }),
+          (error: unknown) => ({ status: "rejected" as const, error }),
+        );
       const deadline = Date.now() + 5000;
       let blocked = false;
       while (Date.now() < deadline) {
@@ -819,7 +824,7 @@ describe.skipIf(!target)(
       if (!blocked) {
         releaseLock();
         await holder;
-        await dispatch.catch(() => undefined);
+        await dispatch;
         throw new Error(
           "Provider state update did not wait on the locked job.",
         );
@@ -827,7 +832,12 @@ describe.skipIf(!target)(
 
       releaseLock();
       await holder;
-      await expect(dispatch).rejects.toThrow("Job lease or state changed.");
+      const result = await dispatch;
+      expect(result.status).toBe("rejected");
+      if (result.status === "rejected")
+        expect(result.error).toMatchObject({
+          message: "Job lease or state changed.",
+        });
       expect((await f.repository.getJob(f.job.id))?.executionState).toBe(
         "queued",
       );
