@@ -8316,7 +8316,7 @@
   ],
   "latest_execution_checkpoint": {
     "main": "69e434034a358e8834270eb4891345c57155d3df",
-    "active_pr": null,
+    "active_pr": 107,
     "active_head": "672944195b44670913231d7b6cbcd6e24ef6869a",
     "status": "PR106 MERGED69e43403 after28ac all3CI+independentreviews. Execution672944 integrated64nativePASS6schemasabsent; portable295PASS68SKIP/typesPASS, nextPRpreparing. W01run10signup/revokeUI/returnAPASS then secondBblockedunknownPOST/sign-in; exactcleanupPASS allresourcesgone. HeaderboundClerkcacheactionobserverimplementationnext; Planningdesignreviewcorrectionspending. No whole obligation accepted.",
     "accepted_obligations_added": 0,
