@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -15,6 +16,7 @@ import {
 } from "vitest";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
 import type { ResearchProviderPorts } from "../application/research-worker";
+import { toFailure } from "../presentation/http";
 import { IntelligenceRepository } from "./drizzle-repository";
 import { researchProviderConfigRevision } from "./provider-config";
 import type { ProviderResult } from "./providers/shared";
@@ -217,12 +219,21 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
       );
     expect(sourceClassStatements).toHaveLength(2);
     for (const statement of sourceClassStatements) await client.exec(statement);
+    await client.exec(
+      "ALTER TABLE intelligence_research_jobs ADD COLUMN accounting_protocol text NOT NULL DEFAULT 'legacy'",
+    );
     process.env.INTERNAL_JOB_SCOPES = "intelligence.jobs.run";
     process.env.INTERNAL_JOB_TOKEN =
       "pglite-worker-fixture-service-token-123456789";
     process.env.META_AD_LIBRARY_API_VERSION = "v20.0";
     process.env.META_AD_LIBRARY_COUNTRIES = "US";
     process.env.META_AD_LIBRARY_RIGHTS_CONFIRMED = "true";
+  });
+
+  afterEach(async () => {
+    await db.execute(
+      sql`UPDATE intelligence_research_jobs SET state='cancelled',finished_at=now(),lease_until=NULL,fencing_token=NULL WHERE state IN ('queued','running')`,
+    );
   });
 
   beforeEach(() => {
@@ -251,6 +262,273 @@ describe("Intelligence worker runtime with embedded PostgreSQL state", () => {
     if (previousEnv.rights === undefined)
       delete process.env.META_AD_LIBRARY_RIGHTS_CONFIRMED;
     else process.env.META_AD_LIBRARY_RIGHTS_CONFIRMED = previousEnv.rights;
+  });
+
+  // Embedded SQL boundary only: these marked rows deliberately do not claim
+  // canonical admission/authorization/family integrity, covered by native tests.
+  async function markedPilot() {
+    const fixture = await createQueuedExecution();
+    await db.execute(
+      sql`UPDATE intelligence_research_jobs SET accounting_protocol='pilot_research_v1' WHERE id=${fixture.jobId}::uuid`,
+    );
+    return fixture;
+  }
+
+  it("legacy runnable selector excludes pilot while preserving legacy rows", async () => {
+    const pilot = await markedPilot();
+    const legacy = await createQueuedExecution();
+    const selected = await repository.runnableResearchJobs(db as never, 1000);
+    expect(selected.map((row) => row.id)).toContain(legacy.jobId);
+    expect(selected.map((row) => row.id)).not.toContain(pilot.jobId);
+  });
+  it("legacy direct claim cannot claim a pilot ID", async () => {
+    const pilot = await markedPilot();
+    const before = await researchJob(pilot.jobId);
+    const result = await db.transaction((tx) =>
+      repository.claimResearchJob(tx as never, pilot.workspaceId, pilot.jobId),
+    );
+    expect(result).toBeNull();
+    expect(await researchJob(pilot.jobId)).toEqual(before);
+  });
+
+  for (const changed of [false, true]) {
+    it(`legacy queue cannot ${changed ? "cancel" : "reuse"} a same-scope pilot job`, async () => {
+      const pilot = await markedPilot();
+      const id = randomUUID();
+      const before = await researchJob(pilot.jobId);
+      await expect(
+        db.transaction((tx) =>
+          repository.queueResearchJob(tx as never, {
+            id,
+            workspaceId: pilot.workspaceId,
+            requestedBy: pilot.ownerId,
+            type: "competitor_ads",
+            provider: "meta_ad_library",
+            configRevision: researchProviderConfigRevision("competitor_ads"),
+            scopeHash: `scope-${pilot.jobId}`,
+            snapshots: [{ id: pilot.competitorId, version: 1 }],
+            generation: changed ? 2 : 1,
+            reservationId: `reservation-${id}`,
+          }),
+        ),
+      ).rejects.toMatchObject({
+        code: "conflict",
+        reason: "research_accounting_protocol_conflict",
+      });
+      expect(await researchJob(pilot.jobId)).toEqual(before);
+      expect(await researchJob(id)).toBeUndefined();
+    });
+  }
+
+  it("legacy queue can create a different scope without changing a pilot job", async () => {
+    const pilot = await markedPilot();
+    const id = randomUUID();
+    const before = await researchJob(pilot.jobId);
+    const result = await db.transaction((tx) =>
+      repository.queueResearchJob(tx as never, {
+        id,
+        workspaceId: pilot.workspaceId,
+        requestedBy: pilot.ownerId,
+        type: "competitor_ads",
+        provider: "meta_ad_library",
+        configRevision: researchProviderConfigRevision("competitor_ads"),
+        scopeHash: `different-${id}`,
+        snapshots: [{ id: pilot.competitorId, version: 1 }],
+        generation: 1,
+        reservationId: `reservation-${id}`,
+      }),
+    );
+    expect(result).toMatchObject({ id, state: "queued", deduplicated: false });
+    expect(await researchJob(pilot.jobId)).toEqual(before);
+    expect(await researchJob(id)).toMatchObject({
+      state: "queued",
+      billing_reference: `reservation-${id}`,
+    });
+  });
+
+  it("legacy expiration filters both queued and running pilot rows and refuses direct reconciliation", async () => {
+    for (const state of ["queued", "running"] as const) {
+      const pilot = await markedPilot();
+      const legacy = await createQueuedExecution();
+      for (const f of [pilot, legacy])
+        await db.execute(
+          sql`UPDATE intelligence_research_jobs SET state=${state},queued_at=now()-interval '10 minutes',started_at=CASE WHEN ${state}='running' THEN now() ELSE NULL END,attempt=CASE WHEN ${state}='running' THEN 1 ELSE 0 END,fencing_token=CASE WHEN ${state}='running' THEN ${randomUUID()}::uuid ELSE NULL END,lease_until=CASE WHEN ${state}='running' THEN now()-interval '1 minute' ELSE NULL END WHERE id=${f.jobId}::uuid`,
+        );
+      const selected = await repository.expiredResearchJobs(db as never, 1000);
+      expect(selected.map((r) => r.id)).toContain(legacy.jobId);
+      expect(selected.map((r) => r.id)).not.toContain(pilot.jobId);
+      const before = await researchJob(pilot.jobId);
+      expect(
+        await db.transaction((tx) =>
+          repository.reconcileExpiredResearchJob(
+            tx as never,
+            pilot.workspaceId,
+            pilot.jobId,
+          ),
+        ),
+      ).toBe(false);
+      expect(await researchJob(pilot.jobId)).toEqual(before);
+      expect(
+        await db.transaction((tx) =>
+          repository.reconcileExpiredResearchJob(
+            tx as never,
+            legacy.workspaceId,
+            legacy.jobId,
+          ),
+        ),
+      ).toBe(true);
+    }
+  });
+  for (const method of [
+    "cancelRevokedResearchExecution",
+    "failClaimedResearchExecution",
+    "expireClaimedResearchExecution",
+    "failResearchJob",
+    "finishResearchJob",
+  ] as const) {
+    it(`legacy direct ${method} cannot mutate pilot job or output`, async () => {
+      const pilot = await markedPilot();
+      const token = randomUUID();
+      await db.execute(
+        sql`UPDATE intelligence_research_jobs SET state='running',started_at=now(),attempt=1,fencing_token=${token}::uuid,lease_until=now()+interval '1 minute' WHERE id=${pilot.jobId}::uuid`,
+      );
+      if (method === "expireClaimedResearchExecution")
+        await db.execute(
+          sql`UPDATE intelligence_research_jobs SET lease_until=now()-interval '1 minute' WHERE id=${pilot.jobId}::uuid`,
+        );
+      const before = await researchJob(pilot.jobId);
+      const result = await db.transaction<unknown>((tx) =>
+        repository[method](tx as never, {
+          workspaceId: pilot.workspaceId,
+          jobId: pilot.jobId,
+          requestedBy: pilot.ownerId,
+          provider: "meta_ad_library",
+          type: "competitor_ads",
+          reservationId: `reservation-${pilot.jobId}`,
+          attempt: 1,
+          fencingToken: token,
+          beforeWrite: () => {},
+          reason: "controlled_failure",
+          results: [
+            { result: providerResult({ externalId: "must-not-persist" }) },
+          ],
+          digestSecret: "controlled-test-digest",
+        }),
+      );
+      expect(result).toEqual(
+        method === "finishResearchJob"
+          ? { committed: false, inserted: 0 }
+          : false,
+      );
+      expect(await researchJob(pilot.jobId)).toEqual(before);
+      expect(await batchCount(pilot.jobId)).toBe(0);
+      expect(await observationCount(pilot.jobId)).toBe(0);
+      expect(await auditOutcomes(pilot.jobId)).toEqual([]);
+    });
+  }
+  it("legacy terminal lock refuses pilot and user cancellation explicitly rejects", async () => {
+    const pilot = await markedPilot();
+    const before = await researchJob(pilot.jobId);
+    expect(
+      await db.transaction((tx) =>
+        repository.lockResearchTerminalExecution(tx as never, {
+          workspaceId: pilot.workspaceId,
+          jobId: pilot.jobId,
+        }),
+      ),
+    ).toBeNull();
+    await expect(
+      db.transaction((tx) =>
+        repository.cancelResearchJob(
+          tx as never,
+          pilot.workspaceId,
+          pilot.jobId,
+        ),
+      ),
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      reason: "pilot_research_cancel_unavailable",
+    });
+    expect(await researchJob(pilot.jobId)).toEqual(before);
+    const legacy = await createQueuedExecution();
+    expect(
+      await db.transaction((tx) =>
+        repository.cancelResearchJob(
+          tx as never,
+          legacy.workspaceId,
+          legacy.jobId,
+        ),
+      ),
+    ).toMatchObject({ id: legacy.jobId, state: "cancelled" });
+  });
+  it("bound legacy worker does not dispatch pilot rows", async () => {
+    const pilot = await markedPilot();
+    const before = await researchJob(pilot.jobId);
+    const discover = vi.fn(async () => ({
+      results: [],
+      providerUsage: { kind: "not_reported" as const },
+    }));
+    const { result, billing } = runWorker({ discover });
+    await result;
+    expect(discover).not.toHaveBeenCalled();
+    for (const method of Object.values(billing))
+      expect(method).not.toHaveBeenCalled();
+    expect(await researchJob(pilot.jobId)).toEqual(before);
+  });
+
+  it("protocol refusals map to explicit API errors before any success receipt", async () => {
+    const pilot = await markedPilot();
+    for (const [operation, status] of [
+      [
+        () =>
+          db.transaction((tx) =>
+            repository.activeResearchJob(
+              tx as never,
+              pilot.workspaceId,
+              "competitor_ads",
+              `scope-${pilot.jobId}`,
+            ),
+          ),
+        409,
+      ],
+      [
+        () =>
+          db.transaction((tx) =>
+            repository.cancelResearchJob(
+              tx as never,
+              pilot.workspaceId,
+              pilot.jobId,
+            ),
+          ),
+        503,
+      ],
+    ] as const) {
+      let failure: unknown;
+      try {
+        await operation();
+      } catch (error) {
+        failure = error;
+      }
+      expect(failure).toBeDefined();
+      expect(toFailure(failure, "controlled-request").status).toBe(status);
+    }
+  });
+  it("competitor privacy invalidation still reaches pilot-marked jobs", async () => {
+    const pilot = await markedPilot();
+    const result = await db.transaction((tx) =>
+      repository.archiveCompetitor(
+        tx as never,
+        pilot.workspaceId,
+        pilot.competitorId,
+        1,
+      ),
+    );
+    expect(result.cancelledResearchJobIds).toEqual([pilot.jobId]);
+    expect(await researchJob(pilot.jobId)).toMatchObject({
+      state: "cancelled",
+      safe_reason: "inputs_changed",
+      billing_state: "unknown",
+    });
   });
 
   it("persists zero-result output as succeeded with unknown settlement and no financial calls", async () => {
