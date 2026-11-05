@@ -8073,7 +8073,7 @@
       ],
       "dependencies": "Real Clerk session, current membership/AppTx, signout quarantine, atomic persistent grant/capacity; no invitations/commercial subscriptions.",
       "next": "Finish actual signup/session revocation/return bootstrap proof, then remaining selection/access packages from finite W01 audit. G02/G03 also depend on later producer workflows; invitations remain deferred.",
-      "active_increment": "PR91/96/99/100 merged. Recovery bounded native and owner06 browser PASS. New session helper independently reviewed/local two-context PASS; real run01 failed navigation gate pre-submission, exact stopped/zero-state/no-external-subject cleanup PASS; repair pending. No whole obligation accepted."
+      "active_increment": "Signup/repeat/revocation401/local loaded signed-out surface/returnA bounded observations retained; complete two-actor session workflow still unverified. Runs01\u201312 failures retained and exact cleanup tracked.42character action-ID validator corrected after installedNext reproduction; independently163JS+6Python PASS; fresh actual journey next."
     },
     {
       "id": "MVP-W02",
@@ -8127,7 +8127,7 @@
       ],
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Complete coherent research pilot accounting/schema/registered verifier and real Tavily vertical before activation; preserve unknown holds and content-free delivered facts; then strict single-target Meta, evidence/insight/opportunity UI and actual Planning apply+ack.",
-      "active_increment": "Research branch b42b6076 plus uncommitted canonical0023. Plan/Billing/source-class writers integrated,73focused/fulltypes PASS. Historical-family18/native race/orphan fixes PASS, delivery-birth40 PASS including early-flush/redaction/Unicode. Further authbirth regression and full guard assembly/upgrade/verifier/actual admission/dispatch remain incomplete. PR104 truthful provenance merged. No provider/live complete workflow proof."
+      "active_increment": "PR106 canonical0023 foundation and PR107 actual execution/legacy isolation merged after currentCI/independent reviews; combined64nativePASS. Explicit service only, no default provider/Planning activation.0024 producer+consumer five-table vertical in isolated source implementation and review; native acceptance pending."
     },
     {
       "id": "MVP-W04",
@@ -8315,10 +8315,10 @@
     "Essential auth PR83 split and real current Clerk/session/browser proof"
   ],
   "latest_execution_checkpoint": {
-    "main": "69e434034a358e8834270eb4891345c57155d3df",
-    "active_pr": 107,
+    "main": "f8330a297316134cd19865634b31b5c93c78a348",
+    "active_pr": null,
     "active_head": "672944195b44670913231d7b6cbcd6e24ef6869a",
-    "status": "PR107672944 native/imageCI PASS qualitypending+independentseamPASS; W01run11 d2b2 active rootsoleeffectslease18migrations. Planning0024 schema, producer, consumer parallelisolatedleases; no DBinstall/activation. No whole obligation accepted.",
+    "status": "PR107 merged after all3CI and independent review. W01run11 FAIL cleaned;42ID correction independently163JS+6Python PASS committed481a01e2. Run12 preflight missing env path FAIL before effects, empty cleanup underway. Planning0024/schema/producer/consumer isolated WIP, no native install/activation.",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
     "evidence": "checkpoint.md latest continuation; mvp-research-delivery-birth-fixed-final-20261105.md; mvp-w01-signup-entry-run01-diagnosis-20261105.md",
@@ -8327,7 +8327,7 @@
     "parallel_status": "PR104 MERGED ee56bef8 aftercurrentf7fb all3CI SUCCESS and independent5/5+types/sourcePASS; no unresolvedthreads. ExternalCopilotquotacomment not a completed review.",
     "research_accounting_head": "6b618113a8568c85b01c32d00a957d2160f4953e",
     "research_protocol_head": "69e434034a358e8834270eb4891345c57155d3df",
-    "research_protocol_working_tree": "Foundationmerged. Execution+protocolisolation+nativeCI paths integrated on672944, 8files versusmain. No defaultprovider/privacy/Planningactivation; independentfinalreviewpending.",
-    "identity_verification_head": "d2b2d455a2eaf16da48928d43f7c6d2ae0940e28"
+    "research_protocol_working_tree": "Foundation and execution/isolation merged.64nativePASS;295portablePASS/68explicit opt-in skips. Actual provider/default composition/Planning acceptance remain open.",
+    "identity_verification_head": "481a01e28772638eb93d5913a9740507aee21398"
   }
 }

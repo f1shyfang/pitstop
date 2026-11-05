@@ -489,3 +489,8 @@ W01run11 d2b2 failed return-A NETWORK_NOT_DRAINED after signup/repeat/revocation
 Root42-length correction changes two validators plus testfixtures and adds installedNext format regression and40/41/43 negative coverage. Correctedfixture RED3failures before fix;163JS+6Python GREEN after. Independent delta review pending beforecommit/run12. Root retains sole effects lease for nextW01.
 
 Planning consumer concreteplan approved; three workers implementing isolated schema/producer/consumer seams. Schema draft has19journal entries/five newtables; no native application yet. Added server-stamped campaign epoch transaction and opportunityvalidation transaction markers to enforce birth/revalidation after early constraint flush without blocking later privacy writes. Native author must freeze before independent review and database lease. No new scope.
+
+
+W01 correction committed481a01e28772638eb93d5913a9740507aee21398 after independent163JS+6Python PASS. Run12 stopped at preflight CLERK_ENV_PATH because root omitted required env-file path; no external effects/fixtures/actors/tenant writes. Stopped/source/zeroDB verified and exact scratchcleanup PASS. Fresh run13 same481a has18migrations and driver87284 active with correct allowlist, now known A signup/revocation/return and B creation/signin effects; no final verdict yet. Source remains frozen/rootsoleeffectslease.
+
+Schema independentreview found canonical priorCHECK-name mismatch and missing nonblankexcerpt/provenance in freshbirthSQL validation; frozen draft NOT accepted. Author/reviewer coordinating exactrepairs, no nativeinstall. Producer frozen67pure/typesPASS under separate source review. Consumer implementation WIP.
