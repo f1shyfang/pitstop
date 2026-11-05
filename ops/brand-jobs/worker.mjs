@@ -16,7 +16,7 @@ const jobs = [
 async function invoke(job, token) {
   let response;
   try {
-    response = await fetch(`https://slowlane.michaelfeng.me${job.path}`, {
+    response = await fetch(`https://pitstop.michaelfeng.me${job.path}`, {
       method: "POST",
       redirect: "manual",
       signal: AbortSignal.timeout(job.timeout),

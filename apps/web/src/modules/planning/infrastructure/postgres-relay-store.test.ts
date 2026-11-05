@@ -1198,7 +1198,7 @@ describe("PostgresRelayJobStore settlement outbox SQL", () => {
 });
 
 describe.skipIf(!testUrl)(
-  "Relay settlement outbox PostgreSQL concurrency (isolated TEST_DATABASE_URL only)",
+  "Guido settlement outbox PostgreSQL concurrency (isolated TEST_DATABASE_URL only)",
   () => {
     it("lets only one of two independent clients lease an outbox row and uses transaction-local audit", async () => {
       const schema = `planning_relay_it_${randomUUID().replaceAll("-", "")}`;

@@ -19,7 +19,7 @@ import {
 } from "./chat-client";
 import { LibraryAnswer } from "./library-answer";
 import { RelayUsage } from "./relay-usage";
-import { Button, Icon, Logo, PageHeader, useStored } from "./ui";
+import { Button, GuidoAvatar, Icon, PageHeader, useStored } from "./ui";
 
 function MessageComposer({
   onSend,
@@ -66,12 +66,12 @@ function MessageComposer({
     >
       <div className="message-input">
         <textarea
-          aria-label="Message Relay"
+          aria-label="Message Guido"
           rows={large ? 3 : 1}
           value={message}
           maxLength={useLibrary ? 2000 : 11980}
           disabled={disabled || sending}
-          placeholder="Ask Relay for an ad, a campaign, or anything about Slowlane"
+          placeholder="Ask Guido for an ad, a campaign, or anything about Pitstop"
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={(e) => {
             if (
@@ -130,7 +130,7 @@ function MessageComposer({
         <p className="keyboard-hint" role="status">
           {useLibrary
             ? "Use library sources for this message."
-            : "Relay searches your library when relevant and keeps cited context for follow-ups."}
+            : "Guido searches your library when relevant and keeps cited context for follow-ups."}
         </p>
         <span className="keyboard-hint">
           <kbd>Enter</kbd> to send · <kbd>Shift</kbd> <kbd>Enter</kbd> new line
@@ -294,14 +294,14 @@ export function ChatThread({
     return (
       <>
         <PageHeader
-          title={id === "welcome" ? "Welcome to the new Slowlane" : "New chat"}
+          title={id === "welcome" ? "Welcome to the new Pitstop" : "New chat"}
         />
         <div className="thread-body">
           {welcome || (
             <div className="chat-welcome">
-              <Logo />
+              <GuidoAvatar size={72} />
               <h2>What should we work on?</h2>
-              <p>Ask Relay for an ad, a campaign, or a script.</p>
+              <p>Ask Guido for an ad, a campaign, or a script.</p>
             </div>
           )}
         </div>
@@ -435,7 +435,7 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
       <div
         className="thread-body chat-messages"
         role="log"
-        aria-label="Conversation with Relay"
+        aria-label="Conversation with Guido"
         aria-busy={busy}
       >
         {messages.map((message) => {
@@ -450,8 +450,8 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
                   "You"
                 ) : (
                   <>
-                    <Logo />
-                    Relay
+                    <GuidoAvatar />
+                    Guido
                   </>
                 )}
               </strong>
@@ -469,11 +469,11 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
             </article>
           );
         })}
-        {status === "submitted" && <p role="status">Relay is thinking…</p>}
+        {status === "submitted" && <p role="status">Guido is thinking…</p>}
         {error && (
           <div className="chat-error" role="alert">
             <p>
-              {error.message || "Relay couldn't respond. Please try again."}
+              {error.message || "Guido couldn't respond. Please try again."}
             </p>
             <Button
               onClick={() => {

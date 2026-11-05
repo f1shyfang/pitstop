@@ -160,7 +160,7 @@ describe.skipIf(!testUrl)(
       }
     });
 
-    it("claims durable Relay work once across two connections and recovers an expired dispatch fence", async () => {
+    it("claims durable Guido work once across two connections and recovers an expired dispatch fence", async () => {
       const first = postgres(requireTestUrl(), { max: 1, idle_timeout: 1 });
       const second = postgres(requireTestUrl(), { max: 1, idle_timeout: 1 });
       const schema = `planning_it_${randomUUID().replaceAll("-", "")}`;
@@ -255,7 +255,7 @@ describe.skipIf(!testUrl)(
           `${process.cwd()}/drizzle/0005_planning.sql`,
           "utf8",
         );
-        // Keep this isolated Relay fixture on the current consumer schema by
+        // Keep this isolated Guido fixture on the current consumer schema by
         // applying the exact Planning DDL section from canonical 0013 without
         // pulling unrelated Brand or Creative tables into this test schema.
         const additiveMigration = await readFile(
@@ -321,7 +321,7 @@ describe.skipIf(!testUrl)(
         await withTransaction(first, async (tx) => {
           await tx.query(
             `INSERT INTO planning_threads(id,workspace_id,created_by,title)
-             VALUES($1,$2,$3,'Relay')`,
+             VALUES($1,$2,$3,'Guido')`,
             [threadId, workspaceId, actorId],
           );
           const inserted = await tx.query<{ id: string }>(
@@ -339,7 +339,7 @@ describe.skipIf(!testUrl)(
           if (!requestId) throw new Error("Request insert returned no id.");
           await tx.query(
             `INSERT INTO planning_messages(workspace_id,thread_id,sequence,role,text,intent,request_id,created_by)
-             VALUES($1,$2,1,'user','Hello Relay','general',$3,$4)`,
+             VALUES($1,$2,1,'user','Hello Guido','general',$3,$4)`,
             [workspaceId, threadId, requestId, actorId],
           );
         });
@@ -351,8 +351,8 @@ describe.skipIf(!testUrl)(
         const claimed = [...left, ...right];
         expect(claimed).toHaveLength(1);
         const job = claimed[0];
-        if (!job) throw new Error("No Relay job was claimed.");
-        expect(job.input).toEqual({ intent: "general", text: "Hello Relay" });
+        if (!job) throw new Error("No Guido job was claimed.");
+        expect(job.input).toEqual({ intent: "general", text: "Hello Guido" });
         await withTransaction(first, (tx) =>
           tx
             .query(
@@ -396,7 +396,7 @@ describe.skipIf(!testUrl)(
         const secondInserted = await withTransaction(first, async (tx) => {
           await tx.query(
             `INSERT INTO planning_threads(id,workspace_id,created_by,title)
-             VALUES($1,$2,$3,'Relay dispatch recovery')`,
+             VALUES($1,$2,$3,'Guido dispatch recovery')`,
             [secondThreadId, workspaceId, actorId],
           );
           const inserted = await tx.query<{ id: string }>(
@@ -422,7 +422,7 @@ describe.skipIf(!testUrl)(
           );
         });
         const [dispatchJob] = await store.claim(1, 120_000);
-        if (!dispatchJob) throw new Error("Second Relay job was not claimed.");
+        if (!dispatchJob) throw new Error("Second Guido job was not claimed.");
         await expect(
           store.recordReservation(dispatchJob, "reservation-unknown-1"),
         ).resolves.toBe(true);

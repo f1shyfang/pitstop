@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createUsageHandler } from "./usage";
 
-describe("Relay allowance read", () => {
+describe("Guido allowance read", () => {
   it("rejects anonymous reads before accessing the library", async () => {
     const usage = vi.fn();
     const response = await createUsageHandler({

@@ -29,13 +29,13 @@ export function createUsageHandler(deps: {
       const user = await deps.user();
       if (!user)
         return Response.json(
-          { error: "Sign in to view Relay usage." },
+          { error: "Sign in to view Guido usage." },
           { status: 401, headers },
         );
       return Response.json({ usage: await deps.usage(user) }, { headers });
     } catch {
       return Response.json(
-        { error: "Relay usage is temporarily unavailable." },
+        { error: "Guido usage is temporarily unavailable." },
         { status: 503, headers },
       );
     }

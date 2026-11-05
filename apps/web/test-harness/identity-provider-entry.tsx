@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import Slowlane from "@/components/fastlane/app";
+import Pitstop from "@/components/fastlane/app";
 import {
   useWorkspace,
   WorkspaceProvider,
@@ -73,7 +73,7 @@ function Probe() {
         });
     };
   }, [request, state]);
-  if (view === "shell") return <Slowlane />;
+  if (view === "shell") return <Pitstop />;
   if (view === "invitation") return <InvitationAcceptance />;
   return (
     <main>

@@ -40,9 +40,9 @@ function submit() {
   fireEvent.change(screen.getByLabelText("What would you like to find out?"), {
     target: { value: "What makes a good opening?" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Ask Relay" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask Guido" }));
 }
-describe("dataset Relay", () => {
+describe("dataset Guido", () => {
   it("asks within the selected workspace, renders cited sources, and never retries", async () => {
     const fetch = vi.fn(async () => Response.json(result));
     vi.stubGlobal("fetch", fetch);
@@ -83,7 +83,7 @@ describe("dataset Relay", () => {
     render(<DatasetRelay workspaceId="workspace-a" />);
     submit();
     await screen.findByText(/couldn’t find enough evidence/);
-    fireEvent.click(screen.getByRole("button", { name: "Ask Relay" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Guido" }));
     await screen.findByRole("alert");
     expect(screen.getByRole("alert").textContent).toContain(
       "allowance exhausted",
@@ -108,7 +108,7 @@ describe("dataset Relay", () => {
       resolve(Response.json(result));
     });
     expect(screen.queryByText(result.statements[0].text)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Ask Relay" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Guido" }));
     const second = fetch.mock.calls[1][1].signal;
     view.unmount();
     await waitFor(() => expect(second?.aborted).toBe(true));

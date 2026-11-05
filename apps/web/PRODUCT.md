@@ -1,4 +1,4 @@
-# Slowlane
+# Pitstop
 
 <!-- impeccable:product-schema 1 -->
 
@@ -24,6 +24,8 @@ Firefox screenshots and accessibility observations of the authenticated referenc
 
 ## App branding
 
-The deployed replica is named Slowlane. Its angular S mark keeps the source logo’s wide proportions, forward slant, solid silhouette, and current-color treatment. Preserve existing browser-storage keys so saved replica edits survive the rename. Source screenshots, provenance, and external service links retain their original attribution.
+The deployed replica is named Pitstop. Its angular P mark keeps the source logo’s wide proportions, forward slant, solid silhouette, and current-color treatment. Preserve existing browser-storage keys so saved replica edits survive the rename. Source screenshots, provenance, and external service links retain their original attribution.
 
-The assistant is named Relay throughout the app, including navigation, chat, settings, help text, and metadata.
+The assistant is named Guido throughout the app, including navigation, chat, settings, help text, and metadata.
+
+Guido uses a portrait of the blue forklift from Cars as the assistant avatar in chat entry points, welcome screens, and assistant message labels. The Pitstop P remains the product logo.

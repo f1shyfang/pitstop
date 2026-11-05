@@ -6,7 +6,7 @@ Brand processes at most one job. Media recovery claims one row under a 120-secon
 
 ## Provisioning
 
-Before creating the Worker, verify that `slowlane-brand-jobs` does not already exist in the configured account. Verify that production does not already have `INTERNAL_JOB_TOKEN` or `INTERNAL_JOB_SCOPES`. Existing credentials require coordination rather than replacement.
+Before creating the Worker, verify that `pitstop-brand-jobs` does not already exist in the configured account. Verify that production does not already have `INTERNAL_JOB_TOKEN` or `INTERNAL_JOB_SCOPES`. Existing credentials require coordination rather than replacement.
 
 Generate a printable random token of 32–256 characters. Save it as a Sensitive Production `INTERNAL_JOB_TOKEN` in Vercel and as the encrypted `INTERNAL_JOB_TOKEN` Worker secret. Use stdin or a protected local file. Never pass its value as a command-line argument or commit it. Set Production `INTERNAL_JOB_SCOPES` to `brand.jobs.run,creative.jobs.run`.
 

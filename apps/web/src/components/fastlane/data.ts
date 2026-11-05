@@ -326,11 +326,11 @@ export const settingsGroups = [
     ],
   },
   {
-    title: "Relay",
+    title: "Guido",
     items: [
       [
         "What runs without you",
-        "What Relay does alone and what waits for you.",
+        "What Guido does alone and what waits for you.",
         "agent",
       ],
       [
@@ -409,7 +409,7 @@ export const brandFields = [
     fields: [
       [
         "Logo",
-        "Relay has it on file and puts it in static ads where a logo fits.",
+        "Guido has it on file and puts it in static ads where a logo fits.",
       ],
       ["Colours", "Navy"],
       ["Other links", "Not set"],

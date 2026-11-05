@@ -14,7 +14,7 @@ import {
   normalizeRelayDriverRows,
 } from "./relay-runtime";
 
-describe("Planning Relay driver result normalization", () => {
+describe("Planning Guido driver result normalization", () => {
   it.each([
     ["postgres-js RowList arrays", [{ id: "row-1" }]],
     ["PGlite rows objects", { rows: [{ id: "row-1" }] }],
@@ -28,7 +28,7 @@ describe("Planning Relay driver result normalization", () => {
     "rejects unsupported driver result %j",
     (result) => {
       expect(() => normalizeRelayDriverRows(result)).toThrow(
-        "Planning Relay database driver returned an unsupported result shape.",
+        "Planning Guido database driver returned an unsupported result shape.",
       );
     },
   );
@@ -97,7 +97,7 @@ async function selectedModel() {
   return (body as { model?: string }).model ?? null;
 }
 
-describe("Planning Relay runtime gateway configuration", () => {
+describe("Planning Guido runtime gateway configuration", () => {
   it("prefers the declared gateway model and retains legacy compatibility", async () => {
     configure({ gateway: "declared-model", legacy: "legacy-model" });
     await expect(selectedModel()).resolves.toBe("declared-model");
@@ -173,7 +173,7 @@ describe("Planning Relay runtime gateway configuration", () => {
           [actorUserId],
         );
         await tx.query(
-          "INSERT INTO identity_workspaces (id,name,owner_user_id) VALUES ($1,'Relay audit',$2)",
+          "INSERT INTO identity_workspaces (id,name,owner_user_id) VALUES ($1,'Guido audit',$2)",
           [workspaceId, actorUserId],
         );
         await tx.query(

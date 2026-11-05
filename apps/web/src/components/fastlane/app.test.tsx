@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Slowlane from "./app";
+import Pitstop from "./app";
 
 const fixture = vi.hoisted(() => {
   const planningCalls: string[] = [];
@@ -132,7 +132,7 @@ beforeEach(() => {
 });
 
 describe("MVP shell", () => {
-  it("creates a first workspace at the Relay entry and opens the console only after bootstrap is ready", async () => {
+  it("creates a first workspace at the Guido entry and opens the console only after bootstrap is ready", async () => {
     fixture.path = "/home/new";
     fixture.state.selectedWorkspace = null;
     fixture.state.workspaces = [];
@@ -156,7 +156,7 @@ describe("MVP shell", () => {
         ),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const view = render(<Slowlane />);
+    const view = render(<Pitstop />);
     expect(
       screen.getByRole("heading", { name: "Set up your workspace" }),
     ).toBeTruthy();
@@ -175,8 +175,8 @@ describe("MVP shell", () => {
     });
 
     fixture.state.status = "loading";
-    view.rerender(<Slowlane />);
-    expect(screen.queryByRole("textbox", { name: "Message Relay" })).toBeNull();
+    view.rerender(<Pitstop />);
+    expect(screen.queryByRole("textbox", { name: "Message Guido" })).toBeNull();
     expect(screen.getByRole("status").textContent).toBe(
       "Loading your workspace…",
     );
@@ -192,11 +192,11 @@ describe("MVP shell", () => {
       fixture.state.workspaces = [fixture.state.selectedWorkspace];
       finishRefresh();
     });
-    view.rerender(<Slowlane />);
+    view.rerender(<Pitstop />);
     expect(
       screen.getByRole("heading", { name: "What should we work on?" }),
     ).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Message Relay" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Message Guido" })).toBeTruthy();
     expect(
       screen.queryByRole("heading", { name: "Set up your workspace" }),
     ).toBeNull();
@@ -222,19 +222,19 @@ describe("MVP shell", () => {
           ),
       ),
     );
-    render(<Slowlane />);
+    render(<Pitstop />);
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
       target: { value: "My studio" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
     await screen.findByText("Try another workspace name.");
     expect(screen.getByRole("textbox", { name: "Name" })).toBeTruthy();
-    expect(screen.queryByRole("textbox", { name: "Message Relay" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Message Guido" })).toBeNull();
     expect(fixture.state.refresh).not.toHaveBeenCalled();
   });
 
   it("removes Billing and referral sales UI while keeping account, workspace and pilot copy", () => {
-    render(<Slowlane />);
+    render(<Pitstop />);
     expect(screen.getByText("FREE pilot")).toBeTruthy();
     expect(screen.getByText("Usage is not available here yet.")).toBeTruthy();
     expect(screen.queryByText(/billing/i)).toBeNull();
@@ -250,7 +250,7 @@ describe("MVP shell", () => {
   it("keeps no-workspace account controls and offers workspace creation without invitation guidance", () => {
     fixture.state.selectedWorkspace = null;
     fixture.state.workspaces = [];
-    render(<Slowlane />);
+    render(<Pitstop />);
     expect(
       screen.getByRole("heading", { name: "Choose a workspace" }),
     ).toBeTruthy();
@@ -270,17 +270,17 @@ describe("MVP shell", () => {
   });
 
   it("keeps Home composer and Thread cancellation while omitting the expired-plan notice", async () => {
-    const home = render(<Slowlane />);
+    const home = render(<Pitstop />);
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Message Relay" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Message Guido" })).toBeTruthy();
     expect(screen.queryByText("Plan ended.")).toBeNull();
     expect(screen.queryByRole("link", { name: "Pick a plan" })).toBeNull();
     home.unmount();
 
     fixture.path = "/home/planning/thread-1";
-    render(<Slowlane />);
+    render(<Pitstop />);
     await screen.findByText("Working");
-    expect(screen.getByRole("textbox", { name: "Message Relay" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Message Guido" })).toBeTruthy();
     expect(screen.queryByText("Plan ended.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel request" }));
     await waitFor(() =>

@@ -179,7 +179,7 @@ function SupportTabs({ notify }: { notify: (message: string) => void }) {
         <FeedbackSection notify={notify} />
       ) : (
         <section className="surface section-space">
-          <h2>Welcome to the new Slowlane</h2>
+          <h2>Welcome to the new Pitstop</h2>
           <p className="muted">24 October 2026</p>
           <p>
             This short release note describes the current workspace layout. It
