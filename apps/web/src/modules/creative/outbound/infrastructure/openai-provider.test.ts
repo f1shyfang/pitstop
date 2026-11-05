@@ -205,7 +205,7 @@ describe("outbound strict provider boundary", () => {
     );
     expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v15");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v8:06b38b01290c85c2471758b309463b05",
+      "outbound-semantic-en-v9:a42b8c0ce2fd876254e211b6dffa7f56",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -754,7 +754,7 @@ it.each([undefined, "Would a checklist example be useful?"])(
       expect(sent.system).not.toContain("Product authorship claims");
       expect(sent.system).not.toContain("Preserve the exact actor");
     } else {
-      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v8");
+      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v9");
       expect(sent.system).toContain("Product authorship claims");
       expect(sent.system).not.toContain(
         "Actual customer or other third-party use, adoption, deployment, or users require confirmed facts",
@@ -780,6 +780,12 @@ it.each([undefined, "Would a checklist example be useful?"])(
       );
       expect(sent.system).toContain(
         "A prospective sender-controlled communication format or length",
+      );
+      expect(sent.system).toContain(
+        "Tentative professional relevance linking a confirmed recipient role or activity to the supplied offer",
+      );
+      expect(sent.system).toContain(
+        "Hedging never makes an unsupported recipient activity, product capability, integration, result, metric, customer, actual use or history acceptable",
       );
       expect(sent.system).toContain(
         "Ordinary professional-audience wording may faithfully paraphrase or narrow a supplied role or audience",

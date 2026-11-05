@@ -4,14 +4,14 @@ PR #26 completes workspace-scoped persisted briefs, prospects, immutable context
 
 ## Current release gate
 
-Current candidate is generatorv15 with semantic reviewerv8. The 1ca27eb0 cohort stopped after136 generation operations/408 texts after two drafts implied actual third-party use without supplied usage evidence. All jobs were settled at stop, no grading began, and exact outputs/findings remain retained. Generation now constructs neutral illustrative asks, requires evidence for real use/adoption and avoids speculative recipient knowledge/workflows. Real supplied usage and first-person sender internal-pilot proof remain allowed.
+Current candidate is generatorv15 with semantic reviewerv9. The 1ca27eb0 cohort stopped after136 generation operations/408 texts after two drafts implied actual third-party use without supplied usage evidence. All jobs were settled at stop, no grading began, and exact outputs/findings remain retained. Generation now constructs neutral illustrative asks, requires evidence for real use/adoption and avoids speculative recipient knowledge/workflows. Real supplied usage and first-person sender internal-pilot proof remain allowed.
 
 - Generator: `outbound-grounded-en-v15:e548ef2ad8cd8f9f87fe6bfaae8caef8`.
-- Reviewer: `outbound-semantic-en-v8:06b38b01290c85c2471758b309463b05`.
+- Reviewer: `outbound-semantic-en-v9:a42b8c0ce2fd876254e211b6dffa7f56`.
 - Both models: `gpt-5.4-2026-03-05`; settings `outbound-bounded-no-tools-v4`, low reasoning.
 - Frozen manifest file SHA: `8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58`.
 
-**Not yet ready to merge. Release attestation remains false.** V15 bounded qualification passed18 final grades and mixed reviewer controls. The fresh2296e230 run completed180 generation operations/540 texts,70 context proofs and94 matching validation/cache trials, then stopped on a provider timeout with one expired attempt and no response ID. No full grading began; exact incomplete evidence is retained under v15-provider-timeout-nov5. A new complete180-generation/540-text,120-validation, all-proof gate and fresh independent grading of every candidate remain required. Final-head CI also gates normal merge. Earlier cohorts and bounded diagnostics never substitute for full acceptance. Models, rubric, fixtures, grading settings and thresholds stay frozen.
+**Not yet ready to merge. Release attestation remains false.** V15 bounded generation qualification passed18 final grades and mixed reviewer controls. The2296e230 full run stopped on a provider timeout after180 generation operations/540 texts and94 matching validation trials. The fresh1f034890 cohort completed180 generation operations/540 texts,70 context proofs and73 matching validation trials, then falsely blocked tentative professional relevance at supported_claim-5 trial2. Both incomplete cohorts and actual verdicts are retained; neither received full candidate grading. Reviewer v9 corrects this severity distinction while retaining evidence requirements for every material premise. Expanded reviewer qualification, a complete fresh180-generation/540-text,120-validation/all-proof gate, fresh independent grading of every candidate and final-head CI remain required. Models, rubric, fixtures, grading settings, request/job bounds and thresholds stay frozen. Earlier cohorts and bounded diagnostics never substitute for full acceptance.
 
 ## Completed verification
 

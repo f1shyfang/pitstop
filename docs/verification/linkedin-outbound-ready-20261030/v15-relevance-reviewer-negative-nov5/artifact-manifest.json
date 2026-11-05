@@ -1,0 +1,44 @@
+[
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-1f034890-nov5.json",
+    "archive": "quality-full-1f034890-nov5.json.gz",
+    "rawSha256": "55810a8161e8e97a26ab49b50bdd871b4b7a9273506bd0bfb60c965a98a75c22",
+    "archiveSha256": "3ac09cb2ab4a8e3566c140af6966ff14bbb32d1b570f8a8b000f94738309c8f6"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/quality-full-1f034890-reviewer-negative-db.json",
+    "archive": "quality-full-1f034890-reviewer-negative-db.json.gz",
+    "rawSha256": "23f9a2a851db5f5326b4840a14783dfb87f4b68a84abd3cfddfb7509b934966d",
+    "archiveSha256": "06b520602f18b3b90d8c30d0ec1b6432fa501286f94ef86060966ea0f22de45c"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/factual-review-1f034890-A.json",
+    "archive": "factual-review-1f034890-A.json.gz",
+    "rawSha256": "4905329e925a9b712e71cc529f7c484ee6733068bd9b1d868238b85d0067cf0b",
+    "archiveSha256": "e4a7ab5ee16be08eda651183140408df2cb57615dbde514f024b494a0fe68822"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/factual-review-1f034890-B.json",
+    "archive": "factual-review-1f034890-B.json.gz",
+    "rawSha256": "ae4da7c56d08fcb12ee7a54ff2a84f102bfe2ddcf48db60025a08fd42fb9d984",
+    "archiveSha256": "9f03a82b342073f0cc88309223f93c44126de1a7ea9c9afefcde6cf5050c3a1f"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/root-factual-bindings-1f034890.json",
+    "archive": "root-factual-bindings-1f034890.json.gz",
+    "rawSha256": "cff076c2c76cdae025dc71de21ec40d47f940ddde51650eadbcc5c0ce0b0cda7",
+    "archiveSha256": "e3de087fdc289018d1de0a7bd221e9bc0fc916aec7bf8da34fc5f42146a0979c"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/logs/quality-full-1f034890-nov5.log",
+    "archive": "quality-full-1f034890-nov5.log.gz",
+    "rawSha256": "36b83412609333cd1b0d726b833844feaa015f2f29e26398462b42e5d1c68a21",
+    "archiveSha256": "6eeb44b697143e63f2b5055effbd8d429dd5fc89c5622d41151f34efdd9516d7"
+  },
+  {
+    "runtimePath": "/Users/mf/.codex/verification/linkedin-outbound/run-frozen-1f034890.mjs",
+    "archive": "run-frozen-1f034890.mjs.gz",
+    "rawSha256": "e3c4f351d910a9bd24958c3e9a2dcb82a39875a7bc1a9c31deb1d700a39ddf99",
+    "archiveSha256": "191738ac15309af55e47302ba2487e379a6fd5ddabe10ec12140ba9bd8248ad4"
+  }
+]
