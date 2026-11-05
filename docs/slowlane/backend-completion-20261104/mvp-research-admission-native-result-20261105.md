@@ -1,0 +1,13 @@
+# Actual canonical source admission — PASS
+
+Authorized sole native lease run01 against approved loopback PostgreSQL database `test_identitycanonical_20261105`, role backend_test, OID126576. Test process exited0:9/9 native cases passed in1.62s. The shared fixture attested the exact local cluster and migrated/reran canonical18-entry SQL in an exclusive namespace. No provider, app, Clerk, browser or production effects occurred.
+
+Reviewed test SHA256 `5c14fb5a45b3294233e1191ca52fc65e1e24b45d3b591e6c533958ea5b13da5b`; coordinator remained reviewed SHA256 `2c833a7a8806475c031ce9a945da0c1e654387b3bbdb39dec2d5f6dac9a7ee45`. Run base e742394a02076c2f8f1a007e0841d61c2280f219. No failure or source repair was necessary. In particular actual admitted input_refs was an array with the exact query and explicit canonical assert_family passed: the suspected JSON binding issue was not reproduced.
+
+Native evidence covers actual prepared admission family/receipt/hold/audits; current Identity NOT_FOUND/FORBIDDEN owner/tenant enforcement; permanent retained-key replay after TTL expiry, grant revocation and provider/config outage; missing key coverage/changed command/scrubbed binding rejection; unresolved semantic scope across new key/config/generation; concurrent same-key replay and distinct-key conflict; and real rollback after actual receipt or queued-audit write. Both concurrent cases required observed `pg_blocking_pids(second)` containing the first transaction PID before release. This proves serialization at the actual Identity workspace prefix, not separate execution of the later afterWait branch.
+
+Cleanup: shared fixture finally dropped its namespace, verified absence and closed its pool. An additional bounded read-only client independently reattested database/role/OID, found zero `research_foundation_%` schemas and zero `owned_research_canonical_foundation` sessions, then closed in finally and exited0. No owned clients/processes remain. Lease released to Root before this report.
+
+Retained log `/tmp/mvp-research-admission-native-run01-20261105.log`, SHA256 `2d35a6de5d282bdc1a5d3d4b3f2736fa6a21a9b1c00eafd4f40db45178ab63dd`. Cleanup readback `/tmp/mvp-research-admission-native-run01-cleanup-20261105.json`. Vitest's configured output omits fixture console details; the explicit readback is retained separately. No failed run was overwritten.
+
+At Root authorization, committed ONLY the reviewed new native admission test as `f2348398591429e2b9cfe17a0afbca233f084774`; commit hook preserved its hash. No push. Root owns explicit CI invocation, integration and PR. Default runtime/route activation and provider transport remain unimplemented/unproved; this is actual canonical admission/accounting proof, not an external research journey.
