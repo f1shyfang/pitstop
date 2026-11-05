@@ -51,6 +51,8 @@ type PlanningCampaignTable = PgTableWithColumns<{
     currentStep: AnyPgColumn;
     state: AnyPgColumn;
     reviewBriefId: AnyPgColumn;
+    researchEpoch: AnyPgColumn;
+    researchEpochTransactionId: AnyPgColumn;
     archivedAt: AnyPgColumn;
   };
   dialect: "pg";
@@ -132,6 +134,10 @@ export const planningCampaigns: PlanningCampaignTable = pgTable(
   "planning_campaigns",
   {
     ...root(),
+    researchEpoch: integer("research_epoch").default(0).notNull(),
+    researchEpochTransactionId: bigint("research_epoch_transaction_id", {
+      mode: "bigint",
+    }),
     audienceId: uuid("audience_id"),
     objectiveText: varchar("objective_text", { length: 2000 }),
     objectiveVersion: integer("objective_version"),
@@ -146,6 +152,7 @@ export const planningCampaigns: PlanningCampaignTable = pgTable(
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
   (t) => [
+    check("planning_campaign_research_epoch_ck", sql`${t.researchEpoch}>=0`),
     primaryKey({ columns: [t.id, t.workspaceId] }),
     index("planning_campaigns_workspace_created_idx").on(
       t.workspaceId,
@@ -884,3 +891,5 @@ export const planningRecommendationReceipts = pgTable(
     }),
   ],
 );
+
+export * from "./research-use-schema";
