@@ -1,10 +1,14 @@
 import { MockEmbeddingModelV4, MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { confirmedContext } from "../domain/context";
+import { groundModelValidationSpans } from "../domain/validation";
 import { clean, context, contextInput, ref } from "../testing/fixtures";
 import {
+  checkerOutputSchema,
   createSocialTextModel,
   type ModelManifest,
+  SOCIAL_POST_GENERATION_POLICY_VERSION,
   validationHeadroom,
 } from "./ai";
 
@@ -58,7 +62,10 @@ const validSet = {
 };
 function adapter(
   generator = model(validSet),
-  checker = model(clean(context())),
+  checker = model({
+    ...clean(context()),
+    structure: { ...clean(context()).structure, sections: [] },
+  }),
   enabled = true,
 ) {
   const embedding = new MockEmbeddingModelV4({
@@ -86,6 +93,9 @@ describe("social-post Vercel AI SDK adapter", () => {
       expect(generated.value.variants).toHaveLength(3);
       expect(generated.observation.responseId).toBe("provider-response-1");
       expect(generated.observation.inputTokens).toBe(10);
+      expect(generated.observation.policyVersion).toBe(
+        SOCIAL_POST_GENERATION_POLICY_VERSION,
+      );
     }
     expect(generator.doGenerateCalls).toHaveLength(1);
     expect((await ai.embedQuery("clear writing", "allowed")).status).toBe(
@@ -250,4 +260,52 @@ describe("social-post Vercel AI SDK adapter", () => {
     expect(a.checker.doGenerateCalls).toHaveLength(1);
     expect(a.embedding.doEmbedCalls).toHaveLength(0);
   });
+});
+
+it("requires every checker object property in the strict provider schema", () => {
+  const schema = z.toJSONSchema(checkerOutputSchema);
+  function verify(value: unknown) {
+    if (!value || typeof value !== "object") return;
+    const node = value as {
+      type?: string;
+      properties?: Record<string, unknown>;
+      required?: string[];
+    };
+    if (node.type === "object" && node.properties) {
+      expect([...(node.required ?? [])].sort()).toEqual(
+        Object.keys(node.properties).sort(),
+      );
+    }
+    for (const child of Object.values(value)) {
+      if (Array.isArray(child)) child.forEach(verify);
+      else verify(child);
+    }
+  }
+  verify(schema);
+});
+
+it("grounds only unique exact checker quotations using code-point offsets", () => {
+  const section = {
+    role: "hook" as const,
+    format: "paragraph" as const,
+    purpose: "Introduce",
+    start: 99,
+    end: 100,
+    quote: "Rust-eze",
+  };
+  const base = {
+    ...clean(context()),
+    structure: { score: 1, notes: [], sections: [section] },
+  };
+  expect(
+    groundModelValidationSpans("🏁 Rust-eze", base).structure.sections?.[0],
+  ).toMatchObject({ start: 2, end: 10, quote: "Rust-eze" });
+  expect(
+    groundModelValidationSpans("Rust-eze Rust-eze", base).structure
+      .sections?.[0],
+  ).toEqual(section);
+  expect(
+    groundModelValidationSpans("An invented claim", base).structure
+      .sections?.[0],
+  ).toEqual(section);
 });

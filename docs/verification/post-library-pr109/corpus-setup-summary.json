@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "runDate": "2026-11-05",
+  "method": "Isolated native Next.js/PostgreSQL; real Clerk development sign-in; operator-imported actual frozen 233-post corpus; fictional Rust-eze Brand Kit saved through UI.",
+  "sourceSha256": "97bb4a8bea699da3714be1bf35d208e5b5e87d1e2bda932b2d3e53c8f38285a9",
+  "corpus": {
+    "sourceCount": 233,
+    "eligibleCount": 233,
+    "indexedCount": 233
+  },
+  "analysis": {
+    "cachedCount": 75,
+    "checkpointFailedCount": 5,
+    "model": "gpt-6-luna",
+    "allowanceUsed": 370,
+    "allowanceLimit": 480,
+    "jobStatuses": [
+      {
+        "status": "failed",
+        "count": 5
+      },
+      {
+        "status": "succeeded",
+        "count": 142
+      },
+      {
+        "status": "uncertain",
+        "count": 11
+      }
+    ],
+    "analysisIndexJobStatuses": [
+      {
+        "status": "succeeded",
+        "count": 217
+      }
+    ],
+    "analysisIndexedEmbeddings": 217,
+    "failedOrUnclassified": 16
+  },
+  "analysisFailureCodes": {
+    "CLASSIFICATION_CHECKPOINT_FAILED": 5,
+    "INVALID_SPAN": 11
+  },
+  "embeddings": {
+    "model": "text-embedding-3-small",
+    "indexed": 0,
+    "batches": 0,
+    "datasetCalls": 4,
+    "datasetCallLimit": 32
+  },
+  "billing": "Dedicated pilot allowances; no customer credit reservations.",
+  "releaseDecision": "NOT_READY: model quality screening gates fail; no production rollout performed.",
+  "sourceObservationStatus": "Original observations, approvals, source text and legacy patterns preserved; model classifications are interpretations."
+}

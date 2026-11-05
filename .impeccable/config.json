@@ -7,7 +7,7 @@
         "rule": "overused-font",
         "value": "inter",
         "createdAt": "2026-11-05T10:43:21.900Z",
-        "reason": "Agent: apps/web/DESIGN.md specifies locally bundled Inter for the incumbent interface; dataset surfaces and isolated browser fixtures intentionally retain that typography."
+        "reason": "Agent triage: existing app design explicitly defines and uses bundled Inter in apps/web/src/app/globals.css; the library and deterministic browser fixtures intentionally match that established typography."
       }
     ]
   }

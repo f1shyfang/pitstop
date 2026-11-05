@@ -115,6 +115,7 @@ def launch(path):
     assert node, 'Node not found'
     verify_brand_refresh = os.environ.get('VERIFY_BRAND_REFRESH') == '1'
     verify_multi_member = os.environ.get('VERIFY_MULTI_MEMBER') == '1'
+    verify_post_library = os.environ.get('VERIFY_LIVE_POST_LIBRARY') == '1'
     state = {'scratch': str(scratch), 'pgbin': pgbin, 'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(), 'node_version': subprocess.check_output([node, '--version'], text=True).strip(), 'brand_refresh': {'enabled': verify_brand_refresh, 'schedule_mode': 'isolated-local-periodic-runner' if verify_brand_refresh else None}}
     save(path, state)
     try:
@@ -140,6 +141,8 @@ def launch(path):
         clerk_keys = ['NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', 'CLERK_SECRET_KEY', 'NEXT_PUBLIC_CLERK_SIGN_IN_URL', 'NEXT_PUBLIC_CLERK_SIGN_UP_URL', 'NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL', 'NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL']
         if os.environ.get('VERIFY_LIVE_RELAY') == '1':
             clerk_keys += ['OPENAI_API_KEY', 'CHAT_MODEL']
+        if verify_post_library:
+            clerk_keys += ['OPENAI_API_KEY','DATASET_VISION_MODEL','DATASET_CLASSIFICATION_MODEL','DATASET_EMBEDDING_MODEL','DATASET_ANSWER_MODEL']
         js = 'try {process.loadEnvFile(process.argv[1])} catch(e) {if(e.code!=="ENOENT")throw e}; console.log(JSON.stringify(Object.fromEntries(Object.entries(process.env).filter(([k])=>'+json.dumps(clerk_keys)+'.includes(k)))))'
         env.update(json.loads(subprocess.check_output([node, '-e', js, str(ROOT / 'apps/web/.env.local')], text=True)))
         assert env.get('NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY') and env.get('CLERK_SECRET_KEY'), 'Configure Clerk in apps/web/.env.local or the calling environment'
@@ -154,6 +157,13 @@ def launch(path):
         run([pgbin + '/pg_ctl', '-D', scratch / 'pg', '-l', path.parent / 'postgres.log', '-o', f'-h 127.0.0.1 -p {pgport} -k {scratch}', '-w', 'start'], stdout=subprocess.DEVNULL)
         run([pgbin + '/createdb', '-h', '127.0.0.1', '-p', pgport, 'slowlane_verify'])
         env.update(DATABASE_URL=database, DATABASE_URL_UNPOOLED=database, APP_ORIGIN=state['url'], CLERK_DISABLE_AUTO_PROXY='true', DATASETS_ENABLED='false', INVITATION_DELIVERY='disabled', DATASET_MAX_AI_CALLS='0', NEXT_TELEMETRY_DISABLED='1')
+        if verify_post_library:
+            assert env.get('OPENAI_API_KEY'), 'Post library live calls require the authorized existing provider key'
+            assert env.get('DATASET_CLASSIFICATION_MODEL') and env.get('DATASET_EMBEDDING_MODEL'), 'Pin dataset models before live verification'
+            env.update(DATASETS_ENABLED='true',DATASET_STORAGE='local',DATASET_STORAGE_ROOT=str(scratch / 'dataset-storage'),DATASET_MAX_AI_CALLS='32',DATASET_ANALYSIS_CALL_LIMIT='480',SOCIAL_POST_DRAFT_ENABLED='true',SOCIAL_POST_DRAFT_MAX_CALLS='8',SOCIAL_POST_DRAFT_GENERATOR_MODEL=env['DATASET_CLASSIFICATION_MODEL'],SOCIAL_POST_DRAFT_CHECKER_MODEL=env['DATASET_CLASSIFICATION_MODEL'],SOCIAL_POST_DRAFT_EMBEDDING_MODEL=env['DATASET_EMBEDDING_MODEL'],SOCIAL_POST_DRAFT_EMBEDDING_DIMENSIONS='1536',SOCIAL_POST_DRAFT_MODEL_VERSION='post-library-demo-v1-20261105',SOCIAL_POST_DRAFT_CONTEXT_WINDOW='128000',SOCIAL_POST_DRAFT_FRAMING_RESERVE='1024')
+            # The selected company UUID is written to the owned env file only after UI workspace creation.
+            env.pop('SOCIAL_POST_DRAFT_WORKSPACES',None)
+            state['live_post_library']={'enabled':True,'analysis_call_limit':480,'dataset_call_limit':32,'draft_call_limit':8,'company_allowlist_initially_empty':True,'classifier_model':env['DATASET_CLASSIFICATION_MODEL'],'embedding_model':env['DATASET_EMBEDDING_MODEL']}
         state['multi_member_verification'] = verify_multi_member
         if verify_multi_member:
             invitation_key = secrets.token_urlsafe(48)

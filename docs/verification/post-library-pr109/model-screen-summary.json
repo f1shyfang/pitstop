@@ -1,0 +1,888 @@
+{
+  "status": "MODEL_STAGE_PARTIAL",
+  "stage": "all",
+  "generatedAt": "2026-11-05T12:27:04.906Z",
+  "fixture": {
+    "version": "post-library-eval-v2",
+    "manifestSha256": "7d9993c54bef6b5b09127017b77c8ab60b4f9a9ac27db2a9b218c526ce321947",
+    "fileHashes": {
+      "briefs.jsonl": "63cebeaea6a618c428f42cfbfae101c17e3a52332d2ef50e718f1800f38b335f",
+      "blind-review-packet.jsonl": "4e35719bdd995f8a08d2ad2d33e6c02647d84b29b4f9589f6d39f4f82476e18e",
+      "blind-review-key.json": "bcf34cf8eddaa48cc73f19ffbf7853b106256b93020bb2acf6976e020146c97b",
+      "query-relevance-packet.jsonl": "7386818be1906aa987bd088a8ed11e84b63b4bcf4d6238ea946e755be9359133",
+      "sources.jsonl": "436b6aa7f70b21f4bfe508d2f1becef9a75a09b3b40f785a8ec69f4fdbcdc21d",
+      "annotation-packet.jsonl": "423b4d1d241aa830bf1343daae719ee4a8528d78742684361166b0fc2552de53",
+      "queries.jsonl": "86073778eda4da0111b726289de43cfa463d025efb5cb9301a7075a8b4d38aaf",
+      "retrieval-corpus.jsonl": "a053b2045b45823f0e1f1ce1123be4f9c20001ef4d2949d6e85bf64129412bdb"
+    },
+    "sourceCount": 80,
+    "developmentSourceCount": 20,
+    "heldoutSourceCount": 60
+  },
+  "models": {
+    "classifierModel": "gpt-6-luna",
+    "annotatorModel": "gpt-6-luna",
+    "draftModel": "gpt-6-luna",
+    "judgeModel": "gpt-6-luna"
+  },
+  "callLedger": {
+    "reservedNewCalls": 420,
+    "newCallCap": 420,
+    "successfulNewOutputs": 406,
+    "failedNewReservations": 14,
+    "newProviderHttpResponses": 408,
+    "newReservationsWithoutHttpResponse": 12,
+    "missingDraftDependencyFailuresBeforeRequest": 12,
+    "carriedForwardCompletedJobs": 108,
+    "completedJobOutputsIncludingCarriedForward": 514,
+    "actualObservedInputTokens": 137893,
+    "actualObservedOutputTokens": 104451,
+    "latencyMsTotal": 1476462,
+    "jobStatusCounts": {
+      "label": {
+        "complete": 79,
+        "failed": 0,
+        "interrupted": 1,
+        "pending": 0,
+        "running": 0
+      },
+      "annotation": {
+        "complete": 29,
+        "failed": 0,
+        "interrupted": 3,
+        "pending": 0,
+        "running": 0
+      },
+      "draft": {
+        "complete": 58,
+        "failed": 2,
+        "interrupted": 0,
+        "pending": 0,
+        "running": 0
+      },
+      "judge": {
+        "complete": 348,
+        "failed": 12,
+        "interrupted": 0,
+        "pending": 0,
+        "running": 0
+      }
+    },
+    "concurrency": 3,
+    "retryPolicy": "0; failed and ambiguous attempts are not replayed",
+    "historicalRun": {
+      "sourceCheckpointDirectory": "<retained-local-evidence>/model-screen",
+      "sourceCheckpointSha256": "bf49d78ddac0d85017ae4d525f2be98326d55a4470141e5df235f09851398327",
+      "sourceResultsSha256": "3303ec777953ee2f33683c3dc84eb0ce249ac310ef803d4a7edeec26054807f9",
+      "immutableReceipts": [
+        "prior-checkpoint-receipt.json",
+        "prior-results-receipt.jsonl"
+      ],
+      "priorReservedCalls": 532,
+      "priorMaxCalls": 532,
+      "priorTokenUsage": "Unknown for earlier rows that did not record usage; no tokens are reconstructed or estimated.",
+      "priorProviderResponsesWithHttpStatus": 172,
+      "priorCompletedClassifications": 79,
+      "priorCompletedAnnotationBatches": 29,
+      "priorFailedClassificationOrAnnotationJobs": 4,
+      "priorDraftSchemaFailures": 60,
+      "priorJudgesBlockedBeforeHttp": 360,
+      "priorReservedCallsAreHistoricalAndDoNotIncreaseThisRunAllowance": true
+    },
+    "note": "Prior completed jobs are reused outputs, not new calls. Historical attempts are retained in immutable receipt files. Prior token usage remains unknown when it was not recorded."
+  },
+  "heldoutOnlyModelReferenceMetrics": [
+    {
+      "annotator": "a",
+      "partition": "heldout",
+      "referenceSources": 55,
+      "candidateSources": 59,
+      "comparedSources": 54,
+      "candidateSpanValidity": 51,
+      "annotationSpanValidity": 49,
+      "metrics": {
+        "funnelMacroF1": {
+          "macroF1": 0.5445833333333333,
+          "perClass": {
+            "awareness": {
+              "precision": 0.7727272727272727,
+              "recall": 0.6538461538461539,
+              "f1": 0.7083333333333333,
+              "support": 26
+            },
+            "consideration": {
+              "precision": 0.75,
+              "recall": 0.75,
+              "f1": 0.75,
+              "support": 4
+            },
+            "conversion": {
+              "precision": 0,
+              "recall": 0,
+              "f1": 0,
+              "support": 0
+            },
+            "unclear": {
+              "precision": 0.6923076923076923,
+              "recall": 0.75,
+              "f1": 0.7199999999999999,
+              "support": 24
+            }
+          },
+          "confusion": {
+            "awareness": {
+              "awareness": 17,
+              "consideration": 0,
+              "conversion": 1,
+              "unclear": 8,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "consideration": {
+              "awareness": 1,
+              "consideration": 3,
+              "conversion": 0,
+              "unclear": 0,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "conversion": {
+              "awareness": 0,
+              "consideration": 0,
+              "conversion": 0,
+              "unclear": 0,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "unclear": {
+              "awareness": 4,
+              "consideration": 1,
+              "conversion": 1,
+              "unclear": 18,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "__gold_unknown__": {
+              "awareness": 0,
+              "consideration": 0,
+              "conversion": 0,
+              "unclear": 0,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            }
+          },
+          "total": 54,
+          "classifiedCount": 54,
+          "unclassifiedCount": 0,
+          "unknownPredictionCount": 0,
+          "goldUnknownCount": 0,
+          "knownPredictionCoverage": 1
+        },
+        "contentTypeMacroF1": {
+          "macroF1": 0.5757645455319874,
+          "perTag": {
+            "informative": {
+              "precision": 0,
+              "recall": 0,
+              "f1": 0,
+              "support": 3
+            },
+            "educational": {
+              "precision": 1,
+              "recall": 0.3333333333333333,
+              "f1": 0.5,
+              "support": 6
+            },
+            "personal_anecdote": {
+              "precision": 0.8333333333333334,
+              "recall": 0.625,
+              "f1": 0.7142857142857143,
+              "support": 8
+            },
+            "opinion": {
+              "precision": 0.9090909090909091,
+              "recall": 0.9523809523809523,
+              "f1": 0.9302325581395349,
+              "support": 21
+            },
+            "case_study": {
+              "precision": 0,
+              "recall": 0,
+              "f1": 0,
+              "support": 0
+            },
+            "promotional": {
+              "precision": 1,
+              "recall": 0.5555555555555556,
+              "f1": 0.7142857142857143,
+              "support": 9
+            },
+            "announcement": {
+              "precision": 0.8571428571428571,
+              "recall": 1,
+              "f1": 0.9230769230769231,
+              "support": 6
+            },
+            "entertaining": {
+              "precision": 0.9090909090909091,
+              "recall": 0.7142857142857143,
+              "f1": 0.8,
+              "support": 14
+            },
+            "inspirational": {
+              "precision": 0.75,
+              "recall": 0.5,
+              "f1": 0.6,
+              "support": 6
+            }
+          },
+          "unknownPredictionCount": 0,
+          "knownTagCoverage": 1
+        },
+        "structuralRoleExactSpanF1": {
+          "precision": 0.4642857142857143,
+          "recall": 0.42857142857142855,
+          "f1": 0.44571428571428573,
+          "truePositive": 39,
+          "falsePositive": 45,
+          "falseNegative": 52
+        }
+      }
+    },
+    {
+      "annotator": "b",
+      "partition": "heldout",
+      "referenceSources": 51,
+      "candidateSources": 59,
+      "comparedSources": 50,
+      "candidateSpanValidity": 48,
+      "annotationSpanValidity": 47,
+      "metrics": {
+        "funnelMacroF1": {
+          "macroF1": 0.69940268790443,
+          "perClass": {
+            "awareness": {
+              "precision": 0.7894736842105263,
+              "recall": 0.5,
+              "f1": 0.6122448979591837,
+              "support": 30
+            },
+            "consideration": {
+              "precision": 0.6666666666666666,
+              "recall": 1,
+              "f1": 0.8,
+              "support": 2
+            },
+            "conversion": {
+              "precision": 0.6666666666666666,
+              "recall": 1,
+              "f1": 0.8,
+              "support": 2
+            },
+            "unclear": {
+              "precision": 0.48,
+              "recall": 0.75,
+              "f1": 0.5853658536585366,
+              "support": 16
+            }
+          },
+          "confusion": {
+            "awareness": {
+              "awareness": 15,
+              "consideration": 1,
+              "conversion": 1,
+              "unclear": 13,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "consideration": {
+              "awareness": 0,
+              "consideration": 2,
+              "conversion": 0,
+              "unclear": 0,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "conversion": {
+              "awareness": 0,
+              "consideration": 0,
+              "conversion": 2,
+              "unclear": 0,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "unclear": {
+              "awareness": 4,
+              "consideration": 0,
+              "conversion": 0,
+              "unclear": 12,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "__gold_unknown__": {
+              "awareness": 0,
+              "consideration": 0,
+              "conversion": 0,
+              "unclear": 0,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            }
+          },
+          "total": 50,
+          "classifiedCount": 50,
+          "unclassifiedCount": 0,
+          "unknownPredictionCount": 0,
+          "goldUnknownCount": 0,
+          "knownPredictionCoverage": 1
+        },
+        "contentTypeMacroF1": {
+          "macroF1": 0.5453090119756786,
+          "perTag": {
+            "informative": {
+              "precision": 0,
+              "recall": 0,
+              "f1": 0,
+              "support": 1
+            },
+            "educational": {
+              "precision": 1,
+              "recall": 0.25,
+              "f1": 0.4,
+              "support": 4
+            },
+            "personal_anecdote": {
+              "precision": 0.75,
+              "recall": 0.42857142857142855,
+              "f1": 0.5454545454545454,
+              "support": 7
+            },
+            "opinion": {
+              "precision": 0.95,
+              "recall": 0.76,
+              "f1": 0.8444444444444444,
+              "support": 25
+            },
+            "case_study": {
+              "precision": 0,
+              "recall": 0,
+              "f1": 0,
+              "support": 0
+            },
+            "promotional": {
+              "precision": 1,
+              "recall": 0.8333333333333334,
+              "f1": 0.9090909090909091,
+              "support": 6
+            },
+            "announcement": {
+              "precision": 0.8571428571428571,
+              "recall": 1,
+              "f1": 0.9230769230769231,
+              "support": 6
+            },
+            "entertaining": {
+              "precision": 1,
+              "recall": 0.5555555555555556,
+              "f1": 0.7142857142857143,
+              "support": 18
+            },
+            "inspirational": {
+              "precision": 0.6666666666666666,
+              "recall": 0.5,
+              "f1": 0.5714285714285714,
+              "support": 4
+            }
+          },
+          "unknownPredictionCount": 0,
+          "knownTagCoverage": 1
+        },
+        "structuralRoleExactSpanF1": {
+          "precision": 0.5633802816901409,
+          "recall": 0.5063291139240507,
+          "f1": 0.5333333333333333,
+          "truePositive": 40,
+          "falsePositive": 31,
+          "falseNegative": 39
+        }
+      }
+    }
+  ],
+  "allSourcesDescriptiveModelReferenceMetrics": [
+    {
+      "annotator": "a",
+      "partition": "all",
+      "referenceSources": 75,
+      "candidateSources": 79,
+      "comparedSources": 74,
+      "candidateSpanValidity": 70,
+      "annotationSpanValidity": 67,
+      "metrics": {
+        "funnelMacroF1": {
+          "macroF1": 0.6504776021080367,
+          "perClass": {
+            "awareness": {
+              "precision": 0.75,
+              "recall": 0.7058823529411765,
+              "f1": 0.7272727272727272,
+              "support": 34
+            },
+            "consideration": {
+              "precision": 0.75,
+              "recall": 0.75,
+              "f1": 0.75,
+              "support": 4
+            },
+            "conversion": {
+              "precision": 0.3333333333333333,
+              "recall": 0.5,
+              "f1": 0.4,
+              "support": 2
+            },
+            "unclear": {
+              "precision": 0.7142857142857143,
+              "recall": 0.7352941176470589,
+              "f1": 0.7246376811594202,
+              "support": 34
+            }
+          },
+          "confusion": {
+            "awareness": {
+              "awareness": 24,
+              "consideration": 0,
+              "conversion": 1,
+              "unclear": 9,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "consideration": {
+              "awareness": 1,
+              "consideration": 3,
+              "conversion": 0,
+              "unclear": 0,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "conversion": {
+              "awareness": 0,
+              "consideration": 0,
+              "conversion": 1,
+              "unclear": 1,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "unclear": {
+              "awareness": 7,
+              "consideration": 1,
+              "conversion": 1,
+              "unclear": 25,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "__gold_unknown__": {
+              "awareness": 0,
+              "consideration": 0,
+              "conversion": 0,
+              "unclear": 0,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            }
+          },
+          "total": 74,
+          "classifiedCount": 74,
+          "unclassifiedCount": 0,
+          "unknownPredictionCount": 0,
+          "goldUnknownCount": 0,
+          "knownPredictionCoverage": 1
+        },
+        "contentTypeMacroF1": {
+          "macroF1": 0.5829560239396305,
+          "perTag": {
+            "informative": {
+              "precision": 0,
+              "recall": 0,
+              "f1": 0,
+              "support": 5
+            },
+            "educational": {
+              "precision": 1,
+              "recall": 0.3333333333333333,
+              "f1": 0.5,
+              "support": 6
+            },
+            "personal_anecdote": {
+              "precision": 0.8333333333333334,
+              "recall": 0.625,
+              "f1": 0.7142857142857143,
+              "support": 8
+            },
+            "opinion": {
+              "precision": 0.9333333333333333,
+              "recall": 0.9032258064516129,
+              "f1": 0.9180327868852459,
+              "support": 31
+            },
+            "case_study": {
+              "precision": 0,
+              "recall": 0,
+              "f1": 0,
+              "support": 0
+            },
+            "promotional": {
+              "precision": 1,
+              "recall": 0.6363636363636364,
+              "f1": 0.7777777777777778,
+              "support": 11
+            },
+            "announcement": {
+              "precision": 0.8888888888888888,
+              "recall": 0.8888888888888888,
+              "f1": 0.8888888888888888,
+              "support": 9
+            },
+            "entertaining": {
+              "precision": 0.8461538461538461,
+              "recall": 0.6470588235294118,
+              "f1": 0.7333333333333333,
+              "support": 17
+            },
+            "inspirational": {
+              "precision": 0.8333333333333334,
+              "recall": 0.625,
+              "f1": 0.7142857142857143,
+              "support": 8
+            }
+          },
+          "unknownPredictionCount": 0,
+          "knownTagCoverage": 1
+        },
+        "structuralRoleExactSpanF1": {
+          "precision": 0.4956521739130435,
+          "recall": 0.4672131147540984,
+          "f1": 0.4810126582278481,
+          "truePositive": 57,
+          "falsePositive": 58,
+          "falseNegative": 65
+        }
+      }
+    },
+    {
+      "annotator": "b",
+      "partition": "all",
+      "referenceSources": 70,
+      "candidateSources": 79,
+      "comparedSources": 69,
+      "candidateSpanValidity": 66,
+      "annotationSpanValidity": 65,
+      "metrics": {
+        "funnelMacroF1": {
+          "macroF1": 0.7151836158192091,
+          "perClass": {
+            "awareness": {
+              "precision": 0.7857142857142857,
+              "recall": 0.5789473684210527,
+              "f1": 0.6666666666666667,
+              "support": 38
+            },
+            "consideration": {
+              "precision": 0.6666666666666666,
+              "recall": 1,
+              "f1": 0.8,
+              "support": 2
+            },
+            "conversion": {
+              "precision": 0.75,
+              "recall": 0.75,
+              "f1": 0.75,
+              "support": 4
+            },
+            "unclear": {
+              "precision": 0.5588235294117647,
+              "recall": 0.76,
+              "f1": 0.6440677966101696,
+              "support": 25
+            }
+          },
+          "confusion": {
+            "awareness": {
+              "awareness": 22,
+              "consideration": 1,
+              "conversion": 1,
+              "unclear": 14,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "consideration": {
+              "awareness": 0,
+              "consideration": 2,
+              "conversion": 0,
+              "unclear": 0,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "conversion": {
+              "awareness": 0,
+              "consideration": 0,
+              "conversion": 3,
+              "unclear": 1,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "unclear": {
+              "awareness": 6,
+              "consideration": 0,
+              "conversion": 0,
+              "unclear": 19,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            },
+            "__gold_unknown__": {
+              "awareness": 0,
+              "consideration": 0,
+              "conversion": 0,
+              "unclear": 0,
+              "__unclassified__": 0,
+              "__unknown__": 0
+            }
+          },
+          "total": 69,
+          "classifiedCount": 69,
+          "unclassifiedCount": 0,
+          "unknownPredictionCount": 0,
+          "goldUnknownCount": 0,
+          "knownPredictionCoverage": 1
+        },
+        "contentTypeMacroF1": {
+          "macroF1": 0.564373897707231,
+          "perTag": {
+            "informative": {
+              "precision": 0,
+              "recall": 0,
+              "f1": 0,
+              "support": 2
+            },
+            "educational": {
+              "precision": 1,
+              "recall": 0.25,
+              "f1": 0.4,
+              "support": 4
+            },
+            "personal_anecdote": {
+              "precision": 0.75,
+              "recall": 0.42857142857142855,
+              "f1": 0.5454545454545454,
+              "support": 7
+            },
+            "opinion": {
+              "precision": 0.9642857142857143,
+              "recall": 0.7714285714285715,
+              "f1": 0.8571428571428571,
+              "support": 35
+            },
+            "case_study": {
+              "precision": 0,
+              "recall": 0,
+              "f1": 0,
+              "support": 0
+            },
+            "promotional": {
+              "precision": 1,
+              "recall": 0.875,
+              "f1": 0.9333333333333333,
+              "support": 8
+            },
+            "announcement": {
+              "precision": 0.8888888888888888,
+              "recall": 0.8888888888888888,
+              "f1": 0.8888888888888888,
+              "support": 9
+            },
+            "entertaining": {
+              "precision": 1,
+              "recall": 0.5714285714285714,
+              "f1": 0.7272727272727273,
+              "support": 21
+            },
+            "inspirational": {
+              "precision": 0.8,
+              "recall": 0.6666666666666666,
+              "f1": 0.7272727272727273,
+              "support": 6
+            }
+          },
+          "unknownPredictionCount": 0,
+          "knownTagCoverage": 1
+        },
+        "structuralRoleExactSpanF1": {
+          "precision": 0.5050505050505051,
+          "recall": 0.4716981132075472,
+          "f1": 0.4878048780487805,
+          "truePositive": 50,
+          "falsePositive": 49,
+          "falseNegative": 56
+        }
+      }
+    }
+  ],
+  "drafts": {
+    "expectedPerSystem": 90,
+    "baselineCompleted": 90,
+    "referenceCompleted": 84,
+    "deterministicChecks": {
+      "over280": 0,
+      "invalidSourceReferences": 4,
+      "repeatedTextsWithinBriefSystem": 0,
+      "uniqueTexts": 174
+    },
+    "missingOrFailedDraftJobs": [
+      {
+        "id": "draft:b-10:reference",
+        "kind": "draft",
+        "status": "failed",
+        "httpStatus": 200,
+        "error": "No object generated: could not parse the response."
+      },
+      {
+        "id": "draft:b-23:reference",
+        "kind": "draft",
+        "status": "failed",
+        "httpStatus": 200,
+        "error": "No object generated: could not parse the response."
+      }
+    ]
+  },
+  "modelReviewerMeansAndDifferences": [
+    {
+      "dimension": "support",
+      "baseline": 4.972222222222222,
+      "reference": 4.970238095238095,
+      "referenceMinusBaselineDescriptive": -0.001984126984127421
+    },
+    {
+      "dimension": "relevance",
+      "baseline": 4.85,
+      "reference": 4.755952380952381,
+      "referenceMinusBaselineDescriptive": -0.09404761904761827
+    },
+    {
+      "dimension": "voice",
+      "baseline": 4.888888888888889,
+      "reference": 4.9226190476190474,
+      "referenceMinusBaselineDescriptive": 0.033730158730158166
+    },
+    {
+      "dimension": "originality",
+      "baseline": 3,
+      "reference": 2.9642857142857144,
+      "referenceMinusBaselineDescriptive": -0.03571428571428559
+    },
+    {
+      "dimension": "usability",
+      "baseline": 4.722222222222222,
+      "reference": 4.654761904761905,
+      "referenceMinusBaselineDescriptive": -0.06746031746031722
+    },
+    {
+      "dimension": "fidelity",
+      "baseline": 4.866666666666666,
+      "reference": 4.785714285714286,
+      "referenceMinusBaselineDescriptive": -0.08095238095238066
+    }
+  ],
+  "reviewCoverage": {
+    "expectedJudgeCalls": 360,
+    "completedJudgeCalls": 348,
+    "expectedScoreRows": 360,
+    "completedScoreRows": 348,
+    "missingJudgeJobs": [
+      {
+        "id": "judge:b-10:reference:0:model-reviewer-a",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-10:reference:0:model-reviewer-b",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-10:reference:1:model-reviewer-a",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-10:reference:1:model-reviewer-b",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-10:reference:2:model-reviewer-a",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-10:reference:2:model-reviewer-b",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-23:reference:0:model-reviewer-a",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-23:reference:0:model-reviewer-b",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-23:reference:1:model-reviewer-a",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-23:reference:1:model-reviewer-b",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-23:reference:2:model-reviewer-a",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      },
+      {
+        "id": "judge:b-23:reference:2:model-reviewer-b",
+        "kind": "judge",
+        "status": "failed",
+        "httpStatus": null,
+        "error": "Required draft result missing; rerun after its checkpoint completes."
+      }
+    ]
+  },
+  "productAcceptanceVerification": {
+    "verified": 0,
+    "status": "NOT_TESTED_BY_PROMPT_BASED_SCREEN"
+  },
+  "interpretation": "All classification references, candidates, and reviewer scores are model-generated. Metrics are screening agreement only, not human gold or product acceptance evidence."
+}

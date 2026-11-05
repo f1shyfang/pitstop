@@ -182,3 +182,38 @@ export const validateAnalysisSpans = (
   }
   return true;
 };
+
+/** Repair arithmetic offsets only when the exact returned quote occurs once.
+ * Ambiguous or altered quotations remain invalid and cannot be silently grounded.
+ */
+export function groundAnalysisSpans(
+  payload: AnalysisPayload,
+  body: string,
+): AnalysisPayload {
+  const points = Array.from(body);
+  const ground = <T extends { start: number; end: number; quote: string }>(
+    span: T,
+  ): T => {
+    if (points.slice(span.start, span.end).join("") === span.quote) return span;
+    const quote = Array.from(span.quote),
+      matches: number[] = [];
+    for (let i = 0; i <= points.length - quote.length; i++)
+      if (points.slice(i, i + quote.length).join("") === span.quote)
+        matches.push(i);
+    return matches.length === 1
+      ? { ...span, start: matches[0], end: matches[0] + quote.length }
+      : span;
+  };
+  return {
+    ...payload,
+    funnel: {
+      ...payload.funnel,
+      evidence: payload.funnel.evidence.map(ground),
+    },
+    contentTypes: payload.contentTypes.map((tag) => ({
+      ...tag,
+      evidence: tag.evidence.map(ground),
+    })),
+    sections: payload.sections.map(ground),
+  };
+}

@@ -22,6 +22,7 @@ type Adapter = {
     sources: Source[];
     consumeAllowance: () => void;
   }) => Promise<void>;
+  close?: () => Promise<void>;
   modelVersion: string;
 };
 const fixtureRoot = resolve(
@@ -88,74 +89,78 @@ const consumeIndex = () => {
   consumeAllowance();
   indexConsumed++;
 };
-if (adapter.prepare) {
-  consumeIndex();
-  await adapter.prepare({ sources, consumeAllowance: consumeIndex });
-}
-const retrieval: { queryId: string; rankings: Record<Mode, string[]> }[] = [];
-for (const query of queries) {
-  const rankings = {} as Record<Mode, string[]>;
-  for (const mode of ["keyword", "semantic", "hybrid"] as const) {
-    if (mode !== "keyword") consumeAllowance();
-    const ids = await adapter.retrieve({
-      query,
-      sources,
-      mode,
-      consumeAllowance:
-        mode === "keyword"
-          ? () => {
-              throw new Error(
-                "Keyword retrieval must use the local production engine",
-              );
-            }
-          : consumeAllowance,
-    });
-    if (
-      !Array.isArray(ids) ||
-      ids.some((x) => typeof x !== "string") ||
-      new Set(ids).size !== ids.length ||
-      ids.some((id) => !sources.some((source) => source.id === id))
-    )
-      throw new Error(
-        `Invalid or out-of-corpus ${mode} ranking for ${query.id}`,
-      );
-    rankings[mode] = ids;
+try {
+  if (adapter.prepare) {
+    consumeIndex();
+    await adapter.prepare({ sources, consumeAllowance: consumeIndex });
   }
-  retrieval.push({ queryId: query.id, rankings });
-}
-const outPath = resolve(
-  process.argv[2] ?? "post-library-retrieval-predictions.json",
-);
-if (outPath === fixtureRoot || outPath.startsWith(`${fixtureRoot}/`))
-  throw new Error(
-    "Output cannot overwrite frozen fixtures or adjudicated human artifacts",
+  const retrieval: { queryId: string; rankings: Record<Mode, string[]> }[] = [];
+  for (const query of queries) {
+    const rankings = {} as Record<Mode, string[]>;
+    for (const mode of ["keyword", "semantic", "hybrid"] as const) {
+      if (mode !== "keyword") consumeAllowance();
+      const ids = await adapter.retrieve({
+        query,
+        sources,
+        mode,
+        consumeAllowance:
+          mode === "keyword"
+            ? () => {
+                throw new Error(
+                  "Keyword retrieval must use the local production engine",
+                );
+              }
+            : consumeAllowance,
+      });
+      if (
+        !Array.isArray(ids) ||
+        ids.some((x) => typeof x !== "string") ||
+        new Set(ids).size !== ids.length ||
+        ids.some((id) => !sources.some((source) => source.id === id))
+      )
+        throw new Error(
+          `Invalid or out-of-corpus ${mode} ranking for ${query.id}`,
+        );
+      rankings[mode] = ids;
+    }
+    retrieval.push({ queryId: query.id, rankings });
+  }
+  const outPath = resolve(
+    process.argv[2] ?? "post-library-retrieval-predictions.json",
   );
-const metadata = {
-  fixtureVersion: manifest.fixtureVersion,
-  corpusSha256: manifest.source.sha256,
-  retrievalCorpusSha256: manifest.retrievalCorpus.sha256,
-  modelVersion: adapter.modelVersion,
-  providerCallsCharged: consumed,
-  providerCallCap: allowance,
-  indexCallsCharged: indexConsumed,
-  indexCallCap: indexAllowance,
-};
-await writeFile(
-  outPath,
-  `${JSON.stringify({ retrieval, metadata }, null, 2)}\n`,
-  { encoding: "utf8", flag: "wx" },
-);
-console.log(
-  JSON.stringify(
-    {
-      status: "RETRIEVAL_RUN_COMPLETE",
-      output: outPath,
-      queryCount: queries.length,
-      sourceCount: sources.length,
-      modeCount: 3,
-      ...metadata,
-    },
-    null,
-    2,
-  ),
-);
+  if (outPath === fixtureRoot || outPath.startsWith(`${fixtureRoot}/`))
+    throw new Error(
+      "Output cannot overwrite frozen fixtures or adjudicated human artifacts",
+    );
+  const metadata = {
+    fixtureVersion: manifest.fixtureVersion,
+    corpusSha256: manifest.source.sha256,
+    retrievalCorpusSha256: manifest.retrievalCorpus.sha256,
+    modelVersion: adapter.modelVersion,
+    providerCallsCharged: consumed,
+    providerCallCap: allowance,
+    indexCallsCharged: indexConsumed,
+    indexCallCap: indexAllowance,
+  };
+  await writeFile(
+    outPath,
+    `${JSON.stringify({ retrieval, metadata }, null, 2)}\n`,
+    { encoding: "utf8", flag: "wx" },
+  );
+  console.log(
+    JSON.stringify(
+      {
+        status: "RETRIEVAL_RUN_COMPLETE",
+        output: outPath,
+        queryCount: queries.length,
+        sourceCount: sources.length,
+        modeCount: 3,
+        ...metadata,
+      },
+      null,
+      2,
+    ),
+  );
+} finally {
+  await adapter.close?.();
+}

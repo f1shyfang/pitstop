@@ -344,7 +344,9 @@ async function executeLibrarySearch(
         503,
         "Semantic search is not configured.",
       );
-    const embedded = await service.ai.embed(query, signal);
+    const embedded = await service
+      .intelligence(q.workspaceId)
+      .embed(query, signal);
     if (
       embedded.model !== service.embeddingModel ||
       !embedded.vector.length ||
@@ -655,7 +657,16 @@ export async function processAnalysisJob(service: DatasetService) {
   let dispatched = false;
   try {
     dispatched = true;
-    const analysisResult = await analyze(claimed.observed as never);
+    const scopedAnalyze = service.intelligence(
+      String(claimed.workspace_id),
+    ).analyzeAnalysis;
+    if (!scopedAnalyze)
+      throw new DatasetError(
+        "AI_NOT_CONFIGURED",
+        503,
+        "Analysis model unavailable.",
+      );
+    const analysisResult = await scopedAnalyze(claimed.observed as never);
     const payload = analysisResult.value;
     if (!payload)
       throw new DatasetError(
@@ -866,7 +877,9 @@ export async function processAnalysisIndexJob(service: DatasetService) {
   let dispatched = false;
   try {
     dispatched = true;
-    const result = await embed(job.embeddingText);
+    const result = await service
+      .intelligence(job.workspace_id)
+      .embed(job.embeddingText);
     if (
       result.model !== job.model ||
       !result.vector.length ||

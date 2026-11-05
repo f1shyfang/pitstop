@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { analysisPayloadSchema, validateAnalysisSpans } from "./analysis";
+import {
+  analysisPayloadSchema,
+  groundAnalysisSpans,
+  validateAnalysisSpans,
+} from "./analysis";
 
 const payload = {
   schemaVersion: 1 as const,
@@ -50,4 +54,33 @@ describe("analysis payload", () => {
     });
     expect(validateAnalysisSpans(parsed, "👋 Hi café")).toBe(false);
   });
+});
+
+it("grounds unique exact quotes without accepting invented or ambiguous passages", () => {
+  const make = (quote: string) =>
+    ({
+      funnel: {
+        stage: "awareness",
+        explanation: "Reason",
+        evidence: [{ start: 0, end: 1, quote }],
+      },
+      contentTypes: [],
+      sections: [],
+      requires: [],
+      schemaVersion: 1,
+      taxonomyVersion: "post-library-v1",
+    }) as import("./analysis").AnalysisPayload;
+  const unique = groundAnalysisSpans(make("lesson"), "😀 A lesson.");
+  expect(unique.funnel.evidence[0]).toEqual({
+    start: 4,
+    end: 10,
+    quote: "lesson",
+  });
+  expect(
+    groundAnalysisSpans(make("lesson"), "A lesson, another lesson").funnel
+      .evidence[0].end,
+  ).toBe(1);
+  expect(
+    groundAnalysisSpans(make("invented"), "A lesson").funnel.evidence[0].end,
+  ).toBe(1);
 });

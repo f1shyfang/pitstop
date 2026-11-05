@@ -457,6 +457,34 @@ describe("post library analysis integration (PGlite)", () => {
     }
   });
 
+  it("dispatches semantic search through the authorized workspace provider", async () => {
+    const item = await source("scoped quasar post", { vector: [1, 0] });
+    const scopedCalls: string[] = [];
+    const scoped = {
+      ...service.ai,
+      embed: async () => {
+        throw Error("unscoped request");
+      },
+      forWorkspace: (workspace: string) => {
+        scopedCalls.push(workspace);
+        return service.ai;
+      },
+    };
+    const selected = new DatasetService(
+      db,
+      store,
+      scoped,
+      "fixture/model",
+      100,
+    );
+    await librarySearch(selected, user, {
+      workspaceId: item.workspaceId,
+      query: "quasar",
+      mode: "semantic",
+    });
+    expect(scopedCalls).toEqual([item.workspaceId]);
+  });
+
   it("treats an empty semantic query as a browse and does not call the provider", async () => {
     const s = await source("browsable without query");
     const noCallAi = {

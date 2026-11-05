@@ -267,3 +267,43 @@ export function validationSignature(
     checkerPolicy,
   });
 }
+
+// Models can quote accurately while miscounting Unicode offsets. Repair only
+// uniquely identifiable exact quotations; all ambiguous/invented spans still fail.
+export function groundModelValidationSpans(
+  text: string,
+  result: ModelValidation,
+): ModelValidation {
+  const points = Array.from(textBody(text));
+  const ground = <T extends { start: number; end: number; quote: string }>(
+    span: T,
+  ): T => {
+    if (
+      span.start >= 0 &&
+      span.end > span.start &&
+      span.end <= points.length &&
+      points.slice(span.start, span.end).join("") === span.quote
+    )
+      return span;
+    const quote = Array.from(span.quote);
+    if (!quote.length) return span;
+    const matches: number[] = [];
+    for (let i = 0; i + quote.length <= points.length; i++) {
+      if (points.slice(i, i + quote.length).join("") === span.quote)
+        matches.push(i);
+    }
+    return matches.length === 1
+      ? { ...span, start: matches[0], end: matches[0] + quote.length }
+      : span;
+  };
+  return {
+    ...result,
+    claims: result.claims.map(ground),
+    structure: {
+      ...result.structure,
+      ...(result.structure.sections
+        ? { sections: result.structure.sections.map(ground) }
+        : {}),
+    },
+  };
+}

@@ -32,6 +32,7 @@ import {
 import {
   createSocialTextModel,
   type ModelManifest,
+  SOCIAL_POST_VALIDATION_POLICY_VERSION,
 } from "@/modules/creative/social-posts/infrastructure/ai";
 import { socialPostConfig } from "@/modules/creative/social-posts/infrastructure/config";
 import { resolveDatasetBindingInTransaction } from "@/modules/identity/application/dataset-bindings";
@@ -55,7 +56,7 @@ export function draftValidationReceipt(
   return validationSignature(
     context,
     text,
-    `${config.modelVersion}:${config.checkerModel}`,
+    `${config.modelVersion}:${config.checkerModel}:${SOCIAL_POST_VALIDATION_POLICY_VERSION}`,
   );
 }
 export function sqlRows<

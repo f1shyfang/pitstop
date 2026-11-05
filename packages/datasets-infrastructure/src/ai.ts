@@ -9,7 +9,10 @@ import {
   patternSchema,
   relayPlanSchema,
 } from "@repo/datasets";
-import { analysisPayloadSchema } from "@repo/datasets/analysis";
+import {
+  analysisPayloadSchema,
+  groundAnalysisSpans,
+} from "@repo/datasets/analysis";
 import {
   type EmbeddingModel,
   embed,
@@ -113,7 +116,12 @@ export function createIntelligence(config: {
         output: Output.object({ schema: analysisPayloadSchema }),
       });
       return {
-        value: analysisPayloadSchema.parse(result.output),
+        value: groundAnalysisSpans(
+          analysisPayloadSchema.parse(result.output),
+          body,
+        ),
+        usage: result.totalUsage,
+        responseId: result.response.id,
         model: config.classificationId,
         promptVersion: "post-analysis-v1",
       };

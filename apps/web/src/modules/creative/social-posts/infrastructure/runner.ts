@@ -271,7 +271,16 @@ export function createSocialPostJobRunner(deps: {
         return;
       }
       if (generated.status === "invalid_response") {
-        await finish(job, "failed", "generator returned invalid output");
+        await finish(
+          job,
+          "failed",
+          `generator returned invalid output: ${generated.reason ?? "INVALID_RESPONSE"}`,
+          {
+            observations: [
+              { operation: "generation", ...generated.observation },
+            ],
+          },
+        );
         return;
       }
       const candidates = generated.value.variants;
@@ -309,14 +318,23 @@ export function createSocialPostJobRunner(deps: {
             job,
             "unknown",
             "checker provider outcome unknown; this attempt will not be retried",
-            { slot },
+            { slot, observations },
           );
           return;
         }
         if (checked.status === "invalid_response") {
-          await finish(job, "failed", "checker returned invalid output", {
-            slot,
-          });
+          await finish(
+            job,
+            "failed",
+            `checker returned invalid output: ${checked.reason ?? "INVALID_RESPONSE"}`,
+            {
+              slot,
+              observations: [
+                ...observations,
+                { operation: "validation", ...checked.observation },
+              ],
+            },
+          );
           return;
         }
         observations.push({ operation: "validation", ...checked.observation });
