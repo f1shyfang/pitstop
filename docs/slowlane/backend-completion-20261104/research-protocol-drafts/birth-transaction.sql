@@ -59,3 +59,7 @@ BEGIN
   END LOOP;
 END;
 $$;
+-- A finality INSERT can invalidate an authorization inserted earlier in this
+-- same transaction even when no job/manifest/line UPDATE follows it.
+CREATE CONSTRAINT TRIGGER research_finality_transaction_births AFTER INSERT ON public.intelligence_research_finalities
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_recheck_transaction_births();
