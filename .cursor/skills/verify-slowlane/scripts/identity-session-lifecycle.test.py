@@ -117,7 +117,7 @@ class CacheActionChecks(unittest.TestCase):
             source.write_bytes(installed.read_bytes())
             manifest_path = web / '.next/dev/server/server-reference-manifest.json'
             manifest_path.parent.mkdir(parents=True)
-            action_id = 'a' * 40
+            action_id = 'a' * 42
             manifest = {'node': {action_id: {'exportedName':'invalidateCacheAction','filename':str(source),'workers':{module.CACHE_ACTION_WORKER:{}}}}, 'edge':{}, 'encryptionKey':'NEVER_RETAIN'}
             manifest_path.write_text(json.dumps(manifest))
             state = {'url':'http://owned','scratch':scratch}
@@ -125,13 +125,13 @@ class CacheActionChecks(unittest.TestCase):
             self.assertNotIn('NEVER_RETAIN', json.dumps(binding))
             entry = {'origin':'http://owned','path':'/sign-in','method':'POST','endpointCategory':'owned-clerk-cache-invalidation','accept':'text/x-component','responseType':'text/x-component','state':'settled','transport':'finished','status':200,'actionId':action_id,'cacheAction':binding}
             module.validate_cache_action(entry,state)
-            for change in ({'origin':'http://other'},{'path':'/sign-in/other'},{'method':'GET'},{'status':400},{'status':500},{'transport':'failed'},{'state':'unobserved'},{'actionId':'b'*40},{'accept':'*/*'},{'responseType':'text/html'}):
+            for change in ({'origin':'http://other'},{'path':'/sign-in/other'},{'method':'GET'},{'status':400},{'status':500},{'transport':'failed'},{'state':'unobserved'},{'actionId':'b'*42},{'actionId':'a'*40},{'actionId':'a'*41},{'actionId':'a'*43},{'accept':'*/*'},{'responseType':'text/html'}):
                 with self.assertRaises((AssertionError,KeyError)):
                     module.validate_cache_action(entry | change,state)
             for field,value in (('source','/forged'),('sourceHash','c'*64),('manifestHash','c'*64),('worker','other'),('exportedName','other')):
                 with self.assertRaises(AssertionError):
                     module.validate_cache_action(entry | {'cacheAction':binding | {field:value}},state)
-            for edit in (lambda m:m['node'][action_id].update(exportedName='other'),lambda m:m['node'][action_id].update(workers={}),lambda m:m['node'].update({'b'*40:m['node'][action_id]}),lambda m:m['edge'].update({action_id:m['node'][action_id]})):
+            for edit in (lambda m:m['node'][action_id].update(exportedName='other'),lambda m:m['node'][action_id].update(workers={}),lambda m:m['node'].update({'b'*42:m['node'][action_id]}),lambda m:m['edge'].update({action_id:m['node'][action_id]})):
                 invalid=copy.deepcopy(manifest);edit(invalid);manifest_path.write_text(json.dumps(invalid))
                 with self.assertRaises(AssertionError):
                     module.read_cache_action_binding(state,action_id)

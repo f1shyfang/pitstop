@@ -1938,7 +1938,13 @@ test("revocation diagnostics are durably included in private ledger and actual f
   assert.match(source, /await verifyRevocationUi\(\{[\s\S]*?page: pa/);
 });
 
-const cacheId = "a".repeat(40);
+const cacheId = "a".repeat(42);
+test("cache action fixture matches installed Next server reference format", async () => {
+  const next = await import("../../../../apps/web/node_modules/next/dist/shared/lib/server-reference-info.js");
+  assert.equal(cacheId.length, next.SERVER_REFERENCE_ID_LENGTH);
+  assert.equal(next.mightBeServerReferenceId(cacheId), true);
+  assert.equal(next.mightBeServerReferenceId("a".repeat(40)), false);
+});
 const cacheSource =
   "/owned/node_modules/@clerk/nextjs/dist/esm/app-router/server-actions.js";
 const cacheHash =
@@ -1978,7 +1984,7 @@ test("cache invalidation binds unique exact build action, excludes manifest secr
     (m) => (m.node[cacheId].exportedName = "other"),
     (m) => (m.node[cacheId].filename = "/other"),
     (m) => delete m.node[cacheId].workers["app/sign-in/[[...sign-in]]/page"],
-    (m) => (m.node["c".repeat(40)] = m.node[cacheId]),
+    (m) => (m.node["c".repeat(42)] = m.node[cacheId]),
     (m) => (m.edge[cacheId] = m.node[cacheId]),
   ]) {
     const m = cacheManifest();
@@ -1987,7 +1993,7 @@ test("cache invalidation binds unique exact build action, excludes manifest secr
       cacheActionProjection(m, cacheId, cacheSource, cacheHash, "b".repeat(64)),
     );
   }
-  for (const id of [null, "A".repeat(40), "a".repeat(39), "c".repeat(40)])
+  for (const id of [null, "A".repeat(42), "a".repeat(40), "a".repeat(41), "a".repeat(43), "c".repeat(42)])
     assert.throws(() =>
       cacheActionProjection(
         cacheManifest(),
@@ -2091,7 +2097,7 @@ test("actual ledger only settles exact build-bound finished RSC transport withou
 });
 for (const [label, options] of Object.entries({
   missingId: { id: null },
-  wrongId: { id: "c".repeat(40) },
+  wrongId: { id: "c".repeat(42) },
   wrongAccept: { accept: "text/html" },
   wrongType: { type: "text/html" },
   clientError: { status: 400 },

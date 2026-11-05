@@ -208,7 +208,7 @@ CACHE_ACTION_WORKER = 'app/sign-in/[[...sign-in]]/page'
 
 
 def cache_action_projection(manifest, action_id, source, source_hash, manifest_hash):
-    assert isinstance(action_id, str) and re.fullmatch('[a-f0-9]{40}', action_id)
+    assert isinstance(action_id, str) and re.fullmatch('[a-f0-9]{42}', action_id)
     assert source_hash == CACHE_ACTION_SOURCE_HASH
     assert re.fullmatch('[a-f0-9]{64}', manifest_hash)
     matches = [(key, value) for key, value in manifest.get('node', {}).items() if value.get('exportedName') == 'invalidateCacheAction']

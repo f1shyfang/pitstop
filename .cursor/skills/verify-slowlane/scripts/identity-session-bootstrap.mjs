@@ -679,7 +679,7 @@ export function cacheActionProjection(
     ([, item]) => item.exportedName === "invalidateCacheAction",
   );
   if (
-    !/^[a-f0-9]{40}$/.test(actionId || "") ||
+    !/^[a-f0-9]{42}$/.test(actionId || "") ||
     sourceHash !== CACHE_ACTION_SOURCE_HASH ||
     !/^[a-f0-9]{64}$/.test(manifestHash || "") ||
     matches.length !== 1 ||
