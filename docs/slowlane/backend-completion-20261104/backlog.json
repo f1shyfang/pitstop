@@ -8052,8 +8052,8 @@
         "Pilot-G03"
       ],
       "dependencies": "Real Clerk session, current membership/AppTx, signout quarantine, atomic persistent grant/capacity; no invitations/commercial subscriptions.",
-      "next": "Merge PR99 once currentheadCI passes; retain bounded emptyinventory owner browser acceptance. Execute remaining session/bootstrap and selection/access acceptance packages grounded in mvp-w01-remaining-acceptance-20261105.md. Full G02/G03 depends on later producer workflows; no invitations.",
-      "active_increment": "PR91/96/100 merged; PR99 source/native and fresh owner06 browser independently PASS, current CI pending. W01 finite remaining leaf audit complete; no whole obligation accepted from one recovery slice."
+      "next": "Finish actual signup/session revocation/return bootstrap proof, then remaining selection/access packages from finite W01 audit. G02/G03 also depend on later producer workflows; invitations remain deferred.",
+      "active_increment": "PR91/96/99/100 merged. Recovery bounded native and owner06 browser PASS. New session helper independently reviewed/local two-context PASS; real run01 failed navigation gate pre-submission, exact stopped/zero-state/no-external-subject cleanup PASS; repair pending. No whole obligation accepted."
     },
     {
       "id": "MVP-W02",
@@ -8107,7 +8107,7 @@
       ],
       "dependencies": "W01 pilot admission, W02 Brand context, Intelligence stable IDs/citation invalidation.",
       "next": "Complete coherent research pilot accounting/schema/registered verifier and real Tavily vertical before activation; preserve unknown holds and content-free delivered facts; then strict single-target Meta, evidence/insight/opportunity UI and actual Planning apply+ack.",
-      "active_increment": "PR97 and PR102 merged; PR99 browser gate remains. Research scoped Billing implementation and seven models reviewed, unbound. SQL prototypes not canonical migration. Source classification grounded in four approved revision classes; provider-origin verified DTO defect selected for bounded reproduced fix. Full workflow not accepted."
+      "active_increment": "Research branch b42b6076 plus uncommitted canonical0023. Plan/Billing/source-class writers integrated,73focused/fulltypes PASS. Historical-family18/native race/orphan fixes PASS, delivery-birth40 PASS including early-flush/redaction/Unicode. Further authbirth regression and full guard assembly/upgrade/verifier/actual admission/dispatch remain incomplete. PR104 truthful provenance merged. No provider/live complete workflow proof."
     },
     {
       "id": "MVP-W04",
@@ -8295,17 +8295,19 @@
     "Essential auth PR83 split and real current Clerk/session/browser proof"
   ],
   "latest_execution_checkpoint": {
-    "main": "ee56bef814bc38f9337852d1d51c1d45134bd07d",
-    "active_pr": 99,
-    "active_head": "6a831e154c717a7a557ffb85e96c6e7af9829798",
-    "status": "PR99 ready for review at6a831e15. Fresh owner06 emptyinventory actualPOST200/reload/stop/cleanup PASS; independentraw-evidenceaudit PASS. CurrentheadCI stillrunning, no merge yet. Priorfailedruns preserved.",
+    "main": "4bfd8d1cdd3e41a774b5983dbf39c96991561fe1",
+    "active_pr": null,
+    "active_head": null,
+    "status": "PR99 merged after exact-head CI and independent native/browser verification. W01 helper2e5cdb82 source/local-observer PASS; real signup run01 failed entry gate before effects and was exactly cleaned. Navigation repair pending. Research canonical0023 WIP with reviewed bounded native guards; no runtime workflow acceptance.",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
-    "evidence": "checkpoint.md: Continuation: response-loss merged; recovery browser reconciliation",
+    "evidence": "checkpoint.md latest continuation; mvp-research-delivery-birth-fixed-final-20261105.md; mvp-w01-signup-entry-run01-diagnosis-20261105.md",
     "parallel_pr": 104,
     "parallel_head": "f7fb2d7a37ac98297641fe36ebd9a9cc1dbdccbc",
     "parallel_status": "PR104 MERGED ee56bef8 aftercurrentf7fb all3CI SUCCESS and independent5/5+types/sourcePASS; no unresolvedthreads. ExternalCopilotquotacomment not a completed review.",
     "research_accounting_head": "6b618113a8568c85b01c32d00a957d2160f4953e",
-    "research_protocol_head": "4423cd7d"
+    "research_protocol_head": "b42b60768609696b79999887a4b8a6467c39f277",
+    "research_protocol_working_tree": "0023/index17/snapshot0017/export plus operation/authorization/delivery tx stamps; private full guards not yet assembled. Authbirth earlyflush finality-INSERT reproduction active.",
+    "identity_verification_head": "2e5cdb82a834cdebe85e289c0dce2dfcc9869bae"
   }
 }
