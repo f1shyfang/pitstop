@@ -1,0 +1,13 @@
+# Delivery birth repaired native gate
+
+PASS40/40 in final attempt3. Original12checks plus SET CONSTRAINTS ALL IMMEDIATE redaction, combined NBSP/FEFF empty excerpt,25 individual ECMAScript trim codepoints, and nontrimU+200B positive content. Root repaired POSIX whitespace mismatch with explicit ECMAScript trim set after preserved native RED. Source/native review history retained at /tmp/mvp-research-delivery-birth-fixed-review-20261105.md; prior red logs unchanged.
+
+Positive: valid delivery commits, historical later transaction erasure retains delivery; U+200B is nonempty under JavaScript .trim and remains accepted. Negative: early constraint flush then headredaction/contentclear/currentrevisionadvance/referenceclear/competitorarchive; all-immediate then redact; conflicting head origin; tab/newline and all specified trim characters; batch reassignment; forged transaction marker on each operation/authorization/delivery. Expected23514 except immutable batch rebind55000.
+
+Each individual character's expected trim behavior was checked using actual JavaScript String.trim in harness before actual SQL trigger execution. Tested U+0009,000A,000B,000C,000D,0020,00A0,1680,2000–200A,2028,2029,202F,205F,3000,FEFF. No unseen character class or new content-quality policy inferred.
+
+Actual delivery draft hash `6ea9f902d148f925be4389ef6b00b513ea5e3069824b4ef1e5e8adf908f5f9b0`. Script /tmp/mvp-research-delivery-birth-fixed-native-20261105.mjs SHA256 `8d5832cd6b63acf5aedd0fc8fdbdb659fff1ba958fac0c7362418cbdaf376fca`. Final log /tmp/mvp-research-delivery-birth-fixed-native-20261105-attempt3.log exit0. Actual birth transaction/immutability draft hashes logged. Actual new7protocol table definitions included server marker defaults; before-insert guard and immutable proof enforcement installed. Root SQL unchanged by worker.
+
+Cleanup: exact attestation PostgreSQL170011, /tmp/fastlane-backend-native-20261104/data,127.0.0.1:55484,test_identitycanonical_20261105 OID126576,backend_test. Finalresearch_birth_13058e8cd640427993ba7c9d60033d54 dropped, absence=true, connection ended. Prior attempts also cleaned (see retained logs/review). No publicDDL, auth/browser/provider effects; effects CLOSED and root notified before next lease.
+
+Limits: minimal supporting tables; actual SQL birth/transaction-marker/recheck/immutability predicates, not complete canonical FK/conservation/audit/authorization/receipt installation. Acceptance and authorization native birth requirements and concurrent receipt-scrub locking were not tested here; older seeded operation/authorization markers prevent those loops from executing in delivery-only cases. Full application/privacy/provider integration and whole protocol readiness remain separate gates.
