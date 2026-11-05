@@ -1,0 +1,20 @@
+# Run10 server-action diagnosis (read-only)
+
+Run10 remains FAIL. Retained evidence shows one local POST `/sign-in`, settled200; its Next-Action header was not retained. Thus its actual action identity cannot be proved retrospectively. Prior completed signup/repeat, real revoked-session401/local sign-in UI, and return-A/new-session stages remain individual observations, not whole-run acceptance.
+
+## Actual installed source and build
+At recovery checkout, installed `@clerk/nextjs`7.9.19 `dist/esm/app-router/server-actions.js` exports `invalidateCacheAction`: it awaits Next cookies and deletes a timestamped `__clerk_invalidate_cache_cookie_` cookie. `client/ClerkProvider.js` lines22–32 installs onBeforeSetActive callback calling this action; Next15/16 sign-out bypasses it, other intents invoke it. No page-local action declaration is required because the root provider imports the action.
+
+Installed Next16.4.2 `dist/client/components/router-reducer/reducers/server-action-reducer.js` lines45–79 builds Accept:text/x-component and Next-Action:actionId headers, encodes action arguments, and POSTs to state.canonicalUrl. A return-A transition while canonical URL is `/sign-in` can therefore issue that POST. This is a grounded candidate, not proof of the saved request's ID.
+
+The actual run10 owned `.next/dev/server/server-reference-manifest.json` maps `007aa80619ade29688cea62eb65d4d463b41ce7ecb` to exportedName invalidateCacheAction, exact installed Clerk server-actions.js, with the `app/sign-in/[[...sign-in]]/page` worker. Safe projection and complete-file hash retained at `/tmp/mvp-w01-run10-server-action-binding-20261105.json`; no encryptionKey, headers, cookies, request body or credentials retained. Do not hard-code this run-specific action ID for future builds.
+
+## Narrow future observer proposal (not implemented)
+Before accepting a request, bind the current owned build's bounded manifest entry to the reviewed installed module realpath and source hash, exact exported name, runtime and expected route worker. Require unique exact mapping; fail closed for absent/uncompiled/ambiguous entries. Dev compilation may create/update entries on navigation, so fresh bounded read after observed routing is necessary; validate against the same owned lifecycle/build and do not substitute a prior-run manifest.
+
+Record only the allowlisted Next-Action value (strict action-ID syntax), Accept category, exact owned origin/route/method, response status/content-type category and transport completion. Never dump all headers, router-state tree, bodies, query values or cookies. Require exact current mapped ID plus supported local sign-in route, POST, expected RSC request semantics, successful actual finished2xx transport; other action IDs, keyless action, missing header, foreign origin, failed transport and5xx remain blocking. Response evidence must not invent handler success from status alone; retain appropriate actual RSC completion/error classification if the observer needs to assert successful invalidation rather than merely known transport. Exact server-action provenance is distinct from business/session proof, which remains unchanged. Python stopped validation must independently recompute retained safe binding rather than trust a JS boolean. No bare-path/200 waiver.
+
+## Pending B and cleanup
+Actual authEffect appends pending then awaits durableAuthBarrier BEFORE setting provisioningUnknown or scheduling fn. The saved failure is AUTH_MUTATION_UNKNOWN at second-B, with create-second-user pending; by this control flow the Clerk createUser callback was not invoked. Pending alone is not proof of external creation. Root should still retain exact B-email absence readback, known A user/org ownership and both exact session IDs, stop/readback/cleanup attestations. No automatic adoption or retry. Cleanup script review awaits its path; no cleanup effects performed here.
+
+No source edits, browser/app/DB/provider operations, external requests or key reads were performed.
