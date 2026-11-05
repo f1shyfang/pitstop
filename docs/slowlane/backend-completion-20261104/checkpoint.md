@@ -463,3 +463,18 @@ Run10 cleanup first stopped before writes because old recorded session was now r
 Planning proposal is under independent design review. Required corrections include schema-valid historical insight outbox forms and explicit no-link review marker/highwater (absence cannot protect attach/detach replay). No migration ordinal allocated and no Planning source edits yet.112 obligations and MVP deferrals remain unchanged; no whole group accepted.
 
 PR107 opened https://github.com/f1shyfang/fastlane-proj/pull/107 on exact672944195b44670913231d7b6cbcd6e24ef6869a, eight-file execution/isolation increment. Current-head CI and final combined seam review required before merge. Root native lease released after64PASS/exact six-namespace cleanup. No live resources currently owned.
+
+
+## Parallel implementation checkpoint
+
+W01 action observer committed7de9e9f1 after independent root162JS/6Python/source/hash review. Recovery merged current main69e asd2b2d455a2eaf16da48928d43f7c6d2ae0940e28 with no helper/proxy delta. Fresh run11 ready with18 migrations; driver56783 active. Root owns sole app/auth/native effects lease; no source edits in recovery until exact cleanup. Run10 remains FAIL and fully cleaned.
+
+Planning root freeze approved and0024/index18/snapshot0018 reserved after actual open PR inventory. Deferred independently owned LinkedIn PR26 now claims already-merged0023; preserve it and do not adopt/renumber its work.
+
+Three isolated workers: nativefallback owns schema/migration only in fastlane-research-worker-separation-20261105, newbranchMichaelF/backend-research-planning-schema-20261105 from672944. Five tables, campaign research_epoch, versioned outbox, exact SQL ACK and immutable lineage/review bindings. Root additionally approved nonforgeable creation_transaction_id on use and review-binding rows to enforce same-transaction lineage and early-flush rechecks without blocking later historical privacy changes. No native install yet.
+
+Design_two owns Intelligence opportunity producer/service/API and existing producer invalidation changes in fastlane-research-opportunities-20261105, branchMichaelF/backend-research-opportunities-20261105 from672944. Actual archiveInsight controlledSQL baseline RED: no targeted invalidation event; retained log. Typed private producer interface and HTTP inventory approved; schema/Planning/worker/execution files excluded from this lease.
+
+Owner_helper owns Planning consumer/link/review/replay/Publishing-prefix and new Intelligence event coordinator/worker delivery only in fastlane-research-protocol-tests-20261105, branchMichaelF/backend-research-planning-consumer-20261105 from672944. First concrete plan/interface inventory required before source implementation; excludes schema and producer repository/runtime files. All workers have no live effects authorization. Root retains integration, durable backlog and live W01 verification.
+
+PR107 exact672944 image/native CI passed, quality41967224466 remains running. Final integrated seam review PASS contingent CI. No whole obligation accepted.

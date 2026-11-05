@@ -1,0 +1,7 @@
+# Independent root cache action review — PASS
+
+Reviewed all four frozen files at hashes listed in mvp-w01-cache-action-implementation-20261105.md; independently reran162 JS and6 Python tests, all passed. Confirmed installed action source hash0024a67c against actual file. Candidate only applies to exact owned POST/sign-in without query/credentials, reads Next-Action and Accept individually, binds a unique node runtime manifest action/export/worker to the known source bytes, and requires completed2xx RSC transport. No body, router tree, full headers, cookies or manifest encryption key are retained. Other action IDs and missing/failed binding remain sticky unknown.
+
+The conditional auth barrier drains pending classification before the next effect; the request candidate is registered synchronously, before asynchronous header reads can complete. Final stopped Python validation independently reconstructs the current build binding and exact transport facts. A changed manifest is fail-closed, not silently substituted. Late completion cannot clear sticky unknown classification. This proves provenance of a known cache invalidation invocation, not semantic success from a200 response; original actual session/UI/DB checks remain required.
+
+Original run10 remains failed because its request header was not retained. No retrospective waiver, broader origin allowance, security optout or product behavior change. Fresh current-source browser verification remains necessary.
