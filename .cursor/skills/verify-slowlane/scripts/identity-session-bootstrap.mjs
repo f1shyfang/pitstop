@@ -84,6 +84,171 @@ export function privateExternalEndpoint(value) {
   }
 }
 
+// The environment supplies instance ownership; a successful observed loader binds
+// its CID to this owned surface. Neither a Protect suffix nor a 204 is authority.
+const PROTECT_CID = /^1-[a-z2-7]{26}-[a-z2-7]{26}$/;
+export function protectConfiguration(
+  environment,
+  frontendOrigin,
+  publishableKeySha256,
+) {
+  const loaders = environment?.protect_config?.loaders;
+  const loader = loaders?.[0];
+  const src = loader?.attributes?.src;
+  const match =
+    typeof src === "string" &&
+    /^https:\/\/cdn\.protect\.clerk\.com\/(ins_[A-Za-z0-9]+)\/c\/\{cid\}\/bootstrap\.js\?v=\{sdkver\}$/.exec(
+      src,
+    );
+  if (
+    !/^https:\/\/[a-z0-9.-]+\.clerk\.accounts\.dev$/.test(frontendOrigin) ||
+    !/^[a-f0-9]{64}$/.test(publishableKeySha256) ||
+    !Array.isArray(loaders) ||
+    loaders.length !== 1 ||
+    !match ||
+    loader.target !== "head" ||
+    loader.type !== "script" ||
+    loader.attributes.type !== "module" ||
+    Object.keys(loader).sort().join() !== "attributes,target,type" ||
+    Object.keys(loader.attributes).sort().join() !== "src,type"
+  )
+    throw localFailure("PROTECT_CONFIG_UNRECOGNIZED");
+  return {
+    protocol: "owned-clerk-protect-v1",
+    frontendOrigin,
+    publishableKeySha256,
+    instanceId: match[1],
+    loader: {
+      target: "head",
+      type: "script",
+      attributes: { src, type: "module" },
+    },
+  };
+}
+export async function readProtectConfiguration(
+  frontendOrigin,
+  publishableKeySha256,
+  fetcher = fetch,
+) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetcher(`${frontendOrigin}/v1/environment`, {
+      method: "GET",
+      redirect: "error",
+      credentials: "omit",
+      signal: controller.signal,
+    });
+    if (response.status !== 200 || !response.body)
+      throw localFailure("PROTECT_ENVIRONMENT_RESPONSE");
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > 262144) throw localFailure("PROTECT_ENVIRONMENT_TOO_LARGE");
+        chunks.push(Buffer.from(value));
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return protectConfiguration(parsed, frontendOrigin, publishableKeySha256);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+export function protectLoaderObservation(
+  value,
+  method,
+  configuration,
+  surface,
+) {
+  if (!configuration || method !== "GET") return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.origin !== "https://cdn.protect.clerk.com" ||
+      url.username ||
+      url.password ||
+      url.hash
+    )
+      return null;
+    const prefix = `/${configuration.instanceId}/c/`;
+    if (
+      !url.pathname.startsWith(prefix) ||
+      !url.pathname.endsWith("/bootstrap.js")
+    )
+      return null;
+    const cid = url.pathname.slice(prefix.length, -"/bootstrap.js".length);
+    if (!PROTECT_CID.test(cid) || !/^\?v=\d+\.\d+\.\d+$/.test(url.search))
+      return null;
+    return {
+      surface,
+      cid,
+      sdkVersion: url.search.slice(3),
+      ...privateExternalEndpoint(value),
+      status: null,
+      transport: "awaiting-finish",
+    };
+  } catch {
+    return null;
+  }
+}
+export function protectReportBinding(
+  value,
+  method,
+  configuration,
+  loaders,
+  surface,
+) {
+  if (!configuration || method !== "POST") return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      url.port ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    )
+      return null;
+    const suffix = "-p.client.protect.clerk.com";
+    if (!url.hostname.endsWith(suffix)) return null;
+    const cid = url.hostname.slice(0, -suffix.length);
+    if (
+      !PROTECT_CID.test(cid) ||
+      url.pathname !== `/${configuration.instanceId}/c/${cid}/probe`
+    )
+      return null;
+    if (
+      !loaders.some(
+        (l) =>
+          l.surface === surface &&
+          l.cid === cid &&
+          l.status === 200 &&
+          l.transport === "finished",
+      )
+    )
+      return null;
+    return {
+      protocol: "owned-clerk-protect-report-v1",
+      cid,
+      scheme: url.protocol,
+      port: url.port,
+      hasCredentials: Boolean(url.username || url.password),
+      hasQuery: Boolean(url.search),
+      hasFragment: Boolean(url.hash),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function signupRouteCategory(value, origin) {
   try {
     const url = new URL(value);
@@ -287,6 +452,7 @@ async function main() {
     status: "failed",
     stages: [],
     requests: [],
+    protectLoaders: [],
     authEffects: [],
     snapshots: [],
     cleanup: {},
@@ -377,6 +543,8 @@ async function main() {
           actors,
           authEffects: run.authEffects,
           requests: run.requests,
+          protectConfiguration: run.protectConfiguration,
+          protectLoaders: run.protectLoaders,
         }),
       )
       .catch(() => {
@@ -737,21 +905,47 @@ async function main() {
   }
   function attachLedger(context, surface) {
     const entries = new WeakMap();
+    const loaderEntries = new WeakMap();
     context.on("request", (request) => {
+      const loader = protectLoaderObservation(
+        request.url(),
+        request.method(),
+        run.protectConfiguration,
+        surface,
+      );
+      if (loader) {
+        if (run.protectLoaders.length >= 64)
+          markMutationUnknown("PROTECT_LOADER_OVERFLOW");
+        else {
+          run.protectLoaders.push(loader);
+          loaderEntries.set(request, loader);
+        }
+        persist();
+      }
       if (["GET", "HEAD", "OPTIONS"].includes(request.method())) return;
       const url = new URL(request.url()),
         local = url.origin === state.url;
-      if (!local && url.origin !== clerkFrontendOrigin)
+      const protect = protectReportBinding(
+        request.url(),
+        request.method(),
+        run.protectConfiguration,
+        run.protectLoaders,
+        surface,
+      );
+      if (!local && url.origin !== clerkFrontendOrigin && !protect)
         markMutationUnknown("UNEXPECTED_EXTERNAL_MUTATION");
       const entry = {
         surface,
+        protect,
         // Diagnostic only: telemetry remains an unexpected, blocking origin.
-        endpointCategory: mutationEndpointCategory(
-          request.url(),
-          request.method(),
-          state.url,
-          clerkFrontendOrigin,
-        ),
+        endpointCategory: protect
+          ? "owned-clerk-protect-report"
+          : mutationEndpointCategory(
+              request.url(),
+              request.method(),
+              state.url,
+              clerkFrontendOrigin,
+            ),
         ...(!local && url.origin !== clerkFrontendOrigin
           ? privateExternalEndpoint(request.url())
           : {}),
@@ -788,6 +982,11 @@ async function main() {
       persist();
     });
     context.on("response", (response) => {
+      const loader = loaderEntries.get(response.request());
+      if (loader) {
+        loader.status = response.status();
+        persist();
+      }
       const entry = entries.get(response.request());
       if (!entry) return;
       entry.status = response.status();
@@ -801,10 +1000,16 @@ async function main() {
       persist();
     });
     context.on("requestfinished", (request) => {
+      const loader = loaderEntries.get(request);
+      if (loader) {
+        loader.transport = "finished";
+        persist();
+      }
       const entry = entries.get(request);
       if (!entry) return;
       entry.transport = "finished";
-      if (entry.status >= 200 && entry.status < 500) entry.state = "settled";
+      if (entry.status >= 200 && entry.status < (entry.protect ? 300 : 500))
+        entry.state = "settled";
       else {
         entry.state = "unknown";
         markMutationUnknown("FINISH_WITHOUT_KNOWN_RESPONSE");
@@ -812,6 +1017,11 @@ async function main() {
       persist();
     });
     context.on("requestfailed", (request) => {
+      const loader = loaderEntries.get(request);
+      if (loader) {
+        loader.transport = "failed";
+        persist();
+      }
       const entry = entries.get(request);
       if (!entry) return;
       const cancelled = /ERR_ABORTED|NS_BINDING_ABORTED/i.test(
@@ -1319,6 +1529,17 @@ async function main() {
       "CLERK_TEST_FRONTEND",
     );
     clerkFrontendOrigin = `https://${frontend}`;
+    run.protectConfiguration = await readProtectConfiguration(
+      clerkFrontendOrigin,
+      createHash("sha256")
+        .update(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY)
+        .digest("hex"),
+    );
+    await privateJson(
+      path.join(evidence, "protect-configuration.json"),
+      run.protectConfiguration,
+      true,
+    );
     clerk = createClerkClient({
       secretKey: process.env.CLERK_SECRET_KEY,
       telemetry: { disabled: true },
@@ -1530,6 +1751,8 @@ async function main() {
       database: final,
       freeze: run.freeze,
       surfaceObserver: run.surfaceFreezeProof,
+      protectConfiguration: run.protectConfiguration,
+      protectLoaders: run.protectLoaders,
       requests: run.requests.map((e) => ({ ...e })),
       authEffects: run.authEffects,
     };

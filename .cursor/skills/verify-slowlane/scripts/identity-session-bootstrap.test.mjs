@@ -9,6 +9,10 @@ import {
   mutationEndpointCategory,
   ownedSession,
   privateExternalEndpoint,
+  protectConfiguration,
+  protectLoaderObservation,
+  protectReportBinding,
+  readProtectConfiguration,
   signupEmailPrepared,
 } from "./identity-session-bootstrap.mjs";
 
@@ -408,11 +412,13 @@ function ledgerHarness() {
       clerkFrontendOrigin: "https://auth.example",
       URL,
       frozen: false,
-      run: { requests: [] },
+      run: { requests: [], protectLoaders: [] },
       persist: () => {},
       localAuthMutation,
       mutationEndpointCategory,
       privateExternalEndpoint,
+      protectLoaderObservation,
+      protectReportBinding,
       isUnknownBootstrap,
       markMutationUnknown: () => {
         env.unknown = true;
@@ -771,3 +777,196 @@ for (const value of [
     });
   });
 }
+
+const protectCid = `1-${"a".repeat(26)}-${"b".repeat(26)}`;
+const protectEnvironment = () => ({
+  protect_config: {
+    loaders: [
+      {
+        target: "head",
+        type: "script",
+        attributes: {
+          src: "https://cdn.protect.clerk.com/ins_synthetic/c/{cid}/bootstrap.js?v={sdkver}",
+          type: "module",
+        },
+      },
+    ],
+  },
+});
+const protectConfig = () =>
+  protectConfiguration(
+    protectEnvironment(),
+    "https://owned.clerk.accounts.dev",
+    "a".repeat(64),
+  );
+const loaderUrl = `https://cdn.protect.clerk.com/ins_synthetic/c/${protectCid}/bootstrap.js?v=6.40.0`;
+const reportUrl = `https://${protectCid}-p.client.protect.clerk.com/ins_synthetic/c/${protectCid}/probe`;
+function protectedLedger() {
+  const h = ledgerHarness();
+  h.env.run.protectConfiguration = protectConfig();
+  const req = { url: () => loaderUrl, method: () => "GET" };
+  h.handlers.request(req);
+  h.handlers.response({ request: () => req, status: () => 200 });
+  h.handlers.requestfinished(req);
+  return h;
+}
+test("fresh environment parser rejects changed or multiple loader shapes", () => {
+  assert.equal(protectConfig().instanceId, "ins_synthetic");
+  for (const edit of [
+    (e) => e.protect_config.loaders.push(e.protect_config.loaders[0]),
+    (e) => (e.protect_config.loaders[0].attributes.type = "classic"),
+    (e) => (e.protect_config.loaders[0].attributes.src += "&other=x"),
+    (e) => (e.protect_config.loaders[0].unexpected = true),
+  ]) {
+    const e = protectEnvironment();
+    edit(e);
+    assert.throws(() =>
+      protectConfiguration(
+        e,
+        "https://owned.clerk.accounts.dev",
+        "a".repeat(64),
+      ),
+    );
+  }
+});
+test("public environment GET has no credentials, redirect following or unbounded body", async () => {
+  let options;
+  const fetcher = async (url, o) => {
+    assert.equal(url, "https://owned.clerk.accounts.dev/v1/environment");
+    options = o;
+    return new Response(JSON.stringify(protectEnvironment()));
+  };
+  assert.equal(
+    (
+      await readProtectConfiguration(
+        "https://owned.clerk.accounts.dev",
+        "a".repeat(64),
+        fetcher,
+      )
+    ).instanceId,
+    "ins_synthetic",
+  );
+  assert.equal(options.credentials, "omit");
+  assert.equal(options.redirect, "error");
+  assert.equal(options.method, "GET");
+  assert.equal(options.headers, undefined);
+  await assert.rejects(
+    readProtectConfiguration(
+      "https://owned.clerk.accounts.dev",
+      "a".repeat(64),
+      async () => new Response("x".repeat(262145)),
+    ),
+  );
+  await assert.rejects(
+    readProtectConfiguration(
+      "https://owned.clerk.accounts.dev",
+      "a".repeat(64),
+      async () => new Response("{}", { status: 403 }),
+    ),
+  );
+});
+test("report requires same-surface finished configured loader then finished successful transport", () => {
+  const h = protectedLedger();
+  const req = { url: () => reportUrl, method: () => "POST" };
+  h.handlers.request(req);
+  assert.equal(h.env.unknown, undefined);
+  assert.equal(h.env.run.requests[0].state, "unobserved");
+  h.handlers.response({ request: () => req, status: () => 204 });
+  assert.equal(h.env.run.requests[0].state, "unobserved");
+  h.handlers.requestfinished(req);
+  assert.equal(h.env.run.requests[0].state, "settled");
+  assert.equal(
+    h.env.run.requests[0].endpointCategory,
+    "owned-clerk-protect-report",
+  );
+  assert.equal(h.env.unknown, undefined);
+});
+for (const [label, alter] of [
+  ["wrong instance", (u) => u.replace("ins_synthetic", "ins_foreign")],
+  [
+    "wrong cid",
+    (u) => u.replace(protectCid, `1-${"c".repeat(26)}-${"d".repeat(26)}`),
+  ],
+  ["suffix lookalike", (u) => u.replace(".com/", ".com.evil/")],
+  ["extra label", (u) => u.replace("https://", "https://extra.")],
+  ["http", (u) => u.replace("https:", "http:")],
+  ["port", (u) => u.replace(".com/", ".com:444/")],
+  ["credentials", (u) => u.replace("https://", "https://secret@")],
+  ["query", (u) => u + "?token=discarded"],
+  ["fragment", (u) => u + "#discarded"],
+  ["extra path", (u) => u + "/extra"],
+])
+  test(`Protect rejects ${label}`, () => {
+    const h = protectedLedger();
+    const req = { url: () => alter(reportUrl), method: () => "POST" };
+    h.handlers.request(req);
+    assert.equal(h.env.unknown, true);
+    assert.equal(h.env.run.requests[0].protect, null);
+  });
+for (const status of [400, 403, 500])
+  test(`Protect status ${status} stays blocking`, () => {
+    const h = protectedLedger();
+    const req = { url: () => reportUrl, method: () => "POST" };
+    h.handlers.request(req);
+    h.handlers.response({ request: () => req, status: () => status });
+    h.handlers.requestfinished(req);
+    assert.equal(h.env.unknown, true);
+    assert.equal(h.env.run.requests[0].state, "unknown");
+  });
+test("Protect failed transport and missing/wrong-surface loader cannot authorize report", () => {
+  const h = protectedLedger();
+  const req = {
+    url: () => reportUrl,
+    method: () => "POST",
+    failure: () => ({ errorText: "ERR_ABORTED" }),
+  };
+  h.handlers.request(req);
+  h.handlers.response({ request: () => req, status: () => 204 });
+  h.handlers.requestfailed(req);
+  assert.equal(h.env.unknown, true);
+  const loader = h.env.run.protectLoaders[0];
+  for (const edit of [
+    (l) => (l.surface = "second-B"),
+    (l) => (l.transport = "awaiting-finish"),
+    (l) => (l.status = 403),
+  ]) {
+    const l = { ...loader };
+    edit(l);
+    assert.equal(
+      protectReportBinding(reportUrl, "POST", protectConfig(), [l], "signup-A"),
+      null,
+    );
+  }
+  assert.equal(
+    protectReportBinding(
+      reportUrl,
+      "DELETE",
+      protectConfig(),
+      [loader],
+      "signup-A",
+    ),
+    null,
+  );
+  assert.equal(
+    protectReportBinding(reportUrl, "POST", protectConfig(), [], "signup-A"),
+    null,
+  );
+});
+
+test("CID grammar and loader URL shape remain exact", () => {
+  for (const url of [
+    loaderUrl.replace("1-", "2-"),
+    loaderUrl.replace("a".repeat(26), "0".repeat(26)),
+    loaderUrl.replace("ins_synthetic", "ins_other"),
+    loaderUrl + "&extra=x",
+    loaderUrl.replace("https:", "http:"),
+    loaderUrl.replace(".com/", ".com:444/"),
+    loaderUrl.replace("https://", "https://secret@"),
+    loaderUrl + "#fragment",
+  ]) {
+    assert.equal(
+      protectLoaderObservation(url, "GET", protectConfig(), "signup-A"),
+      null,
+    );
+  }
+});

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -169,6 +170,39 @@ def validate_zero(database, actors):
     assert all(type(n) is int and n == 0 for n in database['counts'].values())
 
 
+def validate_protect(entry, proof):
+    config = proof['protectConfiguration']
+    assert config['protocol'] == 'owned-clerk-protect-v1'
+    assert re.fullmatch(r'https://[a-z0-9.-]+\.clerk\.accounts\.dev', config['frontendOrigin'])
+    assert re.fullmatch(r'[a-f0-9]{64}', config['publishableKeySha256'])
+    instance = config['instanceId']
+    assert re.fullmatch(r'ins_[A-Za-z0-9]+', instance)
+    assert config['loader'] == {'target': 'head', 'type': 'script', 'attributes': {
+        'src': 'https://cdn.protect.clerk.com/' + instance + '/c/{cid}/bootstrap.js?v={sdkver}', 'type': 'module'}}
+    binding = entry['protect']
+    assert binding['protocol'] == 'owned-clerk-protect-report-v1'
+    assert binding['scheme'] == 'https:' and binding['port'] == ''
+    assert all(binding[k] is False for k in ('hasCredentials', 'hasQuery', 'hasFragment'))
+    cid = binding['cid']
+    assert re.fullmatch(r'1-[a-z2-7]{26}-[a-z2-7]{26}', cid)
+    assert entry['endpointCategory'] == 'owned-clerk-protect-report'
+    assert entry['origin'] == 'external-auth' and entry['path'] == 'auth-request'
+    assert entry['foreignOriginMatched'] is False and entry['method'] == 'POST'
+    assert entry['externalOrigin'] == 'https://' + cid + '-p.client.protect.clerk.com'
+    assert entry['externalPathSha256'] == digest(('/' + instance + '/c/' + cid + '/probe').encode())
+    assert entry['state'] == 'settled' and type(entry['status']) is int and 200 <= entry['status'] < 300
+    assert entry['transport'] == 'finished'
+    loaders = proof['protectLoaders']
+    assert isinstance(loaders, list) and 1 <= len(loaders) <= 64
+    matches = [l for l in loaders if l['surface'] == entry['surface'] and l['cid'] == cid]
+    assert matches
+    for loader in matches:
+        assert re.fullmatch(r'\d+\.\d+\.\d+', loader['sdkVersion'])
+        assert loader['externalOrigin'] == 'https://cdn.protect.clerk.com'
+        assert loader['externalPathSha256'] == digest(('/' + instance + '/c/' + cid + '/bootstrap.js').encode())
+        assert loader['status'] == 200 and loader['transport'] == 'finished'
+
+
 def validate_proof(proof, state):
     assert proof['status'] == 'verified-while-stopped' and proof['revision'] == state['revision']
     assert proof['freeze'] == {'pages': 2, 'contexts': 2, 'page': 'about:blank', 'dedicatedWorkers': 0, 'serviceWorkers': 0}
@@ -187,7 +221,10 @@ def validate_proof(proof, state):
         bootstrap = entry['origin'] == state['url'] and entry['method'] == 'POST' and entry['path'] == '/api/identity/bootstrap' and entry['validEmptyBody'] is True
         local_auth = entry['origin'] == state['url'] and entry['method'] == 'POST' and entry['path'] in ('/sign-in/client-trust', '/__clerk/v1/client')
         external_auth = entry['origin'] == 'external-auth' and entry['path'] == 'auth-request' and entry['foreignOriginMatched'] is True
-        assert bootstrap or local_auth or external_auth
+        protect = entry.get('protect') is not None
+        if protect:
+            validate_protect(entry, proof)
+        assert bootstrap or local_auth or external_auth or protect
         if entry['state'] == 'settled':
             assert type(entry['status']) is int and 200 <= entry['status'] < 500
             assert entry['transport'] == 'finished' or (bootstrap and entry['status'] == 200)
@@ -207,6 +244,9 @@ def verify(manifest, state, saved):
     proof_path = manifest.parent / 'session-state.json'
     proof = json.loads(proof_path.read_text())
     validate_proof(proof, state)
+    config_path = manifest.parent / 'protect-configuration.json'
+    assert config_path.stat().st_mode & 0o777 == 0o600
+    assert proof['protectConfiguration'] == json.loads(config_path.read_text())
     fixture_path = Path(state['scratch']) / 'clerk-fixtures.json'
     if fixture_path.exists():
         fixtures = json.loads(fixture_path.read_text())

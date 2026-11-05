@@ -62,5 +62,47 @@ class PureChecks(unittest.TestCase):
             with self.assertRaises((AssertionError, KeyError)):
                 module.validate_proof(p, {'revision':'pin','url':'http://owned'})
 
+class ProtectChecks(unittest.TestCase):
+    def candidate(self):
+        p = proof()
+        cid = '1-' + 'a'*26 + '-' + 'b'*26
+        instance = 'ins_synthetic'
+        p['protectConfiguration'] = {'protocol':'owned-clerk-protect-v1','frontendOrigin':'https://owned.clerk.accounts.dev','publishableKeySha256':'a'*64,'instanceId':instance,'loader':{'target':'head','type':'script','attributes':{'src':'https://cdn.protect.clerk.com/'+instance+'/c/{cid}/bootstrap.js?v={sdkver}','type':'module'}}}
+        p['protectLoaders'] = [{'surface':'signup-A','cid':cid,'sdkVersion':'6.40.0','externalOrigin':'https://cdn.protect.clerk.com','externalPathSha256':module.digest(('/'+instance+'/c/'+cid+'/bootstrap.js').encode()),'status':200,'transport':'finished'}]
+        p['requests'].append({'surface':'signup-A','origin':'external-auth','path':'auth-request','method':'POST','foreignOriginMatched':False,'validEmptyBody':False,'protect':{'protocol':'owned-clerk-protect-report-v1','cid':cid,'scheme':'https:','port':'','hasCredentials':False,'hasQuery':False,'hasFragment':False},'endpointCategory':'owned-clerk-protect-report','externalOrigin':'https://'+cid+'-p.client.protect.clerk.com','externalPathSha256':module.digest(('/'+instance+'/c/'+cid+'/probe').encode()),'status':204,'state':'settled','transport':'finished'})
+        return p
+
+    def test_bound_report(self):
+        module.validate_proof(self.candidate(), {'revision':'pin','url':'http://owned'})
+
+    def test_forged_binding_and_failed_transport(self):
+        changes = [
+            lambda p:p['protectConfiguration'].update(instanceId='ins_other'),
+            lambda p:p['protectConfiguration']['loader']['attributes'].update(type='classic'),
+            lambda p:p['protectConfiguration'].update(frontendOrigin='https://foreign.example'),
+            lambda p:p['requests'][-1]['protect'].update(cid='1-'+'c'*26+'-'+'d'*26),
+            lambda p:p['requests'][-1]['protect'].update(hasQuery=True),
+            lambda p:p['requests'][-1]['protect'].update(hasCredentials=True),
+            lambda p:p['requests'][-1]['protect'].update(hasFragment=True),
+            lambda p:p['requests'][-1]['protect'].update(port='444'),
+            lambda p:p['requests'][-1]['protect'].update(scheme='http:'),
+            lambda p:p['requests'][-1].update(externalPathSha256='a'*64),
+            lambda p:p['requests'][-1].update(externalOrigin='https://foreign.example'),
+            lambda p:p['requests'][-1].update(status=403),
+            lambda p:p['requests'][-1].update(status=None),
+            lambda p:p['requests'][-1].update(transport='awaiting-finish'),
+            lambda p:p['requests'][-1].update(transport='failed'),
+            lambda p:p['requests'][-1].update(method='DELETE'),
+            lambda p:p['protectLoaders'][0].update(surface='second-B'),
+            lambda p:p['protectLoaders'][0].update(status=403),
+            lambda p:p['protectLoaders'][0].update(externalPathSha256='a'*64),
+            lambda p:p['protectLoaders'][0].update(transport='failed'),
+            lambda p:p['authEffects'][0].update(state='pending'),
+        ]
+        for edit in changes:
+            p=self.candidate();edit(p)
+            with self.assertRaises((AssertionError, KeyError)):
+                module.validate_proof(p, {'revision':'pin','url':'http://owned'})
+
 if __name__ == '__main__':
     unittest.main()
