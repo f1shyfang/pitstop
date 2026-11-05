@@ -773,6 +773,64 @@ describe.skipIf(!target)(
       expect(rows.map((row) => row.provider_key)).toEqual(["openai", "openai"]);
     });
 
+    it("does not start provider submission when the job lease expires while waiting for its row lock", async () => {
+      const f = await fixture();
+      let signalLocked!: (pid: number) => void;
+      const locked = new Promise<number>((resolve) => {
+        signalLocked = resolve;
+      });
+      let releaseLock!: () => void;
+      const released = new Promise<void>((resolve) => {
+        releaseLock = resolve;
+      });
+      const holder = f.connection.begin(async (tx) => {
+        const [backend] = await tx`SELECT pg_backend_pid() AS pid`;
+        await tx`SELECT id FROM creative_jobs WHERE id=${f.job.id} FOR UPDATE`;
+        signalLocked(Number(backend.pid));
+        await released;
+        // The contender's transaction timestamp is already fixed. Give it a
+        // short live lease, then hold the row until that lease has expired.
+        await tx`UPDATE creative_jobs SET lease_until=clock_timestamp()+interval '1 second' WHERE id=${f.job.id}`;
+        await new Promise((resolve) => setTimeout(resolve, 1100));
+      });
+      const holderPid = await locked;
+      const dispatch = f.repository.markProvider({
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        providerKey: "openai",
+        state: "submitting",
+      });
+      const deadline = Date.now() + 5000;
+      let blocked = false;
+      while (Date.now() < deadline) {
+        const [wait] = await f.connection`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_stat_activity
+             WHERE wait_event_type='Lock'
+               AND ${holderPid}=ANY(pg_blocking_pids(pid))
+               AND query ILIKE '%UPDATE creative_jobs SET execution_state%'
+          ) AS blocked`;
+        if (wait.blocked) {
+          blocked = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      if (!blocked) {
+        releaseLock();
+        await holder;
+        await dispatch.catch(() => undefined);
+        throw new Error("Provider state update did not wait on the locked job.");
+      }
+
+      releaseLock();
+      await holder;
+      await expect(dispatch).rejects.toThrow("Job lease or state changed.");
+      expect((await f.repository.getJob(f.job.id))?.executionState).toBe(
+        "queued",
+      );
+    });
+
     it("keeps unknown PUTs unresolved, rejects stale evidence, and replays durable receipts after reclaim", async () => {
       const f = await fixture();
       await appendSuccessfulProviderEvidence(f);
