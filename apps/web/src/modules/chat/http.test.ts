@@ -41,10 +41,9 @@ describe("chat history API", () => {
     });
     const id = randomUUID();
     const response = await handle(
-      new Request(
-        `https://app.test/api/chats/${id}?workspace=harbourhack`,
-        { method: "HEAD" },
-      ),
+      new Request(`https://app.test/api/chats/${id}?workspace=harbourhack`, {
+        method: "HEAD",
+      }),
       id,
     );
     expect(status).toHaveBeenCalledWith(
