@@ -40,6 +40,9 @@ const AUTH_COMPLETION_STEPS = new Set([
   "completion-poll",
   "completion-read",
   "organization-create",
+  "organization-reload-check",
+  "organization-reload",
+  "organization-reload-continuity",
   "organization-choice-visible",
   "organization-choice-click",
   "active-session-poll",
@@ -1276,7 +1279,7 @@ async function main() {
     return session.id;
   }
   async function ensureOrg(actor) {
-    if (actor.organizationId) return;
+    if (actor.organizationId) return false;
     actor.organizationName = `Session ${actor.purpose} ${randomUUID()}`;
     await authEffect(
       "create-owned-organization",
@@ -1295,8 +1298,9 @@ async function main() {
         actor.organizationOwnerId = actor.userId;
       },
     );
+    return true;
   }
-  async function finishAuth(page, actor) {
+  async function finishAuth(page, actor, allowOrganizationReload = false) {
     const step = (name, operation) =>
       authCompletionStep(run, name, persist, operation);
     const completion = async () =>
@@ -1317,7 +1321,71 @@ async function main() {
       requireFact(observed !== null, "AUTH_COMPLETION_CHANGED");
       if (observed === "organization-task") {
         actor.organizationTaskObserved = true;
-        await step("organization-create", () => ensureOrg(actor));
+        const created = await step("organization-create", () =>
+          ensureOrg(actor),
+        );
+        if (created && allowOrganizationReload) {
+          const readPending = () =>
+            bounded(
+              page.evaluate(() => ({
+                loaded: globalThis.Clerk?.loaded === true,
+                sessionId: globalThis.Clerk?.session?.id ?? null,
+                userId: globalThis.Clerk?.session?.user?.id ?? null,
+                status: globalThis.Clerk?.session?.status ?? null,
+                task: globalThis.Clerk?.session?.currentTask?.key ?? null,
+              })),
+              30000,
+            );
+          const route = page.url();
+          const before = await step("organization-reload-check", async () => {
+            const current = await readPending();
+            const url = new URL(route);
+            requireFact(
+              url.origin === state.url &&
+                (url.pathname === "/sign-up" ||
+                  url.pathname.startsWith("/sign-up/")) &&
+                actor.organizationId &&
+                actor.organizationOwnerId === actor.userId &&
+                typeof current.sessionId === "string" &&
+                current.sessionId.length > 0 &&
+                authCompletionState(current, actor.userId) ===
+                  "organization-task",
+              "ORGANIZATION_RELOAD_PRECONDITION",
+            );
+            actor.organizationTaskSessionId = current.sessionId;
+            return current;
+          });
+          await step("organization-reload", async () => {
+            await durableAuthBarrier();
+            await drain();
+            requireFact(
+              page.url() === route,
+              "ORGANIZATION_RELOAD_ROUTE_CHANGED",
+            );
+            await bounded(
+              page.reload({ timeout: 30000, waitUntil: "domcontentloaded" }),
+              30000,
+            );
+          });
+          await step("organization-reload-continuity", async () => {
+            await bounded(
+              page.waitForFunction(
+                () => globalThis.Clerk?.loaded === true,
+                null,
+                { timeout: 30000 },
+              ),
+              30000,
+            );
+            const after = await readPending();
+            requireFact(
+              page.url() === route &&
+                after.sessionId === before.sessionId &&
+                authCompletionState(after, actor.userId) ===
+                  "organization-task",
+              "ORGANIZATION_RELOAD_CONTINUITY",
+            );
+          });
+        }
         const choice = page.getByText(actor.organizationName, { exact: true });
         await step("organization-choice-visible", () =>
           expect(choice).toBeVisible(),
@@ -1589,7 +1657,7 @@ async function main() {
         effect.state = "known";
         await persist();
         fixtureProvisioningUnknown = false;
-        await finishAuth(page, actor);
+        await finishAuth(page, actor, true);
         return;
       }
       if (

@@ -988,6 +988,7 @@ function completionHarness(
   failedStep,
   probeFails = false,
   persistFails = false,
+  reloadOptions = null,
 ) {
   const run = {},
     persisted = [],
@@ -997,8 +998,13 @@ function completionHarness(
   const actor = {
     userId: "owned-user",
     organizationName: "Owned exact organization",
+    purpose: "signup-A",
   };
   let probing = false;
+  let reloads = 0,
+    creates = 0,
+    clicks = 0;
+  const sequence = [];
   async function action() {
     await Promise.resolve();
     assert.equal(persisted.at(-1), run.authCompletionStep);
@@ -1021,6 +1027,7 @@ function completionHarness(
       return run.authCompletionStep === "active-session-poll"
         ? "active"
         : {
+            sessionId: "pending-original",
             loaded: true,
             userId: "owned-user",
             status: "pending",
@@ -1030,13 +1037,42 @@ function completionHarness(
     getByText: (name, options) => {
       assert.equal(name, actor.organizationName);
       assert.deepEqual({ ...options }, { exact: true });
-      return { click: action, count: async () => 1 };
+      return {
+        choice: true,
+        click: async () => {
+          clicks++;
+          sequence.push("click");
+          await action();
+        },
+        count: async () =>
+          reloadOptions && reloadOptions.cached !== false && reloads === 0
+            ? 0
+            : 1,
+      };
     },
     getByRole: () => ({}),
     goto: action,
+    reload: async () => {
+      reloads++;
+      sequence.push("reload");
+      await action();
+    },
+    waitForFunction: action,
     url: () => `http://owned/sign-up?email=${secret}#${secret}`,
   };
-  const expectFake = () => ({ toBeVisible: action });
+  const expectFake = (locator) => ({
+    toBeVisible: async () => {
+      if (
+        locator.choice &&
+        reloadOptions &&
+        reloadOptions.cached !== false &&
+        reloads === 0
+      )
+        throw new Error("cached empty organization choice");
+      sequence.push("visible");
+      await action();
+    },
+  });
   expectFake.poll = (callback) => ({
     not: {
       toBe: async () => {
@@ -1061,7 +1097,19 @@ function completionHarness(
       if (probing && persistFails) throw new Error(secret);
       persisted.push(run.authCompletionStep);
     },
-    ensureOrg: action,
+    ensureOrg: async () => {
+      await action();
+      if (!reloadOptions) return false;
+      creates++;
+      actor.organizationId = "owned-org";
+      actor.organizationOwnerId = actor.userId;
+      return true;
+    },
+    drain: async () => {
+      sequence.push("drain");
+    },
+    bounded: (promise) => promise,
+    URL,
     captureSession: action,
     durableAuthBarrier: async () => {},
     requireFact: (ok) => {
@@ -1072,7 +1120,7 @@ function completionHarness(
   vm.createContext(env);
   vm.runInContext(
     source.slice(
-      source.indexOf("  async function finishAuth(page, actor) {"),
+      source.indexOf("  async function finishAuth("),
       source.indexOf("  async function signIn("),
     ),
     env,
@@ -1083,7 +1131,12 @@ function completionHarness(
     actions,
     primary,
     secret,
-    call: () => env.finishAuth(page, actor),
+    call: () => env.finishAuth(page, actor, Boolean(reloadOptions)),
+    env,
+    page,
+    actor,
+    sequence,
+    counts: () => ({ reloads, creates, clicks }),
   };
 }
 for (const step of completionSteps)
@@ -1273,3 +1326,228 @@ test("actual browser probe emits only closed fields without raw subject, task or
     route: "sign-in",
   });
 });
+
+test("new known organization remounts cached widget once before exact choice", async () => {
+  const h = completionHarness(undefined, false, false, {});
+  await h.call();
+  assert.deepEqual(h.counts(), { reloads: 1, creates: 1, clicks: 1 });
+  assert.ok(h.sequence.indexOf("drain") < h.sequence.indexOf("reload"));
+  assert.ok(h.sequence.indexOf("reload") < h.sequence.indexOf("click"));
+  assert.equal(h.run.authCompletionStep, "workspace-heading");
+});
+
+for (const [label, changed] of [
+  ["missing session", { sessionId: null }],
+  ["different session", { sessionId: "other" }],
+  ["different subject", { userId: "other" }],
+  ["different task", { task: "other" }],
+  ["automatic active", { status: "active", task: null }],
+  ["missing loaded state", { loaded: false }],
+])
+  test(`reload refuses ${label} after navigation`, async () => {
+    const h = completionHarness(undefined, false, false, {});
+    const evaluate = h.page.evaluate;
+    h.page.evaluate = async (...args) => {
+      const value = await evaluate(...args);
+      return h.counts().reloads &&
+        args[1] === undefined &&
+        typeof value === "object"
+        ? { ...value, ...changed }
+        : value;
+    };
+    await assert.rejects(h.call());
+    assert.equal(h.counts().reloads, 1);
+    assert.equal(h.counts().clicks, 0);
+    assert.equal(h.run.authCompletionStep, "organization-reload-continuity");
+  });
+for (const when of ["before", "after"])
+  test(`reload refuses foreign route ${when}`, async () => {
+    const h = completionHarness(undefined, false, false, {});
+    const original = h.page.url;
+    h.page.url = () =>
+      when === "before" || h.counts().reloads
+        ? "https://foreign.invalid/sign-up"
+        : original();
+    await assert.rejects(h.call());
+    assert.equal(h.counts().reloads, when === "before" ? 0 : 1);
+    assert.equal(h.counts().clicks, 0);
+  });
+for (const dependency of ["durableAuthBarrier", "drain"])
+  test(`${dependency} failure prevents reload`, async () => {
+    const h = completionHarness(undefined, false, false, {});
+    h.env[dependency] = async () => {
+      throw h.primary;
+    };
+    await assert.rejects(h.call(), (e) => e === h.primary);
+    assert.equal(h.counts().reloads, 0);
+    assert.equal(h.counts().clicks, 0);
+  });
+for (const step of [
+  "organization-reload-check",
+  "organization-reload",
+  "organization-reload-continuity",
+])
+  test(`reload stage ${step} preserves primary failure`, async () => {
+    const h = completionHarness(step, false, false, {});
+    await assert.rejects(h.call(), (e) => e === h.primary);
+    assert.equal(h.run.authCompletionStep, step);
+    assert.equal(h.counts().clicks, 0);
+    assert.equal(JSON.stringify(h.run).includes(h.secret), false);
+  });
+test("known existing organization and sign-in completion never gain reload", async () => {
+  for (const existing of [true, false]) {
+    const h = completionHarness(undefined, false, false, { cached: false });
+    if (existing) {
+      h.actor.organizationId = "existing-owned";
+      h.env.ensureOrg = async () => false;
+    }
+    await h.env.finishAuth(h.page, h.actor, existing);
+    assert.equal(h.counts().reloads, 0);
+    assert.equal(h.run.authCompletionStep, "workspace-heading");
+  }
+});
+test("already active completion never creates or reloads organization", async () => {
+  const h = completionHarness(undefined, false, false, {});
+  const evaluate = h.page.evaluate;
+  h.page.evaluate = async (...args) => {
+    const value = await evaluate(...args);
+    return typeof value === "object"
+      ? { ...value, status: "active", task: null }
+      : value;
+  };
+  await h.call();
+  assert.deepEqual(h.counts(), { reloads: 0, creates: 0, clicks: 0 });
+});
+test("unknown organization create never reloads or clicks", async () => {
+  const h = completionHarness(undefined, false, false, {});
+  h.env.ensureOrg = async () => {
+    throw h.primary;
+  };
+  await assert.rejects(h.call(), (e) => e === h.primary);
+  assert.deepEqual(h.counts(), { reloads: 0, creates: 0, clicks: 0 });
+});
+test("still absent choice after single reload fails without retry", async () => {
+  const h = completionHarness(undefined, false, false, {});
+  const original = h.env.expect;
+  const replacement = (locator) =>
+    locator.choice
+      ? {
+          toBeVisible: async () => {
+            throw h.primary;
+          },
+        }
+      : original(locator);
+  replacement.poll = original.poll;
+  h.env.expect = replacement;
+  await assert.rejects(h.call(), (e) => e === h.primary);
+  assert.deepEqual(h.counts(), { reloads: 1, creates: 1, clicks: 0 });
+});
+for (const step of ["organization-choice-click", "active-session-poll"])
+  test(`after reload ${step} failure remains failure`, async () => {
+    const h = completionHarness(step, false, false, {});
+    await assert.rejects(h.call(), (e) => e === h.primary);
+    assert.equal(h.counts().reloads, 1);
+    assert.equal(h.run.authCompletionStep, step);
+  });
+
+test("missing pre-reload pending ID and changed owned route fail closed", async () => {
+  for (const pre of [true, false]) {
+    const h = completionHarness(undefined, false, false, {});
+    if (pre) {
+      const evaluate = h.page.evaluate;
+      h.page.evaluate = async (...args) => {
+        const value = await evaluate(...args);
+        return typeof value === "object"
+          ? { ...value, sessionId: null }
+          : value;
+      };
+    } else {
+      const url = h.page.url;
+      h.page.url = () => (h.counts().reloads ? "http://owned/sign-in" : url());
+    }
+    await assert.rejects(h.call());
+    assert.equal(h.counts().reloads, pre ? 0 : 1);
+    assert.equal(h.counts().clicks, 0);
+  }
+});
+test("pre-await persistence failure prevents reload", async () => {
+  const h = completionHarness(undefined, false, false, {});
+  const persist = h.env.persist;
+  h.env.persist = async () => {
+    if (h.run.authCompletionStep === "organization-reload") throw h.primary;
+    await persist();
+  };
+  await assert.rejects(h.call(), (error) => error === h.primary);
+  assert.equal(h.counts().reloads, 0);
+  assert.equal(h.counts().clicks, 0);
+});
+test("second owned signup surface retains its own pending session continuity", async () => {
+  const h = completionHarness(undefined, false, false, {});
+  h.actor.purpose = "second-B";
+  await h.call();
+  assert.equal(h.actor.organizationTaskSessionId, "pending-original");
+  assert.deepEqual(h.counts(), { reloads: 1, creates: 1, clicks: 1 });
+});
+
+for (const step of [
+  "organization-reload-check",
+  "organization-reload-continuity",
+])
+  test(`pending identity CDP stall delegates to bounded at ${step}`, async () => {
+    const h = completionHarness(undefined, false, false, {});
+    const evaluate = h.page.evaluate;
+    let release;
+    const stalled = new Promise((resolve) => {
+      release = resolve;
+    });
+    let delegated = false;
+    h.page.evaluate = (...args) =>
+      h.run.authCompletionStep === step && args[1] === undefined
+        ? stalled
+        : evaluate(...args);
+    h.env.bounded = (promise, budget) => {
+      if (promise !== stalled) return promise;
+      assert.equal(budget, 30000);
+      delegated = true;
+      // Model existing bounded's tracked rejection without waiting30 seconds.
+      promise.then(
+        () => {},
+        () => {},
+      );
+      return Promise.reject(h.primary);
+    };
+    let timer;
+    const running = h.call();
+    running.catch(() => {});
+    try {
+      await assert.rejects(
+        Promise.race([
+          running,
+          new Promise((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error("identity read bypassed bounded")),
+              100,
+            );
+          }),
+        ]),
+        (error) => error === h.primary,
+      );
+      assert.equal(delegated, true);
+      assert.equal(h.run.authCompletionStep, step);
+      assert.equal(
+        h.counts().reloads,
+        step === "organization-reload-check" ? 0 : 1,
+      );
+      assert.equal(h.counts().clicks, 0);
+    } finally {
+      clearTimeout(timer);
+      release({
+        loaded: true,
+        sessionId: "pending-original",
+        userId: "owned-user",
+        status: "pending",
+        task: "choose-organization",
+      });
+      await running.catch(() => {});
+    }
+  });
