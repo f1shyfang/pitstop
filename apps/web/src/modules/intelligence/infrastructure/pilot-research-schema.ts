@@ -27,6 +27,10 @@ const producerVersion = () =>
   bigint("producer_version", { mode: "bigint" }).notNull();
 const reconciliationEpoch = () =>
   bigint("reconciliation_epoch", { mode: "bigint" }).notNull();
+const creationTransactionId = () =>
+  bigint("creation_transaction_id", { mode: "bigint" })
+    .default(sql`txid_current()`)
+    .notNull();
 const clockTime = (name: string) =>
   timestamp(name, { withTimezone: true })
     .default(sql`clock_timestamp()`)
@@ -54,6 +58,7 @@ export const intelligencePilotResearchOperations = pgTable(
     reconciliationLeaseUntil: timestamp("reconciliation_lease_until", {
       withTimezone: true,
     }),
+    creationTransactionId: creationTransactionId(),
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
     finalRevisionId: uuid("final_revision_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -192,6 +197,7 @@ export const intelligenceResearchAuthorizations = pgTable(
     executionLeaseUntil: timestamp("execution_lease_until", {
       withTimezone: true,
     }).notNull(),
+    creationTransactionId: creationTransactionId(),
     authorizedAt: clockTime("authorized_at"),
     requestDigest: varchar("request_digest", { length: 64 }).notNull(),
     producerVersion: producerVersion(),
@@ -318,6 +324,7 @@ export const intelligenceResearchDeliveries = pgTable(
     deliveryId: uuid("delivery_id").notNull(),
     usabilityProtocol: varchar("usability_protocol", { length: 48 }).notNull(),
     producerVersion: producerVersion(),
+    creationTransactionId: creationTransactionId(),
     deliveredAt: clockTime("delivered_at"),
   },
   (t) => [

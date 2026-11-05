@@ -602,3 +602,5 @@ export const intelligenceInvalidationOutbox = pgTable(
     }),
   ],
 );
+
+export * from "./pilot-research-schema";
