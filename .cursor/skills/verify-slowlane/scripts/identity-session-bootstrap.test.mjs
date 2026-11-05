@@ -1,15 +1,17 @@
-import test from "node:test";
-import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import test from "node:test";
 import vm from "node:vm";
 import {
-  mutationEndpointCategory,
-  signupEmailPrepared,
   assertZeroState,
   isUnknownBootstrap,
+  mutationEndpointCategory,
   ownedSession,
+  privateExternalEndpoint,
+  signupEmailPrepared,
 } from "./identity-session-bootstrap.mjs";
+
 const email = "owned+clerk_test@example.com",
   attempt = "attempt-owned";
 const signup = () => ({
@@ -410,6 +412,7 @@ function ledgerHarness() {
       persist: () => {},
       localAuthMutation,
       mutationEndpointCategory,
+      privateExternalEndpoint,
       isUnknownBootstrap,
       markMutationUnknown: () => {
         env.unknown = true;
@@ -723,6 +726,48 @@ test("actual ledger keeps observed telemetry POST204 sticky unknown and retains 
   assert.equal(env.unknown, true);
   assert.doesNotMatch(
     JSON.stringify(entry),
-    /clerk-telemetry\.com|synthetic_secret|discarded|synthetic_sensitive_body/,
+    /synthetic_secret|discarded|synthetic_sensitive_body/,
   );
 });
+
+test("unexpected request retains private origin and path fingerprint without credentials", () => {
+  const { env, handlers } = ledgerHarness();
+  const request = {
+    method: () => "POST",
+    url: () =>
+      "https://secret-user:secret-password@diagnostic.example/private-secret-path?secret-query=secret-value#secret-fragment",
+    postData: () => "secret-body",
+  };
+  handlers.request(request);
+  const entry = env.run.requests[0];
+  assert.equal(entry.externalOrigin, "https://diagnostic.example");
+  assert.match(entry.externalPathSha256, /^[a-f0-9]{64}$/);
+  assert.doesNotMatch(
+    JSON.stringify(entry),
+    /secret-user|secret-password|private-secret-path|secret-query|secret-value|secret-fragment|secret-body/,
+  );
+  assert.equal(env.unknown, true);
+});
+
+test("private endpoint fingerprint excludes query and fragment", () => {
+  assert.deepEqual(
+    privateExternalEndpoint("https://example.test/path?first=secret#one"),
+    privateExternalEndpoint("https://example.test/path?second=other#two"),
+  );
+  assert.notEqual(
+    privateExternalEndpoint("https://example.test/path").externalPathSha256,
+    privateExternalEndpoint("https://example.test/other").externalPathSha256,
+  );
+});
+for (const value of [
+  "invalid URL",
+  "data:text/plain,secret",
+  "file:///secret",
+]) {
+  test(`private endpoint rejects unsupported shape ${value.split(":")[0]}`, () => {
+    assert.deepEqual(privateExternalEndpoint(value), {
+      externalOrigin: null,
+      externalPathSha256: null,
+    });
+  });
+}

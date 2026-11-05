@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 // Zero-workspace W01 proof. Real TEST widget/session only; never seeds app identity.
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -13,7 +14,6 @@ import {
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { execFileSync } from "node:child_process";
 
 const localFailures = new WeakMap();
 function localFailure(code) {
@@ -63,6 +63,24 @@ export function mutationEndpointCategory(
     return "unexpected-external";
   } catch {
     return "unexpected-external";
+  }
+}
+
+export function privateExternalEndpoint(value) {
+  try {
+    const url = new URL(value);
+    if (!["https:", "http:"].includes(url.protocol) || url.origin.length > 512)
+      return { externalOrigin: null, externalPathSha256: null };
+    // Private evidence only. Origin excludes credentials; paths, queries,
+    // fragments, request bodies and headers are never retained here.
+    return {
+      externalOrigin: url.origin,
+      externalPathSha256: createHash("sha256")
+        .update(url.pathname)
+        .digest("hex"),
+    };
+  } catch {
+    return { externalOrigin: null, externalPathSha256: null };
   }
 }
 
@@ -305,7 +323,8 @@ async function main() {
   }
   function markMutationUnknown(code) {
     mutationUnknown = true;
-    const reasons = (run.unknownReasons ||= []);
+    run.unknownReasons ||= [];
+    const reasons = run.unknownReasons;
     if (reasons.length < 64) reasons.push({ stage: failureStage, code });
   }
   function track(promise) {
@@ -733,6 +752,9 @@ async function main() {
           state.url,
           clerkFrontendOrigin,
         ),
+        ...(!local && url.origin !== clerkFrontendOrigin
+          ? privateExternalEndpoint(request.url())
+          : {}),
         foreignOriginMatched: !local && url.origin === clerkFrontendOrigin,
         origin: local ? state.url : "external-auth",
         path: local ? url.pathname : "auth-request",
