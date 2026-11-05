@@ -2218,7 +2218,27 @@ async function main() {
       "SECOND_ACTOR_DISTINCT",
     );
     await repeatBootstrap(pb, b);
-    await pb.reload();
+    const secondUrl = pb.url();
+    requireFact(
+      new URL(secondUrl).origin === state.url &&
+        new URL(secondUrl).pathname === "/settings/workspaces",
+      "SECOND_ROUTE",
+    );
+    const secondSessionId = await captureSession(pb, b);
+    await bounded(pb.reload({ timeout: 30000 }), 30000);
+    await bounded(
+      pb.waitForFunction(
+        ({ userId, sessionId }) =>
+          globalThis.Clerk?.loaded === true &&
+          globalThis.Clerk?.user?.id === userId &&
+          globalThis.Clerk?.session?.status === "active" &&
+          globalThis.Clerk?.session?.id === sessionId,
+        { userId: b.userId, sessionId: secondSessionId },
+        { timeout: 30000 },
+      ),
+      30000,
+    );
+    requireFact(pb.url() === secondUrl, "SECOND_ROUTE_CHANGED");
     await assertCurrent(pb, b);
     await assertCurrent(pa, a);
     await snapshot("two-actors", [a, b]);

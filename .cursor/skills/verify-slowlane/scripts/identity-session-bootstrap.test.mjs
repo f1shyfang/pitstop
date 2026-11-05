@@ -1554,7 +1554,7 @@ for (const step of [
     }
   });
 
-function repeatReloadHarness(change = {}) {
+function repeatReloadHarness(change = {}, second = false) {
   const actions = [],
     budgets = [];
   const a = { userId: "owned-A", sessions: ["known-session-A"] };
@@ -1601,6 +1601,8 @@ function repeatReloadHarness(change = {}) {
     a,
     pa,
     failureStage: null,
+    b: a,
+    pb: pa,
     Clerk: sdk,
     ownedSession,
     persist: async () => {},
@@ -1642,8 +1644,13 @@ function repeatReloadHarness(change = {}) {
     env,
   );
 
-  const start = source.indexOf('    failureStage = "repeat-A";');
-  const end = source.indexOf('    failureStage = "revoke-A";', start);
+  const start = second
+    ? source.indexOf("    await repeatBootstrap(pb, b);") +
+      "    await repeatBootstrap(pb, b);".length
+    : source.indexOf('    failureStage = "repeat-A";');
+  const end = second
+    ? source.indexOf("    await assertCurrent(pa, a);", start)
+    : source.indexOf('    failureStage = "revoke-A";', start);
   vm.runInContext(
     `async function repeatActualFlow() {${source.slice(start, end)}}`,
     env,
@@ -1940,7 +1947,9 @@ test("revocation diagnostics are durably included in private ledger and actual f
 
 const cacheId = "a".repeat(42);
 test("cache action fixture matches installed Next server reference format", async () => {
-  const next = await import("../../../../apps/web/node_modules/next/dist/shared/lib/server-reference-info.js");
+  const next = await import(
+    "../../../../apps/web/node_modules/next/dist/shared/lib/server-reference-info.js"
+  );
   assert.equal(cacheId.length, next.SERVER_REFERENCE_ID_LENGTH);
   assert.equal(next.mightBeServerReferenceId(cacheId), true);
   assert.equal(next.mightBeServerReferenceId("a".repeat(40)), false);
@@ -1993,7 +2002,14 @@ test("cache invalidation binds unique exact build action, excludes manifest secr
       cacheActionProjection(m, cacheId, cacheSource, cacheHash, "b".repeat(64)),
     );
   }
-  for (const id of [null, "A".repeat(42), "a".repeat(40), "a".repeat(41), "a".repeat(43), "c".repeat(42)])
+  for (const id of [
+    null,
+    "A".repeat(42),
+    "a".repeat(40),
+    "a".repeat(41),
+    "a".repeat(43),
+    "c".repeat(42),
+  ])
     assert.throws(() =>
       cacheActionProjection(
         cacheManifest(),
@@ -2153,4 +2169,49 @@ test("actual auth barrier drains pending action before any next effect", async (
   );
   assert.deepEqual(events, ["persist", "drain"]);
   assert.equal(env.run.authEffects[0].state, "pending");
+});
+
+test("actual B reload waits for SDK before unchanged ownership capture", async () => {
+  const h = repeatReloadHarness({}, true);
+  await h.call();
+  assert.deepEqual(h.actions, [
+    "capture",
+    "backend-session",
+    "reload",
+    "ready-wait",
+    "assert-current",
+    "capture",
+    "backend-session",
+    "backend-ownership",
+  ]);
+  assert.deepEqual(
+    h.budgets.filter((v) => v !== undefined),
+    [30000, 30000],
+  );
+  assert.equal(h.pending.size, 0);
+});
+for (const [label, change] of [
+  ["not loaded", { loaded: false }],
+  ["wrong actor", { user: { id: "other" } }],
+  ["wrong session", { session: { id: "other", status: "active" } }],
+  ["missing session", { session: null }],
+  [
+    "pending session",
+    { session: { id: "known-session-A", status: "pending" } },
+  ],
+])
+  test(`actual B reload rejects ${label}`, async () => {
+    const h = repeatReloadHarness(change, true);
+    await assert.rejects(h.call(), /controlled readiness deadline/);
+    assert.equal(h.actions.includes("assert-current"), false);
+    assert.equal(h.pending.size, 0);
+  });
+test("actual B reload refuses changed owned route", async () => {
+  const h = repeatReloadHarness({}, true);
+  h.env.pb.url = () =>
+    h.actions.includes("reload")
+      ? "http://owned/sign-in"
+      : "http://owned/settings/workspaces";
+  await assert.rejects(h.call(), /SECOND_ROUTE_CHANGED/);
+  assert.equal(h.actions.includes("assert-current"), false);
 });
