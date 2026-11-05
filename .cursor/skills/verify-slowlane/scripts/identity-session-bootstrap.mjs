@@ -1803,7 +1803,27 @@ async function main() {
     await safeVisual(pa, a, "first-A");
     run.stages.push({ id: "actual-ui-signup-A", status: "passed" });
     failureStage = "repeat-A";
-    await pa.reload();
+    const repeatUrl = pa.url();
+    requireFact(
+      new URL(repeatUrl).origin === state.url &&
+        new URL(repeatUrl).pathname === "/settings/workspaces",
+      "REPEAT_ROUTE",
+    );
+    const repeatSessionId = await captureSession(pa, a);
+    await bounded(pa.reload({ timeout: 30000 }), 30000);
+    await bounded(
+      pa.waitForFunction(
+        ({ userId, sessionId }) =>
+          globalThis.Clerk?.loaded === true &&
+          globalThis.Clerk?.user?.id === userId &&
+          globalThis.Clerk?.session?.status === "active" &&
+          globalThis.Clerk?.session?.id === sessionId,
+        { userId: a.userId, sessionId: repeatSessionId },
+        { timeout: 30000 },
+      ),
+      30000,
+    );
+    requireFact(pa.url() === repeatUrl, "REPEAT_ROUTE_CHANGED");
     await assertCurrent(pa, a);
     await repeatBootstrap(pa, a);
     await snapshot("repeat-A", [a]);

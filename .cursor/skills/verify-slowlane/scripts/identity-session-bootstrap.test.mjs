@@ -1551,3 +1551,202 @@ for (const step of [
       await running.catch(() => {});
     }
   });
+
+function repeatReloadHarness(change = {}) {
+  const actions = [],
+    budgets = [];
+  const a = { userId: "owned-A", sessions: ["known-session-A"] };
+  let sdk = {
+    loaded: true,
+    user: { id: a.userId },
+    session: { id: "known-session-A", status: "active" },
+  };
+  const pending = new Set();
+  const pa = {
+    url: () => "http://owned/settings/workspaces",
+    evaluate: async (fn) => {
+      actions.push("capture");
+      env.Clerk = sdk;
+      return fn();
+    },
+    reload: async () => {
+      actions.push("reload");
+      sdk = null;
+    },
+    waitForFunction: async (predicate, input, options) => {
+      actions.push("ready-wait");
+      assert.equal(options.timeout, 30000);
+      const probe = (value) => {
+        env.Clerk = value;
+        return predicate(input);
+      };
+      assert.equal(probe(sdk), false);
+      sdk = {
+        loaded: true,
+        user: { id: a.userId },
+        session: { id: "known-session-A", status: "active" },
+        ...change,
+      };
+      if (!probe(sdk)) throw new Error("controlled readiness deadline");
+    },
+  };
+  const env = {
+    URL,
+    state: { url: "http://owned" },
+    requireFact: (fact, code) => {
+      if (!fact) throw new Error(code);
+    },
+    a,
+    pa,
+    failureStage: null,
+    Clerk: sdk,
+    ownedSession,
+    persist: async () => {},
+    clerk: {
+      sessions: {
+        getSession: async (id) => {
+          actions.push("backend-session");
+          return { id, userId: a.userId, status: "active" };
+        },
+      },
+    },
+    bounded: async (promise, budget) => {
+      budgets.push(budget);
+      pending.add(promise);
+      try {
+        return await promise;
+      } finally {
+        pending.delete(promise);
+      }
+    },
+    assertCurrent: async () => {
+      actions.push("assert-current");
+      await env.captureSession(pa, a);
+      actions.push("backend-ownership");
+    },
+    repeatBootstrap: async () => {
+      actions.push("bootstrap");
+    },
+    snapshot: async () => {
+      actions.push("snapshot");
+    },
+  };
+  vm.createContext(env);
+  vm.runInContext(
+    source.slice(
+      source.indexOf("  async function captureSession("),
+      source.indexOf("  async function ensureOrg("),
+    ),
+    env,
+  );
+
+  const start = source.indexOf('    failureStage = "repeat-A";');
+  const end = source.indexOf('    failureStage = "revoke-A";', start);
+  vm.runInContext(
+    `async function repeatActualFlow() {${source.slice(start, end)}}`,
+    env,
+  );
+  return { env, actions, budgets, pending, call: () => env.repeatActualFlow() };
+}
+test("actual repeat-A flow waits for delayed SDK before unchanged ownership capture", async () => {
+  const h = repeatReloadHarness();
+  await h.call();
+  assert.deepEqual(h.actions, [
+    "capture",
+    "backend-session",
+    "reload",
+    "ready-wait",
+    "assert-current",
+    "capture",
+    "backend-session",
+    "backend-ownership",
+    "bootstrap",
+    "snapshot",
+  ]);
+  assert.deepEqual(
+    h.budgets.filter((value) => value !== undefined),
+    [30000, 30000],
+  );
+  assert.equal(h.pending.size, 0);
+});
+for (const [label, change] of [
+  ["not loaded", { loaded: false }],
+  ["wrong actor", { user: { id: "other" } }],
+  ["wrong session", { session: { id: "other", status: "active" } }],
+  ["missing session", { session: null }],
+  [
+    "pending session",
+    { session: { id: "known-session-A", status: "pending" } },
+  ],
+])
+  test(`repeat-A readiness refuses ${label}`, async () => {
+    const h = repeatReloadHarness(change);
+    await assert.rejects(h.call(), /controlled readiness deadline/);
+    assert.deepEqual(h.actions, [
+      "capture",
+      "backend-session",
+      "reload",
+      "ready-wait",
+    ]);
+    assert.deepEqual(
+      h.budgets.filter((value) => value !== undefined),
+      [30000, 30000],
+    );
+    assert.equal(h.pending.size, 0);
+  });
+test("repeat-A pre-capture and reload failure never advance ownership or bootstrap", async () => {
+  for (const before of [true, false]) {
+    const h = repeatReloadHarness();
+    if (before)
+      h.env.captureSession = async () => {
+        throw new Error("original capture failure");
+      };
+    else
+      h.env.pa.reload = async () => {
+        throw new Error("original reload failure");
+      };
+    await assert.rejects(h.call(), /original (capture|reload) failure/);
+    assert.equal(h.actions.includes("ready-wait"), false);
+    assert.equal(h.actions.includes("assert-current"), false);
+    assert.equal(h.actions.includes("bootstrap"), false);
+  }
+});
+test("repeat-A stalled readiness delegates explicit deadline and stops continuation", async () => {
+  const h = repeatReloadHarness();
+  let release;
+  const stalled = new Promise((resolve) => {
+    release = resolve;
+  });
+  h.env.pa.waitForFunction = () => stalled;
+  const bounded = h.env.bounded;
+  h.env.bounded = (promise, timeout) => {
+    if (promise !== stalled) return bounded(promise, timeout);
+    assert.equal(timeout, 30000);
+    promise.catch(() => {});
+    return Promise.reject(new Error("controlled tracked deadline"));
+  };
+  try {
+    await assert.rejects(h.call(), /controlled tracked deadline/);
+    assert.equal(h.actions.includes("assert-current"), false);
+    assert.equal(h.actions.includes("bootstrap"), false);
+  } finally {
+    release();
+    await stalled;
+  }
+});
+
+test("repeat-A rejects foreign or changed owned route without later operations", async () => {
+  for (const pre of [true, false]) {
+    const h = repeatReloadHarness();
+    const original = h.env.pa.url;
+    h.env.pa.url = () =>
+      pre
+        ? "https://foreign.invalid/settings/workspaces"
+        : h.actions.includes("reload")
+          ? "http://owned/sign-in"
+          : original();
+    await assert.rejects(h.call(), /REPEAT_ROUTE/);
+    assert.equal(h.actions.includes("assert-current"), false);
+    assert.equal(h.actions.includes("bootstrap"), false);
+  }
+});
