@@ -1,0 +1,38 @@
+{
+  "before": [
+    {
+      "calls": "18",
+      "rows": "18",
+      "queryid": "1037822311424499618"
+    },
+    {
+      "calls": "50",
+      "rows": "50",
+      "queryid": "-6946121325129559360"
+    }
+  ],
+  "after": [
+    {
+      "calls": "20",
+      "rows": "20",
+      "queryid": "1037822311424499618"
+    },
+    {
+      "calls": "121",
+      "rows": "121",
+      "queryid": "-6946121325129559360"
+    }
+  ],
+  "membership_states": [
+    {
+      "role": "administrator",
+      "enabled": false,
+      "memberships": "1"
+    },
+    {
+      "role": "administrator",
+      "enabled": true,
+      "memberships": "1"
+    }
+  ]
+}

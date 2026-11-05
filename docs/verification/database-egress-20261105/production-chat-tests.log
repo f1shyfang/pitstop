@@ -1,0 +1,12 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-egress-fix-20261105/apps/web
+
+(node:47265) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:47265) TimeoutNaNWarning: NaN is not a number.
+Timeout duration was set to 1.
+
+ Test Files  7 passed (7)
+      Tests  50 passed (50)
+   Start at  11:16:37
+   Duration  3.61s (transform 176ms, setup 0ms, import 872ms, tests 1.49s, environment 489ms)

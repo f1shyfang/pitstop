@@ -1,0 +1,10 @@
+2026-11-05T00:44:44.661901+00:00 heroku[worker.1]: State changed from up to down
+2026-11-05T00:44:45.557998+00:00 heroku[worker.1]: Stopping all processes with SIGTERM
+2026-11-05T00:44:45.664347+00:00 heroku[worker.1]: Process exited with status 143
+2026-11-05T00:52:28.784831+00:00 heroku[worker.1]: Starting process with command `/bin/sh -c pnpm\ --filter\ @repo/web\ dataset:worker`
+2026-11-05T00:52:29.378133+00:00 heroku[worker.1]: State changed from starting to up
+2026-11-05T00:52:30.121944+00:00 app[worker.1]: $ tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/dataset-worker.ts
+2026-11-05T00:52:30.130803+00:00 app[worker.1]: .env not found. Continuing without it.
+2026-11-05T00:52:30.130804+00:00 app[worker.1]: .env.local not found. Continuing without it.
+2026-11-05T00:52:30.195803+00:00 app[worker.1]: .env not found. Continuing without it.
+2026-11-05T00:52:30.195805+00:00 app[worker.1]: .env.local not found. Continuing without it.

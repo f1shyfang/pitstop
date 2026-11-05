@@ -24,6 +24,23 @@ export const loadChat = (id: string, workspace: string) =>
   chatFetch<SavedChat>(
     `/api/chats/${encodeURIComponent(id)}?workspace=${encodeURIComponent(workspace)}`,
   );
+export async function chatChanged(
+  id: string,
+  workspace: string,
+  version: number,
+  busy: boolean,
+) {
+  const response = await fetch(
+    `/api/chats/${encodeURIComponent(id)}?workspace=${encodeURIComponent(workspace)}`,
+    { method: "HEAD", cache: "no-store" },
+  );
+  if (!response.ok) throw new Error("Chat status is temporarily unavailable.");
+  return (
+    response.headers.get("X-Chat-Library") === "true" ||
+    response.headers.get("X-Chat-Version") !== String(version) ||
+    response.headers.get("X-Chat-Busy") !== String(busy)
+  );
+}
 export const listChats = (workspace: string) =>
   chatFetch<ChatSummary[]>(
     `/api/chats?workspace=${encodeURIComponent(workspace)}`,

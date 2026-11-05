@@ -61,6 +61,51 @@ describe("Postgres chat persistence", () => {
       (await secondDevice.list(owner)).find((c) => c.id === chat.id)?.preview,
     ).toBe("Hi");
   });
+  it("checks versions and lease expiry without returning message content", async () => {
+    const chat = await create();
+    expect(await repository.status(owner, chat.id)).toEqual({
+      version: 0,
+      busy: false,
+      hasLibrary: false,
+    });
+    await repository.begin(owner, chat.id, 0, [message], randomUUID());
+    expect(await repository.status(owner, chat.id)).toEqual({
+      version: 1,
+      busy: true,
+      hasLibrary: false,
+    });
+    await pg.query(
+      "UPDATE chat_conversations SET active_until=now()-interval '1 second' WHERE id=$1",
+      [chat.id],
+    );
+    expect(await repository.status(owner, chat.id)).toEqual({
+      version: 1,
+      busy: false,
+      hasLibrary: false,
+    });
+    expect(
+      await repository.status({ ...owner, userId: "other" }, chat.id),
+    ).toBeUndefined();
+    expect(
+      await repository.status({ ...owner, workspace: "other" }, chat.id),
+    ).toBeUndefined();
+  });
+  it("detects persisted library references even when hydrated content would be redacted", async () => {
+    const saved = await repository.create(owner, {
+      id: randomUUID(),
+      title: "Library",
+      messages: [
+        {
+          id: "library",
+          role: "assistant",
+          parts: [{ type: "data-library", data: {} }],
+        },
+      ],
+    });
+    expect(await repository.status(owner, saved.id)).toMatchObject({
+      hasLibrary: true,
+    });
+  });
   it("isolates users and workspaces even when a chat ID is known", async () => {
     const chat = await create();
     for (const scope of [
