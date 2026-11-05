@@ -231,6 +231,7 @@ RETURNS text LANGUAGE sql STABLE AS $$
   )),'sha256'),'hex');
 $$;
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_aggregate_hash(a public.intelligence_research_aggregates)
 RETURNS text LANGUAGE sql STABLE AS $$
   SELECT encode(digest(public.intelligence_research_canonical_json(jsonb_build_object(
@@ -250,6 +251,7 @@ RETURNS text LANGUAGE sql STABLE AS $$
   WHERE o.workspace_id=a.workspace_id AND o.job_id=a.job_id;
 $$;
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_billing_family_hash(a public.intelligence_research_aggregates)
 RETURNS text LANGUAGE sql IMMUTABLE AS $$
   SELECT encode(digest(public.intelligence_research_canonical_json(jsonb_build_array(jsonb_build_object(
@@ -267,6 +269,7 @@ BEGIN
 END;
 $$;
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_guard_operation_transition()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -300,6 +303,7 @@ BEGIN
 END;
 $$;
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_guard_request_binding()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -317,6 +321,7 @@ BEGIN
 END;
 $$;
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_guard_job_identity()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -346,6 +351,7 @@ BEGIN
 END;
 $$;
 
+--> statement-breakpoint
 DO $$
 DECLARE name text;
 BEGIN
@@ -357,10 +363,13 @@ BEGIN
   END LOOP;
 END;
 $$;
+--> statement-breakpoint
 CREATE TRIGGER research_operation_transition BEFORE UPDATE OR DELETE ON public.intelligence_pilot_research_operations
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_operation_transition();
+--> statement-breakpoint
 CREATE TRIGGER research_request_transition BEFORE UPDATE OR DELETE ON public.intelligence_research_request_bindings
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_request_binding();
+--> statement-breakpoint
 CREATE TRIGGER research_job_identity BEFORE UPDATE OR DELETE ON public.intelligence_research_jobs
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_job_identity();
 
@@ -433,6 +442,7 @@ UPDATE public.intelligence_evidence_revisions r SET source_class = CASE
 FROM public.intelligence_evidence e
 WHERE e.workspace_id=r.workspace_id AND e.id=r.evidence_id;
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_guard_revision_source_class()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE evidence_kind text; evidence_origin text;
@@ -467,6 +477,7 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+--> statement-breakpoint
 CREATE TRIGGER intelligence_revision_source_class_guard BEFORE INSERT OR UPDATE ON public.intelligence_evidence_revisions
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_guard_revision_source_class();
 
@@ -474,6 +485,7 @@ FOR EACH ROW EXECUTE FUNCTION public.intelligence_guard_revision_source_class();
 -- Research full transaction integrity
 -- Historical family integrity only. Birth authorization/usability and usage
 -- projection guards are separate; mutable evidence content is never re-read here.
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_assert_producer_facts(target_workspace uuid, target_job uuid)
 RETURNS text LANGUAGE plpgsql AS $$
 DECLARE
@@ -546,6 +558,7 @@ $$;
 
 -- Lifetime research has no opening inventory: its usage is exactly the sum of
 -- persisted research lines. Run at COMMIT from both projection and line sides.
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_assert_usage(target_grant uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE u public.billing_pilot_usage%ROWTYPE; actual_used numeric; actual_held numeric;
@@ -563,6 +576,7 @@ $$;
 
 -- The queued event is a locator, never the proof. Read the final committed row
 -- family so multiple writes in one transaction are checked against final state.
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_check_producer_family()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE row_data jsonb; target_workspace uuid; target_job uuid;
@@ -579,6 +593,7 @@ BEGIN
 END;
 $$;
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_check_billing_family()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE row_data jsonb; target_reservation uuid; r public.billing_pilot_reservations%ROWTYPE; o public.intelligence_pilot_research_operations%ROWTYPE;
@@ -605,6 +620,7 @@ BEGIN
 END;
 $$;
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_check_usage()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -613,6 +629,7 @@ BEGIN
 END;
 $$;
 
+--> statement-breakpoint
 DO $$
 DECLARE table_name text;
 BEGIN
@@ -624,9 +641,11 @@ BEGIN
   END LOOP;
 END;
 $$;
+--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER research_usage_commit AFTER INSERT OR UPDATE ON public.billing_pilot_usage
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_check_usage();
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_guard_billing_identity()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE is_research boolean;
@@ -651,13 +670,17 @@ BEGIN
   RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
 END;
 $$;
+--> statement-breakpoint
 CREATE TRIGGER research_line_identity BEFORE UPDATE OR DELETE ON public.billing_pilot_reservation_lines
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_billing_identity();
+--> statement-breakpoint
 CREATE TRIGGER research_reservation_identity BEFORE UPDATE OR DELETE ON public.billing_pilot_reservations
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_billing_identity();
+--> statement-breakpoint
 CREATE TRIGGER research_usage_identity BEFORE DELETE ON public.billing_pilot_usage
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_billing_identity();
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_guard_billing_truncate()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -667,14 +690,18 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+--> statement-breakpoint
 CREATE TRIGGER research_lines_no_truncate BEFORE TRUNCATE ON public.billing_pilot_reservation_lines
 FOR EACH STATEMENT EXECUTE FUNCTION public.intelligence_research_guard_billing_truncate();
+--> statement-breakpoint
 CREATE TRIGGER research_reservations_no_truncate BEFORE TRUNCATE ON public.billing_pilot_reservations
 FOR EACH STATEMENT EXECUTE FUNCTION public.intelligence_research_guard_billing_truncate();
+--> statement-breakpoint
 CREATE TRIGGER research_usage_no_truncate BEFORE TRUNCATE ON public.billing_pilot_usage
 FOR EACH STATEMENT EXECUTE FUNCTION public.intelligence_research_guard_billing_truncate();
 
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_assert_audits(target_workspace uuid,target_job uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE o public.intelligence_pilot_research_operations%ROWTYPE; j public.intelligence_research_jobs%ROWTYPE;
@@ -693,6 +720,7 @@ BEGIN
 END;
 $$;
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_assert_acceptance_birth(target_workspace uuid,target_job uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE o public.intelligence_pilot_research_operations%ROWTYPE;
@@ -713,6 +741,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Research admission lacks current owner, grant or receipt' USING ERRCODE='23514'; END IF;
 END;
 $$;
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_check_acceptance_birth()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -720,9 +749,11 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER research_acceptance_birth AFTER INSERT ON public.intelligence_pilot_research_operations
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_check_acceptance_birth();
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_guard_audit_identity()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -733,9 +764,11 @@ BEGIN
   RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
 END;
 $$;
+--> statement-breakpoint
 CREATE TRIGGER research_audit_identity BEFORE UPDATE OR DELETE ON public.identity_audit_events
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_audit_identity();
 
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_check_audit_family()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE o public.intelligence_pilot_research_operations%ROWTYPE;
@@ -749,13 +782,16 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER research_audit_commit AFTER INSERT OR UPDATE ON public.identity_audit_events
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_check_audit_family();
+--> statement-breakpoint
 CREATE TRIGGER research_audits_no_truncate BEFORE TRUNCATE ON public.identity_audit_events
 FOR EACH STATEMENT EXECUTE FUNCTION public.intelligence_research_guard_billing_truncate();
 
 
 -- Full COMMIT guard wraps the same producer-only proof used before settlement.
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_assert_family(target_workspace uuid, target_job uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
@@ -795,6 +831,7 @@ $$;
 
 -- Only newly inserted facts are checked for current usability. Later erasure
 -- cannot undo the already committed fact of delivery.
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_assert_delivery_birth(target_workspace uuid,target_delivery uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 DECLARE d public.intelligence_research_deliveries%ROWTYPE;
@@ -832,6 +869,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'New research delivery is not a usable current observation' USING ERRCODE='23514'; END IF;
 END;
 $$;
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_check_delivery_birth()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -839,11 +877,13 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER research_delivery_birth AFTER INSERT ON public.intelligence_research_deliveries
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_check_delivery_birth();
 
 -- Owning-batch membership is historical identity. Mutable batch counts/outcome
 -- can change while children arrive, but a batch cannot be reassigned afterwards.
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_guard_batch_binding()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -853,12 +893,14 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+--> statement-breakpoint
 CREATE TRIGGER research_batch_binding BEFORE UPDATE ON public.intelligence_research_batches
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_batch_binding();
 
 
 -- A dispatch authorization must commit before any provider call. Checking only
 -- INSERT preserves the original commitment after later revocation/lease expiry.
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_assert_authorization_birth(target_workspace uuid,target_job uuid,target_child smallint)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -888,6 +930,7 @@ BEGIN
   ) THEN RAISE EXCEPTION 'Research dispatch lacks current committed authority' USING ERRCODE='23514'; END IF;
 END;
 $$;
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_check_authorization_birth()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -895,11 +938,13 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER research_authorization_birth AFTER INSERT ON public.intelligence_research_authorizations
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_check_authorization_birth();
 
 
 -- Transaction identity is server-derived and immutable with its proof row.
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_guard_birth_transaction()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -909,16 +954,20 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+--> statement-breakpoint
 CREATE TRIGGER research_operation_birth_transaction BEFORE INSERT ON public.intelligence_pilot_research_operations
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_birth_transaction();
+--> statement-breakpoint
 CREATE TRIGGER research_authorization_birth_transaction BEFORE INSERT ON public.intelligence_research_authorizations
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_birth_transaction();
+--> statement-breakpoint
 CREATE TRIGGER research_delivery_birth_transaction BEFORE INSERT ON public.intelligence_research_deliveries
 FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_guard_birth_transaction();
 
 -- SET CONSTRAINTS may flush an INSERT event before the transaction ends. Every
 -- subsequent relevant mutation therefore rechecks this transaction's births.
 -- Older deliveries are excluded, so their legitimate erasure remains legal.
+--> statement-breakpoint
 CREATE FUNCTION public.intelligence_research_recheck_transaction_births()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE data jsonb; workspaces uuid[]; target_workspace uuid; row_fact record;
@@ -946,6 +995,7 @@ BEGIN
   RETURN NULL;
 END;
 $$;
+--> statement-breakpoint
 DO $$
 DECLARE table_name text;
 BEGIN
@@ -962,5 +1012,6 @@ END;
 $$;
 -- A finality INSERT can invalidate an authorization inserted earlier in this
 -- same transaction even when no job/manifest/line UPDATE follows it.
+--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER research_finality_transaction_births AFTER INSERT ON public.intelligence_research_finalities
 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.intelligence_research_recheck_transaction_births();
