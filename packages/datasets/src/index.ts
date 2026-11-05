@@ -236,6 +236,12 @@ export type AnswerContext = {
 export interface Intelligence {
   forWorkspace?: (workspace: string) => Intelligence;
   planChat?(history: string, signal?: AbortSignal): Promise<RelayPlan>;
+  analysisModel?: string;
+  analysisPromptVersion?: string;
+  analyzeAnalysis?(
+    observed: Observation,
+    signal?: AbortSignal,
+  ): Promise<ModelResult<import("./analysis").AnalysisPayload>>;
   embedMany?(
     texts: string[],
     signal?: AbortSignal,

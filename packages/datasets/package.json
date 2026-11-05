@@ -17,7 +17,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./evaluation": "./src/evaluation.ts",
-    "./corpus": "./src/corpus.ts"
+    "./corpus": "./src/corpus.ts",
+    "./analysis": "./src/analysis.ts",
+    "./library-evaluation": "./src/library-evaluation.ts",
+    "./library-fixtures": "./src/library-fixtures.ts"
   },
   "dependencies": {
     "zod": "^4.1.12"

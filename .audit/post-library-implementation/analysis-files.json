@@ -1,0 +1,13 @@
+[
+  "packages/datasets/src/analysis.ts",
+  "packages/datasets/src/analysis.test.ts",
+  "packages/datasets/src/index.ts",
+  "packages/datasets-infrastructure/src/analysis.ts",
+  "packages/datasets-infrastructure/src/analysis.integration.test.ts",
+  "packages/datasets-infrastructure/src/ai.ts",
+  "packages/datasets-infrastructure/src/index.ts",
+  "packages/datasets-infrastructure/src/schema.ts",
+  "packages/datasets-infrastructure/src/worker.ts",
+  "apps/web/src/modules/datasets/handler.ts",
+  "apps/web/drizzle/0024_post_library_analysis.sql"
+]

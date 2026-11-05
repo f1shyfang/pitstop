@@ -49,6 +49,7 @@ export const ruleSchema = z.strictObject({
   externalText: z.string().min(1).max(2000).nullable(),
   enforcement: z.enum(["require_literal", "forbid_literal", "semantic"]),
 });
+export type Rule = z.infer<typeof ruleSchema>;
 export const briefSchema = z.strictObject({
   id: key,
   revision: key,
@@ -73,11 +74,46 @@ export const contextInputSchema = z.strictObject({
     })
     .nullable(),
   brief: briefSchema,
+  voice: z.string().max(1000).optional(),
   briefProcessing: z.literal("allowed"),
-  mode: z.enum(["rag", "brand_only"]),
+  mode: z.enum(["rag", "brand_only", "reference_adaptation"]),
   facts: z.array(factSchema).min(1).max(30),
   rules: z.array(ruleSchema).max(100),
   examples: z.array(exampleSchema).max(5),
+  // A separately confirmed, single-anchor adaptation. Ordinary RAG still needs two examples.
+  referenceAdaptation: z
+    .strictObject({
+      formatting: z
+        .array(
+          z.strictObject({ blank: z.boolean(), prefix: z.string().nullable() }),
+        )
+        .min(1)
+        .max(10000)
+        .optional(),
+      anchorId: key,
+      analysisId: key,
+      analysisVersion: z.number().int().positive(),
+      taxonomyVersion: key,
+      structure: z
+        .array(
+          z.strictObject({
+            role: z.enum([
+              "hook",
+              "setup",
+              "problem",
+              "insight",
+              "evidence",
+              "takeaway",
+              "cta",
+            ]),
+            format: z.enum(["paragraph", "list", "line"]),
+            purpose: z.string().min(1).max(1000),
+          }),
+        )
+        .min(1)
+        .max(7),
+    })
+    .optional(),
   exclusions: z.array(key).max(100),
   mandatoryRuleFingerprint: key,
   bindingVersion: key,
@@ -149,6 +185,32 @@ export const validationSchema = z.strictObject({
   claimsCompleted: z.literal(true),
   rulesCompleted: z.literal(true),
   originalityCompleted: z.literal(true),
+  structureCompleted: z.literal(true),
+  structure: z.strictObject({
+    score: z.number().min(0).max(1),
+    notes: z.array(z.string().max(500)).max(10),
+    sections: z
+      .array(
+        z.strictObject({
+          role: z.enum([
+            "hook",
+            "setup",
+            "problem",
+            "insight",
+            "evidence",
+            "takeaway",
+            "cta",
+          ]),
+          format: z.enum(["paragraph", "list", "line"]),
+          purpose: z.string().min(1).max(1000),
+          start: z.number().int().nonnegative(),
+          end: z.number().int().positive(),
+          quote: z.string().min(1).max(6000),
+        }),
+      )
+      .max(7)
+      .optional(),
+  }),
   claims: z
     .array(
       z.strictObject({

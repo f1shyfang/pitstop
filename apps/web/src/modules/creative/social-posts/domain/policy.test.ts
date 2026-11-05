@@ -38,10 +38,39 @@ import {
   copied,
   localChecks,
   modelFindings,
+  postFormatting,
   validationSignature,
 } from "./validation";
 
 describe("confirmed context and source fences", () => {
+  it("allows one explicitly pinned reference adaptation while ordinary RAG still requires two anchors", () => {
+    const input = contextInput();
+    const anchor = input.examples[0]!;
+    const adaptation = {
+      ...input,
+      mode: "reference_adaptation" as const,
+      examples: [anchor],
+      referenceAdaptation: {
+        anchorId: anchor.ref.id,
+        analysisId: "analysis-1",
+        analysisVersion: 1,
+        taxonomyVersion: "post-library-v1",
+        structure: [
+          {
+            role: "hook" as const,
+            format: "line" as const,
+            purpose: "Open with the point.",
+          },
+        ],
+      },
+    };
+    expect(
+      confirmedContext(adaptation).referenceAdaptation?.analysisVersion,
+    ).toBe(1);
+    expect(() => confirmedContext({ ...input, examples: [anchor] })).toThrow(
+      "INSUFFICIENT_EXAMPLES",
+    );
+  });
   it("canonicalizes keys, retains line breaks and freezes private snapshots", () => {
     expect(hash({ b: 1, a: 2 })).toBe(hash({ a: 2, b: 1 }));
     expect(textHash("one\r\ntwo")).toBe(textHash("one\ntwo"));
@@ -312,6 +341,121 @@ describe("local and independent model validation", () => {
     expect(() => modelFindings(c, "Hello", result)).toThrow(
       "INVALID_CLAIM_SPAN",
     );
+  });
+  it.each([
+    ["A\nB", "C\nD", "C D"],
+    ["A\n\nB", "C\n\nD", "C\nD"],
+    ["1. A\n2. B", "1. C\n2. D", "C\nD"],
+    ["- A\n- B", "- C\n- D", "• C\n• D"],
+  ])(
+    "checks actual formatting independently of checker labels: %s",
+    (source, matching, flattened) => {
+      const base = contextInput();
+      const anchor = base.examples[0];
+      const c = confirmedContext({
+        ...base,
+        mode: "reference_adaptation",
+        examples: [anchor],
+        referenceAdaptation: {
+          anchorId: anchor.ref.id,
+          analysisId: "analysis-1",
+          analysisVersion: 1,
+          taxonomyVersion: "post-library-v1",
+          formatting: postFormatting(source),
+          structure: [{ role: "hook", format: "paragraph", purpose: "Open" }],
+        },
+      });
+      const validation = (text: string) => {
+        const result = clean(c);
+        result.structure.sections = [
+          {
+            role: "hook",
+            format: "paragraph",
+            purpose: "Open",
+            start: 0,
+            end: Array.from(text).length,
+            quote: text,
+          },
+        ];
+        return result;
+      };
+      expect(
+        modelFindings(c, matching, validation(matching)),
+      ).not.toContainEqual({ code: "STRUCTURE_FORMATTING_FAILED" });
+      expect(modelFindings(c, flattened, validation(flattened))).toContainEqual(
+        { code: "STRUCTURE_FORMATTING_FAILED" },
+      );
+    },
+  );
+
+  it("requires exact ordered draft passages for every reference role", () => {
+    const base = contextInput();
+    const anchor = base.examples[0]!;
+    const c = confirmedContext({
+      ...base,
+      mode: "reference_adaptation",
+      examples: [anchor],
+      referenceAdaptation: {
+        anchorId: anchor.ref.id,
+        analysisId: "analysis-1",
+        analysisVersion: 1,
+        taxonomyVersion: "post-library-v1",
+        structure: [
+          { role: "hook", format: "line", purpose: "Open with the point." },
+          { role: "takeaway", format: "paragraph", purpose: "Leave a lesson." },
+        ],
+      },
+    });
+    const result = clean(c);
+    result.structure.sections = [
+      {
+        role: "hook",
+        format: "line",
+        purpose: "Open with the point.",
+        start: 0,
+        end: 5,
+        quote: "Hello",
+      },
+      {
+        role: "takeaway",
+        format: "paragraph",
+        purpose: "Leave a lesson.",
+        start: 6,
+        end: 11,
+        quote: "world",
+      },
+    ];
+    expect(modelFindings(c, "Hello world", result)).not.toContainEqual({
+      code: "STRUCTURE_MAPPING_FAILED",
+    });
+    result.structure.sections = [
+      { ...result.structure.sections[1]!, start: 0, end: 5, quote: "Hello" },
+      { ...result.structure.sections[0]!, start: 6, end: 11, quote: "world" },
+    ];
+    expect(modelFindings(c, "Hello world", result)).toContainEqual({
+      code: "STRUCTURE_MAPPING_FAILED",
+    });
+    result.structure.sections = [
+      {
+        role: "hook",
+        format: "line",
+        purpose: "Open with the point.",
+        start: 0,
+        end: 5,
+        quote: "other",
+      },
+      {
+        role: "takeaway",
+        format: "paragraph",
+        purpose: "Leave a lesson.",
+        start: 6,
+        end: 11,
+        quote: "world",
+      },
+    ];
+    expect(modelFindings(c, "Hello world", result)).toContainEqual({
+      code: "STRUCTURE_MAPPING_FAILED",
+    });
   });
 });
 

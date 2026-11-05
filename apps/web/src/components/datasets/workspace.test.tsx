@@ -11,6 +11,14 @@ import DatasetWorkspace from "./workspace";
 
 vi.mock("next/link", () => ({ default: "a" }));
 vi.mock("./relay", () => ({ default: () => null }));
+vi.mock("@/components/providers/workspace-provider", () => ({
+  useWorkspace: () => ({
+    status: "ready",
+    actor: { id: "polling-test-actor" },
+    selectedWorkspace: null,
+    workspaces: [],
+  }),
+}));
 
 function response(value: unknown) {
   return { ok: true, json: async () => value };
@@ -71,7 +79,7 @@ describe("DatasetWorkspace polling", () => {
       .mockReturnValueOnce(pendingCorpus.promise)
       .mockResolvedValue(response({ items: [] }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<DatasetWorkspace />);
+    render(<DatasetWorkspace initialView="search" />);
     await flush();
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -99,7 +107,7 @@ describe("DatasetWorkspace polling", () => {
       .mockReturnValueOnce(failedCorpus.promise)
       .mockResolvedValue(response({ items: [] }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<DatasetWorkspace />);
+    render(<DatasetWorkspace initialView="search" />);
     await flush();
 
     await act(async () => {
@@ -125,7 +133,7 @@ describe("DatasetWorkspace polling", () => {
       .mockReturnValueOnce(pendingPosts.promise)
       .mockResolvedValue(response({ items: [] }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<DatasetWorkspace />);
+    render(<DatasetWorkspace initialView="search" />);
     await flush();
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     await flush();
@@ -152,7 +160,7 @@ describe("DatasetWorkspace polling", () => {
       )
       .mockResolvedValue(response({ items: [] }));
     vi.stubGlobal("fetch", fetchMock);
-    render(<DatasetWorkspace />);
+    render(<DatasetWorkspace initialView="search" />);
     await flush();
 
     Object.defineProperty(document, "visibilityState", {
@@ -183,7 +191,7 @@ describe("DatasetWorkspace polling", () => {
       .mockReturnValueOnce(pendingCorpus.promise)
       .mockResolvedValue(response({ items: [] }));
     vi.stubGlobal("fetch", fetchMock);
-    const { unmount } = render(<DatasetWorkspace />);
+    const { unmount } = render(<DatasetWorkspace initialView="search" />);
     await flush();
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     await flush();

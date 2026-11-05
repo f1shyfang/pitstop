@@ -154,6 +154,7 @@ export const revisions = pgTable(
   },
   (t) => [
     unique().on(t.workspaceId, t.id),
+    unique().on(t.workspaceId, t.postId, t.id),
     foreignKey({
       columns: [t.workspaceId, t.postId],
       foreignColumns: [posts.workspaceId, posts.id],
@@ -227,11 +228,128 @@ export const decisions = pgTable("dataset_decisions", {
   reason: text("reason").notNull(),
   createdAt: time(),
 });
+export const postAnalyses = pgTable(
+  "dataset_post_analyses",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    postId: uuid("post_id").notNull(),
+    revisionId: uuid("revision_id").notNull(),
+    version: integer("version").notNull(),
+    payload: jsonb("payload").notNull(),
+    origin: text("origin").notNull(),
+    actorId: text("actor_id"),
+    model: text("model"),
+    promptVersion: text("prompt_version"),
+    createdAt: time(),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.postId, t.revisionId, t.version),
+    unique().on(t.workspaceId, t.id),
+    foreignKey({
+      columns: [t.workspaceId, t.postId],
+      foreignColumns: [posts.workspaceId, posts.id],
+    }),
+    foreignKey({
+      columns: [t.workspaceId, t.postId, t.revisionId],
+      foreignColumns: [revisions.workspaceId, revisions.postId, revisions.id],
+    }).onDelete("cascade"),
+    check("dataset_analysis_origin", sql`${t.origin} in ('model','human')`),
+    index().on(t.workspaceId, t.postId, t.revisionId, t.version),
+  ],
+);
+export const analysisJobs = pgTable(
+  "dataset_analysis_jobs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    postId: uuid("post_id").notNull(),
+    revisionId: uuid("revision_id").notNull(),
+    requesterId: text("requester_id").notNull(),
+    status: text("status").default("pending").notNull(),
+    attempt: integer("attempt").default(0).notNull(),
+    leaseToken: uuid("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    error: jsonb("error"),
+    createdAt: time(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.postId, t.revisionId),
+    foreignKey({
+      columns: [t.workspaceId, t.postId],
+      foreignColumns: [posts.workspaceId, posts.id],
+    }),
+    foreignKey({
+      columns: [t.workspaceId, t.postId, t.revisionId],
+      foreignColumns: [revisions.workspaceId, revisions.postId, revisions.id],
+    }).onDelete("cascade"),
+    index().on(t.workspaceId, t.status, t.createdAt),
+    check(
+      "dataset_analysis_job_status",
+      sql`${t.status} in ('pending','processing','succeeded','failed','uncertain','cancelled')`,
+    ),
+  ],
+);
 const vector = customType<{ data: number[]; driverData: string }>({
   dataType: () => "vector",
   toDriver: (v) => JSON.stringify(v),
   fromDriver: (v) => JSON.parse(v),
 });
+export const analysisEmbeddings = pgTable(
+  "dataset_analysis_embeddings",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    analysisId: uuid("analysis_id").notNull(),
+    model: text("model").notNull(),
+    contentHash: text("content_hash").notNull(),
+    vector: vector("vector").notNull(),
+    createdAt: time(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.workspaceId, t.analysisId, t.model, t.contentHash],
+    }),
+    foreignKey({
+      columns: [t.workspaceId, t.analysisId],
+      foreignColumns: [postAnalyses.workspaceId, postAnalyses.id],
+    }).onDelete("cascade"),
+  ],
+);
+export const analysisIndexJobs = pgTable(
+  "dataset_analysis_index_jobs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    analysisId: uuid("analysis_id").notNull(),
+    model: text("model").notNull(),
+    contentHash: text("content_hash").notNull(),
+    requesterId: text("requester_id").notNull(),
+    status: text("status").default("pending").notNull(),
+    attempt: integer("attempt").default(0).notNull(),
+    leaseToken: uuid("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    error: jsonb("error"),
+    createdAt: time(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.analysisId, t.model, t.contentHash),
+    foreignKey({
+      columns: [t.workspaceId, t.analysisId],
+      foreignColumns: [postAnalyses.workspaceId, postAnalyses.id],
+    }).onDelete("cascade"),
+    index().on(t.workspaceId, t.status, t.createdAt),
+    check(
+      "dataset_analysis_index_job_status",
+      sql`${t.status} in ('pending','processing','succeeded','failed','uncertain','cancelled')`,
+    ),
+  ],
+);
 export const embeddings = pgTable(
   "dataset_embeddings",
   {

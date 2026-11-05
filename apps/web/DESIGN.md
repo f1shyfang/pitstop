@@ -166,6 +166,16 @@ The Home pace instrument is a semicircular SVG dial with fine radial ticks, a wa
 
 Centered dialogs and right-side drawers retain paper surfaces, thin borders, and clear header separation. Toasts use a dark compact floating surface. Motion is short: control transitions (0.15s) and toast entry (0.2s); reduced-motion preferences disable animation, transitions, and smooth scrolling. Preserve clear plan-ended notices and distinguish local edits from unavailable external actions.
 
+### Post Library and Drafting
+
+The library carries the existing warm paper, ink, muted text and restrained orange into an editorial workspace. Its compact heading hierarchy and readable Inter body copy serve dense source text; tabular numerals align facet counts, engagement observations and character counts. The library root supplies the scoped control styles, so embedded drafting surfaces retain that ancestor.
+
+Funnel stages form one counted filter group; content types form a separate group of compact pills. Dark fill and light text identify selected filters, with pressed-state semantics. Classification badges stay separate from observed engagement. Interpretation labels, explanations and quoted evidence accompany classifications rather than making category color imply certainty.
+
+Original posts, evidence passages and draft text preserve line breaks and wrap long strings. Evidence uses a quiet field-colored block with a thin orange leading rule. Ordered breakdowns identify the role, purpose and source passage. Reference and draft breakdowns retain explicit headings; explanations and validation findings sit outside the editable post text.
+
+Company context uses labeled fields and explicit confirmation checkboxes. Each alternative groups its editable text, character count, validation state and actions. Disabled actions remain visible, and saved changes, required validation, acceptance and revoked references have distinct text feedback. Buttons, fields, disclosure summaries and links retain the orange keyboard focus outline (2px, offset 3px); do not remove it when embedding this surface.
+
 ## Do's and Don'ts
 
 ### Do:

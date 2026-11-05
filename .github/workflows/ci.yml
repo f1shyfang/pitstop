@@ -57,4 +57,5 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm --filter @repo/web dataset:post-library-evaluate
       - run: pnpm build

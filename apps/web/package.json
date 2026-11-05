@@ -22,7 +22,12 @@
     "dataset:import-corpus": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/dataset-import-corpus.ts",
     "dataset:evaluate": "tsx scripts/dataset-evaluate.ts",
     "dataset:media-smoke": "tsx scripts/dataset-media-smoke.ts",
-    "creative:decoder:build": "node scripts/build-creative-decoder.mjs"
+    "creative:decoder:build": "node scripts/build-creative-decoder.mjs",
+    "dataset:post-library-evaluate": "tsx scripts/post-library-evaluate.ts",
+    "dataset:post-library-retrieval-run": "tsx scripts/post-library-retrieval-run.ts",
+    "dataset:post-library-browser": "tsx test-harness/post-library-browser.ts",
+    "dataset:post-drafting-browser": "tsx test-harness/post-drafting-browser.ts",
+    "social-post:worker": "node --conditions=react-server --import tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/social-post-draft-worker.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1156.0",

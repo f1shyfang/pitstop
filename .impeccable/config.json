@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-05T10:43:21.900Z",
+        "reason": "Agent: apps/web/DESIGN.md specifies locally bundled Inter for the incumbent interface; dataset surfaces and isolated browser fixtures intentionally retain that typography."
+      }
+    ]
+  }
+}

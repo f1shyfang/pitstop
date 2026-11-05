@@ -127,6 +127,20 @@
       "when": 1793842799694,
       "tag": "0023_pilot_research_protocol",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793865600001,
+      "tag": "0024_post_library_analysis",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793865600002,
+      "tag": "0025_social_post_drafting",
+      "breakpoints": true
     }
   ]
 }
