@@ -1,0 +1,17 @@
+# W01 revocation diagnostics independent source review
+
+Verdict: **PASS, commit-ready for this exact diagnostic delta.** No confirmed finding requiring repair. This is not UI behavior repair, fresh-run authorization or acceptance of run08/W01.
+
+Actual recovery checkout base1515478115351d3ba57798e5335e8b40844c0b39; only helper and adjacent test changed. Read actual diff and `/tmp/mvp-w01-revocation-diagnostics-implementation-20261105.md`. Independently verified helper SHA256 `998e9bb02c5fa0de955cb31658b79873f81a9958b4b54cd3c9fa6dc7a2ae8482`, test `8039e17c23bb3b5f89c7f236bc27682839b0f22191f160ec8114e6a974b913ae`.
+
+Independent full Node pure suite:148/148 PASS. JS syntax and git diff whitespace checks PASS. No source/index edits, external GET, browser/app/Clerk/provider/DB/native/process effects; only this report was written and existing pycache preserved. Author Biome description was reviewed, not repeated here.
+
+The actual four revocation UI awaits were moved into verifyRevocationUi without changing their predicates, order or15-second poll budgets: normal reload, positively loaded signed-out Clerk state, resolved sign-in surface, absent workspace heading. The caller invokes it only after the existing actual401 denial requirement; successful revocationUi evidence remains assigned after all checks pass. No endpoint/result/unknown classification is relaxed. This extraction does not fix an unclassified past UI failure or add forced signout, activation, retry/reload loop or signin shortcut.
+
+Each closed revocationStep is persisted through the existing serialized private ledger before its operation. Unknown labels and persistence failure prevent the next operation. Stale probe data is cleared at phase entry. Main safeErrorCode handling remains unchanged.
+
+The failure-only probe reuses the tracked2-second deadline mechanism. It adds only user/session presence, exact known UI visibility booleans and capped workspace-heading count to prior closed observations. Browser SDK fields are sanitized before return and host sanitization repeats the allowlist. No raw subject/status/task, user email, arbitrary URL/query/body/DOM text, token/header or external error/call-log is retained. Expired checks stop later locator work and cannot mutate an already returned unavailable result. A failed diagnostic read or persistence attempt cannot replace the exact original error; existing ledger unknown flags are not cleared.
+
+Reviewed tests call the actual exported wrapper and execute its actual browser/poll callbacks against controlled SDK/page state. They cover each asynchronous failing step, persist-before-action, unchanged success ordering/deadlines, invalid-step/prewrite barrier, sensitive sentinel exclusion, probe/persist failure and late-timeout result stability. These prove diagnostic behavior/control flow, not actual Clerk propagation or a real renderer/UI outcome. The existing navigation/poll mechanisms are intentionally unchanged; this review does not broaden their runtime guarantees.
+
+Original run08 remains FAIL despite its observed401 and successful signup/repeat substages. A separately authorized fresh pinned run must identify the actual remaining revocation UI substep and still complete return-A/B/stop/cleanup proof. Missing Clerk/Sentry initiator or browser-bundle identity cannot be reconstructed or inferred by this delta. Root retains effect leases and exact cleanup/commit/copy-pin gates.

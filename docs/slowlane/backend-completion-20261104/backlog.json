@@ -8298,7 +8298,7 @@
     "main": "4bfd8d1cdd3e41a774b5983dbf39c96991561fe1",
     "active_pr": 106,
     "active_head": "4bfa0e15098da2f01223800ce2a84eae58b9fce5",
-    "status": "PR106 prior quality2failures corrected, fresh4bfa CI pending; W01run08 signup/repeat PASS and API401 afterrevocation but UIfailed; exactcleanupPASS allresourcesgone. Execution63controlled+independentreviewPASS; native plan/tests next. No whole obligation accepted.",
+    "status": "PR1064bfa native/imagePASS qualitypending. W01fresh09launchactive rootlease, source4c44diagnostics148purePASS;08fullycleaned butoverallFAIL. Execution450caee2sourcecommitted/nativeauthoring. LegacyprotocolcontaminationembeddedRED fixesactive. No whole obligation accepted.",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
     "evidence": "checkpoint.md latest continuation; mvp-research-delivery-birth-fixed-final-20261105.md; mvp-w01-signup-entry-run01-diagnosis-20261105.md",
@@ -8308,6 +8308,6 @@
     "research_accounting_head": "6b618113a8568c85b01c32d00a957d2160f4953e",
     "research_protocol_head": "4bfa0e15098da2f01223800ce2a84eae58b9fce5",
     "research_protocol_working_tree": "Clean pushed foundation plus two CI fixture corrections. Previous exact canonical native32/32 PASS; current-head CI required. Execution reviewed but not integrated/activated; default dispatch/privacy/Planning incomplete.",
-    "identity_verification_head": "1515478115351d3ba57798e5335e8b40844c0b39"
+    "identity_verification_head": "4c44fe512e1a403178d15b567dc91492ed3ad626"
   }
 }
