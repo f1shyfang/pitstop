@@ -2,7 +2,7 @@ import "server-only";
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { loadEnvFile } from "node:process";
 import { pathToFileURL } from "node:url";
@@ -33,6 +33,7 @@ import { outboundPersistence } from "../infrastructure/persistence";
 import * as outboundSchema from "../infrastructure/schema";
 import { outboundWorkerPersistence } from "../infrastructure/worker-content-repository";
 import { successfulProviderInvocationId } from "./attempt-evidence";
+import { writeAtomicCheckpoint } from "./checkpoint";
 import { contextForScoringFromSnapshot } from "./context-projection";
 import {
   contextFixtures,
@@ -729,10 +730,9 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
         throw new Error(
           "Evaluation diagnostics require OUTBOUND_QUALITY_OUTPUT for private checkpoint artifacts.",
         );
-      await writeFile(
+      await writeAtomicCheckpoint(
         outputPath,
         `${JSON.stringify({ ...artifactBase, failureCounts: failureCounts(), preflightResults: preflightOutput, contextCacheProofs: contextCacheProofOutput, validationCacheProofs: validationCacheProofOutput, generationResults: output, validationResults: validationOutput, failureDiagnostics }, null, 2)}\n`,
-        { mode: 0o600 },
       );
     };
     await checkpoint();
@@ -1750,10 +1750,9 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
       note: "Contains synthetic fixture text only. No key, connection string, prompt, or production content is included.",
     };
     if (!cli.full && process.env.OUTBOUND_QUALITY_OUTPUT)
-      await writeFile(
+      await writeAtomicCheckpoint(
         process.env.OUTBOUND_QUALITY_OUTPUT,
         `${JSON.stringify(result, null, 2)}\n`,
-        { mode: 0o600 },
       );
   } catch (error) {
     {
@@ -1764,7 +1763,7 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
           error instanceof Error
             ? error.message.slice(0, 500)
             : "Evaluation failed.";
-        await writeFile(
+        await writeAtomicCheckpoint(
           outputPath,
           `${JSON.stringify(
             {
@@ -1805,7 +1804,6 @@ export async function runQualityEvaluation(argv: string[] = ["--limit", "1"]) {
             null,
             2,
           )}\n`,
-          { mode: 0o600 },
         );
       }
     }

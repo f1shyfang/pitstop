@@ -1,0 +1,18 @@
+{
+  "kind": "incomplete-operational-run",
+  "sourceCommit": "bd1abd93a3a73dbdce4143cbc37b88a8b0b92e1d",
+  "sourceTreeSha256": "e47ec84cda3b5e242404c40a5d184c9e32781883868e66a4febd54063acb9a11",
+  "checkpointSha256": "ad492e2293282f71179bd4c654c55029a161a024cc3709d6320f6da9688ecd60",
+  "checkpointOperations": 20,
+  "validationTrials": 0,
+  "databaseJobCounts": {
+    "generation:succeeded": 21,
+    "context_review:succeeded": 30
+  },
+  "durableEvidenceSha256": "09518eaa0631164f525740b862766deace0995ac218a9b97965396771fd0f073",
+  "reason": "ENOSPC while writing checkpoint; process exited1 and could not write incomplete marker. Never acceptance evidence; all durable outputs retained.",
+  "factualInspectionRange": [
+    0,
+    19
+  ]
+}

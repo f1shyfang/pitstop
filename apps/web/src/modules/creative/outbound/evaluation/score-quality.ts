@@ -1,8 +1,8 @@
 import "server-only";
 import { execFileSync } from "node:child_process";
-import { createHash, randomInt, randomUUID } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { loadEnvFile } from "node:process";
 import { pathToFileURL } from "node:url";
@@ -17,6 +17,7 @@ import {
   independentInvocationRegistry,
   successfulProviderInvocationId,
 } from "./attempt-evidence";
+import { writeAtomicCheckpoint } from "./checkpoint";
 import {
   type ContextFixture,
   contextFixtures,
@@ -1222,15 +1223,7 @@ async function requestGrade(input: {
 }
 
 async function saveCheckpoint(path: string, artifact: ScoreArtifact) {
-  const absolute = resolve(path);
-  const temporary = `${absolute}.${randomUUID()}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(artifact, null, 2)}\n`, {
-    mode: 0o600,
-    flag: "wx",
-  });
-  await chmod(temporary, 0o600);
-  await rename(temporary, absolute);
-  await chmod(absolute, 0o600);
+  await writeAtomicCheckpoint(path, `${JSON.stringify(artifact, null, 2)}\n`);
 }
 
 export async function scoreQualityEvaluation(

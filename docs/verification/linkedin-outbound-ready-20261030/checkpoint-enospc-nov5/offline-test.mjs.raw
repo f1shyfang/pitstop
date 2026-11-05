@@ -1,0 +1,7 @@
+import assert from 'node:assert/strict';
+import {mkdtempSync,readdirSync,rmSync,statSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createSparePool,availableBytes} from './spare-pool.mjs';
+const directory=mkdtempSync(join(tmpdir(),'outbound-owned-spares-'));
+try{const pool=createSparePool(directory,4,1024);assert.equal(pool.remaining(),4);for(const name of readdirSync(directory))assert.equal(statSync(join(directory,name)).mode&0o777,0o600);assert.equal(pool.releaseOne(),true);assert.equal(pool.remaining(),3);assert.equal(readdirSync(directory).length,3);pool.cleanup();pool.cleanup();assert.equal(pool.remaining(),0);assert.deepEqual(readdirSync(directory),[]);assert(availableBytes(directory)>0);console.log(JSON.stringify({passed:true,networkCalls:0,cases:['exclusive owned files mode0600','release exactly one spare','idempotent cleanup of owned files only']}));}finally{rmSync(directory,{recursive:true});}

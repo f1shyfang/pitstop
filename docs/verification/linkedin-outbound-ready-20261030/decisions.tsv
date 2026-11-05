@@ -36,3 +36,4 @@ ts	phase	decision	why	evidence	result
 2026-11-05	actor-attribution	Stopv11fullat95operations; preservefact-textactorandexpandknownactorregressionbothmodes	Prioroverbroadreviewpassescorrected; fullacceptancepending
 2026-11-05	generation-reasoning	Rejectv12lowpreflightbeforefull; isolategenerationmediumreasoningwithunchangedpromptsandboundedsettings	Reviewerlow; settingsv3; freshchecksrequired
 2026-11-05	actor-construction	Rejectmediumexperimentafterexpiredunavailableattempts; v13useslowreasoningandexplicitrecipientactorconstruction	Samebounds/criteria; freshpreflightrequired
+2026-11-05T00:29:13.255379+00:00	checkpoint-storage	Preserve interruptedbd1 outputs and harden filesystem checkpoint writes	ObservedENOSPC; no semantic/provider/threshold change	checkpoint-enospc-nov5;322 native passes	fresh full gate required

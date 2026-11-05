@@ -1,0 +1,11 @@
+import {closeSync, fstatSync, lstatSync, openSync, statfsSync, unlinkSync, writeSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import {join} from 'node:path';
+export function createSparePool(directory, count=4, bytes=64*1024*1024) {
+ const entries=[];const block=Buffer.alloc(Math.min(bytes,1024*1024));
+ function release(entry){if(entry.closed)return false;let owned=false;try{owned=lstatSync(entry.path).ino===fstatSync(entry.fd).ino}catch{};if(owned)unlinkSync(entry.path);closeSync(entry.fd);entry.closed=true;return owned;}
+ try {for(let i=0;i<count;i++){const path=join(directory,`.outbound-owned-spare-${randomUUID()}`);const fd=openSync(path,'wx',0o600);const entry={path,fd,closed:false};entries.push(entry);let written=0;while(written<bytes){const n=writeSync(fd,block,0,Math.min(block.length,bytes-written));if(n<1)throw Error('Spare allocation made no progress');written+=n;}}}
+ catch(error){for(const entry of entries)release(entry);throw error;}
+ return {releaseOne(){const entry=entries.find(e=>!e.closed);return entry?release(entry):false;},cleanup(){for(const entry of entries)release(entry);},remaining(){return entries.filter(e=>!e.closed).length;}};
+}
+export function availableBytes(directory){const s=statfsSync(directory);return Number(s.bavail)*Number(s.bsize);}
