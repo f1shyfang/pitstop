@@ -515,3 +515,118 @@ test("A organization creation requires actual owned pending organization task", 
   ])
     assert.equal(authCompletionState(state, "a"), null);
 });
+
+test("original immediate entry check reproduces delayed Next SPA navigation race", async () => {
+  let url = "http://owned/";
+  const page = { url: () => url, click: async () => {} };
+  await page.click();
+  assert.equal(new URL(page.url()).pathname.startsWith("/sign-up"), false);
+  url = "http://owned/sign-up?synthetic=discarded";
+  assert.equal(new URL(page.url()).pathname.startsWith("/sign-up"), true);
+});
+
+const { signupRouteCategory, waitForSignupEntry } = await import(
+  "./identity-session-bootstrap.mjs"
+);
+function signupEntryPage({
+  route = "http://owned/sign-up?discarded=synthetic",
+  loaded = true,
+  email = true,
+  button = true,
+  finalRoute = null,
+} = {}) {
+  let current = "http://owned/";
+  const calls = [];
+  return {
+    calls,
+    url: () => current,
+    waitForURL: async (predicate) => {
+      calls.push("route");
+      await Promise.resolve();
+      current = route;
+      if (!predicate(new URL(current))) throw Error("synthetic route timeout");
+    },
+    waitForFunction: async (predicate) => {
+      calls.push("loaded");
+      if (
+        !vm.runInNewContext("(" + predicate.toString() + ")()", {
+          Clerk: loaded ? { loaded: true } : undefined,
+        })
+      )
+        throw Error("synthetic loading timeout");
+    },
+    locator: () => ({
+      waitFor: async () => {
+        calls.push("email");
+        if (!email) throw Error("synthetic field timeout");
+      },
+    }),
+    getByRole: () => ({
+      waitFor: async () => {
+        calls.push("button");
+        if (!button) throw Error("synthetic button timeout");
+        if (finalRoute) current = finalRoute;
+      },
+    }),
+  };
+}
+test("entry waits for delayed same-origin SPA route and positive loaded widget before fields", async () => {
+  const page = signupEntryPage(),
+    probes = [];
+  await waitForSignupEntry(
+    page,
+    "http://owned",
+    (p) => p,
+    (p) => probes.push(p),
+  );
+  assert.deepEqual(page.calls, ["route", "loaded", "email", "button"]);
+  assert.deepEqual(probes.at(-1), {
+    route: "sign-up",
+    phase: "ready",
+    clerkLoaded: true,
+    emailVisible: true,
+    continueVisible: true,
+  });
+  assert.doesNotMatch(JSON.stringify(probes), /discarded|synthetic|http/);
+});
+for (const [name, options, code] of [
+  ["landing", { route: "http://owned/" }, "SIGNUP_ROUTE_NOT_READY"],
+  ["foreign", { route: "http://foreign/sign-up" }, "SIGNUP_ROUTE_NOT_READY"],
+  [
+    "lookalike path",
+    { route: "http://owned/sign-up-other" },
+    "SIGNUP_ROUTE_NOT_READY",
+  ],
+  ["unloaded SDK", { loaded: false }, "SIGNUP_WIDGET_NOT_READY"],
+  ["missing email", { email: false }, "SIGNUP_WIDGET_NOT_READY"],
+  ["missing Continue", { button: false }, "SIGNUP_WIDGET_NOT_READY"],
+  [
+    "route changed during widget wait",
+    { finalRoute: "http://owned/sign-in" },
+    "SIGNUP_WIDGET_NOT_READY",
+  ],
+])
+  test(`entry rejects ${name} without form input or submit`, async () => {
+    const page = signupEntryPage(options),
+      probes = [];
+    await assert.rejects(
+      waitForSignupEntry(
+        page,
+        "http://owned",
+        (p) => p,
+        (p) => probes.push(p),
+      ),
+      (error) => safeErrorCode(error) === code,
+    );
+    assert.notEqual(probes.at(-1).phase, "ready");
+  });
+test("route diagnostic uses only closed categories and discards URL details", () => {
+  for (const [value, category] of [
+    ["http://owned/sign-up?secret=synthetic", "sign-up"],
+    ["http://owned/sign-up/nested", "sign-up"],
+    ["http://owned/sign-in", "sign-in"],
+    ["http://owned/unrecognized-secret", "other"],
+    ["invalid sensitive string", "invalid"],
+  ])
+    assert.equal(signupRouteCategory(value, "http://owned"), category);
+});

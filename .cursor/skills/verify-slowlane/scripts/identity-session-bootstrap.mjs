@@ -45,6 +45,92 @@ export function localAuthMutation(method, pathname) {
   );
 }
 
+export function signupRouteCategory(value, origin) {
+  try {
+    const url = new URL(value);
+    if (url.origin !== origin) return "foreign-origin";
+    if (url.pathname === "/") return "landing";
+    if (url.pathname === "/sign-up" || url.pathname.startsWith("/sign-up/"))
+      return "sign-up";
+    if (url.pathname === "/sign-in" || url.pathname.startsWith("/sign-in/"))
+      return "sign-in";
+    return "other";
+  } catch {
+    return "invalid";
+  }
+}
+export async function waitForSignupEntry(
+  page,
+  origin,
+  observe,
+  onProbe,
+  timeout = 30000,
+) {
+  const deadline = Date.now() + timeout;
+  const probe = {
+    route: "other",
+    phase: "route",
+    clerkLoaded: false,
+    emailVisible: false,
+    continueVisible: false,
+  };
+  const record = () => {
+    probe.route = signupRouteCategory(page.url(), origin);
+    onProbe({ ...probe });
+  };
+  const remaining = () => {
+    const value = deadline - Date.now();
+    if (value <= 0) throw localFailure("SIGNUP_ENTRY_TIMEOUT");
+    return value;
+  };
+  try {
+    record();
+    await observe(
+      page.waitForURL(
+        (url) => signupRouteCategory(url.href, origin) === "sign-up",
+        { timeout: remaining() },
+      ),
+      timeout,
+    );
+    probe.phase = "widget";
+    record();
+    await observe(
+      page.waitForFunction(() => globalThis.Clerk?.loaded === true, null, {
+        timeout: remaining(),
+      }),
+      timeout,
+    );
+    probe.clerkLoaded = true;
+    record();
+    await observe(
+      page
+        .locator('input[name="emailAddress"]')
+        .waitFor({ state: "visible", timeout: remaining() }),
+      timeout,
+    );
+    probe.emailVisible = true;
+    record();
+    await observe(
+      page
+        .getByRole("button", { name: "Continue", exact: true })
+        .waitFor({ state: "visible", timeout: remaining() }),
+      timeout,
+    );
+    probe.continueVisible = true;
+    record();
+    if (probe.route !== "sign-up") throw localFailure("SIGNUP_ENTRY_CHANGED");
+    probe.phase = "ready";
+    record();
+  } catch {
+    record();
+    throw localFailure(
+      probe.phase === "route"
+        ? "SIGNUP_ROUTE_NOT_READY"
+        : "SIGNUP_WIDGET_NOT_READY",
+    );
+  }
+}
+
 export function signupEmailPrepared(
   input,
   expectedEmail,
@@ -1002,10 +1088,9 @@ async function main() {
     await bounded(setupClerkTestingToken({ page }));
     await page.goto(state.url);
     await page.getByRole("link", { name: "Get started", exact: true }).click();
-    requireFact(
-      new URL(page.url()).pathname.startsWith("/sign-up"),
-      "SIGNUP_ENTRY",
-    );
+    await waitForSignupEntry(page, state.url, bounded, (probe) => {
+      run.signupEntry = probe;
+    });
     for (const [name, value] of [
       ["emailAddress", actor.email],
       ["password", actor.password],
