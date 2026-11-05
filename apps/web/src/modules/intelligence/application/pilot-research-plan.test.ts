@@ -22,6 +22,30 @@ const acceptance = {
 };
 
 describe("closed pilot research plan commitments", () => {
+  it("canonicalizes UUID case to the persisted PostgreSQL identity", () => {
+    const id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const child = {
+      ordinal: 0,
+      provider: "meta_ad_library",
+      adapterProtocol: "meta-ad-library/v1",
+      targetKind: "competitor",
+      competitorId: id,
+      targetVersion: 1,
+      digestKeyId: "test-v1",
+      requestDigest: "b".repeat(64),
+    };
+    expect(
+      researchPlan("competitor_ads", [
+        { ...child, competitorId: id.toUpperCase() },
+      ]),
+    ).toEqual(researchPlan("competitor_ads", [child]));
+    expect(
+      researchReservationIntent({ ...acceptance, jobId: id.toUpperCase() }, [
+        source,
+      ]),
+    ).toBe(researchReservationIntent({ ...acceptance, jobId: id }, [source]));
+  });
+
   it("matches the independently generated canonical JSON SHA256 vector", () => {
     // Python json.dumps(sort_keys=True,separators=(',',':')) + hashlib.sha256.
     const plan = researchPlan("customer_sources", [source]);

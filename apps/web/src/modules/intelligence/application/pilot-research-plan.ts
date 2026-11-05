@@ -8,6 +8,8 @@ export const RESEARCH_PROTOCOL = "pilot_research_v1" as const;
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
 const keyId = z.string().regex(/^[A-Za-z0-9._-]{1,64}$/u);
 const ordinal = z.number().int().min(0).max(9);
+// PostgreSQL UUID text is lowercase; commitments must survive persistence.
+const canonicalUuid = z.uuid().transform((value) => value.toLowerCase());
 const sourceChild = z.strictObject({
   ordinal,
   provider: z.literal("tavily"),
@@ -22,7 +24,7 @@ const competitorChild = z.strictObject({
   provider: z.literal("meta_ad_library"),
   adapterProtocol: z.literal("meta-ad-library/v1"),
   targetKind: z.literal("competitor"),
-  competitorId: z.uuid(),
+  competitorId: canonicalUuid,
   targetVersion: z.number().int().positive().max(2_147_483_647),
   digestKeyId: keyId,
   requestDigest: digest,
@@ -110,7 +112,7 @@ export function sourceResearchDigests(
 }
 
 const intentSchema = z.strictObject({
-  jobId: z.uuid(),
+  jobId: canonicalUuid,
   type: typeSchema,
   configRevision: digest,
   generation: z.number().int().positive().max(2_147_483_647),
