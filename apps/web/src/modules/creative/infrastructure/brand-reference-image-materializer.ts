@@ -13,12 +13,9 @@ import type {
   CreativeSql,
   CreativeSqlTransaction,
 } from "./postgres-creative-repository";
-import {
-  MAX_BRAND_REFERENCE_IMAGE_BYTES,
-  PINNED_BRAND_REFERENCE_MODEL_KEY,
-  PINNED_BRAND_REFERENCE_MODEL_VERSION,
-} from "./providers/brand-image-reference";
+import { MAX_BRAND_REFERENCE_IMAGE_BYTES } from "./providers/brand-image-reference";
 import type { ProviderReferenceImage } from "./providers/contracts";
+import { isSupportedBrandImageContract } from "./providers/supported-brand-image";
 
 type JobSource = {
   workspace_id: string;
@@ -66,9 +63,8 @@ type Preparation = {
 
 function capturedImage(input: Preparation) {
   if (
-    input.model !== PINNED_BRAND_REFERENCE_MODEL_KEY ||
+    !isSupportedBrandImageContract(input.model, input.capabilityVersion) ||
     input.modeKey !== "ai:image" ||
-    input.capabilityVersion !== PINNED_BRAND_REFERENCE_MODEL_VERSION ||
     !["image", "persona_base"].includes(input.operation)
   )
     unavailable();
@@ -245,7 +241,6 @@ async function lockedSource(
   if (
     !job ||
     !sha256.test(job.input_hash) ||
-    job.capability_version !== PINNED_BRAND_REFERENCE_MODEL_VERSION ||
     !["image", "persona_base"].includes(job.operation)
   )
     unavailable();

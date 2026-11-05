@@ -5,7 +5,12 @@ import { type NextRequest, NextResponse } from "next/server";
 import type { ApiFailure } from "@/lib/api/contracts";
 import { isServiceRoute } from "@/lib/auth/service-route";
 
-const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/sign-up(.*)"]);
+const isPublicRoute = createRouteMatcher([
+  "/",
+  "/sign-in(.*)",
+  "/sign-up(.*)",
+  "/invitations/accept",
+]);
 
 function isApiRoute(pathname: string): boolean {
   return ["/api", "/trpc"].some(

@@ -114,6 +114,7 @@ def launch(path):
     node = shutil.which(os.environ.get('VERIFY_NODE', 'node'))
     assert node, 'Node not found'
     verify_brand_refresh = os.environ.get('VERIFY_BRAND_REFRESH') == '1'
+    verify_multi_member = os.environ.get('VERIFY_MULTI_MEMBER') == '1'
     state = {'scratch': str(scratch), 'pgbin': pgbin, 'revision': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(), 'node_version': subprocess.check_output([node, '--version'], text=True).strip(), 'brand_refresh': {'enabled': verify_brand_refresh, 'schedule_mode': 'isolated-local-periodic-runner' if verify_brand_refresh else None}}
     save(path, state)
     try:
@@ -153,6 +154,13 @@ def launch(path):
         run([pgbin + '/pg_ctl', '-D', scratch / 'pg', '-l', path.parent / 'postgres.log', '-o', f'-h 127.0.0.1 -p {pgport} -k {scratch}', '-w', 'start'], stdout=subprocess.DEVNULL)
         run([pgbin + '/createdb', '-h', '127.0.0.1', '-p', pgport, 'slowlane_verify'])
         env.update(DATABASE_URL=database, DATABASE_URL_UNPOOLED=database, APP_ORIGIN=state['url'], CLERK_DISABLE_AUTO_PROXY='true', DATASETS_ENABLED='false', INVITATION_DELIVERY='disabled', DATASET_MAX_AI_CALLS='0', NEXT_TELEMETRY_DISABLED='1')
+        state['multi_member_verification'] = verify_multi_member
+        if verify_multi_member:
+            invitation_key = secrets.token_urlsafe(48)
+            invitation_key_path = scratch / 'invitation-signing-key.txt'
+            invitation_key_path.write_text(invitation_key)
+            invitation_key_path.chmod(0o600)
+            env.update(INVITATION_SIGNING_KEYS=json.dumps({'verify': invitation_key}), INVITATION_ACTIVE_KEY_ID='verify')
         if verify_brand_refresh:
             refresh_token = secrets.token_urlsafe(48)
             env.update(INTERNAL_JOB_TOKEN=refresh_token, INTERNAL_JOB_SCOPES='brand.jobs.run', BRAND_REFRESH_SCHEDULE_CONFIGURED='true')

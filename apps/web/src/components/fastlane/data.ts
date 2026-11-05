@@ -320,7 +320,10 @@ export const settingsGroups = [
   },
   {
     title: "Workspace",
-    items: [["Workspaces", "Switch, rename or add a workspace.", "workspaces"]],
+    items: [
+      ["Workspaces", "Switch, rename or add a workspace.", "workspaces"],
+      ["Members", "Invite and manage workspace access.", "members"],
+    ],
   },
   {
     title: "Relay",
