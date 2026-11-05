@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Owner recovery proof. This script is intentionally opt-in and has no mocked
 // app route, fixture setter, provider configuration, or production credentials.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { chmod, mkdir, open, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -30,6 +30,8 @@ let failureStage = 'preflight';
 const requestLedger = new WeakMap();
 const trackedTasks = new Set();
 let recoveryWrite = Promise.resolve();
+let frozen = false, stoppedPhase = null;
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 async function privateJson(file, value, exclusive = false) {
   if (exclusive) {
@@ -75,15 +77,59 @@ function observeMutationResponse(entry, status) {
     entry.serverOutcome = 'response-observed-awaiting-finish';
   }
 }
-async function drain(timeoutMs = 10_000) {
+function unobservedBootstrap(entry) {
+  return entry.dispatchObserved === true && entry.state === 'unobserved' && entry.origin === state.url && entry.method === 'POST' && entry.path === '/api/identity/bootstrap' && entry.status === null && entry.serverOutcome === 'unobserved' && !entry.invalidIntent && (entry.transport === 'awaiting-finish' || (entry.transport === 'failed' && entry.failureKind === 'document-cancellation'));
+}
+function requestResolved(entry) {
+  return (entry.state === 'settled' && Number.isInteger(entry.status) && entry.status >= 200 && entry.status < 500 && !entry.invalidIntent) || (unobservedBootstrap(entry) && entry.reconciliation?.disposition === 'quiesced-and-state-verified');
+}
+async function drain(timeoutMs = 10_000, allowUnobservedForInspection = false) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     const pending = [...trackedTasks];
-    if (!pending.length && run.requests.every(r => r.state === 'settled')) return true;
+    if (!pending.length && run.requests.every(r => requestResolved(r) || (allowUnobservedForInspection && unobservedBootstrap(r)))) return true;
     if (pending.length) await Promise.race([Promise.allSettled(pending), new Promise(resolve => setTimeout(resolve, 50))]);
     else await new Promise(resolve => setTimeout(resolve, 50));
   }
-  mutationUnknown = true; return false;
+  // The narrow unobserved bootstrap class is not waived: only the stopped
+  // readback procedure below can give it a separate reconciliation disposition.
+  if (trackedTasks.size || run.requests.some(r => !requestResolved(r) && !unobservedBootstrap(r))) mutationUnknown = true;
+  return false;
+}
+async function freezeOwnedPage() {
+  requireFact(browser.contexts().length === 1 && browser.contexts()[0] === context && context.pages().length === 1 && context.pages()[0] === page, 'Unexpected owned browser surface; preserve state.');
+  await page.goto('about:blank'); frozen = true;
+  requireFact(page.url() === 'about:blank' && page.workers().length === 0 && context.serviceWorkers().length === 0, 'Owned browser work was not frozen.');
+  requireFact(await drain(10_000, true), 'Observers or non-bootstrap mutations did not drain after freeze.');
+  requireFact(!mutationUnknown && !fixtureProvisioningUnknown && !lifecycleUnknown, 'An unknown non-bootstrap effect cannot be reconciled.');
+  run.freeze = { page: 'about:blank', contexts: 1, pages: 1, dedicatedWorkers: 0, serviceWorkers: 0 };
+}
+async function reconcileStopped(phase) {
+  requireFact(['current', 'final'].includes(phase) && run.before && run.workspaceId && run.actorId, 'Stopped proof requires the real UI workspace baseline.');
+  await freezeOwnedPage();
+  lifecycle(`stop-${phase}`); stoppedPhase = phase;
+  state = JSON.parse(await readFile(runPath, 'utf8'));
+  const database = await readOnlyDb(run.workspaceId, run.actorId, true);
+  assertOwnedIdentity(database);
+  if (phase === 'current') {
+    assertBaseline(database);
+    requireFact(equal(durable(database), durable(run.before)), 'Historical state changed before stopped readback.');
+  } else {
+    requireFact(run.afterReload && run.status === 'passed', 'Final reconciliation requires accepted recovery and reload proof.');
+    assertPersistedRecovery(run.before, database, run.recoveryOperationId);
+    requireFact(equal(durable(database), durable(run.afterReload)), 'Accepted recovery evidence changed before stopped readback.');
+  }
+  const stopBytes = await readFile(path.join(evidence, `recovery-stop-${phase}.json`));
+  const stop = JSON.parse(stopBytes);
+  requireFact(stop.status === 'stopped-attested' && stop.revision === state.revision && stop.pid === state.pid && stop.started === state.started && stop.postgres.otherSessions === 0 && stop.postgres.dataDirectory === database.attestation.dataDirectory, 'Stopped readback attestation mismatch.');
+  const proof = { status: 'verified-while-stopped', phase, revision: state.revision, stopSha256: sha256(stopBytes), assertions: phase === 'current' ? 'original-owner-grant-baseline' : 'accepted-recovery-lineage-and-reload', clerkUserId: actor.userId, actorId: run.actorId, workspaceId: run.workspaceId, freeze: run.freeze, database, requests: run.requests.map(r => ({ ...r })), limitation: 'Unobserved bootstrap delivery and individual writes are not proven.' };
+  const proofPath = path.join(evidence, `recovery-state-${phase}.json`);
+  await privateJson(proofPath, proof);
+  const proofHash = sha256(await readFile(proofPath));
+  for (const entry of run.requests.filter(unobservedBootstrap)) entry.reconciliation = { disposition: 'quiesced-and-state-verified', phase, proofSha256: proofHash };
+  run.reconciliations = [...(run.reconciliations || []), { phase, proofSha256: proofHash, stopSha256: proof.stopSha256, limitation: proof.limitation }];
+  persistRequestLedger();
+  requireFact(await drain() && !mutationUnknown, 'New ambiguity appeared during stopped readback.');
 }
 function control(verb) {
   return execFileSync('python3', [path.join(root, '.cursor/skills/verify-slowlane/scripts/control.py'), verb, runPath], { encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -103,9 +149,15 @@ async function pageEvidence(name) {
   const aria = path.join(evidence, `${name}.aria.txt`); await writeFile(aria, await page.locator('body').ariaSnapshot(), { mode: 0o600 }); await chmod(aria, 0o600);
 }
 async function apiGet(route) { return bounded(page.evaluate(async (url) => { const r = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(15_000), credentials: 'same-origin', cache: 'no-store', headers: { accept: 'application/json' } }); return { status: r.status, body: await r.json() }; }, route)); }
-async function readOnlyDb(workspaceId, actorId) {
+async function readOnlyDb(workspaceId, actorId, stopped = false) {
   const sql = postgres(state.database, { max: 1, prepare: false, connect_timeout: 5, idle_timeout: 5, connection: { default_transaction_read_only: 'on', statement_timeout: 10000 } });
   try {
+    const attest = async () => {
+      const [facts] = await sql`select current_setting('data_directory') as data_directory, (select count(*)::int from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid()) as other_sessions`;
+      requireFact(await realpath(facts.data_directory) === await realpath(path.join(state.scratch, 'pg')) && facts.other_sessions === 0, 'Stopped owned database is not quiescent.');
+      return { dataDirectory: facts.data_directory, otherSessions: facts.other_sessions };
+    };
+    const attestation = stopped ? await attest() : undefined;
     const tables = await sql`select table_name from information_schema.tables where table_schema='public' and table_name like 'billing_pilot_%' order by table_name`;
     const rows = {};
     for (const { table_name } of tables) {
@@ -116,22 +168,37 @@ async function readOnlyDb(workspaceId, actorId) {
       const quoted = '"' + table_name.replaceAll('"', '""') + '"';
       rows[table_name] = await sql.unsafe(`select to_jsonb(t) as row from ${quoted} t where workspace_id=$1::uuid order by to_jsonb(t)::text`, [workspaceId]);
     }
-    const ops = await sql`select operation_id::text, purpose, result_workspace_id::text from identity_operations where actor_user_id=${actorId} and result_workspace_id=${workspaceId} order by created_at`;
+    const ops = await sql`select actor_user_id::text, operation_id::text, purpose, result_workspace_id::text from identity_operations where actor_user_id=${actorId} or result_workspace_id=${workspaceId} order by created_at, operation_id`;
     const audits = await sql`select to_jsonb(t) as row from identity_audit_events t where workspace_id=${workspaceId} order by id`;
-    const owners = await sql`select w.id::text, w.owner_user_id::text, m.user_id::text from identity_workspaces w join identity_memberships m on m.workspace_id=w.id where w.id=${workspaceId} and m.user_id=${actorId}`;
-    return { tables: rows, identityOperations: ops, audits: audits.map(r => r.row), owners };
+    const owners = await sql`select w.id::text, w.owner_user_id::text, m.user_id::text from identity_workspaces w join identity_memberships m on m.workspace_id=w.id where w.id=${workspaceId} order by m.user_id`;
+    const actorMapping = await sql`select id::text, clerk_user_id from users where id=${actorId} or clerk_user_id=${actor.userId} order by id`;
+    const preferences = await sql`select user_id::text, selected_workspace_id::text, version from identity_preferences where user_id=${actorId}`;
+    const workspaces = await sql`select id::text, owner_user_id::text from identity_workspaces order by id`;
+    const actorGrants = await sql`select id::text, workspace_id::text from billing_pilot_grants where issued_by=${actorId} order by id`;
+    const actorSlots = await sql`select grant_id::text, workspace_id::text from billing_pilot_actor_slots where actor_id=${actorId} order by grant_id`;
+    if (stopped) requireFact(equal(attestation, await attest()), 'Stopped database attestation changed during readback.');
+    return { tables: rows, identityOperations: ops, audits: audits.map(r => r.row), owners, identity: { actorMapping, preferences, workspaces, actorGrants, actorSlots }, ...(stopped ? { attestation } : {}) };
   } finally { await sql.end({ timeout: 5 }); }
 }
 function tableRows(snapshot, table) { return (snapshot?.tables?.[table] || []).map((entry) => entry.row); }
 function requireFact(ok, message) { if (!ok) throw new Error(message); }
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const durable = ({ identity, attestation, ...proof }) => proof;
+function assertOwnedIdentity(snapshot) {
+  const i = snapshot.identity;
+  requireFact(equal(i.actorMapping, [{ id: run.actorId, clerk_user_id: actor.userId }]), 'Exact Clerk-to-local actor mapping mismatch.');
+  requireFact(i.preferences.length === 1 && i.preferences[0].user_id === run.actorId && i.preferences[0].selected_workspace_id === run.workspaceId && i.preferences[0].version >= 1, 'Exact selected workspace preferences missing.');
+  requireFact(equal(i.workspaces, [{ id: run.workspaceId, owner_user_id: run.actorId }]) && i.actorGrants.length === 1 && i.actorGrants[0].workspace_id === run.workspaceId && i.actorSlots.length === 1 && i.actorSlots[0].workspace_id === run.workspaceId && i.actorSlots[0].grant_id === i.actorGrants[0].id, 'Extra or mismatched owned workspace/grant/slot.');
+}
 function assertBaseline(before) {
+  assertOwnedIdentity(before);
+  for (const table of ['billing_pilot_opening_entries', 'billing_pilot_resource_allocations', 'billing_pilot_allocation_generations']) requireFact(tableRows(before, table).length === 0, 'Historical empty fixture has unexpected inventory/allocation evidence.');
   const grants = tableRows(before, 'billing_pilot_grants'), slots = tableRows(before, 'billing_pilot_actor_slots');
   const headers = tableRows(before, 'billing_pilot_opening_headers');
   const creates = before.identityOperations.filter(o => o.purpose === 'workspace_create');
   requireFact(grants.length === 1 && slots.length === 1 && headers.length === 1 && creates.length === 1 && before.identityOperations.length === 1, 'Exactly one original grant, slot, header and creation intent required.');
   const g = grants[0], slot = slots[0], h = headers[0], op = creates[0];
-  requireFact(g.workspace_id === run.workspaceId && g.issued_by === run.actorId && g.source === 'workspace_create' && g.state === 'active' && g.source_operation_id === op.operation_id && op.operation_id === run.requests.find(r => r.kind === 'workspace-create')?.operationId, 'Original grant must bind actual UI creation operation.');
+  requireFact(g.workspace_id === run.workspaceId && g.issued_by === run.actorId && g.source === 'workspace_create' && g.state === 'active' && g.source_operation_id === op.operation_id && op.actor_user_id === run.actorId && op.operation_id === run.requests.find(r => r.kind === 'workspace-create')?.operationId, 'Original grant must bind actual UI creation operation.');
   requireFact(slot.grant_id === g.id && slot.actor_id === run.actorId && slot.source_operation_id === op.operation_id && slot.workspace_id === g.workspace_id, 'Permanent slot provenance mismatch.');
   requireFact(before.owners.length === 1 && before.owners[0].owner_user_id === run.actorId && before.owners[0].user_id === run.actorId, 'Exact owner membership missing.');
   requireFact(h.sequence === 1 && h.predecessor_id === null && h.source_kind === 'initial_enrollment' && h.grant_id === g.id && h.recovery_operation_id === null, 'Original immutable opening missing.');
@@ -142,7 +209,7 @@ function assertBaseline(before) {
   requireFact(c?.totals_state === 'unavailable' && c.reason === 'missing_source_binding', 'Original competitors must lack source binding.');
 }
 function assertPersistedRecovery(before, after, operationId) {
-  assertBaseline(before);
+  assertBaseline(before); assertOwnedIdentity(after);
   const original = tableRows(before, 'billing_pilot_opening_headers')[0];
   const headers = tableRows(after, 'billing_pilot_opening_headers');
   const header = headers.find(row => row.recovery_operation_id === operationId);
@@ -153,7 +220,7 @@ function assertPersistedRecovery(before, after, operationId) {
   const receipt = run.receipt?.receipt;
   requireFact(run.receipt?.delivery === 'accepted' && receipt?.evidenceId === header.id && receipt.workspaceId === run.workspaceId && receipt.grantId === header.grant_id && receipt.observedAt === p.observed_at && receipt.activeCompetitors === '0' && receipt.archivedCompetitors === '0', 'Actual accepted receipt must bind durable evidence.');
   const intents = after.identityOperations.filter(row => row.purpose === 'pilot_competitor_recovery');
-  requireFact(intents.length === 1 && intents[0].operation_id === operationId && intents[0].result_workspace_id === run.workspaceId && after.identityOperations.length === before.identityOperations.length + 1, 'Exactly one matching recovery intent required.');
+  requireFact(intents.length === 1 && intents[0].operation_id === operationId && intents[0].actor_user_id === run.actorId && intents[0].result_workspace_id === run.workspaceId && after.identityOperations.length === before.identityOperations.length + 1, 'Exactly one matching recovery intent required.');
   const newAudits = after.audits.filter(a => !before.audits.some(b => b.id === a.id));
   requireFact(newAudits.length === 1 && newAudits[0].id === header.audit_id && newAudits[0].actor_user_id === run.actorId && newAudits[0].actor_kind === 'user' && newAudits[0].workspace_id === run.workspaceId && newAudits[0].action === 'billing.pilot.opening_recorded' && newAudits[0].target_type === 'pilot_grant' && newAudits[0].target_id === header.grant_id && newAudits[0].metadata.opening_id === header.id && newAudits[0].metadata.sequence === 2, 'Exactly one correlated recovery audit required.');
   const snapshots = tableRows(after, 'billing_pilot_opening_meter_snapshots').filter(x => x.header_id === header.id);
@@ -229,13 +296,20 @@ try {
   process.env.CLERK_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   const { clerkSetup, setupClerkTestingToken } = require('@clerk/testing/playwright'); await bounded(clerkSetup());
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined });
-  context = await browser.newContext({ viewport: { width: 1440, height: 1000 } }); page = await context.newPage(); page.setDefaultTimeout(30_000);
+  context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 1000 } }); page = await context.newPage(); page.setDefaultTimeout(30_000);
+  context.on('page', () => { mutationUnknown = true; });
+  page.on('worker', () => { mutationUnknown = true; });
   context.on('request', req => {
     const u = new URL(req.url());
     if (u.origin !== state.url || ['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return;
     const kind = req.method() === 'POST' && u.pathname === '/api/identity/workspaces' ? 'workspace-create' : req.method() === 'POST' && u.pathname === `/api/billing/workspaces/${run.workspaceId}/pilot/competitor-recovery` ? 'competitor-recovery' : 'other-mutation';
-    const entry = { kind, method: req.method(), path: u.pathname, state: 'dispatched', status: null, operationId: null, transport: 'awaiting-finish', serverOutcome: 'unobserved' };
+    if (frozen) mutationUnknown = true;
+    const entry = { kind, origin: u.origin, method: req.method(), path: u.pathname, dispatchObserved: true, state: 'unobserved', status: null, operationId: null, transport: 'awaiting-finish', serverOutcome: 'unobserved' };
     run.requests.push(entry); requestLedger.set(req, entry);
+    if (u.pathname === '/api/identity/bootstrap') {
+      try { const body = JSON.parse(req.postData() || 'null'); requireFact(req.method() === 'POST' && body && !Array.isArray(body) && Object.keys(body).length === 0, 'Invalid bootstrap intent.'); }
+      catch { entry.invalidIntent = true; mutationUnknown = true; }
+    }
     if (kind !== 'other-mutation') {
       try {
         const body = JSON.parse(req.postData() || '{}'); entry.operationId = typeof body.operationId === 'string' ? body.operationId : null;
@@ -267,7 +341,8 @@ try {
   context.on('requestfailed', req => {
     const e = requestLedger.get(req); if (!e) return;
     e.transport = 'failed';
-    if (!bootstrapCommitObserved(e)) { e.state = 'unknown'; mutationUnknown = true; }
+    e.failureKind = req.failure()?.errorText === 'net::ERR_ABORTED' ? 'document-cancellation' : 'other-transport-failure';
+    if (!bootstrapCommitObserved(e) && !unobservedBootstrap(e)) { e.state = 'unknown'; mutationUnknown = true; }
     persistRequestLedger();
   });
   failureStage = 'real-clerk-test-sign-in';
@@ -278,34 +353,38 @@ try {
   const createResponse = track(page.waitForResponse(r => new URL(r.url()).origin === state.url && new URL(r.url()).pathname === '/api/identity/workspaces' && r.request().method() === 'POST', { timeout: 30_000 }));
   await action('create-workspace-with-historical-storage-collector', () => section.getByRole('button', { name: 'Create workspace', exact: true }).click()); const created = await createResponse;
   if (!created.ok || created.value.status() !== 200) throw new Error(`Workspace UI creation did not return HTTP 200.`);
-  if (!await drain() || run.requests.filter(r => r.kind === 'workspace-create').length !== 1 || run.requests.find(r => r.kind === 'workspace-create')?.state !== 'settled' || run.requests.find(r => r.kind === 'workspace-create')?.status !== 200) throw new Error('Workspace-create operation ID and request did not settle exactly once.');
+  if (!await drain(10_000, true) || run.requests.filter(r => r.kind === 'workspace-create').length !== 1 || run.requests.find(r => r.kind === 'workspace-create')?.state !== 'settled' || run.requests.find(r => r.kind === 'workspace-create')?.status !== 200) throw new Error('Workspace-create operation ID and request did not settle exactly once.');
   const list = await apiGet('/api/identity/workspaces'); const workspace = list.body?.data?.items?.find(w => w.name === workspaceName);
   if (list.status !== 200 || !workspace || workspace.role !== 'owner') throw new Error('UI-created workspace is not confirmed with owner membership.');
   run.workspaceId = workspace.id; const me = await apiGet('/api/identity/me'); requireFact(me.status === 200 && typeof me.body?.data?.actor?.id === 'string', 'Actor lookup failed.'); run.actorId = me.body.data.actor.id;
   run.before = await readOnlyDb(workspace.id, run.actorId); assertBaseline(run.before);
   await pageEvidence('owner-recovery-workspace-created');
-  requireFact(await drain(), 'Mutation work did not settle before restart.');
-  await page.goto('about:blank');
-  requireFact(await drain(), 'Mutation work did not settle after parking.');
+  failureStage = 'stop-and-verify-historical-state';
+  await reconcileStopped('current');
   failureStage = 'restore-current-composition';
-  lifecycle('current'); run.stages.push({ id: 'restore-current-composition-after-create-settled-cold-restart', status: 'passed' });
+  lifecycle('current'); stoppedPhase = null; frozen = false;
+  state = JSON.parse(await readFile(runPath, 'utf8'));
+  run.stages.push({ id: 'restore-current-composition-after-stopped-state-proof', status: 'passed' });
   failureStage = 'owner-recovery-ui';
   await page.goto(`${state.url}/brand`);
   await expect(page.getByRole('heading', { name: 'Free pilot storage', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Restore competitor capacity tracking', exact: true })).toBeVisible();
+  const resumedSubject = await bounded(page.evaluate(() => globalThis.Clerk?.user?.id || globalThis.Clerk?.client?.user?.id || null));
+  const resumedMe = await apiGet('/api/identity/me');
+  requireFact(resumedSubject === actor.userId && resumedMe.status === 200 && resumedMe.body?.data?.actor?.id === run.actorId && resumedMe.body.data.selectedWorkspaceId === workspace.id, 'Normal resumed subject/selected workspace mismatch.');
   const initialSummary = await apiGet(`/api/billing/workspaces/${workspace.id}/pilot`);
-  if (initialSummary.status !== 200) throw new Error('Pilot summary read failed.');
+  if (initialSummary.status !== 200 || initialSummary.body?.data?.meters?.['storage.bytes']?.totals?.state !== 'verified') throw new Error('Resumed pilot storage eligibility failed.');
   const competitor = initialSummary.body?.data?.meters?.['intelligence.competitors'];
   if (competitor?.totals?.state !== 'unavailable' || competitor.totals.reason !== 'missing_source_binding') throw new Error('Historical enrollment did not produce the expected unavailable competitor capacity.');
   const before = run.before;
-  requireFact(equal(before, await readOnlyDb(workspace.id, run.actorId)), 'Composition restart changed persisted historical evidence.');
+  requireFact(equal(durable(before), durable(await readOnlyDb(workspace.id, run.actorId))), 'Composition restart changed persisted historical evidence.');
   const check = page.getByRole('checkbox', { name: /i understand and want to record the current competitor inventory/i });
   await action('acknowledge-current-inventory-disclosure', () => check.check());
   const post = track(page.waitForResponse(r => new URL(r.url()).origin === state.url && new URL(r.url()).pathname === `/api/billing/workspaces/${workspace.id}/pilot/competitor-recovery` && r.request().method() === 'POST', { timeout: 30_000 }));
   await action('explicitly-record-current-competitor-inventory', () => page.getByRole('button', { name: 'Record current inventory', exact: true }).click());
   const observed = await post;
   requireFact(observed.ok && observed.value.status() === 200, 'Recovery did not return HTTP 200.');
-  requireFact(await drain(), 'Recovery network work did not settle.');
+  requireFact(await drain(10_000, true), 'Recovery network work did not settle.');
   const recoveryRequests = run.requests.filter(r => r.kind === 'competitor-recovery');
   requireFact(recoveryRequests.length === 1 && recoveryRequests[0].state === 'settled' && !recoveryRequests[0].invalidIntent, 'Exactly one actual valid recovery POST required.');
   run.receipt = (await bounded(observed.value.json())).data;
@@ -328,8 +407,8 @@ try {
   await expect(page.getByRole('button', { name: 'Record current inventory', exact: true })).toHaveCount(0);
   run.afterReload = await readOnlyDb(workspace.id, run.actorId);
   assertPersistedRecovery(before, run.afterReload, run.recoveryOperationId);
-  requireFact(equal(afterDb, run.afterReload), 'Durable evidence changed after reload.');
-  requireFact(await drain(), 'Reload network did not settle.');
+  requireFact(equal(durable(afterDb), durable(run.afterReload)), 'Durable evidence changed after reload.');
+  requireFact(await drain(10_000, true), 'Reload network did not settle.');
   await pageEvidence('owner-recovery-after-reload');
   if (run.requests.filter(x => x.kind === 'competitor-recovery').length !== 1) throw new Error('More than one recovery POST was observed.');
   run.stages.push({ id: 'brand-owner-empty-inventory-recovery-post-200-reload', status: 'passed', emptyInventoryOnly: true });
@@ -337,32 +416,36 @@ try {
 } catch (error) {
   run.failedStage = failureStage; run.error = safeError(error); if (page) await pageEvidence('owner-recovery-failure').catch(() => {});
 } finally {
+  let stoppedVerified = false;
+  if (run.status === 'passed') {
+    try { await reconcileStopped('final'); stoppedVerified = true; run.cleanup.finalAttestation = 'stopped-state-verified'; }
+    catch (error) { run.status = 'failed'; run.failedStage = 'final-stop-and-state-proof'; run.error = safeError(error); run.cleanup.finalAttestation = 'failed-preserved'; }
+  }
+  if (context) await bounded(context.close(), 10_000).catch(() => { mutationUnknown = true; });
+  if (browser) await bounded(browser.close(), 10_000).catch(() => { mutationUnknown = true; });
   const drained = await drain();
-  // Stop this owned document from starting new work before cleanup. A bootstrap
-  // with no observed response remains unknown even if navigation cancels it.
-  if (page && drained) await page.goto('about:blank').catch(() => { mutationUnknown = true; });
-  if (context) await bounded(context.close(), 10_000).catch(() => { mutationUnknown = true; }); if (browser) await bounded(browser.close(), 10_000).catch(() => { mutationUnknown = true; });
-  const finalDrained = await drain();
-  const unknown = fixtureProvisioningUnknown || lifecycleUnknown || mutationUnknown || !drained || !finalDrained || run.requests.some(r => r.state !== 'settled');
-  if (unknown) {
-    run.cleanup.clerk = 'quarantined-unknown-mutation'; run.cleanup.local = 'preserved-for-exact-operation-resolution';
-    run.quarantine = { requests: run.requests.map(entry => ({ ...entry })), operations: run.requests.filter(r => r.kind !== 'other-mutation').map(({ kind, operationId, state }) => ({ kind, operationId, state })), lifecycleUnknown, fixtureProvisioningUnknown, note: 'Do not delete the owned local fixture or Clerk identity until the exact operation outcome is resolved.' };
+  const unknown = fixtureProvisioningUnknown || lifecycleUnknown || mutationUnknown || !drained || run.requests.some(r => !requestResolved(r));
+  if (!stoppedVerified || unknown) {
+    run.cleanup.clerk = 'quarantined-unverified-state'; run.cleanup.local = 'preserved-for-exact-resolution';
+    run.quarantine = { requests: run.requests.map(entry => ({ ...entry })), lifecycleUnknown, fixtureProvisioningUnknown, stoppedPhase, note: 'Preserve exact fixtures and local state; individual unobserved bootstrap outcomes remain unproven.' };
     if (fixtureClaimed) await privateJson(path.join(evidence, 'clerk-fixture-recovery.json'), { ...actor, quarantine: run.quarantine }).catch(() => { run.cleanup.recovery = 'failed-scratch-preserved'; });
   } else if (fixtureClaimed && clerk) {
     try {
       if (actor.sessionId) { await bounded(clerk.sessions.revokeSession(actor.sessionId)); actor.sessionId = null; await privateJson(fixturePath, actor); }
       if (actor.organizationId) { await bounded(clerk.organizations.deleteOrganization(actor.organizationId)); actor.organizationId = null; await privateJson(fixturePath, actor); }
       if (actor.userId) { await bounded(clerk.users.deleteUser(actor.userId)); actor.userId = null; await privateJson(fixturePath, actor); }
-      requireFact(await drain(), 'Cleanup network work did not settle.');
+      requireFact(await drain() && !mutationUnknown, 'Cleanup work did not settle.');
       await rm(fixturePath, { force: true }); await rm(path.join(evidence, 'clerk-fixture-recovery.json'), { force: true }); run.cleanup.clerk = 'passed';
     } catch { run.cleanup.clerk = 'failed-preserve-exact-fixture-ids'; }
     if (run.cleanup.clerk === 'passed') {
-      try { const doctor = JSON.parse(control('doctor').trim().split('\n').at(-1)); if (doctor.status !== 'ready-public') throw new Error('Doctor failed'); control('cleanup'); run.cleanup.local = 'passed'; }
+      try { lifecycle('cleanup-stopped'); run.cleanup.local = 'passed'; run.cleanup.finalDoctor = 'not-applicable-server-stopped'; }
       catch { run.cleanup.local = 'failed-preserved'; }
     } else run.cleanup.local = 'preserved-for-fixture-cleanup';
-  } else { run.cleanup.clerk = fixtureConflict ? 'blocked-existing-manifest' : 'not-started'; run.cleanup.local = 'preserved'; }
+  }
+  run.bootstrapObservationLimit = 'Reconciled bootstrap requests remain individually unobserved: neither delivery nor their particular profile/preference writes are certified.';
   run.status = run.status === 'passed' && run.cleanup.clerk === 'passed' && run.cleanup.local === 'passed' ? 'passed' : 'failed';
   await privateJson(path.join(evidence, 'pilot-competitor-recovery-result.json'), run).catch(() => {});
 }
+
 if (run.status !== 'passed') { console.error(`FAIL owner recovery at ${run.failedStage || failureStage}; private evidence retained.`); process.exitCode = 1; }
 else console.log('PASS owner recovery browser proof; owned TEST fixtures and isolated run cleaned.');
