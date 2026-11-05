@@ -433,7 +433,7 @@ export class IntelligenceRepository
   async listEvidence(tx: AppTxExecutor, workspaceId: string) {
     return rows<Record<string, unknown>>(
       tx,
-      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.redacted_at IS NULL ORDER BY r.captured_at DESC,e.id LIMIT 100`,
+      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.redacted_at IS NULL ORDER BY r.captured_at DESC,e.id LIMIT 100`,
     );
   }
 
@@ -444,7 +444,7 @@ export class IntelligenceRepository
   ) {
     const [row] = await rows<Record<string, unknown>>(
       tx,
-      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid AND e.redacted_at IS NULL`,
+      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.created_at,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.captured_at,r.observed_at,r.provider,r.provider_version,r.external_id FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid AND e.redacted_at IS NULL`,
     );
     if (!row) throw new IntelligenceError("not_found");
     // Provider origin records provenance, not independent verification of content.
@@ -477,11 +477,12 @@ export class IntelligenceRepository
       sql`INSERT INTO intelligence_evidence(workspace_id,kind,origin) VALUES (${workspaceId}::uuid,'manual_customer','manual') RETURNING id`,
     );
     await tx.execute(
-      sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,observed_at,origin) VALUES (${workspaceId}::uuid,${evidence.id}::uuid,1,${excerpt},${referenceUrl},${observedAt?.toISOString() ?? null},'manual')`,
+      sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,observed_at,origin,source_class) VALUES (${workspaceId}::uuid,${evidence.id}::uuid,1,${excerpt},${referenceUrl},${observedAt?.toISOString() ?? null},'manual','manual_observation')`,
     );
     return {
       id: evidence.id,
       kind: "manual_customer",
+      sourceClass: "manual_observation",
       origin: "manual",
       revision: 1,
       version: 1,
@@ -510,9 +511,14 @@ export class IntelligenceRepository
       current_revision: number;
       version: number;
       redacted_at: Date | null;
+      kind: string;
+      source_class: string | null;
+      revision_origin: string;
+      provider: string | null;
+      provider_version: string | null;
     }>(
       tx,
-      sql`SELECT id,origin,current_revision,version,redacted_at FROM intelligence_evidence WHERE workspace_id=${workspaceId}::uuid AND id=${evidenceId}::uuid FOR UPDATE`,
+      sql`SELECT e.id,e.kind,e.origin,e.current_revision,e.version,e.redacted_at,r.source_class,r.origin AS revision_origin,r.provider,r.provider_version FROM intelligence_evidence e JOIN intelligence_evidence_revisions r ON r.workspace_id=e.workspace_id AND r.evidence_id=e.id AND r.revision=e.current_revision WHERE e.workspace_id=${workspaceId}::uuid AND e.id=${evidenceId}::uuid FOR UPDATE OF e,r`,
     );
     if (!head || head.redacted_at) throw new IntelligenceError("not_found");
     if (head.origin !== "manual")
@@ -533,10 +539,23 @@ export class IntelligenceRepository
         observedAt.getTime() > Date.now() + 5 * 60_000)
     )
       throw new IntelligenceError("validation", "invalid_observed_at");
+    if (
+      head.revision_origin !== "manual" ||
+      head.provider !== null ||
+      head.provider_version !== null ||
+      !(
+        (head.kind === "manual_customer" &&
+          (head.source_class === "manual_review" ||
+            head.source_class === "manual_observation")) ||
+        (head.kind === "trend_source" &&
+          head.source_class === "manual_observation")
+      )
+    )
+      throw new IntelligenceError("conflict", "evidence_source_class_unknown");
     const nextRevision = head.current_revision + 1;
     const nextVersion = head.version + 1;
     await tx.execute(
-      sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,observed_at,origin) VALUES (${workspaceId}::uuid,${evidenceId}::uuid,${nextRevision},${excerpt},${referenceUrl},${observedAt?.toISOString() ?? null},'manual')`,
+      sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,reference_url,observed_at,origin,source_class) VALUES (${workspaceId}::uuid,${evidenceId}::uuid,${nextRevision},${excerpt},${referenceUrl},${observedAt?.toISOString() ?? null},'manual',${head.source_class})`,
     );
     await tx.execute(
       sql`UPDATE intelligence_evidence SET current_revision=${nextRevision},version=${nextVersion} WHERE workspace_id=${workspaceId}::uuid AND id=${evidenceId}::uuid`,
@@ -554,6 +573,7 @@ export class IntelligenceRepository
     return {
       id: evidenceId,
       revision: nextRevision,
+      sourceClass: head.source_class,
       version: nextVersion,
       excerpt,
       referenceUrl,
@@ -1227,9 +1247,11 @@ export class IntelligenceRepository
       state: string;
       input_refs: Array<{ id?: string; version?: number; query?: string }>;
       config_revision: string;
+      type: string;
+      provider: string;
     }>(
       tx,
-      sql`SELECT id,generation,state,input_refs,config_revision FROM intelligence_research_jobs WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() FOR UPDATE`,
+      sql`SELECT id,type,provider,generation,state,input_refs,config_revision FROM intelligence_research_jobs WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.jobId}::uuid AND (${input.requestedBy ?? null}::uuid IS NULL OR requested_by=${input.requestedBy ?? null}::uuid) AND (${input.provider ?? null}::text IS NULL OR provider=${input.provider ?? null}) AND (${input.reservationId ?? null}::text IS NULL OR billing_reference=${input.reservationId ?? null}) AND (${input.attempt ?? null}::int IS NULL OR attempt=${input.attempt ?? null}) AND fencing_token=${input.fencingToken}::uuid AND state='running' AND lease_until>clock_timestamp() FOR UPDATE`,
     );
     const [state] = await rows<{ generation: number }>(
       tx,
@@ -1268,6 +1290,23 @@ export class IntelligenceRepository
       );
       if (!cancelled) return { committed: false, inserted: 0 };
       return { committed: false, inserted: 0, cancelled: true };
+    }
+    const sourceClass =
+      (job.type === "customer_sources" || job.type === "trend_sources") &&
+      job.provider === "tavily"
+        ? "discovered_source"
+        : job.type === "competitor_ads" && job.provider === "meta_ad_library"
+          ? "competitor_ad"
+          : null;
+    if (
+      !sourceClass ||
+      job.type !== input.type ||
+      input.results.some((entry) => entry.result.provider !== job.provider)
+    ) {
+      throw new IntelligenceError(
+        "conflict",
+        "research_provider_provenance_mismatch",
+      );
     }
     const candidates = input.results.flatMap((entry) =>
       entry.result.observations.map((item) => ({ ...entry, item })),
@@ -1318,13 +1357,23 @@ export class IntelligenceRepository
           id: string;
           current_revision: number;
           redacted_at: Date | null;
+          kind: string;
+          origin: string;
         }>(
           tx,
           item.externalId
-            ? sql`SELECT id,current_revision,redacted_at FROM intelligence_evidence WHERE workspace_id=${input.workspaceId}::uuid AND provider=${entry.result.provider} AND provider_version=${entry.result.version} AND external_id=${item.externalId}`
-            : sql`SELECT id,current_revision,redacted_at FROM intelligence_evidence WHERE workspace_id=${input.workspaceId}::uuid AND provider=${entry.result.provider} AND provider_version=${entry.result.version} AND identity_digest=${identityDigest}`,
+            ? sql`SELECT id,kind,origin,current_revision,redacted_at FROM intelligence_evidence WHERE workspace_id=${input.workspaceId}::uuid AND provider=${entry.result.provider} AND provider_version=${entry.result.version} AND external_id=${item.externalId}`
+            : sql`SELECT id,kind,origin,current_revision,redacted_at FROM intelligence_evidence WHERE workspace_id=${input.workspaceId}::uuid AND provider=${entry.result.provider} AND provider_version=${entry.result.version} AND identity_digest=${identityDigest}`,
         );
-        if (!prior || prior.redacted_at) continue;
+        if (
+          !prior ||
+          prior.redacted_at ||
+          prior.origin !== "provider" ||
+          !(sourceClass === "discovered_source"
+            ? ["manual_customer", "trend_source"].includes(prior.kind)
+            : prior.kind === "competitor_ad")
+        )
+          continue;
         evidence = prior;
         revision = prior.current_revision;
       }
@@ -1339,7 +1388,7 @@ export class IntelligenceRepository
           : null;
       if (isNew) {
         await tx.execute(
-          sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,payload,reference_url,observed_at,origin,provider,provider_version,external_id,dedupe_digest) VALUES (${input.workspaceId}::uuid,${evidence.id}::uuid,1,${excerpt},${metadata}::jsonb,${item.url},${observedAt},'provider',${entry.result.provider},${entry.result.version},${item.externalId ?? null},${identityDigest})`,
+          sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,payload,reference_url,observed_at,origin,provider,provider_version,external_id,dedupe_digest,source_class) VALUES (${input.workspaceId}::uuid,${evidence.id}::uuid,1,${excerpt},${metadata}::jsonb,${item.url},${observedAt},'provider',${entry.result.provider},${entry.result.version},${item.externalId ?? null},${identityDigest},${sourceClass})`,
         );
         inserted++;
       } else {
@@ -1348,10 +1397,22 @@ export class IntelligenceRepository
           reference_url: string | null;
           observed_at: Date | null;
           payload: unknown;
+          source_class: string | null;
+          origin: string;
+          provider: string | null;
+          provider_version: string | null;
         }>(
           tx,
-          sql`SELECT excerpt,reference_url,observed_at,payload FROM intelligence_evidence_revisions WHERE workspace_id=${input.workspaceId}::uuid AND evidence_id=${evidence.id}::uuid AND revision=${evidence.current_revision}`,
+          sql`SELECT excerpt,reference_url,observed_at,payload,source_class,origin,provider,provider_version FROM intelligence_evidence_revisions WHERE workspace_id=${input.workspaceId}::uuid AND evidence_id=${evidence.id}::uuid AND revision=${evidence.current_revision}`,
         );
+        if (
+          !previous ||
+          previous.source_class !== sourceClass ||
+          previous.origin !== "provider" ||
+          previous.provider !== job.provider ||
+          previous.provider_version !== entry.result.version
+        )
+          continue;
         const previousPayload = previous?.payload
           ? JSON.stringify(previous.payload)
           : null;
@@ -1364,7 +1425,7 @@ export class IntelligenceRepository
         if (changed) {
           revision = evidence.current_revision + 1;
           await tx.execute(
-            sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,payload,reference_url,observed_at,origin,provider,provider_version,external_id,dedupe_digest) VALUES (${input.workspaceId}::uuid,${evidence.id}::uuid,${revision},${excerpt},${metadata}::jsonb,${item.url},${observedAt},'provider',${entry.result.provider},${entry.result.version},${item.externalId ?? null},${identityDigest})`,
+            sql`INSERT INTO intelligence_evidence_revisions(workspace_id,evidence_id,revision,excerpt,payload,reference_url,observed_at,origin,provider,provider_version,external_id,dedupe_digest,source_class) VALUES (${input.workspaceId}::uuid,${evidence.id}::uuid,${revision},${excerpt},${metadata}::jsonb,${item.url},${observedAt},'provider',${entry.result.provider},${entry.result.version},${item.externalId ?? null},${identityDigest},${sourceClass})`,
           );
           await tx.execute(
             sql`UPDATE intelligence_evidence SET current_revision=${revision},version=version+1 WHERE workspace_id=${input.workspaceId}::uuid AND id=${evidence.id}::uuid`,
@@ -1494,7 +1555,7 @@ export class IntelligenceRepository
     if (lastBatch)
       observations = await rows<Record<string, unknown>>(
         tx,
-        sql`SELECT bo.evidence_id AS id,e.kind,r.revision AS captured_revision,e.current_revision AS current_revision,r.excerpt,r.reference_url,r.observed_at,r.captured_at,r.payload AS source_metadata,bo.target_id AS competitor_id,bo.target_version,c.version AS current_target_version,(bo.target_version<>c.version OR r.revision<>e.current_revision) AS stale FROM intelligence_batch_observations bo JOIN intelligence_evidence e ON e.workspace_id=bo.workspace_id AND e.id=bo.evidence_id JOIN intelligence_evidence_revisions r ON r.workspace_id=bo.workspace_id AND r.evidence_id=bo.evidence_id AND r.revision=bo.revision JOIN intelligence_competitors c ON c.workspace_id=bo.workspace_id AND c.id=bo.target_id WHERE bo.workspace_id=${workspaceId}::uuid AND bo.batch_id=${lastBatch.id}::uuid AND e.redacted_at IS NULL AND c.archived_at IS NULL ORDER BY bo.captured_at DESC,bo.evidence_id LIMIT 100`,
+        sql`SELECT bo.evidence_id AS id,e.kind,r.revision AS captured_revision,e.current_revision AS current_revision,r.source_class AS "sourceClass",r.excerpt,r.reference_url,r.observed_at,r.captured_at,r.payload AS source_metadata,bo.target_id AS competitor_id,bo.target_version,c.version AS current_target_version,(bo.target_version<>c.version OR r.revision<>e.current_revision) AS stale FROM intelligence_batch_observations bo JOIN intelligence_evidence e ON e.workspace_id=bo.workspace_id AND e.id=bo.evidence_id JOIN intelligence_evidence_revisions r ON r.workspace_id=bo.workspace_id AND r.evidence_id=bo.evidence_id AND r.revision=bo.revision JOIN intelligence_competitors c ON c.workspace_id=bo.workspace_id AND c.id=bo.target_id WHERE bo.workspace_id=${workspaceId}::uuid AND bo.batch_id=${lastBatch.id}::uuid AND e.redacted_at IS NULL AND c.archived_at IS NULL ORDER BY bo.captured_at DESC,bo.evidence_id LIMIT 100`,
       );
     let status: string;
     if (newest?.state === "queued") status = "queued";
