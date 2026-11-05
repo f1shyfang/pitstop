@@ -51,7 +51,7 @@ export function createRelayGateway(
   try {
     endpoint = new URL(settings.endpoint);
   } catch {
-    throw new Error("Relay gateway endpoint must be an HTTPS URL.");
+    throw new Error("Guido gateway endpoint must be an HTTPS URL.");
   }
   const loopbackTest =
     process.env.NODE_ENV === "test" &&
@@ -63,14 +63,14 @@ export function createRelayGateway(
     endpoint.hash ||
     (endpoint.protocol !== "https:" && !loopbackTest)
   )
-    throw new Error("Relay gateway endpoint must be HTTPS.");
+    throw new Error("Guido gateway endpoint must be HTTPS.");
   if (
     !settings.credential.trim() ||
     settings.credential.length > 4096 ||
     !settings.model.trim() ||
     settings.model.length > 120
   ) {
-    throw new Error("Relay gateway credential and model are required.");
+    throw new Error("Guido gateway credential and model are required.");
   }
   const base = endpoint.toString().replace(/\/$/u, "");
   const timeoutMs = Math.max(
@@ -98,7 +98,7 @@ export function createRelayGateway(
       const raw = await response.text();
       if (!response.ok) {
         throw new RelayGatewayError(
-          "Relay gateway returned an unsuccessful response.",
+          "Guido gateway returned an unsuccessful response.",
           evidence,
           response.status,
         );
@@ -107,7 +107,7 @@ export function createRelayGateway(
         return JSON.parse(raw) as unknown;
       } catch {
         throw new RelayGatewayError(
-          "Relay gateway returned malformed JSON.",
+          "Guido gateway returned malformed JSON.",
           evidence,
           response.status,
         );
@@ -116,8 +116,8 @@ export function createRelayGateway(
       if (error instanceof RelayGatewayError) throw error;
       throw new RelayGatewayError(
         error instanceof Error && error.name === "AbortError"
-          ? "Relay gateway timed out."
-          : "Relay gateway connection was lost.",
+          ? "Guido gateway timed out."
+          : "Guido gateway connection was lost.",
         evidence,
       );
     } finally {
@@ -169,7 +169,7 @@ export function createRelayGateway(
 function parseOperation(value: unknown): RelayOperation {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new RelayGatewayError(
-      "Relay gateway response did not match the contract.",
+      "Guido gateway response did not match the contract.",
       "unknown",
     );
   }
@@ -182,7 +182,7 @@ function parseOperation(value: unknown): RelayOperation {
     )
   )
     throw new RelayGatewayError(
-      "Relay gateway response did not match the contract.",
+      "Guido gateway response did not match the contract.",
       "unknown",
     );
   if (item.state === "completed") {
@@ -198,12 +198,12 @@ function parseOperation(value: unknown): RelayOperation {
       delivery.units < 0
     )
       throw new RelayGatewayError(
-        "Relay gateway omitted billable delivery evidence.",
+        "Guido gateway omitted billable delivery evidence.",
         "unknown",
       );
     if (!Object.hasOwn(item, "output"))
       throw new RelayGatewayError(
-        "Relay gateway omitted its output.",
+        "Guido gateway omitted its output.",
         "unknown",
       );
     return {

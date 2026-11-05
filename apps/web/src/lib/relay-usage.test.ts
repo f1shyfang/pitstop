@@ -11,7 +11,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   factory.mockImplementation(() => service);
 });
-it("uses the same first authorized corpus as Relay and no supplied workspace", async () => {
+it("uses the same first authorized corpus as Guido and no supplied workspace", async () => {
   service.workspaces.mockResolvedValue([
     { id: "no-library" },
     { id: "library", name: "Posts", has_corpus: true },

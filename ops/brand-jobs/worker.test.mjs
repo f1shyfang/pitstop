@@ -44,8 +44,8 @@ test("both independent runners receive fixed HTTPS requests with no redirects", 
   };
   await worker.scheduled({}, env);
   assert.deepEqual(calls.sort(), [
-    "https://slowlane.michaelfeng.me/api/internal/brand/refresh-jobs",
-    "https://slowlane.michaelfeng.me/api/internal/creative/media-recovery",
+    "https://pitstop.michaelfeng.me/api/internal/brand/refresh-jobs",
+    "https://pitstop.michaelfeng.me/api/internal/creative/media-recovery",
   ]);
   assert.equal(logs.length, 2);
   assert.ok(!JSON.stringify(logs).includes(env.INTERNAL_JOB_TOKEN));

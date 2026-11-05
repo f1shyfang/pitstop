@@ -269,7 +269,7 @@ export default function DatasetWorkspace({
     <main className={styles.page}>
       <header className={styles.header}>
         <div>
-          <Link href="/studio/library">← Back to Slowlane</Link>
+          <Link href="/studio/library">← Back to Pitstop</Link>
           <p className={styles.eyebrow}>CREATIVE INTELLIGENCE</p>
           <h1>Post datasets</h1>
           <p>Turn feed recordings into reviewed creative inspiration.</p>
@@ -329,13 +329,13 @@ export default function DatasetWorkspace({
                   setError("");
                 }}
               >
-                {t === "relay" ? "Ask Relay" : t[0].toUpperCase() + t.slice(1)}
+                {t === "relay" ? "Ask Guido" : t[0].toUpperCase() + t.slice(1)}
               </button>
             ))}
           </nav>
           {corpora.map((corpus) => (
             <p key={corpus.sourceId} className={styles.notice} role="status">
-              {corpus.eligible.toLocaleString()} posts available to Relay ·{" "}
+              {corpus.eligible.toLocaleString()} posts available to Guido ·{" "}
               {corpus.indexed.toLocaleString()} indexed ·{" "}
               {corpus.imported.toLocaleString()} imported ·{" "}
               {Math.max(0, corpus.callLimit - corpus.callsUsed)} AI calls

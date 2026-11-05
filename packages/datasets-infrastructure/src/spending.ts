@@ -18,13 +18,13 @@ const unavailable = () =>
   new DatasetError(
     "AI_SPEND_REQUIRED",
     503,
-    "Relay's dollar budget or model pricing needs administrator review.",
+    "Guido's dollar budget or model pricing needs administrator review.",
   );
 const exhausted = () =>
   new DatasetError(
     "AI_SPEND_EXHAUSTED",
     429,
-    "Relay stopped before sending a paid request: not enough dollar budget remains to safely cover it.",
+    "Guido stopped before sending a paid request: not enough dollar budget remains to safely cover it.",
   );
 
 export async function spendingUsage(

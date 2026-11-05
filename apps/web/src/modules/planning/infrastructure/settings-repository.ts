@@ -227,13 +227,13 @@ export class PlanningSettingsRepository {
       if (prior?.input_hash !== digest)
         throw new PlanningError(
           "IDEMPOTENCY_CONFLICT",
-          "This Relay policy key was already used for different values.",
+          "This Guido policy key was already used for different values.",
           409,
         );
       if (prior?.result) return prior.result as RelayPolicyRow;
       throw new PlanningError(
         "VERSION_CONFLICT",
-        "The earlier Relay policy save is still being reconciled.",
+        "The earlier Guido policy save is still being reconciled.",
         409,
       );
     }
@@ -263,7 +263,7 @@ export class PlanningSettingsRepository {
       }
       throw new PlanningError(
         "VERSION_CONFLICT",
-        "Relay policy changed. Reload before saving.",
+        "Guido policy changed. Reload before saving.",
         409,
       );
     }
@@ -283,7 +283,7 @@ export class PlanningSettingsRepository {
     if (!result.rows[0])
       throw new PlanningError(
         "VERSION_CONFLICT",
-        "Relay policy changed. Reload before saving.",
+        "Guido policy changed. Reload before saving.",
         409,
       );
     await this.complete(

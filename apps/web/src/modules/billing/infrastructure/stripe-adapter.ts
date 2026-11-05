@@ -74,8 +74,7 @@ export class StripeAdapter {
       mode: "payment",
       "line_items[0][price_data][currency]": currency,
       "line_items[0][price_data][unit_amount]": input.amountMinor.toString(),
-      "line_items[0][price_data][product_data][name]":
-        "Slowlane purchase order",
+      "line_items[0][price_data][product_data][name]": "Pitstop purchase order",
       "line_items[0][quantity]": "1",
       client_reference_id: input.orderId,
       "metadata[operation_id]": input.operationId,

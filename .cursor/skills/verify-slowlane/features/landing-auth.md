@@ -11,16 +11,16 @@ Visitors can learn what Slowlane does, choose sign-in or registration, and are d
 ## How to get to it (user POV)
 
 - Open `/`; header links are `Log in` and `Get started`.
-- Hero links are `I already have an account` and `Start with Relay`.
+- Hero links are `I already have an account` and `Start with Guido`.
 - Open a saved `/home` URL while signed out.
 
 ## Driving it with Playwright
 
 Preconditions: healthy isolated instance, fresh anonymous browser context, local-development Clerk configuration and access to Clerk's frontend.
 
-- **Baseline.** `await page.goto(baseURL)`; require `page.getByRole('heading', {name:'Make room for the work that moves you forward.', exact:true})` visible. Capture before action.
+- **Baseline.** `await page.goto(baseURL)`; require `page.getByRole('heading', {name:'Every good marketing campaign needs a pitstop', exact:true})` visible. Capture before action.
 - **Each sign-in entry.** From `/`, click `page.getByRole('link', {name:'Log in', exact:true})`; repeat from `/` with `I already have an account`. Require `/sign-in` and `page.getByRole('textbox').first()` visible.
-- **Each registration entry.** From `/`, click `Get started`; repeat with `Start with Relay`. Both hrefs must be `/sign-up?redirect_url=%2Fhome%2Fnew`; require `/sign-up` and a visible auth textbox. Do not submit registration in this navigation journey.
+- **Each registration entry.** From `/`, click `Get started`; repeat with `Start with Guido`. Both hrefs must be `/sign-up?redirect_url=%2Fhome%2Fnew`; require `/sign-up` and a visible auth textbox. Do not submit registration in this navigation journey.
 - **Protected entry.** `await page.goto(baseURL + '/home')`; require `/sign-in` and a visible auth textbox.
 - **Automated proof.** `node .cursor/skills/verify-slowlane/scripts/landing.mjs "$RUN_DIR/run.json"`; require `result.json` status `passed`, action records for every entry point, and before/after screenshots plus ARIA snapshots. See SKILL.md for Playwright runtime setup.
 

@@ -110,7 +110,7 @@ describe("Support panel", () => {
     expect(screen.queryByText(/fastest|same inbox|delivered/i)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Changelog" }));
-    expect(screen.getByText("Welcome to the new Slowlane")).toBeTruthy();
+    expect(screen.getByText("Welcome to the new Pitstop")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Read what.s new/i })).toBeNull();
     const summary = screen.getByText("Read details");
     fireEvent.click(summary);
