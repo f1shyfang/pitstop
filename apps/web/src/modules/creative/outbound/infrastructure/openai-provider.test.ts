@@ -192,7 +192,7 @@ describe("outbound strict provider boundary", () => {
       "outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d",
     );
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+      "outbound-semantic-en-v8:7a5a2944bbb8b55aaa020028561a3e6a",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -717,7 +717,7 @@ it.each([undefined, "Would a checklist example be useful?"])(
       expect(sent.system).not.toContain("Product authorship claims");
       expect(sent.system).not.toContain("Preserve the exact actor");
     } else {
-      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v7");
+      expect(OUTBOUND_VALIDATOR_VERSION).toBe("outbound-semantic-en-v8");
       expect(sent.system).toContain("Product authorship claims");
       expect(sent.system).toContain("Preserve the exact actor");
       expect(sent.system).toContain(
@@ -734,6 +734,15 @@ it.each([undefined, "Would a checklist example be useful?"])(
       );
       expect(sent.system).toContain(
         "A generic reference to an example, method, details or information",
+      );
+      expect(sent.system).toContain(
+        "A prospective sender-controlled communication format or length",
+      );
+      expect(sent.system).toContain(
+        "Ordinary professional-audience wording may faithfully paraphrase or narrow a supplied role or audience",
+      );
+      expect(sent.system).toContain(
+        "Review factual premises embedded in questions independently",
       );
       expect(sent.system).not.toContain("complete product evidence");
       expect(sent.system).not.toContain("beyond exact wording stated");

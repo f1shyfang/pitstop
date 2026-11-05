@@ -4,7 +4,7 @@ export const OUTBOUND_RELEASE_IDENTITY = Object.freeze({
   generationModel: "gpt-5.4-2026-03-05",
   reviewerModel: "gpt-5.4-2026-03-05",
   generatorVersion: "outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d",
-  validatorVersion: "outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe",
+  validatorVersion: "outbound-semantic-en-v8:7a5a2944bbb8b55aaa020028561a3e6a",
   promptVersion: "outbound-grounded-en-v14",
   schemaVersion: "outbound-json-v2-exact-slots",
   settingsVersion: "outbound-bounded-no-tools-v4",

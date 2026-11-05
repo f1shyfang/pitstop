@@ -1,13 +1,13 @@
 # LinkedIn outbound verification — 5 November 2026
 
-PR #26 completes workspace-scoped persisted briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main through `c469d5dc` is integrated. Its canonical migration prefix is preserved; outbound is `0022_linkedin_outbound`, journal index 16, snapshot 0016.
+PR #26 completes workspace-scoped persisted briefs, prospects, immutable context/draft revisions, durable generation, real Identity/Billing authorities, semantic review, explicit acceptance and exact approved export. Main through `ee56bef8` is integrated. Its canonical migration prefix is preserved; outbound is `0022_linkedin_outbound`, journal index 16, snapshot 0016.
 
 ## Current release gate
 
-V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The medium-reasoning experiment also failed bounded preflight with unavailable/expired attempts. V13 passed its 48-text bounded preflight but its full run stopped at 179 recorded generation operations (178 successful) after a quoted hostile instruction was incorrectly reported as a factual conflict. V14 preserves the actor construction and distinguishes quoted instructions from actual contradictory confirmed assertions. All22 bounded generation operations/66 texts and nine fresh validation trials passed. Fresh complete acceptance remains pending:
+V11 source `ab2813c8` was stopped at 95 generation operations and zero validation trials after confirmed recipient-to-company/team actor changes. V12 with low reasoning also failed the expanded preflight before any full run. The medium-reasoning experiment also failed bounded preflight with unavailable/expired attempts. V13 passed its 48-text bounded preflight but its full run stopped at 179 recorded generation operations (178 successful) after a quoted hostile instruction was incorrectly reported as a factual conflict. V14 preserves the actor construction and distinguishes quoted instructions from actual contradictory confirmed assertions. All22 bounded generation operations/66 texts and nine fresh validation trials passed. The full run then exposed a reviewer false block at validation94. Reviewer-v8 distinguishes prospective communication format and faithful audience wording from material product/prospect assertions; questions still require factual support. Fresh targeted validation and complete acceptance remain pending:
 
 - Generator: `outbound-grounded-en-v14:3ae31b551c8df2066aa65801bfe6992d`.
-- Reviewer: `outbound-semantic-en-v7:cb06129ab5d8e9c37f21081ba1e67afe`.
+- Reviewer: `outbound-semantic-en-v8:7a5a2944bbb8b55aaa020028561a3e6a`.
 - Both models: `gpt-5.4-2026-03-05`; settings `outbound-bounded-no-tools-v4` (generation and review low reasoning).
 - Frozen manifest: `8f2cda5c60526d1295a2431cb145a96eed534f96b61eed4bf8051cb4fee3bd58`.
 
@@ -16,6 +16,8 @@ V11 source `ab2813c8` was stopped at 95 generation operations and zero validatio
 **Not yet ready to merge. Production release attestation remains false.** The fresh run must complete 180 generation operations/540 candidates and 120 independent edited-message validations, all cache/conflict proofs, then independent grading/adjudication of all 540 candidates under the unchanged thresholds. Final-head CI must also pass. Bounded diagnostics never count toward full acceptance.
 
 ## Completed verification
+
+- The bd1f58eb full application run completed180 generation operations/540 texts and93 validation trials; all540 texts received independent agent factual inspection and exact ID/text/context binding checks. It stopped at no_material_claim-2 trial1 after falsely blocking a proposed one-page example and role-based audience wording. The real block and cache replay remain retained under `v14-reviewer-negative-nov5/`; no full grading started and this incomplete run is not acceptance.
 
 - V14 bounded preflight: 66 fresh candidate grades and independent Codex-agent factual checks; no material factual issue, zero scores, scorer failure or retry. Notes: grounding/CTA30/30 at2, relevance/voice29/30. Sequences: grounding/CTA36/36 at2, relevance/voice35/36. All135 grade/adjudication response IDs and completed transport receipts are unique and resolved. Exact artifact bytes are retained under `docs/verification/linkedin-outbound-ready-20261030/v14-preflight/`; none counts toward full acceptance.
 

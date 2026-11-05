@@ -37,3 +37,4 @@ ts	phase	decision	why	evidence	result
 2026-11-05	generation-reasoning	Rejectv12lowpreflightbeforefull; isolategenerationmediumreasoningwithunchangedpromptsandboundedsettings	Reviewerlow; settingsv3; freshchecksrequired
 2026-11-05	actor-construction	Rejectmediumexperimentafterexpiredunavailableattempts; v13useslowreasoningandexplicitrecipientactorconstruction	Samebounds/criteria; freshpreflightrequired
 2026-11-05T00:29:13.255379+00:00	checkpoint-storage	Preserve interruptedbd1 outputs and harden filesystem checkpoint writes	ObservedENOSPC; no semantic/provider/threshold change	checkpoint-enospc-nov5;322 native passes	fresh full gate required
+2026-11-05T01:30:24.256746+00:00	reviewer-scope	Distinguish proposed communication format/audience from material product claims	Observed false block at no_material_claim-2; question premises still require evidence	v14-reviewer-negative-nov5; reviewer-v8 source review	fresh live validation and full gate required
