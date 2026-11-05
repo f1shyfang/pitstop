@@ -1,8 +1,17 @@
-import type { ClerkMiddlewareAuth } from "@clerk/nextjs/server";
+import { createRequire } from "node:module";
+import {
+  type ClerkMiddlewareAuth,
+  clerkMiddleware,
+} from "@clerk/nextjs/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import { config, handleProxyRequest } from "./proxy";
+
+vi.mock("@clerk/nextjs/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@clerk/nextjs/server")>();
+  return { ...actual, clerkMiddleware: vi.fn(actual.clerkMiddleware) };
+});
 
 function makeAuth(userId: string | null, sessionId: string | null) {
   const auth = Object.assign(
@@ -30,6 +39,55 @@ async function runProxy(
 }
 
 describe("Clerk proxy routing", () => {
+  it("configures middleware's own local sign-in/up destinations", () => {
+    expect(clerkMiddleware).toHaveBeenCalledWith(handleProxyRequest, {
+      signInUrl: "/sign-in",
+      signUpUrl: "/sign-up",
+    });
+  });
+  it("actual installed redirect builder uses hosted fallback only when local routes are absent", () => {
+    // Resolve the SDK's own transitive backend; this URL builder performs no IO.
+    const require = createRequire(import.meta.url);
+    const sdkRequire = createRequire(require.resolve("@clerk/nextjs/server"));
+    const { createRedirect } = sdkRequire("@clerk/backend/internal") as {
+      createRedirect: (input: {
+        publishableKey: string;
+        baseUrl: string;
+        signInUrl?: string;
+        signUpUrl?: string;
+        redirectAdapter: (url: string) => string;
+      }) => {
+        redirectToSignIn: (input?: { returnBackUrl: string }) => string;
+        redirectToSignUp: (input?: { returnBackUrl: string }) => string;
+      };
+    };
+    const baseUrl = "https://owned-app.example";
+    const input = {
+      publishableKey: `pk_test_${Buffer.from("synthetic.clerk.accounts.dev$").toString("base64")}`,
+      baseUrl,
+      redirectAdapter: (url: string) => url,
+    };
+    const fallback = new URL(createRedirect(input).redirectToSignIn());
+    expect(fallback.origin).not.toBe(baseUrl);
+    expect(fallback.pathname).toBe("/sign-in");
+    const local = createRedirect({
+      ...input,
+      signInUrl: "/sign-in",
+      signUpUrl: "/sign-up",
+    });
+    const signin = new URL(
+      local.redirectToSignIn({
+        returnBackUrl: `${baseUrl}/settings/workspaces`,
+      }),
+    );
+    expect(signin.origin).toBe(baseUrl);
+    expect(signin.pathname).toBe("/sign-in");
+    expect(signin.searchParams.get("redirect_url")).toBe(
+      `${baseUrl}/settings/workspaces`,
+    );
+    expect(new URL(local.redirectToSignUp()).origin).toBe(baseUrl);
+    expect(new URL(local.redirectToSignUp()).pathname).toBe("/sign-up");
+  });
   it.each([
     "/__clerk/npm/@clerk/clerk-js@6/dist/clerk.browser.js",
     "/__clerk/npm/@clerk/ui@1/dist/ui.browser.js",

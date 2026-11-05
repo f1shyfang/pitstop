@@ -50,7 +50,10 @@ export async function handleProxyRequest(
   await auth.protect();
 }
 
-export default clerkMiddleware(handleProxyRequest);
+export default clerkMiddleware(handleProxyRequest, {
+  signInUrl: "/sign-in",
+  signUpUrl: "/sign-up",
+});
 
 export const config = {
   matcher: [
