@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import { GeneratedOutputStorageUnknownError } from "../application/generated-output-storage";
 import {
   createGenerationRunner,
   type GenerationAccessPort,
@@ -193,6 +194,7 @@ describe("private output materializer", () => {
       { bytes: new Uint8Array([1, 2, 3]), contentType: "image/png" },
     ]);
     const events: string[] = [];
+    const persistedOutputIntent: Record<string, unknown> = {};
     const checksumSha256 = createHash("sha256")
       .update(new Uint8Array([1, 2, 3]))
       .digest("hex");
@@ -232,9 +234,11 @@ describe("private output materializer", () => {
       maxOutputBytes: 3,
       recordIntent: async (_index, value) => {
         events.push(`intent:${String(value.writeAttemptKey)}`);
+        Object.assign(persistedOutputIntent, value);
       },
       recordStored: async (_index, objectKey, objectVersion) => {
         events.push(`stored:${objectKey}:${objectVersion}`);
+        Object.assign(persistedOutputIntent, { objectKey, objectVersion });
       },
       recordQuotaState: async () => {
         throw new Error(
@@ -336,6 +340,163 @@ describe("private output materializer", () => {
     ).toBe("delete-request-1");
     expect(storage.remove).not.toHaveBeenCalled();
     expect(quota.release).not.toHaveBeenCalled();
+
+    // A replay after confirmed deletion must reuse the acknowledged identity
+    // for reconciliation and must never issue another write to recreate it.
+    vi.mocked(provider.downloadArtifact).mockClear();
+    await expect(
+      materializer.verifyAndStore({
+        workspaceId,
+        actorId: "33333333-3333-4333-8333-333333333333",
+        jobId,
+        operation: "image",
+        provider,
+        outputUrls: ["https://provider.invalid/output"],
+        outputQuotaReservationId: "quota:job",
+        outputQuotaKey: `creative:pilot-output:${jobId}`,
+        maxOutputBytes: 3,
+        existingIntents: { "0": persistedOutputIntent },
+        recordIntent: vi.fn(),
+        recordStored: vi.fn(),
+        recordQuotaState: vi.fn(),
+        terminalEvidence: {
+          append: vi.fn(),
+        },
+      }),
+    ).resolves.toMatchObject({
+      objects: [
+        expect.objectContaining({
+          objectKey: `creative/private/${workspaceId}/${jobId}/${persistedOutputIntent.writeAttemptKey}`,
+          objectVersion: "generation-version-1",
+        }),
+      ],
+    });
+    expect(generatedOutputStorage.put).toHaveBeenCalledTimes(1);
+    expect(generatedOutputStorage.delete).toHaveBeenCalledTimes(1);
+    expect(provider.downloadArtifact).not.toHaveBeenCalled();
+    expect(quota.release).not.toHaveBeenCalled();
+  });
+
+  it("holds a delayed R2 PUT after HEAD absence and refuses replay or cleanup after its late commit", async () => {
+    const { provider, probe } = setup([
+      { bytes: new Uint8Array([1, 2, 3]), contentType: "image/png" },
+    ]);
+    const artifactBytes = new Uint8Array([1, 2, 3]);
+    const checksumSha256 = createHash("sha256")
+      .update(artifactBytes)
+      .digest("hex");
+    const persistedIntent: Record<string, unknown> = {};
+    const receipts: string[] = [];
+    let objectExists = false;
+    const recordQuotaState = vi.fn();
+    let resolvePutStarted!: () => void;
+    let rejectPut!: (error: Error) => void;
+    const putStarted = new Promise<void>((resolve) => {
+      resolvePutStarted = resolve;
+    });
+    const storage = {
+      keyForAttempt: vi.fn(
+        ({ writeAttemptKey }: { writeAttemptKey: string }) =>
+          `creative/private/${workspaceId}/${jobId}/${writeAttemptKey}`,
+      ),
+      put: vi.fn(
+        () =>
+          new Promise<never>((_resolve, reject) => {
+            rejectPut = reject;
+            resolvePutStarted();
+          }),
+      ),
+      delete: vi.fn(async () => ({
+        deleted: true as const,
+        requestId: "delete",
+      })),
+    };
+    const materializer = createPrivateOutputMaterializer({
+      storage: {} as never,
+      generatedOutputStorage: storage,
+      probe,
+    });
+    const input = (
+      existingIntents?: Record<string, Record<string, unknown>>,
+    ) => ({
+      workspaceId,
+      actorId: "33333333-3333-4333-8333-333333333333",
+      jobId,
+      operation: "image" as const,
+      provider,
+      outputUrls: ["https://provider.invalid/output"],
+      outputQuotaReservationId: "quota:job",
+      outputQuotaKey: `creative:pilot-output:${jobId}`,
+      maxOutputBytes: 3,
+      ...(existingIntents ? { existingIntents } : {}),
+      recordIntent: async (_index: number, intent: Record<string, unknown>) => {
+        Object.assign(persistedIntent, intent);
+      },
+      recordStored: vi.fn(),
+      recordQuotaState,
+      terminalEvidence: {
+        append: async ({ receiptType }: { receiptType: string }) => {
+          receipts.push(receiptType);
+          return { id: `${receiptType}-receipt`, receiptHash: "d".repeat(64) };
+        },
+      },
+    });
+
+    const firstRun = materializer.verifyAndStore(input());
+    await putStarted;
+    expect(persistedIntent.writeAttemptKey).toEqual(expect.any(String));
+    expect(receipts).toEqual(["output_put_intent"]);
+
+    // An observer seeing HEAD 404 cannot conclude the pending PUT failed.
+    const observerHead = vi.fn(async () => objectExists);
+    await expect(observerHead()).resolves.toBe(false);
+    objectExists = true; // the delayed conditional PUT commits after the 404
+    rejectPut(
+      new GeneratedOutputStorageUnknownError(
+        "PUT response was lost after commit.",
+        {
+          operation: "put",
+          workspaceId,
+          jobId,
+          writeAttemptKey: String(persistedIntent.writeAttemptKey),
+          objectKey: String(persistedIntent.objectKey),
+          requestId: "late-put-request",
+        },
+      ),
+    );
+    await expect(firstRun).rejects.toBeInstanceOf(
+      GeneratedOutputStorageUnknownError,
+    );
+    expect(receipts).toEqual(["output_put_intent", "output_put_unknown"]);
+
+    // Once the late commit becomes visible, reconstruction still refuses to
+    // adopt or replay the unresolved intent. Cleanup likewise has no identity
+    // receipt and cannot delete the committed object's unknown bytes.
+    await expect(observerHead()).resolves.toBe(true);
+    await expect(
+      materializer.verifyAndStore(
+        input({ "0": { ...persistedIntent, cleanupState: "pending" } }),
+      ),
+    ).rejects.toThrow("OUTPUT_PUT_RECONCILIATION_REQUIRED");
+    const cleanupEvidence = {
+      append: vi.fn(async () => ({
+        id: "delete-receipt",
+        receiptHash: "e".repeat(64),
+      })),
+      find: vi.fn(async () => null),
+    };
+    const unresolvedCleanup = cleanupInput(
+      { "0": { ...persistedIntent, cleanupState: "pending" } },
+      { terminalEvidence: cleanupEvidence },
+    );
+    await materializer.cleanup?.(unresolvedCleanup);
+    expect(storage.put).toHaveBeenCalledTimes(1);
+    expect(storage.delete).not.toHaveBeenCalled();
+    expect(cleanupEvidence.append).not.toHaveBeenCalled();
+    expect(recordQuotaState).not.toHaveBeenCalled();
+    expect(unresolvedCleanup.recordQuotaState).not.toHaveBeenCalled();
+    expect(provider.downloadArtifact).toHaveBeenCalledTimes(1);
+    expect(receipts).toEqual(["output_put_intent", "output_put_unknown"]);
   });
 
   it("persists a deterministic intent before immutable storage and records the stored version", async () => {

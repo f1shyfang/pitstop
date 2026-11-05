@@ -43,7 +43,6 @@ import { createPostgresGenerationAccess } from "./generation-access";
 import { createGenerationBillingAdapter } from "./generation-billing-adapter";
 import { createGenerationTerminalRuntime } from "./generation-terminal-runtime";
 import { createConfiguredMediaProbe } from "./media/configured-media-probe";
-import { createS3GeneratedOutputStorageFromEnv } from "./media/generated-output-storage";
 import {
   createCreativeMediaQuotaEvidencePort,
   verifyCreativeMediaRecoveryScope,
@@ -51,19 +50,20 @@ import {
 import { createCreativeMediaRuntime } from "./media/media-runtime";
 import { createCreativeMediaQuotaTerminalReconciler } from "./media/media-storage-quota-facade";
 import type { MediaQuotaTerminalReconciler } from "./media/postgres-media-recovery-repository";
+import { createR2GeneratedOutputStorageFromEnv } from "./media/r2-generated-output-storage";
+import { createR2PrivateMediaStorageFromEnv } from "./media/r2-private-storage";
 import { createRequestMediaQuota } from "./media/request-media-quota";
-import { createS3PrivateMediaStorageFromEnv } from "./media/s3-private-storage";
 import { createPrivateOutputMaterializer } from "./output-materializer";
 import { postgresAnnotationRepository } from "./postgres-annotation-repository";
 import { createPostgresCreativeRepository } from "./postgres-creative-repository";
 import { createPostgresGenerationRepository } from "./postgres-generation-repository";
 import { postgresScriptRepository } from "./postgres-script-repository";
-import {
-  PINNED_BRAND_REFERENCE_MODEL_KEY,
-  PINNED_BRAND_REFERENCE_MODEL_VERSION,
-} from "./providers/brand-image-reference";
 import type { GenerationProvider } from "./providers/contracts";
-import { createReplicateProviderFromEnv } from "./providers/replicate-provider";
+import {
+  OPENAI_BRAND_IMAGE_MODEL_KEY,
+  OPENAI_BRAND_IMAGE_MODEL_VERSION,
+} from "./providers/openai-brand-image-reference";
+import { createOpenAIProviderFromEnv } from "./providers/openai-provider";
 import { sharedCreativeIdentity } from "./shared-identity";
 
 export type CreativeRuntime = {
@@ -177,10 +177,10 @@ export function getCreativeRuntime() {
   if (!process.env.DATABASE_URL) return undefined;
   try {
     const sql = createAppCreativeSql();
-    const replicate = createReplicateProviderFromEnv();
+    const openAI = createOpenAIProviderFromEnv();
     const privateStorage = (() => {
       try {
-        return createS3PrivateMediaStorageFromEnv();
+        return createR2PrivateMediaStorageFromEnv();
       } catch {
         return null;
       }
@@ -203,7 +203,7 @@ export function getCreativeRuntime() {
     const mediaBilling = terminalRuntime.billing;
     const generatedOutputStorage = (() => {
       try {
-        return createS3GeneratedOutputStorageFromEnv();
+        return createR2GeneratedOutputStorageFromEnv();
       } catch {
         return null;
       }
@@ -261,16 +261,16 @@ export function getCreativeRuntime() {
       const operation =
         input.operation === "persona_base" ? "image" : input.operation;
       const supported =
-        input.model === PINNED_BRAND_REFERENCE_MODEL_KEY &&
+        input.model === OPENAI_BRAND_IMAGE_MODEL_KEY &&
         operation === "image" &&
-        replicate
+        openAI
           .capabilities()
           .some(
             (capability) =>
               capability.model === input.model &&
               capability.operation === operation,
           );
-      return supported && terminalConfigured ? replicate : null;
+      return supported && terminalConfigured ? openAI : null;
     };
     activeRuntime = createCreativeRuntime({
       identity: sharedCreativeIdentity,
@@ -283,22 +283,22 @@ export function getCreativeRuntime() {
             input.operation === "persona_base" ? "image" : input.operation;
           const boundedImage =
             operation === "image" &&
-            input.model === PINNED_BRAND_REFERENCE_MODEL_KEY &&
+            input.model === OPENAI_BRAND_IMAGE_MODEL_KEY &&
             input.formatKey === "ai" &&
             input.modeKey === "ai:image";
-          const providerAvailable = replicate
+          const providerAvailable = openAI
             .capabilities()
             .some(
               (capability) =>
                 capability.operation === "image" &&
-                capability.model === PINNED_BRAND_REFERENCE_MODEL_KEY,
+                capability.model === OPENAI_BRAND_IMAGE_MODEL_KEY,
             );
           const enabled =
             boundedImage && providerAvailable && terminalConfigured;
           return {
             enabled,
             version: boundedImage
-              ? PINNED_BRAND_REFERENCE_MODEL_VERSION
+              ? OPENAI_BRAND_IMAGE_MODEL_VERSION
               : "unavailable",
             ...(enabled
               ? {}
@@ -310,11 +310,11 @@ export function getCreativeRuntime() {
           };
         },
         async list() {
-          const models = replicate
+          const models = openAI
             .capabilities()
             .filter(
               (capability) =>
-                capability.model === PINNED_BRAND_REFERENCE_MODEL_KEY &&
+                capability.model === OPENAI_BRAND_IMAGE_MODEL_KEY &&
                 capability.operation === "image",
             )
             .map((capability) => ({
@@ -353,7 +353,7 @@ export function getCreativeRuntime() {
                           : "This generation format is unavailable.",
                     }),
                 models: supportedModels,
-                options: available ? ["aspectRatio", "seed"] : [],
+                options: [],
               };
             });
           });

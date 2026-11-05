@@ -1,6 +1,6 @@
 import "server-only";
 import { createDistributionMediaPort } from "./distribution-media";
-import { createS3PrivateMediaStorageFromEnv } from "./media/s3-private-storage";
+import { createR2PrivateMediaStorageFromEnv } from "./media/r2-private-storage";
 
 /** Versioned Creative policy: all verified generation outputs disclose synthetic media. */
 export const distributionDisclosurePolicy = {
@@ -9,7 +9,7 @@ export const distributionDisclosurePolicy = {
 } as const;
 
 export function createPublishingMediaPort() {
-  const storage = createS3PrivateMediaStorageFromEnv();
+  const storage = createR2PrivateMediaStorageFromEnv();
   if (!storage) return null;
   return createDistributionMediaPort({
     storage,
