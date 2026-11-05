@@ -24,7 +24,7 @@ R2 reads validate signed scope, metadata and actual body hash. Cleanup checks th
 
 Unknown submission/PUT outcomes retain their original commitments. The runner does not automatically resubmit a potentially completed side effect. This slice supplies fenced receipt and settlement infrastructure, not an administrative reconciliation UI or blanket permission to manufacture receipts. Operators must have the existing approved uncertainty procedure before enabling the provider gate.
 
-The existing development OpenAI key was reused for one bounded image edit. The user separately authorized one UUID-scoped R2 object test with existing credentials: PUT, readback and exact deletion completed, and cleanup was confirmed. No production database, existing objects or production configuration were changed. Native PostgreSQL tests separately verify settlement and provider identity. Standalone provider/storage results do not establish complete browser-to-provider acceptance; see the current verification report for the decoder result and remaining deployment gates.
+The existing development OpenAI key was reused for one bounded image edit. The user separately authorized one UUID-scoped R2 object test with existing credentials: PUT, readback and exact deletion completed, and cleanup was confirmed. No production database, existing objects or production configuration were changed. Native PostgreSQL tests separately verify settlement and provider identity. Standalone provider/storage results do not establish complete browser-to-provider acceptance; see the [current verification report](../../../verification/2026-11-05-brand-openai-r2-verification.md) for the decoder result and remaining deployment gates.
 
 ## Deployment order
 

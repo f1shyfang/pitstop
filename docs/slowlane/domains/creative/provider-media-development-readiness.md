@@ -33,4 +33,4 @@ The decoder CLI smoke uses fresh deny-all clones and clearly distinguishes local
 
 The `slowlane/dev_personal` Doppler config has the existing OpenAI key. Creative R2 and decoder development settings were absent when checked on 5 November 2026. Production R2 credentials were not copied into development. The prior AWS and Replicate sign-in attempts were canceled under the project's provider constraint. The exposed Doppler CLI credential was rolled; the replacement works and the previous credential is rejected.
 
-Each acceptance claim belongs in a retained verification report: provider response, decoded bytes, storage lifecycle, application settlement and browser persistence are separate checks.
+A clean development decoder snapshot was subsequently provisioned and verified. The [current verification report](../../../verification/2026-11-05-brand-openai-r2-verification.md) records its identity, actual OpenAI/R2/decoder results, latest-base browser proof and remaining activation boundaries. Provider response, decoded bytes, storage lifecycle, application settlement and browser persistence remain separate checks.
