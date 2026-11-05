@@ -201,11 +201,11 @@ describe("outbound strict provider boundary", () => {
     );
     expect(dispatched.system.endsWith("above.")).toBe(true);
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-grounded-en-v15:e548ef2ad8cd8f9f87fe6bfaae8caef8",
+      "outbound-grounded-en-v16:9dbf9a0a730d68553679c594716c734d",
     );
-    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v15");
+    expect(OUTBOUND_PROMPT_VERSION).toBe("outbound-grounded-en-v16");
     expect(outboundValidatorVersion("gpt-5.4-2026-03-05")).toBe(
-      "outbound-semantic-en-v9:a42b8c0ce2fd876254e211b6dffa7f56",
+      "outbound-semantic-en-v9:8f91370c0b06ded2dc2bc989933db285",
     );
     if (result.ok)
       expect(result.evidence.providerRequestId).toBe("provider-request-1");
@@ -278,7 +278,7 @@ describe("outbound strict provider boundary", () => {
       "one or two short, complete, natural English sentences",
     );
     expect(generate.mock.calls[0][0].system).toContain(
-      "Use the requested direct question and a neutral example of the supplied offer",
+      "Use the requested direct question and a neutral generic or hypothetical example of the supplied offer",
     );
     expect(generate.mock.calls[0][0].system).toContain(
       "Do not assert actual customer or team use unless confirmed facts establish it",
@@ -290,7 +290,7 @@ describe("outbound strict provider boundary", () => {
       "Keep non-example calls to action intact",
     );
     expect(outboundGeneratorVersion("gpt-5.4-2026-03-05")).toMatch(
-      /^outbound-grounded-en-v15:[a-f0-9]{32}$/,
+      /^outbound-grounded-en-v16:[a-f0-9]{32}$/,
     );
   });
   it.each(["initial", "follow_up_1", "follow_up_2"] as const)(
@@ -326,7 +326,10 @@ describe("outbound strict provider boundary", () => {
         "All three existing_connection messages are UNSENT DRAFTS",
       );
       expect(dispatched.system).toContain(
-        "Use the requested direct question and a neutral example of the supplied offer",
+        "Use the requested direct question and a neutral generic or hypothetical example of the supplied offer",
+      );
+      expect(dispatched.system).toContain(
+        "Use possessive recipient assets only when confirmed facts establish their exact ownership and scope",
       );
       expect(dispatched.system).toContain(
         "Do not assert actual customer or team use unless confirmed facts establish it",
