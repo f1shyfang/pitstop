@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { Sandbox } from "@vercel/sandbox";
-import { policyId } from "../src/modules/creative/infrastructure/media/decoded-media-policy-id.json" with {
+import decoderPolicy from "../src/modules/creative/infrastructure/media/decoded-media-policy-id.json" with {
   type: "json",
 };
+
+const { policyId } = decoderPolicy;
 
 const snapshotId = process.env.CREATIVE_MEDIA_DECODER_SNAPSHOT_ID;
 if (!/^[A-Za-z0-9_-]{8,160}$/.test(snapshotId ?? ""))
