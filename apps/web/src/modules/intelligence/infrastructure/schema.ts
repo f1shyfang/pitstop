@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { identityWorkspaces } from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
+import { intelligenceAudienceOpportunities } from "./audience-opportunity-schema";
 
 const tenantId = () =>
   uuid("workspace_id")
@@ -545,6 +546,11 @@ export const intelligenceInvalidationOutbox = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: tenantId(),
     generation: integer("generation").notNull(),
+    eventProtocol: varchar("event_protocol", { length: 24 })
+      .default("research_use_v1")
+      .notNull(),
+    audienceId: uuid("audience_id"),
+    opportunityId: uuid("opportunity_id"),
     eventType: varchar("event_type", { length: 16 }).notNull(),
     evidenceId: uuid("evidence_id"),
     insightId: uuid("insight_id"),
@@ -557,6 +563,31 @@ export const intelligenceInvalidationOutbox = pgTable(
     createdAt: created(),
   },
   (t) => [
+    uniqueIndex("intelligence_outbox_tenant_event_uq").on(t.workspaceId, t.id),
+    check(
+      "intelligence_outbox_protocol_ck",
+      sql`${t.eventProtocol} IN ('legacy','research_use_v1')`,
+    ),
+    check(
+      "intelligence_outbox_v1_locator_ck",
+      sql`${t.eventProtocol}='legacy' OR (num_nonnulls(${t.evidenceId},${t.insightId},${t.audienceId},${t.opportunityId})=1 AND ((${t.eventType} IN ('corrected','redacted') AND (${t.evidenceId} IS NOT NULL OR ${t.insightId} IS NOT NULL)) OR (${t.eventType}='invalidated' AND (${t.insightId} IS NOT NULL OR ${t.audienceId} IS NOT NULL OR ${t.opportunityId} IS NOT NULL))))`,
+    ),
+    foreignKey({
+      name: "intelligence_outbox_audience_fk",
+      columns: [t.workspaceId, t.audienceId],
+      foreignColumns: [
+        intelligenceAudiences.workspaceId,
+        intelligenceAudiences.id,
+      ],
+    }),
+    foreignKey({
+      name: "intelligence_outbox_opportunity_fk",
+      columns: [t.workspaceId, t.opportunityId],
+      foreignColumns: [
+        intelligenceAudienceOpportunities.workspaceId,
+        intelligenceAudienceOpportunities.id,
+      ],
+    }),
     index("intelligence_outbox_pending_idx")
       .on(t.createdAt)
       .where(sql`${t.acknowledgedAt} is null`),
@@ -578,7 +609,7 @@ export const intelligenceInvalidationOutbox = pgTable(
     }),
     check(
       "intelligence_outbox_event_ck",
-      sql`${t.eventType} in ('corrected','redacted')`,
+      sql`${t.eventType} in ('corrected','redacted','invalidated')`,
     ),
     check(
       "intelligence_outbox_ack_receipt_ck",
@@ -603,4 +634,5 @@ export const intelligenceInvalidationOutbox = pgTable(
   ],
 );
 
+export * from "./audience-opportunity-schema";
 export * from "./pilot-research-schema";

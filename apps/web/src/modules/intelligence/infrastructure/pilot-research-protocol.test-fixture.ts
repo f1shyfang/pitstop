@@ -64,7 +64,7 @@ registerAuditActions("intelligence", {
 /** Test-only canonical fixture. Imports never connect to PostgreSQL. */
 export async function openResearchFixture(
   databaseUrl: string,
-  prefixLength = 18,
+  prefixLength = 19,
 ) {
   const target = new URL(databaseUrl);
   if (
@@ -139,7 +139,7 @@ export async function openResearchFixture(
     migrationFolders.push(folder);
     mkdirSync(`${folder}/meta`);
     const journal = readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8");
-    assert.equal(JSON.parse(journal).entries.length, 18);
+    assert.equal(JSON.parse(journal).entries.length, 19);
     const selected = {
       ...JSON.parse(journal),
       entries: JSON.parse(journal).entries.slice(0, prefixLength),
