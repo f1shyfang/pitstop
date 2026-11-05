@@ -30,6 +30,12 @@ import {
   recordPilotOwnerEnrollmentIntentInTransaction,
   verifyPilotOwnerEnrollmentInTransaction,
 } from "@/modules/identity/application/pilot-enrollment";
+import {
+  PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION,
+  PILOT_COMPETITOR_RECOVERY_POLICY_VERSION,
+  recordPilotCompetitorRecoveryIntentInTransaction,
+  verifyPilotCompetitorRecoveryInTransaction,
+} from "@/modules/identity/application/pilot-recovery";
 import { runInvitationDeliveriesWithDb } from "@/modules/identity/application/run-deliveries";
 import { listMembersWithDb } from "@/modules/identity/application/workspaces";
 import { decodeCursor, encodeCursor } from "@/modules/identity/domain/cursor";
@@ -778,5 +784,96 @@ describe("identity migrations on PGlite", () => {
         delete process.env.INVITATION_ACTIVE_KEY_ID;
       else process.env.INVITATION_ACTIVE_KEY_ID = previous.activeKey;
     }
+  });
+
+  it("records and verifies the exact permanent competitor recovery intent", async () => {
+    const recoveryWorkspace = "20000000-0000-4000-8000-000000000099";
+    const operationId = "40000000-0000-4000-8000-000000000099";
+    const grantId = "50000000-0000-4000-8000-000000000099";
+    await database.transaction(async (fixtureTx) => {
+      await fixtureTx.query(
+        "insert into identity_workspaces (id,name,owner_user_id) values ($1,'Recovery workspace',$2)",
+        [recoveryWorkspace, owner],
+      );
+      await fixtureTx.query(
+        "insert into identity_memberships (workspace_id,user_id) values ($1,$2)",
+        [recoveryWorkspace, owner],
+      );
+    });
+    const identity = {
+      actorUserId: owner,
+      operationId,
+      workspaceId: recoveryWorkspace,
+      grantId,
+      policyVersion: PILOT_COMPETITOR_RECOVERY_POLICY_VERSION,
+      policyHash: PILOT_POLICY_HASH,
+      disclosureVersion: PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION,
+    } as const;
+
+    await applicationDb.transaction(async (tx) => {
+      await expect(
+        recordPilotCompetitorRecoveryIntentInTransaction(
+          tx,
+          ownerActor,
+          identity,
+        ),
+      ).resolves.toBe("recorded");
+      await expect(
+        recordPilotCompetitorRecoveryIntentInTransaction(
+          tx,
+          ownerActor,
+          identity,
+        ),
+      ).resolves.toBe("reused");
+      await expect(
+        verifyPilotCompetitorRecoveryInTransaction(tx, identity),
+      ).resolves.toBe(true);
+      for (const changed of [
+        { ...identity, grantId: "50000000-0000-4000-8000-000000000098" },
+        { ...identity, workspaceId: workspace },
+        { ...identity, policyHash: "f".repeat(64) },
+        {
+          ...identity,
+          disclosureVersion:
+            "other-disclosure" as typeof identity.disclosureVersion,
+        },
+      ]) {
+        await expect(
+          verifyPilotCompetitorRecoveryInTransaction(tx, changed),
+        ).resolves.toBe(false);
+        await expect(
+          recordPilotCompetitorRecoveryIntentInTransaction(
+            tx,
+            ownerActor,
+            changed,
+          ),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
+      }
+    });
+
+    await expect(
+      database.query(
+        "select count(*)::int as count from identity_audit_events where workspace_id=$1 and action='identity.workspace.pilot_competitor_recovered'",
+        [recoveryWorkspace],
+      ),
+    ).resolves.toMatchObject({ rows: [{ count: 1 }] });
+    await expect(
+      database.query(
+        "update identity_operations set payload_hash=$3 where actor_user_id=$1 and operation_id=$2",
+        [owner, operationId, "f".repeat(64)],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      database.query(
+        "update identity_operations set result_workspace_id=$3 where actor_user_id=$1 and operation_id=$2",
+        [owner, operationId, workspace],
+      ),
+    ).rejects.toThrow();
+    await expect(
+      database.query(
+        "delete from identity_operations where actor_user_id=$1 and operation_id=$2",
+        [owner, operationId],
+      ),
+    ).rejects.toThrow();
   });
 });

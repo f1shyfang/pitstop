@@ -81,7 +81,7 @@ suite("outbound candidate on isolated native PostgreSQL (required stage gate)", 
       await readFile(new URL("meta/_journal.json", migrations), "utf8"),
     ) as { entries: { tag: string }[] };
     const names = journal.entries
-      .filter((entry) => entry.tag !== "0022_linkedin_outbound")
+      .filter((entry) => entry.tag !== "0023_linkedin_outbound")
       .map((entry) => `${entry.tag}.sql`);
     expect(names).toContain("0013_brand_demo_refresh_admission.sql");
     for (const name of names)
@@ -92,7 +92,7 @@ suite("outbound candidate on isolated native PostgreSQL (required stage gate)", 
       await fixtureTx`insert into identity_memberships (workspace_id,user_id) values (${workspaceOne},${ownerId}), (${workspaceOne},${memberId}), (${workspaceTwo},${memberId})`;
     });
     await migrate(
-      await readFile(new URL("0022_linkedin_outbound.sql", migrations), "utf8"),
+      await readFile(new URL("0023_linkedin_outbound.sql", migrations), "utf8"),
     );
     const schema = { ...sharedSchema, ...outboundSchema };
     app = drizzle(client, { schema }) as AppDb;

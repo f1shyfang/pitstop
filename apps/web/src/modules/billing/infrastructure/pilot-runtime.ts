@@ -2,6 +2,7 @@ import "server-only";
 import type { WorkspaceContext } from "@/lib/auth/workspace";
 import { type AppTx, getDb } from "@/lib/db";
 import type {
+  PilotCompetitorRecoverySource,
   PilotFirstOwnerCapacityPorts,
   PilotOpeningCollectorRegistry,
   PilotOwnerCapacityRegistry,
@@ -13,6 +14,7 @@ import {
   grantPilotWorkspaceInTransaction,
   readPilotDecisionInTransaction,
   readPilotUsageInTransaction,
+  recoverPilotCompetitorCapacityInTransaction,
   reservePilotActionInTransaction,
   settlePilotActionInTransaction,
   unboundVerifier,
@@ -24,6 +26,7 @@ export function createPilotRuntime(
   collectors: Partial<PilotOpeningCollectorRegistry> = {},
   ownerCapacity: PilotOwnerCapacityRegistry = {},
   storageQuota?: BillingPilotStorageQuota,
+  competitorRecoverySource?: PilotCompetitorRecoverySource,
 ): PilotPorts {
   return {
     getPilotAccessInTransaction(tx, context) {
@@ -43,6 +46,16 @@ export function createPilotRuntime(
         collectors,
         ownerCapacity,
         storageQuota,
+      );
+    },
+    recoverPilotCompetitorCapacityInTransaction(tx, owner, command) {
+      if (!competitorRecoverySource)
+        return unboundVerifier("competitor recovery");
+      return recoverPilotCompetitorCapacityInTransaction(
+        tx,
+        owner,
+        command,
+        competitorRecoverySource,
       );
     },
     reservePilotActionInTransaction(tx, context, command) {

@@ -117,8 +117,15 @@
     {
       "idx": 16,
       "version": "7",
-      "when": 1793836982057,
-      "tag": "0022_linkedin_outbound",
+      "when": 1793816605054,
+      "tag": "0022_pilot_competitor_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793842928012,
+      "tag": "0023_linkedin_outbound",
       "breakpoints": true
     }
   ]
