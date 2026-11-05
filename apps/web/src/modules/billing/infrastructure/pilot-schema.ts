@@ -13,6 +13,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -24,6 +25,7 @@ import {
 } from "@/modules/creative/infrastructure/schema";
 import {
   identityAuditEvents,
+  identityOperations,
   identityWorkspaces,
 } from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
@@ -449,6 +451,7 @@ export const billingPilotOpeningHeaders = pgTable(
     inventoryHash: varchar("inventory_hash", { length: 64 }).notNull(),
     provenance: jsonb("provenance").notNull(),
     auditId: uuid("audit_id").notNull(),
+    recoveryOperationId: uuid("recovery_operation_id"),
     creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
       .notNull()
       .default(sql`txid_current()`),
@@ -479,6 +482,14 @@ export const billingPilotOpeningHeaders = pgTable(
       foreignColumns: [identityAuditEvents.id],
       name: "billing_pilot_opening_headers_audit_id_fkey",
     }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.issuerActorId, t.recoveryOperationId],
+      foreignColumns: [
+        identityOperations.actorUserId,
+        identityOperations.operationId,
+      ],
+      name: "billing_pilot_opening_headers_recovery_operation_fk",
+    }).onDelete("restrict"),
     unique("billing_pilot_opening_headers_grant_sequence_unique").on(
       t.grantId,
       t.sequence,
@@ -495,6 +506,12 @@ export const billingPilotOpeningHeaders = pgTable(
       t.sequence,
     ),
     unique("billing_pilot_opening_headers_audit_unique").on(t.auditId),
+    uniqueIndex("billing_pilot_opening_headers_recovery_operation_unique")
+      .on(t.issuerActorId, t.recoveryOperationId)
+      .where(sql`${t.recoveryOperationId} IS NOT NULL`),
+    uniqueIndex("billing_pilot_opening_headers_recovery_grant_unique")
+      .on(t.grantId)
+      .where(sql`${t.recoveryOperationId} IS NOT NULL`),
     check(
       "billing_pilot_opening_headers_sequence_check",
       sql`${t.sequence} BETWEEN 1 AND 9000000000000000`,

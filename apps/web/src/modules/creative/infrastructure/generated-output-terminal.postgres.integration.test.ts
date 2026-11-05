@@ -11,6 +11,8 @@ import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
 import type { AppDb, AppTx } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { getPilotStorageComposition } from "@/lib/pilot-storage-composition";
+import type { PilotCompetitorRecoveryResult } from "@/modules/billing/application/pilot-ports";
 import { beginPilotEnrollmentInTransaction } from "@/modules/billing/application/pilot-service";
 import {
   PILOT_POLICY_HASH,
@@ -25,6 +27,7 @@ import {
   PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
   recordPilotOwnerEnrollmentIntentInTransaction,
 } from "@/modules/identity/application/pilot-enrollment";
+import { PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION } from "@/modules/identity/application/pilot-recovery";
 import { userId, workspaceId } from "@/modules/identity/domain/ids";
 import {
   createGenerationRunner,
@@ -168,7 +171,9 @@ describe.skipIf(!target)(
       }
     });
 
-    async function fixture() {
+    async function fixture(
+      options: { recoverCompetitors?: boolean | "after-commit-revoked" } = {},
+    ) {
       if (!client || !bound.database)
         throw new Error("Owned native database is missing");
       const connection = client;
@@ -212,8 +217,30 @@ describe.skipIf(!target)(
           { "storage.bytes": createCreativePilotStorageOpeningCollector() },
         );
       });
-      // The approved catalog, paid subscription and 7-unit price below are
-      // synthetic producer baselines, not production pricing or policy approval.
+      let recovery: PilotCompetitorRecoveryResult | undefined;
+      const recover = async () => {
+        const competitorId = randomUUID();
+        await connection`INSERT INTO intelligence_competitors(id,workspace_id,name,version) VALUES(${competitorId},${id},'Pre-existing terminal compatibility competitor',1)`;
+        recovery = await database.transaction(async (tx) => {
+          const context = await requireWorkspaceInTransaction(
+            tx as unknown as AppTx,
+            actor,
+            id,
+            "owner",
+          );
+          return getPilotStorageComposition().pilot.recoverPilotCompetitorCapacityInTransaction(
+            tx as unknown as AppTx,
+            context,
+            {
+              operationId: randomUUID(),
+              disclosureVersion: PILOT_COMPETITOR_RECOVERY_DISCLOSURE_VERSION,
+            },
+          );
+        });
+      };
+      if (options.recoverCompetitors === true) await recover();
+      // Historical commercial compatibility only: these synthetic paid baselines
+      // do not establish free-pilot admission or production pricing approval.
       const accountId = randomUUID();
       const catalog = `terminal-test-${randomUUID()}`;
       await connection`INSERT INTO billing_accounts(id,owner_actor_id) VALUES(${accountId},${actor.userId})`;
@@ -320,6 +347,20 @@ describe.skipIf(!target)(
         leaseToken,
       });
       if (!job) throw new Error("Current native claim is missing");
+      if (options.recoverCompetitors === "after-commit-revoked") {
+        const [before] = await connection`
+          SELECT a.grant_id::text,u.held::text,u.opening_meter_sequence::text
+          FROM billing_pilot_generated_output_allocations a
+          JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+          WHERE a.job_id=${job.id}`;
+        expect(before).toMatchObject({
+          held: "10485760",
+          opening_meter_sequence: "1",
+        });
+        await recover();
+        expect(recovery?.receipt.grantId).toBe(before?.grant_id);
+        await connection`UPDATE billing_pilot_grants SET state='revoked',revoked_at=now() WHERE id=${before?.grant_id}`;
+      }
       return {
         connection,
         database,
@@ -332,6 +373,7 @@ describe.skipIf(!target)(
         work,
         leaseToken,
         job,
+        recovery,
       };
     }
 
@@ -1315,132 +1357,195 @@ describe.skipIf(!target)(
       });
     });
 
-    it("captures one verified object, then releases only its exact deleted storage version while retaining captured original credits", async () => {
-      const f = await fixture();
-      await appendSuccessfulProviderEvidence(f);
-      const attemptKey = `capture-put-${f.job.id}`;
-      const assetId = randomUUID();
-      const objectKey = `generated/${f.id}/${f.job.id}/${assetId}`;
-      const objectVersion = `version-${randomUUID()}`;
-      const checksumSha256 = "b".repeat(64);
-      const byteSize = 128;
-      const intent = await appendReceipt(f, {
-        workspaceId: f.id,
-        jobId: f.job.id,
-        leaseToken: f.leaseToken,
-        claimFence: f.job.claimFence,
-        receiptType: "output_put_intent",
-        attemptKey,
-        objectKey,
-        payload: {
+    it.each([false, true, "after-commit-revoked"] as const)(
+      "captures one verified object, then releases its exact deleted storage version (competitor recovery=%s)",
+      async (recoverCompetitors) => {
+        const f = await fixture({ recoverCompetitors });
+        if (recoverCompetitors) {
+          if (!f.recovery)
+            throw new Error("Competitor recovery fixture missing");
+          expect(f.recovery).toMatchObject({
+            delivery: "accepted",
+            receipt: {
+              workspaceId: f.id,
+              activeCompetitors: "1",
+              archivedCompetitors: "0",
+            },
+          });
+        }
+        const recoveryGrantId = f.recovery?.receipt.grantId;
+        const openingLineage = async () =>
+          f.connection<
+            {
+              grant_id: string;
+              header_count: number;
+              recovery_header_id: string | null;
+              generated_output_grant_id: string;
+              competitor_opening_sequence: string;
+              competitor_used: string | null;
+              storage_opening_sequence: string;
+              storage_used: string;
+              storage_held: string;
+            }[]
+          >`
+          SELECT g.id::text AS grant_id,
+            (SELECT count(*)::int FROM billing_pilot_opening_headers h WHERE h.workspace_id=${f.id}) AS header_count,
+            (SELECT h.id::text FROM billing_pilot_opening_headers h WHERE h.workspace_id=${f.id} AND h.recovery_operation_id IS NOT NULL) AS recovery_header_id,
+            (SELECT a.grant_id::text FROM billing_pilot_generated_output_allocations a WHERE a.job_id=${f.job.id}) AS generated_output_grant_id,
+            (SELECT u.opening_meter_sequence::text FROM billing_pilot_usage u WHERE u.grant_id=g.id AND u.meter='intelligence.competitors') AS competitor_opening_sequence,
+            (SELECT u.used::text FROM billing_pilot_usage u WHERE u.grant_id=g.id AND u.meter='intelligence.competitors') AS competitor_used,
+            (SELECT u.opening_meter_sequence::text FROM billing_pilot_usage u WHERE u.grant_id=g.id AND u.meter='storage.bytes') AS storage_opening_sequence,
+            (SELECT u.used::text FROM billing_pilot_usage u WHERE u.grant_id=g.id AND u.meter='storage.bytes') AS storage_used,
+            (SELECT u.held::text FROM billing_pilot_usage u WHERE u.grant_id=g.id AND u.meter='storage.bytes') AS storage_held
+          FROM billing_pilot_grants g WHERE g.workspace_id=${f.id}
+        `;
+        const beforeTerminal = await openingLineage();
+        expect(beforeTerminal).toEqual([
+          {
+            grant_id: recoveryGrantId ?? beforeTerminal[0]?.grant_id,
+            header_count: recoverCompetitors ? 2 : 1,
+            recovery_header_id: f.recovery?.receipt.evidenceId ?? null,
+            generated_output_grant_id:
+              recoveryGrantId ?? beforeTerminal[0]?.grant_id,
+            competitor_opening_sequence: recoverCompetitors ? "2" : "1",
+            competitor_used: recoverCompetitors ? "1" : null,
+            storage_opening_sequence: "1",
+            storage_used: "0",
+            storage_held: "10485760",
+          },
+        ]);
+        await appendSuccessfulProviderEvidence(f);
+        const attemptKey = `capture-put-${f.job.id}`;
+        const assetId = randomUUID();
+        const objectKey = `generated/${f.id}/${f.job.id}/${assetId}`;
+        const objectVersion = `version-${randomUUID()}`;
+        const checksumSha256 = "b".repeat(64);
+        const byteSize = 128;
+        const intent = await appendReceipt(f, {
           workspaceId: f.id,
           jobId: f.job.id,
-          actorId: f.actor.userId,
-          inputHash: f.job.inputHash,
-          operation: f.job.operation,
-          writeAttemptKey: attemptKey,
-          assetId,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+          receiptType: "output_put_intent",
+          attemptKey,
           objectKey,
-          checksumSha256,
-          byteSize,
-        },
-      });
-      await appendReceipt(f, {
-        workspaceId: f.id,
-        jobId: f.job.id,
-        leaseToken: f.leaseToken,
-        claimFence: f.job.claimFence,
-        receiptType: "output_put_confirmed",
-        attemptKey,
-        objectKey,
-        objectVersion,
-        payload: jobReceiptPayload(f, {
-          intentReceiptId: intent.id,
-          writeAttemptKey: attemptKey,
+          payload: {
+            workspaceId: f.id,
+            jobId: f.job.id,
+            actorId: f.actor.userId,
+            inputHash: f.job.inputHash,
+            operation: f.job.operation,
+            writeAttemptKey: attemptKey,
+            assetId,
+            objectKey,
+            checksumSha256,
+            byteSize,
+          },
+        });
+        await appendReceipt(f, {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+          receiptType: "output_put_confirmed",
+          attemptKey,
+          objectKey,
+          objectVersion,
+          payload: jobReceiptPayload(f, {
+            intentReceiptId: intent.id,
+            writeAttemptKey: attemptKey,
+            assetId,
+            checksumSha256,
+            byteSize,
+          }),
+        });
+        const reservationId = f.job.outputQuotaReservationId;
+        if (!reservationId)
+          throw new Error("Generated-output reservation is missing");
+        const manifestObject = {
           assetId,
+          reservationId,
+          sourceJobId: f.job.id,
+          objectKey,
+          objectVersion,
+          mime: "image/png",
           checksumSha256,
           byteSize,
-        }),
-      });
-      const reservationId = f.job.outputQuotaReservationId;
-      if (!reservationId)
-        throw new Error("Generated-output reservation is missing");
-      const manifestObject = {
-        assetId,
-        reservationId,
-        sourceJobId: f.job.id,
-        objectKey,
-        objectVersion,
-        mime: "image/png",
-        checksumSha256,
-        byteSize,
-        width: 16,
-        height: 16,
-      };
-      await f.repository.markVerifiedAndQueueCapture({
-        jobId: f.job.id,
-        leaseToken: f.leaseToken,
-        manifest: { objects: [manifestObject] },
-      });
-      await f.terminal.settlement.capture({
-        job: f.job,
-        leaseToken: f.leaseToken,
-        claimFence: f.job.claimFence,
-      });
+          width: 16,
+          height: 16,
+        };
+        await f.repository.markVerifiedAndQueueCapture({
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          manifest: { objects: [manifestObject] },
+        });
+        await f.terminal.settlement.capture({
+          job: f.job,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+        });
+        const afterCapture = await openingLineage();
+        expect(afterCapture).toEqual([
+          {
+            ...beforeTerminal[0]!,
+            storage_used: "128",
+            storage_held: "0",
+          },
+        ]);
 
-      const tamperedKey = `${objectKey}/tampered`;
-      await expect(
-        f.connection.begin(async (tx) => {
-          await tx`UPDATE creative_media SET object_key=${tamperedKey}
+        const tamperedKey = `${objectKey}/tampered`;
+        await expect(
+          f.connection.begin(async (tx) => {
+            await tx`UPDATE creative_media SET object_key=${tamperedKey}
             WHERE workspace_id=${f.id} AND id=${assetId}`;
-          await tx`UPDATE creative_jobs SET result_manifest=jsonb_set(
+            await tx`UPDATE creative_jobs SET result_manifest=jsonb_set(
               result_manifest,'{objects,0,objectKey}',to_jsonb(${tamperedKey}::text),false)
             WHERE workspace_id=${f.id} AND id=${f.job.id}`;
-        }),
-      ).rejects.toThrow(
-        /Ready generated output requires committed byte capacity|Generated output differs from its immutable accounted object/,
-      );
-      const [unchanged] = await f.connection`SELECT m.object_key AS media_key,
+          }),
+        ).rejects.toThrow(
+          /Ready generated output requires committed byte capacity|Generated output differs from its immutable accounted object/,
+        );
+        const [unchanged] = await f.connection`SELECT m.object_key AS media_key,
         j.result_manifest->'objects'->0->>'objectKey' AS manifest_key
         FROM creative_media m JOIN creative_jobs j ON j.workspace_id=m.workspace_id AND j.id=m.source_job_id
         WHERE m.workspace_id=${f.id} AND m.id=${assetId}`;
-      expect(unchanged).toEqual({
-        media_key: objectKey,
-        manifest_key: objectKey,
-      });
+        expect(unchanged).toEqual({
+          media_key: objectKey,
+          manifest_key: objectKey,
+        });
 
-      const deleteIntent = await appendReceipt(f, {
-        workspaceId: f.id,
-        jobId: f.job.id,
-        leaseToken: f.leaseToken,
-        claimFence: f.job.claimFence,
-        receiptType: "output_delete_intent",
-        attemptKey,
-        objectKey,
-        objectVersion,
-        payload: jobReceiptPayload(f, { outcome: "delete_requested" }),
-      });
-      await appendReceipt(f, {
-        workspaceId: f.id,
-        jobId: f.job.id,
-        leaseToken: f.leaseToken,
-        claimFence: f.job.claimFence,
-        receiptType: "output_delete_confirmed",
-        attemptKey,
-        objectKey,
-        objectVersion,
-        providerRequestId: `delete-${randomUUID()}`,
-        payload: jobReceiptPayload(f, {
-          deleteIntentReceiptId: deleteIntent.id,
-          outcome: "deleted",
-        }),
-      });
-      await f.terminal.settlement.release({
-        job: f.job,
-        leaseToken: f.leaseToken,
-        claimFence: f.job.claimFence,
-      });
-      const [result] = await f.connection`SELECT o.state AS credit_state,
+        const deleteIntent = await appendReceipt(f, {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+          receiptType: "output_delete_intent",
+          attemptKey,
+          objectKey,
+          objectVersion,
+          payload: jobReceiptPayload(f, { outcome: "delete_requested" }),
+        });
+        await appendReceipt(f, {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+          receiptType: "output_delete_confirmed",
+          attemptKey,
+          objectKey,
+          objectVersion,
+          providerRequestId: `delete-${randomUUID()}`,
+          payload: jobReceiptPayload(f, {
+            deleteIntentReceiptId: deleteIntent.id,
+            outcome: "deleted",
+          }),
+        });
+        await f.terminal.settlement.release({
+          job: f.job,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+        });
+        const [result] = await f.connection`SELECT o.state AS credit_state,
         a.state AS capacity_state,u.used::text,u.held::text,l.available::text,
         l.reserved::text,l.captured::text,j.settlement_state,j.output_quota_state,
         (SELECT status FROM creative_media WHERE source_job_id=j.id AND object_key=${objectKey} AND storage_version=${objectVersion}) AS media_status,
@@ -1449,20 +1554,28 @@ describe.skipIf(!target)(
         JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
         JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
         JOIN billing_credit_lots l ON l.account_id=o.account_id WHERE j.id=${f.job.id}`;
-      expect(result).toEqual({
-        credit_state: "captured",
-        capacity_state: "released",
-        used: "0",
-        held: "0",
-        available: "93",
-        reserved: "0",
-        captured: "7",
-        settlement_state: "captured",
-        output_quota_state: "released",
-        media_status: "archived",
-        media_quota_state: "deleted",
-      });
-    });
+        expect(result).toEqual({
+          credit_state: "captured",
+          capacity_state: "released",
+          used: "0",
+          held: "0",
+          available: "93",
+          reserved: "0",
+          captured: "7",
+          settlement_state: "captured",
+          output_quota_state: "released",
+          media_status: "archived",
+          media_quota_state: "deleted",
+        });
+        expect(await openingLineage()).toEqual([
+          {
+            ...beforeTerminal[0]!,
+            storage_used: "0",
+            storage_held: "0",
+          },
+        ]);
+      },
+    );
 
     it("releases original credits and capacity after genuine dispatch exclusion, including revoked membership", async () => {
       const f = await fixture();

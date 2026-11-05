@@ -952,6 +952,39 @@ describe("pilot capacity backing SQL", () => {
           PRIMARY KEY (workspace_id, actor_id, operation, key)
         );
       `);
+      // Recovery binds opening headers to Identity's permanent operation key.
+      // Use canonical DDL for this dependency, as for Creative receipts below.
+      const identityFoundation = await readFile(
+        new URL(
+          "../../../../drizzle/0003_identity_foundation.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+      const operationTable = identityFoundation
+        .split("--> statement-breakpoint")
+        .find((statement) =>
+          /^CREATE TABLE "identity_operations"\s*\(/u.test(statement.trim()),
+        );
+      if (!operationTable)
+        throw new Error("Identity operation table DDL is missing");
+      await embedded.exec(operationTable);
+      const enrollmentMigration = await readFile(
+        new URL(
+          "../../../../drizzle/0014_billing_pilot_storage_enrollment.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+      const operationPurpose = enrollmentMigration
+        .split("--> statement-breakpoint")
+        .filter((statement) =>
+          /^ALTER TABLE identity_operations ADD (COLUMN purpose|CONSTRAINT identity_operations_purpose_check)\b/u.test(
+            statement.trim(),
+          ),
+        );
+      expect(operationPurpose).toHaveLength(2);
+      for (const statement of operationPurpose) await embedded.exec(statement);
       // This isolated Billing DDL fixture supplies Creative's real receipt table
       // for the terminal-effect FK; cross-domain lifecycle proof runs natively.
       const creativeTerminalSource = await readFile(
