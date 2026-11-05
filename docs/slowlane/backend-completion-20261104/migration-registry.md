@@ -28,3 +28,12 @@ Root will serialize adoption, preferring terminal0020 then renumbering only our 
 
 
 AfterPR97mergedc933d5b6f81a90b1ca4620385da56f145ebf8954, actualcanonicaljournalends0021/index15/snapshot0015. Rootreserves **0022_pilot_competitor_recovery.sql/index16/snapshot0016** forreviewedcurrent-observation recovery inMichaelF/backend-mvp-grant-recovery-20261105. Coreworkerowns0022SQL+mirrors, rootjournal/snapshotgeneration. No productionmigrationauthorized. Existingheader/projection/generation+IdentityintentpermanenceSQLchanges must beadditiveforward, preservingv1semanticsandappliedhistory.
+
+
+## Research Planning allocation — 5 November 2026
+
+Canonical main69e43403 now includes PR106 migration0023_pilot_research_protocol.sql, journal index17 and snapshot0017. This is merged source, not production migration authorization.
+
+Refreshed all open PR file inventories: PR107/60/54/52/46 contain no Drizzle claims. Independently owned, deferred LinkedIn PR26 now claims0023_linkedin_outbound.sql/index17 and conflicts with already merged research history; preserve it and do not merge or renumber its owner's work here. No open PR claims0024.
+
+Root reserves **0024_research_planning_use.sql / journal index18 / snapshot0018** for the reviewed five-table audience-opportunity/campaign-use/lineage/review-binding/invalidation-receipt contract plus campaign research_epoch and versioned outbox locators. Worker schema ownership is isolated in fastlane-research-worker-separation-20261105, branchMichaelF/backend-research-planning-schema-20261105, base672944. No other migration may claim this slot. Preserve all prior applied-history SQL/snapshots. Root reviews draft, canonical metadata and current-model parity before any native installation; fresh19 and populated18→19 rehearsal are required. No production database operation is authorized.
