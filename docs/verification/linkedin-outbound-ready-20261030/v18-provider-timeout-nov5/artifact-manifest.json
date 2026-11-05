@@ -1,0 +1,60 @@
+{
+  "allRawBytesMatch": true,
+  "archive": "v18-provider-timeout-nov5.tar.gz",
+  "archiveBytes": 36339,
+  "archiveSha256": "ac45492c5798855341425b51bd6a28f7aafa8c46bbcb91a4fc6c362a3e8053e6",
+  "completedGenerationOperations": 23,
+  "diagnosticOnly": true,
+  "envPathsRead": 0,
+  "failedGenerationOperations": 1,
+  "files": [
+    {
+      "bytes": 1464,
+      "path": "README.md",
+      "sha256": "3fb474200a7a264167fdba99afb9e231f4144de29410005b11e30e4b62e88188"
+    },
+    {
+      "bytes": 2213,
+      "path": "evidence-index.json",
+      "sha256": "37a317489f3039eaa03531035ea162a61a614acf3a8b48920bd9ff0a0694778d"
+    },
+    {
+      "bytes": 1661,
+      "path": "helpers/launch-v18-generation-both.mjs",
+      "sha256": "62a64f6434e14b01f6006e6327d39c3495f7fd2aa9569271f0b7ad2dc2fe209c"
+    },
+    {
+      "bytes": 1145,
+      "path": "helpers/run-frozen-5f97eeef.mjs",
+      "sha256": "0b8ca93e328a39d938b02b71251c7f8b7e0e268bc56faf7d338f6daf328b5cdb"
+    },
+    {
+      "bytes": 115741,
+      "path": "ledger/factual-review-5f97eeef-A.json",
+      "sha256": "ac9dcc56615a483373e4d61c2d2e33fc1a2491139c739ef0672cd8754827a820"
+    },
+    {
+      "bytes": 17735,
+      "path": "logs/quality-full-5f97eeef-nov5.log",
+      "sha256": "545bbe12414646e9017accb5c4c979f55acee8cda839e468374afd0d522d349c"
+    },
+    {
+      "bytes": 243577,
+      "path": "raw/quality-full-5f97eeef-nov5.json",
+      "sha256": "791285d6934df83e61f89c5ac7caab022f2b98dfdbecef604f7891457f1d5b3c"
+    }
+  ],
+  "fullQualityAcceptanceClaimed": false,
+  "generationRecords": 24,
+  "kind": "v18-provider-timeout-incomplete-archive",
+  "ledgerSha256": "ac9dcc56615a483373e4d61c2d2e33fc1a2491139c739ef0672cd8754827a820",
+  "materialFindings": 0,
+  "membersVerified": 7,
+  "producedCandidateTexts": 69,
+  "rawArtifactSha256": "791285d6934df83e61f89c5ac7caab022f2b98dfdbecef604f7891457f1d5b3c",
+  "reviewedCandidateTexts": 69,
+  "secretPatternFindings": 0,
+  "sourceCommit": "5f97eeef9a46a0b8c780f274e60deed08b3715c0",
+  "sourceTreeSha256": "a830720783952393cde4922fe98532c1159dcfd46170fe30ba96bf5819377df4",
+  "validationOperations": 0
+}

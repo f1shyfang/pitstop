@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Logo } from "@/components/fastlane/ui";
-import workspacePreview from "../../public/references/home.png";
+import workspacePreview from "../../public/pitstop-workspace.png";
 
 export default function Home() {
   return (
@@ -25,11 +25,11 @@ export default function Home() {
       <section className="landing-hero">
         <div className="landing-copy">
           <p className="landing-kicker">
-            <span /> A calmer way to market
+            <span /> Use the right message for each job
           </p>
           <h1>Make room for the work that moves you forward.</h1>
           <p className="landing-intro">
-            Meet Relay: your marketing partner for finding the next good idea,
+            Meet Guido: your marketing partner for finding the next good idea,
             shaping it into content, and keeping everything moving in one place.
           </p>
           <div className="landing-actions">
@@ -37,15 +37,12 @@ export default function Home() {
               className="landing-primary"
               href="/sign-up?redirect_url=%2Fhome%2Fnew"
             >
-              Start with Relay <span aria-hidden="true">↗</span>
+              Start with Guido <span aria-hidden="true">↗</span>
             </Link>
             <Link className="landing-login" href="/sign-in">
               I already have an account
             </Link>
           </div>
-          <p className="landing-note">
-            A little more focus. A lot less busywork.
-          </p>
         </div>
 
         <div className="landing-preview">
@@ -63,8 +60,8 @@ export default function Home() {
           <Image
             src={workspacePreview}
             alt="A look inside the Slowlane marketing workspace"
-            width={2940}
-            height={1838}
+            width={1586}
+            height={992}
             priority
           />
           <div className="preview-caption">
@@ -73,7 +70,7 @@ export default function Home() {
             </span>
             <span>
               <strong>Your next move, made clearer.</strong>
-              <small>Strategy, content, and momentum with Relay.</small>
+              <small>Strategy, content, and momentum with Guido.</small>
             </span>
             <span className="preview-arrow" aria-hidden="true">
               ↗
