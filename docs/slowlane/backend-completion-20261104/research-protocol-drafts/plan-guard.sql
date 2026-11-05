@@ -22,7 +22,7 @@ BEGIN
   END IF;
   IF j.generation<=0 OR j.config_revision !~ '^[0-9a-f]{64}$'
     OR j.type NOT IN ('customer_sources','trend_sources','competitor_ads')
-    OR j.provider IS DISTINCT FROM CASE WHEN j.type='competitor_ads' THEN 'meta_ad_library' ELSE 'tavily' END
+    OR j.provider IS DISTINCT FROM (CASE WHEN j.type='competitor_ads' THEN 'meta_ad_library' ELSE 'tavily' END)
     OR (j.type<>'competitor_ads' AND o.planned_count<>1) THEN
     RAISE EXCEPTION 'Research type and provider differ' USING ERRCODE='23514';
   END IF;
@@ -31,7 +31,7 @@ BEGIN
     FROM public.intelligence_research_children WHERE workspace_id=target_workspace AND job_id=target_job;
   IF child_count<>o.planned_count OR first_ordinal<>0 OR last_ordinal<>child_count-1
     OR EXISTS(SELECT 1 FROM public.intelligence_research_children c WHERE c.workspace_id=target_workspace AND c.job_id=target_job
-      AND (c.provider IS DISTINCT FROM j.provider OR c.target_kind IS DISTINCT FROM CASE WHEN j.type='competitor_ads' THEN 'competitor' ELSE 'source' END))
+      AND (c.provider IS DISTINCT FROM j.provider OR c.target_kind IS DISTINCT FROM (CASE WHEN j.type='competitor_ads' THEN 'competitor' ELSE 'source' END)))
     OR o.plan_hash IS DISTINCT FROM public.intelligence_research_plan_hash(target_workspace,target_job) THEN
     RAISE EXCEPTION 'Research child plan is incomplete' USING ERRCODE='23514';
   END IF;

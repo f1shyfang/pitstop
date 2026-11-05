@@ -1030,7 +1030,22 @@
         },
         "acceptanceEvidence": [],
         "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
-      }
+      },
+      "increment_evidence": [
+        {
+          "pr": 104,
+          "head": "f7fb2d7a37ac98297641fe36ebd9a9cc1dbdccbc",
+          "merge": "ee56bef814bc38f9337852d1d51c1d45134bd07d",
+          "status": "merged_current_ci_and_independent_review_pass",
+          "evidence": [
+            "mvp-evidence-provenance-fix-review-20261105.md"
+          ],
+          "scope": "Evidence detail retains provenance without claiming verified content. Reproduced3failingcases; controlled repository mapping5/5, types and all3CI pass.",
+          "limits": [
+            "Controlled query rows; no live provider or complete research workflow acceptance."
+          ]
+        }
+      ]
     },
     {
       "id": "Intelligence-I06",
@@ -1088,7 +1103,22 @@
         },
         "acceptanceEvidence": [],
         "requiredLeafCoverage": "All actions, states and boundaries in this grouped inventory row; one partial subcase cannot accept the group."
-      }
+      },
+      "increment_evidence": [
+        {
+          "pr": 104,
+          "head": "f7fb2d7a37ac98297641fe36ebd9a9cc1dbdccbc",
+          "merge": "ee56bef814bc38f9337852d1d51c1d45134bd07d",
+          "status": "merged_current_ci_and_independent_review_pass",
+          "evidence": [
+            "mvp-evidence-provenance-fix-review-20261105.md"
+          ],
+          "scope": "Evidence detail retains provenance without claiming verified content. Reproduced3failingcases; controlled repository mapping5/5, types and all3CI pass.",
+          "limits": [
+            "Controlled query rows; no live provider or complete research workflow acceptance."
+          ]
+        }
+      ]
     },
     {
       "id": "Intelligence-I07",
@@ -5742,7 +5772,7 @@
         "acceptanceQualification": "Pure contracts currently do not implement these flows; no paid subscription or financial funding is seeded."
       },
       "remaining_verification_notes": [
-        "PR96 andPR98 merged after current CI/review/native/browser gates. Existing-grant recovery remains incomplete: root owns forward0022 SQL/mirror/metadata; core author owns TS/collector/native fixtures. Fresh boundary review found actual Brand keyed caller still remounts and loses intent; red-first repair underway. Response-loss helper threeP2 review defects under repair, no live execution."
+        "Atomic workspace grant and current-page response-loss retry are implemented and previously verified in merged PR96/98/100. PR99 existing-grant recovery source/native plus fresh empty-inventory owner browser are independently verified at6a831e15; CI remains its merge gate. Explicit ungranted owner-enrollment browser, broader session/access leaves and deletion/tombstone proof remain; see mvp-w01-remaining-acceptance-20261105.md. No complete G01 acceptance claimed."
       ],
       "increment_evidence": [
         {
@@ -5834,6 +5864,20 @@
           },
           "evidence": "mvp-workspace-grant-browser-summary-20261105.md",
           "accepted_whole_obligation": false
+        },
+        {
+          "pr": 99,
+          "head": "6a831e154c717a7a557ffb85e96c6e7af9829798",
+          "status": "source_native_owner_browser_independent_pass_current_ci_pending",
+          "evidence": [
+            "mvp-recovery-owner-browser-final-acceptance-review-20261105.md",
+            "mvp-recovery-final-native-delta-review-20261105.md"
+          ],
+          "limits": [
+            "Browser empty inventory only; populated cases separately native.",
+            "One bootstrap response remains individually unobserved; stopped-state reconciliation is separate.",
+            "Existing-grant recovery does not verify explicit enrollment of an ungranted workspace."
+          ]
         }
       ]
     },
@@ -8008,8 +8052,8 @@
         "Pilot-G03"
       ],
       "dependencies": "Real Clerk session, current membership/AppTx, signout quarantine, atomic persistent grant/capacity; no invitations/commercial subscriptions.",
-      "next": "Finish owner recovery browser proof/current review+CI after helper changes, then assess remaining whole W01 criteria; do not restore invitations.",
-      "active_increment": "PR91 essential auth, PR96 atomic workspace grants, and PR100 actual response-loss retry merged after current CI and independent verification. Existing-grant recovery PR99 native20/20 and CI pass; owner-browser proof pending."
+      "next": "Merge PR99 once currentheadCI passes; retain bounded emptyinventory owner browser acceptance. Execute remaining session/bootstrap and selection/access acceptance packages grounded in mvp-w01-remaining-acceptance-20261105.md. Full G02/G03 depends on later producer workflows; no invitations.",
+      "active_increment": "PR91/96/100 merged; PR99 source/native and fresh owner06 browser independently PASS, current CI pending. W01 finite remaining leaf audit complete; no whole obligation accepted from one recovery slice."
     },
     {
       "id": "MVP-W02",
@@ -8251,17 +8295,17 @@
     "Essential auth PR83 split and real current Clerk/session/browser proof"
   ],
   "latest_execution_checkpoint": {
-    "main": "53ebf58a89e815904c9a847a945dd370862f09cb",
+    "main": "ee56bef814bc38f9337852d1d51c1d45134bd07d",
     "active_pr": 99,
     "active_head": "6a831e154c717a7a557ffb85e96c6e7af9829798",
-    "status": "PR99 run05 accepted recovery200/UI but failed helper audit count before reload; exact cleanup passed. Strict two-audit repair independently reviewed and committed6a831e15; fresh run06 active, newheadCI pending. No owner journey acceptance yet.",
+    "status": "PR99 ready for review at6a831e15. Fresh owner06 emptyinventory actualPOST200/reload/stop/cleanup PASS; independentraw-evidenceaudit PASS. CurrentheadCI stillrunning, no merge yet. Priorfailedruns preserved.",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
     "evidence": "checkpoint.md: Continuation: response-loss merged; recovery browser reconciliation",
     "parallel_pr": 104,
     "parallel_head": "f7fb2d7a37ac98297641fe36ebd9a9cc1dbdccbc",
-    "parallel_status": "Truthful evidence DTO fix reproduced3fail2pass, fixed5/5plusfulltypes/Biome and independentreview PASS. PR104 ready, currentheadCI pending. Controlledqueryrows only; no persistence change.",
+    "parallel_status": "PR104 MERGED ee56bef8 aftercurrentf7fb all3CI SUCCESS and independent5/5+types/sourcePASS; no unresolvedthreads. ExternalCopilotquotacomment not a completed review.",
     "research_accounting_head": "6b618113a8568c85b01c32d00a957d2160f4953e",
-    "research_protocol_head": "e0a0d98a96caf0196509da5c8978ab95f1d566a5"
+    "research_protocol_head": "4423cd7d"
   }
 }
