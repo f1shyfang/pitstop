@@ -1,0 +1,17 @@
+{
+  "allRawBytesMatch": true,
+  "archive": "v17-actor-preflight-negative-nov5.tar.gz",
+  "archiveBytes": 73058,
+  "archiveSha256": "274a5299123542d6822e4d387ad31b8f9420e1ff10ba7c9f542406906769be4b",
+  "decompressedMembersVerified": 31,
+  "diagnosticOnly": true,
+  "envPathsRead": 0,
+  "factualReviewStatus": "complete-material-finding-upheld",
+  "gradingStatus": "prepared-ungraded",
+  "kind": "v17-actor-preflight-negative-archive",
+  "liveScoringCalls": 0,
+  "materialFindingCount": 1,
+  "releaseAcceptanceClaimed": false,
+  "reviewedCandidateCount": 54,
+  "secretPatternFindings": 0
+}
