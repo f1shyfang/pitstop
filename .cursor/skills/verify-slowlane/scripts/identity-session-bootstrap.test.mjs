@@ -1,0 +1,517 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+import {
+  signupEmailPrepared,
+  assertZeroState,
+  isUnknownBootstrap,
+  ownedSession,
+} from "./identity-session-bootstrap.mjs";
+const email = "owned+clerk_test@example.com",
+  attempt = "attempt-owned";
+const signup = () => ({
+  id: attempt,
+  emailAddress: email,
+  status: "missing_requirements",
+  unverifiedFields: ["email_address"],
+  verifications: {
+    emailAddress: {
+      strategy: "email_code",
+      status: "unverified",
+      error: null,
+      expireAt: 2000,
+    },
+  },
+});
+test("actual signup readiness shape is distinct from sign-in", () => {
+  assert.equal(signupEmailPrepared(signup(), email, attempt, 1000), true);
+});
+for (const [label, edit] of [
+  ["wrong attempt", (s) => (s.id = "other")],
+  ["wrong email", (s) => (s.emailAddress = "other+clerk_test@example.com")],
+  ["signin status", (s) => (s.status = "needs_client_trust")],
+  ["no unverified email", (s) => (s.unverifiedFields = [])],
+  [
+    "wrong strategy",
+    (s) => (s.verifications.emailAddress.strategy = "email_link"),
+  ],
+  ["not prepared", (s) => (s.verifications.emailAddress.status = null)],
+  ["error", (s) => (s.verifications.emailAddress.error = {})],
+  ["expired", (s) => (s.verifications.emailAddress.expireAt = 500)],
+  ["missing expiry", (s) => (s.verifications.emailAddress.expireAt = null)],
+  ["completed", (s) => (s.status = "complete")],
+])
+  test(`signup rejects ${label}`, () => {
+    const s = signup();
+    edit(s);
+    assert.equal(signupEmailPrepared(s, email, attempt, 1000), false);
+  });
+test("never permits non-test OTP or missing original attempt", () => {
+  assert.equal(
+    signupEmailPrepared(signup(), "real@example.com", attempt, 1000),
+    false,
+  );
+  assert.equal(signupEmailPrepared(signup(), email, null, 1000), false);
+});
+const subjects = [
+  { userId: "clerk-a", actorId: "actor-a", email },
+  {
+    userId: "clerk-b",
+    actorId: "actor-b",
+    email: "second+clerk_test@example.com",
+  },
+];
+const zero = () => ({
+  actors: subjects.map((a) => ({
+    id: a.actorId,
+    clerk_user_id: a.userId,
+    email: a.email,
+  })),
+  preferences: subjects.map((a) => ({
+    user_id: a.actorId,
+    selected_workspace_id: null,
+    version: 1,
+  })),
+  counts: Object.fromEntries(
+    [
+      "identity_workspaces",
+      "identity_memberships",
+      "identity_workspace_preferences",
+      "identity_member_preferences",
+      "identity_operations",
+      "identity_audit_events",
+      "billing_pilot_grants",
+      "billing_pilot_actor_slots",
+    ].map((t) => [t, 0]),
+  ),
+});
+test("two exact distinct subjects with no implicit tenants", () =>
+  assert.doesNotThrow(() => assertZeroState(zero(), subjects)));
+for (const [label, edit] of [
+  ["extra actor", (s) => s.actors.push({ ...s.actors[0] })],
+  ["extra preference", (s) => s.preferences.push({ ...s.preferences[0] })],
+  ["actor swap", (s) => (s.actors[0].clerk_user_id = "clerk-b")],
+  ["wrong mirror", (s) => (s.actors[0].email = "other")],
+  [
+    "selected workspace",
+    (s) => (s.preferences[0].selected_workspace_id = "workspace"),
+  ],
+  ["workspace created", (s) => (s.counts.identity_workspaces = 1)],
+  ["grant created", (s) => (s.counts.billing_pilot_grants = 1)],
+  ["missing count", (s) => delete s.counts.identity_memberships],
+])
+  test(`zero state rejects ${label}`, () => {
+    const s = zero();
+    edit(s);
+    assert.throws(() => assertZeroState(s, subjects));
+  });
+test("only exact empty bootstrap may retain unobserved outcome", () => {
+  const e = {
+    origin: "http://local",
+    method: "POST",
+    path: "/api/identity/bootstrap",
+    validEmptyBody: true,
+    state: "unobserved",
+    status: null,
+    transport: "awaiting-finish",
+  };
+  assert.equal(isUnknownBootstrap(e, "http://local"), true);
+  for (const change of [
+    { origin: "external-auth" },
+    { path: "/other" },
+    { validEmptyBody: false },
+    { status: 500 },
+    { state: "unknown" },
+    { transport: "failed" },
+  ])
+    assert.equal(
+      isUnknownBootstrap({ ...e, ...change }, "http://local"),
+      false,
+    );
+});
+test("session must belong to exact recorded subject", () => {
+  assert.equal(
+    ownedSession(
+      { id: "session", userId: "clerk-a", status: "active" },
+      subjects[0],
+    ),
+    true,
+  );
+  assert.equal(
+    ownedSession(
+      { id: "session", userId: "clerk-b", status: "active" },
+      subjects[0],
+    ),
+    false,
+  );
+  assert.equal(
+    ownedSession({ userId: "clerk-a", status: "active" }, subjects[0]),
+    false,
+  );
+});
+// Test-only isolation of observer declarations; production never evaluates source.
+const source = await readFile(
+  new URL("./identity-session-bootstrap.mjs", import.meta.url),
+  "utf8",
+);
+const observer = source.slice(
+  source.indexOf("// Dedicated and nested workers"),
+  source.indexOf("  function attachLedger"),
+);
+function sandbox() {
+  const reasons = [],
+    env = {
+      run: {},
+      frozen: false,
+      mutationUnknown: false,
+      markMutationUnknown: (code) => {
+        reasons.push(code);
+        env.mutationUnknown = true;
+      },
+      pages: [{ workers: () => [] }, { workers: () => [] }],
+      contexts: [{ serviceWorkers: () => [] }, { serviceWorkers: () => [] }],
+      setTimeout,
+    };
+  vm.createContext(env);
+  vm.runInContext(
+    observer +
+      "\nownedPages.set('page-a','context-a');ownedPages.set('page-b','context-b');workerObservation.startedBeforeNavigation=true;",
+    env,
+  );
+  return { env, reasons };
+}
+test("exact registry permits only declared page/context pairs", () => {
+  const { env, reasons } = sandbox();
+  env.observeTarget({
+    targetId: "page-a",
+    browserContextId: "context-a",
+    type: "page",
+  });
+  env.observeTarget({
+    targetId: "page-b",
+    browserContextId: "context-b",
+    type: "page",
+  });
+  assert.equal(reasons.length, 0);
+  env.observeTarget({
+    targetId: "page-a",
+    browserContextId: "context-b",
+    type: "page",
+  });
+  assert.ok(reasons.includes("TARGET_OWNERSHIP_AMBIGUOUS"));
+});
+for (const type of ["shared_worker", "service_worker", "browser_ui"])
+  test(`sticky rejection of ${type}`, () => {
+    const { env, reasons } = sandbox();
+    env.observeTarget({
+      targetId: "unsupported",
+      browserContextId: "context-a",
+      type,
+    });
+    env.observeTargetClosed("unsupported");
+    assert.ok(reasons.includes("UNSUPPORTED_TARGET"));
+    assert.equal(env.mutationUnknown, true);
+  });
+test("observer loss cannot be erased by later inventory", () => {
+  const { env, reasons } = sandbox();
+  env.surfaceLost();
+  assert.equal(env.mutationUnknown, true);
+  assert.ok(reasons.includes("SURFACE_OBSERVER_LOST"));
+});
+test("no production runtime evaluation, fixture auth injection or workspace mutation", () => {
+  assert.doesNotMatch(
+    source,
+    /\beval\(|runInNewContext|runInContext|sessions\.createSession|sessions\.getToken|\.addCookies\(/,
+  );
+  assert.match(source, /getSession\(oldSession\)/);
+  assert.match(source, /IDENTITY_SESSION_EXPECTED_REVISION/);
+});
+
+test("unknown Backend creation is recorded once and never retried or made cleanup-ready", async () => {
+  const fragment = source.slice(
+    source.indexOf("async function authEffect("),
+    source.indexOf("async function deleteExact("),
+  );
+  const env = {
+    run: { authEffects: [] },
+    fixtureProvisioningUnknown: false,
+    persist: async () => {},
+    durableAuthBarrier: async () => {},
+    bounded: (p) => p,
+  };
+  vm.createContext(env);
+  vm.runInContext(fragment, env);
+  let calls = 0;
+  await assert.rejects(
+    env.authEffect(
+      "create-second-user",
+      { purpose: "second-B" },
+      async () => {
+        calls++;
+        throw Error("controlled unknown");
+      },
+      async () => {},
+    ),
+  );
+  assert.equal(calls, 1);
+  assert.equal(env.fixtureProvisioningUnknown, true);
+  assert.equal(env.run.authEffects[0].state, "pending");
+});
+
+const { resolvedSignedOut, localAuthMutation, safeErrorCode } = await import(
+  "./identity-session-bootstrap.mjs"
+);
+test("loaded signed-out predicate rejects missing SDK, loading and stale identity", () => {
+  assert.equal(
+    resolvedSignedOut({ loaded: true, userId: null, sessionId: null }),
+    true,
+  );
+  for (const value of [
+    undefined,
+    {},
+    { loaded: false, userId: null, sessionId: null },
+    { loaded: true, userId: "a", sessionId: null },
+    { loaded: true, userId: null, sessionId: "old" },
+    { loaded: true },
+  ])
+    assert.equal(resolvedSignedOut(value), false);
+  assert.match(source, /resolvedSignInSurfaceVisible: true/);
+  assert.match(source, /name: "Sign in to continue", exact: true/);
+});
+test("external messages never become diagnostic codes, even identical to a gate", () => {
+  for (const message of [
+    "SYNTHETIC_SENSITIVE_SENTINEL",
+    "ZERO_SUBJECTS",
+    "LEDGER_WRITE_FAILED",
+  ])
+    assert.equal(safeErrorCode(Error(message)), "UNCLASSIFIED_FAILURE");
+  try {
+    assertZeroState(null, []);
+  } catch (error) {
+    assert.equal(safeErrorCode(error), "ZERO_SUBJECTS");
+  }
+});
+function persistenceHarness(failAt) {
+  let writes = 0;
+  const env = {
+    actors: [],
+    run: { authEffects: [], requests: [] },
+    fixturePath: "synthetic",
+    ledgerWrite: Promise.resolve(),
+    mutationUnknown: false,
+    fixtureProvisioningUnknown: false,
+    privateJson: async () => {
+      if (++writes === failAt) throw Error("synthetic disk failure");
+    },
+    track: (p) =>
+      p.then(
+        () => {},
+        () => {},
+      ),
+    bounded: (p) => p,
+    markMutationUnknown: () => {
+      env.mutationUnknown = true;
+    },
+    localFailure: (code) => Error(code),
+    requireFact: (ok, code) => {
+      if (!ok) throw Error(code);
+    },
+  };
+  vm.createContext(env);
+  vm.runInContext(
+    source.slice(
+      source.indexOf("  function persist()"),
+      source.indexOf("  async function deleteExact"),
+    ),
+    env,
+  );
+  return env;
+}
+test("pending write failure blocks effect and all subsequent effects", async () => {
+  const env = persistenceHarness(1);
+  let calls = 0;
+  for (let i = 0; i < 2; i++)
+    await assert.rejects(
+      env.authEffect(
+        "synthetic",
+        {},
+        async () => {
+          calls++;
+        },
+        async () => {},
+      ),
+    );
+  assert.equal(calls, 0);
+  assert.equal(env.mutationUnknown, true);
+});
+test("post-result write failure keeps returned ownership and blocks next effect", async () => {
+  const env = persistenceHarness(2);
+  let calls = 0;
+  const actor = { purpose: "signup-A" };
+  await assert.rejects(
+    env.authEffect(
+      "synthetic",
+      actor,
+      async () => {
+        calls++;
+        return { id: "owned" };
+      },
+      async (r) => {
+        actor.userId = r.id;
+      },
+    ),
+  );
+  await assert.rejects(
+    env.authEffect(
+      "next",
+      actor,
+      async () => {
+        calls++;
+      },
+      async () => {},
+    ),
+  );
+  assert.equal(calls, 1);
+  assert.equal(actor.userId, "owned");
+  assert.equal(env.fixtureProvisioningUnknown, true);
+});
+test("actual signup pending-write barrier cannot submit on ledger failure", async () => {
+  const env = persistenceHarness(1);
+  let clicks = 0;
+  env.actor = { purpose: "signup-A" };
+  env.page = {
+    getByRole: () => ({
+      click: async () => {
+        clicks++;
+      },
+    }),
+  };
+  const start = source.indexOf(
+    "    const effect = {",
+    source.indexOf("  async function signup"),
+  );
+  const end = source.indexOf("    const deadline", start);
+  await assert.rejects(
+    vm.runInContext("(async()=>{" + source.slice(start, end) + "})()", env),
+  );
+  assert.equal(clicks, 0);
+});
+function ledgerHarness() {
+  const handlers = {},
+    env = {
+      state: { url: "http://owned" },
+      clerkFrontendOrigin: "https://auth.example",
+      URL,
+      frozen: false,
+      run: { requests: [] },
+      persist: () => {},
+      localAuthMutation,
+      isUnknownBootstrap,
+      markMutationUnknown: () => {
+        env.unknown = true;
+      },
+    };
+  vm.createContext(env);
+  vm.runInContext(
+    source.slice(
+      source.indexOf("  function attachLedger"),
+      source.indexOf("  async function drain"),
+    ),
+    env,
+  );
+  env.attachLedger({ on: (event, fn) => (handlers[event] = fn) }, "signup-A");
+  return { env, handlers };
+}
+for (const pathname of ["/sign-in/client-trust", "/__clerk/v1/client"])
+  test(`exact local auth ${pathname} requires observed completion`, () => {
+    const { env, handlers } = ledgerHarness();
+    const request = {
+      method: () => "POST",
+      url: () => "http://owned" + pathname,
+      postData: () => null,
+      failure: () => ({ errorText: "ERR_ABORTED" }),
+    };
+    handlers.request(request);
+    assert.equal(env.unknown, undefined);
+    assert.equal(env.run.requests[0].state, "unobserved");
+    handlers.response({ request: () => request, status: () => 200 });
+    assert.equal(env.run.requests[0].state, "unobserved");
+    handlers.requestfinished(request);
+    assert.equal(env.run.requests[0].state, "settled");
+    assert.equal(env.unknown, undefined);
+    const other = ledgerHarness();
+    other.handlers.request(request);
+    other.handlers.requestfailed(request);
+    assert.equal(other.env.unknown, true);
+    const failed = ledgerHarness();
+    failed.handlers.request(request);
+    failed.handlers.response({ request: () => request, status: () => 500 });
+    assert.equal(failed.env.unknown, true);
+  });
+test("no broad same-origin auth prefix or method waiver", () => {
+  for (const pathname of [
+    "/sign-in/other",
+    "/__clerk/v1/other",
+    "/__clerk/v1/client/other",
+    "/api/identity/workspaces",
+  ]) {
+    assert.equal(localAuthMutation("POST", pathname), false);
+    const { env, handlers } = ledgerHarness();
+    handlers.request({
+      method: () => "POST",
+      url: () => "http://owned" + pathname,
+      postData: () => null,
+    });
+    assert.equal(env.unknown, true);
+  }
+  assert.equal(localAuthMutation("DELETE", "/__clerk/v1/client"), false);
+});
+
+const { authCompletionState } = await import(
+  "./identity-session-bootstrap.mjs"
+);
+test("A organization creation requires actual owned pending organization task", () => {
+  assert.equal(
+    authCompletionState(
+      { loaded: true, userId: "a", status: "active", task: null },
+      "a",
+    ),
+    "active",
+  );
+  assert.equal(
+    authCompletionState(
+      {
+        loaded: true,
+        userId: "a",
+        status: "pending",
+        task: "choose-organization",
+      },
+      "a",
+    ),
+    "organization-task",
+  );
+  for (const state of [
+    {
+      loaded: false,
+      userId: "a",
+      status: "pending",
+      task: "choose-organization",
+    },
+    {
+      loaded: true,
+      userId: "b",
+      status: "pending",
+      task: "choose-organization",
+    },
+    { loaded: true, userId: "a", status: "pending", task: "setup-mfa" },
+    {
+      loaded: true,
+      userId: "a",
+      status: "active",
+      task: "choose-organization",
+    },
+    {},
+  ])
+    assert.equal(authCompletionState(state, "a"), null);
+});
