@@ -233,39 +233,18 @@ export async function importCorpus(
     return { sourceId, imported: rows.length, reused: 0, sourceSha256: hash };
   });
 }
-async function corpusRows(db: Database, workspaceId: string, sourceId: string) {
-  return db.query(
-    `WITH eligible AS (${generationEligibleSql}) SELECT e.* FROM eligible e WHERE e.workspace_id=$1 AND EXISTS (SELECT 1 FROM dataset_evidence s WHERE s.workspace_id=e.workspace_id AND s.post_id=e.id AND s.recording_id=$2) ORDER BY e.id`,
-    [workspaceId, sourceId],
-  );
-}
-async function missingEmbeddings(
-  service: DatasetService,
-  db: Database,
-  rows: Row[],
-) {
-  const cached = await db.query(
-    "SELECT revision_id,content_hash FROM dataset_embeddings WHERE workspace_id=$1 AND model=$2",
-    [
-      rows[0]?.workspace_id ?? "00000000-0000-0000-0000-000000000000",
-      service.embeddingModel,
-    ],
-  );
-  return rows.filter(
-    (row) =>
-      !cached.some(
-        (value) =>
-          value.revision_id === row.revision_id &&
-          value.content_hash ===
-            digest(
-              inspiration(
-                row.observed as Observation,
-                row.patterns as Patterns,
-              ),
-            ),
-      ),
-  );
-}
+// Patterns contain only string/null values. Match JSON.stringify on the JSONB
+// object returned by PostgreSQL so existing embedding hashes remain valid.
+const corpusContentHash = `encode(sha256(convert_to(
+  coalesce(e.observed->>'body','') || chr(10) ||
+  (SELECT '{' || string_agg(to_json(k)::text || ':' || v::text, ',' ORDER BY octet_length(k), k COLLATE "C") || '}' FROM jsonb_each(e.patterns) AS pattern(k,v)),
+  'UTF8')), 'hex')`;
+const corpusSelection = `e.workspace_id=$1 AND EXISTS (
+  SELECT 1 FROM dataset_evidence s WHERE s.workspace_id=e.workspace_id AND s.post_id=e.id AND s.recording_id=$2
+)`;
+const currentEmbedding = `EXISTS (
+  SELECT 1 FROM dataset_embeddings b WHERE b.workspace_id=e.workspace_id AND b.revision_id=e.revision_id AND b.model=$3 AND b.content_hash=${corpusContentHash}
+)`;
 export async function corpusStats(
   service: DatasetService,
   user: string,
@@ -280,8 +259,10 @@ export async function corpusStats(
       "SELECT count(DISTINCT p.id)::int AS n FROM dataset_posts p JOIN dataset_evidence e ON e.post_id=p.id AND e.workspace_id=p.workspace_id WHERE p.workspace_id=$1 AND e.recording_id=$2 AND p.deleted_at IS NULL",
       [workspaceId, sourceId],
     );
-    const eligible = await corpusRows(db, workspaceId, sourceId),
-      missing = await missingEmbeddings(service, db, eligible);
+    const [counts] = await db.query(
+      `WITH eligible AS (${generationEligibleSql}) SELECT count(*)::int AS eligible, count(*) FILTER (WHERE ${currentEmbedding})::int AS indexed FROM eligible e WHERE ${corpusSelection}`,
+      [workspaceId, sourceId, service.embeddingModel],
+    );
     const [budget] = await db.query(
       "SELECT calls,call_limit FROM dataset_budget WHERE workspace_id=$1",
       [workspaceId],
@@ -290,8 +271,8 @@ export async function corpusStats(
       sourceId,
       name: String(original.filename),
       imported: Number(count.n),
-      eligible: eligible.length,
-      indexed: eligible.length - missing.length,
+      eligible: Number(counts.eligible),
+      indexed: Number(counts.indexed),
       indexingModel: service.embeddingModel,
       callsUsed: Number(budget?.calls ?? 0),
       callLimit: Math.min(
@@ -364,13 +345,10 @@ export async function indexCorpus(
               409,
               "Corpus source permission is unavailable.",
             );
-          const pending = (
-            await missingEmbeddings(
-              service,
-              db,
-              await corpusRows(db, workspaceId, sourceId),
-            )
-          ).slice(0, 64);
+          const pending = await db.query(
+            `WITH eligible AS (${generationEligibleSql}) SELECT e.* FROM eligible e WHERE ${corpusSelection} AND NOT ${currentEmbedding} ORDER BY e.id LIMIT 64`,
+            [workspaceId, sourceId, service.embeddingModel],
+          );
           let bytes = 0;
           const count = pending.findIndex((row) => {
             bytes += Buffer.byteLength(
