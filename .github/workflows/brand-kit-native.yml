@@ -136,6 +136,20 @@ jobs:
           src/modules/creative/infrastructure/media/brand-ready-media-native.postgres.integration.test.ts
           src/modules/creative/infrastructure/generated-output-terminal.postgres.integration.test.ts
           --no-file-parallelism
+      - name: Research canonical upgrade, evidence verifier, and Billing scope regressions
+        timeout-minutes: 5
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          PILOT_RESEARCH_NATIVE_REQUIRED: "true"
+          PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          PILOT_RESEARCH_TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          export PILOT_RESEARCH_CI_SERVER_ADDRESS="$(docker inspect "$POSTGRES_CONTAINER_ID" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')"
+          pnpm --filter @repo/web exec vitest run \
+            src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts \
+            src/modules/intelligence/infrastructure/pilot-research-admission.postgres.integration.test.ts \
+            src/modules/billing/infrastructure/pilot-research-scopes.postgres.integration.test.ts \
+            --no-file-parallelism --disableConsoleIntercept
       - name: Planning PostgreSQL repository and relay regressions
         run: >-
           pnpm --filter @repo/web exec vitest run
