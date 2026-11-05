@@ -64,7 +64,7 @@ async function applyMainMigrations(database: PGlite, count = 7) {
 describe("reconciled migration history", () => {
   it("creates every domain from a fresh database and safely reruns", async () => {
     expect(journal.entries.map((entry) => entry.idx)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
     ]);
     expect(journal.entries.map((entry) => entry.tag)).toEqual([
       "0000_create_users",
@@ -81,7 +81,9 @@ describe("reconciled migration history", () => {
       "0017_relay_spending",
       "0018_relay_pricing_validation",
       "0019_generated_output_capacity",
-      "0020_linkedin_outbound",
+      "0020_generated_output_terminal",
+      "0021_pilot_competitor_archive_lineage",
+      "0022_linkedin_outbound",
     ]);
     expect(journal.entries[7].when).toBeGreaterThan(journal.entries[6].when);
     expect(journal.entries[8].when).toBeGreaterThan(journal.entries[7].when);
@@ -91,6 +93,8 @@ describe("reconciled migration history", () => {
     expect(journal.entries[12].when).toBeGreaterThan(journal.entries[11].when);
     expect(journal.entries[13].when).toBeGreaterThan(journal.entries[12].when);
     expect(journal.entries[14].when).toBeGreaterThan(journal.entries[13].when);
+    expect(journal.entries[15].when).toBeGreaterThan(journal.entries[14].when);
+    expect(journal.entries[16].when).toBeGreaterThan(journal.entries[15].when);
     const database = new PGlite({ extensions: { vector, pgcrypto } });
     try {
       await migrate(drizzle(database), { migrationsFolder });
@@ -173,6 +177,7 @@ describe("reconciled migration history", () => {
         expect.arrayContaining([
           "billing_pilot_storage_effects",
           "billing_pilot_generated_output_allocations",
+          "creative_generation_receipts",
           "publishing_review_retentions",
         ]),
       );

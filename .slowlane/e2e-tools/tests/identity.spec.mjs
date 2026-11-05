@@ -13,6 +13,31 @@ async function users() {
 	return JSON.parse(await readFile(resolve(process.cwd(), '.private/clerk-users.json'), 'utf8')).users
 }
 
+async function userForPurpose(purpose) {
+	const records = await users()
+	if (new Set(records.map((user) => user.userId)).size !== records.length) {
+		throw new Error('Recorded Clerk fixture subjects must be distinct.')
+	}
+	const matches = records.filter((user) => user.purpose === purpose)
+	if (matches.length !== 1 || typeof matches[0].userId !== 'string') {
+		throw new Error(`Expected exactly one recorded Clerk fixture for purpose ${purpose}.`)
+	}
+	return matches[0]
+}
+
+async function createWorkspaceInUi(page, name) {
+	await page.goto('/settings/workspaces')
+	const section = page.locator('section').filter({
+		has: page.getByRole('heading', { name: 'Your workspaces', exact: true }),
+	})
+	await page.getByRole('button', { name: 'New workspace', exact: true }).click()
+	await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+	await page.getByRole('button', { name: 'Create workspace', exact: true }).click()
+	const row = section.locator('.info-row').filter({ has: page.getByText(name, { exact: true }) })
+	await expect(row.getByRole('button', { name: 'Current workspace', exact: true })).toBeVisible()
+	return expectOk(await browserApi(page, '/api/identity/me'), 'read selected workspace')
+}
+
 async function signIn(page, user) {
 	loadAppEnvironment()
 	await setupClerkTestingToken({ page })
@@ -83,15 +108,42 @@ async function expectOk(response, label) {
 
 function captureSafePageFailures(page) {
 	const failures = []
-	const expectedSupplierUnavailable = []
+	const deferredCommercialRequests = []
 	const billingSummaryDiagnostics = []
 	const billingSummaryDiagnosticReads = []
 	const billingSummarySuccessByWorkspace = new Set()
+	const setupRoutes = new Set([
+		'/settings/account-setup',
+		'/settings/integrations',
+		'/settings/warmed',
+		'/settings/warmed-accounts',
+	])
+	page.on('request', (request) => {
+		try {
+			const url = new URL(request.url())
+			if (url.origin !== 'http://127.0.0.1:3200') return
+			if (!setupRoutes.has(new URL(page.url()).pathname)) return
+			if (
+				!/^\/api\/provisioning(?:\/|$)/u.test(url.pathname) &&
+				!/^\/api\/billing\/workspaces\/[^/]+\/checkouts(?:\/|$)/u.test(url.pathname) &&
+				!/^\/api\/(?:payments?|checkouts?|suppliers?|orders?)(?:\/|$)/u.test(url.pathname)
+			)
+				return
+			const safePath = url.pathname.split('/').map((part) => {
+				if (part.includes('@') || part.includes('%40')) return ':redacted'
+				if (/^[0-9a-f-]{16,}$/i.test(part) || part.length > 48) return ':id'
+				return part
+			}).join('/')
+			deferredCommercialRequests.push(`${request.method()} ${safePath}`)
+		} catch {
+			deferredCommercialRequests.push(`${request.method()} [local request]`)
+		}
+	})
 	const safePagePhases = new Set([
 		'/brand', '/brand/products', '/brand/competitors', '/radar', '/strategy', '/strategy/new',
 		'/strategy/calendar', '/studio', '/studio/library', '/analytics', '/settings/api',
 		'/settings/billing', '/settings/integrations', '/settings/integrations/ad-account',
-		'/settings/warmed-accounts',
+		'/settings/account-setup', '/settings/warmed', '/settings/warmed-accounts',
 	])
 	page.on('response', (response) => {
 		try {
@@ -122,16 +174,6 @@ function captureSafePageFailures(page) {
 				if (/^[0-9a-f-]{16,}$/i.test(part) || part.length > 48) return ':id'
 				return part
 			}).join('/')
-			if (/^\/api\/provisioning\/[^/]+\/offers$/u.test(url.pathname)) {
-				void response.json().then((body) => {
-					if (response.status() === 503 && body?.error?.code === 'PROVIDER_UNAVAILABLE') {
-						expectedSupplierUnavailable.push({ status: 503, code: 'PROVIDER_UNAVAILABLE' })
-					} else {
-						failures.push(`Unexpected HTTP ${response.status()} ${safePath}`)
-					}
-				}).catch(() => failures.push(`Unparseable HTTP ${response.status()} ${safePath}`))
-				return
-			}
 			if (response.status() < 500) return
 			failures.push(`HTTP ${response.status()} ${safePath}`)
 		} catch {
@@ -151,7 +193,7 @@ function captureSafePageFailures(page) {
 	})
 	return {
 		failures,
-		expectedSupplierUnavailable,
+		deferredCommercialRequests,
 		billingSummaryDiagnostics,
 		settleBillingSummaryDiagnostics: async () => {
 			let timeout
@@ -168,7 +210,7 @@ function captureSafePageFailures(page) {
 }
 
 test('bootstrap, workspace lifecycle, selection, persisted preferences, and signout', async ({ page }) => {
-	const [owner] = await users()
+	const owner = await userForPurpose('identity-lifecycle-owner')
 	await signIn(page, owner)
 
 	const firstWorkspaceName = `E2E first workspace ${crypto.randomUUID().slice(0, 8)}`
@@ -235,37 +277,45 @@ test('bootstrap, workspace lifecycle, selection, persisted preferences, and sign
 
 	await page.goto('/settings/account')
 	await page.getByRole('button', { name: 'Sign out', exact: true }).click()
-	await expect.poll(async () => (await browserApi(page, '/api/identity/me')).status).toBe(401)
+	await expect(page).toHaveURL('http://127.0.0.1:3200/')
+	const signedOutResponse = await page.goto('/api/identity/me')
+	expect(signedOutResponse?.status()).toBe(401)
 })
 
 test('a separate signed-in actor cannot read or rename another actor workspace', async ({ browser }) => {
-	const [owner, other] = await users()
+	const owner = await userForPurpose('identity-isolation-owner')
+	const other = await userForPurpose('identity-isolation-outsider')
+	if (owner.userId === other.userId) throw new Error('Isolation fixtures must use distinct Clerk subjects.')
 	const ownerContext = await browser.newContext()
-	const ownerPage = await ownerContext.newPage()
-	await signIn(ownerPage, owner)
-	await expectOk(await browserApi(ownerPage, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'owner bootstrap')
-	const operationId = crypto.randomUUID()
-	const created = await expectOk(await browserApi(ownerPage, '/api/identity/workspaces', {
-		method: 'POST', data: { name: `Isolation ${operationId.slice(0, 8)}`, operationId },
-	}), 'create isolation workspace')
-	const workspaceId = created.workspace.id
-
 	const otherContext = await browser.newContext()
-	const otherPage = await otherContext.newPage()
-	await signIn(otherPage, other)
-	await expectOk(await browserApi(otherPage, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'other bootstrap')
-	const read = await browserApi(otherPage, `/api/identity/workspaces/${workspaceId}`)
-	const rename = await browserApi(otherPage, `/api/identity/workspaces/${workspaceId}`, {
-		method: 'PATCH', data: { name: 'Unauthorized', version: 1 },
-	})
-	expect(read.status).toBe(404)
-	expect(rename.status).toBe(404)
-	await ownerContext.close()
-	await otherContext.close()
+	try {
+		const ownerPage = await ownerContext.newPage()
+		await signIn(ownerPage, owner)
+		await expectOk(await browserApi(ownerPage, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'owner bootstrap')
+		const operationId = crypto.randomUUID()
+		const created = await expectOk(await browserApi(ownerPage, '/api/identity/workspaces', {
+			method: 'POST', data: { name: `Isolation ${operationId.slice(0, 8)}`, operationId },
+		}), 'create isolation workspace')
+		const workspaceId = created.workspace.id
+
+		const otherPage = await otherContext.newPage()
+		await signIn(otherPage, other)
+		await expectOk(await browserApi(otherPage, '/api/identity/bootstrap', { method: 'POST', data: {} }), 'other bootstrap')
+		const read = await browserApi(otherPage, `/api/identity/workspaces/${workspaceId}`)
+		const rename = await browserApi(otherPage, `/api/identity/workspaces/${workspaceId}`, {
+			method: 'PATCH', data: { name: 'Unauthorized', version: 1 },
+		})
+		expect(read.status).toBe(404)
+		expect(rename.status).toBe(404)
+	} finally {
+		await Promise.all([ownerContext.close(), otherContext.close()])
+	}
 })
 
 test('owner invites a verified member, member access is limited, and owner revocation takes effect', async ({ browser }) => {
-	const [owner, member] = await users()
+	test.skip(true, 'Invitation creation, acceptance, member removal, and replay are deferred by the current MVP flow program.')
+	const owner = await userForPurpose('identity-membership-owner')
+	const member = await userForPurpose('identity-membership-member')
 	const ownerContext = await browser.newContext()
 	const ownerPage = await ownerContext.newPage()
 	await signIn(ownerPage, owner)
@@ -322,6 +372,11 @@ test('owner invites a verified member, member access is limited, and owner revoc
 	})
 	expect(deniedRead.status).toBe(404)
 	expect(deniedRename.status).toBe(404)
+	const removedMemberReplay = await browserApi(memberPage, '/api/identity/invitations/accept', {
+		method: 'POST', data: { token },
+	})
+	expect(removedMemberReplay.status).toBe(422)
+	expect(removedMemberReplay.body.error.code).toBe('INVITATION_INVALID')
 	await memberPage.goto('/settings/workspaces')
 	await expect(memberPage.getByRole('heading', { name: 'No workspaces', exact: true })).toBeVisible()
 	await expect(memberPage.getByRole('button', { name: 'New workspace', exact: true })).toBeVisible()
@@ -330,15 +385,27 @@ test('owner invites a verified member, member access is limited, and owner revoc
 })
 
 test('authenticated workspace switch and domain pages load scoped read views', async ({ page }) => {
-	const [owner] = await users()
+	test.setTimeout(90_000)
+	const owner = await userForPurpose('identity-domain-reads-owner')
 	await signIn(page, owner)
-	const { failures, expectedSupplierUnavailable, billingSummaryDiagnostics, settleBillingSummaryDiagnostics } = captureSafePageFailures(page)
+	const { failures, deferredCommercialRequests, billingSummaryDiagnostics, settleBillingSummaryDiagnostics } = captureSafePageFailures(page)
+	const runId = crypto.randomUUID().slice(0, 8)
+	const currentName = `Domain read current ${runId}`
+	const otherName = `Domain read other ${runId}`
+	const currentActor = await createWorkspaceInUi(page, currentName)
+	await createWorkspaceInUi(page, otherName)
+	const workspaceSelector = page.locator('button.workspace-select')
+	await workspaceSelector.click()
+	await page.getByRole('button', { name: currentName, exact: true }).click()
+	await expect(page.getByText(`Switched to ${currentName}`, { exact: true })).toBeVisible()
 	const actor = await expectOk(await browserApi(page, '/api/identity/me'), 'read actor workspace')
 	const workspaces = await expectOk(await browserApi(page, '/api/identity/workspaces'), 'list actor workspaces')
 	const currentWorkspace = workspaces.items.find((item) => item.id === actor.selectedWorkspaceId)
 	const otherWorkspace = workspaces.items.find((item) => item.id !== actor.selectedWorkspaceId)
 	expect(currentWorkspace).toBeTruthy()
 	expect(otherWorkspace).toBeTruthy()
+	expect(currentWorkspace.id).toBe(currentActor.selectedWorkspaceId)
+	expect(otherWorkspace.name).toBe(otherName)
 
 	const brandReadWorkspaceIds = new Set()
 	page.on('request', (request) => {
@@ -352,7 +419,6 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 	await expect(page.getByRole('heading', { name: 'Products', exact: true })).toBeVisible()
 	await expect.poll(() => brandReadWorkspaceIds.has(currentWorkspace.id), { timeout: 15_000 }).toBe(true)
 
-	const workspaceSelector = page.locator('button.workspace-select')
 	await expect(workspaceSelector).toContainText(currentWorkspace.name)
 	await workspaceSelector.click()
 	await page.getByRole('button', { name: otherWorkspace.name, exact: true }).click()
@@ -381,9 +447,11 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 		{ path: '/settings/integrations', heading: 'Where Relay posts' },
 		{ path: '/settings/integrations/ad-account', heading: 'Paid advertising' },
 		{ path: '/analytics', heading: 'Observed performance' },
-		{ path: '/settings/billing', heading: 'Your spend' },
-		{ path: '/settings/api', heading: 'API access' },
-		{ path: '/settings/warmed-accounts', heading: 'Supplier catalogue' },
+		{ path: '/settings/billing', heading: 'Settings' },
+		{ path: '/settings/api', heading: 'Settings' },
+		{ path: '/settings/account-setup', heading: 'Account setup' },
+		{ path: '/settings/warmed', heading: 'Account setup' },
+		{ path: '/settings/warmed-accounts', heading: 'Account setup' },
 	]
 	for (const { path, heading } of pages) {
 		await page.goto(path)
@@ -398,7 +466,7 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 
 	await page.goto('/settings/api')
 	await expect(page.getByRole('heading', { name: 'API access', exact: true, level: 2 })).toBeVisible()
-	await expect(page.getByText('API access could not be verified right now.', { exact: true })).toBeVisible()
+	await expect(page.getByText('This feature is unavailable during the pilot.', { exact: true })).toBeVisible()
 
 	await page.goto('/strategy/calendar')
 	await expect(page.locator('.calendar-toolbar h2')).toBeVisible()
@@ -406,16 +474,21 @@ test('authenticated workspace switch and domain pages load scoped read views', a
 
 	await page.goto('/settings/integrations')
 	await expect(page.getByText(/Website tracking is unavailable until the Performance settings component is integrated/)).toBeVisible()
+	await expect(page.getByText('Provider connections become available when administrator credentials and required permissions are configured.', { exact: true })).toBeVisible()
 	await page.goto('/settings/integrations/ad-account')
-	await expect(page.getByText(/Meta account connection is unavailable until approved server credentials/)).toBeVisible()
+	await expect(page.getByText('Meta connection is unavailable because server configuration or secure credential storage is not available. Offline drafts remain available.', { exact: true })).toBeVisible()
+	await expect(page.getByRole('button', { name: 'Connect Meta account', exact: true })).toBeDisabled()
 	await page.goto('/settings/billing')
-	await expect(page.getByRole('heading', { name: 'Plan and spend', exact: true })).toBeVisible()
-	await expect(page.getByRole('heading', { name: 'Workspace access', exact: true })).toBeVisible()
-	await page.goto('/settings/warmed-accounts')
-	await expect(page.getByRole('heading', { name: 'Workspace orders and accounts', exact: true })).toBeVisible()
-	await expect(page.getByText('Supplier catalogue is unavailable. Persisted workspace orders and assignments remain visible.', { exact: true })).toBeVisible()
-	await expect.poll(() => expectedSupplierUnavailable.length, { timeout: 15_000 }).toBeGreaterThan(0)
-	expect(expectedSupplierUnavailable.every((item) => item.status === 503 && item.code === 'PROVIDER_UNAVAILABLE')).toBe(true)
+	await expect(page.getByRole('heading', { name: 'Billing', exact: true, level: 2 })).toBeVisible()
+	await expect(page.getByText('This feature is unavailable during the pilot.', { exact: true })).toBeVisible()
+	for (const path of ['/settings/account-setup', '/settings/warmed', '/settings/warmed-accounts']) {
+		await page.goto(path)
+		await expect(page.getByRole('heading', { name: 'Connect accounts you already own', exact: true })).toBeVisible()
+		await expect(page.getByText('Supplier purchasing is deferred during the pilot.', { exact: true })).toBeVisible()
+		await expect(page.getByText('Provider connections become available when administrator credentials and required permissions are configured.', { exact: true })).toBeVisible()
+		expect(deferredCommercialRequests, `${path} must not call supplier, order, checkout, or payment APIs`).toEqual([])
+	}
+	expect(deferredCommercialRequests, 'setup routes must not call supplier, order, checkout, or payment APIs').toEqual([])
 
 	await settleBillingSummaryDiagnostics()
 	expect(failures, `safe summary of unexpected local 5xx responses and uncaught page errors; billing summary diagnostics ${JSON.stringify(billingSummaryDiagnostics)}`).toEqual([])

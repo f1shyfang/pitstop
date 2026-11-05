@@ -43,11 +43,16 @@ export type GeneratedOutputReservation = Readonly<{
 
 /**
  * Member-authorized reservation and lookup for one generated object on Pilot's
- * existing storage.bytes meter. Terminal settlement is intentionally a later
- * contract: current Creative jobs do not persist authoritative output/deletion
- * effect receipts or a monotonic lease fence.
+ * existing storage.bytes meter. Service settlement uses the separate terminal
+ * contract, which reloads durable Creative provider/storage receipts under the
+ * current monotonic job claim fence.
  */
 export interface BillingGeneratedOutputQuota {
+  /** Lock active Pilot grant + shared storage.bytes row before Creative reserves credits. */
+  lockAdmissionScopeInTransaction?(
+    tx: AppTx,
+    context: WorkspaceContext,
+  ): Promise<void>;
   holdInTransaction(
     tx: AppTx,
     context: WorkspaceContext,

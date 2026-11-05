@@ -52,33 +52,54 @@ async function deleteOwnedUserResources(clerk, user) {
 	}
 }
 
+// Reserved selectors stay unprovisioned while the invitation lifecycle test is skipped.
+const activePurposes = [
+	'identity-lifecycle-owner',
+	'identity-isolation-owner',
+	'identity-isolation-outsider',
+	'identity-domain-reads-owner',
+	'brand-profile-isolation-owner',
+	'brand-knowledge-owner',
+]
+// Reserved, intentionally unprovisioned: identity-membership-owner and identity-membership-member.
+
 setup('prepare isolated Clerk test authentication', async () => {
 	await assertNoPendingManifest()
 	loadAppEnvironment()
 	await clerkSetup()
 	const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY })
 	const runId = randomUUID().replaceAll('-', '').slice(0, 24)
+	const fixtureEmails = activePurposes.map((_, index) =>
+		`slowlane-${index}-${runId}+clerk_test@example.com`,
+	)
+	if (
+		fixtureEmails.some((email) => Buffer.byteLength(email.split('@')[0], 'utf8') > 64) ||
+		new Set(fixtureEmails).size !== activePurposes.length
+	) {
+		throw new Error('Synthetic Clerk TEST email local parts must be unique and at most 64 bytes.')
+	}
 	const users = []
 	try {
-		for (const role of ['owner', 'other']) {
-			const email = `slowlane-e2e-${role}-${runId}+clerk_test@example.com`
+		for (const [index, purpose] of activePurposes.entries()) {
+			const email = fixtureEmails[index]
 			const password = `E2e-${randomUUID()}-Aa9!`
 			const user = await clerk.users.createUser({
 				emailAddress: [email],
 				emailAddressIdentificationStatus: ['verified'],
 				password,
 				firstName: 'Slowlane',
-				lastName: `Synthetic ${role}`,
+				lastName: `Synthetic ${purpose}`,
 			})
 			const record = {
-				role,
+				purpose,
+				role: purpose.endsWith('outsider') ? 'outsider' : 'owner',
 				userId: user.id,
 				sessionId: null,
 				email,
 				password,
 				organizationId: null,
 				organizationOwnerId: user.id,
-				organizationName: `Slowlane E2E ${role} ${runId.slice(0, 8)}`,
+				organizationName: `Slowlane E2E ${purpose} ${runId.slice(0, 8)}`,
 			}
 			users.push(record)
 			await persistManifest(users)
@@ -87,17 +108,17 @@ setup('prepare isolated Clerk test authentication', async () => {
 				createdBy: user.id,
 			})
 			record.organizationId = organization.id
+			await persistManifest(users)
 			if (organization.createdBy && organization.createdBy !== user.id) {
 				throw new Error('Clerk did not record the synthetic user as organization creator.')
 			}
-			await persistManifest(users)
 			const session = await clerk.sessions.createSession({ userId: user.id })
 			record.sessionId = session.id
 			await persistManifest(users)
 			const token = await clerk.sessions.getToken(session.id)
 			if (!token?.jwt) throw new Error('Clerk failed to mint a session token.')
 		}
-		console.log('Prepared two synthetic Clerk TEST users, their owned test organizations and short-lived sessions in ignored private state.')
+		console.log(`Prepared ${users.length} purpose-labelled synthetic Clerk TEST users, their owned test organizations and short-lived sessions in ignored private state.`)
 	} catch (error) {
 		const remaining = []
 		for (const user of users) {

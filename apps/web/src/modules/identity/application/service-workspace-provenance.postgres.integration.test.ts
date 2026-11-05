@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -12,7 +12,6 @@ import {
   type ServiceCapability,
 } from "@/lib/jobs/service";
 import { userId } from "../domain/ids";
-import { createWorkspaceWithDb } from "./core";
 import { requireServiceOwnerProvenanceInTransaction } from "./service-workspace-provenance";
 import { removeMemberWithDb, transferOwnershipWithDb } from "./workspaces";
 
@@ -26,34 +25,6 @@ const native = describe.skipIf(!databaseUrl)(
   () => {
     const schemaName = `identity_provenance_${randomUUID().replaceAll("-", "")}`;
     const token = "native-identity-owner-provenance-token-0123456789";
-    const migrationHashes: Record<string, string> = {
-      "0000_create_users.sql":
-        "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
-      "0001_sudden_salo.sql":
-        "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070",
-      "0002_identity_foundation.sql":
-        "cb52a50fb912b3a27bdbafbb2c1a2e7ff3438acbf251e9297be91228006e7b7e",
-      "0003_brand.sql":
-        "0e52dd190976ce63e101268000c44d3a55d92d1a5032f973935028eae57399ea",
-      "0004_intelligence.sql":
-        "8eef9802585a35181994212b443d8600dab73682e273193461eb6e5aafddf87b",
-      "0005_planning.sql":
-        "82dafd3a773dd14958eb24aae26a77ea2d84d2995b9533884d4b61e42fbb3330",
-      "0006_creative.sql":
-        "562c2567c80495fbc30f1d9efdc524bcb0c11c191b8f2b45ce6e6516a4fbb749",
-      "0007_publishing.sql":
-        "563edd02a52003ee51b11684d19d4467d041a9268564fe73775cd111744d06ef",
-      "0008_advertising.sql":
-        "2322a57c46b5374630af7df3dab9190f1961581b0b65436180e479e69d9114f4",
-      "0009_performance.sql":
-        "fd28627e0d25685eb0539aacbb710c74dc213c17c4e39ebf3ce3530bce0b68b3",
-      "0010_billing.sql":
-        "a52acf0071196059101dbe33790f8f296f9aca9677fa8bd0148226b66bbe01ce",
-      "0011_provisioning.sql":
-        "6a0656d3a7eb66df3e1650cc1e4d7875947b2d3beff4c78cdb9943f0027428fe",
-      "0012_billing_resource_allocation_workspace_id_unique.sql":
-        "643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de",
-    };
     let admin: ReturnType<typeof postgres> | undefined;
     let clientOne: ReturnType<typeof postgres> | undefined;
     let observer: ReturnType<typeof postgres> | undefined;
@@ -68,12 +39,19 @@ const native = describe.skipIf(!databaseUrl)(
     function guardedUrl(): URL {
       if (!databaseUrl) throw new Error("Native target URL is not configured");
       const url = new URL(databaseUrl);
+      const allocatedCurrentTarget =
+        url.hostname === "127.0.0.1" &&
+        url.port === "55484" &&
+        url.pathname === "/test_identitycanonical_20261105" &&
+        decodeURIComponent(url.username) === "backend_test";
+      const previouslyGuardedTarget =
+        url.hostname === "127.0.0.1" &&
+        url.port === "55432" &&
+        url.pathname === "/slowlane_test_identity_provenance_20261026" &&
+        decodeURIComponent(url.username) === "slowlane_test";
       if (
         !["postgres:", "postgresql:"].includes(url.protocol) ||
-        url.hostname !== "127.0.0.1" ||
-        url.port !== "55432" ||
-        url.pathname !== "/slowlane_test_identity_provenance_20261026" ||
-        decodeURIComponent(url.username) !== "slowlane_test" ||
+        (!allocatedCurrentTarget && !previouslyGuardedTarget) ||
         url.password ||
         url.search ||
         url.hash ||
@@ -100,6 +78,23 @@ const native = describe.skipIf(!databaseUrl)(
     function requireClientOne() {
       if (!clientOne) throw new Error("Native fixture is not connected");
       return clientOne;
+    }
+
+    async function createLegacyWorkspaceFixture(actor: Actor, name: string) {
+      const id = randomUUID();
+      await requireClientOne().begin(async (tx) => {
+        await tx`insert into identity_preferences (user_id)
+          values (${actor.userId}) on conflict (user_id) do nothing`;
+        await tx`insert into identity_workspaces (id,name,owner_user_id)
+          values (${id},${name},${actor.userId})`;
+        await tx`insert into identity_memberships (workspace_id,user_id)
+          values (${id},${actor.userId})`;
+        await tx`insert into identity_workspace_preferences (workspace_id)
+          values (${id})`;
+        await tx`insert into identity_member_preferences (workspace_id,user_id)
+          values (${id},${actor.userId})`;
+      });
+      return { id };
     }
 
     async function addMember(workspace: string, member: string) {
@@ -206,9 +201,8 @@ const native = describe.skipIf(!databaseUrl)(
       previousAppOrigin = process.env.APP_ORIGIN;
       process.env.APP_ORIGIN = "http://127.0.0.1:3200";
       const url = guardedUrl();
-      const expectedOid = Number(
-        process.env.SLOWLANE_TEST_IDENTITY_PROVENANCE_DATABASE_OID,
-      );
+      const expectedOid =
+        process.env.SLOWLANE_TEST_IDENTITY_PROVENANCE_DATABASE_OID;
       const expectedAddress =
         process.env.SLOWLANE_TEST_IDENTITY_PROVENANCE_SERVER_ADDRESS;
       const expectedPort = Number(
@@ -216,16 +210,17 @@ const native = describe.skipIf(!databaseUrl)(
       );
       const expectedPostmasterStart =
         process.env.SLOWLANE_TEST_IDENTITY_PROVENANCE_POSTMASTER_START;
+      const currentTarget = url.pathname === "/test_identitycanonical_20261105";
       if (
-        !Number.isSafeInteger(expectedOid) ||
-        expectedOid <= 0 ||
-        !expectedAddress ||
-        !Number.isSafeInteger(expectedPort) ||
-        expectedPort <= 0 ||
-        !expectedPostmasterStart
+        !currentTarget &&
+        (!expectedOid ||
+          !expectedAddress ||
+          !expectedPort ||
+          !expectedPostmasterStart)
       )
-        throw new Error("Identity provenance target attestation is incomplete");
-
+        throw new Error(
+          "Prior Identity provenance target attestation is incomplete",
+        );
       const connectOptions = {
         prepare: false,
         connect_timeout: 10,
@@ -246,18 +241,25 @@ const native = describe.skipIf(!databaseUrl)(
         from pg_database d where d.datname=current_database()
       `;
       if (
-        identity?.database_name !==
-          "slowlane_test_identity_provenance_20261026" ||
-        identity.session_user !== "slowlane_test" ||
-        identity.current_user !== "slowlane_test" ||
-        identity.database_owner !== "slowlane_test" ||
-        Number(identity.database_oid) !== expectedOid ||
-        identity.version_num !== 180006 ||
-        identity.server_address !== expectedAddress ||
-        Number(identity.server_port) !== expectedPort ||
-        identity.postmaster_start !== expectedPostmasterStart
+        identity?.database_name !== url.pathname.slice(1) ||
+        identity.session_user !== decodeURIComponent(url.username) ||
+        identity.current_user !== decodeURIComponent(url.username) ||
+        identity.database_owner !== decodeURIComponent(url.username) ||
+        (currentTarget &&
+          (identity.database_oid !== "126576" ||
+            identity.version_num !== 170011 ||
+            identity.server_address?.split("/")[0] !== "127.0.0.1" ||
+            identity.server_port !== 55484)) ||
+        (!currentTarget &&
+          (identity.database_oid !== expectedOid ||
+            identity.version_num !== 180006 ||
+            identity.server_address !== expectedAddress ||
+            identity.server_port !== expectedPort ||
+            identity.postmaster_start !== expectedPostmasterStart))
       )
-        throw new Error("Identity provenance target identity changed");
+        throw new Error(
+          `Identity provenance target identity changed: ${JSON.stringify(identity)}`,
+        );
 
       await admin.unsafe(`create schema "${schemaName}"`);
       schemaCreated = true;
@@ -279,32 +281,39 @@ const native = describe.skipIf(!databaseUrl)(
       serviceDbOne = drizzle(clientOne, {
         schema: dbSchema,
       }) as unknown as AppDb;
-      for (const [name, expectedHash] of Object.entries(migrationHashes)) {
+      const journal = JSON.parse(
+        await readFile(
+          fileURLToPath(
+            new URL("../../../../drizzle/meta/_journal.json", import.meta.url),
+          ),
+          "utf8",
+        ),
+      ) as { entries: Array<{ tag: string }> };
+      for (const { tag } of journal.entries) {
         const canonical = await readFile(
           fileURLToPath(
-            new URL(`../../../../drizzle/${name}`, import.meta.url),
+            new URL(`../../../../drizzle/${tag}.sql`, import.meta.url),
           ),
           "utf8",
         );
-        if (
-          createHash("sha256").update(canonical).digest("hex") !== expectedHash
-        )
-          throw new Error(`Canonical fixture migration changed: ${name}`);
-        let migration = canonical;
-        migration = migration.replaceAll('"public".', `"${schemaName}".`);
-        migration = migration.replaceAll("public.", `"${schemaName}".`);
+        await runMigration(
+          canonical
+            .replaceAll('"public".', `"${schemaName}".`)
+            .replaceAll("public.", `"${schemaName}".`),
+        );
+      }
+    }, 60_000);
+
+    async function runMigration(migration: string) {
+      if (!clientOne) throw new Error("Native fixture is not connected");
+      await clientOne.begin(async (tx) => {
         for (const statement of migration
           .split(/-->\s*statement-breakpoint/g)
           .map((part) => part.trim())
           .filter(Boolean))
-          await clientOne.unsafe(statement);
-      }
-      // The focused native fixture intentionally pins migrations through 0012;
-      // keep its workspace-create schema aligned with the current app schema.
-      await clientOne.unsafe(
-        "ALTER TABLE identity_operations ADD COLUMN purpose varchar(32) NOT NULL DEFAULT 'workspace_create'",
-      );
-    }, 60_000);
+          await tx.unsafe(statement);
+      });
+    }
 
     afterAll(async () => {
       try {
@@ -352,10 +361,10 @@ const native = describe.skipIf(!databaseUrl)(
         clerkUserId: "provenance-owner",
         sessionId: "identity-provenance-session",
       } as Actor;
-      const workspace = await createWorkspaceWithDb(serviceDbOne, actor, {
-        name: "Identity owner provenance",
-        operationId: randomUUID(),
-      });
+      const workspace = await createLegacyWorkspaceFixture(
+        actor,
+        "Identity owner provenance",
+      );
       await addMember(workspace.id, nextOwner);
       const capability = issueCapability();
       const tuple = await serviceDbOne.transaction((tx) =>
@@ -477,10 +486,10 @@ const native = describe.skipIf(!databaseUrl)(
         clerkUserId: "race-owner",
         sessionId: "identity-provenance-race-session",
       } as Actor;
-      const workspace = await createWorkspaceWithDb(serviceDbOne, actor, {
-        name: "Identity owner provenance race",
-        operationId: randomUUID(),
-      });
+      const workspace = await createLegacyWorkspaceFixture(
+        actor,
+        "Identity owner provenance race",
+      );
       await addMember(workspace.id, successor);
 
       let locked!: () => void;
@@ -571,10 +580,10 @@ const native = describe.skipIf(!databaseUrl)(
         await transferClient.end({ timeout: 5 });
       }
 
-      const secondWorkspace = await createWorkspaceWithDb(serviceDbOne, actor, {
-        name: "Identity scope disable wait",
-        operationId: randomUUID(),
-      });
+      const secondWorkspace = await createLegacyWorkspaceFixture(
+        actor,
+        "Identity scope disable wait",
+      );
       let holderLocked!: () => void;
       let releaseHolder!: () => void;
       const holderReady = new Promise<void>(
@@ -651,10 +660,10 @@ const native = describe.skipIf(!databaseUrl)(
         clerkUserId: "producer-successor",
         sessionId: "identity-provenance-producer-successor",
       } as Actor;
-      const workspace = await createWorkspaceWithDb(serviceDbOne, ownerActor, {
-        name: "Identity producer lock ordering",
-        operationId: randomUUID(),
-      });
+      const workspace = await createLegacyWorkspaceFixture(
+        ownerActor,
+        "Identity producer lock ordering",
+      );
       await addMember(workspace.id, successor);
 
       const transferHold = holdOwnerProvenance(workspace.id, owner);

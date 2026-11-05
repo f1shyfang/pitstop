@@ -58,6 +58,65 @@ function rows<T>(result: unknown): T[] {
     ? (result as T[])
     : ((result as { rows?: T[] }).rows ?? []);
 }
+
+export type LockedCreditSettlementScope = Readonly<{
+  accountId: string;
+  workspaceId: string;
+  actorId: string;
+  action: string;
+  units: string;
+  state: string;
+}>;
+
+/**
+ * Establish the Billing lock prefix before an owning domain reloads terminal evidence.
+ * The first read only discovers the immutable account key; account and operation are then
+ * locked in that order and all scope facts are rechecked under lock.
+ */
+export async function lockSettlementScopeInTransaction(
+  tx: BillingTransaction,
+  operationId: string,
+  expected: Readonly<{ workspaceId: string; actorId: string }>,
+): Promise<LockedCreditSettlementScope> {
+  if (!/^[0-9a-f-]{36}$/i.test(operationId))
+    throw new BillingError("INVALID_INPUT", "Settlement operation is invalid");
+  const [discovered] = rows<LockedCreditSettlementScope>(
+    await tx.execute(sql`
+      SELECT account_id AS "accountId",workspace_id AS "workspaceId",
+             actor_id AS "actorId",action,units::text,state
+      FROM billing_operations WHERE id=${operationId}
+    `),
+  );
+  if (
+    !discovered ||
+    discovered.workspaceId !== expected.workspaceId ||
+    discovered.actorId !== expected.actorId
+  )
+    throw new BillingError("FORBIDDEN", "Reservation is unavailable");
+  await tx.execute(
+    sql`SELECT id FROM billing_accounts WHERE id=${discovered.accountId} FOR UPDATE`,
+  );
+  const [locked] = rows<LockedCreditSettlementScope>(
+    await tx.execute(sql`
+      SELECT account_id AS "accountId",workspace_id AS "workspaceId",
+             actor_id AS "actorId",action,units::text,state
+      FROM billing_operations WHERE id=${operationId} FOR UPDATE
+    `),
+  );
+  if (
+    !locked ||
+    locked.accountId !== discovered.accountId ||
+    locked.workspaceId !== expected.workspaceId ||
+    locked.actorId !== expected.actorId ||
+    locked.action !== discovered.action ||
+    locked.units !== discovered.units
+  )
+    throw new BillingError(
+      "FORBIDDEN",
+      "Reservation changed during settlement",
+    );
+  return locked;
+}
 function hash(value: string) {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }

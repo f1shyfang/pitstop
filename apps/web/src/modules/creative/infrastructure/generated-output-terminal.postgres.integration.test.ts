@@ -1,0 +1,1637 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { Readable } from "node:stream";
+import { fileURLToPath } from "node:url";
+import type { S3ClientConfig } from "@aws-sdk/client-s3";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Actor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { AppDb, AppTx } from "@/lib/db";
+import * as schema from "@/lib/db/schema";
+import { serviceCapabilityForCli } from "@/lib/jobs/service";
+import { beginPilotEnrollmentInTransaction } from "@/modules/billing/application/pilot-service";
+import {
+  PILOT_POLICY_HASH,
+  PILOT_POLICY_VERSION,
+} from "@/modules/billing/domain/pilot-policy";
+import { createBillingIdentityRuntime } from "@/modules/billing/infrastructure/identity-runtime";
+import {
+  grantPilotWorkspaceInTransaction,
+  installPilotPolicyInTransaction,
+} from "@/modules/billing/infrastructure/pilot-repository";
+import {
+  PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+  recordPilotOwnerEnrollmentIntentInTransaction,
+} from "@/modules/identity/application/pilot-enrollment";
+import { userId, workspaceId } from "@/modules/identity/domain/ids";
+import {
+  createGenerationRunner,
+  createGenerationService,
+} from "../application/generation-jobs";
+import type { PrivateObjectStoragePort } from "../application/media-service";
+import type { CreativeTransaction } from "../domain/contracts";
+import { createAppCreativeSql } from "./app-creative-sql";
+import { appendCreativeAudit } from "./audit";
+import { creativeSqlRows, creativeSqlStatement } from "./drizzle-sql-bridge";
+import { appendCreativeGenerationReceipt } from "./generated-output-terminal-evidence";
+import { createPostgresGenerationAccess } from "./generation-access";
+import { createGenerationBillingAdapter } from "./generation-billing-adapter";
+import { createGenerationTerminalRuntime } from "./generation-terminal-runtime";
+import { createS3GeneratedOutputStorage } from "./media/generated-output-storage";
+import { createCreativePilotStorageOpeningCollector } from "./media/pilot-storage-opening";
+import { createPrivateOutputMaterializer } from "./output-materializer";
+import { createPostgresGenerationRepository } from "./postgres-generation-repository";
+import { ReplicateGenerationProvider } from "./providers/replicate-provider";
+
+const syntheticModelVersion = "c".repeat(64);
+
+const bound = vi.hoisted(() => ({ database: undefined as AppDb | undefined }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  getDb() {
+    if (!bound.database)
+      throw new Error("Owned native test database is not initialized");
+    return bound.database;
+  },
+}));
+
+const target = process.env.CREATIVE_TERMINAL_TEST_DATABASE_URL;
+const namespace = `creative_terminal_${randomUUID().replaceAll("-", "")}`;
+let controlledDeleteRequestSerial = 0;
+let client: ReturnType<typeof postgres> | undefined;
+let ownedSchema = false;
+
+function safeTarget(raw: string) {
+  const parsed = new URL(raw);
+  const normalized = (value: string) => {
+    const url = new URL(value);
+    return `${["localhost", "[::1]"].includes(url.hostname) ? "127.0.0.1" : url.hostname}:${url.port || "5432"}${url.pathname}`;
+  };
+  if (
+    !["postgres:", "postgresql:"].includes(parsed.protocol) ||
+    !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname) ||
+    !/^\/test_[a-zA-Z0-9_]+$/.test(parsed.pathname) ||
+    [process.env.DATABASE_URL, process.env.DATABASE_URL_UNPOOLED].some(
+      (value) => value && normalized(value) === normalized(raw),
+    )
+  )
+    throw new Error(
+      "Terminal integration requires an explicit loopback test_* database distinct from application URLs",
+    );
+  return raw;
+}
+
+function asCreative(
+  tx: AppTx,
+  actor: Actor,
+  id: string,
+): Promise<CreativeTransaction> {
+  return requireWorkspaceInTransaction(tx, actor, id, "member").then(
+    (context) => ({
+      appTx: tx,
+      workspaceContext: context,
+      unsafe: async <T extends Record<string, unknown>>(
+        query: string,
+        values: readonly unknown[] = [],
+      ) =>
+        creativeSqlRows<T>(
+          await tx.execute(creativeSqlStatement(query, values)),
+        ),
+      audit: (event) =>
+        appendCreativeAudit(tx, {
+          ...event,
+          workspaceId: id,
+          actorId: actor.userId,
+        }),
+    }),
+  );
+}
+
+describe.skipIf(!target)(
+  "Atomic generated-output quota and original credit settlement",
+  () => {
+    beforeAll(async () => {
+      if (!target) throw new Error("Explicit native test database is required");
+      client = postgres(safeTarget(target), {
+        max: 3,
+        connect_timeout: 5,
+        idle_timeout: 5,
+        connection: {
+          search_path: `${namespace},public`,
+          statement_timeout: 15000,
+          idle_in_transaction_session_timeout: 15000,
+        },
+        onnotice: () => {},
+      });
+      await client.unsafe(`CREATE SCHEMA ${namespace}`);
+      ownedSchema = true;
+      await client.unsafe(
+        "CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;",
+      );
+      const folder = fileURLToPath(
+        new URL("../../../../drizzle/", import.meta.url),
+      );
+      const journal = JSON.parse(
+        await readFile(`${folder}/meta/_journal.json`, "utf8"),
+      ) as { entries: { tag: string }[] };
+      // Each canonical statement is preserved while its public-schema references
+      // are retargeted into this test's owned namespace. Hosted fresh migration
+      // acceptance separately executes the actual Drizzle runner.
+      for (const entry of journal.entries) {
+        const sql = (await readFile(`${folder}/${entry.tag}.sql`, "utf8"))
+          .replaceAll('"public".', `"${namespace}".`)
+          .replaceAll("public.", `${namespace}.`);
+        await client.unsafe(sql);
+      }
+      bound.database = drizzle(client, { schema }) as unknown as AppDb;
+      await bound.database.transaction((tx) =>
+        installPilotPolicyInTransaction(tx),
+      );
+      vi.stubEnv(
+        "INTERNAL_JOB_TOKEN",
+        "brand-terminal-owned-native-token-000000000000",
+      );
+      vi.stubEnv("INTERNAL_JOB_SCOPES", "creative.jobs.run");
+    }, 30000);
+
+    afterAll(async () => {
+      try {
+        if (client && ownedSchema)
+          await client.unsafe(`DROP SCHEMA ${namespace} CASCADE`);
+      } finally {
+        bound.database = undefined;
+        await client?.end({ timeout: 5 });
+        vi.unstubAllEnvs();
+      }
+    });
+
+    async function fixture() {
+      if (!client || !bound.database)
+        throw new Error("Owned native database is missing");
+      const connection = client;
+      const database = bound.database;
+      const actor = {
+        userId: userId(randomUUID()),
+        clerkUserId: `terminal-${randomUUID()}`,
+        sessionId: "owned-terminal-native",
+      } as Actor;
+      const id = workspaceId(randomUUID());
+      await connection`INSERT INTO users(id,email,clerk_user_id) VALUES(${actor.userId},${`${actor.userId}@terminal.invalid`},${actor.clerkUserId})`;
+      await connection.begin(async (tx) => {
+        await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${id},'Owned terminal test',${actor.userId})`;
+        await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${id},${actor.userId})`;
+      });
+      await database.transaction(async (tx) => {
+        const enrollment = await beginPilotEnrollmentInTransaction(tx, actor);
+        const context = await requireWorkspaceInTransaction(
+          tx,
+          actor,
+          id,
+          "owner",
+        );
+        const operationId = randomUUID();
+        await recordPilotOwnerEnrollmentIntentInTransaction(
+          tx,
+          actor,
+          id,
+          operationId,
+          {
+            policyVersion: PILOT_POLICY_VERSION,
+            policyHash: PILOT_POLICY_HASH,
+            disclosureVersion: PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
+          },
+        );
+        await grantPilotWorkspaceInTransaction(
+          tx,
+          context,
+          { source: "owner_enrollment", operationId },
+          enrollment,
+          { "storage.bytes": createCreativePilotStorageOpeningCollector() },
+        );
+      });
+      // The approved catalog, paid subscription and 7-unit price below are
+      // synthetic producer baselines, not production pricing or policy approval.
+      const accountId = randomUUID();
+      const catalog = `terminal-test-${randomUUID()}`;
+      await connection`INSERT INTO billing_accounts(id,owner_actor_id) VALUES(${accountId},${actor.userId})`;
+      await connection`INSERT INTO billing_workspace_links(id,account_id,workspace_id,ownership_version,state) VALUES(${randomUUID()},${accountId},${id},${actor.userId},'active')`;
+      const action = {
+        feature: "creative_generation",
+        units: "7",
+        inputSchema: {
+          type: "object",
+          properties: {
+            inputHash: { type: "string", minLength: 64, maxLength: 64 },
+            capabilityVersion: { type: "string", minLength: 1, maxLength: 80 },
+            operation: { type: "string", minLength: 1, maxLength: 80 },
+          },
+          required: ["inputHash", "capabilityVersion", "operation"],
+          additionalProperties: false,
+        },
+        outputPolicy: { mode: "fixed", outputCount: 1 },
+      };
+      await connection`INSERT INTO billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at) VALUES(${catalog},${JSON.stringify({ features: { creative_generation: true }, generationActions: { "creative.static": action, "creative.video": action } })}::jsonb,'test-only','test-only',now(),now())`;
+      await connection`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end) VALUES(${accountId},'test-only','active',${catalog},'test-only',now()-interval '1 day',now()+interval '1 day')`;
+      await connection`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${accountId},'test_fixture',${`terminal-${accountId}`},'original-test-period',100,100,0,0,0,0)`;
+      const identity = createBillingIdentityRuntime({
+        database: () => database,
+        actor: async () => actor,
+      });
+      const terminal = createGenerationTerminalRuntime({
+        database,
+        capability: () => serviceCapabilityForCli("creative.jobs.run"),
+        billingOptions: { identity: identity.consumer },
+      });
+      const appSql = createAppCreativeSql();
+      const repository = createPostgresGenerationRepository(appSql);
+      const service = createGenerationService({
+        repository,
+        access: createPostgresGenerationAccess(appSql),
+        capabilities: {
+          resolve: async () => ({
+            enabled: true,
+            version: syntheticModelVersion,
+          }),
+        },
+        billing: createGenerationBillingAdapter(terminal.billing),
+        outputAdmission: terminal.admission,
+      });
+      const quote = await database.transaction(async (tx) => {
+        await tx.execute(
+          creativeSqlStatement(
+            "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+            [],
+          ),
+        );
+        const creative = await asCreative(tx, actor, id);
+        const prepared = await service.prepareQuote({
+          tx: creative,
+          workspaceId: id,
+          actorId: actor.userId,
+          request: {
+            operation: "image",
+            formatKey: "ai",
+            modeKey: "ai:image",
+            model: "terminal-test-model",
+            prompt: "Owned native terminal test",
+            options: {},
+            inspiration: [],
+            media: [],
+            sets: [],
+          },
+        });
+        return service.persistQuote(
+          creative,
+          await service.issueQuote(prepared, creative),
+        );
+      });
+      if ("preparationError" in quote)
+        throw new Error("Test quote preparation failed");
+      const approved = await database.transaction(async (tx) =>
+        service.approve({
+          tx: await asCreative(tx, actor, id),
+          workspaceId: id,
+          actorId: actor.userId,
+          quoteId: quote.quoteId,
+          approved: true,
+          idempotencyKey: `terminal-approval-${randomUUID()}`,
+        }),
+      );
+      const work = (await repository.getDueWork(20)).find(
+        (item) => item.jobId === approved.jobId,
+      );
+      if (!work)
+        throw new Error("Committed generation dispatch was not enqueued");
+      const leaseToken = randomUUID();
+      expect(
+        await repository.claimWork({
+          workId: work.id,
+          leaseToken,
+          leaseUntil: new Date(Date.now() + 30000),
+        }),
+      ).toBe(true);
+      if (!repository.getClaimedJob)
+        throw new Error("Claimed job lookup is missing");
+      const job = await repository.getClaimedJob({
+        jobId: approved.jobId,
+        leaseToken,
+      });
+      if (!job) throw new Error("Current native claim is missing");
+      return {
+        connection,
+        database,
+        actor,
+        id,
+        accountId,
+        terminal,
+        appSql,
+        repository,
+        work,
+        leaseToken,
+        job,
+      };
+    }
+
+    async function revokeWorkspaceMembership(
+      f: Awaited<ReturnType<typeof fixture>>,
+    ) {
+      const replacementUserId = userId(randomUUID());
+      const replacementClerkId = `terminal-owner-replacement-${randomUUID()}`;
+      await f.connection`INSERT INTO users(id,email,clerk_user_id) VALUES(${replacementUserId},${`${replacementUserId}@terminal.invalid`},${replacementClerkId})`;
+      await f.connection`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.id},${replacementUserId})`;
+      await f.connection`UPDATE identity_workspaces SET owner_user_id=${replacementUserId} WHERE id=${f.id}`;
+      await f.connection`DELETE FROM identity_memberships WHERE workspace_id=${f.id} AND user_id=${f.actor.userId}`;
+    }
+
+    async function appendReceipt(
+      f: Awaited<ReturnType<typeof fixture>>,
+      input: Parameters<typeof appendCreativeGenerationReceipt>[1],
+      leaseToken = input.leaseToken ?? f.leaseToken,
+    ) {
+      if (!f.repository.recordEvidence)
+        throw new Error("Repository evidence adapter is missing");
+      return f.repository.recordEvidence({ ...input, leaseToken });
+    }
+
+    const jobReceiptPayload = (
+      f: Awaited<ReturnType<typeof fixture>>,
+      additional: Record<string, unknown>,
+    ) => ({
+      workspaceId: f.id,
+      jobId: f.job.id,
+      actorId: f.actor.userId,
+      inputHash: f.job.inputHash,
+      operation: f.job.operation,
+      ...additional,
+    });
+
+    async function appendSuccessfulProviderEvidence(
+      f: Awaited<ReturnType<typeof fixture>>,
+    ) {
+      const binding = {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+      };
+      const common = {
+        ...binding,
+        providerKey: "replicate",
+        providerClientRef: f.job.providerClientRef,
+      };
+      await appendReceipt(f, {
+        ...common,
+        receiptType: "dispatch_intent",
+        payload: {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          actorId: f.actor.userId,
+          inputHash: f.job.inputHash,
+          operation: f.job.operation,
+          model: f.job.inputSnapshot.model,
+          modelVersion: syntheticModelVersion,
+          clientReference: f.job.providerClientRef,
+        },
+      });
+      await f.repository.markProvider({
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        state: "running",
+        externalId: `terminal-provider-${f.job.id}`,
+      });
+      const providerExternalId = `terminal-provider-${f.job.id}`;
+      const observation = {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        actorId: f.actor.userId,
+        inputHash: f.job.inputHash,
+        operation: f.job.operation,
+        modelVersion: syntheticModelVersion,
+        status: "succeeded",
+        authenticated: true,
+        observedAt: new Date().toISOString(),
+        outputCount: 1,
+      };
+      await appendReceipt(f, {
+        ...common,
+        receiptType: "provider_observation",
+        attemptKey: `provider-${f.job.id}`,
+        providerExternalId,
+        payload: observation,
+      });
+      return { ...binding, providerExternalId };
+    }
+
+    function createControlledNativeRunner(
+      f: Awaited<ReturnType<typeof fixture>>,
+      options: {
+        pausePut?: boolean;
+        leaseToken?: string;
+        providerOutcome?:
+          | "succeeded"
+          | "failed"
+          | "canceled"
+          | "empty"
+          | "multiple";
+        interruptAfterTerminalFailureCommit?: boolean;
+        interruptAfterDeleteConfirmationCommit?: boolean;
+        interruptBeforeCaptureCommit?: boolean;
+      } = {},
+    ) {
+      const artifactBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+      const artifactUrl = "https://test.replicate.delivery/native-output.png";
+      const providerRequests: Array<{ url: string; method: string }> = [];
+      const controlledFetch: typeof fetch = async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        providerRequests.push({ url, method });
+        if (
+          url === "https://api.replicate.com/v1/predictions" &&
+          method === "POST"
+        )
+          return new Response(
+            JSON.stringify({
+              id: `prediction-${f.job.id}`,
+              version: syntheticModelVersion,
+              status:
+                options.providerOutcome === "failed"
+                  ? "failed"
+                  : options.providerOutcome === "canceled"
+                    ? "canceled"
+                    : "succeeded",
+              ...(options.providerOutcome === "empty"
+                ? { output: [] }
+                : options.providerOutcome === "multiple"
+                  ? {
+                      output: [
+                        artifactUrl,
+                        "https://test.replicate.delivery/native-output-2.png",
+                      ],
+                    }
+                  : options.providerOutcome === "failed"
+                    ? { error: "controlled terminal failure" }
+                    : options.providerOutcome === "canceled"
+                      ? { output: null }
+                      : { output: artifactUrl }),
+            }),
+            { headers: { "content-type": "application/json" } },
+          );
+        if (url === artifactUrl && method === "GET")
+          return new Response(artifactBytes, {
+            headers: { "content-type": "image/png" },
+          });
+        throw new Error(
+          `Unexpected controlled provider request: ${method} ${url}`,
+        );
+      };
+      const provider = new ReplicateGenerationProvider({
+        apiToken: "controlled-native-test-token",
+        manualUncertaintyReconciliation: true,
+        models: [
+          {
+            key: "terminal-test-model",
+            version: syntheticModelVersion,
+            operation: "image",
+            allowedOptionKeys: [],
+          },
+        ],
+        fetch: controlledFetch,
+      });
+
+      const storageRequests: Array<{
+        method?: string;
+        path?: string;
+        headers: Record<string, string>;
+        query?: Record<string, string>;
+      }> = [];
+      let signalPutStarted!: () => void;
+      let completePut!: () => void;
+      const putStarted = new Promise<void>((resolve) => {
+        signalPutStarted = resolve;
+      });
+      const putGate = new Promise<void>((resolve) => {
+        completePut = resolve;
+      });
+      const requestHandler = {
+        async handle(request: {
+          method?: string;
+          path?: string;
+          headers: Record<string, string>;
+          query?: Record<string, string>;
+        }) {
+          storageRequests.push({ ...request, headers: { ...request.headers } });
+          const isPut = request.method === "PUT";
+          if (isPut && options.pausePut) {
+            signalPutStarted();
+            await putGate;
+          }
+          return {
+            response: {
+              statusCode: 200,
+              headers: {
+                "x-amz-request-id": isPut
+                  ? "native-put-request"
+                  : `native-delete-request-${++controlledDeleteRequestSerial}`,
+                ...(isPut
+                  ? { "x-amz-version-id": "native-object-version" }
+                  : {}),
+              },
+              body: Readable.from([]),
+            },
+          };
+        },
+        destroy() {},
+      };
+      const generatedOutputStorage = createS3GeneratedOutputStorage({
+        bucket: "native-terminal-test",
+        region: "us-east-1",
+        sessionSecret: "0123456789abcdef0123456789abcdef",
+        endpoint: "https://s3.test.invalid",
+        accessKeyId: "controlled-test-access-key",
+        secretAccessKey: "controlled-test-secret-key",
+        requestHandler: requestHandler as S3ClientConfig["requestHandler"],
+      });
+      const probeCalls: string[] = [];
+      const materializer = createPrivateOutputMaterializer({
+        storage: {
+          immutableKey: () => "unused-legacy-output-key",
+        } as unknown as PrivateObjectStoragePort,
+        generatedOutputStorage,
+        probe: {
+          async inspect(_bytes, mime) {
+            probeCalls.push(mime);
+            return { kind: "image", mime: "image/png", width: 16, height: 16 };
+          },
+        },
+      });
+      const settlementErrors: unknown[] = [];
+      const terminalSettlement = {
+        async assertHeld(
+          input: Parameters<typeof f.terminal.settlement.assertHeld>[0],
+        ) {
+          return f.terminal.settlement.assertHeld(input);
+        },
+        async capture(
+          input: Parameters<typeof f.terminal.settlement.capture>[0],
+        ) {
+          try {
+            return await f.terminal.settlement.capture(input);
+          } catch (error) {
+            settlementErrors.push(error);
+            throw error;
+          }
+        },
+        async release(
+          input: Parameters<typeof f.terminal.settlement.release>[0],
+        ) {
+          try {
+            return await f.terminal.settlement.release(input);
+          } catch (error) {
+            settlementErrors.push(error);
+            throw error;
+          }
+        },
+      };
+      const repository = {
+        ...f.repository,
+        async getDueWork(limit: number) {
+          const pending = await f.repository.getDueWork(100);
+          return pending
+            .filter((work) => work.jobId === f.job.id)
+            .slice(0, limit);
+        },
+        ...(options.interruptBeforeCaptureCommit
+          ? {
+              async markVerifiedAndQueueCapture(
+                _input: Parameters<
+                  typeof f.repository.markVerifiedAndQueueCapture
+                >[0],
+              ) {
+                throw new Error(
+                  "controlled crash before output capture commit",
+                );
+              },
+            }
+          : {}),
+        ...(options.interruptAfterTerminalFailureCommit
+          ? {
+              async recordTerminalFailure(
+                input: Parameters<
+                  NonNullable<typeof f.repository.recordTerminalFailure>
+                >[0],
+              ) {
+                const recorded =
+                  await f.repository.recordTerminalFailure!(input);
+                throw Object.assign(
+                  new Error("controlled crash after terminal decision commit"),
+                  { recordedReceipt: recorded },
+                );
+              },
+            }
+          : {}),
+        ...(options.interruptAfterDeleteConfirmationCommit
+          ? {
+              async recordEvidence(
+                input: Parameters<
+                  NonNullable<typeof f.repository.recordEvidence>
+                >[0],
+              ) {
+                const recorded = await f.repository.recordEvidence!(input);
+                if (input.receiptType === "output_delete_confirmed")
+                  throw Object.assign(
+                    new Error(
+                      "controlled crash after delete confirmation commit",
+                    ),
+                    { recordedReceipt: recorded },
+                  );
+                return recorded;
+              },
+            }
+          : {}),
+      };
+      const runner = createGenerationRunner({
+        repository,
+        billing: createGenerationBillingAdapter(f.terminal.billing),
+        terminalSettlement,
+        access: createPostgresGenerationAccess(f.appSql),
+        providerFor: () => provider,
+        materializer,
+        createLeaseToken: options.leaseToken
+          ? () => options.leaseToken!
+          : randomUUID,
+      });
+      return {
+        runner,
+        generatedOutputStorage,
+        providerRequests,
+        storageRequests,
+        probeCalls,
+        settlementErrors,
+        repository,
+        putStarted,
+        completePut: () => completePut(),
+      };
+    }
+
+    it("keeps unknown PUTs unresolved, rejects stale evidence, and replays durable receipts after reclaim", async () => {
+      const f = await fixture();
+      await appendSuccessfulProviderEvidence(f);
+      const attemptKey = `put-${f.job.id}`;
+      const assetId = randomUUID();
+      const objectKey = `generated/${f.id}/${f.job.id}/${assetId}`;
+      const checksumSha256 = "a".repeat(64);
+      const intent = await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+        receiptType: "output_put_intent",
+        attemptKey,
+        objectKey,
+        payload: {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          actorId: f.actor.userId,
+          inputHash: f.job.inputHash,
+          operation: f.job.operation,
+          writeAttemptKey: attemptKey,
+          assetId,
+          objectKey,
+          checksumSha256,
+          byteSize: 128,
+        },
+      });
+      const unknown = await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+        receiptType: "output_put_unknown",
+        attemptKey,
+        objectKey,
+        payload: jobReceiptPayload(f, {
+          intentReceiptId: intent.id,
+          outcome: "unknown",
+        }),
+      });
+      await expect(
+        appendReceipt(f, {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+          receiptType: "output_put_intent",
+          attemptKey: `replacement-${attemptKey}`,
+          objectKey: `${objectKey}-replacement`,
+          payload: {
+            workspaceId: f.id,
+            jobId: f.job.id,
+            actorId: f.actor.userId,
+            inputHash: f.job.inputHash,
+            operation: f.job.operation,
+            writeAttemptKey: `replacement-${attemptKey}`,
+            assetId: randomUUID(),
+            objectKey: `${objectKey}-replacement`,
+            checksumSha256,
+            byteSize: 128,
+          },
+        }),
+      ).rejects.toThrow(/earlier PUT attempt is unresolved/);
+
+      await f.connection`UPDATE creative_jobs SET lease_until=now()-interval '1 second' WHERE id=${f.job.id}`;
+      await f.connection`UPDATE creative_outbox SET lease_until=now()-interval '1 second' WHERE id=${f.work.id}`;
+      await expect(
+        appendReceipt(f, {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+          receiptType: "output_put_unknown",
+          attemptKey,
+          objectKey,
+          payload: jobReceiptPayload(f, {
+            intentReceiptId: intent.id,
+            outcome: "unknown",
+          }),
+        }),
+      ).rejects.toThrow(/claim is stale/);
+
+      const nextLeaseToken = randomUUID();
+      expect(
+        await f.repository.claimWork({
+          workId: f.work.id,
+          leaseToken: nextLeaseToken,
+          leaseUntil: new Date(Date.now() + 30000),
+        }),
+      ).toBe(true);
+      if (!f.repository.getClaimedJob)
+        throw new Error("Claimed job lookup is missing");
+      const reclaimed = await f.repository.getClaimedJob({
+        jobId: f.job.id,
+        leaseToken: nextLeaseToken,
+      });
+      if (!reclaimed) throw new Error("Reclaimed native claim is missing");
+      const replay = await appendReceipt(
+        f,
+        {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          leaseToken: nextLeaseToken,
+          claimFence: reclaimed.claimFence,
+          receiptType: "output_put_unknown",
+          attemptKey,
+          objectKey,
+          payload: jobReceiptPayload(f, {
+            intentReceiptId: intent.id,
+            outcome: "unknown",
+          }),
+        },
+        nextLeaseToken,
+      );
+      expect(replay).toEqual(unknown);
+    });
+
+    it("runs a real Replicate adapter and output materializer through native dispatch and capture", async () => {
+      const f = await fixture();
+      await f.repository.rescheduleWork({
+        workId: f.work.id,
+        leaseToken: f.leaseToken,
+        delayMs: 0,
+        errorCode: "native_fixture_claim_released",
+      });
+      const controlled = createControlledNativeRunner(f);
+      expect(await controlled.runner.runBatch(1)).toEqual({
+        claimed: 1,
+        completed: 1,
+      });
+      const captureRun = await controlled.runner.runBatch(1);
+      if (captureRun.completed !== 1 && controlled.settlementErrors.length > 0)
+        throw controlled.settlementErrors.at(-1);
+      expect(captureRun).toEqual({
+        claimed: 1,
+        completed: 1,
+      });
+      const job = await f.repository.getJob(f.job.id);
+      expect(job).toMatchObject({
+        executionState: "output_verified",
+        settlementState: "captured",
+        outputQuotaState: "committed",
+      });
+      expect(controlled.providerRequests).toHaveLength(2);
+      expect(controlled.providerRequests.map(({ method }) => method)).toEqual([
+        "POST",
+        "GET",
+      ]);
+      expect(controlled.storageRequests.map(({ method }) => method)).toEqual([
+        "PUT",
+      ]);
+      expect(controlled.probeCalls).toEqual(["image/png"]);
+      const [result] = await f.connection`SELECT o.state AS credit_state,
+        a.state AS capacity_state,u.used::text,u.held::text,l.available::text,
+        l.reserved::text,l.captured::text,j.output_quota_state,
+        (SELECT count(*)::int FROM creative_media WHERE source_job_id=j.id AND status='ready') AS media_count
+        FROM creative_jobs j JOIN billing_operations o ON o.id::text=j.reservation_id
+        JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+        JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+        JOIN billing_credit_lots l ON l.account_id=o.account_id WHERE j.id=${f.job.id}`;
+      expect(result).toEqual({
+        credit_state: "captured",
+        capacity_state: "used",
+        used: "8",
+        held: "0",
+        available: "93",
+        reserved: "0",
+        captured: "7",
+        output_quota_state: "committed",
+        media_count: 1,
+      });
+    });
+
+    it.each(["failed", "canceled", "empty", "multiple"] as const)(
+      "persists a %s provider decision before dispatch work can be replayed",
+      async (providerOutcome) => {
+        const f = await fixture();
+        await f.repository.rescheduleWork({
+          workId: f.work.id,
+          leaseToken: f.leaseToken,
+          delayMs: 0,
+          errorCode: "native_fixture_claim_released",
+        });
+        const interrupted = createControlledNativeRunner(f, {
+          providerOutcome,
+          interruptAfterTerminalFailureCommit: true,
+        });
+        expect(await interrupted.runner.runBatch(1)).toEqual({
+          claimed: 1,
+          completed: 0,
+        });
+        expect(
+          interrupted.providerRequests.map(({ method }) => method),
+        ).toEqual(["POST"]);
+        expect(interrupted.storageRequests).toHaveLength(0);
+        expect(interrupted.probeCalls).toHaveLength(0);
+        const [decision] = await f.connection`SELECT count(*)::int AS count,
+          min(payload->>'status') AS status,min(payload->>'outputCount') AS output_count,
+          bool_and(payload->>'authenticated'='true') AS authenticated,
+          count(provider_external_id)::int AS bound_provider_ids
+          FROM creative_generation_receipts WHERE job_id=${f.job.id}
+          AND receipt_type='provider_observation'`;
+        expect(decision).toEqual({
+          count: 1,
+          status:
+            providerOutcome === "empty" || providerOutcome === "multiple"
+              ? "succeeded"
+              : providerOutcome,
+          output_count: providerOutcome === "multiple" ? "2" : "0",
+          authenticated: true,
+          bound_provider_ids: 1,
+        });
+        const [rejection] = await f.connection`SELECT count(*)::int AS count,
+          min(r.payload->>'reasonCode') AS reason,
+          min(r.payload->>'outputCount') AS output_count,
+          min(r.payload->>'providerObservationReceiptId') AS observation_id,
+          count(r.provider_external_id)::int AS bound_provider_ids,
+          min(r.provider_external_id) AS provider_external_id,
+          (SELECT min(id::text) FROM creative_generation_receipts
+            WHERE job_id=${f.job.id} AND receipt_type='provider_observation') AS observation_receipt_id,
+          (SELECT min(provider_external_id) FROM creative_generation_receipts
+            WHERE job_id=${f.job.id} AND receipt_type='provider_observation') AS observed_provider_id
+          FROM creative_generation_receipts r WHERE r.job_id=${f.job.id}
+            AND r.receipt_type='output_rejected'`;
+        if (providerOutcome === "multiple") {
+          expect(rejection).toMatchObject({
+            count: 1,
+            reason: "OUTPUT_COUNT_INVALID",
+            output_count: "2",
+            bound_provider_ids: 1,
+          });
+          expect(rejection.observation_id).toBe(
+            rejection.observation_receipt_id,
+          );
+          expect(rejection.provider_external_id).toBe(
+            rejection.observed_provider_id,
+          );
+        } else {
+          expect(rejection.count).toBe(0);
+        }
+
+        await f.connection`UPDATE creative_outbox SET next_attempt_at=now() WHERE job_id=${f.job.id} AND status='pending'`;
+        const replay = createControlledNativeRunner(f, { providerOutcome });
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          await replay.runner.runBatch(10);
+          const [state] =
+            await f.connection`SELECT settlement_state FROM creative_jobs WHERE id=${f.job.id}`;
+          if (state.settlement_state === "released") break;
+        }
+        expect(replay.providerRequests).toHaveLength(0);
+        expect(replay.storageRequests).toHaveLength(0);
+        expect(replay.probeCalls).toHaveLength(0);
+        const [result] =
+          await f.connection`SELECT j.execution_state,j.settlement_state,j.output_quota_state,
+          o.state AS credit_state,a.state AS capacity_state,u.used::text,u.held::text,
+          l.available::text,l.reserved::text,l.captured::text,
+          (SELECT count(*)::int FROM creative_generation_receipts r WHERE r.job_id=j.id
+            AND r.receipt_type='provider_observation') AS observations
+          ,(SELECT count(*)::int FROM creative_generation_receipts r WHERE r.job_id=j.id
+            AND r.receipt_type='output_rejected') AS rejected_outputs
+          FROM creative_jobs j JOIN billing_operations o ON o.id::text=j.reservation_id
+          JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+          JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+          JOIN billing_credit_lots l ON l.account_id=o.account_id WHERE j.id=${f.job.id}`;
+        expect(result).toMatchObject({
+          execution_state: "failed_definitive",
+          settlement_state: "released",
+          output_quota_state: "released",
+          credit_state: "released",
+          capacity_state: "released",
+          used: "0",
+          held: "0",
+          available: "100",
+          reserved: "0",
+          captured: "0",
+          observations: 1,
+          rejected_outputs: providerOutcome === "multiple" ? 1 : 0,
+        });
+      },
+    );
+
+    it("reuses a committed exact-delete receipt after cleanup is interrupted before intent completion", async () => {
+      const f = await fixture();
+      await f.repository.rescheduleWork({
+        workId: f.work.id,
+        leaseToken: f.leaseToken,
+        delayMs: 0,
+        errorCode: "native_fixture_claim_released",
+      });
+      const controlled = createControlledNativeRunner(f, {
+        leaseToken: f.leaseToken,
+        interruptAfterDeleteConfirmationCommit: true,
+        interruptBeforeCaptureCommit: true,
+      });
+      expect(await controlled.runner.runBatch(1)).toEqual({
+        claimed: 1,
+        completed: 0,
+      });
+      expect(controlled.storageRequests.map(({ method }) => method)).toEqual([
+        "PUT",
+      ]);
+      await f.connection`UPDATE creative_outbox SET next_attempt_at=now() WHERE id=${f.work.id} AND status='pending'`;
+      const materializationLease = randomUUID();
+      expect(
+        await f.repository.claimWork({
+          workId: f.work.id,
+          leaseToken: materializationLease,
+          leaseUntil: new Date(Date.now() + 30000),
+        }),
+      ).toBe(true);
+      await f.repository.markOutputFailed({
+        jobId: f.job.id,
+        leaseToken: materializationLease,
+        errorCode: "NATIVE_CLEANUP_REPLAY_TEST",
+      });
+      await f.repository.finishWork({
+        workId: f.work.id,
+        leaseToken: materializationLease,
+      });
+      const interrupted = await controlled.runner.runBatch(10);
+      expect(interrupted.claimed).toBeGreaterThanOrEqual(1);
+      expect(controlled.storageRequests.map(({ method }) => method)).toEqual([
+        "PUT",
+        "DELETE",
+      ]);
+      const [confirmed] = await f.connection`SELECT count(*)::int AS count,
+        min(provider_request_id) AS request_id
+        FROM creative_generation_receipts WHERE job_id=${f.job.id}
+          AND receipt_type='output_delete_confirmed'`;
+      expect(confirmed.count).toBe(1);
+      expect(confirmed.request_id).toMatch(/^native-delete-request-\d+$/);
+
+      await f.connection`UPDATE creative_outbox SET next_attempt_at=now() WHERE job_id=${f.job.id} AND kind='cleanup' AND status='pending'`;
+      const replay = createControlledNativeRunner(f, {
+        interruptAfterDeleteConfirmationCommit: false,
+      });
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        await replay.runner.runBatch(10);
+        const [state] =
+          await f.connection`SELECT settlement_state FROM creative_jobs WHERE id=${f.job.id}`;
+        if (state.settlement_state === "released") break;
+      }
+      expect(replay.storageRequests.map(({ method }) => method)).toEqual([]);
+      const [result] =
+        await f.connection`SELECT j.execution_state,j.settlement_state,j.output_quota_state,
+        o.state AS credit_state,a.state AS capacity_state,u.used::text,u.held::text,
+        l.available::text,l.reserved::text,l.captured::text,
+        (SELECT count(*)::int FROM creative_generation_receipts r WHERE r.job_id=j.id
+          AND r.receipt_type='output_delete_confirmed') AS confirmed_deletes,
+        (SELECT count(*)::int FROM creative_media m WHERE m.source_job_id=j.id
+          AND m.status='ready') AS ready_media
+        FROM creative_jobs j JOIN billing_operations o ON o.id::text=j.reservation_id
+        JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+        JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+        JOIN billing_credit_lots l ON l.account_id=o.account_id WHERE j.id=${f.job.id}`;
+      expect(result).toMatchObject({
+        execution_state: "failed_definitive",
+        settlement_state: "released",
+        output_quota_state: "released",
+        credit_state: "released",
+        capacity_state: "released",
+        used: "0",
+        held: "0",
+        available: "100",
+        reserved: "0",
+        captured: "0",
+        confirmed_deletes: 1,
+        ready_media: 0,
+      });
+    });
+
+    it("keeps a delayed PUT unresolved across claims, then acknowledges and deletes only its exact late version", async () => {
+      const f = await fixture();
+      await f.repository.rescheduleWork({
+        workId: f.work.id,
+        leaseToken: f.leaseToken,
+        delayMs: 0,
+        errorCode: "native_fixture_claim_released",
+      });
+      const oldLeaseToken = randomUUID();
+      const controlled = createControlledNativeRunner(f, {
+        pausePut: true,
+        leaseToken: oldLeaseToken,
+      });
+      const oldRunner = controlled.runner.runBatch(1);
+      await controlled.putStarted;
+      if (!f.repository.getClaimedJob)
+        throw new Error("Claimed job lookup is missing");
+      const oldClaim = await f.repository.getClaimedJob({
+        jobId: f.job.id,
+        leaseToken: oldLeaseToken,
+      });
+      if (!oldClaim) throw new Error("Paused native PUT claim is missing");
+
+      await f.connection`UPDATE creative_jobs SET lease_until=now()-interval '1 second' WHERE id=${f.job.id}`;
+      await f.connection`UPDATE creative_outbox SET lease_until=now()-interval '1 second' WHERE id=${f.work.id}`;
+      const newLeaseToken = randomUUID();
+      expect(
+        await f.repository.claimWork({
+          workId: f.work.id,
+          leaseToken: newLeaseToken,
+          leaseUntil: new Date(Date.now() + 30000),
+        }),
+      ).toBe(true);
+      if (!f.repository.getClaimedJob)
+        throw new Error("Claimed job lookup is missing");
+      const newClaim = await f.repository.getClaimedJob({
+        jobId: f.job.id,
+        leaseToken: newLeaseToken,
+      });
+      if (!newClaim) throw new Error("Reclaimed native claim is missing");
+      await expect(
+        f.terminal.settlement.capture({
+          job: newClaim,
+          leaseToken: newLeaseToken,
+          claimFence: newClaim.claimFence,
+        }),
+      ).rejects.toThrow(/PUT attempt remains unresolved/);
+      await expect(
+        f.terminal.settlement.release({
+          job: newClaim,
+          leaseToken: newLeaseToken,
+          claimFence: newClaim.claimFence,
+        }),
+      ).rejects.toThrow(/PUT attempt remains unresolved/);
+
+      controlled.completePut();
+      await expect(oldRunner).rejects.toThrow();
+      const reclaimed = await f.repository.getClaimedJob({
+        jobId: f.job.id,
+        leaseToken: newLeaseToken,
+      });
+      if (!reclaimed) throw new Error("Current native claim was lost");
+      const materialization = reclaimed.materializationIntents?.["0"];
+      if (
+        !materialization ||
+        typeof materialization.writeAttemptKey !== "string" ||
+        typeof materialization.objectKey !== "string" ||
+        typeof materialization.putIntentReceiptId !== "string" ||
+        typeof materialization.assetId !== "string" ||
+        typeof materialization.checksumSha256 !== "string" ||
+        typeof materialization.byteSize !== "number"
+      )
+        throw new Error("Persisted paused PUT intent is incomplete");
+      const objectKey = materialization.objectKey;
+      const objectVersion = Buffer.from(
+        JSON.stringify({
+          purpose: "object",
+          workspaceId: f.id,
+          key: objectKey,
+          versionId: "native-object-version",
+        }),
+      ).toString("base64url");
+      await expect(
+        appendReceipt(
+          f,
+          {
+            workspaceId: f.id,
+            jobId: f.job.id,
+            leaseToken: oldLeaseToken,
+            claimFence: oldClaim.claimFence,
+            receiptType: "output_put_confirmed",
+            attemptKey: materialization.writeAttemptKey,
+            objectKey,
+            objectVersion,
+            providerRequestId: "native-put-request",
+            payload: jobReceiptPayload(f, {
+              intentReceiptId: materialization.putIntentReceiptId,
+              writeAttemptKey: materialization.writeAttemptKey,
+              assetId: materialization.assetId,
+              checksumSha256: materialization.checksumSha256,
+              byteSize: materialization.byteSize,
+            }),
+          },
+          oldLeaseToken,
+        ),
+      ).rejects.toThrow(/claim is stale/);
+
+      const confirmed = await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: newLeaseToken,
+        claimFence: newClaim.claimFence,
+        receiptType: "output_put_confirmed",
+        attemptKey: materialization.writeAttemptKey,
+        objectKey,
+        objectVersion,
+        providerRequestId: "native-put-request",
+        payload: jobReceiptPayload(f, {
+          intentReceiptId: materialization.putIntentReceiptId,
+          writeAttemptKey: materialization.writeAttemptKey,
+          assetId: materialization.assetId,
+          checksumSha256: materialization.checksumSha256,
+          byteSize: materialization.byteSize,
+        }),
+      });
+      await f.repository.recordMaterializedOutput({
+        jobId: f.job.id,
+        leaseToken: newLeaseToken,
+        index: 0,
+        objectKey,
+        objectVersion,
+      });
+      const deleteIntent = await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: newLeaseToken,
+        claimFence: newClaim.claimFence,
+        receiptType: "output_delete_intent",
+        attemptKey: materialization.writeAttemptKey,
+        objectKey,
+        objectVersion,
+        payload: jobReceiptPayload(f, {
+          writeAttemptKey: materialization.writeAttemptKey,
+          objectVersion,
+          outcome: "delete_requested",
+        }),
+      });
+      const deleted = await controlled.generatedOutputStorage.delete({
+        workspaceId: f.id,
+        jobId: f.job.id,
+        writeAttemptKey: materialization.writeAttemptKey,
+        objectKey,
+        objectVersion,
+      });
+      await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: newLeaseToken,
+        claimFence: newClaim.claimFence,
+        receiptType: "output_delete_confirmed",
+        attemptKey: materialization.writeAttemptKey,
+        objectKey,
+        objectVersion,
+        providerRequestId: deleted.requestId,
+        payload: jobReceiptPayload(f, {
+          deleteIntentReceiptId: deleteIntent.id,
+          outcome: "deleted",
+        }),
+      });
+      await f.repository.markOutputFailed({
+        jobId: f.job.id,
+        leaseToken: newLeaseToken,
+        errorCode: "LATE_OUTPUT_QUARANTINED",
+      });
+      const releaseJob = await f.repository.getClaimedJob({
+        jobId: f.job.id,
+        leaseToken: newLeaseToken,
+      });
+      if (!releaseJob) throw new Error("Current release claim is missing");
+      await f.terminal.settlement.release({
+        job: releaseJob,
+        leaseToken: newLeaseToken,
+        claimFence: releaseJob.claimFence,
+      });
+      expect(controlled.storageRequests.map(({ method }) => method)).toEqual([
+        "PUT",
+        "DELETE",
+      ]);
+      const [result] = await f.connection`SELECT o.state AS credit_state,
+        a.state AS capacity_state,u.used::text,u.held::text,l.available::text,
+        l.reserved::text,l.captured::text,j.settlement_state,j.output_quota_state,
+        (SELECT count(*)::int FROM creative_generation_receipts
+          WHERE job_id=j.id AND receipt_type='output_put_confirmed') AS confirmed_puts,
+        (SELECT count(*)::int FROM creative_generation_receipts
+          WHERE job_id=j.id AND receipt_type='output_delete_confirmed') AS confirmed_deletes
+        FROM creative_jobs j JOIN billing_operations o ON o.id::text=j.reservation_id
+        JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+        JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+        JOIN billing_credit_lots l ON l.account_id=o.account_id WHERE j.id=${f.job.id}`;
+      expect(result).toEqual({
+        credit_state: "released",
+        capacity_state: "released",
+        used: "0",
+        held: "0",
+        available: "100",
+        reserved: "0",
+        captured: "0",
+        settlement_state: "released",
+        output_quota_state: "released",
+        confirmed_puts: 1,
+        confirmed_deletes: 1,
+      });
+    });
+
+    it("excludes a queued generation and refunds its original credits when membership is revoked before dispatch", async () => {
+      const f = await fixture();
+      await f.repository.rescheduleWork({
+        workId: f.work.id,
+        leaseToken: f.leaseToken,
+        delayMs: 0,
+        errorCode: "native_fixture_claim_released",
+      });
+      await revokeWorkspaceMembership(f);
+      const controlled = createControlledNativeRunner(f);
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await controlled.runner.runBatch(10);
+        const [current] =
+          await f.connection`SELECT settlement_state FROM creative_jobs WHERE id=${f.job.id}`;
+        if (current.settlement_state === "released") break;
+      }
+      const [job] =
+        await f.connection`SELECT execution_state,settlement_state,output_quota_state FROM creative_jobs WHERE id=${f.job.id}`;
+      expect(job).toEqual({
+        execution_state: "failed_definitive",
+        settlement_state: "released",
+        output_quota_state: "released",
+      });
+      expect(controlled.providerRequests).toHaveLength(0);
+      expect(controlled.storageRequests).toHaveLength(0);
+      expect(controlled.probeCalls).toHaveLength(0);
+      const [remainingWork] = await f.connection`SELECT count(*)::int AS count
+        FROM creative_outbox WHERE job_id=${f.job.id} AND status IN ('pending','leased')`;
+      expect(remainingWork.count).toBe(0);
+      const [result] = await f.connection`SELECT o.state AS credit_state,
+        a.state AS capacity_state,u.used::text,u.held::text,l.available::text,
+        l.reserved::text,l.captured::text,
+        (SELECT count(*)::int FROM creative_generation_receipts
+          WHERE job_id=j.id AND receipt_type='never_dispatched') AS exclusions,
+        (SELECT count(*)::int FROM creative_generation_receipts
+          WHERE job_id=j.id AND receipt_type='dispatch_intent') AS dispatches
+        FROM creative_jobs j JOIN billing_operations o ON o.id::text=j.reservation_id
+        JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+        JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+        JOIN billing_credit_lots l ON l.account_id=o.account_id WHERE j.id=${f.job.id}`;
+      expect(result).toEqual({
+        credit_state: "released",
+        capacity_state: "released",
+        used: "0",
+        held: "0",
+        available: "100",
+        reserved: "0",
+        captured: "0",
+        exclusions: 1,
+        dispatches: 0,
+      });
+    });
+
+    it("captures one verified object, then releases only its exact deleted storage version while retaining captured original credits", async () => {
+      const f = await fixture();
+      await appendSuccessfulProviderEvidence(f);
+      const attemptKey = `capture-put-${f.job.id}`;
+      const assetId = randomUUID();
+      const objectKey = `generated/${f.id}/${f.job.id}/${assetId}`;
+      const objectVersion = `version-${randomUUID()}`;
+      const checksumSha256 = "b".repeat(64);
+      const byteSize = 128;
+      const intent = await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+        receiptType: "output_put_intent",
+        attemptKey,
+        objectKey,
+        payload: {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          actorId: f.actor.userId,
+          inputHash: f.job.inputHash,
+          operation: f.job.operation,
+          writeAttemptKey: attemptKey,
+          assetId,
+          objectKey,
+          checksumSha256,
+          byteSize,
+        },
+      });
+      await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+        receiptType: "output_put_confirmed",
+        attemptKey,
+        objectKey,
+        objectVersion,
+        payload: jobReceiptPayload(f, {
+          intentReceiptId: intent.id,
+          writeAttemptKey: attemptKey,
+          assetId,
+          checksumSha256,
+          byteSize,
+        }),
+      });
+      const reservationId = f.job.outputQuotaReservationId;
+      if (!reservationId)
+        throw new Error("Generated-output reservation is missing");
+      const manifestObject = {
+        assetId,
+        reservationId,
+        sourceJobId: f.job.id,
+        objectKey,
+        objectVersion,
+        mime: "image/png",
+        checksumSha256,
+        byteSize,
+        width: 16,
+        height: 16,
+      };
+      await f.repository.markVerifiedAndQueueCapture({
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        manifest: { objects: [manifestObject] },
+      });
+      await f.terminal.settlement.capture({
+        job: f.job,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+      });
+
+      const tamperedKey = `${objectKey}/tampered`;
+      await expect(
+        f.connection.begin(async (tx) => {
+          await tx`UPDATE creative_media SET object_key=${tamperedKey}
+            WHERE workspace_id=${f.id} AND id=${assetId}`;
+          await tx`UPDATE creative_jobs SET result_manifest=jsonb_set(
+              result_manifest,'{objects,0,objectKey}',to_jsonb(${tamperedKey}::text),false)
+            WHERE workspace_id=${f.id} AND id=${f.job.id}`;
+        }),
+      ).rejects.toThrow(
+        /Ready generated output requires committed byte capacity|Generated output differs from its immutable accounted object/,
+      );
+      const [unchanged] = await f.connection`SELECT m.object_key AS media_key,
+        j.result_manifest->'objects'->0->>'objectKey' AS manifest_key
+        FROM creative_media m JOIN creative_jobs j ON j.workspace_id=m.workspace_id AND j.id=m.source_job_id
+        WHERE m.workspace_id=${f.id} AND m.id=${assetId}`;
+      expect(unchanged).toEqual({
+        media_key: objectKey,
+        manifest_key: objectKey,
+      });
+
+      const deleteIntent = await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+        receiptType: "output_delete_intent",
+        attemptKey,
+        objectKey,
+        objectVersion,
+        payload: jobReceiptPayload(f, { outcome: "delete_requested" }),
+      });
+      await appendReceipt(f, {
+        workspaceId: f.id,
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+        receiptType: "output_delete_confirmed",
+        attemptKey,
+        objectKey,
+        objectVersion,
+        providerRequestId: `delete-${randomUUID()}`,
+        payload: jobReceiptPayload(f, {
+          deleteIntentReceiptId: deleteIntent.id,
+          outcome: "deleted",
+        }),
+      });
+      await f.terminal.settlement.release({
+        job: f.job,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+      });
+      const [result] = await f.connection`SELECT o.state AS credit_state,
+        a.state AS capacity_state,u.used::text,u.held::text,l.available::text,
+        l.reserved::text,l.captured::text,j.settlement_state,j.output_quota_state,
+        (SELECT status FROM creative_media WHERE source_job_id=j.id AND object_key=${objectKey} AND storage_version=${objectVersion}) AS media_status,
+        (SELECT quota_state FROM creative_media WHERE source_job_id=j.id AND object_key=${objectKey} AND storage_version=${objectVersion}) AS media_quota_state
+        FROM creative_jobs j JOIN billing_operations o ON o.id::text=j.reservation_id
+        JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+        JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+        JOIN billing_credit_lots l ON l.account_id=o.account_id WHERE j.id=${f.job.id}`;
+      expect(result).toEqual({
+        credit_state: "captured",
+        capacity_state: "released",
+        used: "0",
+        held: "0",
+        available: "93",
+        reserved: "0",
+        captured: "7",
+        settlement_state: "captured",
+        output_quota_state: "released",
+        media_status: "archived",
+        media_quota_state: "deleted",
+      });
+    });
+
+    it("releases original credits and capacity after genuine dispatch exclusion, including revoked membership", async () => {
+      const f = await fixture();
+      expect(f.job.reservationId).not.toBe(f.job.outputQuotaReservationId);
+      await excludeDispatch(f);
+      await revokeWorkspaceMembership(f);
+      await f.terminal.settlement.release({
+        job: f.job,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+      });
+      const [result] =
+        await f.connection`SELECT o.state AS credit_state,a.state AS capacity_state,
+      u.used::text,u.held::text,l.available::text,l.reserved::text,l.captured::text,j.settlement_state,
+      (SELECT count(*)::int FROM creative_media WHERE source_job_id=j.id) AS deliverables
+      FROM creative_jobs j JOIN billing_operations o ON o.id::text=j.reservation_id
+      JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+      JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+      JOIN billing_credit_lots l ON l.account_id=o.account_id WHERE j.id=${f.job.id}`;
+      expect(result).toEqual({
+        credit_state: "released",
+        capacity_state: "released",
+        used: "0",
+        held: "0",
+        available: "100",
+        reserved: "0",
+        captured: "0",
+        settlement_state: "released",
+        deliverables: 0,
+      });
+      if (!f.appSql.withServiceWorkspace)
+        throw new Error("Service adapter is missing");
+      await expect(
+        f.appSql.withServiceWorkspace(f.id, f.actor.userId, (tx) =>
+          appendCreativeGenerationReceipt(tx, {
+            workspaceId: f.id,
+            jobId: f.job.id,
+            leaseToken: f.leaseToken,
+            claimFence: f.job.claimFence,
+            receiptType: "dispatch_intent",
+            providerKey: "replicate",
+            providerClientRef: f.job.providerClientRef,
+            payload: {
+              workspaceId: f.id,
+              jobId: f.job.id,
+              actorId: f.actor.userId,
+              inputHash: f.job.inputHash,
+              operation: f.job.operation,
+              modelVersion: syntheticModelVersion,
+              clientReference: f.job.providerClientRef,
+            },
+          }),
+        ),
+      ).rejects.toThrow(/Resource not found/);
+    });
+    async function excludeDispatch(f: Awaited<ReturnType<typeof fixture>>) {
+      if (!f.appSql.withServiceWorkspace)
+        throw new Error("Service workspace adapter is missing");
+      await f.appSql.withServiceWorkspace(f.id, f.actor.userId, (tx) =>
+        appendCreativeGenerationReceipt(tx, {
+          workspaceId: f.id,
+          jobId: f.job.id,
+          leaseToken: f.leaseToken,
+          claimFence: f.job.claimFence,
+          receiptType: "never_dispatched",
+          payload: {
+            workspaceId: f.id,
+            jobId: f.job.id,
+            actorId: f.actor.userId,
+            inputHash: f.job.inputHash,
+            operation: f.job.operation,
+          },
+        }),
+      );
+      await f.repository.markProvider({
+        jobId: f.job.id,
+        leaseToken: f.leaseToken,
+        state: "failed_definitive",
+      });
+    }
+
+    it("rolls both ledgers back when the credit ledger rejects after the byte transition", async () => {
+      const f = await fixture();
+      await excludeDispatch(f);
+      const guard = `reject_credit_${randomUUID().replaceAll("-", "")}`;
+      await f.connection.unsafe(`CREATE FUNCTION ${namespace}.${guard}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.operation_id='${f.job.reservationId}'::uuid AND NEW.event_kind='released' THEN
+          RAISE EXCEPTION 'owned-credit-settlement-failure'; END IF; RETURN NEW; END; $$;
+        CREATE TRIGGER ${guard} BEFORE INSERT ON billing_ledger FOR EACH ROW EXECUTE FUNCTION ${namespace}.${guard}();`);
+      try {
+        await expect(
+          f.terminal.settlement.release({
+            job: f.job,
+            leaseToken: f.leaseToken,
+            claimFence: f.job.claimFence,
+          }),
+        ).rejects.toMatchObject({
+          cause: expect.objectContaining({
+            message: "owned-credit-settlement-failure",
+          }),
+        });
+        const [result] =
+          await f.connection`SELECT o.state AS credit_state,a.state AS byte_state,
+          u.held::text,l.available::text,l.reserved::text,l.captured::text,j.output_quota_state,j.settlement_state,
+          (SELECT count(*)::int FROM billing_pilot_generated_output_effects WHERE job_id=j.id) AS byte_effects
+          FROM creative_jobs j JOIN billing_operations o ON o.id::text=j.reservation_id
+          JOIN billing_pilot_generated_output_allocations a ON a.job_id=j.id
+          JOIN billing_pilot_usage u ON u.grant_id=a.grant_id AND u.meter='storage.bytes'
+          JOIN billing_credit_lots l ON l.account_id=o.account_id WHERE j.id=${f.job.id}`;
+        expect(result).toEqual({
+          credit_state: "reserved",
+          byte_state: "held",
+          held: "10485760",
+          available: "93",
+          reserved: "7",
+          captured: "0",
+          output_quota_state: "reserved",
+          settlement_state: "release_pending",
+          byte_effects: 1,
+        });
+      } finally {
+        await f.connection.unsafe(
+          `DROP TRIGGER ${guard} ON billing_ledger; DROP FUNCTION ${namespace}.${guard}();`,
+        );
+      }
+      await f.terminal.settlement.release({
+        job: f.job,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+      });
+      const [operation] =
+        await f.connection`SELECT state FROM billing_operations WHERE id=${f.job.reservationId}`;
+      expect(operation.state).toBe("released");
+    });
+
+    it("settles the original expired credit lot instead of granting released units in a new period", async () => {
+      const f = await fixture();
+      await excludeDispatch(f);
+      await f.connection`UPDATE billing_credit_lots SET expires_at=now()-interval '1 second' WHERE account_id=${f.accountId}`;
+      const [nextLot] =
+        await f.connection`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked)
+        VALUES(${f.accountId},'test_fixture',${`new-period-${f.accountId}`},'next-test-period',100,100,0,0,0,0) RETURNING id`;
+      await f.terminal.settlement.release({
+        job: f.job,
+        leaseToken: f.leaseToken,
+        claimFence: f.job.claimFence,
+      });
+      const lots =
+        await f.connection`SELECT grant_period,available::text,reserved::text,captured::text,expired::text
+        FROM billing_credit_lots WHERE account_id=${f.accountId} ORDER BY grant_period`;
+      expect(lots).toEqual([
+        {
+          grant_period: "next-test-period",
+          available: "100",
+          reserved: "0",
+          captured: "0",
+          expired: "0",
+        },
+        {
+          grant_period: "original-test-period",
+          available: "93",
+          reserved: "0",
+          captured: "0",
+          expired: "7",
+        },
+      ]);
+      const [newAllocations] =
+        await f.connection`SELECT count(*)::int AS count FROM billing_allocations WHERE operation_id=${f.job.reservationId} AND lot_id=${nextLot.id}`;
+      expect(newAllocations.count).toBe(0);
+    });
+  },
+);

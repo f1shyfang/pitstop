@@ -22,6 +22,11 @@ import {
 } from "@/modules/identity/application/pilot-enrollment";
 import { workspaceId } from "@/modules/identity/domain/ids";
 import { identityOperations } from "@/modules/identity/infrastructure/schema";
+import type { Receipt } from "@/modules/intelligence/application/idempotency";
+import {
+  readIntelligencePilotCapacityEvidenceInTransaction,
+  readIntelligencePilotOwnerReceiptInTransaction,
+} from "@/modules/intelligence/infrastructure/pilot-capacity-evidence";
 import {
   assertPilotEnrollmentLock,
   type PilotEnrollmentLock,
@@ -29,7 +34,9 @@ import {
 import type {
   PilotCapacityMeter,
   PilotDecision,
+  PilotFirstOwnerCapacityPorts,
   PilotGrantState,
+  PilotIntelligenceCapacityEvidence,
   PilotIntelligenceReceiptLocator,
   PilotIntelligenceReceiptReference,
   PilotOpeningCollector,
@@ -45,11 +52,16 @@ import type {
   PilotOpeningSourcePage,
   PilotOpeningStageManifest,
   PilotOwnerCapacityRegistry,
+  PilotOwnerPreparationInput,
+  PilotOwnerPreparationResult,
+  PilotPreparedOwnerCapacity,
+  PilotPreparedOwnerCapacityView,
   PilotProducerEvidenceCommand,
   PilotProducerEvidenceRegistry,
   PilotReadSummary,
   PilotReservationCommand,
   PilotReservationReceipt,
+  PilotSealedOwnerCapacityProof,
   PilotSettlementReceipt,
   PilotVerifiedSettlementLine,
   PilotWorkspaceGrantSource,
@@ -80,6 +92,8 @@ import {
 import {
   billingPilotActorSlots,
   billingPilotAllocationGenerations,
+  billingPilotCapacityEffects,
+  billingPilotCapacityRequestBindings,
   billingPilotGrants,
   billingPilotOpeningEntries,
   billingPilotOpeningHeaders,
@@ -187,6 +201,968 @@ export class PilotOpeningScanError extends Error {
   constructor(readonly reason: PilotOpeningReason) {
     super(`Pilot opening inventory unavailable: ${reason}`);
     this.name = "PilotOpeningScanError";
+  }
+}
+
+type FirstOwnerIntent = Readonly<{
+  protocol: "intelligence-pilot-owner-v1";
+  domainOperation: PilotOwnerPreparationInput["domainOperation"];
+  requestDigest: string;
+  resourceId?: string;
+  expectedResourceVersion?: number;
+}>;
+type FirstOwnerPreparedRecord = {
+  readonly scope: FirstOwnerScope;
+  readonly view: PilotPreparedOwnerCapacityView;
+  readonly intent: FirstOwnerIntent;
+  readonly intentHash: string;
+  readonly usageVersion: bigint;
+  readonly consumed: boolean;
+};
+type FirstOwnerProofRecord = {
+  readonly scope: FirstOwnerScope;
+  readonly prepared: PilotPreparedOwnerCapacity;
+  readonly actualAuditId: string;
+  readonly consumed: boolean;
+};
+type FirstOwnerScope = {
+  readonly tx: AppTx;
+  readonly current: WorkspaceContext;
+  active: boolean;
+};
+const firstOwnerPrepared = new WeakMap<object, FirstOwnerPreparedRecord>();
+const firstOwnerProofs = new WeakMap<object, FirstOwnerProofRecord>();
+
+function parseFirstOwnerIntent(
+  input: PilotOwnerPreparationInput,
+): FirstOwnerIntent {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    !/^[\x21-\x7e]{16,128}$/u.test(input.requestKey) ||
+    typeof input.canonicalIntent !== "string" ||
+    Buffer.byteLength(input.canonicalIntent, "utf8") > 1024
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Intelligence owner request intent is invalid.",
+    );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input.canonicalIntent);
+  } catch {
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Intelligence owner request intent is invalid.",
+    );
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Intelligence owner request intent is invalid.",
+    );
+  const value = parsed as Record<string, unknown>;
+  const expectedKeys =
+    input.domainOperation === "intelligence.competitor.create"
+      ? ["domainOperation", "protocol", "requestDigest"]
+      : [
+          "domainOperation",
+          "expectedResourceVersion",
+          "protocol",
+          "requestDigest",
+          "resourceId",
+        ];
+  if (
+    Object.keys(value).sort().join("\0") !== expectedKeys.join("\0") ||
+    canonicalJson(value) !== input.canonicalIntent ||
+    value.protocol !== "intelligence-pilot-owner-v1" ||
+    value.domainOperation !== input.domainOperation ||
+    typeof value.requestDigest !== "string" ||
+    !/^[0-9a-f]{64}$/u.test(value.requestDigest)
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Intelligence owner request intent is invalid.",
+    );
+  if (input.domainOperation === "intelligence.competitor.create")
+    return Object.freeze({
+      protocol: "intelligence-pilot-owner-v1",
+      domainOperation: input.domainOperation,
+      requestDigest: value.requestDigest,
+    });
+  if (
+    typeof value.resourceId !== "string" ||
+    !isCanonicalUuidFirstOwner(value.resourceId) ||
+    typeof value.expectedResourceVersion !== "number" ||
+    !Number.isInteger(value.expectedResourceVersion) ||
+    value.expectedResourceVersion < 1 ||
+    value.expectedResourceVersion >= 2_147_483_647
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Intelligence archive intent is invalid.",
+    );
+  return Object.freeze({
+    protocol: "intelligence-pilot-owner-v1",
+    domainOperation: input.domainOperation,
+    requestDigest: value.requestDigest,
+    resourceId: value.resourceId,
+    expectedResourceVersion: value.expectedResourceVersion,
+  });
+}
+
+function isCanonicalUuidFirstOwner(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
+    value,
+  );
+}
+
+function assertFirstOwnerScope(
+  scope: FirstOwnerScope,
+  tx: AppTx,
+  current: WorkspaceContext,
+): void {
+  if (
+    !scope.active ||
+    tx !== scope.tx ||
+    current.workspaceId !== scope.current.workspaceId ||
+    current.actor.userId !== scope.current.actor.userId ||
+    current.role !== "owner" ||
+    scope.current.role !== "owner"
+  )
+    throw new PilotPersistenceError(
+      "PILOT_VERIFIER_UNBOUND",
+      "FirstOwner proof scope is no longer live.",
+    );
+}
+
+function assertPreparedFirstOwner(
+  scope: FirstOwnerScope,
+  tx: AppTx,
+  current: WorkspaceContext,
+  prepared: PilotPreparedOwnerCapacity,
+): FirstOwnerPreparedRecord {
+  assertFirstOwnerScope(scope, tx, current);
+  const record =
+    prepared && typeof prepared === "object"
+      ? firstOwnerPrepared.get(prepared)
+      : undefined;
+  if (!record || record.scope !== scope || record.consumed)
+    throw new PilotPersistenceError(
+      "PILOT_VERIFIER_UNBOUND",
+      "FirstOwner preparation is not valid in this transaction.",
+    );
+  return record;
+}
+
+function assertFirstOwnerCapacityReady(
+  row:
+    | {
+        totals_state: string;
+        used: bigint | null;
+        held: bigint | null;
+        meter_limit: bigint;
+        version: bigint;
+      }
+    | undefined,
+): asserts row is {
+  totals_state: "verified";
+  used: bigint;
+  held: bigint;
+  meter_limit: bigint;
+  version: bigint;
+} {
+  if (
+    !row ||
+    row.totals_state !== "verified" ||
+    row.used === null ||
+    row.held === null ||
+    row.used < BigInt(0) ||
+    row.held < BigInt(0)
+  )
+    throw new PilotPersistenceError(
+      "PILOT_BASELINE_UNAVAILABLE",
+      "Competitor pilot capacity is unavailable.",
+    );
+}
+
+async function validateFirstOwnerAuthority(
+  tx: AppTx,
+  current: WorkspaceContext,
+): Promise<GrantRow> {
+  if (current.role !== "owner")
+    throw new IdentityError("FORBIDDEN", "Workspace owner access required.");
+  const actual = await requireWorkspaceInTransaction(
+    tx,
+    current.actor,
+    current.workspaceId,
+    "owner",
+  );
+  if (
+    actual.actor.userId !== current.actor.userId ||
+    actual.workspaceId !== current.workspaceId ||
+    actual.role !== "owner"
+  )
+    throw new IdentityError("FORBIDDEN", "Workspace owner access required.");
+  await assertInstalledPolicy(tx, false);
+  const grant = await findGrant(tx, actual.workspaceId, true);
+  if (!grant || grant.state !== "active")
+    throw new PilotPersistenceError(
+      "PILOT_UNCONFIGURED",
+      "Active pilot access is required.",
+    );
+  if (
+    grant.policy_version !== PILOT_POLICY_VERSION ||
+    grant.policy_hash !== PILOT_POLICY_HASH
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Pilot policy does not match this server.",
+    );
+  return grant;
+}
+
+/** Fixed same-AppTx authority used only by the Billing runtime adapter. */
+export async function withPilotFirstOwnerCapacityInTransaction<T>(
+  tx: AppTx,
+  current: WorkspaceContext,
+  run: (ports: PilotFirstOwnerCapacityPorts) => Promise<T>,
+): Promise<T> {
+  const scope: FirstOwnerScope = { tx, current, active: true };
+  const ports: PilotFirstOwnerCapacityPorts = {
+    prepareOwnerCapacityInTransaction: async (
+      actualTx: AppTx,
+      actualCurrent: WorkspaceContext,
+      input: PilotOwnerPreparationInput,
+    ) => {
+      assertFirstOwnerScope(scope, actualTx, actualCurrent);
+      const intent = parseFirstOwnerIntent(input);
+      const grant = await validateFirstOwnerAuthority(actualTx, actualCurrent);
+      const [usage] = rows<{
+        totals_state: string;
+        used: bigint | null;
+        held: bigint | null;
+        meter_limit: bigint;
+        version: bigint;
+      }>(
+        await actualTx.execute(sql`
+          SELECT totals_state,used,held,meter_limit,version
+          FROM billing_pilot_usage
+          WHERE workspace_id=${actualCurrent.workspaceId}::uuid
+            AND grant_id=${grant.id}::uuid
+            AND meter='intelligence.competitors'
+          FOR UPDATE
+        `),
+      );
+      assertFirstOwnerCapacityReady(usage);
+      const op = intent.domainOperation;
+      const requestIntentHash = createHash("sha256")
+        .update(input.canonicalIntent, "utf8")
+        .digest("hex");
+      const [binding] = rows<{
+        id: string;
+        state: string;
+        request_digest: string | null;
+        resource_id: string | null;
+        allocation_id: string | null;
+        generation: bigint | null;
+        effect_id: string | null;
+        grant_id: string;
+        audit_id: string;
+      }>(
+        await actualTx.execute(sql`
+          SELECT id,state,request_digest,resource_id,allocation_id,generation,effect_id,grant_id,audit_id
+          FROM billing_pilot_capacity_request_bindings
+          WHERE workspace_id=${actualCurrent.workspaceId}::uuid
+            AND actor_id=${actualCurrent.actor.userId}::uuid
+            AND domain_operation=${op}
+            AND request_key=${input.requestKey}
+          FOR UPDATE
+        `),
+      );
+      if (binding) {
+        if (binding.state === "scrubbed")
+          return { state: "blocked", reason: "scrubbed" } as const;
+        if (
+          binding.state !== "committed" ||
+          binding.request_digest !== intent.requestDigest ||
+          binding.grant_id !== grant.id ||
+          !binding.resource_id ||
+          !binding.allocation_id ||
+          !binding.generation ||
+          !binding.effect_id
+        )
+          return { state: "conflict", reason: "digest_mismatch" } as const;
+        const expectedPermanentEffect = op.endsWith(".create")
+          ? "create"
+          : "archive";
+        const expectedPermanentAction =
+          expectedPermanentEffect === "create"
+            ? "intelligence.competitor.created"
+            : "intelligence.competitor.archived";
+        const [immutableProof] = rows<{ resource_id: string }>(
+          await actualTx.execute(sql`
+            SELECT a.resource_id
+            FROM billing_pilot_capacity_effects e
+            JOIN billing_pilot_resource_allocations a
+              ON a.id=e.allocation_id AND a.workspace_id=e.workspace_id AND a.grant_id=e.grant_id
+            JOIN billing_pilot_allocation_generations g
+              ON g.allocation_id=e.allocation_id AND g.generation=e.generation
+                AND g.workspace_id=e.workspace_id AND g.grant_id=e.grant_id AND g.meter=e.meter
+            JOIN identity_audit_events audit ON audit.id=e.audit_id
+            WHERE e.id=${binding.effect_id}::uuid
+              AND e.allocation_id=${binding.allocation_id}::uuid
+              AND e.generation=${binding.generation}
+              AND e.workspace_id=${actualCurrent.workspaceId}::uuid
+              AND e.grant_id=${grant.id}::uuid
+              AND e.meter='intelligence.competitors'
+              AND e.actor_id=${actualCurrent.actor.userId}::uuid
+              AND e.domain_operation=${op}
+              AND e.request_key=${input.requestKey}
+              AND e.request_digest=${intent.requestDigest}
+              AND e.intent_hash=${requestIntentHash}
+              AND e.effect=${expectedPermanentEffect}
+              AND e.after_state=${expectedPermanentEffect === "create" ? "used" : "released"}
+              AND e.audit_id=${binding.audit_id}::uuid
+              AND a.resource_id=${binding.resource_id}::uuid
+              AND a.current_generation=e.generation
+              AND audit.workspace_id=e.workspace_id
+              AND audit.actor_user_id=e.actor_id AND audit.actor_kind='user'
+              AND audit.action=${expectedPermanentAction}
+              AND audit.target_type='competitor' AND audit.target_id=a.resource_id::text
+            LIMIT 1
+          `),
+        );
+        if (!immutableProof)
+          throw new PilotPersistenceError(
+            "PILOT_BASELINE_UNAVAILABLE",
+            "Permanent competitor replay lineage is unavailable.",
+          );
+        const [resource] = rows<{
+          id: string;
+          version: number;
+          archived_at: Date | null;
+        }>(
+          await actualTx.execute(sql`
+            SELECT id,version,archived_at FROM intelligence_competitors
+            WHERE workspace_id=${actualCurrent.workspaceId}::uuid
+              AND id=${binding.resource_id}::uuid
+            FOR UPDATE
+          `),
+        );
+        if (!resource)
+          throw new PilotPersistenceError(
+            "PILOT_BASELINE_UNAVAILABLE",
+            "Permanent competitor replay evidence is unavailable.",
+          );
+        return {
+          state: "replay",
+          bindingId: binding.id,
+          resourceId: binding.resource_id,
+          currentResourceVersion: resource.version,
+          active: resource.archived_at === null,
+        } as const;
+      }
+      const operation = op.replace(
+        "intelligence.",
+        "",
+      ) as PilotIntelligenceReceiptReference["operation"];
+      const legacy = await readIntelligencePilotOwnerReceiptInTransaction(
+        actualTx,
+        actualCurrent,
+        {
+          workspaceId: actualCurrent.workspaceId,
+          actorId: actualCurrent.actor.userId,
+          operation,
+          key: input.requestKey,
+        },
+      );
+      if (legacy?.state === "scrubbed") {
+        const bindingId = randomUUID();
+        const auditId = await appendAuditReturningId(actualTx, {
+          workspaceId: actualCurrent.workspaceId as never,
+          actorUserId: actualCurrent.actor.userId as never,
+          actorKind: "user",
+          action: "billing.pilot.request_blocked",
+          targetType: "pilot_request",
+          targetId: bindingId,
+          metadata: { reason: "scrubbed" },
+        });
+        await actualTx.execute(sql`
+          INSERT INTO billing_pilot_capacity_request_bindings
+            (id,workspace_id,actor_id,domain_operation,request_key,request_digest,state,grant_id,audit_id,scrubbed_at)
+          VALUES
+            (${bindingId}::uuid,${actualCurrent.workspaceId}::uuid,${actualCurrent.actor.userId}::uuid,${op},${input.requestKey},NULL,'scrubbed',${grant.id}::uuid,${auditId}::uuid,now())
+        `);
+        return { state: "blocked", reason: "scrubbed" } as const;
+      }
+      if (legacy)
+        throw new PilotPersistenceError(
+          "PILOT_BASELINE_UNAVAILABLE",
+          "Legacy competitor request requires reconciliation.",
+        );
+      const available = usage.meter_limit - usage.used - usage.held;
+      if (op === "intelligence.competitor.create") {
+        if (available < BigInt(1))
+          return { state: "blocked", reason: "capacity_exhausted" } as const;
+        const resourceId = randomUUID();
+        const allocationId = randomUUID();
+        const operationId = randomUUID();
+        const reservationId = randomUUID();
+        const allocationGeneration = BigInt(1);
+        const intentHash = requestIntentHash;
+        await actualTx.execute(sql`
+          INSERT INTO billing_pilot_reservations
+            (id,grant_id,workspace_id,producer,operation_id,job_or_resource_id,idempotency_key,intent_json,intent_hash,policy_hash,state)
+          VALUES
+            (${reservationId}::uuid,${grant.id}::uuid,${actualCurrent.workspaceId}::uuid,'intelligence',${operationId}::uuid,${resourceId},${input.requestKey},${JSON.stringify(intent)}::jsonb,${intentHash},${grant.policy_hash},'held')
+        `);
+        await actualTx.execute(sql`
+          INSERT INTO billing_pilot_reservation_lines
+            (reservation_id,workspace_id,meter,requested,committed,held,released)
+          VALUES
+            (${reservationId}::uuid,${actualCurrent.workspaceId}::uuid,'intelligence.competitors',1,0,1,0)
+        `);
+        await actualTx.execute(sql`
+          INSERT INTO billing_pilot_resource_allocations
+            (id,workspace_id,grant_id,meter,producer,resource_kind,resource_id,current_generation,row_version)
+          VALUES
+            (${allocationId}::uuid,${actualCurrent.workspaceId}::uuid,${grant.id}::uuid,'intelligence.competitors','intelligence','competitor',${resourceId}::uuid,1,1)
+        `);
+        await actualTx.execute(sql`
+          INSERT INTO billing_pilot_allocation_generations
+            (allocation_id,generation,workspace_id,grant_id,meter,backing,reservation_id,birth_operation_id,state,quantity,row_version)
+          VALUES
+            (${allocationId}::uuid,1,${actualCurrent.workspaceId}::uuid,${grant.id}::uuid,'intelligence.competitors','pilot_reservation',${reservationId}::uuid,${operationId}::uuid,'held',1,1)
+        `);
+        const changed = rows<{ version: bigint }>(
+          await actualTx.execute(sql`
+            UPDATE billing_pilot_usage SET held=held+1,known_held_lower_bound=known_held_lower_bound+1,version=version+1,updated_at=now()
+            WHERE grant_id=${grant.id}::uuid AND workspace_id=${actualCurrent.workspaceId}::uuid
+              AND meter='intelligence.competitors' AND version=${usage.version}
+              AND totals_state='verified' AND used+held< meter_limit
+            RETURNING version
+          `),
+        );
+        if (changed.length !== 1)
+          throw new PilotPersistenceError(
+            "PILOT_POLICY_MISMATCH",
+            "Competitor capacity changed while reserving the resource.",
+          );
+        const view: PilotPreparedOwnerCapacityView = Object.freeze({
+          domainOperation: op,
+          requestKey: input.requestKey,
+          requestDigest: intent.requestDigest,
+          grantId: grant.id,
+          allocationId,
+          lifecycleGeneration: "1",
+          resourceId,
+          operationId,
+          reservationId,
+          openingManifestId: null,
+          openingEntryOrdinal: null,
+          backing: "pilot_reservation",
+        });
+        const prepared = Object.freeze({}) as PilotPreparedOwnerCapacity;
+        firstOwnerPrepared.set(prepared, {
+          scope,
+          view,
+          intent,
+          intentHash,
+          usageVersion: usage.version,
+          consumed: false,
+        });
+        return { state: "prepared", prepared } as const;
+      }
+      if (!intent.resourceId || !intent.expectedResourceVersion)
+        throw new PilotPersistenceError(
+          "PILOT_POLICY_MISMATCH",
+          "Competitor archive intent is incomplete.",
+        );
+      const [resource] = rows<{
+        id: string;
+        version: number;
+        archived_at: Date | null;
+      }>(
+        await actualTx.execute(sql`
+          SELECT id,version,archived_at FROM intelligence_competitors
+          WHERE workspace_id=${actualCurrent.workspaceId}::uuid
+            AND id=${intent.resourceId}::uuid
+          FOR UPDATE
+        `),
+      );
+      if (!resource || resource.archived_at)
+        throw new IdentityError("NOT_FOUND", "Competitor not found.");
+      if (resource.version !== intent.expectedResourceVersion)
+        throw conflict("Competitor version conflict.");
+      const [allocation] = rows<{
+        id: string;
+        current_generation: bigint;
+        row_version: bigint;
+      }>(
+        await actualTx.execute(sql`
+          SELECT id,current_generation,row_version FROM billing_pilot_resource_allocations
+          WHERE workspace_id=${actualCurrent.workspaceId}::uuid
+            AND grant_id=${grant.id}::uuid AND meter='intelligence.competitors'
+            AND producer='intelligence' AND resource_kind='competitor'
+            AND resource_id=${intent.resourceId}::uuid
+          FOR UPDATE
+        `),
+      );
+      let allocationId: string;
+      let generation = BigInt(1);
+      let operationId: string;
+      let reservationId: string | null = null;
+      let openingManifestId: string | null = null;
+      let openingEntryOrdinal: number | null = null;
+      let backing: PilotPreparedOwnerCapacityView["backing"];
+      if (allocation) {
+        allocationId = allocation.id;
+        generation = allocation.current_generation;
+        const [generationRow] = rows<{
+          state: string;
+          backing: string;
+          reservation_id: string | null;
+          opening_header_id: string | null;
+          opening_entry_ordinal: number | null;
+          birth_operation_id: string;
+          current_effect_id: string | null;
+        }>(
+          await actualTx.execute(sql`
+            SELECT state,backing,reservation_id,opening_header_id,opening_entry_ordinal,birth_operation_id,current_effect_id
+            FROM billing_pilot_allocation_generations
+            WHERE allocation_id=${allocationId}::uuid AND generation=${generation}
+              AND workspace_id=${actualCurrent.workspaceId}::uuid AND grant_id=${grant.id}::uuid
+              AND meter='intelligence.competitors'
+            FOR UPDATE
+          `),
+        );
+        if (!generationRow || generationRow.state !== "used")
+          throw conflict("Competitor capacity was already released.");
+        reservationId = generationRow.reservation_id;
+        openingManifestId = generationRow.opening_header_id;
+        openingEntryOrdinal = generationRow.opening_entry_ordinal;
+        operationId = randomUUID();
+        backing =
+          generationRow.backing as PilotPreparedOwnerCapacityView["backing"];
+        if (generationRow.backing === "pilot_reservation") {
+          const [createEffect] = rows<{
+            effect: string;
+            after_state: string;
+            current_resource_version: bigint;
+          }>(
+            await actualTx.execute(sql`
+              SELECT e.effect,e.after_state,e.current_resource_version
+              FROM billing_pilot_capacity_effects e
+              JOIN billing_pilot_capacity_request_bindings b
+                ON b.effect_id=e.id AND b.allocation_id=e.allocation_id
+                  AND b.generation=e.generation AND b.workspace_id=e.workspace_id AND b.grant_id=e.grant_id
+              WHERE e.id=${generationRow.current_effect_id}::uuid
+                AND e.allocation_id=${allocationId}::uuid AND e.generation=${generation}
+                AND e.workspace_id=${actualCurrent.workspaceId}::uuid AND e.grant_id=${grant.id}::uuid
+                AND e.meter='intelligence.competitors'
+                AND e.domain_operation='intelligence.competitor.create'
+                AND e.effect='create' AND e.after_state='used'
+                AND b.domain_operation='intelligence.competitor.create'
+                AND b.actor_id=e.actor_id
+                AND b.request_digest=e.request_digest AND b.operation_id=e.operation_id
+                AND b.resource_id=${intent.resourceId}::uuid AND b.state='committed'
+              LIMIT 1
+            `),
+          );
+          if (
+            !createEffect ||
+            createEffect.effect !== "create" ||
+            createEffect.after_state !== "used" ||
+            createEffect.current_resource_version > BigInt(resource.version)
+          )
+            throw new PilotPersistenceError(
+              "PILOT_BASELINE_UNAVAILABLE",
+              "Competitor allocation lineage is unavailable.",
+            );
+        }
+      } else {
+        const [entry] = rows<{
+          header_id: string;
+          entry_ordinal: number;
+          source_version: string;
+          classification: string;
+          quantity: bigint;
+          backing_provenance: Record<string, unknown>;
+        }>(
+          await actualTx.execute(sql`
+            SELECT e.header_id,e.entry_ordinal,e.source_version,e.classification,e.quantity,e.backing_provenance
+            FROM billing_pilot_opening_entries e
+            WHERE e.header_id=(SELECT opening_header_id FROM billing_pilot_usage WHERE grant_id=${grant.id}::uuid AND meter='intelligence.competitors')
+              AND e.workspace_id=${actualCurrent.workspaceId}::uuid AND e.grant_id=${grant.id}::uuid
+              AND e.meter='intelligence.competitors' AND e.source_kind='intelligence_competitor'
+              AND e.resource_kind='competitor' AND e.resource_id=${intent.resourceId}::uuid
+              AND e.classification='used' AND e.quantity=1
+              AND e.backing_provenance->>'kind'='precutover_inventory'
+            FOR UPDATE
+          `),
+        );
+        if (!entry)
+          throw new PilotPersistenceError(
+            "PILOT_BASELINE_UNAVAILABLE",
+            "Competitor has no proven opening capacity.",
+          );
+        allocationId = randomUUID();
+        operationId = randomUUID();
+        openingManifestId = entry.header_id;
+        openingEntryOrdinal = entry.entry_ordinal;
+        backing = "opening_capacity";
+        await actualTx.execute(sql`
+          INSERT INTO billing_pilot_resource_allocations
+            (id,workspace_id,grant_id,meter,producer,resource_kind,resource_id,current_generation,row_version)
+          VALUES
+            (${allocationId}::uuid,${actualCurrent.workspaceId}::uuid,${grant.id}::uuid,'intelligence.competitors','intelligence','competitor',${intent.resourceId}::uuid,1,1)
+        `);
+        await actualTx.execute(sql`
+          INSERT INTO billing_pilot_allocation_generations
+            (allocation_id,generation,workspace_id,grant_id,meter,backing,opening_header_id,opening_entry_ordinal,birth_operation_id,state,quantity,row_version)
+          VALUES
+            (${allocationId}::uuid,1,${actualCurrent.workspaceId}::uuid,${grant.id}::uuid,'intelligence.competitors','opening_capacity',${entry.header_id}::uuid,${entry.entry_ordinal},${entry.header_id}::uuid,'used',1,1)
+        `);
+      }
+      const intentHash = requestIntentHash;
+      const view: PilotPreparedOwnerCapacityView = Object.freeze({
+        domainOperation: op,
+        requestKey: input.requestKey,
+        requestDigest: intent.requestDigest,
+        grantId: grant.id,
+        allocationId,
+        lifecycleGeneration: generation.toString(),
+        resourceId: intent.resourceId,
+        operationId,
+        reservationId,
+        openingManifestId,
+        openingEntryOrdinal,
+        backing,
+      });
+      const prepared = Object.freeze({}) as PilotPreparedOwnerCapacity;
+      firstOwnerPrepared.set(prepared, {
+        scope,
+        view,
+        intent,
+        intentHash,
+        usageVersion: usage.version,
+        consumed: false,
+      });
+      return { state: "prepared", prepared } as const;
+    },
+    inspectPreparedOwnerCapacityInTransaction: (
+      actualTx: AppTx,
+      actualCurrent: WorkspaceContext,
+      prepared: PilotPreparedOwnerCapacity,
+    ) => {
+      const record = assertPreparedFirstOwner(
+        scope,
+        actualTx,
+        actualCurrent,
+        prepared,
+      );
+      return Object.freeze({ ...record.view });
+    },
+    verifyPreparedOwnerCapacityInTransaction: async (
+      actualTx: AppTx,
+      actualCurrent: WorkspaceContext,
+      prepared: PilotPreparedOwnerCapacity,
+      evidence: PilotIntelligenceCapacityEvidence,
+      actualAuditId: string,
+    ) => {
+      const record = assertPreparedFirstOwner(
+        scope,
+        actualTx,
+        actualCurrent,
+        prepared,
+      );
+      if (!isCanonicalUuidFirstOwner(actualAuditId))
+        throw new PilotPersistenceError(
+          "PILOT_VERIFIER_UNBOUND",
+          "Competitor audit proof is invalid.",
+        );
+      const actualEvidence =
+        await readIntelligencePilotCapacityEvidenceInTransaction(
+          actualTx,
+          actualCurrent,
+          record.view,
+        );
+      if (canonicalJson(actualEvidence) !== canonicalJson(evidence))
+        throw new PilotPersistenceError(
+          "PILOT_VERIFIER_UNBOUND",
+          "Competitor evidence changed during verification.",
+        );
+      const expectedVersion =
+        record.intent.domainOperation === "intelligence.competitor.create"
+          ? 1
+          : record.intent.expectedResourceVersion! + 1;
+      const expectedActive =
+        record.intent.domainOperation === "intelligence.competitor.create";
+      const expectedAction = expectedActive
+        ? "intelligence.competitor.created"
+        : "intelligence.competitor.archived";
+      if (
+        evidence.resourceId !== record.view.resourceId ||
+        evidence.currentResourceVersion !== expectedVersion ||
+        evidence.active !== expectedActive ||
+        evidence.domainReceiptId !==
+          encodePilotIntelligenceReceiptReference({
+            workspaceId: actualCurrent.workspaceId,
+            actorId: actualCurrent.actor.userId,
+            operation: record.view.domainOperation.replace(
+              "intelligence.",
+              "",
+            ) as PilotIntelligenceReceiptReference["operation"],
+            key: record.view.requestKey,
+          })
+      )
+        throw new PilotPersistenceError(
+          "PILOT_VERIFIER_UNBOUND",
+          "Competitor receipt does not prove the prepared transition.",
+        );
+      const [audit] = rows<{
+        id: string;
+        actor_user_id: string;
+        actor_kind: string;
+        action: string;
+        target_type: string;
+        target_id: string;
+        metadata: Record<string, unknown>;
+      }>(
+        await actualTx.execute(sql`
+          SELECT id,actor_user_id,actor_kind,action,target_type,target_id,metadata FROM identity_audit_events
+          WHERE id=${actualAuditId}::uuid
+            AND workspace_id=${actualCurrent.workspaceId}::uuid
+        `),
+      );
+      if (
+        !audit ||
+        audit.actor_user_id !== actualCurrent.actor.userId ||
+        audit.actor_kind !== "user" ||
+        audit.action !== expectedAction ||
+        audit.target_type !== "competitor" ||
+        audit.target_id !== record.view.resourceId ||
+        canonicalJson(audit.metadata) !==
+          canonicalJson({ outcome: expectedActive ? "created" : "archived" })
+      ) {
+        throw new PilotPersistenceError(
+          "PILOT_VERIFIER_UNBOUND",
+          "Competitor audit does not prove the prepared transition.",
+        );
+      }
+      const proof = Object.freeze({}) as PilotSealedOwnerCapacityProof;
+      firstOwnerProofs.set(proof, {
+        scope,
+        prepared,
+        actualAuditId,
+        consumed: false,
+      });
+      return proof;
+    },
+    commitPilotOwnerCapacityInTransaction: async (
+      actualTx: AppTx,
+      actualCurrent: WorkspaceContext,
+      prepared: PilotPreparedOwnerCapacity,
+      proof: PilotSealedOwnerCapacityProof,
+    ) => {
+      const record = assertPreparedFirstOwner(
+        scope,
+        actualTx,
+        actualCurrent,
+        prepared,
+      );
+      const proofRecord = firstOwnerProofs.get(proof as object);
+      if (
+        !proofRecord ||
+        proofRecord.scope !== scope ||
+        proofRecord.prepared !== prepared ||
+        proofRecord.consumed
+      )
+        throw new PilotPersistenceError(
+          "PILOT_VERIFIER_UNBOUND",
+          "FirstOwner proof has already been consumed or is mismatched.",
+        );
+      if (record.intent.domainOperation !== "intelligence.competitor.create")
+        throw new PilotPersistenceError(
+          "PILOT_VERIFIER_UNBOUND",
+          "Create proof is bound to another lifecycle operation.",
+        );
+      await settleFirstOwnerEffect(
+        actualTx,
+        actualCurrent,
+        record,
+        proofRecord.actualAuditId,
+        "create",
+      );
+      firstOwnerPrepared.set(prepared as object, { ...record, consumed: true });
+      firstOwnerProofs.set(proof as object, { ...proofRecord, consumed: true });
+      return { state: "captured" } as const;
+    },
+    releasePilotOwnerCapacityInTransaction: async (
+      actualTx: AppTx,
+      actualCurrent: WorkspaceContext,
+      prepared: PilotPreparedOwnerCapacity,
+      proof: PilotSealedOwnerCapacityProof,
+    ) => {
+      const record = assertPreparedFirstOwner(
+        scope,
+        actualTx,
+        actualCurrent,
+        prepared,
+      );
+      const proofRecord = firstOwnerProofs.get(proof as object);
+      if (
+        !proofRecord ||
+        proofRecord.scope !== scope ||
+        proofRecord.prepared !== prepared ||
+        proofRecord.consumed
+      )
+        throw new PilotPersistenceError(
+          "PILOT_VERIFIER_UNBOUND",
+          "FirstOwner proof has already been consumed or is mismatched.",
+        );
+      if (record.intent.domainOperation !== "intelligence.competitor.archive")
+        throw new PilotPersistenceError(
+          "PILOT_VERIFIER_UNBOUND",
+          "Archive proof is bound to another lifecycle operation.",
+        );
+      await settleFirstOwnerEffect(
+        actualTx,
+        actualCurrent,
+        record,
+        proofRecord.actualAuditId,
+        "archive",
+      );
+      firstOwnerPrepared.set(prepared as object, { ...record, consumed: true });
+      firstOwnerProofs.set(proof as object, { ...proofRecord, consumed: true });
+      return { state: "released" } as const;
+    },
+  };
+  Object.freeze(ports);
+  try {
+    return await run(ports);
+  } finally {
+    scope.active = false;
+  }
+}
+
+async function settleFirstOwnerEffect(
+  tx: AppTx,
+  current: WorkspaceContext,
+  record: FirstOwnerPreparedRecord,
+  auditId: string,
+  effect: "create" | "archive",
+): Promise<void> {
+  const view = record.view;
+  const intent = record.intent;
+  const resourceVersion =
+    effect === "create" ? 1 : intent.expectedResourceVersion! + 1;
+  const previousVersion =
+    effect === "create" ? null : intent.expectedResourceVersion!;
+  const beforeState = effect === "create" ? "held" : "used";
+  const afterState = effect === "create" ? "used" : "released";
+  const effectId = randomUUID();
+  const evidenceRevision = `${view.domainOperation}:${createHash("sha256")
+    .update(
+      encodePilotIntelligenceReceiptReference({
+        workspaceId: current.workspaceId,
+        actorId: current.actor.userId,
+        operation: view.domainOperation.replace(
+          "intelligence.",
+          "",
+        ) as PilotIntelligenceReceiptReference["operation"],
+        key: view.requestKey,
+      }),
+    )
+    .digest("hex")}`;
+  const [hashRow] = rows<{ result_hash: string }>(
+    await tx.execute(sql`
+      SELECT encode(digest(jsonb_build_object(
+        'workspaceId',${current.workspaceId}::uuid,'grantId',${view.grantId}::uuid,
+        'allocationId',${view.allocationId}::uuid,'generation',${BigInt(view.lifecycleGeneration)}::bigint,
+        'meter','intelligence.competitors','producer','intelligence','resourceKind','competitor',
+        'resourceId',${view.resourceId}::uuid,'backing',${view.backing}::text,
+        'openingHeaderId',${view.openingManifestId}::uuid,'openingEntryOrdinal',${view.openingEntryOrdinal}::integer,
+        'reservationId',${view.reservationId}::uuid,'operationId',${view.operationId}::uuid,
+        'actorId',${current.actor.userId}::uuid,'domainOperation',${view.domainOperation}::text,
+        'requestKey',${view.requestKey}::text,'requestDigest',${intent.requestDigest}::text,'intentHash',${record.intentHash}::text,
+        'effect',${effect}::text,'previousResourceVersion',${previousVersion}::integer,'currentResourceVersion',${resourceVersion}::integer,
+        'beforeState',${beforeState}::text,'afterState',${afterState}::text,'units',1,
+        'auditId',${auditId}::uuid,'evidenceRevision',${evidenceRevision}::text
+      )::text,'sha256'),'hex') AS result_hash
+    `),
+  );
+  if (!hashRow) throw new Error("pilot_capacity_effect_hash_unavailable");
+  await tx.execute(sql`
+    INSERT INTO billing_pilot_capacity_effects
+      (id,workspace_id,grant_id,allocation_id,generation,meter,producer,operation_id,actor_id,domain_operation,request_key,request_digest,intent_hash,effect,previous_resource_version,current_resource_version,before_state,after_state,units,audit_id,evidence_revision,result_hash)
+    VALUES
+      (${effectId}::uuid,${current.workspaceId}::uuid,${view.grantId}::uuid,${view.allocationId}::uuid,${BigInt(view.lifecycleGeneration)},'intelligence.competitors','intelligence',${view.operationId}::uuid,${current.actor.userId}::uuid,${view.domainOperation},${view.requestKey},${intent.requestDigest},${record.intentHash},${effect},${previousVersion},${resourceVersion},${beforeState},${afterState},1,${auditId}::uuid,${evidenceRevision},${hashRow.result_hash})
+  `);
+  await tx.execute(sql`
+    INSERT INTO billing_pilot_capacity_request_bindings
+      (id,workspace_id,actor_id,domain_operation,request_key,request_digest,state,grant_id,allocation_id,generation,resource_id,operation_id,effect_id,audit_id)
+    VALUES
+      (${randomUUID()}::uuid,${current.workspaceId}::uuid,${current.actor.userId}::uuid,${view.domainOperation},${view.requestKey},${intent.requestDigest},'committed',${view.grantId}::uuid,${view.allocationId}::uuid,${BigInt(view.lifecycleGeneration)},${view.resourceId}::uuid,${view.operationId}::uuid,${effectId}::uuid,${auditId}::uuid)
+  `);
+  await tx.execute(sql`
+    UPDATE billing_pilot_allocation_generations
+    SET state=${afterState},current_effect_id=${effectId}::uuid,row_version=row_version+1
+    WHERE allocation_id=${view.allocationId}::uuid AND generation=${BigInt(view.lifecycleGeneration)}
+      AND workspace_id=${current.workspaceId}::uuid AND grant_id=${view.grantId}::uuid
+      AND meter='intelligence.competitors' AND state=${beforeState}
+  `);
+  if (effect === "create") {
+    await tx.execute(sql`
+      UPDATE billing_pilot_reservation_lines
+      SET committed=1,held=0,version=version+1,producer_version=1,evidence_revision=${evidenceRevision},result_hash=${hashRow.result_hash},resource_id=${view.resourceId},evidence_id=${view.resourceId}
+      WHERE reservation_id=${view.reservationId}::uuid AND workspace_id=${current.workspaceId}::uuid AND meter='intelligence.competitors' AND held=1 AND committed=0
+    `);
+    await tx.execute(sql`
+      UPDATE billing_pilot_reservations SET state='captured',version=version+1,updated_at=now()
+      WHERE id=${view.reservationId}::uuid AND workspace_id=${current.workspaceId}::uuid AND grant_id=${view.grantId}::uuid AND state='held'
+    `);
+    const updated = rows<{ version: bigint }>(
+      await tx.execute(sql`
+        UPDATE billing_pilot_usage SET used=used+1,held=held-1,known_used_lower_bound=known_used_lower_bound+1,known_held_lower_bound=known_held_lower_bound-1,version=version+1,updated_at=now()
+        WHERE grant_id=${view.grantId}::uuid AND workspace_id=${current.workspaceId}::uuid
+          AND meter='intelligence.competitors' AND totals_state='verified' AND held>=1
+          AND version=${BigInt(record.usageVersion) + BigInt(1)}
+        RETURNING version
+      `),
+    );
+    if (updated.length !== 1)
+      throw new PilotPersistenceError(
+        "PILOT_POLICY_MISMATCH",
+        "Competitor capacity projection changed during capture.",
+      );
+  } else {
+    if (view.reservationId) {
+      await tx.execute(sql`
+        UPDATE billing_pilot_reservation_lines
+        SET committed=0,released=1,version=version+1
+        WHERE reservation_id=${view.reservationId}::uuid AND workspace_id=${current.workspaceId}::uuid AND meter='intelligence.competitors' AND committed=1
+      `);
+      await tx.execute(sql`
+        UPDATE billing_pilot_reservations SET state='released',version=version+1,updated_at=now()
+        WHERE id=${view.reservationId}::uuid AND workspace_id=${current.workspaceId}::uuid AND grant_id=${view.grantId}::uuid AND state='captured'
+      `);
+    }
+    const updated = rows<{ version: bigint }>(
+      await tx.execute(sql`
+        UPDATE billing_pilot_usage SET used=used-1,known_used_lower_bound=known_used_lower_bound-1,version=version+1,updated_at=now()
+        WHERE grant_id=${view.grantId}::uuid AND workspace_id=${current.workspaceId}::uuid
+          AND meter='intelligence.competitors' AND totals_state='verified' AND used>=1
+          AND version=${record.usageVersion}
+        RETURNING version
+      `),
+    );
+    if (updated.length !== 1)
+      throw new PilotPersistenceError(
+        "PILOT_POLICY_MISMATCH",
+        "Competitor capacity projection changed during release.",
+      );
   }
 }
 
@@ -3118,6 +4094,11 @@ async function readDecisionForGrant(
       !isCapacity ||
       (meter === "storage.bytes" &&
         storageQuota !== undefined &&
+        row.totalsState === "verified") ||
+      (meter === "intelligence.competitors" &&
+        typeof readIntelligencePilotCapacityEvidenceInTransaction ===
+          "function" &&
+        typeof readIntelligencePilotOwnerReceiptInTransaction === "function" &&
         row.totalsState === "verified");
     const total =
       row.used === null || row.held === null ? null : row.used + row.held;

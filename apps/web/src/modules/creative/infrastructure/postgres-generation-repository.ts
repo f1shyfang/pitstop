@@ -5,6 +5,10 @@ import type {
   GenerationWorkItem,
 } from "../application/generation-jobs";
 import { GenerationConflictError } from "../application/generation-jobs";
+import {
+  appendCreativeGenerationReceipt,
+  type GenerationReceiptInsert,
+} from "./generated-output-terminal-evidence";
 import type {
   CreativeExistingEffect,
   CreativeSql,
@@ -34,6 +38,8 @@ type JobRow = {
   output_quota_key?: string | null;
   output_quota_bytes?: number | string | null;
   output_quota_state?: string;
+  claim_fence: number | string;
+  has_terminal_failure_receipt?: boolean;
 };
 
 function toJob(row: JobRow): GenerationJob {
@@ -61,6 +67,8 @@ function toJob(row: JobRow): GenerationJob {
     outputQuotaBytes:
       row.output_quota_bytes == null ? null : Number(row.output_quota_bytes),
     outputQuotaState: row.output_quota_state ?? "none",
+    claimFence: Number(row.claim_fence),
+    hasTerminalFailureReceipt: row.has_terminal_failure_receipt === true,
   };
 }
 
@@ -122,6 +130,172 @@ export function createPostgresGenerationRepository(
   }
 
   return {
+    async recordEvidence(
+      input: GenerationReceiptInsert & { leaseToken: string },
+    ) {
+      return inExistingEffect(
+        input.jobId,
+        input.leaseToken,
+        input.receiptType === "never_dispatched"
+          ? "terminal_failure"
+          : input.receiptType.startsWith("output_delete")
+            ? "output_cleanup"
+            : "provider_result",
+        async (tx) => appendCreativeGenerationReceipt(tx, input),
+      );
+    },
+    async findEvidence(input) {
+      return inExistingEffect(
+        input.jobId,
+        input.leaseToken,
+        "output_cleanup",
+        async (tx) => {
+          const [claim] = await tx.unsafe<{ claim_fence: number | string }>(
+            `SELECT claim_fence FROM creative_jobs
+              WHERE workspace_id=$1 AND id=$2 AND lease_token=$3 AND lease_until>now()
+              FOR UPDATE`,
+            [input.workspaceId, input.jobId, input.leaseToken],
+          );
+          if (!claim || Number(claim.claim_fence) !== input.claimFence)
+            throw new GenerationConflictError(
+              "Generated-output receipt lookup has a stale claim fence.",
+            );
+          const [row] = await tx.unsafe<{
+            id: string;
+            receipt_hash: string;
+            object_key: string | null;
+            object_version: string | null;
+            provider_request_id: string | null;
+            payload: Record<string, unknown>;
+          }>(
+            `SELECT id,receipt_hash,object_key,object_version,provider_request_id,payload
+              FROM creative_generation_receipts
+              WHERE workspace_id=$1 AND job_id=$2 AND receipt_type=$3 AND attempt_key=$4
+              FOR UPDATE`,
+            [
+              input.workspaceId,
+              input.jobId,
+              input.receiptType,
+              input.attemptKey,
+            ],
+          );
+          return row
+            ? {
+                id: row.id,
+                receiptHash: row.receipt_hash,
+                objectKey: row.object_key,
+                objectVersion: row.object_version,
+                providerRequestId: row.provider_request_id,
+                payload: row.payload,
+              }
+            : null;
+        },
+      );
+    },
+    async recordTerminalFailure(input) {
+      if (
+        input.evidence.receiptType !== "never_dispatched" &&
+        input.evidence.receiptType !== "output_rejected" &&
+        input.evidence.receiptType !== "provider_observation"
+      )
+        throw new GenerationConflictError(
+          "Only durable no-dispatch, rejected-output, or provider no-output evidence can fail terminally.",
+        );
+      const effect =
+        input.evidence.receiptType === "never_dispatched"
+          ? "terminal_failure"
+          : "provider_result";
+      if (
+        input.evidence.receiptType === "provider_observation" &&
+        (input.evidence.payload.authenticated !== true ||
+          (input.evidence.payload.status !== "failed" &&
+            input.evidence.payload.status !== "canceled" &&
+            !(
+              input.evidence.payload.status === "succeeded" &&
+              input.evidence.payload.outputCount === 0
+            )))
+      )
+        throw new GenerationConflictError(
+          "Provider terminal failure requires authenticated no-output evidence.",
+        );
+      return inExistingEffect(
+        input.evidence.jobId,
+        input.evidence.leaseToken,
+        effect,
+        async (tx) => {
+          const evidence = await appendCreativeGenerationReceipt(
+            tx,
+            input.evidence,
+          );
+          const [job] = await tx.unsafe<{
+            workspace_id: string;
+            reservation_id: string | null;
+            output_quota_key: string | null;
+            materialization_intents: Record<string, Record<string, unknown>>;
+            input_snapshot: Record<string, unknown>;
+          }>(
+            `UPDATE creative_jobs SET execution_state='failed_definitive',
+              provider_key=COALESCE(provider_key,$5),
+              provider_external_id=COALESCE(provider_external_id,$6),
+              settlement_state=CASE WHEN reservation_id IS NULL THEN 'none' ELSE 'release_pending' END,
+              output_quota_state=CASE WHEN output_quota_key IS NOT NULL
+                AND output_quota_key NOT LIKE 'creative:pilot-output:%' THEN 'release_pending' ELSE output_quota_state END,
+              error_code=$3,error_detail='Provider output was rejected or dispatch was excluded.',
+              materialization_intents=COALESCE((
+                SELECT jsonb_object_agg(key,value || '{"cleanupState":"pending"}'::jsonb)
+                  FROM jsonb_each(materialization_intents)
+              ),'{}'::jsonb),version=version+1,updated_at=now()
+            WHERE workspace_id=$1 AND id=$2 AND lease_token=$4 AND lease_until>now()
+              AND execution_state IN ('queued','submitting','running','materializing','reconciling')
+            RETURNING workspace_id,reservation_id,output_quota_key,materialization_intents,input_snapshot`,
+            [
+              input.evidence.workspaceId,
+              input.evidence.jobId,
+              input.errorCode.slice(0, 80),
+              input.evidence.leaseToken,
+              input.evidence.providerKey ?? null,
+              input.evidence.providerExternalId ?? null,
+            ],
+          );
+          if (!job)
+            throw new GenerationConflictError(
+              "Job lease or state changed before terminal failure was recorded.",
+            );
+          if (typeof job.input_snapshot.variantId === "string")
+            await tx.unsafe(
+              `UPDATE creative_variants SET lifecycle='failed',version=version+1,updated_at=now()
+                WHERE workspace_id=$1 AND id=$2 AND lifecycle IN ('queued','running') AND submitted_input IS NOT NULL`,
+              [job.workspace_id, job.input_snapshot.variantId],
+            );
+          await tx.audit?.({
+            action: "job.failed",
+            targetType: "job",
+            targetId: input.evidence.jobId,
+          });
+          if (job.reservation_id)
+            await tx.unsafe(
+              `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
+               VALUES ($1,$2,'release',$3) ON CONFLICT (operation_key) DO NOTHING`,
+              [
+                job.workspace_id,
+                input.evidence.jobId,
+                `creative:${input.evidence.jobId}:release`,
+              ],
+            );
+          if (Object.keys(job.materialization_intents ?? {}).length)
+            await tx.unsafe(
+              `INSERT INTO creative_outbox(workspace_id,job_id,kind,operation_key)
+               VALUES ($1,$2,'cleanup',$3) ON CONFLICT (operation_key) DO NOTHING`,
+              [
+                job.workspace_id,
+                input.evidence.jobId,
+                `creative:${input.evidence.jobId}:output-cleanup`,
+              ],
+            );
+          return evidence;
+        },
+      );
+    },
     async findBrandPreparation(input) {
       const [row] = await input.tx.unsafe<{
         id: string;
@@ -642,7 +816,7 @@ export function createPostgresGenerationRepository(
 
     async getDueWork(limit) {
       const rows = await sql.unsafe<GenerationWorkItem>(
-        `SELECT id,workspace_id AS "workspaceId",job_id AS "jobId",kind
+        `SELECT id,workspace_id AS "workspaceId",job_id AS "jobId",kind,operation_key AS "operationKey"
            FROM creative_outbox
           WHERE next_attempt_at<=now() AND (status='pending' OR (status='leased' AND lease_until<=now()))
           ORDER BY next_attempt_at,id LIMIT $1`,
@@ -677,7 +851,7 @@ export function createPostgresGenerationRepository(
           if (!work) return false;
           if (work.job_id) {
             const [job] = await tx.unsafe<{ id: string }>(
-              `UPDATE creative_jobs SET lease_token=$3,lease_until=$4,version=version+1,updated_at=now()
+              `UPDATE creative_jobs SET lease_token=$3,lease_until=$4,claim_fence=claim_fence+1,version=version+1,updated_at=now()
               WHERE workspace_id=$1 AND id=$2 AND (lease_token IS NULL OR lease_until<=now()) RETURNING id`,
               [
                 work.workspace_id,
@@ -780,7 +954,25 @@ export function createPostgresGenerationRepository(
       const scope = await jobScope(jobId);
       return inWorkspace(scope.workspace_id, scope.actor_id, async (tx) => {
         const [row] = await tx.unsafe<JobRow>(
-          `SELECT j.*,q.billing_quote_id,q.capability_version FROM creative_jobs j
+          `SELECT j.*,q.billing_quote_id,q.capability_version,
+              EXISTS (SELECT 1 FROM creative_generation_receipts r WHERE r.workspace_id=j.workspace_id
+                AND r.job_id=j.id AND (r.receipt_type IN ('never_dispatched','output_rejected') OR
+                  (r.receipt_type='provider_observation' AND r.payload->>'authenticated'='true'
+                    AND r.provider_key=j.provider_key
+                    AND r.provider_client_ref=j.provider_client_ref
+                    AND r.provider_external_id=j.provider_external_id
+                    AND r.payload->>'actorId'=j.actor_id::text
+                    AND r.payload->>'inputHash'=j.input_hash
+                    AND r.payload->>'modelVersion'=(SELECT q.capability_version FROM creative_quotes q
+                      WHERE q.workspace_id=j.workspace_id AND q.id=j.quote_id)
+                    AND EXISTS (SELECT 1 FROM creative_generation_receipts d
+                      WHERE d.workspace_id=r.workspace_id AND d.job_id=r.job_id
+                        AND d.receipt_type='dispatch_intent' AND d.provider_key=r.provider_key
+                        AND d.provider_client_ref=r.provider_client_ref
+                        AND d.payload->>'modelVersion'=r.payload->>'modelVersion')
+                    AND (r.payload->>'status' IN ('failed','canceled') OR
+                      (r.payload->>'status'='succeeded' AND r.payload->>'outputCount'='0'))))) AS has_terminal_failure_receipt
+             FROM creative_jobs j
             JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
             WHERE j.workspace_id=$1 AND j.actor_id=$2 AND j.id=$3`,
           [scope.workspace_id, scope.actor_id, jobId],
@@ -796,7 +988,25 @@ export function createPostgresGenerationRepository(
         runnerAuthority: "member" | "reconciliation",
       ) => {
         const [row] = await tx.unsafe<JobRow>(
-          `SELECT j.*,q.billing_quote_id,q.capability_version FROM creative_jobs j
+          `SELECT j.*,q.billing_quote_id,q.capability_version,
+              EXISTS (SELECT 1 FROM creative_generation_receipts r WHERE r.workspace_id=j.workspace_id
+                AND r.job_id=j.id AND (r.receipt_type IN ('never_dispatched','output_rejected') OR
+                  (r.receipt_type='provider_observation' AND r.payload->>'authenticated'='true'
+                    AND r.provider_key=j.provider_key
+                    AND r.provider_client_ref=j.provider_client_ref
+                    AND r.provider_external_id=j.provider_external_id
+                    AND r.payload->>'actorId'=j.actor_id::text
+                    AND r.payload->>'inputHash'=j.input_hash
+                    AND r.payload->>'modelVersion'=(SELECT q.capability_version FROM creative_quotes q
+                      WHERE q.workspace_id=j.workspace_id AND q.id=j.quote_id)
+                    AND EXISTS (SELECT 1 FROM creative_generation_receipts d
+                      WHERE d.workspace_id=r.workspace_id AND d.job_id=r.job_id
+                        AND d.receipt_type='dispatch_intent' AND d.provider_key=r.provider_key
+                        AND d.provider_client_ref=r.provider_client_ref
+                        AND d.payload->>'modelVersion'=r.payload->>'modelVersion')
+                    AND (r.payload->>'status' IN ('failed','canceled') OR
+                      (r.payload->>'status'='succeeded' AND r.payload->>'outputCount'='0'))))) AS has_terminal_failure_receipt
+             FROM creative_jobs j
             JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
             WHERE j.workspace_id=$1 AND j.actor_id=$2 AND j.id=$3 AND j.lease_token=$4 AND j.lease_until>now()`,
           [scope.workspace_id, scope.actor_id, input.jobId, input.leaseToken],
@@ -958,7 +1168,8 @@ export function createPostgresGenerationRepository(
               WHEN $3::text='failed_definitive' AND reservation_id IS NULL THEN 'none'
               WHEN $3::text='failed_definitive' AND reservation_id IS NOT NULL THEN 'release_pending'
               ELSE settlement_state END,
-            output_quota_state=CASE WHEN $3::text='failed_definitive' AND output_quota_key IS NOT NULL THEN 'release_pending' ELSE output_quota_state END,
+            output_quota_state=CASE WHEN $3::text='failed_definitive' AND output_quota_key IS NOT NULL
+              AND output_quota_key NOT LIKE 'creative:pilot-output:%' THEN 'release_pending' ELSE output_quota_state END,
             version=version+1,updated_at=now()
             WHERE id=$1 AND lease_token=$2 AND lease_until>now() RETURNING workspace_id,reservation_id,output_quota_key,input_snapshot`,
           [
@@ -1052,9 +1263,17 @@ export function createPostgresGenerationRepository(
           const [jobBeforeVerify] = await tx.unsafe<{
             input_snapshot: Record<string, unknown>;
             output_quota_reservation_id: string | null;
+            output_quota_key: string | null;
+            output_quota_state: string;
+            workspace_id: string;
+            actor_id: string;
+            input_hash: string;
+            output_quota_bytes: string | null;
           }>(
-            `SELECT input_snapshot,output_quota_reservation_id FROM creative_jobs
-            WHERE id=$1 AND lease_token=$2 AND lease_until>now() AND output_quota_state='committed'
+            `SELECT input_snapshot,output_quota_reservation_id,output_quota_key,output_quota_state,
+                workspace_id,actor_id,input_hash,output_quota_bytes::text
+              FROM creative_jobs
+            WHERE id=$1 AND lease_token=$2 AND lease_until>now()
               AND execution_state IN ('submitting','running','materializing','reconciling') FOR UPDATE`,
             [input.jobId, input.leaseToken],
           );
@@ -1062,6 +1281,34 @@ export function createPostgresGenerationRepository(
             throw new GenerationConflictError(
               "Job lease or output quota state changed.",
             );
+          const pilotTerminal =
+            jobBeforeVerify.output_quota_key ===
+              `creative:pilot-output:${input.jobId}` &&
+            jobBeforeVerify.output_quota_state === "reserved";
+          if (pilotTerminal) {
+            const [held] = await tx.unsafe<{ id: string }>(
+              `SELECT id FROM billing_pilot_generated_output_allocations
+                WHERE workspace_id=$1 AND job_id=$2 AND actor_id=$3 AND input_hash=$4
+                  AND reservation_id::text=$5 AND requested_bytes=$6 AND state='held'
+                FOR UPDATE`,
+              [
+                jobBeforeVerify.workspace_id,
+                input.jobId,
+                jobBeforeVerify.actor_id,
+                jobBeforeVerify.input_hash,
+                jobBeforeVerify.output_quota_reservation_id,
+                jobBeforeVerify.output_quota_bytes,
+              ],
+            );
+            if (!held)
+              throw new GenerationConflictError(
+                "Pilot output allocation is no longer held.",
+              );
+          } else if (jobBeforeVerify.output_quota_state !== "committed") {
+            throw new GenerationConflictError(
+              "Legacy output quota must be committed before verification.",
+            );
+          }
           const references = jobBeforeVerify.input_snapshot.references as
             | Record<string, unknown>
             | undefined;
@@ -1075,9 +1322,16 @@ export function createPostgresGenerationRepository(
           }>(
             `UPDATE creative_jobs SET execution_state='output_verified',settlement_state='capture_pending',result_manifest=$3::jsonb,
             version=version+1,updated_at=now()
-            WHERE id=$1 AND lease_token=$2 AND lease_until>now() AND output_quota_state='committed' AND output_quota_reservation_id IS NOT NULL
+            WHERE id=$1 AND lease_token=$2 AND lease_until>now() AND output_quota_reservation_id IS NOT NULL
+              AND (($4::boolean AND output_quota_state='reserved' AND output_quota_key='creative:pilot-output:' || id)
+                OR (NOT $4::boolean AND output_quota_state='committed'))
               AND execution_state IN ('submitting','running','materializing','reconciling') RETURNING workspace_id,output_quota_reservation_id`,
-            [input.jobId, input.leaseToken, JSON.stringify(durableManifest)],
+            [
+              input.jobId,
+              input.leaseToken,
+              JSON.stringify(durableManifest),
+              pilotTerminal,
+            ],
           );
           if (!job?.output_quota_reservation_id)
             throw new GenerationConflictError(
@@ -1318,7 +1572,8 @@ export function createPostgresGenerationRepository(
           }>(
             `UPDATE creative_jobs SET execution_state='failed_definitive',
               settlement_state=CASE WHEN reservation_id IS NULL THEN 'none' ELSE 'release_pending' END,
-              output_quota_state=CASE WHEN output_quota_key IS NOT NULL THEN 'release_pending' ELSE output_quota_state END,
+              output_quota_state=CASE WHEN output_quota_key IS NOT NULL
+                AND output_quota_key NOT LIKE 'creative:pilot-output:%' THEN 'release_pending' ELSE output_quota_state END,
               error_code=$3,error_detail='Verified provider output was rejected.',
               materialization_intents=COALESCE((
                 SELECT jsonb_object_agg(key,value || '{"cleanupState":"pending"}'::jsonb)

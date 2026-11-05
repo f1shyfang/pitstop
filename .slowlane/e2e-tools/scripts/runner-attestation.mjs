@@ -1,13 +1,15 @@
-import { resolve } from 'node:path'
+import { runnerTarget, runnerStartupPath } from './runner-target.mjs'
 
 export function assertRunnerOwnership(attestation, { cwd, processCommand }) {
-	const origin = 'http://127.0.0.1:3200'
-	const expectedScript = resolve(cwd, 'scripts/start-app.mjs')
+	const expectedScript = runnerStartupPath(cwd)
 	if (
-		attestation.origin !== origin ||
-		attestation.database !== 'test_slowlane_backend_20261025' ||
-		attestation.host !== '127.0.0.1' ||
-		attestation.port !== 3200 ||
+		attestation.origin !== runnerTarget.origin ||
+		attestation.database !== runnerTarget.database ||
+		String(attestation.databaseOid) !== runnerTarget.databaseOid ||
+		attestation.databaseHost !== runnerTarget.host ||
+		attestation.databasePort !== runnerTarget.port ||
+		attestation.host !== runnerTarget.appHost ||
+		attestation.port !== runnerTarget.appPort ||
 		!Number.isInteger(attestation.pid) ||
 		attestation.pid <= 0
 	) {

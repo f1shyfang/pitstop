@@ -43,7 +43,7 @@ export default defineConfig({
 		headless: true,
 		ignoreHTTPSErrors: false,
 		trace: 'off',
-		screenshot: 'off',
+		screenshot: 'only-on-failure',
 		video: 'off',
 	},
 	projects: [

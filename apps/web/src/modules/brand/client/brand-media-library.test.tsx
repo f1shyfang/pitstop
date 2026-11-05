@@ -298,6 +298,437 @@ describe("Brand media library", () => {
     );
   });
 
+  it("recovers a ready but unattached Creative asset after Brand reload", async () => {
+    const verifiedAsset = readyCreativeImage();
+    const recoveredLink: BrandMediaView = {
+      ...savedReadyImage,
+      id: "link-recovered",
+      assetId: verifiedAsset.id,
+      assetVersion: String(verifiedAsset.version),
+    };
+    let savedLinks: BrandMediaView[] = [];
+    harness.upload.mockResolvedValue(verifiedAsset);
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision: 7 };
+        if (
+          path.includes("/creative/media?") &&
+          (!init || init.method === "GET")
+        )
+          return { media: [verifiedAsset], nextCursor: null };
+        if (path.includes("/media?") && (!init || init.method === "GET"))
+          return { items: savedLinks, nextCursor: null };
+        if (path.endsWith("/media") && init?.method === "POST") {
+          savedLinks = [recoveredLink];
+          return { revision: 8, result: [recoveredLink], replayed: false };
+        }
+        throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
+      },
+    );
+
+    const firstMount = renderLibrary();
+    await waitForLibraryLoad();
+    fireEvent.change(fileInput(), {
+      target: {
+        files: [
+          new File(["photo"], "recover-after-reload.jpg", {
+            type: "image/jpeg",
+          }),
+        ],
+      },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Upload and verify selected files" }),
+    );
+    await screen.findByText("Ready in Creative · not attached");
+    expect(harness.upload).toHaveBeenCalledTimes(1);
+    firstMount.unmount();
+
+    renderLibrary();
+    await waitForLibraryLoad();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Browse existing Creative media" }),
+    );
+    await screen.findByText("asset-new");
+    expect(
+      harness.request.mock.calls.some(
+        ([path, init]) =>
+          path.includes("/creative/media?") &&
+          (!init || init.method === "GET") &&
+          path.includes("context=library"),
+      ),
+    ).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Select asset-new version 3" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save 1 Brand association" }),
+    );
+
+    await waitFor(() => {
+      const post = harness.request.mock.calls.find(
+        ([path, init]) => path.endsWith("/media") && init?.method === "POST",
+      );
+      expect(post).toBeDefined();
+      expect(JSON.parse(post?.[1]?.body as string)).toEqual({
+        expectedRevision: 7,
+        usage: "general_photo",
+        assets: [{ assetId: "asset-new", expectedAssetVersion: "3" }],
+      });
+    });
+    await screen.findByRole("link", { name: "Open private preview" });
+    expect(harness.upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("filters untrusted and incompatible Creative list rows before selection", async () => {
+    const eligibleShape = readyCreativeImage();
+    const invalidRows = [
+      { ...eligibleShape, id: "wrong-context", context: "demo_video" },
+      {
+        ...eligibleShape,
+        id: "unsupported-mime",
+        mimeType: "image/gif",
+      },
+      { ...eligibleShape, id: "oversized-dimensions", width: 5000 },
+      { ...eligibleShape, id: "zero-version", version: 0 },
+      {
+        ...readyCreativeVideo(),
+        id: "invalid-duration",
+        context: "library",
+        durationMs: Number.NaN,
+      },
+      { ...eligibleShape, id: "not-ready", status: "rejected" },
+    ];
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision: 7 };
+        if (
+          path.includes("/creative/media?") &&
+          (!init || init.method === "GET")
+        )
+          return { media: invalidRows, nextCursor: null };
+        if (path.includes("/media?") && (!init || init.method === "GET"))
+          return { items: [], nextCursor: null };
+        throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
+      },
+    );
+    renderLibrary();
+    await waitForLibraryLoad();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Browse existing Creative media" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "No ready Creative media can be attached to this Brand library.",
+      ),
+    ).toBeTruthy();
+    for (const row of invalidRows)
+      expect(screen.queryByText(row.id)).toBeNull();
+    expect(harness.upload).not.toHaveBeenCalled();
+  });
+
+  it("continues past an all-ineligible Creative page to recover a later ready row", async () => {
+    const laterAsset = { ...readyCreativeImage(), id: "asset-later-page" };
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision: 7 };
+        if (
+          path.includes("/creative/media?") &&
+          (!init || init.method === "GET")
+        ) {
+          const query = new URL(path, "https://app.test").searchParams;
+          return query.get("cursor") === "page-2"
+            ? { media: [laterAsset], nextCursor: null }
+            : {
+                media: [
+                  {
+                    ...readyCreativeImage(),
+                    id: "not-ready-first-page",
+                    status: "rejected",
+                  },
+                ],
+                nextCursor: "page-2",
+              };
+        }
+        if (path.includes("/media?") && (!init || init.method === "GET"))
+          return { items: [], nextCursor: null };
+        if (path.endsWith("/media") && init?.method === "POST")
+          return { revision: 8, result: [], replayed: false };
+        throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
+      },
+    );
+    renderLibrary();
+    await waitForLibraryLoad();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Browse existing Creative media" }),
+    );
+    expect(
+      await screen.findByText(/No eligible items on this page/u),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load more existing media" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Select asset-later-page version 3",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save 1 Brand association" }),
+    );
+
+    await waitFor(() => {
+      const post = harness.request.mock.calls.find(
+        ([path, init]) => path.endsWith("/media") && init?.method === "POST",
+      );
+      expect(JSON.parse(post?.[1]?.body as string)).toEqual({
+        expectedRevision: 7,
+        usage: "general_photo",
+        assets: [{ assetId: "asset-later-page", expectedAssetVersion: "3" }],
+      });
+    });
+    const creativeListCalls = harness.request.mock.calls.filter(([path]) =>
+      path.includes("/creative/media?"),
+    );
+    expect(creativeListCalls).toHaveLength(2);
+    expect(creativeListCalls[1]?.[0]).toContain("cursor=page-2");
+    expect(harness.upload).not.toHaveBeenCalled();
+  });
+
+  it("shows and retries an existing-media list failure", async () => {
+    let creativeReads = 0;
+    const retryAsset = { ...readyCreativeImage(), id: "asset-after-retry" };
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision: 7 };
+        if (
+          path.includes("/creative/media?") &&
+          (!init || init.method === "GET")
+        ) {
+          creativeReads += 1;
+          if (creativeReads === 1) throw new Error("Creative list timed out");
+          return { media: [retryAsset], nextCursor: null };
+        }
+        if (path.includes("/media?") && (!init || init.method === "GET"))
+          return { items: [], nextCursor: null };
+        throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
+      },
+    );
+    renderLibrary();
+    await waitForLibraryLoad();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Browse existing Creative media" }),
+    );
+    expect(await screen.findByText("Creative list timed out")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry existing media list" }),
+    );
+    expect(await screen.findByText("asset-after-retry")).toBeTruthy();
+    expect(creativeReads).toBe(2);
+    expect(harness.upload).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late existing-media response after workspace generation changes", async () => {
+    let resolveWorkspaceA: ((value: unknown) => void) | undefined;
+    let creativeReads = 0;
+    const staleAsset = { ...readyCreativeImage(), id: "workspace-a-asset" };
+    const currentAsset = { ...readyCreativeImage(), id: "workspace-b-asset" };
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision: 7 };
+        if (
+          path.includes("/creative/media?") &&
+          (!init || init.method === "GET")
+        ) {
+          creativeReads += 1;
+          if (creativeReads === 1)
+            return new Promise((resolve) => {
+              resolveWorkspaceA = resolve;
+            });
+          return { media: [currentAsset], nextCursor: null };
+        }
+        if (path.includes("/media?") && (!init || init.method === "GET"))
+          return { items: [], nextCursor: null };
+        throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
+      },
+    );
+    const view = renderLibrary();
+    await waitForLibraryLoad();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Browse existing Creative media" }),
+    );
+    await waitFor(() => expect(resolveWorkspaceA).toBeDefined());
+
+    harness.workspace = {
+      status: "ready",
+      id: "workspace-b",
+      actorId: "actor-b",
+      generation: 2,
+    };
+    view.rerender(<BrandMediaLibrary kind="photos" notify={vi.fn()} />);
+    await waitFor(() =>
+      expect(
+        harness.request.mock.calls.filter(([path]) =>
+          path.endsWith("/profile"),
+        ),
+      ).toHaveLength(2),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Loading saved Brand media…")).toBeNull(),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Browse existing Creative media" }),
+    );
+    expect(await screen.findByText("workspace-b-asset")).toBeTruthy();
+
+    await act(async () => {
+      resolveWorkspaceA?.({ media: [staleAsset], nextCursor: null });
+    });
+    expect(screen.queryByText("workspace-a-asset")).toBeNull();
+    expect(screen.getByText("workspace-b-asset")).toBeTruthy();
+    expect(harness.upload).not.toHaveBeenCalled();
+  });
+
+  it("uses only demo-context media in the Brand demo picker", async () => {
+    const demo = readyCreativeVideo();
+    const mismatchedLibraryClip = {
+      ...demo,
+      id: "wrong-demo-context",
+      context: "library",
+    };
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision: 7 };
+        if (
+          path.includes("/creative/media?") &&
+          (!init || init.method === "GET")
+        )
+          return { media: [demo, mismatchedLibraryClip], nextCursor: null };
+        if (path.includes("/media?") && (!init || init.method === "GET"))
+          return { items: [], nextCursor: null };
+        if (path.endsWith("/media") && init?.method === "POST")
+          return { revision: 8, result: [], replayed: false };
+        throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
+      },
+    );
+    renderLibrary("demo");
+    await waitForLibraryLoad();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Browse existing Creative media" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Select asset-demo version 4",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save 1 Brand association" }),
+    );
+
+    await waitFor(() => {
+      const post = harness.request.mock.calls.find(
+        ([path, init]) => path.endsWith("/media") && init?.method === "POST",
+      );
+      expect(JSON.parse(post?.[1]?.body as string)).toEqual({
+        expectedRevision: 7,
+        usage: "demo",
+        assets: [{ assetId: "asset-demo", expectedAssetVersion: "4" }],
+      });
+    });
+    const listing = harness.request.mock.calls.find(([path]) =>
+      path.includes("/creative/media?"),
+    );
+    expect(listing?.[0]).toContain("context=demo_video");
+    expect(screen.queryByText("wrong-demo-context")).toBeNull();
+    expect(harness.upload).not.toHaveBeenCalled();
+  });
+
+  it("keeps a recovered selection across conflict and refreshes its exact version without reupload", async () => {
+    const assetV3 = { ...readyCreativeImage(), id: "asset-version-refresh" };
+    const assetV4 = { ...assetV3, version: 4 };
+    const recoveredLink: BrandMediaView = {
+      ...savedReadyImage,
+      id: "link-version-refresh",
+      assetId: assetV3.id,
+      assetVersion: "4",
+    };
+    let savedLinks: BrandMediaView[] = [];
+    let listVersion = 3;
+    let revision = 7;
+    let postAttempts = 0;
+    harness.request.mockImplementation(
+      async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/profile")) return { revision };
+        if (
+          path.includes("/creative/media?") &&
+          (!init || init.method === "GET")
+        )
+          return {
+            media: [listVersion === 3 ? assetV3 : assetV4],
+            nextCursor: null,
+          };
+        if (path.includes("/media?") && (!init || init.method === "GET"))
+          return { items: savedLinks, nextCursor: null };
+        if (path.endsWith("/media") && init?.method === "POST") {
+          postAttempts += 1;
+          const body = JSON.parse(init.body as string) as {
+            assets: { assetId: string; expectedAssetVersion: string }[];
+          };
+          if (postAttempts === 1) {
+            expect(body.assets[0]?.expectedAssetVersion).toBe("3");
+            throw {
+              code: "CONFLICT",
+              status: 409,
+              message: "Asset version changed",
+            };
+          }
+          expect(body.assets[0]?.expectedAssetVersion).toBe("4");
+          savedLinks = [recoveredLink];
+          revision = 8;
+          return { revision, result: [recoveredLink], replayed: false };
+        }
+        throw new Error(`Unexpected request ${init?.method ?? "GET"} ${path}`);
+      },
+    );
+    renderLibrary();
+    await waitForLibraryLoad();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Browse existing Creative media" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Select asset-version-refresh version 3",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save 1 Brand association" }),
+    );
+    await waitFor(() => expect(postAttempts).toBe(1));
+    await screen.findByRole("button", { name: "Reload current library" });
+
+    listVersion = 4;
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh ready media" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Refresh selected asset to version 4",
+      }),
+    );
+    await screen.findByText(
+      "Updated the selected Creative reference to its current version.",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save 1 Brand association" }),
+    );
+
+    await screen.findByRole("link", { name: "Open private preview" });
+    expect(postAttempts).toBe(2);
+    expect(harness.upload).not.toHaveBeenCalled();
+  });
+
   it("reuses the exact attach command key after refresh changes the visible revision", async () => {
     harness.upload.mockResolvedValue(readyCreativeImage());
     let profileRevision = 7;
@@ -469,7 +900,8 @@ describe("Brand media library", () => {
 
   it("retains a failed file and retries it without asking the user to reselect it", async () => {
     harness.upload.mockImplementation(uploadCreativeMedia);
-    const libraryRequest = harness.request.getMockImplementation()!;
+    const libraryRequest = harness.request.getMockImplementation();
+    if (!libraryRequest) throw new Error("Brand request fixture is missing.");
     let uploadAttempts = 0;
     harness.request.mockImplementation(
       async (path: string, init?: RequestInit) => {

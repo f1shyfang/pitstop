@@ -44,6 +44,10 @@ const migrationNames = [
   "0006_creative.sql",
   "0013_brand_demo_refresh_admission.sql",
 ];
+const claimFenceFixturePath = new URL(
+  "./creative-claim-fence-test.sql",
+  import.meta.url,
+);
 const database = new PGlite();
 let appDb: AppDb;
 
@@ -132,6 +136,7 @@ async function runInSnapshot<T>(
 describe("Creative durable preparation with real Brand capture (PGlite)", () => {
   beforeAll(async () => {
     for (const migration of migrationNames) await migrate(migration);
+    await database.exec(await readFile(claimFenceFixturePath, "utf8"));
     appDb = drizzle(database, { schema: identitySchema }) as unknown as AppDb;
     const brandDb = drizzle(database, {
       schema: {
