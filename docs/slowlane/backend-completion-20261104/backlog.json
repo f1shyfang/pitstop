@@ -8251,15 +8251,17 @@
     "Essential auth PR83 split and real current Clerk/session/browser proof"
   ],
   "latest_execution_checkpoint": {
-    "main": "c469d5dcce9d4fdce354218c7daac8f8e2937918",
+    "main": "3ea28c6696171adf09bde0225fa6a00e3ef8b386",
     "active_pr": 99,
-    "active_head": "ac2c9e0b6358ad0ca61ced3c5b937156cc3d10c6",
-    "status": "draft; stop/reconciliation helper independently reviewed and committed after mainmerge; fresh ownerrun03 launching, current CI pending; priornative20/20 boundedproof",
+    "active_head": "3e2ce8219b47682d9258f1d190fbcbbc4abe6531",
+    "status": "PR99 draft; owner04 failed specific worker-event sticky flag; exact cleanup passed; synthetic worker observation experiment and independent amendment review active; CI pending",
     "accepted_obligations_added": 0,
     "scope": "Keep later MVP deferrals",
     "evidence": "checkpoint.md: Continuation: response-loss merged; recovery browser reconciliation",
     "parallel_pr": 102,
     "parallel_head": "69b6e2eb734e0de2164f7de25f84b0d223015976",
-    "parallel_status": "query bounds reproduced/fixed; independent10/10 PASS; CI pending"
+    "parallel_status": "PR102 merged3ea28c66 after all3CI and independent10/10+typesPASS; research accounting and plan primitives implemented/reviewed but unbound",
+    "research_accounting_head": "6b618113a8568c85b01c32d00a957d2160f4953e",
+    "research_protocol_head": "14735111"
   }
 }
