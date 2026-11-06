@@ -1,0 +1,24 @@
+{
+  "commit": "cfd8cd45039d1f5982cb8af0d7569ffc9b12a414",
+  "files": 21,
+  "posts": 458,
+  "sourceCommentRows": 18662,
+  "distinctEnrichedComments": 9344,
+  "postsByCompany": {
+    "amazon": 100,
+    "coinbase": 100,
+    "google": 100,
+    "lyra": 50,
+    "meta": 50,
+    "microsoft": 50,
+    "tesla": 8
+  },
+  "mode": "imported-and-verified",
+  "projectId": "empty-water-40914422",
+  "branchId": "br-twilight-grass-a78nziti",
+  "database": "neondb",
+  "schema": "lyra_import",
+  "verificationBranchId": "br-red-silence-a7wfntco",
+  "verificationBranchExpiresAt": "2026-11-06T00:00:00Z",
+  "repeatImportVerified": true
+}

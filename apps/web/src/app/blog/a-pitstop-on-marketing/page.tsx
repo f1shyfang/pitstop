@@ -208,8 +208,8 @@ export default function ArticlePage() {
             <p>
               A reference can show how a post is put together, but it cannot
               supply facts about the company using it. The company’s identity,
-              business summary, audience, voice, product context, and rules
-              come from Brand Kit. Users can confirm or exclude facts, then add
+              business summary, audience, voice, product context, and rules come
+              from Brand Kit. Users can confirm or exclude facts, then add
               context for one draft without changing Brand Kit.
             </p>
             <p>
@@ -245,9 +245,9 @@ export default function ArticlePage() {
             <p>
               A generation normally returns three alternatives and uses four
               model calls: one to write the drafts and one independent check for
-              each. A worker runs the job with explicit configuration and a
-              call allowance. Dispatched calls count against that allowance
-              even if they fail or their outcome is uncertain.
+              each. A worker runs the job with explicit configuration and a call
+              allowance. Dispatched calls count against that allowance even if
+              they fail or their outcome is uncertain.
             </p>
             <p>
               The system checks formatting separately from the model’s labels.
@@ -271,9 +271,9 @@ export default function ArticlePage() {
               A source or company setting can change while a job waits or a
               person reviews a draft. Before each model call and before
               delivery, the worker checks the source, analysis, workspace
-              binding, permissions, and company revision again. People can
-              still read old chat text if a source goes stale, but they cannot
-              reuse or export it.
+              binding, permissions, and company revision again. People can still
+              read old chat text if a source goes stale, but they cannot reuse
+              or export it.
             </p>
             <div className={styles.tableScroll}>
               <table className={styles.technicalTable}>
@@ -316,8 +316,7 @@ export default function ArticlePage() {
             <h2>Production walkthrough: Amazon</h2>
             <p>
               These screenshots show a production chat run captured on 5
-              November 2026. The example uses public facts about Amazon from
-              its{" "}
+              November 2026. The example uses public facts about Amazon from its{" "}
               <a
                 className={styles.inlineLink}
                 href="https://www.aboutamazon.com/what-we-do/amazon-store"
@@ -370,8 +369,8 @@ export default function ArticlePage() {
           <section id="evaluation">
             <h2>Evaluation protocol</h2>
             <p>
-              The protocol measures classification, retrieval, and draft
-              quality separately.
+              The protocol measures classification, retrieval, and draft quality
+              separately.
             </p>
             <div className={styles.tableScroll}>
               <table className={styles.technicalTable}>
@@ -416,8 +415,7 @@ export default function ArticlePage() {
               </table>
             </div>
             <p>
-              The flow covers single X posts and ends with accepted-text
-              export.
+              The flow covers single X posts and ends with accepted-text export.
             </p>
           </section>
         </article>

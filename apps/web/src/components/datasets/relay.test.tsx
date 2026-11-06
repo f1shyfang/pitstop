@@ -62,6 +62,26 @@ describe("dataset Guido", () => {
     fireEvent.click(screen.getByText("[1] A Writer"));
     expect(screen.getByText(result.sources[0].body)).toBeTruthy();
   });
+  it("starts on LinkedIn for a LinkedIn-only collection", async () => {
+    const fetch = vi.fn(async () => Response.json(result));
+    vi.stubGlobal("fetch", fetch);
+    render(
+      <DatasetRelay
+        workspaceId="linkedin-workspace"
+        defaultPlatform="linkedin"
+      />,
+    );
+    expect(
+      (screen.getByLabelText("Posts from") as HTMLSelectElement).value,
+    ).toBe("linkedin");
+    submit();
+    await screen.findByText(result.statements[0].text);
+    const request = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(request[1].body as string)).toMatchObject({
+      workspaceId: "linkedin-workspace",
+      platform: "linkedin",
+    });
+  });
   it("explains insufficient evidence and errors without fabricated answers or retries", async () => {
     const fetch = vi
       .fn()

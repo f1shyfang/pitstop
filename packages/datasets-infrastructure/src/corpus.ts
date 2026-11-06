@@ -193,6 +193,13 @@ export async function importCorpus(
           sourceRef: input.sourceRef,
           sourceSha256: hash,
           count: records.length,
+          topics: [
+            ...new Set(
+              records
+                .map((record) => record.patterns.topic)
+                .filter((topic) => Boolean(topic)),
+            ),
+          ].slice(0, 50),
           admission:
             "user-authorized dataset use; source claims and extraction are not fact-verified",
         }),
@@ -242,9 +249,20 @@ const corpusContentHash = `encode(sha256(convert_to(
 const corpusSelection = `e.workspace_id=$1 AND EXISTS (
   SELECT 1 FROM dataset_evidence s WHERE s.workspace_id=e.workspace_id AND s.post_id=e.id AND s.recording_id=$2
 )`;
+// Validated client imports serialize keys in schema order; PostgreSQL JSONB
+// uses length/name ordering. Recognize both real embedding inputs without
+// rewriting hashes or repeating model calls.
+const schemaPatternKeys = Object.keys(patternSchema.shape)
+  .map((key) => `'${key.replaceAll("'", "''")}'`)
+  .join(",");
+const schemaContentHash = `encode(sha256(convert_to(
+  coalesce(e.observed->>'body','') || chr(10) ||
+  (SELECT '{' || string_agg(to_json(k)::text || ':' || v::text, ',' ORDER BY array_position(ARRAY[${schemaPatternKeys}]::text[],k)) || '}' FROM jsonb_each(e.patterns) AS pattern(k,v)),
+  'UTF8')), 'hex')`;
 const currentEmbedding = `EXISTS (
-  SELECT 1 FROM dataset_embeddings b WHERE b.workspace_id=e.workspace_id AND b.revision_id=e.revision_id AND b.model=$3 AND b.content_hash=${corpusContentHash}
+  SELECT 1 FROM dataset_embeddings b WHERE b.workspace_id=e.workspace_id AND b.revision_id=e.revision_id AND b.model=$3 AND b.content_hash IN (${corpusContentHash},${schemaContentHash})
 )`;
+
 export async function corpusStats(
   service: DatasetService,
   user: string,
@@ -417,11 +435,22 @@ export async function indexCorpus(
       await service.scope(user, workspaceId, "administrator", async (db) => {
         const original = await source(db, workspaceId, sourceId);
         if (!ownsLease(original)) throw leaseLost();
-        const current = await loadGenerationExamples(db, {
-          workspaceId,
-          platform: "x",
-          postIds: batch.rows.map((row) => String(row.id)),
-        });
+        const current: Row[] = [];
+        for (const platform of ["x", "linkedin"] as const) {
+          const postIds = batch.rows
+            .filter(
+              (row) => (row.observed as Observation).platform === platform,
+            )
+            .map((row) => String(row.id));
+          if (postIds.length)
+            current.push(
+              ...(await loadGenerationExamples(db, {
+                workspaceId,
+                platform,
+                postIds,
+              })),
+            );
+        }
         if (
           !allowed(original) ||
           original.permission_version !== batch.sourceVersion ||
