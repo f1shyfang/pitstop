@@ -492,10 +492,18 @@ export async function openResearchFixture(
         ),
       );
     }
-    async function upgrade() {
+    async function upgrade(targetLength?: number) {
       const upgraded = JSON.parse(
         readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8"),
       );
+      if (targetLength !== undefined) {
+        assert(
+          Number.isInteger(targetLength) &&
+            targetLength >= prefixLength &&
+            targetLength <= upgraded.entries.length,
+        );
+        upgraded.entries = upgraded.entries.slice(0, targetLength);
+      }
       for (const entry of upgraded.entries) {
         const source = readFileSync(`${root}/drizzle/${entry.tag}.sql`, "utf8");
         writeFileSync(

@@ -534,7 +534,14 @@ native("populated canonical 17 to 18 research foundation upgrade", () => {
         return result;
       }
       const before = await snapshot();
-      await h.upgrade();
+      // This historical test isolates canonical0023 (17→18); the dedicated
+      // Planning upgrade suite separately verifies populated18→19.
+      await h.upgrade(18);
+      expect(
+        await h.client.unsafe(
+          `SELECT id FROM "${h.namespace}".__drizzle_migrations`,
+        ),
+      ).toHaveLength(18);
       expect(await snapshot()).toEqual(before);
       for (let i = 0; i < evidenceIds.length; i++) {
         const [row] =
