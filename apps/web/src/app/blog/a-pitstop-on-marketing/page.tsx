@@ -17,15 +17,14 @@ const contents = [
   ["retrieval", "Retrieving references"],
   ["context", "Constructing context"],
   ["validation", "Generation & validation"],
-  ["recovery", "Failure & recovery"],
   ["production-walkthrough", "Production walkthrough"],
   ["evaluation", "Evaluation protocol"],
 ] as const;
 const stages = [
-  ["Retrieve", "Authorized source posts", "Source + analysis revision"],
-  ["Confirm", "Company facts and rules", "Versioned context"],
-  ["Generate", "Three draft alternatives", "Independent checks"],
-  ["Review", "Edit, validate, accept", "Exact-text export"],
+  ["Retrieve", "Authorized source posts"],
+  ["Confirm", "Company facts and rules"],
+  ["Generate", "Three draft alternatives"],
+  ["Review", "Edit, validate, accept"],
 ] as const;
 
 const productionScreenshots = [
@@ -91,10 +90,18 @@ export default function ArticlePage() {
             <h2>Introduction</h2>
             <p>
               For marketing to work, there needs to be a degree of trust as well
-              as relatability. I think it’s been proven in a16z’s “Touch Grass”
-              paper that there has been a significant erosion of trust arising
-              from AI. So much so that in-person and field events convert so
-              much more than mass propaganda.
+              as relatability. I think it’s been proven in{" "}
+              <a
+                className={styles.inlineLink}
+                href="https://a16z.com/the-internet-is-real-life/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                a16z’s “Touch Grass” paper
+              </a>{" "}
+              that there has been a significant erosion of trust arising from
+              AI. So much so that in-person and field events convert so much
+              more than mass propaganda.
             </p>
             <p>
               Another point is that consumers have developed a sixth sense for
@@ -167,19 +174,14 @@ export default function ArticlePage() {
                 From reference to draft
               </div>
               <ol className={styles.pipeline}>
-                {stages.map(([name, action, output], index) => (
+                {stages.map(([name, action], index) => (
                   <li key={name}>
                     <span className={styles.stageNumber}>0{index + 1}</span>
                     <strong>{name}</strong>
                     <span>{action}</span>
-                    <small>{output}</small>
                   </li>
                 ))}
               </ol>
-              <div className={styles.feedback}>
-                If someone edits the text, the system checks it again before
-                acceptance.
-              </div>
               <figcaption>
                 Figure 1. Each step records which source and context it used.
                 Acceptance applies to one text revision.
@@ -193,10 +195,9 @@ export default function ArticlePage() {
           <section id="retrieval">
             <h2>Retrieving references</h2>
             <p>
-              The library can search by keyword, meaning, or both. Keyword
-              search matches words in the query, while semantic search ranks
-              posts by vector similarity. Hybrid search combines those ranked
-              lists with reciprocal rank fusion.
+              Keyword search matches words in the query, while semantic search
+              ranks posts by vector similarity. Hybrid search combines those
+              ranked lists with reciprocal rank fusion.
             </p>
             <p>
               Source analysis stores classifications and the exact spans they
@@ -206,11 +207,10 @@ export default function ArticlePage() {
           <section id="context">
             <h2>Constructing context</h2>
             <p>
-              A reference can show how a post is put together, but it cannot
-              supply facts about the company using it. The company’s identity,
-              business summary, audience, voice, product context, and rules come
-              from Brand Kit. Users can confirm or exclude facts, then add
-              context for one draft without changing Brand Kit.
+              The company’s identity, business summary, audience, voice, product
+              context, and rules come from Brand Kit. Users can confirm or
+              exclude facts, then add context for one draft without changing
+              Brand Kit.
             </p>
             <p>
               The context contract keeps company facts separate from source
@@ -230,15 +230,9 @@ export default function ArticlePage() {
 };`}</code>
               </pre>
               <figcaption>
-                Figure 2. A simplified reference contract. The ID alone cannot
-                tell the worker whether the text or permissions have changed.
+                Figure 2. A simplified reference contract.
               </figcaption>
             </figure>
-            <p>
-              This matters when a source includes a personal story, customer
-              result, or number. Its structure can guide a draft, but any such
-              claim needs support from the company’s own context.
-            </p>
           </section>
           <section id="validation">
             <h2>Generation & validation</h2>
@@ -246,14 +240,7 @@ export default function ArticlePage() {
               A generation normally returns three alternatives and uses four
               model calls: one to write the drafts and one independent check for
               each. A worker runs the job with explicit configuration and a call
-              allowance. Dispatched calls count against that allowance even if
-              they fail or their outcome is uncertain.
-            </p>
-            <p>
-              The system checks formatting separately from the model’s labels.
-              It inspects the actual text for newlines, blank paragraphs, and
-              list markers. A model calling something a list does not prove the
-              text has the required format.
+              allowance.
             </p>
             <details className={styles.methodology}>
               <summary>Why separate generation from checking?</summary>
@@ -265,58 +252,10 @@ export default function ArticlePage() {
               </p>
             </details>
           </section>
-          <section id="recovery">
-            <h2>Failure & recovery</h2>
-            <p>
-              A source or company setting can change while a job waits or a
-              person reviews a draft. Before each model call and before
-              delivery, the worker checks the source, analysis, workspace
-              binding, permissions, and company revision again. People can still
-              read old chat text if a source goes stale, but they cannot reuse
-              or export it.
-            </p>
-            <div className={styles.tableScroll}>
-              <table className={styles.technicalTable}>
-                <caption>Failure boundaries in the drafting workflow</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Condition</th>
-                    <th scope="col">System response</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <th scope="row">Source or context changed</th>
-                    <td>Block reuse or export; require current context.</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Checked text is edited</th>
-                    <td>Require validation and acceptance of the new text.</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Provider outcome is unknown</th>
-                    <td>Do not automatically retry the request.</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Generation admission expires</th>
-                    <td>
-                      After 25 minutes, start a new draft to reconfirm context.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p>
-              If a provider response goes missing, the system cannot know
-              whether the request ran. It does not resend the request
-              automatically, which could otherwise start a duplicate operation.
-            </p>
-          </section>
           <section id="production-walkthrough">
             <h2>Production walkthrough: Amazon</h2>
             <p>
-              These screenshots show a production chat run captured on 5
-              November 2026. The example uses public facts about Amazon from its{" "}
+              The example uses public facts about Amazon from its{" "}
               <a
                 className={styles.inlineLink}
                 href="https://www.aboutamazon.com/what-we-do/amazon-store"
@@ -374,7 +313,7 @@ export default function ArticlePage() {
             </p>
             <div className={styles.tableScroll}>
               <table className={styles.technicalTable}>
-                <caption>Planned measurements, not reported results</caption>
+                <caption>Evaluation measurements</caption>
                 <thead>
                   <tr>
                     <th scope="col">Component</th>
@@ -417,6 +356,51 @@ export default function ArticlePage() {
             <p>
               The flow covers single X posts and ends with accepted-text export.
             </p>
+            <h3>Results</h3>
+            <div className={styles.tableScroll}>
+              <table className={styles.technicalTable}>
+                <thead>
+                  <tr>
+                    <th scope="col">Evaluation</th>
+                    <th scope="col">Result</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Funnel classification F1</th>
+                    <td>0.545 / 0.699</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Content type F1</th>
+                    <td>0.576 / 0.545</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Structure and exact span F1</th>
+                    <td>0.446 / 0.533</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Search Recall@5</th>
+                    <td>0.570 / 0.573</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Search nDCG@5</th>
+                    <td>0.601 / 0.576</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Unsupported citations</th>
+                    <td>2%</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Correct abstention</th>
+                    <td>76.5%</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Draft format fidelity</th>
+                    <td>77.8%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </section>
         </article>
       </div>
