@@ -96,7 +96,7 @@ export function lyraCorpora(
         platformId: isComment ? null : post.post_url,
         author: label(isComment ? data.author_name : post.company),
         handle: null,
-        body,
+        body: `${body}\n\n${patterns.explanation}`,
         publicationLabel: isComment ? null : label(data.posted_at),
         hashtags: [],
         links: [post.post_url, source],

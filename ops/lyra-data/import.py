@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from urllib.parse import urlparse
 
 
 def quote(value):
@@ -93,6 +94,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-dir',type=Path,required=True)
     parser.add_argument('--admit',action='store_true')
+    parser.add_argument('--project-ref', help='Require this Supabase project before admission')
     parser.add_argument('--receipt',type=Path)
     args = parser.parse_args()
     files, summary = prepare(args.source_dir)
@@ -101,6 +103,16 @@ def main():
         url = os.environ.get('LYRA_DATABASE_URL')
         if not url:
             raise ValueError('Set LYRA_DATABASE_URL to the explicit target database')
+        if args.project_ref:
+            if not re.fullmatch(r'[a-z]{20}', args.project_ref):
+                raise ValueError('Invalid Supabase project ref')
+            parsed = urlparse(url)
+            direct = parsed.hostname == f'db.{args.project_ref}.supabase.co'
+            pooled = (parsed.hostname or '').endswith('.pooler.supabase.com') and (parsed.username or '').endswith('.' + args.project_ref)
+            if not (direct or pooled):
+                raise ValueError('Database connection does not match the required Supabase project')
+            summary['projectRef'] = args.project_ref
+            summary['database'] = parsed.path.lstrip('/')
         env = dict(os.environ, PGCONNECT_TIMEOUT='30')
         result = subprocess.run(['psql','--dbname',url,'-X','--no-password','-q','-v','ON_ERROR_STOP=1'],
                                 input=sql_for(files,summary),text=True,capture_output=True,env=env)

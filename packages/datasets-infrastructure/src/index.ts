@@ -1,5 +1,6 @@
 export * from "./ai";
 export * from "./corpus";
+export * from "./database-corpus-store";
 export * from "./db";
 export * from "./generation";
 export * from "./lyra";

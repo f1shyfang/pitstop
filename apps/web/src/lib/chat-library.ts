@@ -22,6 +22,7 @@ async function selectLibrary(
   question: string,
   query: string,
   previous?: ReturnType<typeof libraryReply>,
+  purpose: "answer" | "draft" = "answer",
 ) {
   if (previous) {
     const workspace = libraries.find(
@@ -30,11 +31,15 @@ async function selectLibrary(
     const platform = previous.answer.sources[0]?.platform;
     if (workspace && platform) return { workspace, platform };
   }
-  const requested = /\blinkedin\b/i.test(question)
-    ? "linkedin"
-    : /\b(?:twitter|tweets?)\b|\bx posts?\b/i.test(question)
-      ? "x"
-      : undefined;
+  const requested =
+    purpose === "draft" &&
+    !/\bfrom (?:the )?(?:linkedin|x|twitter)\b/i.test(question)
+      ? undefined
+      : /\blinkedin\b/i.test(question)
+        ? "linkedin"
+        : /\b(?:twitter|tweets?)\b|\bx posts?\b/i.test(question)
+          ? "x"
+          : undefined;
   const candidates = libraries.flatMap((workspace) =>
     platforms(workspace)
       .filter((platform) => !requested || platform === requested)
@@ -55,7 +60,27 @@ async function selectLibrary(
         filters: { platform: candidate.platform },
         limit: 1,
       });
-      return { ...candidate, rank: Number(result.items[0]?.keywordRank ?? 0) };
+      const topics = Array.isArray(candidate.workspace.topics)
+        ? candidate.workspace.topics
+        : [];
+      const words = ` ${question} ${query} `
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, " ");
+      const topicMatch = topics.some(
+        (topic) =>
+          typeof topic === "string" &&
+          topic.trim().length >= 3 &&
+          words.includes(
+            ` ${topic
+              .toLowerCase()
+              .replace(/[^\p{L}\p{N}]+/gu, " ")
+              .trim()} `,
+          ),
+      );
+      return {
+        ...candidate,
+        rank: Number(result.items[0]?.keywordRank ?? 0) + (topicMatch ? 1 : 0),
+      };
     }),
   );
   const primary = primaryLibrary(libraries);
@@ -145,6 +170,7 @@ export const chatLibrary: ChatLibrary = {
       question,
       plan.query || question,
       plan.reusePrevious ? previous : undefined,
+      plan.purpose,
     );
     const reuse =
       plan.reusePrevious &&

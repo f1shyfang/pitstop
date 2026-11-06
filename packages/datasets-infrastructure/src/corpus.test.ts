@@ -4,12 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
-import type { DatasetAnswer, Intelligence } from "@repo/datasets";
+import {
+  type DatasetAnswer,
+  type Intelligence,
+  inspiration,
+  observationSchema,
+  patternSchema,
+} from "@repo/datasets";
 import { parseCorpus } from "@repo/datasets/corpus";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { corpusStats, importCorpus, indexCorpus } from "./corpus";
 import type { Database, Row } from "./db";
-import { DatasetService } from "./service";
+import { DatasetService, digest } from "./service";
 import { localStore } from "./storage";
 
 const observation = (n: number) => ({
@@ -574,6 +580,36 @@ describe("persistent corpus admission and batched indexing", () => {
     } finally {
       Object.assign(service.ai, old);
     }
+  });
+  it("recognizes schema-ordered client embeddings without invalidating the legacy index", async () => {
+    const [row] = await db.query(
+      "SELECT r.id,r.observed,r.patterns FROM dataset_revisions r JOIN dataset_evidence e ON e.post_id=r.post_id WHERE e.recording_id=$1 AND r.state='approved' LIMIT 1",
+      [sourceId],
+    );
+    const canonical = digest(
+      inspiration(
+        observationSchema.parse(row.observed),
+        patternSchema.parse(row.patterns),
+      ),
+    );
+    await db.query(
+      "UPDATE dataset_embeddings SET content_hash=$2 WHERE revision_id=$1",
+      [row.id, canonical],
+    );
+    expect(
+      await corpusStats(service, actor, workspace, sourceId),
+    ).toMatchObject({ indexed: 233 });
+    await db.query(
+      "UPDATE dataset_embeddings SET content_hash='unrelated' WHERE revision_id=$1",
+      [row.id],
+    );
+    expect(
+      await corpusStats(service, actor, workspace, sourceId),
+    ).toMatchObject({ indexed: 232 });
+    await db.query(
+      "UPDATE dataset_embeddings SET content_hash=$2 WHERE revision_id=$1",
+      [row.id, canonical],
+    );
   });
   it("admits and indexes LinkedIn posts and comments with platform-scoped search and citations", async () => {
     const linkedin = [false, true].map((comment, n) => ({

@@ -243,6 +243,42 @@ describe("automatic contextual library", () => {
       platform: "linkedin",
     });
   });
+  it("routes company topics to LinkedIn when the full query has no exact keyword hit", async () => {
+    const linkedin = randomUUID();
+    service.workspaces.mockResolvedValue([
+      {
+        id: workspace,
+        name: "X post library",
+        has_corpus: true,
+        platforms: ["x"],
+        first_corpus_at: "2026-10-30T00:00:00Z",
+      },
+      {
+        id: linkedin,
+        name: "LinkedIn post library",
+        has_corpus: true,
+        platforms: ["linkedin"],
+        topics: ["amazon"],
+        first_corpus_at: "2026-11-06T00:00:00Z",
+      },
+    ]);
+    service.planChat.mockResolvedValue({
+      intent: "library",
+      response: "",
+      query: "Amazon layoffs sentiment",
+      purpose: "answer",
+      reusePrevious: false,
+    });
+    await chatLibrary.respond?.(
+      "owner",
+      [user("What concerns do comments on Amazon posts raise?")],
+      new AbortController().signal,
+    );
+    expect(service.answer.mock.calls[0][1]).toMatchObject({
+      workspaceId: linkedin,
+      platform: "linkedin",
+    });
+  });
   it("keeps LinkedIn citations for follow-ups even when the requested draft is an X post", async () => {
     const linkedin = randomUUID();
     const priorReply = {

@@ -29,7 +29,7 @@ CREATE INDEX IF NOT EXISTS lyra_source_post_url
   ON lyra_import.source_rows ((data->>'post_url'));
 -- Keep the original CSV fields as strings. Dates have no supplied timezone,
 -- and blank numeric fields must not silently turn into zero.
-CREATE OR REPLACE VIEW lyra_import.posts AS
+CREATE OR REPLACE VIEW lyra_import.posts WITH (security_invoker = true) AS
 SELECT r.commit_sha, f.company, r.data->>'post_url' AS post_url,
        r.data->>'post_text' AS post_text, r.data->>'posted_at' AS posted_at_raw,
        r.data->>'likes' AS likes_raw, r.data AS source_data,
@@ -39,7 +39,7 @@ JOIN lyra_import.files f USING (commit_sha,path)
 WHERE f.kind='posts';
 -- Collapse identical enriched rows across CSV versions while retaining every
 -- source location. Different enrichments of one comment remain distinct.
-CREATE OR REPLACE VIEW lyra_import.comments AS
+CREATE OR REPLACE VIEW lyra_import.comments WITH (security_invoker = true) AS
 SELECT r.commit_sha, p.company, r.data->>'post_url' AS post_url,
        r.data->>'comment_text' AS comment_text,
        r.data->>'author_name' AS author_name, r.data AS source_data,
@@ -52,3 +52,33 @@ JOIN lyra_import.posts p ON p.commit_sha=r.commit_sha
                        AND p.post_url=r.data->>'post_url'
 WHERE f.kind='comments'
 GROUP BY r.commit_sha, p.company, r.data;
+
+-- Server-side access only; the application retains its Clerk workspace guards.
+ALTER TABLE lyra_import.imports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE lyra_import.files ENABLE ROW LEVEL SECURITY;
+ALTER TABLE lyra_import.source_rows ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON SCHEMA lyra_import FROM PUBLIC;
+DO $private$
+DECLARE api_role text;
+BEGIN
+  FOREACH api_role IN ARRAY ARRAY['anon','authenticated'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=api_role) THEN
+      EXECUTE format('REVOKE ALL ON SCHEMA lyra_import FROM %I',api_role);
+      EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA lyra_import FROM %I',api_role);
+    END IF;
+  END LOOP;
+END $private$;
+
+DO $backend$
+DECLARE item text;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='slowlane_owner') THEN
+    GRANT USAGE ON SCHEMA lyra_import TO slowlane_owner;
+    GRANT SELECT ON ALL TABLES IN SCHEMA lyra_import TO slowlane_owner;
+    FOREACH item IN ARRAY ARRAY['imports','files','source_rows'] LOOP
+      IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='lyra_import' AND tablename=item AND policyname='lyra_backend_read') THEN
+        EXECUTE format('CREATE POLICY lyra_backend_read ON lyra_import.%I FOR SELECT TO slowlane_owner USING (true)',item);
+      END IF;
+    END LOOP;
+  END IF;
+END $backend$;
