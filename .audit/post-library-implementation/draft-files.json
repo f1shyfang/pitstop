@@ -1,0 +1,21 @@
+[
+  "apps/web/drizzle/0025_social_post_drafting.sql",
+  "apps/web/social-post-drafting.env.example",
+  "apps/web/scripts/social-post-draft-worker.ts",
+  "apps/web/src/app/api/creative/social-posts/[...path]/route.ts",
+  "apps/web/src/app/api/creative/social-posts/capabilities/route.ts",
+  "apps/web/src/lib/social-post-composition.ts",
+  "apps/web/src/modules/creative/social-posts/domain/context.ts",
+  "apps/web/src/modules/creative/social-posts/domain/contracts.ts",
+  "apps/web/src/modules/creative/social-posts/domain/validation.ts",
+  "apps/web/src/modules/creative/social-posts/domain/policy.test.ts",
+  "apps/web/src/modules/creative/social-posts/infrastructure/ai.ts",
+  "apps/web/src/modules/creative/social-posts/infrastructure/config.ts",
+  "apps/web/src/modules/creative/social-posts/infrastructure/runner.ts",
+  "apps/web/src/modules/creative/social-posts/infrastructure/schema.ts",
+  "apps/web/src/modules/creative/social-posts/presentation/contracts.ts",
+  "apps/web/src/modules/creative/social-posts/presentation/handler.ts",
+  "apps/web/src/modules/creative/social-posts/presentation/handler.pglite.test.ts",
+  "apps/web/src/modules/creative/social-posts/testing/fixtures.ts",
+  "apps/web/src/modules/creative/social-posts/testing/persisted-fixture.ts"
+]

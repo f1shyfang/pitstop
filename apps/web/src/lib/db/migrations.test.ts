@@ -36,6 +36,10 @@ async function expectDomains(database: PGlite) {
       "performance_sources",
       "billing_accounts",
       "provisioning_orders",
+      "dataset_post_analyses",
+      "dataset_analysis_embeddings",
+      "social_post_drafts",
+      "social_post_draft_commands",
     ]),
   );
   const { rows: extensions } = await database.query<{ extname: string }>(
@@ -55,7 +59,7 @@ async function applyMainMigrations(database: PGlite, count = 7) {
 describe("reconciled migration history", () => {
   it("creates every domain from a fresh database and safely reruns", async () => {
     expect(journal.entries.map((entry) => entry.idx)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
     ]);
     expect(journal.entries.map((entry) => entry.tag)).toEqual([
       "0000_create_users",
@@ -76,6 +80,8 @@ describe("reconciled migration history", () => {
       "0021_pilot_competitor_archive_lineage",
       "0022_pilot_competitor_recovery",
       "0023_pilot_research_protocol",
+      "0024_post_library_analysis",
+      "0025_social_post_drafting",
     ]);
     expect(journal.entries[7].when).toBeGreaterThan(journal.entries[6].when);
     const database = new PGlite({ extensions: { vector, pgcrypto } });

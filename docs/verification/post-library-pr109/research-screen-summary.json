@@ -1,0 +1,162 @@
+{
+  "schemaVersion": "post-library-pr109-research-screen-summary-v1",
+  "screen": {
+    "status": "complete",
+    "createdAt": "2026-11-05T12:30:14.790Z",
+    "rubricVersion": "post-library-research-screen-v1",
+    "fixtureVersion": "post-library-eval-v2",
+    "fixtureManifestSha256": "7d9993c54bef6b5b09127017b77c8ab60b4f9a9ac27db2a9b218c526ce321947",
+    "fixtureManifestJsonHash": "312caffbd79c8233910a30eb75481789311b8a9b6405a117e025cadb394d3ae7",
+    "queryFixtureSha256": "86073778eda4da0111b726289de43cfa463d025efb5cb9301a7075a8b4d38aaf",
+    "retrievalCorpusSha256": "a053b2045b45823f0e1f1ce1123be4f9c20001ef4d2949d6e85bf64129412bdb",
+    "retrievalArtifactSha256": "f60f397878f54dd7001d9d4a9b19f2fa480cc876cdbf23b3651a80b349aaae5d",
+    "queries": 60,
+    "corpusBodies": 233,
+    "heldoutQueries": 50,
+    "completedCalls": 84,
+    "callCap": 84,
+    "models": {
+      "annotatorA": "gpt-6-luna",
+      "annotatorB": "gpt-6-luna",
+      "candidateAnswer": "gpt-6-luna",
+      "candidateJudge": "gpt-6-luna"
+    },
+    "references": "Two independent prompted model passes saw all 60 queries and all 233 bodies. Human adjudication was skipped under user authorization; these labels are model references, not human gold.",
+    "referenceDisagreementRecomputedFromResultsJsonl": {
+      "queryPairs": 60,
+      "differentRelevantSourceSets": 18,
+      "differentAnswerableLabels": 1,
+      "note": "The initial report had an incorrect disagreement counter because it searched for annotator IDs on individual items. The report was regenerated from the completed checkpoint only; corrected counts now appear in report.json."
+    }
+  },
+  "reportReceipt": {
+    "regeneratedFromCompletedCheckpointOnly": true,
+    "providerCallsDuringRegeneration": 0,
+    "supersededReportSha256": "9ee85f24f530f031104e65b8843b56f9fc3d232644419a68b2ebb74ce09b3fa2",
+    "correctedReportSha256": "bee04e541b54aa07dabd400ea466db1f8ce954a9bc4f39d1240fd8c366af9b07"
+  },
+  "retrieval": {
+    "cutoff": 5,
+    "rankingArtifact": {
+      "modelVersion": "post-library-retrieval-v1-20261105 (embedding=text-embedding-3-small)",
+      "heldoutQueries": 50,
+      "indexCallsCharged": 4,
+      "providerCallsCharged": 104,
+      "providerCallCap": 104
+    },
+    "allHeldoutMacro50": {
+      "annotatorA": {
+        "keyword": { "recallAt5": 0, "ndcgAt5": 0 },
+        "semantic": { "recallAt5": 0.364861, "ndcgAt5": 0.384427 },
+        "hybrid": { "recallAt5": 0.364861, "ndcgAt5": 0.384427 }
+      },
+      "annotatorB": {
+        "keyword": { "recallAt5": 0, "ndcgAt5": 0 },
+        "semantic": { "recallAt5": 0.366857, "ndcgAt5": 0.368508 },
+        "hybrid": { "recallAt5": 0.366857, "ndcgAt5": 0.368508 }
+      }
+    },
+    "unanimouslyAnswerableMacro32": {
+      "definition": "Only heldout queries for which both model reference passes said answerable (32 queries); this avoids silently counting agreed-unanswerable queries as retrieval misses.",
+      "annotatorA": {
+        "keyword": { "recallAt5": 0, "ndcgAt5": 0 },
+        "semantic": { "recallAt5": 0.570095, "ndcgAt5": 0.600668 },
+        "hybrid": { "recallAt5": 0.570095, "ndcgAt5": 0.600668 }
+      },
+      "annotatorB": {
+        "keyword": { "recallAt5": 0, "ndcgAt5": 0 },
+        "semantic": { "recallAt5": 0.573214, "ndcgAt5": 0.575793 },
+        "hybrid": { "recallAt5": 0.573214, "ndcgAt5": 0.575793 }
+      }
+    },
+    "byCategoryAllHeldout": {
+      "definition": "Macro over all 10 heldout queries per category, as computed by compareRetrievalModes. Empty-reference/unanswerable examples contribute zero under the scorer; values are screening metrics, not accuracy against human labels.",
+      "annotatorA": {
+        "classification": {
+          "keyword": [0, 0],
+          "semantic": [0.034304, 0.183042],
+          "hybrid": [0.034304, 0.183042]
+        },
+        "exact": {
+          "keyword": [0, 0],
+          "semantic": [1, 0.907191],
+          "hybrid": [1, 0.907191]
+        },
+        "injection": {
+          "keyword": [0, 0],
+          "semantic": [0, 0],
+          "hybrid": [0, 0]
+        },
+        "paraphrase": {
+          "keyword": [0, 0],
+          "semantic": [0.79, 0.831904],
+          "hybrid": [0.79, 0.831904]
+        },
+        "unanswerable": {
+          "keyword": [0, 0],
+          "semantic": [0, 0],
+          "hybrid": [0, 0]
+        }
+      },
+      "annotatorB": {
+        "classification": {
+          "keyword": [0, 0],
+          "semantic": [0.02, 0.042797],
+          "hybrid": [0.02, 0.042797]
+        },
+        "exact": {
+          "keyword": [0, 0],
+          "semantic": [1, 0.907191],
+          "hybrid": [1, 0.907191]
+        },
+        "injection": {
+          "keyword": [0, 0],
+          "semantic": [0, 0],
+          "hybrid": [0, 0]
+        },
+        "paraphrase": {
+          "keyword": [0, 0],
+          "semantic": [0.814286, 0.892551],
+          "hybrid": [0.814286, 0.892551]
+        },
+        "unanswerable": {
+          "keyword": [0, 0],
+          "semantic": [0, 0],
+          "hybrid": [0, 0]
+        }
+      },
+      "pairOrder": ["Recall@5", "nDCG@5"]
+    },
+    "keywordInterpretation": "All 50 keyword result lists are empty. The frozen queries are natural-language task prompts (for example, 'Find posts containing this exact phrase: having fun'), while the local production full-text query uses plainto_tsquery('simple', query), which ANDs the significant terms including the wrapper words. This is a query-protocol mismatch for lexical retrieval (raw task prompt passed instead of a compact planned search query), not evidence that the corpus index itself is empty. Do not tune or rewrite heldout queries after seeing results; evaluate planner-plus-search in a separately frozen run."
+  },
+  "candidateAnswers": {
+    "input": "50 heldout questions; frozen hybrid top five sources and exact source bodies; production createOpenAIIntelligence answer adapter and answerDraftSchema; citation IDs constrained to the supplied top five.",
+    "citationSupportRate": 0.72,
+    "unsupportedCitationRate": 0.02,
+    "questionCoverage": {
+      "complete": 0.64,
+      "partial": 0.24,
+      "notApplicableOrUnreported": 0.12
+    },
+    "correctAbstention": {
+      "judgedAgreedCases": 17,
+      "accuracy": 0.764706,
+      "correct": 13
+    },
+    "gates": {
+      "zeroUnsupportedCitations": { "required": true, "passed": false },
+      "correctAbstentionAtLeast90Percent": {
+        "required": 0.9,
+        "observed": 0.764706,
+        "passed": false
+      }
+    },
+    "interpretation": "Candidate-answer gates fail. These are same-family, same-model model judgments and should be treated as a screening signal, not independent validation."
+  },
+  "limitations": [
+    "The user authorized model-generated judgments in place of human adjudication. Human review was not performed and the result is not a human-grounded release evaluation.",
+    "All four configured roles use gpt-6-luna. Separate prompts do not establish model diversity; correlated errors are likely.",
+    "Candidate answers use the production answer adapter, but retrieval evaluation uses frozen raw queries and precomputed rankings; planner query rewriting is outside this candidate-answer screen.",
+    "No re-embedding, retrieval, or provider calls were made while preparing this summary."
+  ]
+}

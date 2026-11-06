@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { DatasetError, filterSchema, id, roles } from "@repo/datasets";
 import {
   corpusStats,
+  correctPostAnalysis,
   type DatasetService,
+  getPostAnalysis,
+  librarySearch,
+  listAnalysisJobs,
+  queueAnalysis,
   resolveDuplicate,
   updateMembership,
 } from "@repo/datasets-infrastructure";
@@ -72,6 +77,36 @@ export function createDatasetHandler(deps: {
       if (resource && !["memberships"].includes(kind)) id.parse(resource);
       if (request.method === "GET") {
         if (kind === "workspaces") result = { items: await s.workspaces(user) };
+        else if (kind === "library")
+          result = await librarySearch(
+            s,
+            user,
+            {
+              workspaceId: workspace(),
+              query: url.searchParams.get("query") ?? "",
+              mode: z
+                .enum(["keyword", "semantic", "hybrid"])
+                .parse(url.searchParams.get("mode") ?? "keyword"),
+              funnel: url.searchParams.get("funnel") ?? undefined,
+              contentTypes: url.searchParams.get("contentTypes") ?? undefined,
+              topic: url.searchParams.get("topic") ?? undefined,
+              audience: url.searchParams.get("audience") ?? undefined,
+              hook: url.searchParams.get("hook") ?? undefined,
+              format: url.searchParams.get("format") ?? undefined,
+              tone: url.searchParams.get("tone") ?? undefined,
+              narrative: url.searchParams.get("narrative") ?? undefined,
+              emotion: url.searchParams.get("emotion") ?? undefined,
+              cta: url.searchParams.get("cta") ?? undefined,
+              persuasion: url.searchParams.get("persuasion") ?? undefined,
+              page: Number(url.searchParams.get("page") ?? 1),
+              pageSize: Number(url.searchParams.get("pageSize") ?? 20),
+            },
+            request.signal,
+          );
+        else if (kind === "posts" && resource && action === "analysis")
+          result = await getPostAnalysis(s, user, resource);
+        else if (kind === "analysis-jobs" && !resource)
+          result = await listAnalysisJobs(s, user, workspace());
         else if (kind === "corpora" && !resource) {
           const workspaceId = workspace();
           const sources = await s.readScope(
@@ -207,7 +242,16 @@ export function createDatasetHandler(deps: {
         } else if (kind === "posts" && resource && action === "review")
           result = await s.review(user, resource, await json());
         else if (kind === "search") result = await s.search(user, await json());
-        else if (kind === "answers" && !resource)
+        else if (kind === "analyses" && !resource) {
+          const d = z
+            .strictObject({
+              workspaceId: id,
+              postIds: z.array(id).max(500).optional(),
+            })
+            .parse(await json());
+          result = await queueAnalysis(s, user, d);
+          status = 202;
+        } else if (kind === "answers" && !resource)
           result = await s.answer(user, await json(), request.signal);
         else if (kind === "exports") {
           const d = z
@@ -236,7 +280,10 @@ export function createDatasetHandler(deps: {
           result = await resolveDuplicate(s, user, resource, d);
         } else throw new DatasetError("NOT_FOUND", 404, "Endpoint not found.");
       } else if (request.method === "PATCH" && kind === "posts" && resource)
-        result = await s.patch(user, resource, await json());
+        result =
+          action === "analysis"
+            ? await correctPostAnalysis(s, user, resource, await json())
+            : await s.patch(user, resource, await json());
       else if (
         request.method === "PUT" &&
         kind === "recordings" &&

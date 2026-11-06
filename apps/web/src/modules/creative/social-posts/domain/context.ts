@@ -99,13 +99,20 @@ export function confirmedContext(raw: ContextInput): Context {
         Date.parse(input.confirmedAt) + 30 * 60_000)
   )
     throw new SocialPostError("INVALID_ADMISSION_WINDOW", 422);
-  if (input.mode === "rag" ? examples.length < 2 : examples.length !== 0)
+  if (
+    input.mode === "reference_adaptation"
+      ? !input.referenceAdaptation ||
+        examples.length !== 1 ||
+        examples[0]?.ref.id !== input.referenceAdaptation.anchorId
+      : input.referenceAdaptation !== undefined ||
+        (input.mode === "rag" ? examples.length < 2 : examples.length !== 0)
+  )
     throw new SocialPostError("INSUFFICIENT_EXAMPLES", 422);
   const authors = new Map<string, number>();
   for (const example of examples) {
     if (
       example.platform !== brief.platform ||
-      codePoints(example.body) > 5000 ||
+      codePoints(example.body) > (input.referenceAdaptation ? 10000 : 5000) ||
       input.exclusions.includes(example.ref.id)
     )
       throw new SocialPostError("INVALID_EXAMPLE", 422);

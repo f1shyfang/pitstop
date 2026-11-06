@@ -10,6 +10,8 @@ import {
 } from "@repo/datasets";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useWorkspace } from "@/components/providers/workspace-provider";
+import PostLibrary from "./post-library";
 import DatasetRelay from "./relay";
 import styles from "./workspace.module.css";
 
@@ -94,13 +96,32 @@ const emptyPatterns: Patterns = {
   persuasion: null,
   explanation: "",
 };
-export default function DatasetWorkspace({
-  initialView = "search",
-  preferredWorkspace,
-}: {
-  initialView?: "search" | "relay";
+type DatasetWorkspaceProps = {
+  initialView?: "library" | "search" | "relay";
   preferredWorkspace?: string;
-}) {
+};
+
+export default function DatasetWorkspace(props: DatasetWorkspaceProps) {
+  const identity = useWorkspace();
+  if (identity.status !== "ready" || !identity.actor)
+    return (
+      <main className={styles.page}>
+        <h1>Post library</h1>
+        <p role="status">
+          {identity.status === "loading"
+            ? "Loading your workspace identity…"
+            : "Sign in and initialize your workspace to browse the post library."}
+        </p>
+        <Link href="/home">Open workspace</Link>
+      </main>
+    );
+  return <DatasetWorkspaceContents key={identity.actor.id} {...props} />;
+}
+
+function DatasetWorkspaceContents({
+  initialView = "library",
+  preferredWorkspace,
+}: DatasetWorkspaceProps) {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]),
     [workspace, setWorkspace] = useState("");
   const [tab, setTab] = useState<string>(initialView),
@@ -271,8 +292,10 @@ export default function DatasetWorkspace({
         <div>
           <Link href="/studio/library">← Back to Pitstop</Link>
           <p className={styles.eyebrow}>CREATIVE INTELLIGENCE</p>
-          <h1>Post datasets</h1>
-          <p>Turn feed recordings into reviewed creative inspiration.</p>
+          <h1>Post library</h1>
+          <p>
+            Find useful examples and shape an original post for your company.
+          </p>
         </div>
         <label>
           Workspace
@@ -316,6 +339,7 @@ export default function DatasetWorkspace({
               ...(permits(active.role, "curator")
                 ? ["recordings", "review"]
                 : []),
+              "library",
               "search",
               "relay",
               "exports",
@@ -327,9 +351,23 @@ export default function DatasetWorkspace({
                 onClick={() => {
                   setTab(t);
                   setError("");
+                  const params = new URLSearchParams(window.location.search);
+                  params.set("view", t);
+                  params.set("workspace", workspace);
+                  window.history.replaceState(
+                    null,
+                    "",
+                    `${window.location.pathname}?${params}`,
+                  );
                 }}
               >
-                {t === "relay" ? "Ask Guido" : t[0].toUpperCase() + t.slice(1)}
+                {t === "relay"
+                  ? "Ask Guido"
+                  : t === "library"
+                    ? "Classifications & posts"
+                    : t === "search"
+                      ? "Advanced search"
+                      : t[0].toUpperCase() + t.slice(1)}
               </button>
             ))}
           </nav>
@@ -343,6 +381,13 @@ export default function DatasetWorkspace({
             </p>
           ))}
           {busy && <p role="status">Working…</p>}
+          {tab === "library" && (
+            <PostLibrary
+              key={workspace}
+              workspaceId={workspace}
+              membershipRole={active.role}
+            />
+          )}
           {tab === "relay" && (
             <DatasetRelay key={workspace} workspaceId={workspace} />
           )}

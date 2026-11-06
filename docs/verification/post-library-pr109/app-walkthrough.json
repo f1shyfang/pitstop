@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-05",
+  "status": "VERIFIED_WITH_RETAINED_FAILURES",
+  "environment": "isolated native PostgreSQL and Next.js; real Clerk development sign-in",
+  "data": {
+    "actualCorpusPosts": 233,
+    "validAnalyses": 217,
+    "unclassifiedVisible": 16
+  },
+  "company": "User-requested fictional Lightning McQueen / Rust-eze; inferred Cars-world audience, explicit fictional context, no invented metrics/results.",
+  "verified": [
+    "Real authenticated company workspace and Brand Kit saved in app",
+    "Opinion filter then exact keyword search returned Romain Huet source",
+    "Original body, observed engagement, classification explanations and ordered exact-source hook breakdown",
+    "Brand Kit facts selected; message, takeaway, response and voice confirmed for this draft",
+    "Three original alternatives persisted through production generation worker",
+    "Blocking validation findings and disabled export visible",
+    "Alternative1 edited, saved, revalidated and accepted at revision3",
+    "Exact text copied and downloaded; byte-equivalent export checked",
+    "URL filters and accepted edited draft reopened after full reload",
+    "390px responsive draft layout and keyboard Tab/Enter copy action"
+  ],
+  "notVerified": [
+    "Regeneration of one alternative in the live app (covered only by deterministic tests)",
+    "Context-revision invalidation and source revocation in this live journey (covered only by deterministic tests)",
+    "Post-fix provider quality gates across all frozen briefs",
+    "Automatic publishing (outside scope)"
+  ],
+  "acceptedText": "Everyday cars deserve a little pit-stop attention, too. Rust-eze gets my green flag. \ud83c\udfc1",
+  "acceptedCodePointLength": 86,
+  "otherAlternatives": "Remain saved with blocking earlier validation findings; were not falsely accepted.",
+  "pilotCalls": {
+    "used": 11,
+    "initialCap": 8,
+    "finalCap": 12,
+    "reason": "Explicitly bounded repair and edit/export demo; earlier failed attempts stay metered."
+  },
+  "qualityDecision": "NOT_RELEASE_READY; model screening gates failed. This single successful demo is not a quality benchmark.",
+  "evidence": [
+    {
+      "file": "library-233.png",
+      "sha256": "3eb1e8973d9ca20f4cd8ed45833aec74ed00c2d2ccf296885c7a16f5d9a335fd"
+    },
+    {
+      "file": "library-filter-search.png",
+      "sha256": "20c3b1bd9ebd9768f2ff8b9b24fdad5894a97c0dcad056f59a0e4c66353d8672"
+    },
+    {
+      "file": "source-breakdown.png",
+      "sha256": "32894eba1b365a76a7e298c5489421ad0e514398a7959f231b5e5a30c40dbd1f"
+    },
+    {
+      "file": "confirmed-company-context.png",
+      "sha256": "60f9d09a084dea005fd4fa309e841fedb867c12e40ead71b7a78dc06c7acdff4"
+    },
+    {
+      "file": "three-live-drafts.png",
+      "sha256": "4cc01fd0c5ef5531ce0a155d8c1d7916b33878e332285e2985c49e4c81fc50b3"
+    },
+    {
+      "file": "accepted-draft-desktop.png",
+      "sha256": "2ca2337d5aa6a47020fb084a076de2eb1337885f01ce029b6e19e6b53133d575"
+    },
+    {
+      "file": "accepted-draft-mobile.png",
+      "sha256": "ef04b2f6904b937249a819eb2f2382bc268d189ca90f09eac39c3fbc65b0332d"
+    },
+    {
+      "file": "accepted-rust-eze.txt",
+      "sha256": "ffb3ac1cbd059ba649484721bc8ee488b11a1d747ec35dc812f11b990404312b"
+    }
+  ],
+  "cleanup": {
+    "localInstance": "cleaned; scratch removed and recorded owned app/database processes absent",
+    "testAuthentication": {
+      "schemaVersion": 1,
+      "status": "CLEANED_OWNED_CLERK_FIXTURES",
+      "organizationDeleted": true,
+      "userDeleted": true,
+      "credentialPersisted": false
+    },
+    "evidenceRetained": true,
+    "interactiveDemoStillRunning": false
+  }
+}

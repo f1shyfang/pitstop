@@ -38,3 +38,12 @@ Preconditions: real test session and selected UI-created workspace. The maintain
 - The public variants GET exposes the saved prompt at `variants[].input.prompt`; the client's `StudioVariant` type calls that property `draftInput`. Use the observed wire shape for API evidence.
 
 - `Schedule post` now opens a real scheduling form. A saved AI-image draft does not supply eligible ready video; the complete downstream proof uses the explicit synthetic external-producer baseline and [Publishing scheduling](publishing-scheduling.md). It does not certify video generation.
+
+
+## Classified source-post library and company adaptation
+
+This is separate from the saved Creative Library above. Sidebar `Datasets` opens `/datasets`, then `Classifications & posts`. It requires eligible corpus posts, an explicit Identity company-to-dataset binding, a real Brand Kit and separately configured pilot model manifests/allowances. Use the `VERIFY_LIVE_POST_LIBRARY=1` opt-in and operator setup described in `docs/post-library-evaluations.md`; default verification does not enable paid calls.
+
+The real corpus journey is category filter → `Search posts and patterns` → `Search library` → `View breakdown` → `Draft for my company`. Select confirmed Brand Kit facts, supply message/takeaway/reader response, confirm the displayed structure and queue three alternatives. Run the separate social-post worker against the same owned database. Save edited text, validate that revision, accept, copy/download, reload, and reopen from `Saved drafts`. Check exact export bytes, observed counters versus model interpretations, and blocking findings independently. A saved empty draft or queued job is not successful generation. Missing/failed analysis must not hide eligible posts.
+
+The PR109 native walkthrough retained actual 233-post corpus proof and a validated fictional Rust-eze adaptation. Its separate model-quality screens failed release thresholds; the successful browser journey does not certify classification/retrieval/drafting quality. See `docs/verification/post-library-pr109/` for versioned counts, gaps and failures. Retain evidence outside scratch and follow the parent skill’s cleanup rules.

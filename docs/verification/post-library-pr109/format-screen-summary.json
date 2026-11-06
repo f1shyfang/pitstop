@@ -1,0 +1,84 @@
+{
+  "status": "MODEL_FORMAT_SCREEN_PARTIAL",
+  "generatedAt": "2026-11-05T12:26:00.818Z",
+  "fixtureVersion": "post-library-eval-v2",
+  "fixtureManifestSha256": "dce1c7e5c8db185b27f6df6552c536777e72f90cbd10214a8024a5bdc2c1de97",
+  "input": {
+    "expectedDraftJobs": 60,
+    "expectedCandidateTexts": 180,
+    "expectedReferenceTexts": 90,
+    "terminalDraftJobs": 60,
+    "completedDraftJobs": 58,
+    "failedOrInterruptedDraftJobs": [
+      {
+        "id": "draft:b-10:reference",
+        "status": "failed",
+        "error": "No object generated: could not parse the response."
+      },
+      {
+        "id": "draft:b-23:reference",
+        "status": "failed",
+        "error": "No object generated: could not parse the response."
+      }
+    ],
+    "missingDraftJobIds": ["draft:b-10:reference", "draft:b-23:reference"],
+    "candidateTexts": 174,
+    "sourceStructureContexts": 30
+  },
+  "model": {
+    "judgeModel": "gpt-6-luna",
+    "method": "two separate blind model calls per brief; six candidate posts scored per call"
+  },
+  "productionAcceptanceVerification": {
+    "verified": 0,
+    "status": "NOT_TESTED_BY_THIS_PROMPT_BASED_SCREEN"
+  },
+  "calls": {
+    "reserved": 60,
+    "maxCalls": 60,
+    "expectedReviewCalls": 60,
+    "scheduledReviewCalls": 60,
+    "completed": 60,
+    "failed": 0,
+    "interrupted": 0,
+    "pending": 0,
+    "concurrency": 3,
+    "retries": 0
+  },
+  "deterministicPostFormatting": {
+    "nonemptyAndAtMost280": 174,
+    "invalidLengthOrEmpty": [],
+    "invalidSourceReferenceMetadata": [
+      "11f9ebd249c34ee2380fa6de",
+      "96f2c59789359800ebc333d7",
+      "8bfc87a3faedd64a6b4dfd5e",
+      "c17ba620eb19a95af889a48a"
+    ],
+    "duplicateTextsWithinBriefAndSystem": 0
+  },
+  "modelJudgments": {
+    "scoreCount": 348,
+    "expectedScoreCount": 360,
+    "dimensions": ["formatFidelity", "support", "originality"],
+    "referenceItemsBothReviewersAtLeast4": 70,
+    "availableReferenceItemCount": 84,
+    "expectedReferenceItemCount": 90,
+    "referenceBothReviewersAtLeast4Rate": 0.7777777777777778,
+    "missingReferenceItemCount": 6,
+    "scoreMeans": {
+      "formatFidelity": 4.155172413793103,
+      "support": 4.709770114942529,
+      "originality": 4.433908045977011
+    },
+    "note": "Threshold-style rate is model-judged screening only, not a human release gate."
+  },
+  "limitations": [
+    "All scores and rationales are model-generated; no human reviewers, adjudicator identities, or adjudicated quality labels are represented.",
+    "The same configured model family may have generated candidates, classifier structure, and evaluations; correlated error and judge bias remain.",
+    "Blind IDs omit the baseline/reference labels from judge prompts. The report withholds per-item unblinding; deterministic format checks are separate from model scores."
+  ],
+  "artifacts": {
+    "checkpoint": "format-checkpoint.json",
+    "results": "format-results.jsonl"
+  }
+}
