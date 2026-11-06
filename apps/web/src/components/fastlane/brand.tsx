@@ -56,7 +56,7 @@ export function Brand({
           </h2>
           <p>
             {path.endsWith("demo-videos")
-              ? "A demo video is a short clip of your product in use. Relay opens it with a hook to make video hook posts."
+              ? "A demo video is a short clip of your product in use. Guido opens it with a hook to make video hook posts."
               : "Upload photos and videos, then assign each as a logo, general asset or past ad. Media is not automatically classified."}
           </p>
           <MediaUpload

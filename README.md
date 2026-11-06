@@ -1,6 +1,6 @@
-# Slowlane
+# Pitstop
 
-Slowlane is a marketing workspace with Relay chat, brand management, campaign planning, creative workflows and an internal social-post dataset pipeline. It is a pnpm monorepo built with Next.js 16, React 19, PostgreSQL/Drizzle and Clerk.
+Pitstop is a marketing workspace with Guido chat, brand management, campaign planning, creative workflows and an internal social-post dataset pipeline. It is a pnpm monorepo built with Next.js 16, React 19, PostgreSQL/Drizzle and Clerk.
 
 This README describes the checked-in implementation as of **5 November 2026**. Provider-dependent features require their own configuration; source code and fixture tests alone do not establish production readiness.
 
@@ -45,13 +45,13 @@ Database tests can create or alter fixture tables. Use isolated test databases a
 ## Current capabilities
 
 - **Identity:** Clerk-backed actor provisioning, workspaces, memberships, preferences and invitation lifecycle APIs. Invitation delivery needs explicit configuration. Dataset workspace access uses a separate membership model and an explicit Identity binding where required.
-- **Relay:** streamed text replies, cancellation/retry and PostgreSQL chat history scoped by Clerk user and selected workspace. Set `OPENAI_API_KEY`; `CHAT_MODEL` defaults to `gpt-6.1-sol` in the code. Cross-device history requires the same database and Clerk instance. Version checks reject stale updates.
-- **Post library:** Relay can answer from an authorized dataset corpus with source citations. This path uses dataset retrieval and model configuration; historical source access is rechecked when answers are read. General chat has no tools for editing workspace records, publishing or generating media.
+- **Guido:** streamed text replies, cancellation/retry and PostgreSQL chat history scoped by Clerk user and selected workspace. Set `OPENAI_API_KEY`; `CHAT_MODEL` defaults to `gpt-6.1-sol` in the code. Cross-device history requires the same database and Clerk instance. Version checks reject stale updates.
+- **Post library:** Guido can answer from an authorized dataset corpus with source citations. This path uses dataset retrieval and model configuration; historical source access is rechecked when answers are read. General chat has no tools for editing workspace records, publishing or generating media.
 - **Marketing domains:** Brand, Intelligence, Planning, Creative, Publishing, Advertising, Performance, Billing and Provisioning have modules, schemas and API surfaces. Provider availability, credentials, workspace permissions and operational workers determine which actions can execute. Some UI surfaces retain fixture or local state; the original replica is not a complete description of current persistence.
 - **Datasets:** recording ingestion, durable extraction jobs, review, retrieval, grounded answers and export. Enable only after storage, memberships, source permissions, model allowance and a separate worker are configured. Follow the [dataset operations runbook](docs/dataset-pipeline-operations.md).
 - **Social-post generation:** policy/SDK components and a capability endpoint exist, but the endpoint still reports missing owner integrations. See the [implementation checkpoint](docs/social-post-generation-implementation.md) before wiring generation dispatch.
 
-Relay chats use `/home/:id`; planning conversations use `/home/planning/:id`.
+Guido chats use `/home/:id`; planning conversations use `/home/planning/:id`.
 
 ## Repository map
 
@@ -70,7 +70,7 @@ See the [architecture reference](docs/architecture.md) and [documentation index]
 
 The web application has Vercel configuration; dataset media work runs separately using [Dockerfile.dataset-worker](Dockerfile.dataset-worker) and [heroku.yml](heroku.yml). Brand refresh and media recovery scheduling are documented in the [Brand scheduler runbook](ops/brand-jobs/README.md). Deploying the web app does not start these workers or apply database migrations.
 
-Production `*.vercel.app` requests redirect to `https://slowlane.michaelfeng.me` in the checked-in Next.js configuration. Configure `APP_ORIGIN` and Clerk for the actual origin. Keep server credentials in the host secret manager.
+Production `*.vercel.app` requests redirect to `https://pitstop.michaelfeng.me` in the checked-in Next.js configuration. Configure `APP_ORIGIN` and Clerk for the actual origin. Keep server credentials in the host secret manager.
 
 The documented Vercel project policy is automatic production deployment from `main` with automatic feature previews disabled. That policy is a project setting, not enforced by this repository. Check the current setting before relying on it. For a preview, create a deployment from the pushed feature branch or commit in the Vercel dashboard and select the Preview target. Recreate the preview after relevant changes.
 

@@ -1,0 +1,123 @@
+{
+  "project": "slowlane",
+  "updated_keys": [
+    "DATABASE_URL",
+    "DATABASE_URL_UNPOOLED",
+    "DATABASE_SSL_CA",
+    "NODE_OPTIONS"
+  ],
+  "target_host": "aws-0-ap-northeast-1.pooler.supabase.com",
+  "tls": "verify-full",
+  "configs": {
+    "prd": {
+      "readback_matches_worker": {
+        "DATABASE_URL": true,
+        "DATABASE_URL_UNPOOLED": true,
+        "DATABASE_SSL_CA": true,
+        "NODE_OPTIONS": true
+      },
+      "unrelated_secret_names_preserved": true
+    },
+    "dev_personal": {
+      "readback_matches_worker": {
+        "DATABASE_URL": true,
+        "DATABASE_URL_UNPOOLED": true,
+        "DATABASE_SSL_CA": true,
+        "NODE_OPTIONS": true
+      },
+      "unrelated_secret_names_preserved": true
+    }
+  },
+  "at": "2026-11-05T01:24:05.088280+00:00",
+  "vercel_production": "four values reapplied",
+  "heroku_production": "all four values verified",
+  "updated_at": "2026-11-05T01:29:09.723506+00:00",
+  "database_port": 6543,
+  "operator_worker_port": 5432,
+  "transaction_client_probe": "passed; observed DB timeouts match previous session-pool defaults",
+  "session_pool_limit_observed": 15,
+  "live_doppler_connection_probes": {
+    "prd": {
+      "exit_code": 0,
+      "results": [
+        {
+          "key": "DATABASE_URL",
+          "port": "6543",
+          "rows": [
+            {
+              "current_user": "slowlane_owner",
+              "current_database": "postgres",
+              "posts": "233",
+              "embeddings": "233"
+            }
+          ]
+        },
+        {
+          "key": "DATABASE_URL_UNPOOLED",
+          "port": "5432",
+          "rows": [
+            {
+              "current_user": "slowlane_owner",
+              "current_database": "postgres",
+              "posts": "233",
+              "embeddings": "233"
+            }
+          ]
+        }
+      ]
+    },
+    "dev_personal": {
+      "exit_code": 0,
+      "results": [
+        {
+          "key": "DATABASE_URL",
+          "port": "6543",
+          "rows": [
+            {
+              "current_user": "slowlane_owner",
+              "current_database": "postgres",
+              "posts": "233",
+              "embeddings": "233"
+            }
+          ]
+        },
+        {
+          "key": "DATABASE_URL_UNPOOLED",
+          "port": "5432",
+          "rows": [
+            {
+              "current_user": "slowlane_owner",
+              "current_database": "postgres",
+              "posts": "233",
+              "embeddings": "233"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "repo_doppler_scope": {
+    "project": "slowlane",
+    "config": "dev_personal"
+  },
+  "deployment": {
+    "id": "dpl_DeX4XPdQVki3ZoL6yRupkU26GMt1",
+    "url": "slowlane-8n83jzlde-michaels-projects-1b03955c.vercel.app",
+    "readyState": "READY",
+    "errorMessage": null
+  },
+  "cli_auth": {
+    "token_rotated": true,
+    "old_token_rejected": true,
+    "new_token_read_verified": true
+  },
+  "live_production": {
+    "deployment": "dpl_FmGnXngL6jFuXb13ZVtw77otV5vC",
+    "state": "READY",
+    "commit": "4bfd8d1cdd3e41a774b5983dbf39c96991561fe1",
+    "includes_pr105": true,
+    "homepage_http": 200,
+    "worker": "up",
+    "note": "Newer main deployment created after final environment updates."
+  }
+}

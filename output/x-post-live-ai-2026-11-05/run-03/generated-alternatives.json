@@ -1,0 +1,146 @@
+[
+  {
+    "slot": 1,
+    "text": "Choose one product idea to focus on first.\nWrite one task that says what the reader should understand or do.",
+    "validation": {
+      "rules": {
+        "passed": true,
+        "violations": []
+      },
+      "passed": false,
+      "receipt": "3a07d89a0a81ccd3739f1ab472bd641e6c78afbb9babf8c5584cbf256e3ef64e",
+      "checkedAt": "2026-11-05T11:14:50.579Z",
+      "copyFidelity": {
+        "notes": [],
+        "score": 1,
+        "passed": true
+      },
+      "factualSupport": {
+        "passed": true,
+        "unsupported": []
+      },
+      "structureFidelity": {
+        "notes": [
+          "The candidate follows the confirmed hook-then-takeaway order. Each role is presented as a line, matching the reference format and purpose."
+        ],
+        "score": 1,
+        "passed": true,
+        "sections": [
+          {
+            "end": 42,
+            "role": "hook",
+            "quote": "Choose one product idea to focus on first.",
+            "start": 0,
+            "format": "line",
+            "purpose": "Open with a concrete recommendation."
+          },
+          {
+            "end": 108,
+            "role": "takeaway",
+            "quote": "Write one task that says what the reader should understand or do.",
+            "start": 43,
+            "format": "line",
+            "purpose": "Give the reader a useful next step."
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slot": 2,
+    "text": "Start with the idea you can explain in one sentence.\nUse that sentence to draft a single, focused writing task.",
+    "validation": {
+      "rules": {
+        "passed": true,
+        "violations": []
+      },
+      "passed": false,
+      "receipt": "a3ae7cc1f904e2d97faa8c27f2d19976a7859058623a7383a4f47e22b6a199c7",
+      "checkedAt": "2026-11-05T11:15:00.384Z",
+      "copyFidelity": {
+        "notes": [],
+        "score": 1,
+        "passed": true
+      },
+      "factualSupport": {
+        "passed": true,
+        "unsupported": []
+      },
+      "structureFidelity": {
+        "notes": [
+          "Matches the confirmed hook-then-takeaway order.",
+          "Both sections use the required line format and serve their stated purposes.",
+          "Draft role mapping is missing, reordered or has invalid spans."
+        ],
+        "score": 1,
+        "passed": false,
+        "sections": [
+          {
+            "end": 52,
+            "role": "hook",
+            "quote": "Start with the idea you can explain in one sentence.",
+            "start": 0,
+            "format": "line",
+            "purpose": "Open with a concrete recommendation."
+          },
+          {
+            "end": 110,
+            "role": "takeaway",
+            "quote": "Use that sentence to draft a single, focused writing task.",
+            "start": 53,
+            "format": "line",
+            "purpose": "Give the reader a useful next step."
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slot": 3,
+    "text": "Pick one question your product idea raises.\nMake answering that question your next writing task.",
+    "validation": {
+      "rules": {
+        "passed": true,
+        "violations": []
+      },
+      "passed": false,
+      "receipt": "0ad0b0b55a84b0ae759e4676169d4d613b4b18b73040eef5a6ce48732d2db7ab",
+      "checkedAt": "2026-11-05T11:15:13.541Z",
+      "copyFidelity": {
+        "notes": [],
+        "score": 1,
+        "passed": true
+      },
+      "factualSupport": {
+        "passed": true,
+        "unsupported": []
+      },
+      "structureFidelity": {
+        "notes": [
+          "The candidate follows the confirmed two-line hook-then-takeaway sequence. Both passages use line format and serve the specified purposes.",
+          "The wording is direct and practical, and the candidate makes no factual assertions requiring support."
+        ],
+        "score": 1,
+        "passed": true,
+        "sections": [
+          {
+            "end": 43,
+            "role": "hook",
+            "quote": "Pick one question your product idea raises.",
+            "start": 0,
+            "format": "line",
+            "purpose": "Open with a concrete recommendation."
+          },
+          {
+            "end": 96,
+            "role": "takeaway",
+            "quote": "Make answering that question your next writing task.",
+            "start": 44,
+            "format": "line",
+            "purpose": "Give the reader a useful next step."
+          }
+        ]
+      }
+    }
+  }
+]

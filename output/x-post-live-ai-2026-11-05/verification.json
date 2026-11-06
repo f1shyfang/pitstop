@@ -1,0 +1,49 @@
+{
+  "status": "PASS",
+  "successfulRun": "run-05",
+  "models": {
+    "generator": "gpt-6-luna",
+    "checker": "gpt-6-luna",
+    "embedding": "text-embedding-3-small"
+  },
+  "allThreeAlternativesPassed": true,
+  "acceptedText": "Choose the idea you can explain in one sentence.\nDraft that sentence.",
+  "apiRequests": 7,
+  "allRequestsHTTP200": true,
+  "acceptanceAndExportBeforeAndAfterReload": true,
+  "sourceTypecheck": "PASS excluding generated .next validators",
+  "standardTypecheck": "blocked by existing .next/dev/types/validator.ts Route constraint errors",
+  "socialPostTests": 45,
+  "boundary": "Real OpenAI embeddings, cited library answer, drafting generator and independent checker calls through actual chat UI, SDK transport and production HTTP handlers/worker. Company, source, identity and chat repository are test fixtures; draft persistence and authorization execute on PGlite. No live sign-in or X publication.",
+  "fixes": [
+    "Provider checker schema requires structure.sections",
+    "Checker notes explicitly contain blocking defects only",
+    "Generator pattern references restricted to actual supplied examples"
+  ],
+  "screenshots": [
+    {
+      "file": "screenshots/02-chat-reference.png",
+      "sha256": "bd3f570b97fc5644bb108c25a9c6a5d506480aa65b15f47b8cae0622b0e76194"
+    },
+    {
+      "file": "screenshots/03-confirmed-context.png",
+      "sha256": "9e4b170802ba84b8e923f13bd1bac4c34dd5a3100e6e13e2c32e06eae38dd657"
+    },
+    {
+      "file": "screenshots/04-ai-alternatives.png",
+      "sha256": "1bc17521effdde189efd34b176434f56ef9940902f60f9ad64226f6e5cbd9e97"
+    },
+    {
+      "file": "screenshots/05-checked-ai-draft.png",
+      "sha256": "bb9f02bdb4015bc9684026e114c070c98f15f51a6db74e1546c919e1da63d5fb"
+    },
+    {
+      "file": "screenshots/06-accepted-ai-draft.png",
+      "sha256": "3e66149c8566155c62c376df0552c997a9f2b4ab843396c69d05b63b1141a87e"
+    },
+    {
+      "file": "screenshots/07-reopened-chat.png",
+      "sha256": "a37a3db65bc272bcf1920bab785427cf27cb34e141592ac3749816477895a836"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "status": "BLOCKED",
+  "app": "https://pitstop.michaelfeng.me",
+  "authentication": "existing signed-in production account via normal Firefox session",
+  "companyWorkspace": "Slowlane",
+  "companyFacts": "Brand Kit name, business summary, audience and website are empty",
+  "postLibrary": {
+    "name": "X post library",
+    "imported": 233,
+    "indexed": 233,
+    "aiCallsRemainingBeforeQuestion": 14,
+    "sourceCaveat": "App labels source posts and extraction unverified"
+  },
+  "chatURL": "https://pitstop.michaelfeng.me/home/fe55087b-40a3-4984-b09e-6f78279f1a2d",
+  "question": "Find a short educational X post about writing or marketing with a clear hook and a useful takeaway.",
+  "observedAnswer": "I couldn\u2019t find enough evidence in the approved posts. Try a more specific question.",
+  "deployedUI": "Post library toggle exists; X post and Draft this format controls from the local implementation are absent",
+  "completed": [
+    "normal authenticated production access",
+    "real workspace and Brand Kit inspection",
+    "real 233-post library inspection",
+    "production chat question submitted and saved response observed"
+  ],
+  "notCompleted": [
+    "company context confirmation",
+    "draft generation",
+    "validation",
+    "acceptance",
+    "text export"
+  ],
+  "sideEffects": [
+    "one production chat created and one post-library question submitted"
+  ],
+  "screenshots": [
+    "01-production-brand.png",
+    "02-production-library.png"
+  ]
+}

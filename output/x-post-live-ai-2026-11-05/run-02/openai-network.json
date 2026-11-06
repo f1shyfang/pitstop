@@ -1,0 +1,37 @@
+[
+  {
+    "path": "/v1/embeddings",
+    "status": 200,
+    "elapsedMs": 3431,
+    "requestId": "req_19ce65551fce4dd8b1dfb90d0e66a98d"
+  },
+  {
+    "path": "/v1/embeddings",
+    "status": 200,
+    "elapsedMs": 1316,
+    "requestId": "req_e862edc8c2464d22ad91aad2ff3183a8"
+  },
+  {
+    "path": "/v1/responses",
+    "status": 200,
+    "elapsedMs": 14525,
+    "requestId": "req_53a8e51f0b73423b975349a8c0162243"
+  },
+  {
+    "path": "/v1/responses",
+    "status": 200,
+    "elapsedMs": 8132,
+    "requestId": "req_85dc696ef0d84d4487d1cf55fc6e582f"
+  },
+  {
+    "path": "/v1/responses",
+    "status": 400,
+    "elapsedMs": 332,
+    "requestId": "req_14c53ce8824b471fa207bb3424d4164b",
+    "error": {
+      "code": "invalid_json_schema",
+      "type": "invalid_request_error",
+      "message": "Invalid schema for response_format 'response': In context=('properties', 'structure'), 'required' is required to be supplied and to be an array including every key in properties. Missing 'sections'."
+    }
+  }
+]

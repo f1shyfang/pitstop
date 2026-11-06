@@ -1,0 +1,41 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "apps/web/src/app/globals.css"
+        ],
+        "createdAt": "2026-11-04T14:49:10.739Z",
+        "reason": "Agent review: apps/web/DESIGN.md explicitly specifies locally bundled Inter throughout the existing reference-faithful interface."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "apps/web/src/app/globals.css"
+        ],
+        "createdAt": "2026-11-04T14:49:10.771Z",
+        "reason": "Agent review: .plan-notice reproduces the reference plan-status accent shown in the original Home screenshot; apps/web/PRODUCT.md requires preserving the reference visual identity and plan restrictions."
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "apps/web/src/app/globals.css"
+        ],
+        "createdAt": "2026-11-04T14:49:10.807Z",
+        "reason": "Agent review: the detected element is the 28px account avatar, not a card; its orange bottom edge reproduces the binding reference screenshot under apps/web/PRODUCT.md."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-05T09:17:19.942Z",
+        "reason": "Agent: apps/web/DESIGN.md records locally bundled Inter as the incumbent authenticated design authority; the dataset workspace retains that system and both browser fixtures intentionally reproduce its production typography."
+      }
+    ]
+  }
+}

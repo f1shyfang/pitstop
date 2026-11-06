@@ -17,7 +17,7 @@ import {
   notifyChatsChanged,
 } from "./chat-client";
 import { LibraryAnswer } from "./library-answer";
-import { Button, Icon, Logo, PageHeader, useStored } from "./ui";
+import { Button, GuidoAvatar, Icon, PageHeader, useStored } from "./ui";
 
 function MessageComposer({
   onSend,
@@ -26,6 +26,7 @@ function MessageComposer({
   large = false,
   disabled = false,
   initialLibrary = false,
+  initialXPost = false,
 }: {
   onSend: (text: string) => undefined | boolean | Promise<undefined | boolean>;
   busy?: boolean;
@@ -33,10 +34,12 @@ function MessageComposer({
   large?: boolean;
   disabled?: boolean;
   initialLibrary?: boolean;
+  initialXPost?: boolean;
 }) {
   const [message, setMessage] = useState("");
   const [tool, setTool] = useState(large ? "Image" : "");
-  const [useLibrary, setUseLibrary] = useState(initialLibrary);
+  const [useLibrary, setUseLibrary] = useState(initialLibrary || initialXPost);
+  const [xPost, setXPost] = useState(initialXPost);
   const [sending, setSending] = useState(false);
   const submit = async () => {
     if (!message.trim() || busy || disabled || sending) return;
@@ -44,7 +47,7 @@ function MessageComposer({
     try {
       const sent = await onSend(
         useLibrary
-          ? `/posts ${message.trim()}`
+          ? `/posts ${xPost ? "Find reference X posts for: " : ""}${message.trim()}`
           : tool
             ? `${tool}: ${message.trim()}`
             : message.trim(),
@@ -64,12 +67,16 @@ function MessageComposer({
     >
       <div className="message-input">
         <textarea
-          aria-label="Message Relay"
+          aria-label="Message Guido"
           rows={large ? 3 : 1}
           value={message}
-          maxLength={useLibrary ? 2000 : 11980}
+          maxLength={xPost ? 1967 : useLibrary ? 2000 : 11980}
           disabled={disabled || sending}
-          placeholder="Ask Relay for an ad, a campaign, or anything about Slowlane"
+          placeholder={
+            xPost
+              ? "What should your X post be about?"
+              : "Ask Guido for an ad, a campaign, or anything about Pitstop"
+          }
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={(e) => {
             if (
@@ -106,6 +113,7 @@ function MessageComposer({
             aria-pressed={tool === name}
             onClick={() => {
               setUseLibrary(false);
+              setXPost(false);
               setTool(tool === name ? "" : name);
             }}
           >
@@ -115,10 +123,24 @@ function MessageComposer({
         ))}
         <button
           type="button"
-          className={`button pill ${useLibrary ? "tool-selected" : ""}`}
-          aria-pressed={useLibrary}
+          className={`button pill ${xPost ? "tool-selected" : ""}`}
+          aria-pressed={xPost}
+          disabled={busy || sending}
           onClick={() => {
-            setUseLibrary(!useLibrary);
+            setXPost(!xPost);
+            setUseLibrary(!xPost);
+            setTool("");
+          }}
+        >
+          X post
+        </button>
+        <button
+          type="button"
+          className={`button pill ${useLibrary && !xPost ? "tool-selected" : ""}`}
+          aria-pressed={useLibrary && !xPost}
+          onClick={() => {
+            setUseLibrary(xPost || !useLibrary);
+            setXPost(false);
             setTool("");
           }}
           disabled={busy || sending}
@@ -127,8 +149,9 @@ function MessageComposer({
         </button>
         {useLibrary && (
           <p role="status">
-            Search your authorized X post library · up to two AI calls per
-            question.
+            {xPost
+              ? "Find a reference, confirm your company context, and draft three alternatives here in chat."
+              : "Search your authorized X post library · up to two AI calls per question."}
           </p>
         )}
         <span className="keyboard-hint">
@@ -292,14 +315,14 @@ export function ChatThread({
     return (
       <>
         <PageHeader
-          title={id === "welcome" ? "Welcome to the new Slowlane" : "New chat"}
+          title={id === "welcome" ? "Welcome to the new Pitstop" : "New chat"}
         />
         <div className="thread-body">
           {welcome || (
             <div className="chat-welcome">
-              <Logo />
+              <GuidoAvatar size={72} />
               <h2>What should we work on?</h2>
-              <p>Ask Relay for an ad, a campaign, or a script.</p>
+              <p>Ask Guido for an ad, a campaign, or a script.</p>
             </div>
           )}
         </div>
@@ -421,10 +444,10 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
       <div
         className="thread-body chat-messages"
         role="log"
-        aria-label="Conversation with Relay"
+        aria-label="Conversation with Guido"
         aria-busy={busy}
       >
-        {messages.map((message) => {
+        {messages.map((message, index) => {
           const reply = libraryReply(message);
           return (
             <article
@@ -436,30 +459,45 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
                   "You"
                 ) : (
                   <>
-                    <Logo />
-                    Relay
+                    <GuidoAvatar />
+                    Guido
                   </>
                 )}
               </strong>
               <div className="chat-message-text">
                 {reply ? (
-                  <LibraryAnswer reply={reply} messageId={message.id} />
+                  <LibraryAnswer
+                    reply={reply}
+                    messageId={message.id}
+                    draftTopic={
+                      messages
+                        .slice(0, index)
+                        .findLast((item) => item.role === "user")
+                        ?.parts.filter((part) => part.type === "text")
+                        .map((part) => part.text)
+                        .join("")
+                        .replace(/^\/posts\s*/i, "")
+                        .replace(/^Find reference X posts for:\s*/i, "")
+                        .replace(/^Find reference X posts for:\s*/i, "") ?? ""
+                    }
+                  />
                 ) : (
                   message.parts
                     .filter((p) => p.type === "text")
                     .map((p) => p.text)
                     .join("")
                     .replace(/^\/posts\s*/i, "")
+                    .replace(/^Find reference X posts for:\s*/i, "")
                 )}
               </div>
             </article>
           );
         })}
-        {status === "submitted" && <p role="status">Relay is thinking…</p>}
+        {status === "submitted" && <p role="status">Guido is thinking…</p>}
         {error && (
           <div className="chat-error" role="alert">
             <p>
-              {error.message || "Relay couldn't respond. Please try again."}
+              {error.message || "Guido couldn't respond. Please try again."}
             </p>
             <Button
               onClick={() => {
@@ -482,6 +520,16 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
       <div className="home-composer">
         <MessageComposer
           busy={busy}
+          initialXPost={
+            !!chat.pending?.startsWith("/posts Find reference X posts for: ") ||
+            !!chat.messages
+              .findLast((m) => m.role === "user")
+              ?.parts.some(
+                (p) =>
+                  p.type === "text" &&
+                  p.text.startsWith("/posts Find reference X posts for: "),
+              )
+          }
           initialLibrary={
             [chat.messages.findLast((m) => m.role === "user")].some(
               (m) =>

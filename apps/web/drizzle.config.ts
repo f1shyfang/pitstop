@@ -13,6 +13,7 @@ export default defineConfig({
     "./src/modules/intelligence/infrastructure/schema.ts",
     "./src/modules/planning/infrastructure/schema.ts",
     "./src/modules/creative/infrastructure/schema.ts",
+    "./src/modules/creative/social-posts/infrastructure/schema.ts",
     "./src/modules/publishing/infrastructure/schema.ts",
     "./src/modules/advertising/infrastructure/schema.ts",
     "./src/modules/performance/infrastructure/schema.ts",

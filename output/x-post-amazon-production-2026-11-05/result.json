@@ -1,0 +1,25 @@
+{
+  "status": "PASS_CONVERSATIONAL_DRAFTING",
+  "app": "https://pitstop.michaelfeng.me",
+  "company": "Amazon retail",
+  "companySource": "https://www.aboutamazon.com/what-we-do/amazon-store",
+  "companyProfilePersisted": true,
+  "realSource": {
+    "author": "space",
+    "postId": "a4983ec1-0560-56e0-83c4-c4c9ba195799",
+    "revisionId": "51f89ab5-252a-55f1-a42b-b5a19be89266",
+    "body": "Let's discover great products.\n\nDrop your startup URL."
+  },
+  "chatURL": "https://pitstop.michaelfeng.me/home/ea63d776-2ba8-43b9-8b72-1aee110bfd7d",
+  "finalText": "Discover something useful for your home at Amazon.\n\nShare a product you’d recommend.",
+  "characters": 84,
+  "reloadedExactTextMatches": true,
+  "fixtures": false,
+  "notRun": [
+    "separate checker workflow",
+    "revision acceptance endpoint",
+    "in-app exact-text export",
+    "X publication"
+  ],
+  "note": "Production conversational drafting completed with real company context and a source from the real imported post library. Formal validation/acceptance/export controls are not deployed."
+}

@@ -1,0 +1,6 @@
+{
+  "exit_code": 1,
+  "error": "pg_dump: error: connection to server at \"ep-bold-sky-a7zxnlem.ap-southeast-2.aws.neon.tech\" (54.153.234.207), port 5432 failed: ERROR:  Your account or project has exceeded the quota. Upgrade your plan to increase limits.\n",
+  "usable_dump": false,
+  "tls": "verify-full with system trust"
+}

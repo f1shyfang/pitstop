@@ -1,0 +1,32 @@
+Retrieving project…
+Error while parsing config file: "/Users/mf/dev/fastlane-egress-fix-20261105/pnpm-lock.yaml"
+Deploying michaels-projects-1b03955c/slowlane
+Uploading [--------------------] (0.0B/16.2MB)
+Uploading [=====---------------] (4.1MB/16.2MB)
+Uploading [==========----------] (8.1MB/16.2MB)
+Uploading [===============-----] (12.2MB/16.2MB)
+Uploading [====================] (16.2MB/16.2MB)
+Inspect: https://vercel.com/michaels-projects-1b03955c/slowlane/36nueZ7AgfeSngjhDbxUxDt2Mb8F [17s]
+Production: https://slowlane-b5xcl4kna-michaels-projects-1b03955c.vercel.app [17s]
+{
+  "status": "ok",
+  "deployment": {
+    "id": "dpl_36nueZ7AgfeSngjhDbxUxDt2Mb8F",
+    "url": "https://slowlane-b5xcl4kna-michaels-projects-1b03955c.vercel.app",
+    "inspectorUrl": "https://vercel.com/michaels-projects-1b03955c/slowlane/36nueZ7AgfeSngjhDbxUxDt2Mb8F",
+    "readyState": "BLOCKED",
+    "target": "production",
+    "deploymentApiUrl": "https://api.vercel.com/v13/deployments/dpl_36nueZ7AgfeSngjhDbxUxDt2Mb8F"
+  },
+  "message": "Deployment slowlane-b5xcl4kna-michaels-projects-1b03955c.vercel.app ready.",
+  "next": [
+    {
+      "command": "vercel inspect slowlane-b5xcl4kna-michaels-projects-1b03955c.vercel.app --scope team_pd9HhgflntwKiC7xVcTl9olP",
+      "when": "Inspect deployment"
+    },
+    {
+      "command": "vercel deploy --prod --scope team_pd9HhgflntwKiC7xVcTl9olP",
+      "when": "Promote to production"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-egress-fix-20261105/packages/datasets-infrastructure
+
+
+ Test Files  7 passed | 1 skipped (8)
+      Tests  64 passed | 6 skipped (70)
+   Start at  11:16:37
+   Duration  8.66s (transform 123ms, setup 0ms, import 706ms, tests 7.17s, environment 0ms)
+

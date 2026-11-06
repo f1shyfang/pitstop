@@ -1,0 +1,29 @@
+{
+  "source_commit": "10bf1d30e634c2ad13881ac3445f6fd60a22f1b0",
+  "records": 233,
+  "platforms": {
+    "x": 233
+  },
+  "source_review_states": {
+    "needs_review": 233
+  },
+  "complete": 233,
+  "posts_with_metrics": 221,
+  "metric_kinds": {
+    "comments": 207,
+    "reposts": 192,
+    "likes": 217,
+    "views": 212
+  },
+  "metric_precision": {
+    "exact": 581,
+    "approximate": 230,
+    "unknown": 17
+  },
+  "test_results": {
+    "extraction_evaluator": 4,
+    "dataset_answers_and_generation_retrieval": 17,
+    "social_post_policy_adapter_capabilities_and_chat_library": 37
+  },
+  "verification_limits": "Source audit and saved historical evidence; no live deployment or database verification; tests use deterministic models/embedded database, no model-quality benchmark."
+}

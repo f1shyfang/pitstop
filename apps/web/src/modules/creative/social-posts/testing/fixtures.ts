@@ -124,6 +124,8 @@ export const clean = (c: Context): ModelValidation => ({
   claimsCompleted: true,
   rulesCompleted: true,
   originalityCompleted: true,
+  structureCompleted: true,
+  structure: { score: 1, notes: [], sections: [] },
   claims: [],
   rules: [],
   originality: c.examples.map((e) => ({

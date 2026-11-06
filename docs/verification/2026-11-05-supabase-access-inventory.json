@@ -1,0 +1,36 @@
+{
+  "captured_at": "2026-11-05",
+  "supabase_mcp_configuration": {
+    "name": "supabase",
+    "enabled": true,
+    "url": "https://mcp.supabase.com/mcp?project_ref=vzqdvjlhkagxqwmqcwtm&features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback"
+  },
+  "target_table_inventory": [
+    {
+      "count": 27,
+      "schemaname": "auth"
+    },
+    {
+      "count": 3,
+      "schemaname": "realtime"
+    },
+    {
+      "count": 10,
+      "schemaname": "storage"
+    },
+    {
+      "count": 1,
+      "schemaname": "vault"
+    }
+  ],
+  "matching_source_endpoint": [
+    {
+      "host": "ep-bold-sky-a7zxnlem.ap-southeast-2.aws.neon.tech",
+      "project_id": "empty-water-40914422",
+      "branch_id": "br-twilight-grass-a78nziti",
+      "id": "ep-bold-sky-a7zxnlem"
+    }
+  ],
+  "oauth_login_result": "CLI reported Successfully logged in; no post-login direct MCP tool call in this chat",
+  "worker_database_host": "ep-bold-sky-a7zxnlem.ap-southeast-2.aws.neon.tech"
+}

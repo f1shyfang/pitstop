@@ -1,0 +1,28 @@
+X POST MAKING PIPELINE — 90 SECOND DEMO
+Captured 5 November 2026
+
+1. Browse the X post library (15s)
+Filter by funnel stage or content type, then select a reviewed reference post.
+Action: Open /datasets?view=library. Choose Educational, then View breakdown.
+
+2. Understand the reference (15s)
+Inspect the source text, funnel classification, and exact hook and takeaway spans. The format becomes the starting point for a new post.
+Action: Review Inside this post, then choose Draft for my company.
+
+3. Confirm company context (20s)
+Choose company facts from Brand Kit, confirm the audience, topic, reader action and takeaway, and review the voice and structure.
+Action: Confirm the selected facts and structure. Select Save context and draft three alternatives.
+
+4. Generate three alternatives (15s)
+The queued worker generates three alternatives and checks each one. Compare the text and source-to-draft structure breakdowns. Each alternative is limited to 280 characters.
+Action: Read Alternatives 1–3. Pick Alternative 1 to edit.
+
+5. Edit and validate (15s)
+Edit Alternative 1, save the edit, and validate the new revision. Editing clears the previous approval eligibility; the new text needs a fresh check.
+Action: Change the hook to “Start with a calmer launch.” Save edit, then Validate this draft.
+
+6. Accept and export (10s)
+Accept the validated revision and download its exact text. Reopening the saved draft retains both the edited text and acceptance. The demonstrated pipeline ends at text export.
+Action: Choose Accept this draft, then Download text. Reopen Saved drafts to confirm persistence.
+
+Demo boundary: actual React components and production HTTP/service/worker logic, with synthetic company/source/identity fixtures, embedded PGlite persistence and deterministic models. Library and drafting are separate browser harnesses; the navigation between them is narrated, not verified as a continuous authenticated journey. No live Clerk login, live AI calls or X publication is demonstrated.

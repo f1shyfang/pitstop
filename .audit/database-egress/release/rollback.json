@@ -1,0 +1,13 @@
+{
+  "projectId": "prj_0WTrQdcPXWemKcLCQkbNLtZ6SsIc",
+  "teamId": "team_pd9HhgflntwKiC7xVcTl9olP",
+  "priorDeploymentId": "dpl_cDx6BT9aQbRTH8658anJMr4YrA6f",
+  "priorDeploymentUrl": "slowlane-193fcg92j-michaels-projects-1b03955c.vercel.app",
+  "priorCommit": "c469d5dcce9d4fdce354218c7daac8f8e2937918",
+  "releasePr": "https://github.com/f1shyfang/fastlane-proj/pull/103",
+  "testedHead": "bfef429ceb2adcc1aba3f6eb7cdd1ce090349f67",
+  "immediatelyPriorDeploymentId": "dpl_4a9uLEYDH5eRfwT2XnyVFzGa3XXy",
+  "immediatelyPriorCommit": "3ea28c6696171adf09bde0225fa6a00e3ef8b386",
+  "releasedDeploymentId": "dpl_FDYFnmoQEx9fAk4UjKTnUXzMxmgC",
+  "releasedCommit": "53ebf58a89e815904c9a847a945dd370862f09cb"
+}

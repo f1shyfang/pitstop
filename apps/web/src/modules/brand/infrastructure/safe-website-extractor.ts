@@ -178,7 +178,7 @@ export function requestPinned(
         headers: {
           accept: "text/html,text/plain;q=0.9",
           "accept-encoding": "identity",
-          "user-agent": "SlowlaneBrandRefresh/1.0",
+          "user-agent": "PitstopBrandRefresh/1.0",
         },
         servername:
           url.protocol === "https:" && !isIP(url.hostname)

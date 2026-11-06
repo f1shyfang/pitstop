@@ -1,5 +1,5 @@
 ---
-name: Slowlane
+name: Pitstop
 description: A faithful authenticated Fastlane creative workspace.
 colors:
   ground: "#f1eee8"
@@ -74,13 +74,13 @@ components:
     padding: "24px"
 ---
 
-# Design System: Slowlane
+# Design System: Pitstop
 
 ## Overview
 
-**Creative North Star: "The Slowlane Operating Desk"**
+**Creative North Star: "The Pitstop Operating Desk"**
 
-Slowlane is a warm, tactile operating desk for creative work. Its authenticated reference is the visual authority: paper-like panels, quiet dotted canvas, compact Inter labels, orange emphasis, and visibly raised controls. The interface keeps substantial navigation and working content together without turning the workspace into a marketing page.
+Pitstop is a warm, tactile operating desk for creative work. Its authenticated reference is the visual authority: paper-like panels, quiet dotted canvas, compact Inter labels, orange emphasis, and visibly raised controls. The interface keeps substantial navigation and working content together without turning the workspace into a marketing page.
 
 This is an extracted implementation contract, not a redesign proposal. The source of truth is `src/app/globals.css` and `src/components/fastlane/`; reference evidence is in `.impeccable/review/`. The binding reproduction direction supplies the descriptive language below.
 
@@ -126,6 +126,8 @@ The viewport shell is a flex layout with an inset and gap (10px). A fixed-width 
 
 The desktop Home pairs the next-action panel with instruments in a (40% / remaining width) grid. Forms, settings rows, calendars, card shelves, and builders use their own content-specific grids. At (1000px), major two-column layouts stack; at (700px), the sidebar becomes a scrim-backed drawer and the shell inset becomes (6px). Mobile panels reserve top space for the menu button, shelves use two columns, and page tabs scroll horizontally. Do not constrain the whole app to a centered marketing-page width.
 
+The Post library uses a two-column result shelf until a post is opened, then places results beside the source breakdown. Reference and draft breakdowns use equal-width columns. At the library's narrow breakpoint (760px), results and comparisons stack in reading order, search controls wrap, and action rows expand to the available width. Keep both sides of a comparison in the document flow rather than hiding a side on mobile.
+
 ## Elevation & Depth
 
 Depth is structural and tactile. Controls use a light vertical gradient, fine warm borders, layered short shadows, and white inset highlights. Cards use a subtler long shadow and inset edge; dialogs float above a translucent blurred scrim. Inputs feel recessed. Preserve these layers together rather than replacing them with a single large shadow. Exact reusable shadow values live in the sidecar and CSS.
@@ -166,6 +168,16 @@ The Home pace instrument is a semicircular SVG dial with fine radial ticks, a wa
 
 Centered dialogs and right-side drawers retain paper surfaces, thin borders, and clear header separation. Toasts use a dark compact floating surface. Motion is short: control transitions (0.15s) and toast entry (0.2s); reduced-motion preferences disable animation, transitions, and smooth scrolling. Preserve clear plan-ended notices and distinguish local edits from unavailable external actions.
 
+### Post Library and Drafting
+
+The library carries the existing warm paper, ink, muted text and restrained orange into an editorial workspace. Its compact heading hierarchy and readable Inter body copy serve dense source text; tabular numerals align facet counts, engagement observations and character counts. The library root supplies the scoped control styles, so embedded drafting surfaces retain that ancestor.
+
+Funnel stages form one counted filter group; content types form a separate group of compact pills. Dark fill and light text identify selected filters, with pressed-state semantics. Classification badges stay separate from observed engagement. Interpretation labels, explanations and quoted evidence accompany classifications rather than making category color imply certainty.
+
+Original posts, evidence passages and draft text preserve line breaks and wrap long strings. Evidence uses a quiet field-colored block with a thin orange leading rule. Ordered breakdowns identify the role, purpose and source passage. Reference and draft breakdowns retain explicit headings; explanations and validation findings sit outside the editable post text.
+
+Company context uses labeled fields and explicit confirmation checkboxes. Each alternative groups its editable text, character count, validation state and actions. Disabled actions remain visible, and saved changes, required validation, acceptance and revoked references have distinct text feedback. Buttons, fields, disclosure summaries and links retain the orange keyboard focus outline (2px, offset 3px); do not remove it when embedding this surface.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -183,6 +195,8 @@ Centered dialogs and right-side drawers retain paper surfaces, thin borders, and
 - **Don't** imply that a payment, generation, publication, or security action completed without its integration.
 - **Don't** remove keyboard focus visibility or the mobile navigation drawer.
 
-## Slowlane branding
+## Pitstop branding
 
-The app name is Slowlane. The shared logo and browser icon use a solid, angular S with the original mark’s wide proportions, forward slant, and black/current-color treatment. Historical source references retain Fastlane attribution.
+The app name is Pitstop. The shared logo and browser icon use a solid, angular P with the original mark’s wide proportions, forward slant, and black/current-color treatment. Historical source references retain Fastlane attribution.
+
+Guido assistant portraits use `/guido-avatar.webp`: a blue forklift portrait with a warm ivory background, circular crop, 24–30 px message/navigation size and 72 px welcome size. Assistant portraits accompany the Guido label; they are decorative for assistive technology when the name is already present.

@@ -1,0 +1,39 @@
+{
+  "id": "dpl_FDYFnmoQEx9fAk4UjKTnUXzMxmgC",
+  "name": "slowlane",
+  "url": "slowlane-dthhvlggz-michaels-projects-1b03955c.vercel.app",
+  "type": "LAMBDAS",
+  "state": "READY",
+  "createdAt": 1793838874203,
+  "creator": {
+    "uid": "RLnk1dfGMoRCx331YVchlbAt",
+    "username": "f1shyfang"
+  },
+  "project": {
+    "id": "prj_0WTrQdcPXWemKcLCQkbNLtZ6SsIc",
+    "name": "slowlane",
+    "framework": "nextjs"
+  },
+  "meta": {
+    "githubCommitRef": "main",
+    "githubCommitSha": "53ebf58a89e815904c9a847a945dd370862f09cb",
+    "githubCommitMessage": "Reduce repeated corpus and chat database transfer (#103)\n\n* Reduce corpus summary and idle chat database transfer\n\n* Format chat status regression test for CI\n\n---------\n\nCo-authored-by: Michael Feng <z5690425@unsw.edu.au>",
+    "githubRepo": "fastlane-proj",
+    "githubOrg": "f1shyfang"
+  },
+  "alias": [
+    "slowlane.michaelfeng.me",
+    "slowlane-zeta.vercel.app",
+    "slowlane-michaels-projects-1b03955c.vercel.app",
+    "slowlane-git-main-michaels-projects-1b03955c.vercel.app"
+  ],
+  "target": "production",
+  "regions": [
+    "syd1"
+  ],
+  "buildingAt": 1793838875174,
+  "ready": 1793838915092,
+  "readyState": "READY",
+  "source": "git",
+  "aliasError": null
+}

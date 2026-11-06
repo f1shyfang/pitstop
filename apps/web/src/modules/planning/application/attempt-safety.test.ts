@@ -5,7 +5,7 @@ import {
   mayRetry,
 } from "./attempt-safety";
 
-describe("durable Relay attempt fences", () => {
+describe("durable Guido attempt fences", () => {
   it("never retries an ambiguous dispatch without reconciliation evidence", () => {
     expect(classifyDispatchFailure("dispatch_possible")).toEqual({
       attempt: "unknown",

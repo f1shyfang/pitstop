@@ -8,7 +8,7 @@ import type { Database, Row } from "./db";
 import { DatasetService } from "./service";
 import { localStore } from "./storage";
 
-describe("permission-scoped Relay answers (embedded PostgreSQL)", () => {
+describe("permission-scoped Guido answers (embedded PostgreSQL)", () => {
   let pg: PGlite;
   let db: Database;
   let s: DatasetService;

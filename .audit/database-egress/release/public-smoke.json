@@ -1,0 +1,57 @@
+[
+  {
+    "method": "GET",
+    "path": "/",
+    "status": 200,
+    "expected": 200,
+    "matches": true,
+    "location": null,
+    "bytes": 16126,
+    "vercelRequestId": "syd1::57q4v-1793838981986-f15be347f411",
+    "landingTitle": true
+  },
+  {
+    "method": "GET",
+    "path": "/home",
+    "status": 307,
+    "expected": 307,
+    "matches": true,
+    "location": "https://slowlane.michaelfeng.me/sign-in?redirect_url=https%3A%2F%2Fslowlane.michaelfeng.me%2Fhome",
+    "bytes": 219,
+    "vercelRequestId": "syd1::b8245-1793838982158-c32e8d9508cf",
+    "landingTitle": null
+  },
+  {
+    "method": "GET",
+    "path": "/settings/team",
+    "status": 307,
+    "expected": 307,
+    "matches": true,
+    "location": "https://slowlane.michaelfeng.me/sign-in?redirect_url=https%3A%2F%2Fslowlane.michaelfeng.me%2Fsettings%2Fteam",
+    "bytes": 232,
+    "vercelRequestId": "syd1::jb4kj-1793838982286-4ca33799c2de",
+    "landingTitle": null
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats?workspace=egress-release-check",
+    "status": 401,
+    "expected": 401,
+    "matches": true,
+    "location": null,
+    "bytes": 120,
+    "vercelRequestId": "syd1::qhtlb-1793838982464-535f16a6abc4",
+    "landingTitle": null
+  },
+  {
+    "method": "HEAD",
+    "path": "/api/chats/00000000-0000-4000-8000-000000000001?workspace=egress-release-check",
+    "status": 401,
+    "expected": 401,
+    "matches": true,
+    "location": null,
+    "bytes": 0,
+    "vercelRequestId": "syd1::flrv7-1793838982619-653271ac73fe",
+    "landingTitle": null
+  }
+]

@@ -1,0 +1,16 @@
+{
+  "host": "aws-0-ap-northeast-1.pooler.supabase.com",
+  "port": "5432",
+  "exit_code": 2,
+  "result": "",
+  "error": "psql: error: connection to server at \"aws-0-ap-northeast-1.pooler.supabase.com\" (54.64.190.72), port 5432 failed: root certificate file \"/var/folders/hb/92cf0p_53v9738hl37gjw85h0000gn/T/slowlane-supabase-9i6_i1sn/supabase-ca.crt\" does not exist\nEither provide the file, use the system's trusted roots with sslrootcert=system, or change sslmode to disable server certificate verification.",
+  "attempted_trust_source": "https://supabase.com/prod-ca-2021.crt",
+  "certificate_download_http_status": 404,
+  "verification": "verify-full",
+  "earlier_system_trust_attempt": {
+    "sslrootcert": "system",
+    "exit_code": 2,
+    "error": "SSL error: certificate verify failed"
+  },
+  "verdict": "NOT VERIFIED"
+}

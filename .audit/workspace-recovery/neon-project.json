@@ -1,0 +1,9 @@
+{
+  "id": "empty-water-40914422",
+  "name": "slowlane",
+  "data_transfer_bytes": 5771558307,
+  "compute_time_seconds": 84984,
+  "consumption_period_start": "2026-11-01T00:00:00Z",
+  "consumption_period_end": "2026-12-01T00:00:00Z",
+  "subscription_type": "free_v3"
+}

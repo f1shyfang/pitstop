@@ -1,0 +1,110 @@
+Live OpenAI · fixture company, source and identity · production chat/drafting UI and handlers
+An X post for Northstar Notes
+New chat
+You
+Find a two-line educational reference with a concrete hook and a takeaway.
+Guido
+
+Test reference library · live AI · Post library
+
+Start with a smaller launch.
+Learn from one real customer before expanding. [1]
+
+Based on authors’ posts. Their claims have not been independently verified.
+
+Sources
+[1] Synthetic Reference Writer · X post
+
+Start with a smaller launch.
+Learn from one real customer before expanding.
+
+Draft this format
+
+Choose a source above and select “Draft this format” to create three alternatives for your company here in chat.
+
+Draft an X post
+
+Confirm your company context, then review three alternatives without leaving this conversation.
+
+Close drafting
+Reference · Synthetic Reference Writer
+
+Start with a smaller launch.
+Learn from one real customer before expanding.
+
+hook · Open with a concrete recommendation.
+takeaway · Give the reader a useful next step.
+Make this format yours
+
+Use your company’s facts and voice. Reference authors’ experiences and results stay with their original posts.
+
+Pilot model calls: 0 / 12. Generation and validation share this allowance.
+
+Company workspace
+Choose a company workspace
+Browser Test Company
+
+checker provider outcome unknown; this attempt will not be retried
+
+Drafting is queued. Your saved context stays available while the worker prepares and checks the alternatives.
+
+Drafting needs attention
+Check status
+Turn scattered product ideas into one clear writing task
+Back to company context
+Confirmed company context
+Reference format
+hook · Open with a concrete recommendation.
+takeaway · Give the reader a useful next step.
+Your message
+
+Start small and learn
+
+Reader response: Try one smaller launch
+
+Generate alternatives
+Alternative 1
+0 / 280
+Post text
+Validation required
+Save edit
+Validate this draft
+Accept this draft
+Copy accepted text
+Download text
+Refine this alternative
+Regenerate this alternative
+Alternative 2
+0 / 280
+Post text
+Validation required
+Save edit
+Validate this draft
+Accept this draft
+Copy accepted text
+Download text
+Refine this alternative
+Regenerate this alternative
+Alternative 3
+0 / 280
+Post text
+Validation required
+Save edit
+Validate this draft
+Accept this draft
+Copy accepted text
+Download text
+Refine this alternative
+Regenerate this alternative
+Saved drafts (1)
+Source access is checked when you reopen this conversation.
+Image
+Video
+Script
+Campaign
+X post
+Post library
+
+Find a reference, confirm your company context, and draft three alternatives here in chat.
+
+Enter to send · Shift Enter new line

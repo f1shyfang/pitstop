@@ -88,12 +88,34 @@ describe("social-post Vercel AI SDK adapter", () => {
       expect(generated.observation.inputTokens).toBe(10);
     }
     expect(generator.doGenerateCalls).toHaveLength(1);
+    expect(JSON.stringify(generator.doGenerateCalls[0].prompt)).toContain(
+      "never use its post, revision or analysis IDs as proposedPatternRefs",
+    );
     expect((await ai.embedQuery("clear writing", "allowed")).status).toBe(
       "response",
     );
     expect(
       (await ai.validate(context(), "Write clearly.", "allowed")).status,
     ).toBe("response");
+  });
+  it("requires every structure property in the provider's strict checker schema", async () => {
+    const { ai, checker } = adapter();
+    expect(
+      (await ai.validate(context(), "Write clearly.", "allowed")).status,
+    ).toBe("response");
+    expect(JSON.stringify(checker.doGenerateCalls[0].prompt)).toContain(
+      "Use an empty notes array when structure passes",
+    );
+    expect(checker.doGenerateCalls[0].responseFormat).toMatchObject({
+      type: "json",
+      schema: {
+        properties: {
+          structure: {
+            required: expect.arrayContaining(["score", "notes", "sections"]),
+          },
+        },
+      },
+    });
   });
   it("rejects unconfigured models and recovery generation before any provider call", async () => {
     const disabled = adapter(undefined, undefined, false);

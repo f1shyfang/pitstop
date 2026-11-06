@@ -1,0 +1,44 @@
+[
+  {
+    "path": "/v1/embeddings",
+    "status": 200,
+    "elapsedMs": 3881,
+    "requestId": "req_d7ef75ca065b40ab9eea27ccc885a8b3"
+  },
+  {
+    "path": "/v1/embeddings",
+    "status": 200,
+    "elapsedMs": 987,
+    "requestId": "req_eb81df5de43243479850c924365e47f5"
+  },
+  {
+    "path": "/v1/responses",
+    "status": 200,
+    "elapsedMs": 3074,
+    "requestId": "req_196dd21702d841f5ad5ad5daecec3c48"
+  },
+  {
+    "path": "/v1/responses",
+    "status": 200,
+    "elapsedMs": 7436,
+    "requestId": "req_0b2906a89a5440cdb6ccbd774b4d9397"
+  },
+  {
+    "path": "/v1/responses",
+    "status": 200,
+    "elapsedMs": 10776,
+    "requestId": "req_157d99ed996e4daabb21fd6df28ef9ab"
+  },
+  {
+    "path": "/v1/responses",
+    "status": 200,
+    "elapsedMs": 9774,
+    "requestId": "req_fdfabe5eb174467ba1f0561e2bde8006"
+  },
+  {
+    "path": "/v1/responses",
+    "status": 200,
+    "elapsedMs": 12963,
+    "requestId": "req_5a9dae4f500c43c39e25d64cfd706057"
+  }
+]

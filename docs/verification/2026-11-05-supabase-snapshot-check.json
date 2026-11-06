@@ -1,0 +1,17 @@
+{
+  "postgres": "17",
+  "rows": 2,
+  "captured_kinds": [
+    "column",
+    "constraint",
+    "index",
+    "schema",
+    "sequence",
+    "snapshot",
+    "table"
+  ],
+  "same_count_data_change_detected": true,
+  "missing_schema_rejected": true,
+  "production_data_used": false,
+  "cluster_stopped_and_deleted": true
+}

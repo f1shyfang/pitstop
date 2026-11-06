@@ -1,0 +1,19 @@
+{
+  "date": "2026-11-05",
+  "status": "PASS",
+  "focusedTests": 48,
+  "datasetIntegrationTests": 14,
+  "typecheck": "PASS",
+  "browserChatJourney": "PASS",
+  "review": "ship \u2014 unsaved-work protection resolved",
+  "checks": [
+    "X post composer and cited source selection",
+    "full current reference authorization",
+    "company context and three alternatives in chat",
+    "cancelled close preserves partial brief and unsaved draft",
+    "edit, validate, accept, exact-text export",
+    "accepted state and export after chat reload",
+    "390px mobile without horizontal overflow"
+  ],
+  "boundary": "Actual ChatThread, SDK transport, chat/history handlers, source selection, dataset reference handler and drafting UI. Chat repository, identity and library answer are fixtures; draft SQL and worker execute on PGlite. No live Clerk or external model calls."
+}

@@ -1,0 +1,20 @@
+segment,in_seconds,out_seconds,duration_seconds,description,source
+G01,0,0.72,0.72,Opening footstep,KF01.png
+G02,0.72,2,1.28,First pass,KF02.png
+G03,2,3.2,1.2,Questioning hand,KF03.png
+G04,3.2,5,1.8,Second pass,KF04.png
+G05,5,5.72,0.72,FAST LANE sidepod detail,KF05.png
+G06,5.72,8,2.28,Third pass,KF06.png
+G07,8,8.36,0.36,Hand tightens,KF07.png
+G08,8.36,8.72,0.36,Front-wing push,KF08.png
+G09,8.72,9.12,0.4,Car wipe,KF09.png
+G10,9.12,10,0.88,Torso recoil,KF10.png
+G11,10,13,3,Slow hand,KF11.png
+E01,13,17,4,Reverse G07–G11; end on genuine G06 reset,RESET_FRAME.png — export after video approval
+G12,17,21,4,Overhead counterclockwise lap,KF12.png
+E02,21,24,3,Continue overhead and add question,QUESTION_OVERLAY.png
+G13,24,26,2,Calm cuff adjustment,KF13.png
+E03,26,30,4,Pitstop reveal,REVEAL_LOGO.png
+E04,30,56,26,Real product workflow,DEMO_CAPTURE.mp4 — owner supplied
+E05,56,60,4,Genuine supported output or workflow continuation,DEMO_RESULT.mp4 — owner supplied
+E06,60,65,5,End card,END_CARD.png

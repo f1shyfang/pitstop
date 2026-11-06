@@ -783,7 +783,7 @@ export class DatasetService {
           throw new DatasetError(
             "AI_NOT_CONFIGURED",
             503,
-            "Configure a dataset answer model to ask Relay.",
+            "Configure a dataset answer model to ask Guido.",
           );
         abort.throwIfAborted();
         await this.reserveCall(db, data.workspaceId);
@@ -823,7 +823,7 @@ export class DatasetService {
       new DatasetError(
         "ANSWER_STALE",
         409,
-        "The dataset changed while Relay was answering. Ask again to use the current sources.",
+        "The dataset changed while Guido was answering. Ask again to use the current sources.",
         true,
       );
     const snapshot = await this.scope(
@@ -887,7 +887,7 @@ export class DatasetService {
       throw new DatasetError(
         "INVALID_ANSWER",
         502,
-        "Relay returned an answer without valid source citations.",
+        "Guido returned an answer without valid source citations.",
       );
     return this.scope(user, data.workspaceId, "consumer", async (db) => {
       const [workspace] = await db.query(

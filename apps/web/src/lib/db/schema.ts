@@ -21,3 +21,4 @@ export * from "@/modules/planning/infrastructure/schema";
 export * from "@/modules/provisioning/infrastructure/schema";
 export * from "@/modules/publishing/infrastructure/schema";
 export { users } from "@/modules/users/infrastructure/schema";
+export * from "@/modules/creative/social-posts/infrastructure/schema";

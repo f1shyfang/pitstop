@@ -1,0 +1,22 @@
+Scope: all 5 workspace projects
+? Verifying lockfile against supply-chain policies (428 entries)...
+Packages are cloned from the content-addressable store to the virtual store.
+  Content-addressable store is at: /Users/mf/Library/pnpm/store/v11
+  Virtual store is at:             node_modules/.pnpm
+Progress: resolved 211, reused 211, downloaded 0, added 196
+✓ Lockfile passes supply-chain policies (428 entries in 9.8s)
+Lockfile is up to date, resolution step is skipped
+Packages: +281
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 281, reused 281, downloaded 0, added 281, done
+
+dependencies:
++ @neon/config 1.9.3
++ @neon/env 1.6.4
+
+devDependencies:
++ @biomejs/biome 2.6.2
++ husky 9.1.7
++ lint-staged 16.4.0
+
+Done in 9.9s using pnpm v12.14.0

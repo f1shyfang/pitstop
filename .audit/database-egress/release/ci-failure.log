@@ -1,0 +1,500 @@
+quality	Run pnpm lint	﻿2026-11-05T00:23:31.4610061Z ##[group]Run pnpm lint
+quality	Run pnpm lint	2026-11-05T00:23:31.4610862Z ^[[36;1mpnpm lint^[[0m
+quality	Run pnpm lint	2026-11-05T00:23:31.4656365Z shell: /usr/bin/bash -e {0}
+quality	Run pnpm lint	2026-11-05T00:23:31.4656792Z env:
+quality	Run pnpm lint	2026-11-05T00:23:31.4657649Z   TEST_DATABASE_URL_UNPOOLED: ***localhost:5432/test_fastlane
+quality	Run pnpm lint	2026-11-05T00:23:31.4658495Z   DATABASE_URL: ***localhost:5432/postgres
+quality	Run pnpm lint	2026-11-05T00:23:31.4659077Z   PNPM_HOME: /home/runner/setup-pnpm/node_modules/.bin
+quality	Run pnpm lint	2026-11-05T00:23:31.4659629Z ##[endgroup]
+quality	Run pnpm lint	2026-11-05T00:23:31.4982146Z $ pnpm --recursive --if-present lint
+quality	Run pnpm lint	2026-11-05T00:23:31.5217880Z packages/datasets lint$ biome check .
+quality	Run pnpm lint	2026-11-05T00:23:31.5233915Z packages/env lint$ biome check .
+quality	Run pnpm lint	2026-11-05T00:23:31.6133095Z packages/env lint: Checked 8 files in 20ms. No fixes applied.
+quality	Run pnpm lint	2026-11-05T00:23:31.6165855Z packages/datasets lint: Checked 7 files in 27ms. No fixes applied.
+quality	Run pnpm lint	2026-11-05T00:23:31.6208790Z packages/env lint: Done
+quality	Run pnpm lint	2026-11-05T00:23:31.6248530Z packages/datasets lint: Done
+quality	Run pnpm lint	2026-11-05T00:23:31.6257830Z packages/datasets-infrastructure lint$ biome check .
+quality	Run pnpm lint	2026-11-05T00:23:31.7803528Z packages/datasets-infrastructure lint: Checked 24 files in 107ms. No fixes applied.
+quality	Run pnpm lint	2026-11-05T00:23:31.7873926Z packages/datasets-infrastructure lint: Done
+quality	Run pnpm lint	2026-11-05T00:23:31.7877057Z apps/web lint$ biome check .
+quality	Run pnpm lint	2026-11-05T00:23:37.5282841Z apps/web lint: src/modules/publishing/infrastructure/calendar-read.integration.test.ts:88:9 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.5301826Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.5311136Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.5332819Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5362557Z apps/web lint:     87 │ async function seedAccount(id: string, targetWorkspaceId = workspaceId) {
+quality	Run pnpm lint	2026-11-05T00:23:37.5391278Z apps/web lint:   > 88 │   await engine!.query(
+quality	Run pnpm lint	2026-11-05T00:23:37.5392299Z apps/web lint:        │         ^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.5411824Z apps/web lint:     89 │     `INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name)
+quality	Run pnpm lint	2026-11-05T00:23:37.5431350Z apps/web lint:     90 │      VALUES ($1,$2,'instagram',$3,'Calendar fixture')`,
+quality	Run pnpm lint	2026-11-05T00:23:37.5450736Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5452698Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.5470882Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5491770Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.5493777Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5513563Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.5551075Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5571578Z apps/web lint:      86  86 │   
+quality	Run pnpm lint	2026-11-05T00:23:37.5591578Z apps/web lint:      87  87 │   async function seedAccount(id: string, targetWorkspaceId = workspaceId) {
+quality	Run pnpm lint	2026-11-05T00:23:37.5594223Z apps/web lint:      88     │ - ··await·engine!.query(
+quality	Run pnpm lint	2026-11-05T00:23:37.5611299Z apps/web lint:          88 │ + ··await·engine?.query(
+quality	Run pnpm lint	2026-11-05T00:23:37.5631783Z apps/web lint:      89  89 │       `INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name)
+quality	Run pnpm lint	2026-11-05T00:23:37.5651320Z apps/web lint:      90  90 │        VALUES ($1,$2,'instagram',$3,'Calendar fixture')`,
+quality	Run pnpm lint	2026-11-05T00:23:37.5660842Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5676499Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.5692093Z apps/web lint: src/modules/publishing/infrastructure/calendar-read.integration.test.ts:108:9 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.5710768Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.5711332Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.5740739Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5751304Z apps/web lint:     106 │   const currentRevision = input.currentRevision ?? 1;
+quality	Run pnpm lint	2026-11-05T00:23:37.5771322Z apps/web lint:     107 │   const accountId = input.accountId ?? firstAccountId;
+quality	Run pnpm lint	2026-11-05T00:23:37.5781006Z apps/web lint:   > 108 │   await engine!.query(
+quality	Run pnpm lint	2026-11-05T00:23:37.5790997Z apps/web lint:         │         ^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.5811883Z apps/web lint:     109 │     `INSERT INTO publishing_placements(id,workspace_id,request_key,request_digest,state,current_revision,created_by)
+quality	Run pnpm lint	2026-11-05T00:23:37.5831189Z apps/web lint:     110 │      VALUES ($1,$2,$3,repeat('a',64),$4,$5,$6)`,
+quality	Run pnpm lint	2026-11-05T00:23:37.5841059Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5862522Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.5871416Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5881794Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.5901083Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5925220Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.5926528Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5927515Z apps/web lint:     106 106 │     const currentRevision = input.currentRevision ?? 1;
+quality	Run pnpm lint	2026-11-05T00:23:37.5928702Z apps/web lint:     107 107 │     const accountId = input.accountId ?? firstAccountId;
+quality	Run pnpm lint	2026-11-05T00:23:37.5929700Z apps/web lint:     108     │ - ··await·engine!.query(
+quality	Run pnpm lint	2026-11-05T00:23:37.5930945Z apps/web lint:         108 │ + ··await·engine?.query(
+quality	Run pnpm lint	2026-11-05T00:23:37.5932633Z apps/web lint:     109 109 │       `INSERT INTO publishing_placements(id,workspace_id,request_key,request_digest,state,current_revision,created_by)
+quality	Run pnpm lint	2026-11-05T00:23:37.5934178Z apps/web lint:     110 110 │        VALUES ($1,$2,$3,repeat('a',64),$4,$5,$6)`,
+quality	Run pnpm lint	2026-11-05T00:23:37.5935429Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5935807Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.5937449Z apps/web lint: src/modules/publishing/infrastructure/calendar-read.integration.test.ts:121:11 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.5938781Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.5939655Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.5940696Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5941354Z apps/web lint:     119 │   );
+quality	Run pnpm lint	2026-11-05T00:23:37.5942430Z apps/web lint:     120 │   for (const snapshot of input.snapshots ?? []) {
+quality	Run pnpm lint	2026-11-05T00:23:37.5943513Z apps/web lint:   > 121 │     await engine!.query(
+quality	Run pnpm lint	2026-11-05T00:23:37.5944450Z apps/web lint:         │           ^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.5945488Z apps/web lint:     122 │       `INSERT INTO publishing_placement_snapshots(
+quality	Run pnpm lint	2026-11-05T00:23:37.5947119Z apps/web lint:     123 │         workspace_id,placement_id,revision,creative_version_id,media_id,media_sha256,media_bytes,
+quality	Run pnpm lint	2026-11-05T00:23:37.5948285Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5950103Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.5953884Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5976838Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.5978067Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5979518Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.5980958Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5981547Z apps/web lint:     119 119 │     );
+quality	Run pnpm lint	2026-11-05T00:23:37.5982477Z apps/web lint:     120 120 │     for (const snapshot of input.snapshots ?? []) {
+quality	Run pnpm lint	2026-11-05T00:23:37.5983529Z apps/web lint:     121     │ - ····await·engine!.query(
+quality	Run pnpm lint	2026-11-05T00:23:37.5984866Z apps/web lint:         121 │ + ····await·engine?.query(
+quality	Run pnpm lint	2026-11-05T00:23:37.5985862Z apps/web lint:     122 122 │         `INSERT INTO publishing_placement_snapshots(
+quality	Run pnpm lint	2026-11-05T00:23:37.5987405Z apps/web lint:     123 123 │           workspace_id,placement_id,revision,creative_version_id,media_id,media_sha256,media_bytes,
+quality	Run pnpm lint	2026-11-05T00:23:37.5988387Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5988768Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.5990193Z apps/web lint: src/modules/publishing/infrastructure/capacity-evidence.ts:102:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.5991783Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.5992290Z apps/web lint:   ! Change to an optional chain.
+quality	Run pnpm lint	2026-11-05T00:23:37.5992838Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.5993364Z apps/web lint:     100 │       );
+quality	Run pnpm lint	2026-11-05T00:23:37.5993941Z apps/web lint:     101 │     if (
+quality	Run pnpm lint	2026-11-05T00:23:37.5994574Z apps/web lint:   > 102 │       !account ||
+quality	Run pnpm lint	2026-11-05T00:23:37.5995217Z apps/web lint:         │       ^^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.5996035Z apps/web lint:   > 103 │       account.status !== "connected" ||
+quality	Run pnpm lint	2026-11-05T00:23:37.5996902Z apps/web lint:         │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.5997772Z apps/web lint:     104 │       account.credentialId === null ||
+quality	Run pnpm lint	2026-11-05T00:23:37.5998893Z apps/web lint:     105 │       account.credentialWorkspaceId !== evidence.workspaceId ||
+quality	Run pnpm lint	2026-11-05T00:23:37.5999643Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6000801Z apps/web lint:   i An optional chain is shorter, and it avoids repeating the same expression in each check.
+quality	Run pnpm lint	2026-11-05T00:23:37.6001682Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6002263Z apps/web lint:   i Unsafe fix: Change to an optional chain.
+quality	Run pnpm lint	2026-11-05T00:23:37.6002910Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6003435Z apps/web lint:     100 100 │         );
+quality	Run pnpm lint	2026-11-05T00:23:37.6004048Z apps/web lint:     101 101 │       if (
+quality	Run pnpm lint	2026-11-05T00:23:37.6005138Z apps/web lint:     102     │ - ······!account·||
+quality	Run pnpm lint	2026-11-05T00:23:37.6006059Z apps/web lint:     103     │ - ······account.status·!==·"connected"·||
+quality	Run pnpm lint	2026-11-05T00:23:37.6007071Z apps/web lint:         102 │ + ······account?.status·!==·"connected"·||
+quality	Run pnpm lint	2026-11-05T00:23:37.6008041Z apps/web lint:     104 103 │         account.credentialId === null ||
+quality	Run pnpm lint	2026-11-05T00:23:37.6009217Z apps/web lint:     105 104 │         account.credentialWorkspaceId !== evidence.workspaceId ||
+quality	Run pnpm lint	2026-11-05T00:23:37.6009997Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6010749Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6012214Z apps/web lint: src/modules/publishing/infrastructure/capacity-evidence.ts:152:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6013350Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6013849Z apps/web lint:   ! Change to an optional chain.
+quality	Run pnpm lint	2026-11-05T00:23:37.6014382Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6014976Z apps/web lint:     150 │       .limit(1);
+quality	Run pnpm lint	2026-11-05T00:23:37.6015613Z apps/web lint:     151 │     if (
+quality	Run pnpm lint	2026-11-05T00:23:37.6016261Z apps/web lint:   > 152 │       !flow ||
+quality	Run pnpm lint	2026-11-05T00:23:37.6016968Z apps/web lint:         │       ^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6017759Z apps/web lint:   > 153 │       flow.status !== "abandoned" ||
+quality	Run pnpm lint	2026-11-05T00:23:37.6018663Z apps/web lint:         │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6019679Z apps/web lint:     154 │       flow.reservationKey !== evidence.connectionId
+quality	Run pnpm lint	2026-11-05T00:23:37.6020865Z apps/web lint:     155 │     )
+quality	Run pnpm lint	2026-11-05T00:23:37.6021324Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6022269Z apps/web lint:   i An optional chain is shorter, and it avoids repeating the same expression in each check.
+quality	Run pnpm lint	2026-11-05T00:23:37.6023142Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6023724Z apps/web lint:   i Unsafe fix: Change to an optional chain.
+quality	Run pnpm lint	2026-11-05T00:23:37.6024303Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6024877Z apps/web lint:     150 150 │         .limit(1);
+quality	Run pnpm lint	2026-11-05T00:23:37.6025524Z apps/web lint:     151 151 │       if (
+quality	Run pnpm lint	2026-11-05T00:23:37.6026249Z apps/web lint:     152     │ - ······!flow·||
+quality	Run pnpm lint	2026-11-05T00:23:37.6027401Z apps/web lint:     153     │ - ······flow.status·!==·"abandoned"·||
+quality	Run pnpm lint	2026-11-05T00:23:37.6028389Z apps/web lint:         152 │ + ······flow?.status·!==·"abandoned"·||
+quality	Run pnpm lint	2026-11-05T00:23:37.6029459Z apps/web lint:     154 153 │         flow.reservationKey !== evidence.connectionId
+quality	Run pnpm lint	2026-11-05T00:23:37.6030304Z apps/web lint:     155 154 │       )
+quality	Run pnpm lint	2026-11-05T00:23:37.6030980Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6031336Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6032764Z apps/web lint: src/modules/publishing/infrastructure/capacity-evidence.ts:190:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6033855Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6034348Z apps/web lint:   ! Change to an optional chain.
+quality	Run pnpm lint	2026-11-05T00:23:37.6034869Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6035348Z apps/web lint:     188 │     )
+quality	Run pnpm lint	2026-11-05T00:23:37.6035922Z apps/web lint:     189 │     .limit(1);
+quality	Run pnpm lint	2026-11-05T00:23:37.6036800Z apps/web lint:   > 190 │   if (!account || account.status !== "disabled")
+quality	Run pnpm lint	2026-11-05T00:23:37.6037779Z apps/web lint:         │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6038624Z apps/web lint:     191 │     throw new PublishingError(
+quality	Run pnpm lint	2026-11-05T00:23:37.6039349Z apps/web lint:     192 │       "FORBIDDEN",
+quality	Run pnpm lint	2026-11-05T00:23:37.6039840Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6041059Z apps/web lint:   i An optional chain is shorter, and it avoids repeating the same expression in each check.
+quality	Run pnpm lint	2026-11-05T00:23:37.6041911Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6042540Z apps/web lint:   i Unsafe fix: Change to an optional chain.
+quality	Run pnpm lint	2026-11-05T00:23:37.6043130Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6043692Z apps/web lint:     188 188 │       )
+quality	Run pnpm lint	2026-11-05T00:23:37.6044356Z apps/web lint:     189 189 │       .limit(1);
+quality	Run pnpm lint	2026-11-05T00:23:37.6045332Z apps/web lint:     190     │ - ··if·(!account·||·account.status·!==·"disabled")
+quality	Run pnpm lint	2026-11-05T00:23:37.6046375Z apps/web lint:         190 │ + ··if·(account?.status·!==·"disabled")
+quality	Run pnpm lint	2026-11-05T00:23:37.6047534Z apps/web lint:     191 191 │       throw new PublishingError(
+quality	Run pnpm lint	2026-11-05T00:23:37.6048353Z apps/web lint:     192 192 │         "FORBIDDEN",
+quality	Run pnpm lint	2026-11-05T00:23:37.6048872Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6049218Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6064783Z apps/web lint: src/modules/publishing/infrastructure/pglite.test.ts:177:19 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6065877Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6066429Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6066980Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6067518Z apps/web lint:     175 │     );
+quality	Run pnpm lint	2026-11-05T00:23:37.6068095Z apps/web lint:     176 │     expect(
+quality	Run pnpm lint	2026-11-05T00:23:37.6069019Z apps/web lint:   > 177 │       Buffer.from(raw.rows[0]!.sealed_payload).includes(
+quality	Run pnpm lint	2026-11-05T00:23:37.6069951Z apps/web lint:         │                   ^^^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6073373Z apps/web lint:     178 │         Buffer.from(payload.accessToken),
+quality	Run pnpm lint	2026-11-05T00:23:37.6074195Z apps/web lint:     179 │       ),
+quality	Run pnpm lint	2026-11-05T00:23:37.6074677Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6076388Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6077822Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6079073Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6080158Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6081794Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.6083047Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6083584Z apps/web lint:     175 175 │       );
+quality	Run pnpm lint	2026-11-05T00:23:37.6084197Z apps/web lint:     176 176 │       expect(
+quality	Run pnpm lint	2026-11-05T00:23:37.6085251Z apps/web lint:     177     │ - ······Buffer.from(raw.rows[0]!.sealed_payload).includes(
+quality	Run pnpm lint	2026-11-05T00:23:37.6088042Z apps/web lint:         177 │ + ······Buffer.from(raw.rows[0]?.sealed_payload).includes(
+quality	Run pnpm lint	2026-11-05T00:23:37.6089157Z apps/web lint:     178 178 │           Buffer.from(payload.accessToken),
+quality	Run pnpm lint	2026-11-05T00:23:37.6089947Z apps/web lint:     179 179 │         ),
+quality	Run pnpm lint	2026-11-05T00:23:37.6091051Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6091435Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6092717Z apps/web lint: src/modules/publishing/infrastructure/pglite.test.ts:276:58 lint/style/noNonNullAssertion ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6093693Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6094210Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6094750Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6095607Z apps/web lint:     274 │     const missingKeyVault = createDurableCredentialVault(
+quality	Run pnpm lint	2026-11-05T00:23:37.6096445Z apps/web lint:     275 │       {
+quality	Run pnpm lint	2026-11-05T00:23:37.6097498Z apps/web lint:   > 276 │         getKey: async (id: string) => (id === "key-v2" ? keys.get(id)! : null),
+quality	Run pnpm lint	2026-11-05T00:23:37.6098730Z apps/web lint:         │                                                          ^^^^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6099496Z apps/web lint:     277 │       },
+quality	Run pnpm lint	2026-11-05T00:23:37.6100052Z apps/web lint:     278 │       {
+quality	Run pnpm lint	2026-11-05T00:23:37.6100694Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6102387Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6103887Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6105127Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6106184Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6106532Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6107853Z apps/web lint: src/modules/publishing/infrastructure/pglite.test.ts:435:16 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6109210Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6109722Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6110284Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6111286Z apps/web lint:     433 │     expect(
+quality	Run pnpm lint	2026-11-05T00:23:37.6112103Z apps/web lint:     434 │       await repo.markJobEffectStarted({
+quality	Run pnpm lint	2026-11-05T00:23:37.6112951Z apps/web lint:   > 435 │         jobId: claimed!.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6113678Z apps/web lint:         │                ^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6114431Z apps/web lint:     436 │         fence: claimed!.fence,
+quality	Run pnpm lint	2026-11-05T00:23:37.6115109Z apps/web lint:     437 │         now,
+quality	Run pnpm lint	2026-11-05T00:23:37.6115568Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6117237Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6118652Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6119891Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6121216Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6122704Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.6123968Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6124506Z apps/web lint:     433 433 │       expect(
+quality	Run pnpm lint	2026-11-05T00:23:37.6125360Z apps/web lint:     434 434 │         await repo.markJobEffectStarted({
+quality	Run pnpm lint	2026-11-05T00:23:37.6126307Z apps/web lint:     435     │ - ········jobId:·claimed!.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6127160Z apps/web lint:         435 │ + ········jobId:·claimed?.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6128002Z apps/web lint:     436 436 │           fence: claimed!.fence,
+quality	Run pnpm lint	2026-11-05T00:23:37.6128733Z apps/web lint:     437 437 │           now,
+quality	Run pnpm lint	2026-11-05T00:23:37.6129239Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6129585Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6131626Z apps/web lint: src/modules/publishing/infrastructure/pglite.test.ts:436:16 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6132654Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6133161Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6133691Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6134412Z apps/web lint:     434 │       await repo.markJobEffectStarted({
+quality	Run pnpm lint	2026-11-05T00:23:37.6135248Z apps/web lint:     435 │         jobId: claimed!.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6136024Z apps/web lint:   > 436 │         fence: claimed!.fence,
+quality	Run pnpm lint	2026-11-05T00:23:37.6136752Z apps/web lint:         │                ^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6137389Z apps/web lint:     437 │         now,
+quality	Run pnpm lint	2026-11-05T00:23:37.6137970Z apps/web lint:     438 │       }),
+quality	Run pnpm lint	2026-11-05T00:23:37.6138413Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6140090Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6141722Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6142947Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6144022Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6145475Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.6146728Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6147472Z apps/web lint:     434 434 │         await repo.markJobEffectStarted({
+quality	Run pnpm lint	2026-11-05T00:23:37.6148376Z apps/web lint:     435 435 │           jobId: claimed!.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6149251Z apps/web lint:     436     │ - ········fence:·claimed!.fence,
+quality	Run pnpm lint	2026-11-05T00:23:37.6150134Z apps/web lint:         436 │ + ········fence:·claimed?.fence,
+quality	Run pnpm lint	2026-11-05T00:23:37.6152009Z apps/web lint:     437 437 │           now,
+quality	Run pnpm lint	2026-11-05T00:23:37.6152661Z apps/web lint:     438 438 │         }),
+quality	Run pnpm lint	2026-11-05T00:23:37.6153157Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6153506Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6154815Z apps/web lint: src/modules/publishing/infrastructure/pglite.test.ts:443:16 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6155829Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6156350Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6156881Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6157389Z apps/web lint:     441 │     expect(
+quality	Run pnpm lint	2026-11-05T00:23:37.6158082Z apps/web lint:     442 │       await repo.claimJob({
+quality	Run pnpm lint	2026-11-05T00:23:37.6158837Z apps/web lint:   > 443 │         jobId: claimed!.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6159549Z apps/web lint:         │                ^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6160240Z apps/web lint:     444 │         now: expired,
+quality	Run pnpm lint	2026-11-05T00:23:37.6161438Z apps/web lint:     445 │         leaseUntil: new Date("2026-10-25T00:03:00Z"),
+quality	Run pnpm lint	2026-11-05T00:23:37.6162123Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6163817Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6165244Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6166485Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6167570Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6169041Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.6170301Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6171025Z apps/web lint:     441 441 │       expect(
+quality	Run pnpm lint	2026-11-05T00:23:37.6171789Z apps/web lint:     442 442 │         await repo.claimJob({
+quality	Run pnpm lint	2026-11-05T00:23:37.6172653Z apps/web lint:     443     │ - ········jobId:·claimed!.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6173497Z apps/web lint:         443 │ + ········jobId:·claimed?.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6174607Z apps/web lint:     444 444 │           now: expired,
+quality	Run pnpm lint	2026-11-05T00:23:37.6175587Z apps/web lint:     445 445 │           leaseUntil: new Date("2026-10-25T00:03:00Z"),
+quality	Run pnpm lint	2026-11-05T00:23:37.6176269Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6176624Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6177933Z apps/web lint: src/modules/publishing/infrastructure/pglite.test.ts:450:8 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6178937Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6179441Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6179967Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6181159Z apps/web lint:     448 │     const persisted = await db.query<{ status: string; reason: string }>(
+quality	Run pnpm lint	2026-11-05T00:23:37.6182436Z apps/web lint:     449 │       "SELECT status,reason FROM publishing_jobs WHERE id=$1",
+quality	Run pnpm lint	2026-11-05T00:23:37.6183346Z apps/web lint:   > 450 │       [claimed!.id],
+quality	Run pnpm lint	2026-11-05T00:23:37.6184019Z apps/web lint:         │        ^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6184612Z apps/web lint:     451 │     );
+quality	Run pnpm lint	2026-11-05T00:23:37.6185369Z apps/web lint:     452 │     expect(persisted.rows).toEqual([
+quality	Run pnpm lint	2026-11-05T00:23:37.6185966Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6187638Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6189045Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6190275Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6191534Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6193006Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.6194574Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6195608Z apps/web lint:     448 448 │       const persisted = await db.query<{ status: string; reason: string }>(
+quality	Run pnpm lint	2026-11-05T00:23:37.6196960Z apps/web lint:     449 449 │         "SELECT status,reason FROM publishing_jobs WHERE id=$1",
+quality	Run pnpm lint	2026-11-05T00:23:37.6197934Z apps/web lint:     450     │ - ······[claimed!.id],
+quality	Run pnpm lint	2026-11-05T00:23:37.6198685Z apps/web lint:         450 │ + ······[claimed?.id],
+quality	Run pnpm lint	2026-11-05T00:23:37.6199337Z apps/web lint:     451 451 │       );
+quality	Run pnpm lint	2026-11-05T00:23:37.6200146Z apps/web lint:     452 452 │       expect(persisted.rows).toEqual([
+quality	Run pnpm lint	2026-11-05T00:23:37.6200976Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6201345Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6202777Z apps/web lint: src/modules/publishing/infrastructure/pglite.test.ts:456:14 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6203790Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6204298Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6204832Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6205340Z apps/web lint:     454 │     ]);
+quality	Run pnpm lint	2026-11-05T00:23:37.6206110Z apps/web lint:     455 │     await repo.recordStaleEvidence({
+quality	Run pnpm lint	2026-11-05T00:23:37.6206920Z apps/web lint:   > 456 │       jobId: claimed!.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6207630Z apps/web lint:         │              ^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6208365Z apps/web lint:     457 │       fence: claimed!.fence,
+quality	Run pnpm lint	2026-11-05T00:23:37.6209306Z apps/web lint:     458 │       evidenceDigest: "provider-evidence-sha256",
+quality	Run pnpm lint	2026-11-05T00:23:37.6209973Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6213874Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6215327Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6216585Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6217674Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6219141Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.6220894Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6221481Z apps/web lint:     454 454 │       ]);
+quality	Run pnpm lint	2026-11-05T00:23:37.6222310Z apps/web lint:     455 455 │       await repo.recordStaleEvidence({
+quality	Run pnpm lint	2026-11-05T00:23:37.6223235Z apps/web lint:     456     │ - ······jobId:·claimed!.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6224057Z apps/web lint:         456 │ + ······jobId:·claimed?.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6224873Z apps/web lint:     457 457 │         fence: claimed!.fence,
+quality	Run pnpm lint	2026-11-05T00:23:37.6225885Z apps/web lint:     458 458 │         evidenceDigest: "provider-evidence-sha256",
+quality	Run pnpm lint	2026-11-05T00:23:37.6226572Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6226920Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6228235Z apps/web lint: src/modules/publishing/infrastructure/pglite.test.ts:457:14 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6229254Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6229778Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6230311Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6231473Z apps/web lint:     455 │     await repo.recordStaleEvidence({
+quality	Run pnpm lint	2026-11-05T00:23:37.6232292Z apps/web lint:     456 │       jobId: claimed!.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6233057Z apps/web lint:   > 457 │       fence: claimed!.fence,
+quality	Run pnpm lint	2026-11-05T00:23:37.6233769Z apps/web lint:         │              ^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6234662Z apps/web lint:     458 │       evidenceDigest: "provider-evidence-sha256",
+quality	Run pnpm lint	2026-11-05T00:23:37.6235918Z apps/web lint:     459 │       redactedEvidence: { phase: "status_lookup", outcome: "processing" },
+quality	Run pnpm lint	2026-11-05T00:23:37.6236720Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6238397Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6240020Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6241479Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6242569Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6244049Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.6245304Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6246037Z apps/web lint:     455 455 │       await repo.recordStaleEvidence({
+quality	Run pnpm lint	2026-11-05T00:23:37.6246908Z apps/web lint:     456 456 │         jobId: claimed!.id,
+quality	Run pnpm lint	2026-11-05T00:23:37.6247754Z apps/web lint:     457     │ - ······fence:·claimed!.fence,
+quality	Run pnpm lint	2026-11-05T00:23:37.6248622Z apps/web lint:         457 │ + ······fence:·claimed?.fence,
+quality	Run pnpm lint	2026-11-05T00:23:37.6249617Z apps/web lint:     458 458 │         evidenceDigest: "provider-evidence-sha256",
+quality	Run pnpm lint	2026-11-05T00:23:37.6251269Z apps/web lint:     459 459 │         redactedEvidence: { phase: "status_lookup", outcome: "processing" },
+quality	Run pnpm lint	2026-11-05T00:23:37.6252106Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6252456Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6253773Z apps/web lint: src/modules/publishing/infrastructure/pglite.test.ts:463:8 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6254774Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6255283Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6255818Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6256735Z apps/web lint:     461 │     const evidence = await db.query<{ redacted_evidence: unknown }>(
+quality	Run pnpm lint	2026-11-05T00:23:37.6258131Z apps/web lint:     462 │       "SELECT redacted_evidence FROM publishing_evidence_inbox WHERE job_id=$1",
+quality	Run pnpm lint	2026-11-05T00:23:37.6259149Z apps/web lint:   > 463 │       [claimed!.id],
+quality	Run pnpm lint	2026-11-05T00:23:37.6259804Z apps/web lint:         │        ^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6260552Z apps/web lint:     464 │     );
+quality	Run pnpm lint	2026-11-05T00:23:37.6261306Z apps/web lint:     465 │     expect(evidence.rows).toEqual([
+quality	Run pnpm lint	2026-11-05T00:23:37.6262120Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6263801Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6265232Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6266476Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6267555Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6269012Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.6270272Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6271626Z apps/web lint:     461 461 │       const evidence = await db.query<{ redacted_evidence: unknown }>(
+quality	Run pnpm lint	2026-11-05T00:23:37.6273128Z apps/web lint:     462 462 │         "SELECT redacted_evidence FROM publishing_evidence_inbox WHERE job_id=$1",
+quality	Run pnpm lint	2026-11-05T00:23:37.6274227Z apps/web lint:     463     │ - ······[claimed!.id],
+quality	Run pnpm lint	2026-11-05T00:23:37.6274976Z apps/web lint:         463 │ + ······[claimed?.id],
+quality	Run pnpm lint	2026-11-05T00:23:37.6275623Z apps/web lint:     464 464 │       );
+quality	Run pnpm lint	2026-11-05T00:23:37.6276426Z apps/web lint:     465 465 │       expect(evidence.rows).toEqual([
+quality	Run pnpm lint	2026-11-05T00:23:37.6277032Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6277376Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6278733Z apps/web lint: src/modules/publishing/infrastructure/providers/providers.test.ts:407:23 lint/style/noNonNullAssertion ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6279770Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6280272Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6280971Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6281732Z apps/web lint:     405 │       requiredDisclosures: ["synthetic_media"],
+quality	Run pnpm lint	2026-11-05T00:23:37.6282487Z apps/web lint:     406 │     });
+quality	Run pnpm lint	2026-11-05T00:23:37.6283691Z apps/web lint:   > 407 │     expect(JSON.parse(tiktokBodies[0]!).post_info.is_aigc).toBe(true);
+quality	Run pnpm lint	2026-11-05T00:23:37.6284762Z apps/web lint:         │                       ^^^^^^^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6285384Z apps/web lint:     408 │ 
+quality	Run pnpm lint	2026-11-05T00:23:37.6286019Z apps/web lint:     409 │     let youtubeBody = "";
+quality	Run pnpm lint	2026-11-05T00:23:37.6286568Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6288250Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6289640Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6291212Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6292301Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6292649Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6294031Z apps/web lint: src/modules/publishing/infrastructure/providers/providers.test.ts:482:16 lint/style/noNonNullAssertion ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6295104Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6295604Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6296137Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6297147Z apps/web lint:     480 │       tiktokUploadChunk(createProviderTransport(fetcher as typeof fetch), {
+quality	Run pnpm lint	2026-11-05T00:23:37.6298643Z apps/web lint:     481 │         uploadUrl: "https://upload.us.tiktokapis.com/video/upload?token=opaque",
+quality	Run pnpm lint	2026-11-05T00:23:37.6299709Z apps/web lint:   > 482 │         chunk: chunks[1]!,
+quality	Run pnpm lint	2026-11-05T00:23:37.6300615Z apps/web lint:         │                ^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6301519Z apps/web lint:     483 │         bytes: new Uint8Array(chunks[1]!.length),
+quality	Run pnpm lint	2026-11-05T00:23:37.6302274Z apps/web lint:     484 │       }),
+quality	Run pnpm lint	2026-11-05T00:23:37.6302802Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6304483Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6306157Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6307393Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6308472Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6308814Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6310265Z apps/web lint: src/modules/publishing/infrastructure/providers/providers.test.ts:483:31 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6311617Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6312120Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6312654Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6313702Z apps/web lint:     481 │         uploadUrl: "https://upload.us.tiktokapis.com/video/upload?token=opaque",
+quality	Run pnpm lint	2026-11-05T00:23:37.6314748Z apps/web lint:     482 │         chunk: chunks[1]!,
+quality	Run pnpm lint	2026-11-05T00:23:37.6315650Z apps/web lint:   > 483 │         bytes: new Uint8Array(chunks[1]!.length),
+quality	Run pnpm lint	2026-11-05T00:23:37.6316575Z apps/web lint:         │                               ^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6317270Z apps/web lint:     484 │       }),
+quality	Run pnpm lint	2026-11-05T00:23:37.6318119Z apps/web lint:     485 │     ).resolves.toMatchObject({ complete: false });
+quality	Run pnpm lint	2026-11-05T00:23:37.6318780Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6320693Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6322122Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6323351Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6324436Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6325895Z apps/web lint:   i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+quality	Run pnpm lint	2026-11-05T00:23:37.6327340Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6328444Z apps/web lint:     481 481 │           uploadUrl: "https://upload.us.tiktokapis.com/video/upload?token=opaque",
+quality	Run pnpm lint	2026-11-05T00:23:37.6329570Z apps/web lint:     482 482 │           chunk: chunks[1]!,
+quality	Run pnpm lint	2026-11-05T00:23:37.6330765Z apps/web lint:     483     │ - ········bytes:·new·Uint8Array(chunks[1]!.length),
+quality	Run pnpm lint	2026-11-05T00:23:37.6331875Z apps/web lint:         483 │ + ········bytes:·new·Uint8Array(chunks[1]?.length),
+quality	Run pnpm lint	2026-11-05T00:23:37.6332672Z apps/web lint:     484 484 │         }),
+quality	Run pnpm lint	2026-11-05T00:23:37.6333600Z apps/web lint:     485 485 │       ).resolves.toMatchObject({ complete: false });
+quality	Run pnpm lint	2026-11-05T00:23:37.6334277Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6334635Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6335912Z apps/web lint: src/modules/publishing/infrastructure/providers/tiktok.ts:76:29 lint/style/noNonNullAssertion ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6336902Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6337426Z apps/web lint:   ! Forbidden non-null assertion.
+quality	Run pnpm lint	2026-11-05T00:23:37.6337970Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6338614Z apps/web lint:     74 │         input.mode !== "direct" ||
+quality	Run pnpm lint	2026-11-05T00:23:37.6339493Z apps/web lint:     75 │         !disclosureFields[disclosure] ||
+quality	Run pnpm lint	2026-11-05T00:23:37.6340914Z apps/web lint:   > 76 │         input.disclosures?.[disclosureFields[disclosure]!] === undefined,
+quality	Run pnpm lint	2026-11-05T00:23:37.6342074Z apps/web lint:        │                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6342763Z apps/web lint:     77 │     )
+quality	Run pnpm lint	2026-11-05T00:23:37.6343261Z apps/web lint:     78 │   )
+quality	Run pnpm lint	2026-11-05T00:23:37.6343676Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6345353Z apps/web lint:   i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+quality	Run pnpm lint	2026-11-05T00:23:37.6346775Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6348006Z apps/web lint:   i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6349316Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6349664Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6351160Z apps/web lint: src/modules/publishing/infrastructure/repository.ts:504:7 lint/complexity/useMathMinMax  FIXABLE  ━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6352162Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6353095Z apps/web lint:   ! This ternary is selecting the smaller of the same two operands, which can be simplified.
+quality	Run pnpm lint	2026-11-05T00:23:37.6353951Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6354825Z apps/web lint:     502 │     const maxWatermark = head ? head.nextSequence : BigInt(1);
+quality	Run pnpm lint	2026-11-05T00:23:37.6355757Z apps/web lint:     503 │     const safeBefore =
+quality	Run pnpm lint	2026-11-05T00:23:37.6356954Z apps/web lint:   > 504 │       input.beforeSequence > maxWatermark ? maxWatermark : input.beforeSequence;
+quality	Run pnpm lint	2026-11-05T00:23:37.6358271Z apps/web lint:         │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+quality	Run pnpm lint	2026-11-05T00:23:37.6359293Z apps/web lint:     505 │     await this.tx
+quality	Run pnpm lint	2026-11-05T00:23:37.6360099Z apps/web lint:     506 │       .delete(publishingFeedEvents)
+quality	Run pnpm lint	2026-11-05T00:23:37.6360923Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6361924Z apps/web lint:   i Dedicated min/max functions like Math.min() are clearer and more concise for this purpose.
+quality	Run pnpm lint	2026-11-05T00:23:37.6362808Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6363352Z apps/web lint:   i Unsafe fix: Use Math.min() instead.
+quality	Run pnpm lint	2026-11-05T00:23:37.6363909Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6364817Z apps/web lint:     502 502 │       const maxWatermark = head ? head.nextSequence : BigInt(1);
+quality	Run pnpm lint	2026-11-05T00:23:37.6365791Z apps/web lint:     503 503 │       const safeBefore =
+quality	Run pnpm lint	2026-11-05T00:23:37.6367114Z apps/web lint:     504     │ - ······input.beforeSequence·>·maxWatermark·?·maxWatermark·:·input.beforeSequence;
+quality	Run pnpm lint	2026-11-05T00:23:37.6368491Z apps/web lint:         504 │ + ······Math.min(input.beforeSequence·,·maxWatermark);
+quality	Run pnpm lint	2026-11-05T00:23:37.6369404Z apps/web lint:     505 505 │       await this.tx
+quality	Run pnpm lint	2026-11-05T00:23:37.6370271Z apps/web lint:     506 506 │         .delete(publishingFeedEvents)
+quality	Run pnpm lint	2026-11-05T00:23:37.6371053Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6371401Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6372510Z apps/web lint: check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+quality	Run pnpm lint	2026-11-05T00:23:37.6373293Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6373991Z apps/web lint:   × Some errors were emitted while running checks.
+quality	Run pnpm lint	2026-11-05T00:23:37.6374604Z apps/web lint:   
+quality	Run pnpm lint	2026-11-05T00:23:37.6374958Z apps/web lint: 
+quality	Run pnpm lint	2026-11-05T00:23:37.6375888Z apps/web lint: The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+quality	Run pnpm lint	2026-11-05T00:23:37.6376867Z apps/web lint: Diagnostics not shown: 837.
+quality	Run pnpm lint	2026-11-05T00:23:37.6377577Z apps/web lint: Checked 1006 files in 5s. No fixes applied.
+quality	Run pnpm lint	2026-11-05T00:23:37.6378183Z apps/web lint: Found 1 error.
+quality	Run pnpm lint	2026-11-05T00:23:37.6378705Z apps/web lint: Found 820 warnings.
+quality	Run pnpm lint	2026-11-05T00:23:37.6379220Z apps/web lint: Found 36 infos.
+quality	Run pnpm lint	2026-11-05T00:23:37.6380060Z Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+quality	Run pnpm lint	2026-11-05T00:23:37.6380644Z 
+quality	Run pnpm lint	2026-11-05T00:23:37.6381212Z   × "pnpm recursive run" failed in /home/runner/work/fastlane-proj/fastlane-
+quality	Run pnpm lint	2026-11-05T00:23:37.6381943Z   │ proj/apps/web
+quality	Run pnpm lint	2026-11-05T00:23:37.6382165Z 
+quality	Run pnpm lint	2026-11-05T00:23:37.6382462Z [ELIFECYCLE] Command failed with exit code 1.
+quality	Run pnpm lint	2026-11-05T00:23:37.6383004Z apps/web lint: Failed
+quality	Run pnpm lint	2026-11-05T00:23:37.6383516Z [ELIFECYCLE] Command failed with exit code 1.
+quality	Run pnpm lint	2026-11-05T00:23:37.6396685Z ##[error]Process completed with exit code 1.

@@ -1,0 +1,15 @@
+{
+  "posts": 233,
+  "resultBytes": 1282,
+  "stats": {
+    "sourceId": "df03f017-8d5d-58e2-aa64-50a708665e0b",
+    "name": "x-posts-complete-v1.jsonl",
+    "imported": 233,
+    "eligible": 233,
+    "indexed": 233,
+    "indexingModel": "fixture/embed",
+    "callsUsed": 4,
+    "callLimit": 25,
+    "sourceRef": "git:source-commit:corpus.jsonl"
+  }
+}

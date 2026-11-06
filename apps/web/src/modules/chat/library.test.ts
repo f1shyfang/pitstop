@@ -10,6 +10,10 @@ describe("library chat history", () => {
     ).toContain("cloud");
     expect(libraryQuestion("Summarize all 233 posts")).not.toBeNull();
     expect(libraryQuestion("Write an ad")).toBeNull();
+    expect(libraryQuestion("Write an X post about small launches")).toBe(
+      "Find reference X posts for: Write an X post about small launches",
+    );
+    expect(libraryQuestion("Draft a tweet for founders")).not.toBeNull();
   });
   it("redacts historical library answers if current membership or sources are unavailable", async () => {
     const read = vi.fn().mockRejectedValue(new Error("revoked"));

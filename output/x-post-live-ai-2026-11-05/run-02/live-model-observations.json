@@ -1,0 +1,17 @@
+[
+  {
+    "operation": "generate",
+    "status": "response",
+    "observation": {
+      "modelId": "gpt-6-luna",
+      "servedModelId": "gpt-6-luna",
+      "responseId": "resp_084a18683dca5197006aec6496cb1487d19809f90376bef54a",
+      "inputTokens": 1221,
+      "outputTokens": 601
+    }
+  },
+  {
+    "operation": "validate",
+    "status": "provider_unknown"
+  }
+]

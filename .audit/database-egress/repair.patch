@@ -1,0 +1,573 @@
+diff --git a/apps/web/src/app/api/chats/[id]/route.ts b/apps/web/src/app/api/chats/[id]/route.ts
+index 98dd6ab9..60b644be 100644
+--- a/apps/web/src/app/api/chats/[id]/route.ts
++++ b/apps/web/src/app/api/chats/[id]/route.ts
+@@ -15,3 +15,4 @@ export async function GET(
+ ) {
+   return handle(request, (await context.params).id);
+ }
++export const HEAD = GET;
+diff --git a/apps/web/src/components/fastlane/chat-client.ts b/apps/web/src/components/fastlane/chat-client.ts
+index 51af82d9..afb4de5e 100644
+--- a/apps/web/src/components/fastlane/chat-client.ts
++++ b/apps/web/src/components/fastlane/chat-client.ts
+@@ -24,6 +24,23 @@ export const loadChat = (id: string, workspace: string) =>
+   chatFetch<SavedChat>(
+     `/api/chats/${encodeURIComponent(id)}?workspace=${encodeURIComponent(workspace)}`,
+   );
++export async function chatChanged(
++  id: string,
++  workspace: string,
++  version: number,
++  busy: boolean,
++) {
++  const response = await fetch(
++    `/api/chats/${encodeURIComponent(id)}?workspace=${encodeURIComponent(workspace)}`,
++    { method: "HEAD", cache: "no-store" },
++  );
++  if (!response.ok) throw new Error("Chat status is temporarily unavailable.");
++  return (
++    response.headers.get("X-Chat-Library") === "true" ||
++    response.headers.get("X-Chat-Version") !== String(version) ||
++    response.headers.get("X-Chat-Busy") !== String(busy)
++  );
++}
+ export const listChats = (workspace: string) =>
+   chatFetch<ChatSummary[]>(
+     `/api/chats?workspace=${encodeURIComponent(workspace)}`,
+diff --git a/apps/web/src/components/fastlane/chat-library.test.tsx b/apps/web/src/components/fastlane/chat-library.test.tsx
+index 8f832cb9..110760c9 100644
+--- a/apps/web/src/components/fastlane/chat-library.test.tsx
++++ b/apps/web/src/components/fastlane/chat-library.test.tsx
+@@ -40,6 +40,113 @@ afterEach(() => {
+   vi.unstubAllGlobals();
+ });
+ describe("main Relay library stream", () => {
++  it("polls status for unchanged plain chats and reloads history when another device saves", async () => {
++    Element.prototype.scrollIntoView = vi.fn();
++    let saved: SavedChat = {
++      id: crypto.randomUUID(),
++      title: "Plain chat",
++      updatedAt: Date.now(),
++      version: 1,
++      busy: false,
++      messages: [
++        {
++          id: "first",
++          role: "assistant",
++          parts: [{ type: "text", text: "Original saved response" }],
++        },
++      ],
++    };
++    const get = vi.fn(async () => saved);
++    const status = vi.fn(async () => ({
++      version: saved.version,
++      busy: saved.busy,
++    }));
++    const history = createHistoryHandler({
++      user: async () => "owner",
++      repository: () => ({ get, status }) as unknown as ChatRepository,
++    });
++    vi.stubGlobal(
++      "fetch",
++      vi.fn(async (input: string, options?: RequestInit) =>
++        history(new Request(`https://app.test${input}`, options), saved.id),
++      ),
++    );
++    render(<ChatThread id={saved.id} workspace="harbourhack" />);
++    await screen.findByText("Original saved response");
++    window.dispatchEvent(new Event("focus"));
++    await waitFor(() => expect(status).toHaveBeenCalledTimes(1));
++    expect(get).toHaveBeenCalledTimes(1);
++    saved = {
++      ...saved,
++      version: 2,
++      messages: [
++        {
++          id: "second",
++          role: "assistant",
++          parts: [{ type: "text", text: "Response saved on another device" }],
++        },
++      ],
++    };
++    window.dispatchEvent(new Event("focus"));
++    await screen.findByText("Response saved on another device");
++    expect(get).toHaveBeenCalledTimes(2);
++  });
++  it("recovers initially redacted library history without a chat version change", async () => {
++    Element.prototype.scrollIntoView = vi.fn();
++    const reply: LibraryReply = {
++      workspaceId: crypto.randomUUID(),
++      workspaceName: "Library",
++      answer: {
++        status: "answered",
++        statements: [{ text: "Library access recovered", sourceIds: [] }],
++        sources: [],
++        model: "fixture",
++        promptVersion: "v1",
++        usage: null,
++      },
++    };
++    const saved: SavedChat = {
++      id: crypto.randomUUID(),
++      title: "Library",
++      version: 1,
++      updatedAt: Date.now(),
++      busy: false,
++      messages: [
++        {
++          id: "answer",
++          role: "assistant",
++          parts: [{ type: "data-library", data: reply }],
++        },
++      ],
++    };
++    const read = vi
++      .fn()
++      .mockRejectedValueOnce(new Error("temporarily unavailable"))
++      .mockResolvedValue(reply);
++    const history = createHistoryHandler({
++      user: async () => "owner",
++      repository: () =>
++        ({
++          get: async () => saved,
++          status: async () => ({ version: 1, busy: false, hasLibrary: true }),
++        }) as unknown as ChatRepository,
++      library: { read } as never,
++    });
++    vi.stubGlobal(
++      "fetch",
++      vi.fn(async (input: string, options?: RequestInit) =>
++        history(new Request(`https://app.test${input}`, options), saved.id),
++      ),
++    );
++    render(<ChatThread id={saved.id} workspace="harbourhack" />);
++    await screen.findByText(
++      "This post library answer is no longer available. Its sources or your access have changed.",
++    );
++    window.dispatchEvent(new Event("focus"));
++    await screen.findByText("Library access recovered");
++    expect(read).toHaveBeenCalledTimes(2);
++    expect(saved.version).toBe(1);
++  });
+   it("selects the library, streams a cited message, saves references and rehydrates after reload", async () => {
+     Element.prototype.scrollIntoView = vi.fn();
+     let saved: SavedChat = {
+diff --git a/apps/web/src/components/fastlane/chat.tsx b/apps/web/src/components/fastlane/chat.tsx
+index ec28b237..f0e4e3d2 100644
+--- a/apps/web/src/components/fastlane/chat.tsx
++++ b/apps/web/src/components/fastlane/chat.tsx
+@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
+ import { libraryQuestion, libraryReply } from "@/modules/chat/library";
+ import type { ChatSummary, SavedChat } from "@/modules/chat/model";
+ import {
++  chatChanged,
+   chatUpdatedEvent,
+   createChat,
+   listChats,
+@@ -369,8 +370,20 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
+   lastError.current = error;
+   active.current = busy;
+   const refresh = useCallback(
+-    async (replace = true) => {
++    async (replace = true, checkVersion = false) => {
+       try {
++        if (
++          checkVersion &&
++          !(await chatChanged(
++            chat.id,
++            workspace,
++            version.current,
++            current.busy,
++          ))
++        ) {
++          setSyncError("");
++          return;
++        }
+         const saved = await loadChat(chat.id, workspace);
+         version.current = saved.version;
+         setCurrent(saved);
+@@ -382,13 +395,13 @@ function LiveChat({ workspace, chat }: { workspace: string; chat: SavedChat }) {
+         );
+       }
+     },
+-    [chat.id, workspace, setMessages],
++    [chat.id, workspace, setMessages, current.busy],
+   );
+   refreshRef.current = refresh;
+   useEffect(() => {
+     const sync = () => {
+       if (!active.current && document.visibilityState === "visible")
+-        void refresh(!lastError.current);
++        void refresh(!lastError.current, true);
+     };
+     const timer = window.setInterval(sync, current.busy ? 1000 : 10000);
+     window.addEventListener("focus", sync);
+diff --git a/apps/web/src/modules/chat/http.test.ts b/apps/web/src/modules/chat/http.test.ts
+index 0f1cbe8d..46896aa2 100644
+--- a/apps/web/src/modules/chat/http.test.ts
++++ b/apps/web/src/modules/chat/http.test.ts
+@@ -30,6 +30,34 @@ describe("chat history API", () => {
+     });
+     expect(response.headers.get("Cache-Control")).toBe("no-store");
+   });
++  it("returns scoped lightweight status without loading or hydrating history", async () => {
++    const status = vi.fn(async () => ({ version: 7, busy: false }));
++    const get = vi.fn();
++    const read = vi.fn();
++    const handle = createHistoryHandler({
++      user: async () => "owner",
++      repository: () => ({ status, get }) as unknown as ChatRepository,
++      library: { read } as never,
++    });
++    const id = randomUUID();
++    const response = await handle(
++      new Request(
++        "https://app.test/api/chats/" + id + "?workspace=harbourhack",
++        { method: "HEAD" },
++      ),
++      id,
++    );
++    expect(status).toHaveBeenCalledWith(
++      { userId: "owner", workspace: "harbourhack" },
++      id,
++    );
++    expect(response.status).toBe(200);
++    expect(response.headers.get("X-Chat-Version")).toBe("7");
++    expect(response.headers.get("X-Chat-Busy")).toBe("false");
++    expect(await response.text()).toBe("");
++    expect(get).not.toHaveBeenCalled();
++    expect(read).not.toHaveBeenCalled();
++  });
+   it("does not allow imported chats to choose another owner", async () => {
+     const create = vi.fn(async () => ({}));
+     const handle = createHistoryHandler({
+diff --git a/apps/web/src/modules/chat/http.ts b/apps/web/src/modules/chat/http.ts
+index b54d2992..2ed29aa2 100644
+--- a/apps/web/src/modules/chat/http.ts
++++ b/apps/web/src/modules/chat/http.ts
+@@ -89,6 +89,18 @@ export function createHistoryHandler(deps: {
+         throw new ChatError(400, "Invalid chat or workspace.");
+       const scope = { userId, workspace: workspace.data };
+       const repository = deps.repository();
++      if (request.method === "HEAD" && id) {
++        const status = await repository.status(scope, id);
++        if (!status) throw new ChatError(404, "Chat unavailable.");
++        return new Response(null, {
++          headers: {
++            "Cache-Control": "no-store",
++            "X-Chat-Version": String(status.version),
++            "X-Chat-Busy": String(status.busy),
++            "X-Chat-Library": String(status.hasLibrary),
++          },
++        });
++      }
+       const result = id
+         ? await repository.get(scope, id)
+         : await repository.list(scope);
+diff --git a/apps/web/src/modules/chat/repository.test.ts b/apps/web/src/modules/chat/repository.test.ts
+index d2f9e778..dc1d9412 100644
+--- a/apps/web/src/modules/chat/repository.test.ts
++++ b/apps/web/src/modules/chat/repository.test.ts
+@@ -61,6 +61,51 @@ describe("Postgres chat persistence", () => {
+       (await secondDevice.list(owner)).find((c) => c.id === chat.id)?.preview,
+     ).toBe("Hi");
+   });
++  it("checks versions and lease expiry without returning message content", async () => {
++    const chat = await create();
++    expect(await repository.status(owner, chat.id)).toEqual({
++      version: 0,
++      busy: false,
++      hasLibrary: false,
++    });
++    await repository.begin(owner, chat.id, 0, [message], randomUUID());
++    expect(await repository.status(owner, chat.id)).toEqual({
++      version: 1,
++      busy: true,
++      hasLibrary: false,
++    });
++    await pg.query(
++      "UPDATE chat_conversations SET active_until=now()-interval '1 second' WHERE id=$1",
++      [chat.id],
++    );
++    expect(await repository.status(owner, chat.id)).toEqual({
++      version: 1,
++      busy: false,
++      hasLibrary: false,
++    });
++    expect(
++      await repository.status({ ...owner, userId: "other" }, chat.id),
++    ).toBeUndefined();
++    expect(
++      await repository.status({ ...owner, workspace: "other" }, chat.id),
++    ).toBeUndefined();
++  });
++  it("detects persisted library references even when hydrated content would be redacted", async () => {
++    const saved = await repository.create(owner, {
++      id: randomUUID(),
++      title: "Library",
++      messages: [
++        {
++          id: "library",
++          role: "assistant",
++          parts: [{ type: "data-library", data: {} }],
++        },
++      ],
++    });
++    expect(await repository.status(owner, saved.id)).toMatchObject({
++      hasLibrary: true,
++    });
++  });
+   it("isolates users and workspaces even when a chat ID is known", async () => {
+     const chat = await create();
+     for (const scope of [
+diff --git a/apps/web/src/modules/chat/repository.ts b/apps/web/src/modules/chat/repository.ts
+index 969552ff..48395df5 100644
+--- a/apps/web/src/modules/chat/repository.ts
++++ b/apps/web/src/modules/chat/repository.ts
+@@ -26,6 +26,24 @@ const serialize = (row: Row): SavedChat => ({
+ });
+ export function createChatRepository(db: ChatDatabase) {
+   return {
++    async status(scope: ChatScope, id: string) {
++      const [row] = await db
++        .select({
++          version: conversations.version,
++          activeUntil: conversations.activeUntil,
++          hasLibrary: sql<boolean>`jsonb_path_exists(${conversations.messages}, '$[*].parts[*] ? (@.type == "data-library")')`,
++        })
++        .from(conversations)
++        .where(scoped(scope, id))
++        .limit(1);
++      return row
++        ? {
++            version: row.version,
++            hasLibrary: row.hasLibrary,
++            busy: !!row.activeUntil && row.activeUntil.getTime() > Date.now(),
++          }
++        : undefined;
++    },
+     async list(scope: ChatScope) {
+       const rows = await db
+         .select({
+diff --git a/packages/datasets-infrastructure/src/corpus.test.ts b/packages/datasets-infrastructure/src/corpus.test.ts
+index 3d687b38..c0d1c02e 100644
+--- a/packages/datasets-infrastructure/src/corpus.test.ts
++++ b/packages/datasets-infrastructure/src/corpus.test.ts
+@@ -62,6 +62,7 @@ describe("persistent corpus admission and batched indexing", () => {
+     service: DatasetService,
+     root: string,
+     sourceId: string;
++  let indexReadSizes: number[] | null = null;
+   const workspace = randomUUID(),
+     other = randomUUID(),
+     actor = "user_admin";
+@@ -96,8 +97,14 @@ describe("persistent corpus admission and batched indexing", () => {
+       query: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
+     };
+     const adapt = (conn: Conn): Database => ({
+-      query: async <T extends Row>(sql: string, params: unknown[] = []) =>
+-        (await conn.query(sql, params)).rows as T[],
++      query: async <T extends Row>(sql: string, params: unknown[] = []) => {
++        const rows = (await conn.query(sql, params)).rows as T[];
++        if (indexReadSizes)
++          indexReadSizes.push(
++            rows.filter((row) => row.observed && row.patterns).length,
++          );
++        return rows;
++      },
+       transaction: (fn) => pg.transaction((tx) => fn(adapt(tx))),
+     });
+     db = adapt(pg);
+@@ -206,8 +213,12 @@ describe("persistent corpus admission and batched indexing", () => {
+     }
+   });
+   it("indexes in four bounded calls and makes retries reuse posts and vectors", async () => {
++    indexReadSizes = [];
+     const result = await indexCorpus(service, actor, workspace, sourceId);
++    const maxContentRows = Math.max(...indexReadSizes);
++    indexReadSizes = null;
+     expect(result).toMatchObject({ indexed: 233, batches: 4, remaining: 0 });
++    expect(maxContentRows).toBeLessThanOrEqual(64);
+     expect(embedMany.mock.calls.map(([texts]) => texts.length)).toEqual([
+       64, 64, 64, 41,
+     ]);
+@@ -238,6 +249,52 @@ describe("persistent corpus admission and batched indexing", () => {
+       corpusStats(service, actor, other, sourceId),
+     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+   });
++  it("returns corpus counts without transferring post content or the embedding catalog", async () => {
++    let bytes = 0;
++    const meter = (connection: Database): Database => ({
++      query: async <T extends Row>(sql: string, params?: unknown[]) => {
++        const rows = await connection.query<T>(sql, params);
++        bytes += Buffer.byteLength(JSON.stringify(rows));
++        return rows;
++      },
++      transaction: (fn) => connection.transaction((tx) => fn(meter(tx))),
++    });
++    const measured = new DatasetService(
++      meter(db),
++      service.storage,
++      service.ai,
++      service.embeddingModel,
++      service.callLimit,
++    );
++    const stats = await corpusStats(measured, actor, workspace, sourceId);
++    expect(stats).toMatchObject({ imported: 233, eligible: 233, indexed: 233 });
++    if (process.env.CORPUS_EGRESS_EVIDENCE)
++      await writeFile(
++        process.env.CORPUS_EGRESS_EVIDENCE,
++        JSON.stringify({ posts: 233, resultBytes: bytes, stats }, null, 2),
++      );
++    expect(bytes).toBeLessThan(16000);
++  });
++  it("does not count a stale content hash as indexed", async () => {
++    const [embedding] = await db.query(
++      "SELECT revision_id,content_hash FROM dataset_embeddings WHERE workspace_id=$1 LIMIT 1",
++      [workspace],
++    );
++    await db.query(
++      "UPDATE dataset_embeddings SET content_hash='stale' WHERE revision_id=$1",
++      [embedding.revision_id],
++    );
++    try {
++      expect(
++        await corpusStats(service, actor, workspace, sourceId),
++      ).toMatchObject({ eligible: 233, indexed: 232 });
++    } finally {
++      await db.query(
++        "UPDATE dataset_embeddings SET content_hash=$2 WHERE revision_id=$1",
++        [embedding.revision_id, embedding.content_hash],
++      );
++    }
++  });
+   it("rejects changed snapshots and never resurrects a removed or edited post", async () => {
+     await expect(
+       importCorpus(service, actor, { ...input(), text: `${text}\n` }),
+@@ -373,4 +430,27 @@ describe("persistent corpus admission and batched indexing", () => {
+     ).rejects.toMatchObject({ code: "CORPUS_UNAVAILABLE" });
+     expect(embedMany).toHaveBeenCalledTimes(before);
+   });
++  it("preserves embedding hash compatibility for escaped and Unicode pattern values", async () => {
++    const imported = await importCorpus(service, actor, {
++      ...input(),
++      key: "escaped-patterns",
++      text: JSON.stringify({
++        ...sourceRows[0],
++        patterns: {
++          ...patterns,
++          explanation: 'quote " slash \\ newline \n tab \t emoji 🐟 café 漢字',
++          hook: "\b\f\r\u0001",
++        },
++      }),
++    });
++    expect(
++      await indexCorpus(service, actor, workspace, imported.sourceId),
++    ).toMatchObject({ indexed: 1 });
++    expect(
++      await corpusStats(service, actor, workspace, imported.sourceId),
++    ).toMatchObject({ eligible: 1, indexed: 1 });
++    expect(
++      await indexCorpus(service, actor, workspace, imported.sourceId),
++    ).toMatchObject({ indexed: 0 });
++  });
+ });
+diff --git a/packages/datasets-infrastructure/src/corpus.ts b/packages/datasets-infrastructure/src/corpus.ts
+index 8fbd0f00..b3c3a0c4 100644
+--- a/packages/datasets-infrastructure/src/corpus.ts
++++ b/packages/datasets-infrastructure/src/corpus.ts
+@@ -233,39 +233,18 @@ export async function importCorpus(
+     return { sourceId, imported: rows.length, reused: 0, sourceSha256: hash };
+   });
+ }
+-async function corpusRows(db: Database, workspaceId: string, sourceId: string) {
+-  return db.query(
+-    `WITH eligible AS (${generationEligibleSql}) SELECT e.* FROM eligible e WHERE e.workspace_id=$1 AND EXISTS (SELECT 1 FROM dataset_evidence s WHERE s.workspace_id=e.workspace_id AND s.post_id=e.id AND s.recording_id=$2) ORDER BY e.id`,
+-    [workspaceId, sourceId],
+-  );
+-}
+-async function missingEmbeddings(
+-  service: DatasetService,
+-  db: Database,
+-  rows: Row[],
+-) {
+-  const cached = await db.query(
+-    "SELECT revision_id,content_hash FROM dataset_embeddings WHERE workspace_id=$1 AND model=$2",
+-    [
+-      rows[0]?.workspace_id ?? "00000000-0000-0000-0000-000000000000",
+-      service.embeddingModel,
+-    ],
+-  );
+-  return rows.filter(
+-    (row) =>
+-      !cached.some(
+-        (value) =>
+-          value.revision_id === row.revision_id &&
+-          value.content_hash ===
+-            digest(
+-              inspiration(
+-                row.observed as Observation,
+-                row.patterns as Patterns,
+-              ),
+-            ),
+-      ),
+-  );
+-}
++// Patterns contain only string/null values. Match JSON.stringify on the JSONB
++// object returned by PostgreSQL so existing embedding hashes remain valid.
++const corpusContentHash = `encode(sha256(convert_to(
++  coalesce(e.observed->>'body','') || chr(10) ||
++  (SELECT '{' || string_agg(to_json(k)::text || ':' || v::text, ',' ORDER BY octet_length(k), k COLLATE "C") || '}' FROM jsonb_each(e.patterns) AS pattern(k,v)),
++  'UTF8')), 'hex')`;
++const corpusSelection = `e.workspace_id=$1 AND EXISTS (
++  SELECT 1 FROM dataset_evidence s WHERE s.workspace_id=e.workspace_id AND s.post_id=e.id AND s.recording_id=$2
++)`;
++const currentEmbedding = `EXISTS (
++  SELECT 1 FROM dataset_embeddings b WHERE b.workspace_id=e.workspace_id AND b.revision_id=e.revision_id AND b.model=$3 AND b.content_hash=${corpusContentHash}
++)`;
+ export async function corpusStats(
+   service: DatasetService,
+   user: string,
+@@ -280,8 +259,10 @@ export async function corpusStats(
+       "SELECT count(DISTINCT p.id)::int AS n FROM dataset_posts p JOIN dataset_evidence e ON e.post_id=p.id AND e.workspace_id=p.workspace_id WHERE p.workspace_id=$1 AND e.recording_id=$2 AND p.deleted_at IS NULL",
+       [workspaceId, sourceId],
+     );
+-    const eligible = await corpusRows(db, workspaceId, sourceId),
+-      missing = await missingEmbeddings(service, db, eligible);
++    const [counts] = await db.query(
++      `WITH eligible AS (${generationEligibleSql}) SELECT count(*)::int AS eligible, count(*) FILTER (WHERE ${currentEmbedding})::int AS indexed FROM eligible e WHERE ${corpusSelection}`,
++      [workspaceId, sourceId, service.embeddingModel],
++    );
+     const [budget] = await db.query(
+       "SELECT calls,call_limit FROM dataset_budget WHERE workspace_id=$1",
+       [workspaceId],
+@@ -290,8 +271,8 @@ export async function corpusStats(
+       sourceId,
+       name: String(original.filename),
+       imported: Number(count.n),
+-      eligible: eligible.length,
+-      indexed: eligible.length - missing.length,
++      eligible: Number(counts.eligible),
++      indexed: Number(counts.indexed),
+       indexingModel: service.embeddingModel,
+       callsUsed: Number(budget?.calls ?? 0),
+       callLimit: Math.min(
+@@ -364,13 +345,10 @@ export async function indexCorpus(
+               409,
+               "Corpus source permission is unavailable.",
+             );
+-          const pending = (
+-            await missingEmbeddings(
+-              service,
+-              db,
+-              await corpusRows(db, workspaceId, sourceId),
+-            )
+-          ).slice(0, 64);
++          const pending = await db.query(
++            `WITH eligible AS (${generationEligibleSql}) SELECT e.* FROM eligible e WHERE ${corpusSelection} AND NOT ${currentEmbedding} ORDER BY e.id LIMIT 64`,
++            [workspaceId, sourceId, service.embeddingModel],
++          );
+           let bytes = 0;
+           const count = pending.findIndex((row) => {
+             bytes += Buffer.byteLength(

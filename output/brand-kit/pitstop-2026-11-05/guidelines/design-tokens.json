@@ -1,0 +1,30 @@
+{
+  "brand": "Pitstop",
+  "colors": {
+    "ink": "#191916",
+    "paper": "#FFFDFA",
+    "ground": "#F1EEE8",
+    "orange": "#BB5727",
+    "muted": "#696865",
+    "line": "#E5E2DD"
+  },
+  "typography": {
+    "family": "Inter",
+    "fallback": "Arial, sans-serif",
+    "weights": [
+      400,
+      500,
+      600,
+      700
+    ]
+  },
+  "radius": {
+    "control": "11px",
+    "card": "17px"
+  },
+  "logo": {
+    "clearSpace": "0.25 \u00d7 mark height",
+    "minimumMarkWidth": "24px",
+    "minimumHorizontalWidth": "140px"
+  }
+}

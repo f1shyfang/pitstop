@@ -1,0 +1,93 @@
+[
+  {
+    "shot": "G01",
+    "title": "Opening footstep",
+    "starting_frame": "keyframes/KF01.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Locked low camera. The right shoe completes one natural step towards screen right, lands on the asphalt and takes the body weight. The trouser hem settles. Real-time physical movement, one continuous close-up, steady framing.",
+    "shot_instructions": "**Final timing:** 0.00\u20130.72 seconds  \n**References:** `CHAR_SHOE.png` + `ROAD_SIDE.png`  \n**Starting image:** `KF01.png`\n\n**Frame and lighting:** Low side close-up, approximately 30 cm above the ground, with a 24\u201335 mm equivalent perspective. The right shoe hovers just above the asphalt, pointing screen right. Narrow warm rim light catches the shoe edge and trouser hem.\n\n**Video prompt:**\n\n```text\nLocked low camera. The right shoe completes one natural step towards screen right, lands on the asphalt and takes the body weight. The trouser hem settles. Real-time physical movement, one continuous close-up, steady framing.\n```\n\n**Edit:** Keep one clean footfall. Add a distinct shoe-on-asphalt sound.\n\n---"
+  },
+  {
+    "shot": "G02",
+    "title": "First car pass",
+    "starting_frame": "keyframes/KF02.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Locked side camera. The orange car accelerates across the foreground once from left to right and exits. Behind it, the walker interrupts a step and makes one small startled hand jerk. The camera stays level and the body remains framed below the collarbone. The road and lighting remain fixed.",
+    "shot_instructions": "**Final timing:** 0.72\u20132.00 seconds  \n**References:** `MASTER_SIDE.png` + `CHAR_BODY.png` + `CAR_SIDE.png`  \n**Starting image:** `KF02.png`\n\n**Frame and lighting:** Locked side composition with a 35 mm equivalent perspective. Character mid-step in the right half, cropped below the collarbone. The identifiable orange car begins at the left edge, facing right in the foreground lane. Preserve the master\u2019s light and road markings.\n\n**Video prompt:**\n\n```text\nLocked side camera. The orange car accelerates across the foreground once from left to right and exits. Behind it, the walker interrupts a step and makes one small startled hand jerk. The camera stays level and the body remains framed below the collarbone. The road and lighting remain fixed.\n```\n\n**Edit:** This is the first complete pass. Add one sharp engine rush.\n\n---"
+  },
+  {
+    "shot": "G03",
+    "title": "\u201cWhat was that?\u201d",
+    "starting_frame": "keyframes/KF03.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Locked close-up. The left hand turns palm-up in one small questioning gesture, the fingers open naturally, then the hand holds the pose. The jacket sleeve moves slightly with the wrist. The background stays steady.",
+    "shot_instructions": "**Final timing:** 2.00\u20133.20 seconds  \n**References:** `CHAR_HAND.png` + `MASTER_SIDE.png` + the approved final pose from G02  \n**Starting image:** `KF03.png`\n\n**Frame and lighting:** Tight 70\u201385 mm equivalent close-up of the left hand beside the jacket. Match the sleeve position from the first pass. The road falls softly out of focus; the fingers and cuff remain clearly lit.\n\n**Video prompt:**\n\n```text\nLocked close-up. The left hand turns palm-up in one small questioning gesture, the fingers open naturally, then the hand holds the pose. The jacket sleeve moves slightly with the wrist. The background stays steady.\n```\n\n**Edit:** Add voiceover: **\u201cWhat was that?\u201d**\n\nSave the approved palm-up pose for the next shot.\n\n---"
+  },
+  {
+    "shot": "G04",
+    "title": "Second car pass",
+    "starting_frame": "keyframes/KF04.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Locked side camera. The same orange car crosses the foreground once from left to right and exits. The performer stays planted behind it, holding the left palm up and forward, clear of the torso. The sleeve moves slightly in the passing air. Framing and lighting stay steady.",
+    "shot_instructions": "**Final timing:** 3.20\u20135.00 seconds  \n**References:** `MASTER_SIDE.png` + `CAR_SIDE.png` + the approved G03 hand pose  \n**Starting image:** `KF04.png`\n\n**Frame and lighting:** Make this as an edit of `KF02.png`. Keep the same camera, road, light, and car entry position. The character\u2019s feet are now stopped. Extend the left forearm slightly forward so the raised palm is visible clear of the torso.\n\n**Video prompt:**\n\n```text\nLocked side camera. The same orange car crosses the foreground once from left to right and exits. The performer stays planted behind it, holding the left palm up and forward, clear of the torso. The sleeve moves slightly in the passing air. Framing and lighting stay steady.\n```\n\n**Edit:** Repeat the same engine signature. Add voiceover: **\u201cAgain?\u201d**\n\n---"
+  },
+  {
+    "shot": "G05",
+    "title": "Fast Lane car detail",
+    "starting_frame": "keyframes/KF05.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. A very slow, short camera slide along the stationary orange car\u2019s side panel. The broad soft reflection moves smoothly across the paint. The car panel and body seams remain rigid and consistent.",
+    "shot_instructions": "**Final timing:** 5.00\u20135.72 seconds  \n**References:** `CAR_SIDE.png` + `ROAD_SIDE.png` for lighting  \n**Starting image:** `KF05.png`\n\n**Frame and lighting:** Tight 85 mm equivalent view of the orange sidepod panel, body seam, and blank decal area. Keep the cockpit and driver outside the composition. Use a broad, soft reflection across the paint.\n\n**Video prompt:**\n\n```text\nA very slow, short camera slide along the stationary orange car\u2019s side panel. The broad soft reflection moves smoothly across the paint. The car panel and body seams remain rigid and consistent.\n```\n\n**Edit:** Track **FAST LANE** onto the blank sidepod area. Keep the lettering exact and readable.\n\n---"
+  },
+  {
+    "shot": "G06",
+    "title": "Third car pass",
+    "starting_frame": "keyframes/KF06.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Locked side camera. The orange car makes one complete left-to-right pass and exits. The performer remains standing with the right hand on the hip, then taps the left foot once and settles. The left hand hangs beside the jacket. The composition remains steady.",
+    "shot_instructions": "**Final timing:** 5.72\u20138.00 seconds  \n**References:** `MASTER_SIDE.png` + `CAR_SIDE.png` + `CHAR_SHOE.png`  \n**Starting image:** `KF06.png`\n\n**Frame and lighting:** Another pose variation of `KF02.png`. Same camera and car entry position. Character has the **right hand on the hip**, left arm relaxed, feet planted. Keep the shoes and road markings visible.\n\n**Video prompt:**\n\n```text\nLocked side camera. The orange car makes one complete left-to-right pass and exits. The performer remains standing with the right hand on the hip, then taps the left foot once and settles. The left hand hangs beside the jacket. The composition remains steady.\n```\n\n**Edit:** Add a foot tap and restrained exhale.\n\n**Save the clean final frame as `RESET_FRAME.png`.** This exact pose becomes the destination of the rewind.\n\n---"
+  },
+  {
+    "shot": "G07",
+    "title": "The hand tightens",
+    "starting_frame": "keyframes/KF07.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Locked close-up. The relaxed left fingers tighten once into a small fist. The cuff and sleeve remain consistent and the hand stays at the same position beside the jacket. Hold the closed hand briefly.",
+    "shot_instructions": "**Final timing:** 8.00\u20138.36 seconds  \n**References:** `CHAR_HAND.png` + `RESET_FRAME.png`  \n**Starting image:** `KF07.png`\n\n**Frame and lighting:** Tight 85 mm equivalent view of the relaxed left hand hanging beside the jacket. Preserve the pose and lighting established at the end of G06.\n\n**Video prompt:**\n\n```text\nLocked close-up. The relaxed left fingers tighten once into a small fist. The cuff and sleeve remain consistent and the hand stays at the same position beside the jacket. Hold the closed hand briefly.\n```\n\n**Edit:** Use only the tightening movement. Start a rising engine cue from off-screen.\n\n---"
+  },
+  {
+    "shot": "G08",
+    "title": "Front-wing approach insert",
+    "starting_frame": "keyframes/KF08.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. A short rapid camera push towards the stationary front-wing and suspension. The front-wing shape, suspension geometry and orange paint remain rigid. The push finishes close to the same front-wing.",
+    "shot_instructions": "**Final timing:** 8.36\u20138.72 seconds  \n**References:** `CAR_FRONT.png` + `ROAD_SIDE.png`  \n**Starting image:** `KF08.png`\n\n**Frame and lighting:** Low, tight 70\u2013100 mm equivalent view of one front-wing and the suspension. Orange paint and the nose stripe identify the same car. Keep the cockpit and driver outside the crop.\n\n**Video prompt:**\n\n```text\nA short rapid camera push towards the stationary front-wing and suspension. The front-wing shape, suspension geometry and orange paint remain rigid. The push finishes close to the same front-wing.\n```\n\n**Edit:** The rapid push suggests the approaching impact. Keep this insert very brief.\n\n---"
+  },
+  {
+    "shot": "G09",
+    "title": "Car wipe and impact",
+    "starting_frame": "keyframes/KF09.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Locked camera. The orange car body sweeps very close past the lens from left to right, briefly filling the entire frame with a motion-blurred orange surface, then clears to the same empty road. One continuous wipe.",
+    "shot_instructions": "**Final timing:** 8.72\u20139.12 seconds  \n**References:** `CAR_SIDE.png` + `ROAD_SIDE.png`  \n**Starting image:** `KF09.png`\n\n**Frame and lighting:** The orange car body enters extremely close to the lens from the left. This image contains the car and background only. The body must be close enough to cover the entire frame.\n\n**Video prompt:**\n\n```text\nLocked camera. The orange car body sweeps very close past the lens from left to right, briefly filling the entire frame with a motion-blurred orange surface, then clears to the same empty road. One continuous wipe.\n```\n\n**Edit:** Place **BANG** at the moment of full coverage, then cut to G10.\n\nIf the generated wipe does not cover the frame, build it from the approved car image with horizontal movement and motion blur in the editor.\n\n---"
+  },
+  {
+    "shot": "G10",
+    "title": "Torso recoil",
+    "starting_frame": "keyframes/KF10.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Locked chest-down shot. The torso makes one short backward jolt, the right hand releases from the hip, and the left forearm lifts slightly. The performer remains upright and settles. The jacket hem and cuffs respond naturally to the movement.",
+    "shot_instructions": "**Final timing:** 9.12\u201310.00 seconds  \n**References:** `CHAR_BODY.png` + `CHAR_HAND.png` + `RESET_FRAME.png` + G07\u2019s final hand pose  \n**Starting image:** `KF10.png`\n\n**Frame and lighting:** Chest-to-waist crop with a 50\u201370 mm equivalent perspective. Begin with the same stance as the reset frame: right hand on hip, left hand tightened. Preserve the road light.\n\n**Video prompt:**\n\n```text\nLocked chest-down shot. The torso makes one short backward jolt, the right hand releases from the hip, and the left forearm lifts slightly. The performer remains upright and settles. The jacket hem and cuffs respond naturally to the movement.\n```\n\n**Edit:** Add a short camera jolt. Preserve the left arm\u2019s final angle for the slow-motion detail.\n\n---"
+  },
+  {
+    "shot": "G11",
+    "title": "Time stretches",
+    "starting_frame": "keyframes/KF11.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Extreme slow motion in a locked close-up. The left fingers slowly uncurl while the sleeve lifts slightly and settles as though time is suspended. The hand anatomy and cuff shape stay stable. One small continuous movement, sharply readable fabric.",
+    "shot_instructions": "**Final timing:** 10.00\u201313.00 seconds  \n**References:** `CHAR_HAND.png` + the approved final frame from G10  \n**Starting image:** `KF11.png`\n\n**Frame and lighting:** 85 mm equivalent close-up of the left hand and cuff. Match the arm angle from G10. Fingers begin partly closed. Narrow warm rim light defines the fingertips and fabric edge.\n\n**Video prompt:**\n\n```text\nExtreme slow motion in a locked close-up. The left fingers slowly uncurl while the sleeve lifts slightly and settles as though time is suspended. The hand anatomy and cuff shape stay stable. One small continuous movement, sharply readable fabric.\n```\n\n**Edit:** Stretch the engine into a low, airy sound. Add normal-speed voiceover: **\u201cHang on.\u201d**\n\nAny floating flecks can be added separately.\n\n---"
+  },
+  {
+    "shot": "G12",
+    "title": "The car is going in circles",
+    "starting_frame": "keyframes/KF12.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Locked overhead camera. The orange car drives one complete counterclockwise lap around the circular road and returns to the three white bars at the bottom, continuing forward. It follows the road smoothly with its nose aligned to its direction of travel. The car, road geometry and lighting remain consistent.",
+    "shot_instructions": "**Final timing:** 17.00\u201321.00 seconds, then reused through 24.00  \n**References:** `ROAD_TOP.png` + `CAR_TOP.png`  \n**Starting image:** `KF12.png`\n\n**Frame and lighting:** Strict overhead view with north at the top. The entire circular road is visible. Position the car at the three white markings at the bottom, nose pointing right. Match northwest light and southeast shadows.\n\n**Video prompt:**\n\n```text\nLocked overhead camera. The orange car drives one complete counterclockwise lap around the circular road and returns to the three white bars at the bottom, continuing forward. It follows the road smoothly with its nose aligned to its direction of travel. The car, road geometry and lighting remain consistent.\n```\n\n**Edit:** Generate a readable full circuit, then retime it to the four-second reveal. Continue or repeat the approved lap for the question.\n\nIf the generated path changes shape, animate `CAR_TOP.png` around `ROAD_TOP.png` in the editor, rotating the car to follow the road.\n\n### E02 \u2014 The question\n\n**Final timing:** 21.00\u201324.00 seconds\n\nContinue the approved overhead footage. Add voiceover and two readable lines of text:\n\n> **Are your AI UGC ads  \n> going in circles?**\n\nKeep the driving path visible and lower the engine under the voice.\n\n---"
+  },
+  {
+    "shot": "G13",
+    "title": "Calm cuff adjustment",
+    "starting_frame": "keyframes/KF13.png",
+    "video_prompt": "Preserve the supplied starting frame\u2019s sculpted blue-hour lighting, warm upper-left rim, slate shadows, dry road and restrained cinematic texture. Locked close-up. The right hand calmly straightens the left jacket cuff in one precise movement, then releases it. Both hands settle naturally. The fabric remains the same and the body feels composed and still.",
+    "shot_instructions": "**Final timing:** 24.00\u201326.00 seconds  \n**References:** `CHAR_HAND.png` + `CHAR_BODY.png` + `ROAD_SIDE.png`  \n**Starting image:** `KF13.png`\n\n**Frame and lighting:** Composed 50\u201370 mm equivalent close-up of both hands at waist height. The right hand is ready to adjust the left cuff. Match the original jacket and controlled dusk road lighting.\n\n**Video prompt:**\n\n```text\nLocked close-up. The right hand calmly straightens the left jacket cuff in one precise movement, then releases it. Both hands settle naturally. The fabric remains the same and the body feels composed and still.\n```\n\n**Edit:** Let the engine drop away. Add voiceover:\n\n> **\u201cTake a different lane.\u201d**\n\nThis is the character\u2019s visible shift from frustration to control."
+  }
+]

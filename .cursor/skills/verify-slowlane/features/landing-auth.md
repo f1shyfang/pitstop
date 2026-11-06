@@ -18,7 +18,7 @@ Visitors can learn what Slowlane does, choose sign-in or registration, and are d
 
 Preconditions: healthy isolated instance, fresh anonymous browser context, local-development Clerk configuration and access to Clerk's frontend.
 
-- **Baseline.** `await page.goto(baseURL)`; require `page.getByRole('heading', {name:'Make room for the work that moves you forward.', exact:true})` visible. Capture before action.
+- **Baseline.** `await page.goto(baseURL)`; require `page.getByRole('heading', {name:'Every good marketing campaign needs a pitstop', exact:true})` visible. Capture before action.
 - **Each sign-in entry.** From `/`, click `page.getByRole('link', {name:'Log in', exact:true})`; repeat from `/` with `I already have an account`. Require `/sign-in` and `page.getByRole('textbox').first()` visible.
 - **Each registration entry.** From `/`, click `Get started`; repeat with `Start with Relay`. Both hrefs must be `/sign-up?redirect_url=%2Fhome`; require `/sign-up` and a visible auth textbox. Do not submit registration in this navigation journey.
 - **Protected entry.** `await page.goto(baseURL + '/home')`; require `/sign-in` and a visible auth textbox.

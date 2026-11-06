@@ -213,12 +213,12 @@ describe("MVP settings deferrals", () => {
     expect(document.body.textContent).toContain(
       "A short, static guide to five workspace sections.",
     );
-    expect(screen.queryByText(/led by Relay/i)).toBeNull();
+    expect(screen.queryByText(/led by Guido/i)).toBeNull();
     const replay = screen.getByRole("button", { name: "Replay the tour" });
     replay.focus();
     fireEvent.click(replay);
     expect(
-      screen.getByRole("dialog", { name: "Tour of Slowlane · 1 of 5" }),
+      screen.getByRole("dialog", { name: "Tour of Pitstop · 1 of 5" }),
     ).toBeTruthy();
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Close" }),
@@ -251,7 +251,7 @@ describe("MVP settings deferrals", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(replay);
     expect(
-      screen.getByRole("dialog", { name: "Tour of Slowlane · 1 of 5" }),
+      screen.getByRole("dialog", { name: "Tour of Pitstop · 1 of 5" }),
     ).toBeTruthy();
     for (let step = 0; step < 4; step++)
       fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -259,7 +259,7 @@ describe("MVP settings deferrals", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(replay);
     expect(
-      screen.getByRole("dialog", { name: "Tour of Slowlane · 1 of 5" }),
+      screen.getByRole("dialog", { name: "Tour of Pitstop · 1 of 5" }),
     ).toBeTruthy();
   });
 

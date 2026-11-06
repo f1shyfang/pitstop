@@ -11,7 +11,13 @@ export default async function DatasetPage({
   const params = await searchParams;
   return (
     <DatasetWorkspace
-      initialView={params.view === "relay" ? "relay" : "search"}
+      initialView={
+        params.view === "relay"
+          ? "relay"
+          : params.view === "search"
+            ? "search"
+            : "library"
+      }
       preferredWorkspace={
         typeof params.workspace === "string" ? params.workspace : undefined
       }

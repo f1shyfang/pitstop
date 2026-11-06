@@ -1046,7 +1046,7 @@ export function BrandProfileClient(props: ClientProps) {
   return (
     <>
       <p className="brand-intro">
-        Relay reads these saved details before making anything. Empty fields are
+        Guido reads these saved details before making anything. Empty fields are
         not used as facts.
       </p>
       {state.error && (
@@ -1117,7 +1117,7 @@ export function BrandProfileClient(props: ClientProps) {
       <section className="surface section-space">
         <h2>Current promotion</h2>
         <p>
-          Relay uses your exact wording for eligible new content. Existing
+          Guido uses your exact wording for eligible new content. Existing
           content is unchanged.
         </p>
         <p>
@@ -1234,7 +1234,7 @@ export function BrandProfileClient(props: ClientProps) {
         </div>
       </section>
       <section className="surface section-space">
-        <h2>How Relay says your names</h2>
+        <h2>How Guido says your names</h2>
         <p>
           Write the pronunciation you want used. There is no suggestion until
           you provide one.

@@ -1,0 +1,773 @@
+{
+  "status": "FAIL",
+  "errors": [],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/posts/73364c56-dac2-4d4b-b4cc-78c2cc0ecc86/analysis",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/chats/7c8267a3-c13c-4179-a583-86045721c5ee",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/creative/social-posts/drafts",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/creative/social-posts/context",
+      "status": 200
+    }
+  ],
+  "deterministicCalls": 0,
+  "workerRuns": 0
+}

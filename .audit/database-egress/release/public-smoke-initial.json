@@ -1,0 +1,57 @@
+[
+  {
+    "method": "GET",
+    "path": "/",
+    "status": 200,
+    "expected": 200,
+    "matches": true,
+    "location": null,
+    "bytes": 16126,
+    "vercelRequestId": "syd1::bjqzh-1793838935143-27c3910b39f5",
+    "landingTitle": true
+  },
+  {
+    "method": "GET",
+    "path": "/home",
+    "status": 200,
+    "expected": 307,
+    "matches": false,
+    "location": null,
+    "bytes": 14520,
+    "vercelRequestId": "syd1::syd1::vjm5n-1793838935618-1c5738a96cb3",
+    "landingTitle": null
+  },
+  {
+    "method": "GET",
+    "path": "/settings/team",
+    "status": 200,
+    "expected": 307,
+    "matches": false,
+    "location": null,
+    "bytes": 14497,
+    "vercelRequestId": "syd1::syd1::ll7zn-1793838936461-68b4cd526284",
+    "landingTitle": null
+  },
+  {
+    "method": "GET",
+    "path": "/api/chats?workspace=egress-release-check",
+    "status": 401,
+    "expected": 401,
+    "matches": true,
+    "location": null,
+    "bytes": 120,
+    "vercelRequestId": "syd1::bp7gs-1793838936761-cd9077b7a998",
+    "landingTitle": null
+  },
+  {
+    "method": "HEAD",
+    "path": "/api/chats/00000000-0000-4000-8000-000000000001?workspace=egress-release-check",
+    "status": 401,
+    "expected": 401,
+    "matches": true,
+    "location": null,
+    "bytes": 0,
+    "vercelRequestId": "syd1::xwlsn-1793838936909-b2663b1d52b0",
+    "landingTitle": null
+  }
+]

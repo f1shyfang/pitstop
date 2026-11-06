@@ -1,0 +1,44 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-egress-fix-20261105/packages/datasets-infrastructure
+
+ ❯ src/corpus.test.ts (13 tests | 2 failed) 1825ms
+     × indexes in four bounded calls and makes retries reuse posts and vectors 136ms
+     × returns corpus counts without transferring post content or the embedding catalog 28ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/corpus.test.ts > persistent corpus admission and batched indexing > indexes in four bounded calls and makes retries reuse posts and vectors
+AssertionError: expected 233 to be less than or equal to 64
+ ❯ src/corpus.test.ts:221:28
+    219|     indexReadSizes = null;
+    220|     expect(result).toMatchObject({ indexed: 233, batches: 4, remaining…
+    221|     expect(maxContentRows).toBeLessThanOrEqual(64);
+       |                            ^
+    222|     expect(embedMany.mock.calls.map(([texts]) => texts.length)).toEqua…
+    223|       64, 64, 64, 41,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/corpus.test.ts > persistent corpus admission and batched indexing > returns corpus counts without transferring post content or the embedding catalog
+AssertionError: expected 293447 to be less than 16000
+ ❯ src/corpus.test.ts:276:19
+    274|         JSON.stringify({ posts: 233, resultBytes: bytes, stats }, null…
+    275|       );
+    276|     expect(bytes).toBeLessThan(16000);
+       |                   ^
+    277|   });
+    278|   it("does not count a stale content hash as indexed", async () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 11 passed (13)
+   Start at  11:18:14
+   Duration  2.09s (transform 66ms, setup 0ms, import 163ms, tests 1.82s, environment 0ms)
+
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in /Users/mf/dev/fastlane-egress-fix-
+  │ 20261105/packages/datasets-infrastructure
+

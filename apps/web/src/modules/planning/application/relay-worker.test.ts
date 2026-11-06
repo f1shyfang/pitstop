@@ -119,7 +119,7 @@ function harness() {
   return { calls, store, billing };
 }
 
-describe("Relay worker fences and settlement", () => {
+describe("Guido worker fences and settlement", () => {
   it("runs bounded expiry recovery before dispatch discovery", async () => {
     const h = harness();
     const gateway: RelayGateway = {

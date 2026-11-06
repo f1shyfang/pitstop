@@ -1,0 +1,46 @@
+[
+  {
+    "operation": "generate",
+    "status": "response",
+    "observation": {
+      "modelId": "gpt-6-luna",
+      "servedModelId": "gpt-6-luna",
+      "responseId": "resp_00cb47ac9510d00f006aec65e831f087d1b24d2289f7de84c9",
+      "inputTokens": 1282,
+      "outputTokens": 620
+    }
+  },
+  {
+    "operation": "validate",
+    "status": "response",
+    "observation": {
+      "modelId": "gpt-6-luna",
+      "servedModelId": "gpt-6-luna",
+      "responseId": "resp_085ba2c9acb54b51006aec65f0a43887d1a7cc7bd3220607e3",
+      "inputTokens": 1602,
+      "outputTokens": 737
+    }
+  },
+  {
+    "operation": "validate",
+    "status": "response",
+    "observation": {
+      "modelId": "gpt-6-luna",
+      "servedModelId": "gpt-6-luna",
+      "responseId": "resp_0780ef010eae935d006aec65ffba5087d18a1ef3e2aae31dc8",
+      "inputTokens": 1607,
+      "outputTokens": 1291
+    }
+  },
+  {
+    "operation": "validate",
+    "status": "response",
+    "observation": {
+      "modelId": "gpt-6-luna",
+      "servedModelId": "gpt-6-luna",
+      "responseId": "resp_07d1ccb426a9b8a9006aec660e7e4087d1ade7ce745626c6c1",
+      "inputTokens": 1604,
+      "outputTokens": 835
+    }
+  }
+]

@@ -1,0 +1,9 @@
+:root {
+  --fastlane-ink: #191916;
+  --fastlane-paper: #FFFDFA;
+  --fastlane-ground: #F1EEE8;
+  --fastlane-orange: #BB5727;
+  --fastlane-muted: #696865;
+  --fastlane-line: #E5E2DD;
+  --fastlane-font: Inter, Arial, sans-serif;
+}

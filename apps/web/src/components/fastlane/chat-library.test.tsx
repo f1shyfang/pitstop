@@ -20,7 +20,7 @@ const { identity } = vi.hoisted(() => ({
 vi.mock("@clerk/nextjs", () => ({ useUser: () => identity }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./ui", () => ({
-  Logo: () => null,
+  GuidoAvatar: () => null,
   Icon: () => null,
   PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
   Button: ({
@@ -39,7 +39,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-describe("main Relay library stream", () => {
+describe("main Guido library stream", () => {
   it("selects the library, streams a cited message, saves references and rehydrates after reload", async () => {
     Element.prototype.scrollIntoView = vi.fn();
     let saved: SavedChat = {
@@ -112,8 +112,8 @@ describe("main Relay library stream", () => {
       }),
     );
     const view = render(<ChatThread id={saved.id} workspace="harbourhack" />);
-    const input = await screen.findByRole("textbox", { name: "Message Relay" });
-    fireEvent.click(screen.getByRole("button", { name: "Post library" }));
+    const input = await screen.findByRole("textbox", { name: "Message Guido" });
+    fireEvent.click(screen.getByRole("button", { name: "X post" }));
     fireEvent.change(input, { target: { value: "Find cloud posts" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("Cloud example from the posts.");
@@ -122,6 +122,11 @@ describe("main Relay library stream", () => {
     await waitFor(() => expect(saved.messages).toHaveLength(2));
     expect(JSON.stringify(saved.messages)).not.toContain(
       "Actual source excerpt",
+    );
+    expect(library.answer).toHaveBeenCalledWith(
+      "owner",
+      "Find reference X posts for: Find cloud posts",
+      expect.any(AbortSignal),
     );
     expect(library.answer).toHaveBeenCalledTimes(1);
     view.unmount();

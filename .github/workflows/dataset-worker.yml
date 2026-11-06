@@ -1,0 +1,78 @@
+name: Dataset worker image
+
+on:
+  pull_request:
+    paths:
+      - .dockerignore
+      - .github/workflows/dataset-worker.yml
+      - Dockerfile.dataset-worker
+      - .npmrc
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - apps/web/**
+      - packages/**
+  push:
+    branches:
+      - main
+    paths:
+      - .dockerignore
+      - .github/workflows/dataset-worker.yml
+      - Dockerfile.dataset-worker
+      - .npmrc
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - apps/web/**
+      - packages/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dataset-worker-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Require the production branch for manual releases
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "Run this workflow from main to release the production worker image." >&2
+          exit 1
+
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+
+      - name: Log in to Heroku Container Registry
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1 # v3.5.0
+        with:
+          registry: registry.heroku.com
+          username: _
+          password: ${{ secrets.HEROKU_API_KEY }}
+
+      - name: Build worker image with persistent BuildKit cache
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
+        with:
+          context: .
+          file: Dockerfile.dataset-worker
+          platforms: linux/amd64
+          outputs: ${{ github.event_name == 'workflow_dispatch' && 'type=image,name=registry.heroku.com/slowlane-datasets/worker,push=true,oci-mediatypes=false' || 'type=cacheonly' }}
+          cache-from: type=gha,scope=dataset-worker
+          cache-to: type=gha,mode=max,scope=dataset-worker
+          provenance: false
+
+      - name: Install Heroku CLI
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: curl -fsSL https://cli-assets.heroku.com/install.sh | sh
+
+      - name: Release the worker image
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: heroku container:release worker --app slowlane-datasets

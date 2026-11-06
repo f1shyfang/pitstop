@@ -1,17 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Logo } from "@/components/fastlane/ui";
-import workspacePreview from "../../public/references/home.png";
+import workspacePreview from "../../public/pitstop-workspace.png";
 
 export default function Home() {
   return (
     <main className="landing-page">
       <header className="landing-header">
-        <Link className="landing-brand" href="/" aria-label="Slowlane home">
+        <Link className="landing-brand" href="/" aria-label="Pitstop home">
           <Logo />
-          <span>slowlane</span>
+          <span>pitstop</span>
         </Link>
         <nav className="landing-nav" aria-label="Main navigation">
+          <Link href="/blog">Blog</Link>
           <Link href="/sign-in">Log in</Link>
           <Link
             className="landing-nav-cta"
@@ -25,27 +26,21 @@ export default function Home() {
       <section className="landing-hero">
         <div className="landing-copy">
           <p className="landing-kicker">
-            <span /> A calmer way to market
+            <span /> Use the right message for each job
           </p>
-          <h1>Make room for the work that moves you forward.</h1>
-          <p className="landing-intro">
-            Meet Relay: your marketing partner for finding the next good idea,
-            shaping it into content, and keeping everything moving in one place.
-          </p>
+          <h1>Every good marketing campaign needs a pitstop</h1>
+          <p className="landing-intro">LinkedIn and X datasets now added.</p>
           <div className="landing-actions">
             <Link
               className="landing-primary"
               href="/sign-up?redirect_url=%2Fhome"
             >
-              Start with Relay <span aria-hidden="true">↗</span>
+              Start with Guido <span aria-hidden="true">↗</span>
             </Link>
             <Link className="landing-login" href="/sign-in">
               I already have an account
             </Link>
           </div>
-          <p className="landing-note">
-            A little more focus. A lot less busywork.
-          </p>
         </div>
 
         <div className="landing-preview">
@@ -55,16 +50,16 @@ export default function Home() {
               <i />
               <i />
             </span>
-            <span>slowlane / home</span>
+            <span>pitstop / home</span>
             <span className="preview-online">
               <i /> YOUR WORKSPACE
             </span>
           </div>
           <Image
             src={workspacePreview}
-            alt="A look inside the Slowlane marketing workspace"
-            width={2940}
-            height={1838}
+            alt="A look inside the Pitstop marketing workspace"
+            width={1470}
+            height={919}
             priority
           />
           <div className="preview-caption">
@@ -73,7 +68,7 @@ export default function Home() {
             </span>
             <span>
               <strong>Your next move, made clearer.</strong>
-              <small>Strategy, content, and momentum with Relay.</small>
+              <small>Strategy, content, and momentum with Guido.</small>
             </span>
             <span className="preview-arrow" aria-hidden="true">
               ↗
@@ -82,10 +77,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section
-        className="landing-details"
-        aria-label="What Slowlane helps with"
-      >
+      <section className="landing-details" aria-label="What Pitstop helps with">
         <p>From first thought to finished post</p>
         <div>
           <strong>Find your direction</strong>
@@ -104,9 +96,9 @@ export default function Home() {
       </section>
 
       <footer className="landing-footer">
-        <Link className="landing-brand" href="/" aria-label="Slowlane home">
+        <Link className="landing-brand" href="/" aria-label="Pitstop home">
           <Logo />
-          <span>slowlane</span>
+          <span>pitstop</span>
         </Link>
         <span>Make marketing feel manageable.</span>
       </footer>

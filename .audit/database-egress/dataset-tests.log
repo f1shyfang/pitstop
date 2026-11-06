@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /Users/mf/dev/fastlane-proj/packages/datasets-infrastructure
+
+
+ Test Files  5 passed (5)
+      Tests  44 passed (44)
+   Start at  11:13:59
+   Duration  7.96s (transform 127ms, setup 0ms, import 570ms, tests 6.99s, environment 0ms)
+

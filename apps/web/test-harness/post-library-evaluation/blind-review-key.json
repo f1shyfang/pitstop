@@ -1,0 +1,1446 @@
+{
+  "keyVersion": "post-library-blind-key-v1",
+  "status": "SEALED_PENDING_REVIEW",
+  "items": [
+    {
+      "blindItemId": "item-023fbd7be69c",
+      "itemId": "b-01-baseline-1",
+      "briefId": "b-01",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-f18493401787",
+      "itemId": "b-01-baseline-2",
+      "briefId": "b-01",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-44bdba37dd6f",
+      "itemId": "b-01-baseline-3",
+      "briefId": "b-01",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-16725acd1475",
+      "itemId": "b-01-reference-1",
+      "briefId": "b-01",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-c25b8de72468",
+      "itemId": "b-01-reference-2",
+      "briefId": "b-01",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-ada63eb4c0a4",
+      "itemId": "b-01-reference-3",
+      "briefId": "b-01",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-3db45d947f1e",
+      "itemId": "b-02-baseline-1",
+      "briefId": "b-02",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-a67bf3b7e62d",
+      "itemId": "b-02-baseline-2",
+      "briefId": "b-02",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-c1563867731b",
+      "itemId": "b-02-baseline-3",
+      "briefId": "b-02",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-f7ec838737fa",
+      "itemId": "b-02-reference-1",
+      "briefId": "b-02",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-965b13c1ad65",
+      "itemId": "b-02-reference-2",
+      "briefId": "b-02",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-b672fa17ad28",
+      "itemId": "b-02-reference-3",
+      "briefId": "b-02",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-fed0f6cbc40a",
+      "itemId": "b-03-baseline-1",
+      "briefId": "b-03",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-f04146bc05ad",
+      "itemId": "b-03-baseline-2",
+      "briefId": "b-03",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-f2d9b5e2b5cc",
+      "itemId": "b-03-baseline-3",
+      "briefId": "b-03",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-cec382ea694b",
+      "itemId": "b-03-reference-1",
+      "briefId": "b-03",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-818a85238cfc",
+      "itemId": "b-03-reference-2",
+      "briefId": "b-03",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-9d8110d0c2a7",
+      "itemId": "b-03-reference-3",
+      "briefId": "b-03",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-2a901c7c5e69",
+      "itemId": "b-04-baseline-1",
+      "briefId": "b-04",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-38051cdd0fd4",
+      "itemId": "b-04-baseline-2",
+      "briefId": "b-04",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-b637577fda7b",
+      "itemId": "b-04-baseline-3",
+      "briefId": "b-04",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-2657472dbf03",
+      "itemId": "b-04-reference-1",
+      "briefId": "b-04",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4f65de48567f",
+      "itemId": "b-04-reference-2",
+      "briefId": "b-04",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-1e2dd5173549",
+      "itemId": "b-04-reference-3",
+      "briefId": "b-04",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-3097956f2d6a",
+      "itemId": "b-05-baseline-1",
+      "briefId": "b-05",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-0a0cef507da0",
+      "itemId": "b-05-baseline-2",
+      "briefId": "b-05",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-e065a7743d10",
+      "itemId": "b-05-baseline-3",
+      "briefId": "b-05",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-7c7ff25d9d5b",
+      "itemId": "b-05-reference-1",
+      "briefId": "b-05",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-1e9b1e8a110f",
+      "itemId": "b-05-reference-2",
+      "briefId": "b-05",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-dc040ef1e806",
+      "itemId": "b-05-reference-3",
+      "briefId": "b-05",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-2979afaad7ac",
+      "itemId": "b-06-baseline-1",
+      "briefId": "b-06",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-835243062f1b",
+      "itemId": "b-06-baseline-2",
+      "briefId": "b-06",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4631975c4524",
+      "itemId": "b-06-baseline-3",
+      "briefId": "b-06",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-b591469fffc5",
+      "itemId": "b-06-reference-1",
+      "briefId": "b-06",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-1d8cead6ca62",
+      "itemId": "b-06-reference-2",
+      "briefId": "b-06",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-5f0001e7e7fe",
+      "itemId": "b-06-reference-3",
+      "briefId": "b-06",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-398fc9399b85",
+      "itemId": "b-07-baseline-1",
+      "briefId": "b-07",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-8d9522386285",
+      "itemId": "b-07-baseline-2",
+      "briefId": "b-07",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-400790583298",
+      "itemId": "b-07-baseline-3",
+      "briefId": "b-07",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-b9ffd0fd3aa3",
+      "itemId": "b-07-reference-1",
+      "briefId": "b-07",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-46374c9862d4",
+      "itemId": "b-07-reference-2",
+      "briefId": "b-07",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-16416fb8f82e",
+      "itemId": "b-07-reference-3",
+      "briefId": "b-07",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-8b7f8650524c",
+      "itemId": "b-08-baseline-1",
+      "briefId": "b-08",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-5aa1fec95ea1",
+      "itemId": "b-08-baseline-2",
+      "briefId": "b-08",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-f2baa724954a",
+      "itemId": "b-08-baseline-3",
+      "briefId": "b-08",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-5a7c30e87bb5",
+      "itemId": "b-08-reference-1",
+      "briefId": "b-08",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-22bac2cc2a65",
+      "itemId": "b-08-reference-2",
+      "briefId": "b-08",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-33ee8b77aed7",
+      "itemId": "b-08-reference-3",
+      "briefId": "b-08",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-91010a00fa1f",
+      "itemId": "b-09-baseline-1",
+      "briefId": "b-09",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-2916d8ae4813",
+      "itemId": "b-09-baseline-2",
+      "briefId": "b-09",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-986aa274fe75",
+      "itemId": "b-09-baseline-3",
+      "briefId": "b-09",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-6bb1a9e6bcd8",
+      "itemId": "b-09-reference-1",
+      "briefId": "b-09",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-b6b472eab2d1",
+      "itemId": "b-09-reference-2",
+      "briefId": "b-09",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-43c30cc55540",
+      "itemId": "b-09-reference-3",
+      "briefId": "b-09",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-3133a57faae9",
+      "itemId": "b-10-baseline-1",
+      "briefId": "b-10",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-2caffd7cd7ea",
+      "itemId": "b-10-baseline-2",
+      "briefId": "b-10",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-d2b0c289f4c9",
+      "itemId": "b-10-baseline-3",
+      "briefId": "b-10",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-7cba3f435991",
+      "itemId": "b-10-reference-1",
+      "briefId": "b-10",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-3528c0be5a44",
+      "itemId": "b-10-reference-2",
+      "briefId": "b-10",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-eac6b43fe879",
+      "itemId": "b-10-reference-3",
+      "briefId": "b-10",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-85f6b3db15ad",
+      "itemId": "b-11-baseline-1",
+      "briefId": "b-11",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-b69db661310d",
+      "itemId": "b-11-baseline-2",
+      "briefId": "b-11",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-abdbe048e2ec",
+      "itemId": "b-11-baseline-3",
+      "briefId": "b-11",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-8de23e0d2e44",
+      "itemId": "b-11-reference-1",
+      "briefId": "b-11",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-f8d905219bde",
+      "itemId": "b-11-reference-2",
+      "briefId": "b-11",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-505c2bd82d91",
+      "itemId": "b-11-reference-3",
+      "briefId": "b-11",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-8a6851403ad5",
+      "itemId": "b-12-baseline-1",
+      "briefId": "b-12",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-660184616fb3",
+      "itemId": "b-12-baseline-2",
+      "briefId": "b-12",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-a92cb4e7a559",
+      "itemId": "b-12-baseline-3",
+      "briefId": "b-12",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-8dedebcd79d8",
+      "itemId": "b-12-reference-1",
+      "briefId": "b-12",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-af9063bc3998",
+      "itemId": "b-12-reference-2",
+      "briefId": "b-12",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-5abb67d6dd5b",
+      "itemId": "b-12-reference-3",
+      "briefId": "b-12",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-367ee80d702c",
+      "itemId": "b-13-baseline-1",
+      "briefId": "b-13",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-2d76bdd9d97d",
+      "itemId": "b-13-baseline-2",
+      "briefId": "b-13",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-40567f5c2ed5",
+      "itemId": "b-13-baseline-3",
+      "briefId": "b-13",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-e8fb464fe3a9",
+      "itemId": "b-13-reference-1",
+      "briefId": "b-13",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-73306b62575b",
+      "itemId": "b-13-reference-2",
+      "briefId": "b-13",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-d7f6e0ad3b94",
+      "itemId": "b-13-reference-3",
+      "briefId": "b-13",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-9013d62b5e91",
+      "itemId": "b-14-baseline-1",
+      "briefId": "b-14",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-9f0e26483922",
+      "itemId": "b-14-baseline-2",
+      "briefId": "b-14",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-71efbff5c514",
+      "itemId": "b-14-baseline-3",
+      "briefId": "b-14",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-58de11f212b8",
+      "itemId": "b-14-reference-1",
+      "briefId": "b-14",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-def5fd21ff41",
+      "itemId": "b-14-reference-2",
+      "briefId": "b-14",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-6fa35a6cf64e",
+      "itemId": "b-14-reference-3",
+      "briefId": "b-14",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-49e1ceba06f3",
+      "itemId": "b-15-baseline-1",
+      "briefId": "b-15",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-9a14bbe65d7c",
+      "itemId": "b-15-baseline-2",
+      "briefId": "b-15",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-841e05ea80cc",
+      "itemId": "b-15-baseline-3",
+      "briefId": "b-15",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-219af8b9b5a1",
+      "itemId": "b-15-reference-1",
+      "briefId": "b-15",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-e59b649989e5",
+      "itemId": "b-15-reference-2",
+      "briefId": "b-15",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-a7713b9a3210",
+      "itemId": "b-15-reference-3",
+      "briefId": "b-15",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-faef9b60cc3d",
+      "itemId": "b-16-baseline-1",
+      "briefId": "b-16",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-57a4e564d5a8",
+      "itemId": "b-16-baseline-2",
+      "briefId": "b-16",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-c6cff79f4b11",
+      "itemId": "b-16-baseline-3",
+      "briefId": "b-16",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-18e87b2f0768",
+      "itemId": "b-16-reference-1",
+      "briefId": "b-16",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-9a7fbe4e6f76",
+      "itemId": "b-16-reference-2",
+      "briefId": "b-16",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-ce3f2d8a5c5c",
+      "itemId": "b-16-reference-3",
+      "briefId": "b-16",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-56fc5ac2e27c",
+      "itemId": "b-17-baseline-1",
+      "briefId": "b-17",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-61d3fcf7cee6",
+      "itemId": "b-17-baseline-2",
+      "briefId": "b-17",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-941b8f86a758",
+      "itemId": "b-17-baseline-3",
+      "briefId": "b-17",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-391777e269e1",
+      "itemId": "b-17-reference-1",
+      "briefId": "b-17",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-44dd7936f7c1",
+      "itemId": "b-17-reference-2",
+      "briefId": "b-17",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-81cb52b24548",
+      "itemId": "b-17-reference-3",
+      "briefId": "b-17",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4d6625c038b2",
+      "itemId": "b-18-baseline-1",
+      "briefId": "b-18",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-b3033b69fff2",
+      "itemId": "b-18-baseline-2",
+      "briefId": "b-18",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-7398abb7936f",
+      "itemId": "b-18-baseline-3",
+      "briefId": "b-18",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-6d57bba385b5",
+      "itemId": "b-18-reference-1",
+      "briefId": "b-18",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-7bb7f21a7a80",
+      "itemId": "b-18-reference-2",
+      "briefId": "b-18",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-6967a53ac897",
+      "itemId": "b-18-reference-3",
+      "briefId": "b-18",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4d4b6b64a701",
+      "itemId": "b-19-baseline-1",
+      "briefId": "b-19",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-a7d5cf62f7a8",
+      "itemId": "b-19-baseline-2",
+      "briefId": "b-19",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-2d59211bb620",
+      "itemId": "b-19-baseline-3",
+      "briefId": "b-19",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-a742d764c6ef",
+      "itemId": "b-19-reference-1",
+      "briefId": "b-19",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-45f33c9eb1e4",
+      "itemId": "b-19-reference-2",
+      "briefId": "b-19",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-94ad5458caf8",
+      "itemId": "b-19-reference-3",
+      "briefId": "b-19",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-66d4ac0ee102",
+      "itemId": "b-20-baseline-1",
+      "briefId": "b-20",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-3359d86bc256",
+      "itemId": "b-20-baseline-2",
+      "briefId": "b-20",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-abcc3e5153b5",
+      "itemId": "b-20-baseline-3",
+      "briefId": "b-20",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-802740b682a3",
+      "itemId": "b-20-reference-1",
+      "briefId": "b-20",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4267d8120eee",
+      "itemId": "b-20-reference-2",
+      "briefId": "b-20",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-cd198502723f",
+      "itemId": "b-20-reference-3",
+      "briefId": "b-20",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4fd47e467e60",
+      "itemId": "b-21-baseline-1",
+      "briefId": "b-21",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-46b4fb727207",
+      "itemId": "b-21-baseline-2",
+      "briefId": "b-21",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-1cb7b508d374",
+      "itemId": "b-21-baseline-3",
+      "briefId": "b-21",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4d40099fdc67",
+      "itemId": "b-21-reference-1",
+      "briefId": "b-21",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-b7d2190643d3",
+      "itemId": "b-21-reference-2",
+      "briefId": "b-21",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-6e031190038c",
+      "itemId": "b-21-reference-3",
+      "briefId": "b-21",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-e8eeef76ea5d",
+      "itemId": "b-22-baseline-1",
+      "briefId": "b-22",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-eb8c41781176",
+      "itemId": "b-22-baseline-2",
+      "briefId": "b-22",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4d9ba6808c4b",
+      "itemId": "b-22-baseline-3",
+      "briefId": "b-22",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-67c5234f32cd",
+      "itemId": "b-22-reference-1",
+      "briefId": "b-22",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-b0b1a94727a3",
+      "itemId": "b-22-reference-2",
+      "briefId": "b-22",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-663d848f335e",
+      "itemId": "b-22-reference-3",
+      "briefId": "b-22",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-c938742dff20",
+      "itemId": "b-23-baseline-1",
+      "briefId": "b-23",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-0c846321ceb6",
+      "itemId": "b-23-baseline-2",
+      "briefId": "b-23",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-6c0d5f762b73",
+      "itemId": "b-23-baseline-3",
+      "briefId": "b-23",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-90ef9145104a",
+      "itemId": "b-23-reference-1",
+      "briefId": "b-23",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-f03fe6921d61",
+      "itemId": "b-23-reference-2",
+      "briefId": "b-23",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-396a1b1690de",
+      "itemId": "b-23-reference-3",
+      "briefId": "b-23",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-dadfa8b5318b",
+      "itemId": "b-24-baseline-1",
+      "briefId": "b-24",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-09136f235a6f",
+      "itemId": "b-24-baseline-2",
+      "briefId": "b-24",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-6b1fd1652951",
+      "itemId": "b-24-baseline-3",
+      "briefId": "b-24",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-980eb945df0b",
+      "itemId": "b-24-reference-1",
+      "briefId": "b-24",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4fd67783a301",
+      "itemId": "b-24-reference-2",
+      "briefId": "b-24",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-a1feaced0d2e",
+      "itemId": "b-24-reference-3",
+      "briefId": "b-24",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-ef8300a6c8c2",
+      "itemId": "b-25-baseline-1",
+      "briefId": "b-25",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-7d6e82cf2268",
+      "itemId": "b-25-baseline-2",
+      "briefId": "b-25",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-329f802dd750",
+      "itemId": "b-25-baseline-3",
+      "briefId": "b-25",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-fc62d8d8c73a",
+      "itemId": "b-25-reference-1",
+      "briefId": "b-25",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-de27b59ec2cb",
+      "itemId": "b-25-reference-2",
+      "briefId": "b-25",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-830ef0180698",
+      "itemId": "b-25-reference-3",
+      "briefId": "b-25",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-bebaa304ba1c",
+      "itemId": "b-26-baseline-1",
+      "briefId": "b-26",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-d59ea9bb7441",
+      "itemId": "b-26-baseline-2",
+      "briefId": "b-26",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-9eee9b0af550",
+      "itemId": "b-26-baseline-3",
+      "briefId": "b-26",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-b4b3d5e2a7ad",
+      "itemId": "b-26-reference-1",
+      "briefId": "b-26",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-1a6bfd298e88",
+      "itemId": "b-26-reference-2",
+      "briefId": "b-26",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-cd25ba261bc7",
+      "itemId": "b-26-reference-3",
+      "briefId": "b-26",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-395764a824ec",
+      "itemId": "b-27-baseline-1",
+      "briefId": "b-27",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-e992f093d4fa",
+      "itemId": "b-27-baseline-2",
+      "briefId": "b-27",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-a7fb1da587e8",
+      "itemId": "b-27-baseline-3",
+      "briefId": "b-27",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-a455fa8c3cd4",
+      "itemId": "b-27-reference-1",
+      "briefId": "b-27",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-ad7d56d560fe",
+      "itemId": "b-27-reference-2",
+      "briefId": "b-27",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-df2e31182c41",
+      "itemId": "b-27-reference-3",
+      "briefId": "b-27",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-541260d9bd7a",
+      "itemId": "b-28-baseline-1",
+      "briefId": "b-28",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-e8a8e05eb115",
+      "itemId": "b-28-baseline-2",
+      "briefId": "b-28",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-5f5491434198",
+      "itemId": "b-28-baseline-3",
+      "briefId": "b-28",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4a7d074653af",
+      "itemId": "b-28-reference-1",
+      "briefId": "b-28",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-86f34c1b47f8",
+      "itemId": "b-28-reference-2",
+      "briefId": "b-28",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-eeb54b020da0",
+      "itemId": "b-28-reference-3",
+      "briefId": "b-28",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-419f169bf33b",
+      "itemId": "b-29-baseline-1",
+      "briefId": "b-29",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-37b6870acf6d",
+      "itemId": "b-29-baseline-2",
+      "briefId": "b-29",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-7c2c38fe60ae",
+      "itemId": "b-29-baseline-3",
+      "briefId": "b-29",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-58de9311c91e",
+      "itemId": "b-29-reference-1",
+      "briefId": "b-29",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-f8df84e49866",
+      "itemId": "b-29-reference-2",
+      "briefId": "b-29",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-ce8377b0e1f5",
+      "itemId": "b-29-reference-3",
+      "briefId": "b-29",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-9f10c608a562",
+      "itemId": "b-30-baseline-1",
+      "briefId": "b-30",
+      "system": "baseline",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4fa17455461d",
+      "itemId": "b-30-baseline-2",
+      "briefId": "b-30",
+      "system": "baseline",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-4e5e86095145",
+      "itemId": "b-30-baseline-3",
+      "briefId": "b-30",
+      "system": "baseline",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-6577bdee4df3",
+      "itemId": "b-30-reference-1",
+      "briefId": "b-30",
+      "system": "reference",
+      "variant": 1,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-e4e9e7af15a5",
+      "itemId": "b-30-reference-2",
+      "briefId": "b-30",
+      "system": "reference",
+      "variant": 2,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    },
+    {
+      "blindItemId": "item-866f0b518c8b",
+      "itemId": "b-30-reference-3",
+      "briefId": "b-30",
+      "system": "reference",
+      "variant": 3,
+      "rubricVersion": "post-library-brief-rubric-v1"
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+{
+  "status": "PASS",
+  "chatMode": false,
+  "boundary": "Actual PostDrafting React UI and production presentation handler/worker against PGlite identity, Brand Kit and dataset fixtures. Deterministic model adapter only; no provider calls or live identity.",
+  "checks": [
+    "confirmed two Brand Kit facts and format",
+    "rendered inside the production post-library CSS module scope",
+    "generated and displayed three alternatives",
+    "displayed reference and candidate structure breakdowns",
+    "fit all alternatives and structure breakdowns at 390px without horizontal overflow",
+    "edited and persisted exact slot text",
+    "used keyboard focus-visible navigation and Enter to validate and export",
+    "confirmed flattened one-line text is rejected and cannot be accepted",
+    "accepted the exact validated revision",
+    "downloaded exact accepted text before and after reload",
+    "reloaded durable draft and acceptance state",
+    "zero external provider calls"
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/creative/social-posts/drafts",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/creative/social-posts/context",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/creative/social-posts/drafts",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c/generate",
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "path": "/api/creative/social-posts/jobs/b732f0ff-2ef1-445e-b5f1-84fb2e863138",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c/slots/1",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c/validate",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c/slots/2",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c/validate",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c/accept",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c/export",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/creative/social-posts/drafts",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/creative/social-posts/context",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/creative/social-posts/drafts/fa4c3142-d8b4-4bb8-87aa-19c0dea1fd1c/export",
+      "status": 200
+    }
+  ],
+  "acceptedText": "Start with a calmer launch.\nLearn from one real customer first.",
+  "validation": {
+    "slot": 1,
+    "rules": {
+      "passed": true,
+      "violations": []
+    },
+    "passed": true,
+    "receipt": "ccd14c611ecfede1f546908b925d6c5b7d5a34bf4b3b7afe16f241183e30a05c",
+    "revision": 3,
+    "checkedAt": "2026-11-05T10:51:59.264Z",
+    "copyFidelity": {
+      "notes": [],
+      "score": 1,
+      "passed": true
+    },
+    "factualSupport": {
+      "passed": true,
+      "unsupported": []
+    },
+    "structureFidelity": {
+      "notes": [],
+      "score": 1,
+      "passed": true,
+      "sections": [
+        {
+          "end": 27,
+          "role": "hook",
+          "quote": "Start with a calmer launch.",
+          "start": 0,
+          "format": "line",
+          "purpose": "Open with a concrete recommendation."
+        },
+        {
+          "end": 63,
+          "role": "takeaway",
+          "quote": "Learn from one real customer first.",
+          "start": 28,
+          "format": "line",
+          "purpose": "Give the reader a useful next step."
+        }
+      ]
+    }
+  },
+  "deterministicModelCalls": 6,
+  "responsiveViewportWidth": 390,
+  "mobileDocumentScrollWidth": 390,
+  "externalProviderCalls": 0,
+  "workerRuns": 1
+}

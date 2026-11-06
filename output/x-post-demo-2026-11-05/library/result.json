@@ -1,0 +1,64 @@
+{
+  "status": "PASS",
+  "boundary": "Real React components and dataset HTTP/service/SQL on PGlite; synthetic source records and injected fixture identity. Company drafting, live Clerk, native concurrency and model quality not exercised.",
+  "checks": [
+    "classification filters",
+    "URL and reload",
+    "source breakdown",
+    "curator correction",
+    "persisted version and attribution",
+    "desktop and mobile",
+    "no horizontal overflow",
+    "zero provider calls"
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/datasets/library",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/library",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/library",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/posts/a3476cf4-4501-4bc0-9f87-69e7ea58e39a/analysis",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/datasets/posts/a3476cf4-4501-4bc0-9f87-69e7ea58e39a/analysis",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/library",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/library",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/datasets/posts/a3476cf4-4501-4bc0-9f87-69e7ea58e39a/analysis",
+      "status": 200
+    }
+  ],
+  "persisted": [
+    {
+      "version": 2,
+      "origin": "human",
+      "actor_id": "post_library_browser_fixture"
+    }
+  ],
+  "providerCalls": 0
+}

@@ -14,10 +14,18 @@ WORKDIR /app
 COPY packages/datasets-infrastructure/requirements.txt /tmp/dataset-requirements.txt
 RUN pip install --no-cache-dir -r /tmp/dataset-requirements.txt
 
-COPY . .
+# Keep dependency installation in a separate layer so source-only changes can
+# reuse the locked pnpm install during subsequent image builds.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY apps/web/package.json ./apps/web/package.json
+COPY packages/datasets/package.json ./packages/datasets/package.json
+COPY packages/datasets-infrastructure/package.json ./packages/datasets-infrastructure/package.json
+COPY packages/env/package.json ./packages/env/package.json
 # tsx is a development dependency used by the worker entry point.
 RUN pnpm install --frozen-lockfile --prod=false --filter @repo/web... --ignore-scripts \
     && pnpm rebuild esbuild
+
+COPY . .
 
 USER node
 CMD ["pnpm", "--filter", "@repo/web", "dataset:worker"]

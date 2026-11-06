@@ -252,7 +252,7 @@ try {
   const bundle = await build({
     stdin: {
       contents:
-        'import React from "react"; import {createRoot} from "react-dom/client"; import Workspace from "./src/components/datasets/workspace"; createRoot(document.getElementById("root")).render(<Workspace />);',
+        'import React from "react"; import {createRoot} from "react-dom/client"; import Workspace from "./src/components/datasets/workspace"; createRoot(document.getElementById("root")).render(<Workspace initialView="search" />);',
       resolveDir: app,
       loader: "tsx",
     },
@@ -273,20 +273,26 @@ try {
           ) => void;
           onLoad: (
             options: { filter: RegExp; namespace: string },
-            callback: () => {
+            callback: (args: { path: string }) => {
               contents: string;
               loader: string;
               resolveDir: string;
             },
           ) => void;
         }) {
+          build.onResolve(
+            { filter: /components\/providers\/workspace-provider$/ },
+            () => ({ path: "workspace", namespace: "fixture" }),
+          );
           build.onResolve({ filter: /^next\/link$/ }, () => ({
             path: "link",
             namespace: "fixture",
           }));
-          build.onLoad({ filter: /.*/, namespace: "fixture" }, () => ({
+          build.onLoad({ filter: /.*/, namespace: "fixture" }, (args) => ({
             contents:
-              'import React from "react"; export default function Link({href,children,...props}) {return <a href={href} {...props}>{children}</a>}',
+              args.path === "workspace"
+                ? 'export function useWorkspace(){return {status:"ready",actor:{id:"user_relay_fixture"},generation:1,selectedWorkspace:null,workspaces:[]}}'
+                : 'import React from "react"; export default function Link({href,children,...props}) {return <a href={href} {...props}>{children}</a>}',
             loader: "jsx",
             resolveDir: app,
           }));

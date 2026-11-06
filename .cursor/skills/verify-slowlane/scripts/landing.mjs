@@ -52,7 +52,7 @@ try {
     await page.goto(manifest.url, { waitUntil: "domcontentloaded" });
     await page
       .getByRole("heading", {
-        name: "Make room for the work that moves you forward.",
+        name: "Every good marketing campaign needs a pitstop",
         exact: true,
       })
       .waitFor();

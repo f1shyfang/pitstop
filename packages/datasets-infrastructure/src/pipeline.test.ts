@@ -97,6 +97,15 @@ describe("persisted dataset pipeline", () => {
         "utf8",
       ),
     );
+    await pg.exec(
+      await readFile(
+        new URL(
+          "../../../apps/web/drizzle/0016_post_library_analysis.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
     type Queryable = {
       query: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }>;
     };
@@ -197,6 +206,7 @@ describe("persisted dataset pipeline", () => {
       again = await s.complete(user, recordingId);
     expect(first.id).toBe(again.id);
   });
+
   it("resumes through independent media, extraction and classification stages", async () => {
     for (let i = 0; i < 4; i++) expect(await w.tick()).toBe(true);
     const failed = await db.query(
@@ -548,6 +558,38 @@ describe("persisted dataset pipeline", () => {
       [recordingId],
     );
     expect(r).toMatchObject({ filename: "[deleted]", frames: [] });
+  });
+  it("lets legacy jobs run when the analysis classifier is not configured", async () => {
+    const legacyJob = await enqueue(
+      db,
+      workspace,
+      randomUUID(),
+      "delete",
+      null,
+      1,
+      { kind: "posts" },
+    );
+    const noAnalysisAi = new DatasetService(
+      db,
+      s.storage,
+      {} as never,
+      "test/embedding",
+      100,
+    );
+    const fallbackWorker = new DatasetWorker(noAnalysisAi, w.media);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const [job] = await db.query(
+        "SELECT status FROM dataset_jobs WHERE id=$1",
+        [legacyJob.id],
+      );
+      if (job.status === "succeeded") break;
+      expect(await fallbackWorker.tick()).toBe(true);
+    }
+    const [job] = await db.query(
+      "SELECT status FROM dataset_jobs WHERE id=$1",
+      [legacyJob.id],
+    );
+    expect(job.status).toBe("succeeded");
   });
 });
 describe("authorized Range parsing", () => {

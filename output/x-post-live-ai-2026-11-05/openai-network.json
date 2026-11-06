@@ -1,0 +1,26 @@
+[
+  {
+    "path": "/v1/embeddings",
+    "status": 200,
+    "elapsedMs": 4419,
+    "requestId": "req_a429f6cd386f4d389e57cd366c3ff971"
+  },
+  {
+    "path": "/v1/embeddings",
+    "status": 200,
+    "elapsedMs": 900,
+    "requestId": "req_2f97613b541e48e88053dd2f74a98379"
+  },
+  {
+    "path": "/v1/responses",
+    "status": 200,
+    "elapsedMs": 2520,
+    "requestId": "req_d2a02389cd4446bfa0489b7b2eaaa4e2"
+  },
+  {
+    "path": "/v1/embeddings",
+    "status": 200,
+    "elapsedMs": 1789,
+    "requestId": "req_83c70cdfc50c49f6a921157ce430fab8"
+  }
+]

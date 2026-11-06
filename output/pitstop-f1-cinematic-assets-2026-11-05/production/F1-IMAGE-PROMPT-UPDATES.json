@@ -1,0 +1,93 @@
+{
+  "mode": "built-in image_gen",
+  "assets": [
+    {
+      "asset": "CAR_SIDE",
+      "folder": "references",
+      "references": [
+        "ROAD_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Vehicle identity reference: full perfect right-facing SIDE PROFILE of a contemporary Formula 1 single-seat open-wheel race car, entire car visible with generous margins. Burnt-orange livery, one wide charcoal center stripe along long pointed nose and engine cover, charcoal front and rear aero wings, black slick tires with NO tire lettering, exposed suspension, sculpted orange sidepods, black halo, tall rear wing, low multi-element front wing. Authentic modern single-seat proportions, physically coherent four wheels and racing geometry. One driver wears a charcoal full-face helmet with opaque black visor, no face visible. No sponsor logos, brands, numbers or text. Flat orange sidepod area intentionally clear for FAST LANE decal in post. Parked on the exact road from reference image, dry asphalt, low white curb and pale gravel island, upper-left late-afternoon light. No coupe body, roof, doors, grille or headlights."
+    },
+    {
+      "asset": "CAR_FRONT",
+      "folder": "references",
+      "references": [
+        "CAR_SIDE",
+        "ROAD_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Low front three-quarter identity view of the ENTIRE race car, pointed nose facing screen RIGHT, broad front wing, front tires and exposed suspension clearly visible, rear wing behind cockpit at left. Match reference road and sunset. Do not add street-car panels."
+    },
+    {
+      "asset": "CAR_TOP",
+      "folder": "references",
+      "references": [
+        "CAR_SIDE"
+      ],
+      "prompt": "Use case: product-mockup. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Strict orthographic DIRECT OVERHEAD view of whole car, nose pointing RIGHT. Exact modern open-wheel geometry, four wheels, clearly separate front wing at right and rear wing at left, sidepods, halo, driver's opaque helmet. Genuine transparent background, no asphalt, no curb, no ground shadow, no text. Crisp complete cutout, generous transparent margin, entire car fits."
+    },
+    {
+      "asset": "KF05",
+      "folder": "keyframes",
+      "references": [
+        "CAR_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Extreme close-up 85mm view of orange SIDE POD panel with its clean blank area for a decal, smooth broad reflection and subtle carbon fiber lower edge. Keep cockpit, driver, wheels and aero wings outside crop. No door handle or door seam: this is a racing sidepod. Blank paint, no lettering."
+    },
+    {
+      "asset": "KF08",
+      "folder": "keyframes",
+      "references": [
+        "CAR_SIDE",
+        "ROAD_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Very low tight 85mm approach insert on the RIGHT-FACING FRONT WING endplate, nose tip and adjacent exposed front suspension, same exact race car. One front slick tire partly at edge. Cockpit and driver entirely out of crop. Rigid carbon fiber aero surfaces with orange nose highlight, asphalt close beneath, blurred low white curb. This is start of rapid camera push, no headlights or grille."
+    },
+    {
+      "asset": "KF09",
+      "folder": "keyframes",
+      "references": [
+        "CAR_SIDE",
+        "ROAD_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Very low ground-level starting frame for left-to-right F1 car wipe, camera lens only 5cm above asphalt. Approved orange race car enters FROM LEFT, FRONT WING and nose pointing RIGHT, leading edge at x45% frame, remaining car extends offscreen LEFT. Low broad orange sidepod looms very close, clipped left edge. Right half reveals exact empty road and low white curb/pale gravel beyond. One smooth left-to-right movement will pass the sidepod across lens. No performer, no wrong-way rear wing entrance. Realistic slight horizontal motion blur. Editor will supply full-frame orange cut plate."
+    },
+    {
+      "asset": "KF02",
+      "folder": "keyframes",
+      "references": [
+        "MASTER_SIDE",
+        "CAR_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference 1 locks the EXACT camera, road geography, three white markings, curb, lighting and character identity. Keep everything fixed, character at x75%, head cropped out. Reference 2 is the approved F1 car. Add ONLY its low RIGHT-FACING FRONT WING and long nose entering from far LEFT foreground, front tip at x20% width, rest of race car extends offscreen left. Never show rear wing at leading edge. Performer remains safely on gravel shoulder behind curb, race car is on foreground asphalt. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Performer interrupts a step: near foot slightly lifted toward right, hands loose beside jacket ready to jerk in surprise. Same charcoal bomber, pale grey cuffs, black trousers, off-white shoes. Car pass just beginning."
+    },
+    {
+      "asset": "KF04",
+      "folder": "keyframes",
+      "references": [
+        "MASTER_SIDE",
+        "CAR_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference 1 locks the EXACT camera, road geography, three white markings, curb, lighting and character identity. Keep everything fixed, character at x75%, head cropped out. Reference 2 is the approved F1 car. Add ONLY its low RIGHT-FACING FRONT WING and long nose entering from far LEFT foreground, front tip at x20% width, rest of race car extends offscreen left. Never show rear wing at leading edge. Performer remains safely on gravel shoulder behind curb, race car is on foreground asphalt. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Performer feet planted, anatomical LEFT forearm raised forward at waist with palm OPEN AND UP in questioning gesture clear of torso, other arm relaxed. Same clothes and natural hands. Start of second pass."
+    },
+    {
+      "asset": "KF06",
+      "folder": "keyframes",
+      "references": [
+        "MASTER_SIDE",
+        "CAR_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference 1 locks the EXACT camera, road geography, three white markings, curb, lighting and character identity. Keep everything fixed, character at x75%, head cropped out. Reference 2 is the approved F1 car. Add ONLY its low RIGHT-FACING FRONT WING and long nose entering from far LEFT foreground, front tip at x20% width, rest of race car extends offscreen left. Never show rear wing at leading edge. Performer remains safely on gravel shoulder behind curb, race car is on foreground asphalt. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Performer feet planted, anatomical RIGHT hand on hip and elbow out, LEFT arm relaxed hanging beside jacket, both shoes visible ready for one left foot tap after car pass. Same clothes. Start of third pass."
+    },
+    {
+      "asset": "KF12",
+      "folder": "keyframes",
+      "references": [
+        "ROAD_TOP",
+        "CAR_TOP"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference 1 is the approved circular road, north up. Reference 2 is exact transparent top-view burnt-orange F1 race car. Place only ONE copy of that car on the asphalt at the southern tangent BOTTOM of road circle, directly at the THREE WHITE BARS, pointed FRONT WING and long orange nose toward SCREEN RIGHT, rear wing left. Maintain exact black halo, slick tires, charcoal center stripe, wings, helmeted driver, no logos or numbers. Scale car so width is approximately half asphalt lane width; four wheels stay fully on asphalt between white curbs. Preserve entire circle, pale gravel island, lighting from northwest and road geography. Strict overhead, no perspective tilt, no people outside cockpit, no text. Starting frame for a COUNTERCLOCKWISE lap; heading right at bottom."
+    }
+  ],
+  "note": "Historical F1 appearance construction before cinematic restyling. Use IMAGE-PROMPTS.json and CINEMATIC-IMAGE-PROMPTS.json for final lighting."
+}

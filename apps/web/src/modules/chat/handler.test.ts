@@ -242,13 +242,13 @@ describe("persistent chat HTTP boundary", () => {
       }),
     });
     const body = await (await handle(request(input()))).text();
-    expect(body).toContain("Relay couldn't respond");
+    expect(body).toContain("Guido couldn't respond");
     expect(body).not.toContain("private upstream details");
     expect(finish.mock.calls[0][3]).toEqual([message]);
   });
 });
 
-describe("main Relay post library", () => {
+describe("main Guido post library", () => {
   const reply = {
     workspaceId: randomUUID(),
     workspaceName: "X post library",

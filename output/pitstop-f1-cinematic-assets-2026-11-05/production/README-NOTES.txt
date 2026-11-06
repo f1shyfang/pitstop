@@ -1,0 +1,1 @@
+Final still edits used the built-in image_gen tool. CINEMATIC-IMAGE-PROMPTS.json records the actual restyle prompts and source paths. The original F1 pack supplies appearance/pose edit targets; this pack contains all final image-to-video starting frames. CAR_TOP.png intentionally retains technical neutral lighting and transparency.

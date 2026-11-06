@@ -1,0 +1,137 @@
+[
+  {
+    "slot": 1,
+    "text": "Choose the idea you can explain in one sentence.\nDraft that sentence.",
+    "validation": {
+      "rules": {
+        "passed": true,
+        "violations": []
+      },
+      "passed": true,
+      "receipt": "af194f04a08ecf12413d5fb4f8e0b4eea2187d435e269fd4fa2e1e2ee8ba2f46",
+      "checkedAt": "2026-11-05T11:18:23.109Z",
+      "copyFidelity": {
+        "notes": [],
+        "score": 1,
+        "passed": true
+      },
+      "factualSupport": {
+        "passed": true,
+        "unsupported": []
+      },
+      "structureFidelity": {
+        "notes": [],
+        "score": 1,
+        "passed": true,
+        "sections": [
+          {
+            "end": 48,
+            "role": "hook",
+            "quote": "Choose the idea you can explain in one sentence.",
+            "start": 0,
+            "format": "line",
+            "purpose": "Open with a concrete recommendation."
+          },
+          {
+            "end": 69,
+            "role": "takeaway",
+            "quote": "Draft that sentence.",
+            "start": 49,
+            "format": "line",
+            "purpose": "Give the reader a useful next step."
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slot": 2,
+    "text": "Choose the idea a new reader would need explained first.\nWrite the opening line of an explanation.",
+    "validation": {
+      "rules": {
+        "passed": true,
+        "violations": []
+      },
+      "passed": true,
+      "receipt": "1a0018c8b79142dbdc36f366578b5411deba900f85b4d701e66f67babdf245fa",
+      "checkedAt": "2026-11-05T11:18:38.119Z",
+      "copyFidelity": {
+        "notes": [],
+        "score": 1,
+        "passed": true
+      },
+      "factualSupport": {
+        "passed": true,
+        "unsupported": []
+      },
+      "structureFidelity": {
+        "notes": [],
+        "score": 1,
+        "passed": true,
+        "sections": [
+          {
+            "end": 56,
+            "role": "hook",
+            "quote": "Choose the idea a new reader would need explained first.",
+            "start": 0,
+            "format": "line",
+            "purpose": "Open with a concrete recommendation."
+          },
+          {
+            "end": 98,
+            "role": "takeaway",
+            "quote": "Write the opening line of an explanation.",
+            "start": 57,
+            "format": "line",
+            "purpose": "Give the reader a useful next step."
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slot": 3,
+    "text": "Choose the idea you keep returning to.\nGive it a five-word working title.",
+    "validation": {
+      "rules": {
+        "passed": true,
+        "violations": []
+      },
+      "passed": true,
+      "receipt": "72597adbaedbb6e26cce3feddabae05460f3a9d7db6f21a7f9e5a0e0b76e8746",
+      "checkedAt": "2026-11-05T11:18:47.632Z",
+      "copyFidelity": {
+        "notes": [],
+        "score": 1,
+        "passed": true
+      },
+      "factualSupport": {
+        "passed": true,
+        "unsupported": []
+      },
+      "structureFidelity": {
+        "notes": [],
+        "score": 1,
+        "passed": true,
+        "sections": [
+          {
+            "end": 38,
+            "role": "hook",
+            "quote": "Choose the idea you keep returning to.",
+            "start": 0,
+            "format": "line",
+            "purpose": "Open with a concrete recommendation."
+          },
+          {
+            "end": 73,
+            "role": "takeaway",
+            "quote": "Give it a five-word working title.",
+            "start": 39,
+            "format": "line",
+            "purpose": "Give the reader a useful next step."
+          }
+        ]
+      }
+    }
+  }
+]

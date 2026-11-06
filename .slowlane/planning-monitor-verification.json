@@ -1,0 +1,228 @@
+{
+  "Paid Advertising": {
+    "status": "verified_clean",
+    "commit": "5f80b19b19ad5e7769057ea56757c7469b26fd0e",
+    "branch": "MichaelF/advertising-planning",
+    "artifactSha256": {
+      "PRD.md": "06a5e32877285e42f13a3c18ffc61262c42d6fd72ed745990faefda40176d328",
+      "implementation-plan.md": "fc192c450858054f416f5ced7c49bc663823b6c06589c00cdd54a697b990466e",
+      "technical-spec.md": "73103003fb14f56146b9172a542354ed41e2eaff9e30f1371ef86644d0244a06"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/advertising/review-evidence.md"
+    ],
+    "verification": "Fetched remote commit; read persisted independent final reviews and compared every artifact SHA-256 to review reports."
+  },
+  "Billing": {
+    "status": "verified_clean",
+    "branch": "MichaelF/billing-feature-planning-20261026",
+    "commit": "28901489633a6ddf0683c44347e7123947e13738",
+    "artifactSha256": {
+      "implementation-plan.md": "848b6e596d12140c116eaaf4547790f2ebfee6c2e7f7308195a1f958ab6ec37c",
+      "prd.md": "d0b49e43c465c97d25b7219e7b9628efb805d76e45176db156ecee2f1feda9a1",
+      "technical-spec.md": "ac28b0c546b8e01a2350556332871a77e8a7e86faaef03c757aa56481b3faebe"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/billing/review-manifest.json",
+      "docs/slowlane/feature-planning/billing/reviews/exact-version-attestation.md",
+      "docs/slowlane/feature-planning/billing/reviews/implementation-plan.md",
+      "docs/slowlane/feature-planning/billing/reviews/prd.md",
+      "docs/slowlane/feature-planning/billing/reviews/technical-spec.md"
+    ],
+    "verification": "Read persisted independent final reviews; exact final artifact hashes matched review reports; final consistency PASS recorded."
+  },
+  "Identity": {
+    "status": "verified_clean",
+    "commit": "3179d1efa335c310ab87aa99cc4e5aa5401986ee",
+    "branch": "MichaelF/identity-planning-20261026",
+    "artifactSha256": {
+      "implementation-plan.md": "835d89fa266e150d57a1e304123085ccf6b7a5ec80932514c0abf26d93b38f73",
+      "prd.md": "97880eed78f2fce6ace4f69c87089ba15f21b91b737a9e584cada72fd5888d8a",
+      "technical-spec.md": "1f3cd41bd7e175d54c8c4c509389f66edf2385954fbdb4a441f82744239555cb"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/identity/reviews/ledger.md",
+      "docs/slowlane/feature-planning/identity/reviews/plan-round-1.md",
+      "docs/slowlane/feature-planning/identity/reviews/plan-round-2.md",
+      "docs/slowlane/feature-planning/identity/reviews/prd-round-1.md",
+      "docs/slowlane/feature-planning/identity/reviews/prd-round-2.md",
+      "docs/slowlane/feature-planning/identity/reviews/spec-round-1.md",
+      "docs/slowlane/feature-planning/identity/reviews/spec-round-2.md"
+    ],
+    "verification": "Fetched remote commit; read persisted independent final reviews and compared every artifact SHA-256 to review reports."
+  },
+  "Performance": {
+    "status": "verified_clean",
+    "commit": "98b30d1aad1f121e526754f2728ff9fa91a65b08",
+    "branch": "MichaelF/performance-planning-20261026",
+    "artifactSha256": {
+      "implementation-plan.md": "fa7210bc1a7a8cadc03046ea003861141ee89cb83e73452bf922b2b0a6b1a658",
+      "prd.md": "8f2ded7dfa676c18bc3441f3feb66766c1e0d2c3db2470185a7d4e6fd09332f7",
+      "technical-spec.md": "4538a4ea6a78cba8857db9e5c050b0710f6fd9b222ac1aac19829a99df4c831b"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/performance/reviews/plan-round1.md",
+      "docs/slowlane/feature-planning/performance/reviews/plan-round2.md",
+      "docs/slowlane/feature-planning/performance/reviews/prd-round1.md",
+      "docs/slowlane/feature-planning/performance/reviews/prd-round2.md",
+      "docs/slowlane/feature-planning/performance/reviews/spec-round1.md",
+      "docs/slowlane/feature-planning/performance/reviews/spec-round2.md"
+    ],
+    "verification": "Fetched remote commit; read persisted independent final reviews and compared every artifact SHA-256 to review reports."
+  },
+  "Provisioning": {
+    "status": "verified_clean",
+    "commit": "9c68920f25f97dcf5a3eb03b5b0fa7a7a5318074",
+    "branch": "MichaelF/provisioning-planning-20261026",
+    "artifactSha256": {
+      "implementation-plan.md": "87c5ee79670965769ea191ff2871e9bb1da6d881fbbfe248c1467ce79d928203",
+      "prd.md": "e1223e635ae76f3e4d9929bcbf9e647d98dec9e2dbb0f5ae5edc5b6613ecda7e",
+      "technical-spec.md": "6147b132ae78c25a68d7467c12c32fe1939d9ffc43ad391e0ab5b6321f773013"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/provisioning/reviews/plan-round-1.md",
+      "docs/slowlane/feature-planning/provisioning/reviews/prd-round-1.md",
+      "docs/slowlane/feature-planning/provisioning/reviews/prd-round-2.md",
+      "docs/slowlane/feature-planning/provisioning/reviews/spec-round-1.md",
+      "docs/slowlane/feature-planning/provisioning/reviews/spec-round-2.md"
+    ],
+    "verification": "Fetched remote commit; read persisted independent final reviews and compared every artifact SHA-256 to review reports."
+  },
+  "Organic Publishing": {
+    "status": "verified_clean",
+    "commit": "2277d5cec75845c5719845c49ded975bff0c02b1",
+    "branch": "MichaelF/publishing-reviewed-planning-20261026",
+    "artifactSha256": {
+      "implementation-plan.md": "405b93031344aa5148f1b4a3e1c893d7089872ddc2f20155ce47fe903b3c3491",
+      "prd.md": "bb3aa6d9df507ed249296b05edceedd73e58836dd9aa8ab3fbd4809e4bbea237",
+      "technical-spec.md": "51ca5d4a97286ac13c090fdf7563c21aa745574d416c2a28ad6afd061790491b"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/publishing/reviews/plan-round-1.md",
+      "docs/slowlane/feature-planning/publishing/reviews/prd-round-1.md",
+      "docs/slowlane/feature-planning/publishing/reviews/spec-round-1.md",
+      "docs/slowlane/feature-planning/publishing/reviews/spec-round-2.md"
+    ],
+    "verification": "Fetched remote commit; read persisted independent final reviews and compared every artifact SHA-256 to review reports."
+  },
+  "Market Intelligence": {
+    "status": "verified_clean",
+    "branch": "MichaelF/intelligence-planning-20261026",
+    "commit": "92a11302e2b4a82443578615bc68f41a7491bcda",
+    "artifactSha256": {
+      "implementation-plan.md": "1a8857e05cd6c1d2efd04a624a5d8a652cd7ba52ee1d323b008ccf491df82adb",
+      "prd.md": "caadcb0d360200ab2552e60f369e070125f130b9f9e60fd2ec97b1cb01a00fe4",
+      "technical-spec.md": "708e811398644e79d3aed7570da40b7dda9bdbf66dcce1a305c7404c4bd82ad9"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/intelligence/reviews/ledger.md",
+      "docs/slowlane/feature-planning/intelligence/reviews/plan-dispositions.md",
+      "docs/slowlane/feature-planning/intelligence/reviews/plan-round-1.md",
+      "docs/slowlane/feature-planning/intelligence/reviews/plan-round-2.md",
+      "docs/slowlane/feature-planning/intelligence/reviews/prd-round-1.md",
+      "docs/slowlane/feature-planning/intelligence/reviews/spec-dispositions.md",
+      "docs/slowlane/feature-planning/intelligence/reviews/spec-round-1.md",
+      "docs/slowlane/feature-planning/intelligence/reviews/spec-round-2.md"
+    ],
+    "verification": "Read persisted independent final reviews; exact final artifact hashes matched review reports; final consistency PASS recorded."
+  },
+  "LinkedIn Outbound": {
+    "status": "verified_clean",
+    "branch": "MichaelF/planning-linkedin-outbound-generator-20261026",
+    "commit": "83d922f50d0edc06c39e1f05bdfa1bb6bc27fb6a",
+    "artifactSha256": {
+      "implementation-plan.md": "a2572095a2335d3eeb5126be1f7da6f817eca0128f00256cb6f1a0e0e64567ae",
+      "prd.md": "a94ab4d9fd7a5bce02672d277e0a7a11d4e93510480b3f3596aead4134ddcb69",
+      "technical-specification.md": "ad7db70ce4ff6ff23f9125bf472195282d564b47996d5ad609a089ab540ac020"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-ledger.md",
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-plan-round-1.md",
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-plan-round-2.md",
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-prd-round-1.md",
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-prd-round-2.md",
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-prd-round-3.md",
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-prd-round-4.md",
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-spec-round-1.md",
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-spec-round-2.md",
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-spec-round-3.md",
+      "docs/slowlane/feature-planning/linkedin-outbound-generator/review-spec-round-4.md"
+    ],
+    "verification": "Read persisted independent final reviews; exact final artifact hashes matched review reports; final consistency PASS recorded."
+  },
+  "Brand Kit": {
+    "status": "verified_clean",
+    "branch": "MichaelF/brand-kit-planning-20261026",
+    "commit": "efb5f55921c376c4a92936621f29880d337c63b0",
+    "artifactSha256": {
+      "implementation-plan.md": "c4219d70261624d7c8f642393e26414520bedaabfd6b3b6a03cb86186be163ea",
+      "prd.md": "0a1e178c8d98543a97545644d5afa91db255e9a596516bb1eb1f1318325f9204",
+      "tech-spec.md": "5ec56f23ba9ec3263d3fc0cbeebe70d55d721acfe411f3ca6f55c96420de7cd0"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/brand-kit/reviews/plan-dispositions.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/plan-round-1.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/plan-round-2.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/prd-dispositions.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/prd-round-1.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/prd-round-2.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/prd-round-3.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/spec-dispositions.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/spec-round-1.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/spec-round-2.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/spec-round-3.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/spec-round-4.md",
+      "docs/slowlane/feature-planning/brand-kit/reviews/spec-round-5.md"
+    ],
+    "verification": "Read persisted independent final review reports and final consistency report; verified exact saved artifact hashes against review reports."
+  },
+  "Creative Production": {
+    "status": "verified_clean",
+    "branch": "MichaelF/creative-feature-planning-20261026",
+    "commit": "bc585ba38e2411891f697cdf02d021be6d5e8363",
+    "artifactSha256": {
+      "implementation-plan.md": "34e5006b892dc2c2335fcd902ccdce986fc8de50050f90ceeeeaac85898cb0a5",
+      "prd.md": "babfe8c3872ec352af3c44f70710f93d36d44fe5f84137c5e63e689ee212833d",
+      "technical-spec.md": "0d6de219623a01dbc4994188bb2c62daca7b5d7acfdf1f00e4282b992e17b2bf"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/creative/review-results.md",
+      "docs/slowlane/feature-planning/creative/reviews/ledger.md",
+      "docs/slowlane/feature-planning/creative/reviews/plan-round-1.md",
+      "docs/slowlane/feature-planning/creative/reviews/plan-round-2.md",
+      "docs/slowlane/feature-planning/creative/reviews/prd-round-1.md",
+      "docs/slowlane/feature-planning/creative/reviews/prd-round-2.md",
+      "docs/slowlane/feature-planning/creative/reviews/spec-round-1.md",
+      "docs/slowlane/feature-planning/creative/reviews/spec-round-2.md"
+    ],
+    "verification": "Read persisted independent final review reports and final consistency report; verified exact saved artifact hashes against review reports."
+  },
+  "Campaign Planning": {
+    "status": "verified_clean",
+    "branch": "MichaelF/planning-artifacts-20261026",
+    "commit": "01b185fbd929785a2d9c69bc0f486dfef5cf8dbc",
+    "artifactSha256": {
+      "PRD.md": "fe5c9131c5f304aaf7b7ffc0e7e3fa11d537a5ea43a7a3a5a33463c38bdb2414",
+      "technical-spec.md": "49bf90785ea240ffb00b191f50936ea661df00ae6037820e04a3dd06f2e2a6a7",
+      "implementation-plan.md": "d5d15f1016a2ff1ff343f06084e2a368aa14e05f037bb1df5eafd63ddde1d282"
+    },
+    "verification": "Published following explicit user authorization through normal approval checks. Fetched remote branch; all manifest file hashes match; three document hashes match independently reviewed versions.",
+    "localReviewedCommit": "c1f9cb1704949aaf2fdb09742bf6a38c381298d9"
+  },
+  "Brand Knowledge": {
+    "status": "verified_clean",
+    "branch": "MichaelF/brand-knowledge-planning-20261026",
+    "commit": "19670b575a6b6d156f32aac8d66957b5175a1fb3",
+    "artifactSha256": {
+      "prd.md": "63954aab54f6fe99c0a6f84514f5d3355f844ec7dc5dbcdf735d9c947bd0f723",
+      "technical-spec.md": "9cd74acd1e658ded96ae9639d1d6c1f6e45a376055544d2b20d2aa65d825d814",
+      "implementation-plan.md": "c98a5b17c40c548f2ecb2cff360ba2c871f3816d245f97508e1e9d0c0b828241"
+    },
+    "reviewReports": [
+      "docs/slowlane/feature-planning/brand/reviews/prd-round-2.md",
+      "docs/slowlane/feature-planning/brand/reviews/spec-round-3.md",
+      "docs/slowlane/feature-planning/brand/reviews/plan-round-2.md"
+    ],
+    "verification": "Read final independent PRD round2, spec round3, plan round2 and all-three consistency PASS; exact saved artifact hashes match reviewer reports."
+  }
+}

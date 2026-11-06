@@ -1,0 +1,32 @@
+{
+  "captured": "2026-11-05",
+  "libraryResult": "PASS",
+  "draftingResult": "PASS",
+  "boundary": "Synthetic fixture demo; two isolated browser harnesses, production components and handlers; no live identity, AI provider or X publication.",
+  "screenshots": [
+    {
+      "file": "screenshots/01-browse-library.png",
+      "sha256": "b7e1374156e8df783becb1816de1ecfda007798d2ffb67b80d534183b397840e"
+    },
+    {
+      "file": "screenshots/02-source-breakdown.png",
+      "sha256": "224baa8ab34626a171859430dd708a0ff1a82e4f1f3472b88d255cb61b6b4c4e"
+    },
+    {
+      "file": "screenshots/03-confirm-company-context.png",
+      "sha256": "49f0671aebbe41d45f6507076d99bc14257767f56c8958b899d7eeb8d6e0a18e"
+    },
+    {
+      "file": "screenshots/04-three-alternatives.png",
+      "sha256": "8425dcc3521f5f0bf4e9dfa81599a7d16ab06895a8578987c759439da3c489d7"
+    },
+    {
+      "file": "screenshots/05-edited-and-validated.png",
+      "sha256": "38c1a2c53ef84f6ec5fe5cda1852c8ef7db9697e2694365e4087a20c6e4cd52b"
+    },
+    {
+      "file": "screenshots/06-accepted-and-exportable.png",
+      "sha256": "abcccc308df552ee51de57238a9693d7930d87e29f4349e4891d5ab74a818e49"
+    }
+  ]
+}

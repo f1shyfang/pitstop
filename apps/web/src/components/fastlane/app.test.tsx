@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Slowlane from "./app";
+import Pitstop from "./app";
 
 const fixture = vi.hoisted(() => {
   const planningCalls: string[] = [];
@@ -130,7 +130,7 @@ beforeEach(() => {
 
 describe("MVP shell", () => {
   it("removes Billing and referral sales UI while keeping account, workspace and pilot copy", () => {
-    render(<Slowlane />);
+    render(<Pitstop />);
     expect(screen.getByText("FREE pilot")).toBeTruthy();
     expect(screen.getByText("Usage is not available here yet.")).toBeTruthy();
     expect(screen.queryByText(/billing/i)).toBeNull();
@@ -146,7 +146,7 @@ describe("MVP shell", () => {
   it("keeps no-workspace account controls and offers workspace creation without invitation guidance", () => {
     fixture.state.selectedWorkspace = null;
     fixture.state.workspaces = [];
-    render(<Slowlane />);
+    render(<Pitstop />);
     expect(
       screen.getByRole("heading", { name: "Choose a workspace" }),
     ).toBeTruthy();
@@ -166,17 +166,17 @@ describe("MVP shell", () => {
   });
 
   it("keeps Home composer and Thread cancellation while omitting the expired-plan notice", async () => {
-    const home = render(<Slowlane />);
+    const home = render(<Pitstop />);
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Message Relay" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Message Guido" })).toBeTruthy();
     expect(screen.queryByText("Plan ended.")).toBeNull();
     expect(screen.queryByRole("link", { name: "Pick a plan" })).toBeNull();
     home.unmount();
 
     fixture.path = "/home/planning/thread-1";
-    render(<Slowlane />);
+    render(<Pitstop />);
     await screen.findByText("Working");
-    expect(screen.getByRole("textbox", { name: "Message Relay" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Message Guido" })).toBeTruthy();
     expect(screen.queryByText("Plan ended.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel request" }));
     await waitFor(() =>

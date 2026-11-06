@@ -13,6 +13,18 @@ import {
   validationSchema,
 } from "./contracts";
 
+/** Actual line/paragraph/list shape, independent of model-supplied role labels. */
+export function postFormatting(
+  text: string,
+): Array<{ blank: boolean; prefix: string | null }> {
+  return textBody(text)
+    .split("\n")
+    .map((line) => ({
+      blank: line.trim().length === 0,
+      prefix: line.match(/^\s*((?:[-*•‣→✓✅]|\d+[.)])\s+)/u)?.[1] ?? null,
+    }));
+}
+
 export type Finding = { code: string; sourceId?: string };
 export type CopyException = {
   contextSignature: string;
@@ -213,6 +225,35 @@ export function modelFindings(
         code: "SEMANTIC_SOURCE_COPY",
         sourceId: verdict.exampleId,
       });
+  if (result.structure.score < 0.8 || result.structure.notes.length)
+    findings.push({ code: "STRUCTURE_FIDELITY_FAILED" });
+  if (context.referenceAdaptation) {
+    const expected = context.referenceAdaptation.structure;
+    const actual = result.structure.sections ?? [];
+    const points = Array.from(textBody(rawText));
+    let cursor = 0;
+    const exact =
+      actual.length === expected.length &&
+      actual.every((section, index) => {
+        const valid =
+          section.role === expected[index].role &&
+          section.format === expected[index].format &&
+          section.purpose === expected[index].purpose &&
+          section.start >= cursor &&
+          section.end > section.start &&
+          section.end <= points.length &&
+          points.slice(section.start, section.end).join("") === section.quote;
+        if (valid) cursor = section.end;
+        return valid;
+      });
+    if (!exact) findings.push({ code: "STRUCTURE_MAPPING_FAILED" });
+    if (
+      context.referenceAdaptation.formatting &&
+      canonical(postFormatting(rawText)) !==
+        canonical(context.referenceAdaptation.formatting)
+    )
+      findings.push({ code: "STRUCTURE_FORMATTING_FAILED" });
+  }
   return findings;
 }
 export function validationSignature(

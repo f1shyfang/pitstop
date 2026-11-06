@@ -67,7 +67,7 @@ def doctor(path):
     assert owners and all(os.getpgid(int(pid)) == state['pid'] for pid in owners), 'Port is not owned by this run'
     with urllib.request.urlopen(state['url'], timeout=30) as response:
         assert response.status == 200
-        assert b'Make room for the work that moves you forward.' in response.read(), 'Wrong app or error page'
+        assert b'Every good marketing campaign needs a pitstop' in response.read(), 'Wrong app or error page'
     sql = "select count(*) from drizzle.__drizzle_migrations; select count(*) from identity_workspaces;"
     result = subprocess.check_output([state['pgbin'] + '/psql', state['database'], '-Atc', sql], text=True).strip().splitlines()
     assert int(result[0]) == state['migrations'], 'Migrations incomplete'

@@ -1,0 +1,31 @@
+.root {
+  margin-block: 24px;
+  padding-block: 20px;
+  border-block: 1px solid var(--line);
+  white-space: normal;
+  min-width: 0;
+}
+.header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.header button {
+  flex-shrink: 0;
+}
+.reference {
+  margin-block: 20px;
+}
+.reference summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.reference p {
+  white-space: pre-wrap;
+}
+@media (max-width: 760px) {
+  .header {
+    flex-direction: column;
+  }
+}

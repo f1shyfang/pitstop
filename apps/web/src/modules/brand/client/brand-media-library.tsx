@@ -857,7 +857,7 @@ export function BrandMediaLibrary({
             {kind === "demo" ? "Demo videos" : "Photos and videos"}
           </h2>
           <p>
-            Upload files and assign each a purpose. Relay does not sort media
+            Upload files and assign each a purpose. Guido does not sort media
             automatically. Brand associations stay linked to private Creative
             media.
           </p>

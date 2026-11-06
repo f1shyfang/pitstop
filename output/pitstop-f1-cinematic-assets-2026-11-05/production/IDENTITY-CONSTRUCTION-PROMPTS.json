@@ -1,0 +1,201 @@
+{
+  "mode": "built-in image_gen",
+  "note": "F1 revision. Reference names resolve to references/NAME.png. Native SVG brand graphics use outlined lettering. CAR_TOP is transparent. All image-generation prompts used the built-in image_gen tool.",
+  "assets": [
+    {
+      "asset": "CHAR_BODY",
+      "folder": "references",
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Character identity reference: single adult performer framed strictly from below collarbone to shoes, head completely outside top edge. Charcoal matte bomber jacket with pale grey rib-knit cuffs, ribbed hem, black straight-cut trousers, off-white low-top leather sneakers with flat off-white soles. Medium warm brown skin on hands, average slim build, natural proportions. Left and right hands relaxed at sides, neutral standing pose, visible cuffs and shoes. Full outfit in one frame against quiet grey asphalt and plain pale concrete background, enough breathing room around shoes. No car.",
+      "references": []
+    },
+    {
+      "asset": "CAR_SIDE",
+      "folder": "references",
+      "references": [
+        "ROAD_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Vehicle identity reference: full perfect right-facing SIDE PROFILE of a contemporary Formula 1 single-seat open-wheel race car, entire car visible with generous margins. Burnt-orange livery, one wide charcoal center stripe along long pointed nose and engine cover, charcoal front and rear aero wings, black slick tires with NO tire lettering, exposed suspension, sculpted orange sidepods, black halo, tall rear wing, low multi-element front wing. Authentic modern single-seat proportions, physically coherent four wheels and racing geometry. One driver wears a charcoal full-face helmet with opaque black visor, no face visible. No sponsor logos, brands, numbers or text. Flat orange sidepod area intentionally clear for FAST LANE decal in post. Parked on the exact road from reference image, dry asphalt, low white curb and pale gravel island, upper-left late-afternoon light. No coupe body, roof, doors, grille or headlights."
+    },
+    {
+      "asset": "ROAD_TOP",
+      "folder": "references",
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Location identity reference: strict orthographic aerial top-down, north up. One simple perfectly circular ring of asphalt road centered in frame in an empty dry neutral landscape, entire ring fits with generous margins. Central island of pale compacted gravel. Low white curb at inner and outer edge of road. Road wide enough for a single car lane, no centerline. At the very bottom / southern tangent, exactly three parallel short white painted transverse bars cross part of the asphalt, evenly spaced LEFT TO RIGHT, white bars oriented vertically north-south. This is the unique recurring continuity marker. No other road markings anywhere, no people, no cars, no buildings, no trees. Sun northwest, shadows southeast. Calm spare realistic geography, cinematic neutral texture.",
+      "references": []
+    },
+    {
+      "asset": "CHAR_HAND",
+      "folder": "references",
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference image is the approved character; preserve exact medium warm brown skin, charcoal bomber, pale grey rib knit cuff construction and sleeve seams. Close-up from waist to both relaxed hands, no face, both hands anatomically correct with five fingers, sharp fabric. Same light and asphalt softly blurred behind. This is an identity reference, not a dramatic gesture.",
+      "references": [
+        "CHAR_BODY"
+      ]
+    },
+    {
+      "asset": "CHAR_SHOE",
+      "folder": "references",
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference image is the approved character; reproduce exact off-white leather low-top sneakers with flat off-white sole and black trouser hems. Tight low side close-up of both shoes stationary on dry asphalt, toes pointing screen right. Correct shoe construction, no visible socks, same lighting. No face, no hands.",
+      "references": [
+        "CHAR_BODY"
+      ]
+    },
+    {
+      "asset": "CAR_FRONT",
+      "folder": "references",
+      "references": [
+        "CAR_SIDE",
+        "ROAD_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Low front three-quarter identity view of the ENTIRE race car, pointed nose facing screen RIGHT, broad front wing, front tires and exposed suspension clearly visible, rear wing behind cockpit at left. Match reference road and sunset. Do not add street-car panels."
+    },
+    {
+      "asset": "CAR_TOP",
+      "folder": "references",
+      "references": [
+        "CAR_SIDE"
+      ],
+      "prompt": "Use case: product-mockup. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Strict orthographic DIRECT OVERHEAD view of whole car, nose pointing RIGHT. Exact modern open-wheel geometry, four wheels, clearly separate front wing at right and rear wing at left, sidepods, halo, driver's opaque helmet. Genuine transparent background, no asphalt, no curb, no ground shadow, no text. Crisp complete cutout, generous transparent margin, entire car fits."
+    },
+    {
+      "asset": "ROAD_SIDE",
+      "folder": "references",
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference image is exact circular road geography. Show the southern tangent from a low camera on south side FACING NORTH. Landscape cinematic ground-level road composition, 35mm perspective. Single empty asphalt lane crosses frame left-to-right, low white curb just behind lane, pale gravel central island beyond. Exactly three short white transverse bars at bottom center foreground, evenly spaced left-to-right, matching overhead reference. Distant northern road arc should be extremely subtle and low; warm neutral empty landscape, no buildings, cars, people, walls or trees. Side-pass direction will be left to right. Northwest light appears upper left. Keep horizon low enough that a chest-down performer can later fit in right half.",
+      "references": [
+        "ROAD_TOP"
+      ]
+    },
+    {
+      "asset": "KF03",
+      "folder": "keyframes",
+      "references": [
+        "CHAR_HAND",
+        "CHAR_BODY"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Starting image for a small questioning gesture: locked 85mm close-up of performer's anatomical LEFT hand (hand on viewer right in frontal reference) beside their charcoal bomber jacket. Exact medium warm brown skin and grey rib-knit cuff. Left hand is relaxed but wrist begins turning outward, fingers loose, palm partly visible, ready to turn palm-up. Show one hand only. Soft dry asphalt bokeh. Head outside frame. Five natural fingers."
+    },
+    {
+      "asset": "KF07",
+      "folder": "keyframes",
+      "references": [
+        "CHAR_HAND",
+        "CHAR_BODY"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Starting image for hand tightening shot: tight 85mm close-up of the performer's anatomical LEFT hand (on viewer right in frontal reference), hanging relaxed beside left trouser seam and charcoal jacket. Five naturally slightly curled fingers, NOT a fist yet, pale grey rib-knit cuff, exact skin and seams. Right hand-on-hip pose mostly outside this crop. Soft asphalt bokeh. No face."
+    },
+    {
+      "asset": "KF10",
+      "folder": "keyframes",
+      "references": [
+        "CHAR_BODY",
+        "CHAR_HAND"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Starting image for torso recoil. Chest-to-upper-thigh crop of same performer, head fully outside top frame. Right hand (viewer left) resting firmly on right hip, elbow angled out. Left arm (viewer right) hanging beside body with hand in a small naturally closed fist, clearly visible at bottom. Torso upright before backward jolt. Same jacket, exact grey cuffs, same skin, asphalt and pale curb softly defocused, realistic anatomy."
+    },
+    {
+      "asset": "KF11",
+      "folder": "keyframes",
+      "references": [
+        "CHAR_HAND",
+        "CHAR_BODY"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Starting frame for slow-motion time stretch. Tight cinematic 85mm close-up of anatomical LEFT hand and grey cuff. Forearm has lifted slightly forward away from torso, fingers partly closed and ready to slowly uncurl; neither full fist nor fully open palm. Exact skin and cuff from reference. Soft rim light on fingertips and sleeve edge, dark asphalt bokeh, no particles, no face."
+    },
+    {
+      "asset": "KF13",
+      "folder": "keyframes",
+      "references": [
+        "CHAR_HAND",
+        "CHAR_BODY"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Starting frame for calm cuff adjustment. Composed 70mm close-up from lower chest to upper thigh, both hands at waist height. Anatomical left forearm extends slightly across torso, wrist relaxed. Anatomical right hand poised lightly beside the left grey cuff, thumb and index finger ready to straighten its edge, not yet pulling. Same exact bomber, pale grey rib knit, skin tone and seams. Natural hands with five fingers each, calm still pose, asphalt softly defocused, head excluded."
+    },
+    {
+      "asset": "MASTER_SIDE",
+      "folder": "references",
+      "references": [
+        "ROAD_SIDE",
+        "CHAR_BODY"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Composite reference 2 character into reference 1 road. Preserve EXACT road composition, low white curb and three white bars, northwest sunset. Fixed side camera facing north, 35mm look. Character stands in RIGHT HALF of frame at x75%, on the gravel shoulder just behind inner curb, facing screen right, body framed from just below collarbone to shoes with HEAD COMPLETELY OUT OF FRAME at top edge. Same charcoal bomber, grey cuffs, black trousers, off-white shoes and skin. Both hands relaxed; feet stand naturally. Foreground road completely empty, leave left 60% of frame free for an orange car to enter from left and pass in front. All three bars remain visible. Do not add a car, face, wall or new markings."
+    },
+    {
+      "asset": "KF01",
+      "folder": "keyframes",
+      "references": [
+        "CHAR_SHOE",
+        "ROAD_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Starting image for opening footstep. Low side close-up 30cm above asphalt, 35mm equivalent. Exact off-white shoes and black trouser hems from first reference, same asphalt/light/white curb as second. Right shoe hovers 3cm above asphalt pointing screen right, heel slightly raised, ready to land in one natural step. Other shoe planted partially visible behind. Small amount of white road marking softly visible near bottom left, no extra markings. No hands or face."
+    },
+    {
+      "asset": "KF08",
+      "folder": "keyframes",
+      "references": [
+        "CAR_SIDE",
+        "ROAD_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Very low tight 85mm approach insert on the RIGHT-FACING FRONT WING endplate, nose tip and adjacent exposed front suspension, same exact race car. One front slick tire partly at edge. Cockpit and driver entirely out of crop. Rigid carbon fiber aero surfaces with orange nose highlight, asphalt close beneath, blurred low white curb. This is start of rapid camera push, no headlights or grille."
+    },
+    {
+      "asset": "KF12",
+      "folder": "keyframes",
+      "references": [
+        "ROAD_TOP",
+        "CAR_TOP"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference 1 is the approved circular road, north up. Reference 2 is exact transparent top-view burnt-orange F1 race car. Place only ONE copy of that car on the asphalt at the southern tangent BOTTOM of road circle, directly at the THREE WHITE BARS, pointed FRONT WING and long orange nose toward SCREEN RIGHT, rear wing left. Maintain exact black halo, slick tires, charcoal center stripe, wings, helmeted driver, no logos or numbers. Scale car so width is approximately half asphalt lane width; four wheels stay fully on asphalt between white curbs. Preserve entire circle, pale gravel island, lighting from northwest and road geography. Strict overhead, no perspective tilt, no people outside cockpit, no text. Starting frame for a COUNTERCLOCKWISE lap; heading right at bottom."
+    },
+    {
+      "asset": "KF02",
+      "folder": "keyframes",
+      "references": [
+        "MASTER_SIDE",
+        "CAR_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference 1 locks the EXACT camera, road geography, three white markings, curb, lighting and character identity. Keep everything fixed, character at x75%, head cropped out. Reference 2 is the approved F1 car. Add ONLY its low RIGHT-FACING FRONT WING and long nose entering from far LEFT foreground, front tip at x20% width, rest of race car extends offscreen left. Never show rear wing at leading edge. Performer remains safely on gravel shoulder behind curb, race car is on foreground asphalt. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Performer interrupts a step: near foot slightly lifted toward right, hands loose beside jacket ready to jerk in surprise. Same charcoal bomber, pale grey cuffs, black trousers, off-white shoes. Car pass just beginning."
+    },
+    {
+      "asset": "KF04",
+      "folder": "keyframes",
+      "references": [
+        "MASTER_SIDE",
+        "CAR_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference 1 locks the EXACT camera, road geography, three white markings, curb, lighting and character identity. Keep everything fixed, character at x75%, head cropped out. Reference 2 is the approved F1 car. Add ONLY its low RIGHT-FACING FRONT WING and long nose entering from far LEFT foreground, front tip at x20% width, rest of race car extends offscreen left. Never show rear wing at leading edge. Performer remains safely on gravel shoulder behind curb, race car is on foreground asphalt. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Performer feet planted, anatomical LEFT forearm raised forward at waist with palm OPEN AND UP in questioning gesture clear of torso, other arm relaxed. Same clothes and natural hands. Start of second pass."
+    },
+    {
+      "asset": "KF06",
+      "folder": "keyframes",
+      "references": [
+        "MASTER_SIDE",
+        "CAR_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference 1 locks the EXACT camera, road geography, three white markings, curb, lighting and character identity. Keep everything fixed, character at x75%, head cropped out. Reference 2 is the approved F1 car. Add ONLY its low RIGHT-FACING FRONT WING and long nose entering from far LEFT foreground, front tip at x20% width, rest of race car extends offscreen left. Never show rear wing at leading edge. Performer remains safely on gravel shoulder behind curb, race car is on foreground asphalt. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Performer feet planted, anatomical RIGHT hand on hip and elbow out, LEFT arm relaxed hanging beside jacket, both shoes visible ready for one left foot tap after car pass. Same clothes. Start of third pass."
+    },
+    {
+      "asset": "RESET_TARGET",
+      "folder": "references",
+      "references": [
+        "MASTER_SIDE",
+        "CHAR_BODY"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Edit reference 1 only character pose, preserving EXACT camera, same character at x75%, head outside frame, same white bars, curb, sunset and empty road. Feet planted, RIGHT hand on right hip with elbow out, LEFT arm relaxed hanging naturally beside jacket, both off-white shoes flat on gravel shoulder just behind curb. No car anywhere. This is proposed reset-pose reference for end of third pass, not a frame extracted from video."
+    },
+    {
+      "asset": "KF05",
+      "folder": "keyframes",
+      "references": [
+        "CAR_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Extreme close-up 85mm view of orange SIDE POD panel with its clean blank area for a decal, smooth broad reflection and subtle carbon fiber lower edge. Keep cockpit, driver, wheels and aero wings outside crop. No door handle or door seam: this is a racing sidepod. Blank paint, no lettering."
+    },
+    {
+      "asset": "KF09",
+      "folder": "keyframes",
+      "references": [
+        "CAR_SIDE",
+        "ROAD_SIDE"
+      ],
+      "prompt": "Photorealistic cinematic advertising production still, landscape 16:9. Restrained charcoal, off-white and burnt-orange palette. Soft late-afternoon light from northwest / upper left, warm subtle rim light, shadows southeast. Dry realistic asphalt. No text, watermark, logos, faces, people in reflections, or recognizable car brand. Consistent realistic physical geometry. Reference vehicle is the approved burnt-orange Formula 1 open-wheel car: preserve its exact chassis, black halo, charcoal aerodynamic wings, black unlettered slick tires, orange sidepods, central charcoal stripe, and driver with charcoal helmet and fully opaque visor. No sponsor logos, words, grille, headlights, roof or doors. Very low ground-level starting frame for left-to-right F1 car wipe, camera lens only 5cm above asphalt. Approved orange race car enters FROM LEFT, FRONT WING and nose pointing RIGHT, leading edge at x45% frame, remaining car extends offscreen LEFT. Low broad orange sidepod looms very close, clipped left edge. Right half reveals exact empty road and low white curb/pale gravel beyond. One smooth left-to-right movement will pass the sidepod across lens. No performer, no wrong-way rear wing entrance. Realistic slight horizontal motion blur. Editor will supply full-frame orange cut plate."
+    }
+  ]
+}

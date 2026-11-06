@@ -404,7 +404,7 @@ export function BillingSidebarLink({
   return (
     <Link href="/settings/billing" className="senna-status">
       <span>
-        Relay <strong>{label}</strong>
+        Guido <strong>{label}</strong>
       </span>
       <small>{summary?.plan?.name ?? "Plan status unavailable"}</small>
     </Link>

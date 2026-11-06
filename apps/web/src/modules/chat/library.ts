@@ -21,6 +21,12 @@ export function libraryQuestion(text: string) {
   if (/^\/posts(?:\s|$)/i.test(text))
     return text.replace(/^\/posts\s*/i, "").trim();
   if (
+    /\b(?:write|draft|create|make)\b[\s\S]{0,100}\b(?:x\s+post|tweet)\b/i.test(
+      text,
+    )
+  )
+    return `Find reference X posts for: ${text.trim()}`;
+  if (
     /\b(?:search|find|use|from|in)\b[\s\S]{0,60}\bpost library\b|\b233 posts\b|\b(?:search|find|look up|show|summarize|compare)\b[\s\S]{0,120}\b(?:posts?|tweets?)\b/i.test(
       text,
     )

@@ -150,7 +150,7 @@ await page.route("http://identity.test/**", (route) => {
   }
   return route.fulfill({
     contentType: "text/html",
-    body: '<div id="root"></div><span style="position:fixed;visibility:hidden;font:14px Inter">Slowlane</span>',
+    body: '<div id="root"></div><span style="position:fixed;visibility:hidden;font:14px Inter">Pitstop</span>',
   });
 });
 await page.goto("http://identity.test/settings/identity");
@@ -1578,7 +1578,7 @@ await page.getByRole("status").getByText("Loading your workspace…").waitFor();
 assert(
   (await page.getByRole("dialog").count()) === 0 &&
     !(await page.getByText("two@example.test", { exact: true }).count()),
-  "The real Slowlane shell retained A's member dialog while switching tenants.",
+  "The real Pitstop shell retained A's member dialog while switching tenants.",
 );
 await page.evaluate(() => window.__resumeSelection());
 await page.waitForFunction(
@@ -1589,7 +1589,7 @@ await page.waitForFunction(
 await page.getByRole("heading", { name: "People" }).waitFor();
 assert(
   !(await page.getByText("two@example.test", { exact: true }).count()),
-  "The real Slowlane shell exposed an A member after switching to B.",
+  "The real Pitstop shell exposed an A member after switching to B.",
 );
 await page.screenshot({
   path: path.join(evidenceDirectory, "slowlane-shell-desktop.png"),
@@ -1600,7 +1600,7 @@ assert(
   await page.evaluate(
     () => document.documentElement.scrollWidth <= window.innerWidth + 1,
   ),
-  "The real Slowlane shell overflows the mobile viewport.",
+  "The real Pitstop shell overflows the mobile viewport.",
 );
 await page.screenshot({
   path: path.join(evidenceDirectory, "slowlane-shell-mobile.png"),
@@ -1615,7 +1615,7 @@ await page.waitForFunction(
 await page.getByRole("heading", { name: "Sign in to continue" }).waitFor();
 assert(
   !(await page.getByText("two@example.test", { exact: true }).count()),
-  "The real Slowlane shell retained A's member identity after sign out.",
+  "The real Pitstop shell retained A's member identity after sign out.",
 );
 await page.evaluate(() => {
   window.history.replaceState(

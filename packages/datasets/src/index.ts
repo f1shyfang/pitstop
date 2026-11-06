@@ -222,6 +222,12 @@ export type DatasetAnswer = AnswerDraft & {
 };
 export type ModelResult<T> = { value: T; model: string; promptVersion: string };
 export interface Intelligence {
+  analysisModel?: string;
+  analysisPromptVersion?: string;
+  analyzeAnalysis?(
+    observed: Observation,
+    signal?: AbortSignal,
+  ): Promise<ModelResult<import("./analysis").AnalysisPayload>>;
   embedMany?(
     texts: string[],
     signal?: AbortSignal,

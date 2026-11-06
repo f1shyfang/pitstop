@@ -5,6 +5,7 @@ import {
   inspiration,
   type Observation,
 } from "@repo/datasets";
+import { processAnalysisIndexJob, processAnalysisJob } from "./analysis";
 import type { Database, Row } from "./db";
 import { eligibleSql } from "./db";
 import type { Media } from "./media";
@@ -131,7 +132,16 @@ export class DatasetWorker {
   }
   async tick() {
     const job = await this.claim();
-    if (!job) return false;
+    if (!job) {
+      if (!this.options.cleanupOnly && (await processAnalysisJob(this.service)))
+        return true;
+      if (
+        !this.options.cleanupOnly &&
+        (await processAnalysisIndexJob(this.service))
+      )
+        return true;
+      return false;
+    }
     const abort = new AbortController();
     const heartbeat = setInterval(() => {
       void this.service.db
