@@ -58,6 +58,43 @@ Invitation signing/delivery and internal job credentials are optional and remain
 unavailable unless explicitly configured. No invitation, live Clerk verification,
 paid model request or publishing action was performed during these checks.
 
+### Invitation delivery operations
+
+The existing service entrypoints are `POST /api/internal/jobs/identity-invitations/run`
+and `pnpm --filter @repo/web identity:deliver-invitations -- --once` (CLI
+arguments may be passed according to the existing command's help). The POST
+requires the exact `identity.jobs.run` bearer capability, JSON, and a strict
+body of at most 1 KiB. Existing defaults remain disabled: configure the trusted
+internal runner token/scope, invitation signing key, `INVITATION_DELIVERY=clerk`,
+and `CLERK_WORKSPACE_INVITES_VERIFIED=true` only after separately authorized
+controlled proof. Delivery acceptance records provider acceptance; it does not
+prove inbox arrival or grant workspace membership.
+
+The runner recovers expired `started` leases to `unknown` before considering
+queued work. An `unknown` result can mean a send may have succeeded; do not retry
+it automatically. Preserve attempts, invitations, and audit evidence during an
+incident. Disable the affected runner/configuration, inspect the durable attempt
+and provider evidence, and use only the existing owner-confirmed resend flow
+with its duplicate-risk warning. Recovery does not purge or reset rows.
+
+Local telemetry emits content-free, allowlisted structured events after the
+corresponding database commit. Queue/oldest-age, expired-started, and unknown
+values are service-only aggregate snapshots; gauges count attempts, not unique
+invitations or sends. Sink failure and process death between commit and emission
+can lose an event. Persisted attempts and audit records remain authoritative.
+There is no external telemetry backend or alert configured by this change.
+
+**Scheduler: UNCONFIGURED/UNVERIFIED. Live delivery: UNVERIFIED.** No schedule
+was created. A future operator must separately authorize and configure an
+existing authenticated POST or once-only CLI invocation on the actual host,
+then prove authentication, queue persistence while unavailable, restart
+recovery to unknown without resend, and safe event collection. Do not point an
+unauthenticated GET-only scheduler at the bearer-protected POST or create an
+authentication bypass. Record observed queue-age/unknown samples and interval
+before proposing alert thresholds. Controlled provider proof must use owned
+synthetic staging/development recipients and verify existing/new verified-email
+and redirect behavior; no normal test sends email.
+
 ## Additive migrations and locking
 
 Published migrations/snapshots 0000–0002 remain byte-for-byte unchanged.

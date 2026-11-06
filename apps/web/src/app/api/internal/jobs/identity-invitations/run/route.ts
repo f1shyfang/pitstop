@@ -9,6 +9,7 @@ export const POST = identityRoute(async (request) => {
   const input = await readJson(
     request,
     z.object({ limit: z.number().int().min(1).max(25).optional() }).strict(),
+    { maxBytes: 1024 },
   );
   return runInvitationDeliveries(capability, { limit: input.limit });
 });

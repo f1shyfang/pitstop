@@ -533,6 +533,7 @@ describe("identity migrations on PGlite", () => {
     process.env.INTERNAL_JOB_SCOPES = "identity.jobs.run";
     const queuedId = "50000000-0000-4000-8000-000000000001";
     const startedId = "50000000-0000-4000-8000-000000000002";
+    const events: unknown[] = [];
     try {
       await database.query(
         `insert into identity_invitations
@@ -555,22 +556,66 @@ describe("identity migrations on PGlite", () => {
         serviceCapabilityForCli("identity.jobs.run"),
         { limit: 1 },
         { configured: false, send: async () => ({ invitationId: "unused" }) },
+        {
+          emit: (event) => {
+            events.push(event);
+            throw new Error("email-canary provider-body-canary");
+          },
+        },
       );
       expect(result.unknown).toBe(1);
       expect(result.remaining).toBe(true);
+      expect(events).toContainEqual({
+        action: "delivery_outcome",
+        outcome: "unknown",
+        code: "lease_expired",
+        count: 1,
+      });
+      expect(events).toContainEqual({
+        action: "delivery_queue",
+        count: 1,
+        ageSeconds: expect.any(Number),
+      });
+      expect(events).toContainEqual({
+        action: "delivery_expired_started",
+        count: 0,
+      });
+      expect(events).toContainEqual({ action: "delivery_unknown", count: 1 });
       const queuedBeforeFollowup = await database.query<{
         delivery_status: string;
       }>("select delivery_status from identity_invitations where id=$1", [
         queuedId,
       ]);
       expect(queuedBeforeFollowup.rows[0].delivery_status).toBe("queued");
+      const followupEvents: unknown[] = [];
       const followup = await runInvitationDeliveriesWithDb(
         applicationDb,
         serviceCapabilityForCli("identity.jobs.run"),
         { limit: 1 },
         { configured: false, send: async () => ({ invitationId: "unused" }) },
+        { emit: (event) => followupEvents.push(event) },
       );
       expect(followup.unknown).toBe(0);
+      expect(followupEvents).toContainEqual({
+        action: "delivery_outcome",
+        outcome: "unavailable",
+        code: "provider_unconfigured",
+        count: 1,
+      });
+      const repeatedEvents: unknown[] = [];
+      await runInvitationDeliveriesWithDb(
+        applicationDb,
+        serviceCapabilityForCli("identity.jobs.run"),
+        { limit: 1 },
+        { configured: false, send: async () => ({ invitationId: "unused" }) },
+        { emit: (event) => repeatedEvents.push(event) },
+      );
+      expect(repeatedEvents).not.toContainEqual(
+        expect.objectContaining({
+          action: "delivery_outcome",
+          outcome: "unavailable",
+        }),
+      );
       const rows = await database.query<{
         email: string;
         status: string;
@@ -710,6 +755,7 @@ describe("identity migrations on PGlite", () => {
         [workspace, id, owner],
       );
       let sends = 0;
+      const events: unknown[] = [];
       const result = await runInvitationDeliveriesWithDb(
         applicationDb,
         serviceCapabilityForCli("identity.jobs.run"),
@@ -725,9 +771,29 @@ describe("identity migrations on PGlite", () => {
             return { invitationId: "clerk_invitation_test" };
           },
         },
+        {
+          emit: (event) => {
+            events.push(event);
+            throw new Error("email-canary provider-body-canary");
+          },
+        },
       );
       expect(sends).toBe(1);
       expect(result.accepted).toBe(1);
+      expect(events).toContainEqual({
+        action: "delivery_claim",
+        outcome: "started",
+        count: 1,
+      });
+      expect(events).toContainEqual({
+        action: "delivery_outcome",
+        outcome: "accepted",
+        code: "provider_accepted",
+        count: 1,
+      });
+      expect(JSON.stringify(events)).not.toMatch(
+        /dispatch@example\.test|token=|clerk_invitation_test/,
+      );
       const attempt = await database.query(
         "select status,provider_invitation_id from identity_invitation_attempts where invitation_id=$1",
         [id],

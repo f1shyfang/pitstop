@@ -1,10 +1,23 @@
 import "server-only";
 import type { z } from "zod";
 import { IdentityError } from "./errors";
+
+const DEFAULT_JSON_BYTES = 16_384;
 export async function readJson<T>(
   request: Request,
   schema: z.ZodType<T>,
+  options: { maxBytes?: number } = {},
 ): Promise<T> {
+  const maxBytes = options.maxBytes ?? DEFAULT_JSON_BYTES;
+  if (
+    !Number.isSafeInteger(maxBytes) ||
+    maxBytes < 1 ||
+    maxBytes > DEFAULT_JSON_BYTES
+  )
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Invalid request body size limit.",
+    );
   const type = request.headers
     .get("content-type")
     ?.split(";")[0]
@@ -13,7 +26,7 @@ export async function readJson<T>(
   if (type !== "application/json")
     throw new IdentityError("VALIDATION_ERROR", "Use application/json.", 415);
   const declaredLength = Number(request.headers.get("content-length") ?? 0);
-  if (declaredLength > 16_384)
+  if (declaredLength > maxBytes)
     throw new IdentityError("VALIDATION_ERROR", "Request is too large.", 413);
   if (!request.body)
     throw new IdentityError("VALIDATION_ERROR", "Invalid JSON.");
@@ -24,7 +37,7 @@ export async function readJson<T>(
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > 16_384) {
+    if (total > maxBytes) {
       await reader.cancel();
       throw new IdentityError("VALIDATION_ERROR", "Request is too large.", 413);
     }

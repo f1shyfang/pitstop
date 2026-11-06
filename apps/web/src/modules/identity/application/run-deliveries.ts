@@ -14,6 +14,10 @@ import {
   assertServiceCapability,
   tryWithServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import {
+  deliverySnapshotEvents,
+  sampleDeliveryQueueWithDb,
+} from "@/modules/identity/application/delivery-observability";
 import { workspaceId } from "@/modules/identity/domain/ids";
 import {
   ClerkInvitationError,
@@ -23,6 +27,11 @@ import {
   sendClerkInvitation,
 } from "@/modules/identity/infrastructure/clerk-invitation-adapter";
 import { reconstructInvitationToken } from "@/modules/identity/infrastructure/invitation-token";
+import {
+  type DeliveryCode,
+  type DeliveryEventSink,
+  emitDeliveryEvent,
+} from "@/modules/identity/infrastructure/observability";
 
 type Candidate = {
   attemptId: string;
@@ -36,6 +45,14 @@ type Candidate = {
   status: string;
 };
 type Outcome = "accepted" | "failed" | "unknown";
+type Transition =
+  | { kind: "busy" }
+  | { kind: "unchanged" }
+  | {
+      kind: "changed";
+      outcome: "accepted" | "failed" | "unknown" | "cancelled" | "unavailable";
+      code: DeliveryCode;
+    };
 const INVITE_PURPOSE = "identity.jobs.run";
 function assertIdentityCapability(capability: ServiceCapability): void {
   assertServiceCapability(capability, INVITE_PURPOSE);
@@ -55,11 +72,11 @@ async function lockWorkspaceIfAvailable(
 async function markCancelled(
   db: AppDb,
   candidate: Candidate,
-  reason: string,
-): Promise<boolean> {
+  reason: Extract<DeliveryCode, "requester_removed">,
+): Promise<Transition> {
   return db.transaction(async (tx) => {
     if (!(await lockWorkspaceIfAvailable(tx, candidate.workspaceId)))
-      return false;
+      return { kind: "busy" };
     await tx.execute(
       sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
     );
@@ -68,7 +85,7 @@ async function markCancelled(
       .from(identityInvitationAttempts)
       .where(eq(identityInvitationAttempts.id, candidate.attemptId))
       .limit(1);
-    if (!attempt || attempt.status !== "queued") return true;
+    if (!attempt || attempt.status !== "queued") return { kind: "unchanged" };
     const [invite] = await tx
       .select()
       .from(identityInvitations)
@@ -92,16 +109,16 @@ async function markCancelled(
       targetId: candidate.invitationId,
       metadata: { outcome: "cancelled" },
     });
-    return true;
+    return { kind: "changed", outcome: "cancelled", code: reason };
   });
 }
 async function markUnavailable(
   db: AppDb,
   candidate: Candidate,
-): Promise<boolean> {
+): Promise<Transition> {
   return db.transaction(async (tx) => {
     if (!(await lockWorkspaceIfAvailable(tx, candidate.workspaceId)))
-      return false;
+      return { kind: "busy" };
     await tx.execute(
       sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
     );
@@ -110,14 +127,14 @@ async function markUnavailable(
       .from(identityInvitationAttempts)
       .where(eq(identityInvitationAttempts.id, candidate.attemptId))
       .limit(1);
-    if (!attempt || attempt.status !== "queued") return true;
+    if (!attempt || attempt.status !== "queued") return { kind: "unchanged" };
     const [invite] = await tx
       .select()
       .from(identityInvitations)
       .where(eq(identityInvitations.id, candidate.invitationId))
       .limit(1);
-    if (!invite || invite.status !== "pending") return true;
-    if (invite.deliveryStatus === "unavailable") return true;
+    if (!invite || invite.status !== "pending") return { kind: "unchanged" };
+    if (invite.deliveryStatus === "unavailable") return { kind: "unchanged" };
     await tx
       .update(identityInvitations)
       .set({ deliveryStatus: "unavailable" })
@@ -131,13 +148,20 @@ async function markUnavailable(
       targetId: candidate.invitationId,
       metadata: { outcome: "unavailable" },
     });
-    return true;
+    return {
+      kind: "changed",
+      outcome: "unavailable",
+      code: "provider_unconfigured",
+    };
   });
 }
-async function expireLease(db: AppDb, candidate: Candidate): Promise<boolean> {
+async function expireLease(
+  db: AppDb,
+  candidate: Candidate,
+): Promise<Transition> {
   return db.transaction(async (tx) => {
     if (!(await lockWorkspaceIfAvailable(tx, candidate.workspaceId)))
-      return false;
+      return { kind: "busy" };
     await tx.execute(
       sql`select id from identity_invitations where id=${candidate.invitationId} for update`,
     );
@@ -152,7 +176,7 @@ async function expireLease(db: AppDb, candidate: Candidate): Promise<boolean> {
       !attempt.leaseExpiresAt ||
       attempt.leaseExpiresAt > new Date()
     )
-      return false;
+      return { kind: "unchanged" };
     await tx
       .update(identityInvitationAttempts)
       .set({
@@ -180,7 +204,7 @@ async function expireLease(db: AppDb, candidate: Candidate): Promise<boolean> {
       targetId: candidate.invitationId,
       metadata: { outcome: "unknown" },
     });
-    return true;
+    return { kind: "changed", outcome: "unknown", code: "lease_expired" };
   });
 }
 async function reconcile(
@@ -190,7 +214,7 @@ async function reconcile(
   leaseToken: string,
   outcome: Outcome,
   providerId: string,
-): Promise<boolean> {
+): Promise<Transition> {
   assertIdentityCapability(capability);
   return db.transaction(async (tx) => {
     await tx.execute(
@@ -214,15 +238,15 @@ async function reconcile(
       !attempt ||
       !(attempt.status === "started" || attempt.status === "unknown")
     )
-      return false;
+      return { kind: "unchanged" };
     if (attempt.status === "unknown" && attempt.outcomeCode !== "lease_expired")
-      return false;
+      return { kind: "unchanged" };
     const [invite] = await tx
       .select()
       .from(identityInvitations)
       .where(eq(identityInvitations.id, candidate.invitationId))
       .limit(1);
-    if (!invite) return false;
+    if (!invite) return { kind: "unchanged" };
     await tx
       .update(identityInvitationAttempts)
       .set({
@@ -251,7 +275,16 @@ async function reconcile(
       targetId: candidate.invitationId,
       metadata: { outcome },
     });
-    return true;
+    return {
+      kind: "changed",
+      outcome,
+      code:
+        outcome === "accepted"
+          ? "provider_accepted"
+          : outcome === "failed"
+            ? "provider_rejected"
+            : "provider_unknown",
+    };
   });
 }
 
@@ -280,6 +313,61 @@ export async function runInvitationDeliveriesWithDb(
     configured: boolean;
     send(input: ClerkInvitationInput): Promise<ClerkInvitationResult>;
   },
+  observability: { emit?: DeliveryEventSink } = {},
+): Promise<{
+  claimed: number;
+  accepted: number;
+  failed: number;
+  unknown: number;
+  cancelled: number;
+  remaining: boolean;
+}> {
+  assertIdentityCapability(capability);
+  const emit = (event: unknown) => emitDeliveryEvent(event, observability.emit);
+  const runStarted = Date.now();
+  try {
+    const result = await runInvitationDeliveriesCoreWithDb(
+      db,
+      capability,
+      options,
+      provider,
+      emit,
+    );
+    emit({
+      action: "delivery_run",
+      outcome: "completed",
+      code: "ok",
+      durationMs: Date.now() - runStarted,
+    });
+    return result;
+  } catch (error) {
+    const code =
+      error instanceof IdentityError
+        ? error.code === "FORBIDDEN"
+          ? "forbidden"
+          : error.code === "PROVIDER_UNAVAILABLE"
+            ? "unavailable"
+            : "internal"
+        : "internal";
+    emit({
+      action: "delivery_run",
+      outcome: "failed",
+      code,
+      durationMs: Date.now() - runStarted,
+    });
+    throw error;
+  }
+}
+
+async function runInvitationDeliveriesCoreWithDb(
+  db: AppDb,
+  capability: ServiceCapability,
+  options: { limit?: number; budgetMs?: number },
+  provider: {
+    configured: boolean;
+    send(input: ClerkInvitationInput): Promise<ClerkInvitationResult>;
+  },
+  emit: (event: unknown) => void,
 ): Promise<{
   claimed: number;
   accepted: number;
@@ -353,12 +441,19 @@ export async function runInvitationDeliveriesWithDb(
     if (!candidate) break;
     expiredScanned++;
     const recovered = await expireLease(db, candidate);
-    if (recovered) {
+    if (recovered.kind === "changed") {
       stats.unknown++;
       processed++;
+      emit({
+        action: "delivery_outcome",
+        outcome: recovered.outcome,
+        code: recovered.code,
+        count: 1,
+      });
     } else {
       expiredSeenAttempts.push(candidate.attemptId);
-      expiredSkippedWorkspaces.push(candidate.workspaceId);
+      if (recovered.kind === "busy")
+        expiredSkippedWorkspaces.push(candidate.workspaceId);
     }
   }
   const skippedWorkspaces: string[] = [];
@@ -393,13 +488,29 @@ export async function runInvitationDeliveriesWithDb(
     scanned++;
     seenAttempts.push(candidate.attemptId);
     if (!providerConfigured) {
-      if (await markUnavailable(db, candidate)) processed++;
-      else skippedWorkspaces.push(candidate.workspaceId);
+      const transition = await markUnavailable(db, candidate);
+      if (transition.kind === "changed") {
+        processed++;
+        emit({
+          action: "delivery_outcome",
+          outcome: transition.outcome,
+          code: transition.code,
+          count: 1,
+        });
+      } else if (transition.kind === "busy")
+        skippedWorkspaces.push(candidate.workspaceId);
       continue;
     }
     const leaseToken = randomUUID();
     let claim:
-      | { email: string; token: string; expiresAt: Date }
+      | { kind: "claimed"; email: string; token: string; expiresAt: Date }
+      | {
+          kind: "cancelled";
+          code: Extract<
+            DeliveryCode,
+            "requester_not_owner" | "invitation_inactive"
+          >;
+        }
       | null
       | undefined = null;
     try {
@@ -448,7 +559,7 @@ export async function runInvitationDeliveriesWithDb(
               targetId: invite.id,
               metadata: { outcome: "cancelled" },
             });
-            return null;
+            return { kind: "cancelled", code: "requester_not_owner" };
           }
           if (invite.status !== "pending" || invite.expiresAt <= new Date()) {
             if (invite.status === "pending")
@@ -477,7 +588,7 @@ export async function runInvitationDeliveriesWithDb(
               targetId: invite.id,
               metadata: { outcome: "cancelled" },
             });
-            return null;
+            return { kind: "cancelled", code: "invitation_inactive" };
           }
           await tx
             .update(identityInvitationAttempts)
@@ -489,6 +600,7 @@ export async function runInvitationDeliveriesWithDb(
             })
             .where(eq(identityInvitationAttempts.id, attempt.id));
           return {
+            kind: "claimed",
             email: invite.email,
             token: reconstructInvitationToken(
               invite.id,
@@ -501,10 +613,22 @@ export async function runInvitationDeliveriesWithDb(
       );
     } catch (error) {
       if (error instanceof IdentityError && error.code === "NOT_FOUND") {
-        if (await markCancelled(db, candidate, "requester_removed")) {
+        const transition = await markCancelled(
+          db,
+          candidate,
+          "requester_removed",
+        );
+        if (transition.kind === "changed") {
           stats.cancelled++;
           processed++;
-        } else skippedWorkspaces.push(candidate.workspaceId);
+          emit({
+            action: "delivery_outcome",
+            outcome: transition.outcome,
+            code: transition.code,
+            count: 1,
+          });
+        } else if (transition.kind === "busy")
+          skippedWorkspaces.push(candidate.workspaceId);
         continue;
       }
       throw error;
@@ -514,12 +638,24 @@ export async function runInvitationDeliveriesWithDb(
       continue;
     }
     if (!claim) {
+      // Candidate changed between the scan and the locked claim; no transition
+      // was committed by this runner, so it is not an outcome.
+      continue;
+    }
+    if (claim.kind === "cancelled") {
       stats.cancelled++;
       processed++;
+      emit({
+        action: "delivery_outcome",
+        outcome: "cancelled",
+        code: claim.code,
+        count: 1,
+      });
       continue;
     }
     processed++;
     stats.claimed++;
+    emit({ action: "delivery_claim", outcome: "started", count: 1 });
     let providerId = "",
       outcome: Outcome = "accepted";
     try {
@@ -546,7 +682,7 @@ export async function runInvitationDeliveriesWithDb(
       outcome =
         error instanceof ClerkInvitationError ? error.outcome : "unknown";
     }
-    const saved = await reconcile(
+    const transition = await reconcile(
       db,
       capability,
       candidate,
@@ -554,14 +690,35 @@ export async function runInvitationDeliveriesWithDb(
       outcome,
       providerId,
     );
-    if (saved) stats[outcome]++;
+    if (transition.kind === "changed") {
+      stats[outcome]++;
+      emit({
+        action: "delivery_outcome",
+        outcome: transition.outcome,
+        code: transition.code,
+        count: 1,
+      });
+    }
   }
-  stats.remaining = !!(
-    await db
-      .select({ id: identityInvitationAttempts.id })
-      .from(identityInvitationAttempts)
-      .where(inArray(identityInvitationAttempts.status, ["queued", "started"]))
-      .limit(1)
-  )[0];
+  try {
+    const snapshot = await sampleDeliveryQueueWithDb(db, capability);
+    stats.remaining = snapshot.queuedCount + snapshot.expiredStartedCount > 0;
+    for (const event of deliverySnapshotEvents(snapshot)) emit(event);
+  } catch {
+    // Preserve the historical runner response if aggregate telemetry is unavailable.
+    try {
+      stats.remaining = !!(
+        await db
+          .select({ id: identityInvitationAttempts.id })
+          .from(identityInvitationAttempts)
+          .where(
+            inArray(identityInvitationAttempts.status, ["queued", "started"]),
+          )
+          .limit(1)
+      )[0];
+    } catch {
+      stats.remaining = processed >= limit;
+    }
+  }
   return stats;
 }

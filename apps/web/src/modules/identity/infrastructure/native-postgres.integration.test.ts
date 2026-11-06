@@ -964,13 +964,26 @@ const native = describe.skipIf(!connectionString)(
       });
       try {
         await locked;
+        const events: unknown[] = [];
         const result = await runInvitationDeliveriesWithDb(
           serviceDbTwo,
           serviceCapabilityForCli("identity.jobs.run"),
           { limit: 1 },
           { configured: false, send: async () => ({ invitationId: "unused" }) },
+          { emit: (event) => events.push(event) },
         );
         expect(result.remaining).toBe(true);
+        expect(events).toContainEqual({
+          action: "delivery_outcome",
+          outcome: "unavailable",
+          code: "provider_unconfigured",
+          count: 1,
+        });
+        expect(events).toContainEqual({
+          action: "delivery_queue",
+          count: 2,
+          ageSeconds: expect.any(Number),
+        });
         const states = await db`
           select id,delivery_status from identity_invitations
           where id in (${busyInvite},${freeInvite}) order by id`;
@@ -1054,6 +1067,7 @@ const native = describe.skipIf(!connectionString)(
         },
       );
       let sends = 0;
+      const firstEvents: unknown[] = [];
       let firstWorker: ReturnType<typeof runInvitationDeliveriesWithDb> | null =
         null;
       try {
@@ -1069,6 +1083,7 @@ const native = describe.skipIf(!connectionString)(
               return firstProviderResult;
             },
           },
+          { emit: (event) => firstEvents.push(event) },
         );
         const enteredProvider = await Promise.race([
           firstSendStarted.then(() => ({ started: true as const })),
@@ -1082,6 +1097,7 @@ const native = describe.skipIf(!connectionString)(
             ("error" in enteredProvider && enteredProvider.error) ||
             new Error("Worker finished before the provider barrier.")
           );
+        const competingEvents: unknown[] = [];
         const competingWorker = await runInvitationDeliveriesWithDb(
           serviceDbTwo,
           serviceCapabilityForCli("identity.jobs.run"),
@@ -1093,19 +1109,31 @@ const native = describe.skipIf(!connectionString)(
               return { invitationId: "duplicate_must_not_send" };
             },
           },
+          { emit: (event) => competingEvents.push(event) },
         );
         expect(competingWorker.claimed).toBe(0);
+        expect(competingEvents).not.toContainEqual(
+          expect.objectContaining({ action: "delivery_claim" }),
+        );
         expect(sends).toBe(1);
         await db`update identity_invitation_attempts
           set lease_expires_at=now()-interval '1 second'
           where invitation_id=${invitationId} and sequence=1`;
+        const expiredEvents: unknown[] = [];
         const expired = await runInvitationDeliveriesWithDb(
           serviceDbTwo,
           serviceCapabilityForCli("identity.jobs.run"),
           { limit: 1 },
           { configured: false, send: async () => ({ invitationId: "unused" }) },
+          { emit: (event) => expiredEvents.push(event) },
         );
         expect(expired.unknown).toBe(1);
+        expect(expiredEvents).toContainEqual({
+          action: "delivery_outcome",
+          outcome: "unknown",
+          code: "lease_expired",
+          count: 1,
+        });
         await db`update identity_invitation_attempts
           set created_at=now()-interval '2 minutes'
           where invitation_id=${invitationId} and sequence=1`;
@@ -1119,6 +1147,7 @@ const native = describe.skipIf(!connectionString)(
           invitation: { status: "pending" },
           possibleDuplicate: true,
         });
+        const latestEvents: unknown[] = [];
         const latest = await runInvitationDeliveriesWithDb(
           serviceDbTwo,
           serviceCapabilityForCli("identity.jobs.run"),
@@ -1130,8 +1159,21 @@ const native = describe.skipIf(!connectionString)(
               return { invitationId: "provider_newer" };
             },
           },
+          { emit: (event) => latestEvents.push(event) },
         );
         expect(latest.accepted).toBe(1);
+        expect(
+          latestEvents.filter(
+            (event) =>
+              (event as { action?: string }).action === "delivery_claim",
+          ),
+        ).toHaveLength(1);
+        expect(latestEvents).toContainEqual({
+          action: "delivery_outcome",
+          outcome: "accepted",
+          code: "provider_accepted",
+          count: 1,
+        });
         const replacementOwner = "10000000-0000-4000-8000-000000000051";
         await db`insert into users (id,clerk_user_id,email)
           values (${replacementOwner},'user_worker_new_owner','worker-owner@example.test')`;
@@ -1156,6 +1198,12 @@ const native = describe.skipIf(!connectionString)(
         resolveFirstSend({ invitationId: "provider_late" });
         const oldResult = await firstWorker;
         expect(oldResult.accepted).toBe(1);
+        expect(firstEvents).toContainEqual({
+          action: "delivery_outcome",
+          outcome: "accepted",
+          code: "provider_accepted",
+          count: 1,
+        });
         expect(sends).toBe(2);
         const [savedInvite] = await db`select attempt_sequence,delivery_status
           from identity_invitations where id=${invitationId}`;
