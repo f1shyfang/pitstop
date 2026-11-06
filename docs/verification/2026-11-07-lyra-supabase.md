@@ -36,8 +36,11 @@ Validation after rebase onto production main:
 - Focused library routing and Relay UI: 15 passed.
 - Embedded PostgreSQL access/RLS test passed.
 - Release lint passed after formatting the existing marketing page.
-- An incidental full app run under local Node 25 showed unrelated actor timing
-  and browser-localStorage failures. CI uses the repository's pinned Node 24.
+- Full app suite passed under Node 24; see retained operator test output.
+- An initial local Node 25 run failed on fixture dependency-closure authority
+  and browser localStorage. The Node 24 rerun passed after dependency alignment.
+- GitHub Actions jobs could not start because account billing/spending limits
+  blocked runners. Local typecheck, lint, build and tests supply the release checks.
 
 Live backend retrieval and model generation were verified; an authenticated
 production browser journey has not been exercised by this check.

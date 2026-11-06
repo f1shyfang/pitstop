@@ -1177,6 +1177,8 @@ export class DatasetService {
         .map(({ row, score }) => ({
           ...row,
           id: row.id as string,
+          revision_id: row.revision_id as string,
+          observed: row.observed as Observation,
           author: (row.observed as Observation).author,
           score,
           keywordRank: Number(row.keyword_rank ?? 0),
