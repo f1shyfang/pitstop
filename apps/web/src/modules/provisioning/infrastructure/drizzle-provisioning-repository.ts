@@ -381,6 +381,7 @@ export function createDrizzleProvisioningRepository(
           .where(
             and(
               eq(provisioningOffers.id, input.offerId),
+              eq(provisioningOffers.supplierId, input.supplierId),
               eq(provisioningOffers.active, true),
               lte(provisioningOffers.verifiedAt, sql`now()`),
               gt(provisioningOffers.validUntil, sql`now()`),
@@ -1588,12 +1589,47 @@ export function createDrizzleProvisioningRunnerStore(
           })
           .where(eq(provisioningOperations.id, operation.id));
         // A pending Billing checkout is a committed intent, not an unknown authorization. Keep
-        // the order's payment projection pending and do not enqueue supplier submission.
+        // the order truthful while retaining this same operation for bounded read-only lookup.
         await tx
           .update(provisioningOrders)
-          .set({ payment: "pending", updatedAt: new Date() })
+          .set({
+            payment: "pending",
+            recovery:
+              outbox.attempts >= 12
+                ? "reconciliation_required"
+                : "confirmation_pending",
+            updatedAt: new Date(),
+          })
           .where(eq(provisioningOrders.id, order.id));
-        await finishOutbox(tx, outbox.id);
+        const exhausted = outbox.attempts >= 12;
+        await tx
+          .update(provisioningOperations)
+          .set({
+            dispatchStatus: exhausted ? "unknown" : "queued",
+            leaseOwner: null,
+            leaseUntil: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(provisioningOperations.id, operation.id));
+        await tx
+          .update(provisioningOutbox)
+          .set({
+            topic: "provisioning.payment.lookup",
+            status: exhausted ? "dead_letter" : "pending",
+            deliveredAt: exhausted ? new Date() : null,
+            nextAttemptAt: exhausted
+              ? null
+              : new Date(Date.now() + retryDelay(outbox.attempts)),
+            leaseOwner: null,
+            leaseUntil: null,
+            payload: {
+              ...outbox.payload,
+              reconciliationReason: exhausted
+                ? "billing_checkout_pending_attempt_limit"
+                : "billing_checkout_pending",
+            },
+          })
+          .where(eq(provisioningOutbox.id, outbox.id));
         await appendProvisioningAudit({
           tx,
           workspaceId: order.workspaceId,

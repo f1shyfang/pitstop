@@ -37,6 +37,7 @@ import {
   createDrizzleProvisioningRunnerStore,
 } from "../infrastructure/drizzle-provisioning-repository";
 import { createProvisioningHttpHandlers } from "./http-handlers";
+import { unavailablePurchaseAdmissionPolicy } from "./purchase-admission-policy";
 
 function configuredSupplier(): SupplierPort {
   return {
@@ -56,25 +57,12 @@ function configuredSupplier(): SupplierPort {
 }
 
 function atomicPurchaseAdmission(): PurchaseAdmissionPort {
+  const policy = unavailablePurchaseAdmissionPolicy();
   return {
     // The existing supplied-AppTx producer is available, but the approved purchase-plan mapping
     // is not. Replay remains available; new admissions stay closed until Billing binds policy.
     supportsAtomicIntent: true,
-    resolveSupplierPolicyOnAppTx: async () => ({
-      policyVersion: "provisioning-supplier/unconfigured-v1",
-      decision: "unavailable",
-      reason: "approved_supplier_mapping_missing",
-    }),
-    resolveEntitlementOnAppTx: async () => ({
-      policyVersion: "provisioning-purchase/unconfigured-v1",
-      decision: "unavailable",
-      reason: "approved_purchase_entitlement_mapping_missing",
-    }),
-    resolveCurrencyOnAppTx: async () => ({
-      policyVersion: "billing-currency/unconfigured-v1",
-      decision: "unavailable",
-      reason: "approved_purchase_currency_registry_missing",
-    }),
+    ...policy,
     reservePurchaseIntentOnAppTx: async ({
       tx,
       actor,

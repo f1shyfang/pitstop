@@ -360,6 +360,7 @@ async function verifyRepositoryLifecycle(database: unknown) {
     (transaction: AppTx) =>
       repository.createOrder({
         ...localOrder,
+        supplierId: "supplier-local",
         offerId: localOffer.id,
         offerVersion: localOffer.version,
         quotedPriceMinor: localOffer.priceMinor,
@@ -796,6 +797,7 @@ async function verifyRepositoryLifecycle(database: unknown) {
   await databaseClient.transaction((transaction: AppTx) =>
     repository.createOrder({
       ...localCaptureOrder,
+      supplierId: "supplier-local-capture",
       offerId: localCaptureOffer.id,
       offerVersion: localCaptureOffer.version,
       quotedPriceMinor: localCaptureOffer.priceMinor,
@@ -859,6 +861,9 @@ async function verifyRepositoryLifecycle(database: unknown) {
     "create-pending-checkout",
     "00000000-0000-4000-8000-000000000017",
   );
+  await databaseClient
+    .update(provisioningOutbox)
+    .set({ status: "delivered", deliveredAt: new Date() });
   await (database as any).transaction((transaction: AppTx) =>
     repository.createOrder({ ...pendingCheckout, transaction }),
   );
@@ -889,6 +894,55 @@ async function verifyRepositoryLifecycle(database: unknown) {
         ),
       ),
   ).toHaveLength(0);
+
+  // A pending Billing checkout is not terminal: the exact same operation must
+  // remain available for bounded read-only reconciliation after authorization.
+  await databaseClient
+    .update(provisioningOutbox)
+    .set({ nextAttemptAt: new Date("2000-01-01T00:00:00.000Z") })
+    .where(eq(provisioningOutbox.orderId, pendingCheckout.orderId));
+  const authorizationReconciliation = await runner.claimNext({
+    workerId: "pending-checkout-reconcile-worker",
+    leaseMilliseconds: 10_000,
+  });
+  expect(authorizationReconciliation).toMatchObject({
+    kind: "payment.lookup",
+    operationId: pendingCheckout.billingOperationId,
+  });
+  if (
+    !authorizationReconciliation ||
+    authorizationReconciliation.kind !== "payment.lookup"
+  )
+    throw new Error("pending checkout lookup was not retained");
+  await runner.recordPaymentReservation(authorizationReconciliation, {
+    authorizationRef: "authorization-after-pending",
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    evidenceRef: "authorization-after-pending-evidence",
+  });
+  const authorizedPendingOrder = await repository.getOrder({
+    workspaceId: actor.workspaceId,
+    orderId: pendingCheckout.orderId,
+  });
+  expect(authorizedPendingOrder).toMatchObject({ payment: "pending" });
+  expect(
+    await databaseClient
+      .select({
+        billingAuthorizationRef: provisioningOrders.billingAuthorizationRef,
+      })
+      .from(provisioningOrders)
+      .where(eq(provisioningOrders.id, pendingCheckout.orderId)),
+  ).toEqual([{ billingAuthorizationRef: "authorization-after-pending" }]);
+  expect(
+    await databaseClient
+      .select()
+      .from(provisioningOperations)
+      .where(
+        and(
+          eq(provisioningOperations.orderId, pendingCheckout.orderId),
+          eq(provisioningOperations.kind, "submit"),
+        ),
+      ),
+  ).toHaveLength(1);
 }
 
 describe("provisioning Drizzle repository integration", () => {
@@ -1138,7 +1192,7 @@ describe("provisioning Drizzle repository integration", () => {
           actor,
           identityActor,
           supplierReady: () => true,
-          supplierId: "supplier-local",
+          supplierId: "supplier-race",
           purchaseAdmission: testAdmission,
           orderId: `00000000-0000-4000-8000-00000000004${suffix}`,
           operationId: `00000000-0000-4000-8000-00000000005${suffix}`,
