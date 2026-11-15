@@ -50,14 +50,12 @@ beforeEach(() => {
 afterEach(cleanup);
 describe("explicit remote pause owner control", () => {
   it("needs exact review and separate consent; sends no caller target/status and does not assert stopped spend", async () => {
-    mocks.request
-      .mockResolvedValueOnce(review)
-      .mockResolvedValueOnce({
-        campaignId: campaign.id,
-        recorded: true,
-        remotePauseConfirmed: false,
-        deliveryOrSpendStopped: false,
-      });
+    mocks.request.mockResolvedValueOnce(review).mockResolvedValueOnce({
+      campaignId: campaign.id,
+      recorded: true,
+      remotePauseConfirmed: false,
+      deliveryOrSpendStopped: false,
+    });
     render(view());
     expect(screen.queryByRole("checkbox")).toBeNull();
     fireEvent.click(

@@ -34,6 +34,7 @@ export function CampaignRemoteStopPanel({
 }) {
   const { request } = useWorkspaceApi();
   const scope = `${scopeKey}:${owner}:${campaign.id}`;
+  const version = `${campaign.revision}:${campaign.intentGeneration}`;
   const live = useRef(scope);
   live.current = scope;
   const pending = useRef<{
@@ -42,14 +43,17 @@ export function CampaignRemoteStopPanel({
     key: string;
   } | null>(null);
   const [review, setReview] = useState<Review | null>(null),
-    [view, setView] = useState<RemoteAdvertisingStopView | null>(null),
+    [observation, setObservation] = useState<{
+      version: string;
+      view: RemoteAdvertisingStopView | null;
+    } | null>(null),
     [busy, setBusy] = useState(false),
     [consent, setConsent] = useState(false);
   const path = `/api/advertising/:workspaceId/campaigns/${encodeURIComponent(campaign.id)}/remote-stop`;
   useEffect(() => {
     live.current = scope;
     setReview(null);
-    setView(null);
+    setObservation(null);
     setConsent(false);
     setBusy(false);
     pending.current = null;
@@ -57,9 +61,7 @@ export function CampaignRemoteStopPanel({
       live.current = "";
     };
   }, [scope]);
-  useEffect(() => {
-    setView(null);
-  }, [campaign.revision, campaign.intentGeneration]);
+  const view = observation?.version === version ? observation.view : null;
   if (!owner) return null;
   async function perform(kind: "review" | "confirm" | "reconcile" | "status") {
     if (busy || (kind === "confirm" && (!review || !consent))) return;
@@ -136,7 +138,7 @@ export function CampaignRemoteStopPanel({
         if (live.current !== captured) return;
         if (result && result.campaignId !== campaign.id)
           throw new Error("unexpected_stop_status");
-        setView(result);
+        setObservation({ version, view: result });
       }
     } catch {
       if (live.current === captured)
