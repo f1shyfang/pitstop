@@ -1,19 +1,21 @@
-import { sql } from "drizzle-orm";
+import { sql as paritySql, sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   bigint,
   boolean,
-  check,
-  foreignKey,
-  index,
   integer,
   jsonb,
   numeric,
+  type PgTableExtraConfigValue as ParityExtraConfig,
   type PgTableWithColumns,
+  check as parityCheck,
+  foreignKey as parityForeignKey,
+  index as parityIndex,
+  primaryKey as parityPrimaryKey,
+  unique as parityUnique,
+  uniqueIndex as parityUniqueIndex,
   pgTable,
-  primaryKey,
   timestamp,
-  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -81,14 +83,20 @@ export const planningObjectives = pgTable(
     ...root(),
     text: varchar("text", { length: 2000 }).notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_objectives_workspace_unique").on(t.workspaceId),
-    check("planning_objectives_version_positive", sql`${t.version} >= 1`),
-    check(
-      "planning_objectives_text_trimmed",
-      sql`length(btrim(${t.text})) > 0`,
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "planning_objectives_pkey",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityCheck(
+      "planning_objectives_text_check",
+      paritySql.raw("length(btrim(text::text)) > 0"),
     ),
+    parityCheck(
+      "planning_objectives_version_check",
+      paritySql.raw("version >= 1"),
+    ),
+    parityUnique("planning_objectives_workspace_id_key").on(t.workspaceId),
   ],
 );
 
@@ -104,27 +112,43 @@ export const planningAngles = pgTable(
     requestId: uuid("request_id"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_angles_active_name_unique")
-      .on(t.workspaceId, t.audienceId, t.normalizedName)
-      .where(sql`${t.archivedAt} IS NULL`),
-    index("planning_angles_audience_idx").on(
-      t.workspaceId,
-      t.audienceId,
-      t.createdAt.desc(),
-      t.id.desc(),
-    ),
-    check(
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "planning_angles_pkey",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityCheck(
       "planning_angles_provenance_check",
-      sql`${t.provenance} IN ('manual','provider')`,
+      paritySql.raw(
+        "provenance::text = ANY (ARRAY['manual'::character varying, 'provider'::character varying]::text[])",
+      ),
     ),
-    check("planning_angles_version_positive", sql`${t.version} >= 1`),
-    foreignKey({
+    parityForeignKey({
       name: "planning_angles_request_fk",
       columns: [t.requestId, t.workspaceId],
       foreignColumns: [planningRequests.id, planningRequests.workspaceId],
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_angles_version_positive",
+      paritySql.raw("version >= 1"),
+    ),
+    parityUniqueIndex("planning_angles_active_name_unique")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("audience_id"),
+        paritySql.raw("normalized_name"),
+      )
+      .where(paritySql.raw("archived_at IS NULL")),
+    parityIndex("planning_angles_audience_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("audience_id"),
+      paritySql.raw("created_at DESC"),
+      paritySql.raw("id DESC"),
+    ),
   ],
 );
 
@@ -145,39 +169,8 @@ export const planningCampaigns: PlanningCampaignTable = pgTable(
     reviewBriefId: uuid("review_brief_id"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    index("planning_campaigns_workspace_created_idx").on(
-      t.workspaceId,
-      t.createdAt.desc(),
-      t.id.desc(),
-    ),
-    check(
-      "planning_campaigns_state_check",
-      sql`${t.state} IN ('draft','review','approved','archived')`,
-    ),
-    check(
-      "planning_campaigns_channel_check",
-      sql`${t.channel} IS NULL OR ${t.channel} IN ('organic','paid','both')`,
-    ),
-    check(
-      "planning_campaigns_format_check",
-      sql`${t.format} IS NULL OR ${t.format} IN ('mix','video','slideshow')`,
-    ),
-    check(
-      "planning_campaigns_pace_check",
-      sql`${t.pace} IS NULL OR ${t.pace} IN ('daily','twice_daily','three_weekly')`,
-    ),
-    check(
-      "planning_campaigns_step_check",
-      sql`${t.currentStep} BETWEEN 1 AND 5`,
-    ),
-    check(
-      "planning_campaigns_review_completeness",
-      sql`${t.state} NOT IN ('review','approved') OR (${t.audienceId} IS NOT NULL AND ${t.objectiveText} IS NOT NULL AND ${t.channel} IS NOT NULL AND ${t.format} IS NOT NULL AND ${t.pace} IS NOT NULL AND ${t.spokenCaptions} IS NOT NULL)`,
-    ),
-    check("planning_campaigns_version_positive", sql`${t.version} >= 1`),
-    foreignKey({
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
       name: "planning_campaign_current_brief_fk",
       columns: [t.reviewBriefId, t.workspaceId, t.id],
       foreignColumns: [
@@ -185,7 +178,57 @@ export const planningCampaigns: PlanningCampaignTable = pgTable(
         planningBriefs.workspaceId,
         planningBriefs.campaignId,
       ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_campaigns_channel_check",
+      paritySql.raw(
+        "channel IS NULL OR (channel::text = ANY (ARRAY['organic'::character varying, 'paid'::character varying, 'both'::character varying]::text[]))",
+      ),
+    ),
+    parityCheck(
+      "planning_campaigns_current_step_check",
+      paritySql.raw("current_step >= 1 AND current_step <= 5"),
+    ),
+    parityCheck(
+      "planning_campaigns_format_check",
+      paritySql.raw(
+        "format IS NULL OR (format::text = ANY (ARRAY['mix'::character varying, 'video'::character varying, 'slideshow'::character varying]::text[]))",
+      ),
+    ),
+    parityCheck(
+      "planning_campaigns_pace_check",
+      paritySql.raw(
+        "pace IS NULL OR (pace::text = ANY (ARRAY['daily'::character varying, 'twice_daily'::character varying, 'three_weekly'::character varying]::text[]))",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "planning_campaigns_pkey",
+      columns: [t.id, t.workspaceId],
     }),
+    parityCheck(
+      "planning_campaigns_review_completeness",
+      paritySql.raw(
+        "(state::text <> ALL (ARRAY['review'::character varying, 'approved'::character varying]::text[])) OR audience_id IS NOT NULL AND objective_text IS NOT NULL AND channel IS NOT NULL AND format IS NOT NULL AND pace IS NOT NULL AND spoken_captions IS NOT NULL",
+      ),
+    ),
+    parityCheck(
+      "planning_campaigns_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['draft'::character varying, 'review'::character varying, 'approved'::character varying, 'archived'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "planning_campaigns_version_check",
+      paritySql.raw("version >= 1"),
+    ),
+    parityIndex("planning_campaigns_workspace_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at DESC"),
+      paritySql.raw("id DESC"),
+    ),
   ],
 );
 
@@ -197,27 +240,32 @@ export const planningCampaignAngles = pgTable(
     angleId: uuid("angle_id").notNull(),
     position: integer("position").notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.campaignId, t.angleId] }),
-    uniqueIndex("planning_campaign_angles_position_unique").on(
-      t.workspaceId,
-      t.campaignId,
-      t.position,
-    ),
-    check(
-      "planning_campaign_angles_position_check",
-      sql`${t.position} BETWEEN 0 AND 49`,
-    ),
-    foreignKey({
-      name: "planning_campaign_angles_campaign_fk",
-      columns: [t.campaignId, t.workspaceId],
-      foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
-    }),
-    foreignKey({
-      name: "planning_campaign_angles_angle_fk",
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_campaign_angles_angle_id_workspace_id_fkey",
       columns: [t.angleId, t.workspaceId],
       foreignColumns: [planningAngles.id, planningAngles.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "planning_campaign_angles_campaign_id_workspace_id_fkey",
+      columns: [t.campaignId, t.workspaceId],
+      foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "planning_campaign_angles_pkey",
+      columns: [t.workspaceId, t.campaignId, t.angleId],
     }),
+    parityCheck(
+      "planning_campaign_angles_position_check",
+      paritySql.raw('"position" >= 0 AND "position" <= 49'),
+    ),
+    parityUnique(
+      "planning_campaign_angles_workspace_id_campaign_id_position_key",
+    ).on(t.workspaceId, t.campaignId, t.position),
   ],
 );
 
@@ -230,16 +278,23 @@ export const planningCampaignAccounts = pgTable(
     accountId: uuid("account_id").notNull(),
     sourceVersion: varchar("source_version", { length: 120 }).notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.campaignId, t.kind, t.accountId] }),
-    check(
-      "planning_campaign_accounts_kind_check",
-      sql`${t.kind} IN ('organic','paid')`,
-    ),
-    foreignKey({
-      name: "planning_campaign_accounts_campaign_fk",
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_campaign_accounts_campaign_id_workspace_id_fkey",
       columns: [t.campaignId, t.workspaceId],
       foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_campaign_accounts_kind_check",
+      paritySql.raw(
+        "kind::text = ANY (ARRAY['organic'::character varying, 'paid'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "planning_campaign_accounts_pkey",
+      columns: [t.workspaceId, t.campaignId, t.kind, t.accountId],
     }),
   ],
 );
@@ -262,41 +317,62 @@ export const planningBriefs: PlanningBriefTable = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_briefs_revision_unique").on(
-      t.workspaceId,
-      t.campaignId,
-      t.revision,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "planning_briefs_brand_snapshot_identity",
+      paritySql.raw(
+        "brand_snapshot IS NULL AND brand_snapshot_hash IS NULL AND brand_knowledge_revision IS NULL OR brand_snapshot IS NOT NULL AND brand_snapshot_hash IS NOT NULL AND brand_snapshot_hash::text ~ '^[0-9a-f]{64}$'::text AND brand_knowledge_revision IS NOT NULL AND brand_knowledge_revision >= 0",
+      ),
     ),
-    uniqueIndex("planning_briefs_campaign_identity_unique").on(
+    parityCheck(
+      "planning_briefs_brand_snapshot_size",
+      paritySql.raw(
+        "brand_snapshot IS NULL OR octet_length(planning_canonical_jsonb(brand_snapshot)) <= 2097152",
+      ),
+    ),
+    parityForeignKey({
+      name: "planning_briefs_campaign_id_workspace_id_fkey",
+      columns: [t.campaignId, t.workspaceId],
+      foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique("planning_briefs_campaign_identity_unique").on(
       t.id,
       t.workspaceId,
       t.campaignId,
     ),
-    check(
-      "planning_briefs_snapshot_size",
-      sql`octet_length(planning_canonical_jsonb(${t.snapshot})) <= 32768`,
-    ),
-    check("planning_briefs_revision_positive", sql`${t.revision} >= 1`),
-    check(
-      "planning_briefs_source_version_positive",
-      sql`${t.sourceCampaignVersion} >= 1`,
-    ),
-    check("planning_briefs_schema_version", sql`${t.schemaVersion} = 1`),
-    check(
-      "planning_briefs_brand_snapshot_identity",
-      sql`(${t.brandSnapshot} IS NULL AND ${t.brandSnapshotHash} IS NULL AND ${t.brandKnowledgeRevision} IS NULL) OR (${t.brandSnapshot} IS NOT NULL AND ${t.brandSnapshotHash} IS NOT NULL AND ${t.brandKnowledgeRevision} IS NOT NULL AND ${t.brandSnapshotHash} ~ '^[0-9a-f]{64}$' AND ${t.brandKnowledgeRevision} >= 0)`,
-    ),
-    check(
-      "planning_briefs_brand_snapshot_size",
-      sql`${t.brandSnapshot} IS NULL OR octet_length(planning_canonical_jsonb(${t.brandSnapshot})) <= 2097152`,
-    ),
-    foreignKey({
-      name: "planning_briefs_campaign_fk",
-      columns: [t.campaignId, t.workspaceId],
-      foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    parityPrimaryKey({
+      name: "planning_briefs_pkey",
+      columns: [t.id, t.workspaceId],
     }),
+    parityCheck(
+      "planning_briefs_revision_check",
+      paritySql.raw("revision >= 1"),
+    ),
+    parityCheck(
+      "planning_briefs_schema_version_check",
+      paritySql.raw("schema_version = 1"),
+    ),
+    parityCheck(
+      "planning_briefs_snapshot_check",
+      paritySql.raw(
+        "octet_length(planning_canonical_jsonb(snapshot)) <= 32768",
+      ),
+    ),
+    parityCheck(
+      "planning_briefs_source_campaign_version_check",
+      paritySql.raw("source_campaign_version >= 1"),
+    ),
+    parityCheck(
+      "planning_briefs_source_version_positive",
+      paritySql.raw("source_campaign_version >= 1"),
+    ),
+    parityUnique("planning_briefs_workspace_id_campaign_id_revision_key").on(
+      t.workspaceId,
+      t.campaignId,
+      t.revision,
+    ),
   ],
 );
 
@@ -313,22 +389,29 @@ export const planningBriefEvents = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_brief_event_kind_unique").on(
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_brief_events_brief_id_workspace_id_fkey",
+      columns: [t.briefId, t.workspaceId],
+      foreignColumns: [planningBriefs.id, planningBriefs.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_brief_events_kind_check",
+      paritySql.raw(
+        "kind::text = ANY (ARRAY['submitted'::character varying, 'approved'::character varying, 'superseded'::character varying, 'archived'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "planning_brief_events_pkey",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityUnique("planning_brief_events_workspace_id_brief_id_kind_key").on(
       t.workspaceId,
       t.briefId,
       t.kind,
     ),
-    check(
-      "planning_brief_event_kind_check",
-      sql`${t.kind} IN ('submitted','approved','superseded','archived')`,
-    ),
-    foreignKey({
-      name: "planning_brief_events_brief_fk",
-      columns: [t.briefId, t.workspaceId],
-      foreignColumns: [planningBriefs.id, planningBriefs.workspaceId],
-    }),
   ],
 );
 
@@ -342,20 +425,32 @@ export const planningThreads = pgTable(
       .default(1)
       .notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    index("planning_threads_workspace_created_idx").on(
-      t.workspaceId,
-      t.createdAt.desc(),
-      t.id.desc(),
-    ),
-    check("planning_threads_sequence_positive", sql`${t.nextSequence} >= 1`),
-    check("planning_threads_version_positive", sql`${t.version} >= 1`),
-    foreignKey({
-      name: "planning_threads_campaign_fk",
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_threads_campaign_id_workspace_id_fkey",
       columns: [t.campaignId, t.workspaceId],
       foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_threads_next_sequence_check",
+      paritySql.raw("next_sequence >= 1"),
+    ),
+    parityPrimaryKey({
+      name: "planning_threads_pkey",
+      columns: [t.id, t.workspaceId],
     }),
+    parityCheck(
+      "planning_threads_version_positive",
+      paritySql.raw("version >= 1"),
+    ),
+    parityIndex("planning_threads_workspace_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at DESC"),
+      paritySql.raw("id DESC"),
+    ),
   ],
 );
 
@@ -384,48 +479,66 @@ export const planningRequests = pgTable(
     errorCode: varchar("error_code", { length: 64 }),
     providerOperationId: varchar("provider_operation_id", { length: 200 }),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    index("planning_requests_recovery_idx").on(
-      t.state,
-      t.nextAttemptAt,
-      t.leaseExpiresAt,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "planning_requests_attempt_check",
+      paritySql.raw("attempt >= 1 AND attempt <= 3"),
     ),
-    index("planning_requests_workspace_created_idx").on(
-      t.workspaceId,
-      t.createdAt.desc(),
-      t.id.desc(),
-    ),
-    check(
-      "planning_requests_state_check",
-      sql`${t.state} IN ('pending','running','succeeded','failed','unavailable','denied','cancelled')`,
-    ),
-    check(
-      "planning_requests_kind_check",
-      sql`${t.kind} IN ('chat','angle_suggestion')`,
-    ),
-    check(
-      "planning_requests_input_size",
-      sql`octet_length(planning_canonical_jsonb(${t.input})) <= 32768`,
-    ),
-    check(
+    parityCheck(
       "planning_requests_brand_snapshot_identity",
-      sql`(${t.brandSnapshot} IS NULL AND ${t.brandSnapshotHash} IS NULL AND ${t.brandKnowledgeRevision} IS NULL) OR (${t.brandSnapshot} IS NOT NULL AND ${t.brandSnapshotHash} IS NOT NULL AND ${t.brandKnowledgeRevision} IS NOT NULL AND ${t.brandSnapshotHash} ~ '^[0-9a-f]{64}$' AND ${t.brandKnowledgeRevision} >= 0)`,
+      paritySql.raw(
+        "brand_snapshot IS NULL AND brand_snapshot_hash IS NULL AND brand_knowledge_revision IS NULL OR brand_snapshot IS NOT NULL AND brand_snapshot_hash IS NOT NULL AND brand_snapshot_hash::text ~ '^[0-9a-f]{64}$'::text AND brand_knowledge_revision IS NOT NULL AND brand_knowledge_revision >= 0",
+      ),
     ),
-    check(
+    parityCheck(
       "planning_requests_brand_snapshot_size",
-      sql`${t.brandSnapshot} IS NULL OR octet_length(planning_canonical_jsonb(${t.brandSnapshot})) <= 2097152`,
+      paritySql.raw(
+        "brand_snapshot IS NULL OR octet_length(planning_canonical_jsonb(brand_snapshot)) <= 2097152",
+      ),
     ),
-    check(
-      "planning_requests_attempt_positive",
-      sql`${t.attempt} BETWEEN 1 AND 3`,
+    parityCheck(
+      "planning_requests_input_check",
+      paritySql.raw("octet_length(planning_canonical_jsonb(input)) <= 32768"),
     ),
-    check("planning_requests_version_positive", sql`${t.version} >= 1`),
-    foreignKey({
-      name: "planning_requests_thread_fk",
+    parityCheck(
+      "planning_requests_kind_check",
+      paritySql.raw(
+        "kind::text = ANY (ARRAY['chat'::character varying, 'angle_suggestion'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "planning_requests_pkey",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityCheck(
+      "planning_requests_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['pending'::character varying, 'running'::character varying, 'succeeded'::character varying, 'failed'::character varying, 'unavailable'::character varying, 'denied'::character varying, 'cancelled'::character varying]::text[])",
+      ),
+    ),
+    parityForeignKey({
+      name: "planning_requests_thread_id_workspace_id_fkey",
       columns: [t.threadId, t.workspaceId],
       foreignColumns: [planningThreads.id, planningThreads.workspaceId],
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_requests_version_positive",
+      paritySql.raw("version >= 1"),
+    ),
+    parityIndex("planning_requests_recovery_idx").using(
+      "btree",
+      paritySql.raw("state"),
+      paritySql.raw("next_attempt_at"),
+      paritySql.raw("lease_expires_at"),
+    ),
+    parityIndex("planning_requests_workspace_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at DESC"),
+      paritySql.raw("id DESC"),
+    ),
   ],
 );
 
@@ -446,38 +559,57 @@ export const planningMessages = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_messages_sequence_unique").on(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "planning_messages_intent_check",
+      paritySql.raw(
+        "intent::text = ANY (ARRAY['general'::character varying, 'campaign'::character varying, 'image'::character varying, 'video'::character varying, 'script'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "planning_messages_pkey",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityForeignKey({
+      name: "planning_messages_reply_fk",
+      columns: [t.replyToMessageId, t.workspaceId],
+      foreignColumns: [planningMessages.id, planningMessages.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "planning_messages_request_fk",
+      columns: [t.requestId, t.workspaceId],
+      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_messages_role_check",
+      paritySql.raw(
+        "role::text = ANY (ARRAY['user'::character varying, 'assistant'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "planning_messages_sequence_check",
+      paritySql.raw("sequence >= 1"),
+    ),
+    parityCheck(
+      "planning_messages_text_check",
+      paritySql.raw("length(btrim(text::text)) > 0"),
+    ),
+    parityForeignKey({
+      name: "planning_messages_thread_fk",
+      columns: [t.threadId, t.workspaceId],
+      foreignColumns: [planningThreads.id, planningThreads.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique("planning_messages_workspace_id_thread_id_sequence_key").on(
       t.workspaceId,
       t.threadId,
       t.sequence,
     ),
-    check(
-      "planning_messages_role_check",
-      sql`${t.role} IN ('user','assistant')`,
-    ),
-    check(
-      "planning_messages_intent_check",
-      sql`${t.intent} IN ('general','campaign','image','video','script')`,
-    ),
-    check("planning_messages_sequence_positive", sql`${t.sequence} >= 1`),
-    check("planning_messages_text_nonempty", sql`length(btrim(${t.text})) > 0`),
-    foreignKey({
-      name: "planning_messages_thread_fk",
-      columns: [t.threadId, t.workspaceId],
-      foreignColumns: [planningThreads.id, planningThreads.workspaceId],
-    }),
-    foreignKey({
-      name: "planning_messages_request_fk",
-      columns: [t.requestId, t.workspaceId],
-      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
-    }),
-    foreignKey({
-      name: "planning_messages_reply_fk",
-      columns: [t.replyToMessageId, t.workspaceId],
-      foreignColumns: [t.id, t.workspaceId],
-    }),
   ],
 );
 
@@ -489,22 +621,25 @@ export const planningMessageMedia = pgTable(
     mediaId: uuid("media_id").notNull(),
     position: integer("position").notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.messageId, t.mediaId] }),
-    uniqueIndex("planning_message_media_position_unique").on(
-      t.workspaceId,
-      t.messageId,
-      t.position,
-    ),
-    check(
-      "planning_message_media_position_check",
-      sql`${t.position} BETWEEN 0 AND 9`,
-    ),
-    foreignKey({
-      name: "planning_message_media_message_fk",
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_message_media_message_id_workspace_id_fkey",
       columns: [t.messageId, t.workspaceId],
       foreignColumns: [planningMessages.id, planningMessages.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "planning_message_media_pkey",
+      columns: [t.workspaceId, t.messageId, t.mediaId],
     }),
+    parityCheck(
+      "planning_message_media_position_check",
+      paritySql.raw('"position" >= 0 AND "position" <= 9'),
+    ),
+    parityUnique(
+      "planning_message_media_workspace_id_message_id_position_key",
+    ).on(t.workspaceId, t.messageId, t.position),
   ],
 );
 
@@ -536,43 +671,59 @@ export const planningAttempts = pgTable(
       .notNull(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_attempt_ordinal_unique").on(
-      t.workspaceId,
-      t.requestId,
-      t.ordinal,
-    ),
-    check(
-      "planning_attempt_phase_check",
-      sql`${t.phase} IN ('prepared','dispatch_possible','completed','confirmed_no_execution','unknown')`,
-    ),
-    check(
-      "planning_attempt_settlement_check",
-      sql`${t.settlementState} IN ('not_reserved','reserved','capture_pending','captured','release_pending','released','unknown')`,
-    ),
-    check(
-      "planning_attempt_validated_output_size",
-      sql`${t.validatedOutput} IS NULL OR octet_length(planning_canonical_jsonb(${t.validatedOutput})) <= 32768`,
-    ),
-    check(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
       "planning_attempt_brand_snapshot_identity",
-      sql`(${t.brandSnapshot} IS NULL AND ${t.brandSnapshotHash} IS NULL AND ${t.brandKnowledgeRevision} IS NULL) OR (${t.brandSnapshot} IS NOT NULL AND ${t.brandSnapshotHash} IS NOT NULL AND ${t.brandKnowledgeRevision} IS NOT NULL AND ${t.brandSnapshotHash} ~ '^[0-9a-f]{64}$' AND ${t.brandKnowledgeRevision} >= 0)`,
+      paritySql.raw(
+        "brand_snapshot IS NULL AND brand_snapshot_hash IS NULL AND brand_knowledge_revision IS NULL OR brand_snapshot IS NOT NULL AND brand_snapshot_hash IS NOT NULL AND brand_snapshot_hash::text ~ '^[0-9a-f]{64}$'::text AND brand_knowledge_revision IS NOT NULL AND brand_knowledge_revision >= 0",
+      ),
     ),
-    check(
+    parityCheck(
       "planning_attempt_brand_snapshot_size",
-      sql`${t.brandSnapshot} IS NULL OR octet_length(planning_canonical_jsonb(${t.brandSnapshot})) <= 2097152`,
+      paritySql.raw(
+        "brand_snapshot IS NULL OR octet_length(planning_canonical_jsonb(brand_snapshot)) <= 2097152",
+      ),
     ),
-    check(
-      "planning_attempt_billable_units_nonnegative",
-      sql`${t.billableUnits} IS NULL OR ${t.billableUnits} >= 0`,
+    parityCheck(
+      "planning_attempt_validated_output_size",
+      paritySql.raw(
+        "validated_output IS NULL OR octet_length(planning_canonical_jsonb(validated_output)) <= 32768",
+      ),
     ),
-    check("planning_attempt_ordinal_check", sql`${t.ordinal} BETWEEN 1 AND 3`),
-    foreignKey({
-      name: "planning_attempts_request_fk",
+    parityCheck(
+      "planning_request_attempts_billable_units_check",
+      paritySql.raw("billable_units IS NULL OR billable_units >= 0::numeric"),
+    ),
+    parityCheck(
+      "planning_request_attempts_ordinal_check",
+      paritySql.raw("ordinal >= 1 AND ordinal <= 3"),
+    ),
+    parityCheck(
+      "planning_request_attempts_phase_check",
+      paritySql.raw(
+        "phase::text = ANY (ARRAY['prepared'::character varying, 'dispatch_possible'::character varying, 'completed'::character varying, 'confirmed_no_execution'::character varying, 'unknown'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "planning_request_attempts_pkey",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityForeignKey({
+      name: "planning_request_attempts_request_id_workspace_id_fkey",
       columns: [t.requestId, t.workspaceId],
       foreignColumns: [planningRequests.id, planningRequests.workspaceId],
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_request_attempts_settlement_state_check",
+      paritySql.raw(
+        "settlement_state::text = ANY (ARRAY['not_reserved'::character varying, 'reserved'::character varying, 'capture_pending'::character varying, 'captured'::character varying, 'release_pending'::character varying, 'released'::character varying, 'unknown'::character varying]::text[])",
+      ),
+    ),
+    parityUnique(
+      "planning_request_attempts_workspace_id_request_id_ordinal_key",
+    ).on(t.workspaceId, t.requestId, t.ordinal),
   ],
 );
 
@@ -602,48 +753,66 @@ export const planningBillingSettlementOutbox = pgTable(
       .notNull(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_billing_settlement_attempt_action_unique").on(
-      t.workspaceId,
-      t.attemptId,
-      t.action,
-    ),
-    uniqueIndex("planning_billing_settlement_idempotency_unique").on(
-      t.workspaceId,
-      t.idempotencyKey,
-    ),
-    index("planning_billing_settlement_recovery_idx").on(
-      t.state,
-      t.leaseExpiresAt,
-      t.createdAt,
-    ),
-    check(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
       "planning_billing_settlement_action_check",
-      sql`${t.action} IN ('capture','release','retain')`,
+      paritySql.raw(
+        "action::text = ANY (ARRAY['capture'::character varying, 'release'::character varying, 'retain'::character varying]::text[])",
+      ),
     ),
-    check(
-      "planning_billing_settlement_state_check",
-      sql`${t.state} IN ('pending','running','succeeded','unknown')`,
-    ),
-    check(
-      "planning_billing_settlement_attempts_check",
-      sql`${t.attempts} >= 0`,
-    ),
-    check(
-      "planning_billing_settlement_capture_evidence",
-      sql`${t.action} <> 'capture' OR (${t.deliveryReference} IS NOT NULL AND ${t.units} IS NOT NULL AND ${t.units} >= 0)`,
-    ),
-    foreignKey({
+    parityForeignKey({
       name: "planning_billing_settlement_attempt_fk",
       columns: [t.attemptId, t.workspaceId],
       foreignColumns: [planningAttempts.id, planningAttempts.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_billing_settlement_attempts_check",
+      paritySql.raw("attempts >= 0"),
+    ),
+    parityCheck(
+      "planning_billing_settlement_capture_evidence",
+      paritySql.raw(
+        "action::text <> 'capture'::text OR delivery_reference IS NOT NULL AND units IS NOT NULL AND units >= 0::numeric",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "planning_billing_settlement_outbox_pkey",
+      columns: [t.id, t.workspaceId],
     }),
-    foreignKey({
+    parityForeignKey({
       name: "planning_billing_settlement_request_fk",
       columns: [t.requestId, t.workspaceId],
       foreignColumns: [planningRequests.id, planningRequests.workspaceId],
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_billing_settlement_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['pending'::character varying, 'running'::character varying, 'succeeded'::character varying, 'unknown'::character varying]::text[])",
+      ),
+    ),
+    parityUniqueIndex(
+      "planning_billing_settlement_attempt_action_unique",
+    ).using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("attempt_id"),
+      paritySql.raw("action"),
+    ),
+    parityUniqueIndex("planning_billing_settlement_idempotency_unique").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("idempotency_key"),
+    ),
+    parityIndex("planning_billing_settlement_recovery_idx").using(
+      "btree",
+      paritySql.raw("state"),
+      paritySql.raw("lease_expires_at"),
+      paritySql.raw("created_at"),
+    ),
   ],
 );
 
@@ -660,21 +829,28 @@ export const planningSuggestionResults = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_suggestion_request_unique").on(
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "planning_suggestion_results_pkey",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityForeignKey({
+      name: "planning_suggestion_results_request_id_workspace_id_fkey",
+      columns: [t.requestId, t.workspaceId],
+      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_suggestion_results_suggestions_check",
+      paritySql.raw(
+        "octet_length(planning_canonical_jsonb(suggestions)) <= 32768",
+      ),
+    ),
+    parityUnique("planning_suggestion_results_workspace_id_request_id_key").on(
       t.workspaceId,
       t.requestId,
     ),
-    check(
-      "planning_suggestions_size",
-      sql`octet_length(planning_canonical_jsonb(${t.suggestions})) <= 32768`,
-    ),
-    foreignKey({
-      name: "planning_suggestions_request_fk",
-      columns: [t.requestId, t.workspaceId],
-      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
-    }),
   ],
 );
 
@@ -690,25 +866,32 @@ export const planningSuggestionAcceptances = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.resultId, t.suggestionIndex] }),
-    check(
-      "planning_suggestion_acceptance_index_check",
-      sql`${t.suggestionIndex} BETWEEN 0 AND 4`,
-    ),
-    foreignKey({
-      name: "planning_suggestion_acceptances_result_fk",
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_suggestion_acceptances_angle_id_workspace_id_fkey",
+      columns: [t.angleId, t.workspaceId],
+      foreignColumns: [planningAngles.id, planningAngles.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "planning_suggestion_acceptances_pkey",
+      columns: [t.workspaceId, t.resultId, t.suggestionIndex],
+    }),
+    parityForeignKey({
+      name: "planning_suggestion_acceptances_result_id_workspace_id_fkey",
       columns: [t.resultId, t.workspaceId],
       foreignColumns: [
         planningSuggestionResults.id,
         planningSuggestionResults.workspaceId,
       ],
-    }),
-    foreignKey({
-      name: "planning_suggestion_acceptances_angle_fk",
-      columns: [t.angleId, t.workspaceId],
-      foreignColumns: [planningAngles.id, planningAngles.workspaceId],
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_suggestion_acceptances_suggestion_index_check",
+      paritySql.raw("suggestion_index >= 0 AND suggestion_index <= 4"),
+    ),
   ],
 );
 
@@ -724,38 +907,59 @@ export const planningProposals = pgTable(
     state: varchar("state", { length: 16 }).default("proposed").notNull(),
     acceptedCampaignId: uuid("accepted_campaign_id"),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    check(
-      "planning_proposals_payload_size",
-      sql`octet_length(planning_canonical_jsonb(${t.draftPayload})) <= 32768`,
-    ),
-    check(
-      "planning_proposals_state_check",
-      sql`${t.state} IN ('proposed','accepted','rejected','superseded')`,
-    ),
-    foreignKey({
-      name: "planning_proposals_thread_fk",
-      columns: [t.threadId, t.workspaceId],
-      foreignColumns: [planningThreads.id, planningThreads.workspaceId],
-    }),
-    foreignKey({
-      name: "planning_proposals_request_fk",
-      columns: [t.requestId, t.workspaceId],
-      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
-    }),
-    foreignKey({
-      name: "planning_proposals_message_fk",
-      columns: [t.messageId, t.workspaceId],
-      foreignColumns: [planningMessages.id, planningMessages.workspaceId],
-    }),
-    foreignKey({
-      name: "planning_proposals_campaign_fk",
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_proposals_accepted_campaign_id_workspace_id_fkey",
       columns: [t.acceptedCampaignId, t.workspaceId],
       foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_proposals_draft_payload_check",
+      paritySql.raw(
+        "octet_length(planning_canonical_jsonb(draft_payload)) <= 32768",
+      ),
+    ),
+    parityForeignKey({
+      name: "planning_proposals_message_id_workspace_id_fkey",
+      columns: [t.messageId, t.workspaceId],
+      foreignColumns: [planningMessages.id, planningMessages.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "planning_proposals_pkey",
+      columns: [t.id, t.workspaceId],
     }),
-    check("planning_proposals_schema_version", sql`${t.schemaVersion} = 1`),
-    check("planning_proposals_version_positive", sql`${t.version} >= 1`),
+    parityForeignKey({
+      name: "planning_proposals_request_id_workspace_id_fkey",
+      columns: [t.requestId, t.workspaceId],
+      foreignColumns: [planningRequests.id, planningRequests.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_proposals_schema_version_check",
+      paritySql.raw("schema_version = 1"),
+    ),
+    parityCheck(
+      "planning_proposals_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['proposed'::character varying, 'accepted'::character varying, 'rejected'::character varying, 'superseded'::character varying]::text[])",
+      ),
+    ),
+    parityForeignKey({
+      name: "planning_proposals_thread_id_workspace_id_fkey",
+      columns: [t.threadId, t.workspaceId],
+      foreignColumns: [planningThreads.id, planningThreads.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityCheck(
+      "planning_proposals_version_positive",
+      paritySql.raw("version >= 1"),
+    ),
   ],
 );
 
@@ -777,30 +981,52 @@ export const planningPreferences = pgTable(
     tiktokAiLabel: boolean("tiktok_ai_label").default(false).notNull(),
     warmedAdLabel: boolean("warmed_ad_label").default(false).notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_preferences_workspace_unique").on(t.workspaceId),
-    check(
-      "planning_preferences_people_check",
-      sql`${t.people} IN ('anyone','women','men')`,
-    ),
-    check(
+  (t): ParityExtraConfig[] => [
+    parityCheck(
       "planning_preferences_business_name_check",
-      sql`${t.businessName} IN ('never','sometimes','always')`,
+      paritySql.raw(
+        "business_name::text = ANY (ARRAY['never'::character varying, 'sometimes'::character varying, 'always'::character varying]::text[])",
+      ),
     ),
-    check(
-      "planning_preferences_influencers_check",
-      sql`${t.influencers} IN ('never','sometimes','often')`,
-    ),
-    check(
+    parityCheck(
       "planning_preferences_caption_style_check",
-      sql`${t.captionStyle} IN ('classic','outline','yellow_pop','headline','off')`,
+      paritySql.raw(
+        "caption_style::text = ANY (ARRAY['classic'::character varying, 'outline'::character varying, 'yellow_pop'::character varying, 'headline'::character varying, 'off'::character varying]::text[])",
+      ),
     ),
-    check(
+    parityCheck(
+      "planning_preferences_influencers_check",
+      paritySql.raw(
+        "influencers::text = ANY (ARRAY['never'::character varying, 'sometimes'::character varying, 'often'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "planning_preferences_people_check",
+      paritySql.raw(
+        "people::text = ANY (ARRAY['anyone'::character varying, 'women'::character varying, 'men'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "planning_preferences_pkey",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityCheck(
       "planning_preferences_text_styles_check",
-      sql`jsonb_typeof(${t.textStyles})='array' AND jsonb_array_length(${t.textStyles})<=7 AND ${t.textStyles} <@ '["tiktok_classic","bold_impact","snapchat","white_box","yellow_pop","clean_karaoke","script_playful"]'::jsonb`,
+      paritySql.raw(
+        "jsonb_typeof(text_styles) = 'array'::text AND jsonb_array_length(text_styles) <= 7",
+      ),
     ),
-    check("planning_preferences_version_positive", sql`${t.version} >= 1`),
+    parityCheck(
+      "planning_preferences_text_styles_check1",
+      paritySql.raw(
+        'text_styles <@ \'["tiktok_classic", "bold_impact", "snapchat", "white_box", "yellow_pop", "clean_karaoke", "script_playful"]\'::jsonb',
+      ),
+    ),
+    parityCheck(
+      "planning_preferences_version_positive",
+      paritySql.raw("version >= 1"),
+    ),
+    parityUnique("planning_preferences_workspace_id_key").on(t.workspaceId),
   ],
 );
 
@@ -817,17 +1043,25 @@ export const planningRelayPolicies = pgTable(
       .notNull(),
     updatedBy: uuid("updated_by").notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.workspaceId, t.place] }),
-    check(
-      "planning_relay_policy_place_check",
-      sql`${t.place} IN ('tiktok_direct','tiktok_inbox','instagram','youtube','warmed_tiktok','warmed_instagram','linkedin')`,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "planning_relay_policies_daily_limit_check",
+      paritySql.raw("daily_limit >= 1 AND daily_limit <= 10"),
     ),
-    check(
-      "planning_relay_policy_daily_limit_check",
-      sql`${t.dailyLimit} BETWEEN 1 AND 10`,
+    parityPrimaryKey({
+      name: "planning_relay_policies_pkey",
+      columns: [t.workspaceId, t.place],
+    }),
+    parityCheck(
+      "planning_relay_policies_place_check",
+      paritySql.raw(
+        "place::text = ANY (ARRAY['tiktok_direct'::character varying, 'tiktok_inbox'::character varying, 'instagram'::character varying, 'youtube'::character varying, 'warmed_tiktok'::character varying, 'warmed_instagram'::character varying, 'linkedin'::character varying]::text[])",
+      ),
     ),
-    check("planning_relay_policy_version_positive", sql`${t.version} >= 1`),
+    parityCheck(
+      "planning_relay_policy_version_positive",
+      paritySql.raw("version >= 1"),
+    ),
   ],
 );
 
@@ -846,14 +1080,14 @@ export const planningIdempotency = pgTable(
       .notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_idempotency_request_unique").on(
-      t.workspaceId,
-      t.actorId,
-      t.operation,
-      t.key,
-    ),
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "planning_idempotency_pkey",
+      columns: [t.id, t.workspaceId],
+    }),
+    parityUnique(
+      "planning_idempotency_workspace_id_actor_id_operation_key_key",
+    ).on(t.workspaceId, t.actorId, t.operation, t.key),
   ],
 );
 
@@ -871,16 +1105,20 @@ export const planningRecommendationReceipts = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (t) => [
-    primaryKey({ columns: [t.id, t.workspaceId] }),
-    uniqueIndex("planning_recommendation_request_unique").on(
-      t.workspaceId,
-      t.requestKey,
-    ),
-    foreignKey({
-      name: "planning_recommendation_campaign_fk",
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "planning_recommendation_receipts_campaign_id_workspace_id_fkey",
       columns: [t.campaignId, t.workspaceId],
       foreignColumns: [planningCampaigns.id, planningCampaigns.workspaceId],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "planning_recommendation_receipts_pkey",
+      columns: [t.id, t.workspaceId],
     }),
+    parityUnique(
+      "planning_recommendation_receipts_workspace_id_request_key_key",
+    ).on(t.workspaceId, t.requestKey),
   ],
 );

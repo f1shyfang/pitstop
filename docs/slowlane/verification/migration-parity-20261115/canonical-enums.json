@@ -1,0 +1,26 @@
+[
+  {
+    "name": "provisioning_fulfillment_state",
+    "labels": [
+      "pending",
+      "submitted",
+      "accepted",
+      "fulfilled",
+      "cancelled",
+      "rejected",
+      "expired"
+    ]
+  },
+  {
+    "name": "provisioning_payment_state",
+    "labels": ["pending", "confirmed", "failed", "refund_pending", "refunded"]
+  },
+  {
+    "name": "provisioning_platform",
+    "labels": ["tiktok", "instagram"]
+  },
+  {
+    "name": "provisioning_recovery_state",
+    "labels": ["clear", "confirmation_pending", "reconciliation_required"]
+  }
+]
