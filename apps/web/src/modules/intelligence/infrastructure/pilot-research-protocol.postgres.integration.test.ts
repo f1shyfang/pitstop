@@ -33,7 +33,7 @@ async function rejected(run: () => Promise<unknown>, code = "23514") {
 native("canonical research protocol with actual registered verifier", () => {
   let h: ResearchFixture;
   beforeAll(async () => {
-    h = await openResearchFixture(requiredUrl());
+    h = await openResearchFixture(requiredUrl(), 18);
   }, 120000);
   afterAll(async () => {
     if (h) await h.close();
@@ -54,7 +54,7 @@ native("canonical research protocol with actual registered verifier", () => {
         await h.client`SELECT c.relname,t.tgname,pg_get_triggerdef(t.oid) AS definition FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE c.relnamespace=${h.namespace}::regnamespace ORDER BY c.relname,t.tgname`,
     });
     const beforeCatalog = await catalog();
-    await h.upgrade();
+    await h.upgrade(18);
     expect(await catalog()).toEqual(beforeCatalog);
     expect(
       await h.client.unsafe(
@@ -534,7 +534,7 @@ native("populated canonical 17 to 18 research foundation upgrade", () => {
         return result;
       }
       const before = await snapshot();
-      await h.upgrade();
+      await h.upgrade(18);
       expect(await snapshot()).toEqual(before);
       for (let i = 0; i < evidenceIds.length; i++) {
         const [row] =

@@ -68,7 +68,7 @@ registerAuditActions("intelligence", {
 /** Test-only canonical fixture. Imports never connect to PostgreSQL. */
 export async function openResearchFixture(
   databaseUrl: string,
-  prefixLength = 18,
+  prefixLength?: number,
 ) {
   const target = new URL(databaseUrl);
   if (
@@ -156,10 +156,20 @@ export async function openResearchFixture(
     migrationFolders.push(folder);
     mkdirSync(`${folder}/meta`);
     const journal = readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8");
-    assert.equal(JSON.parse(journal).entries.length, 18);
+    const registered = JSON.parse(journal);
+    assert(Array.isArray(registered.entries) && registered.entries.length > 0);
+    const selectedLength = prefixLength ?? registered.entries.length;
+    assert(
+      Number.isInteger(selectedLength) &&
+        selectedLength >= 1 &&
+        selectedLength <= registered.entries.length,
+    );
+    registered.entries.forEach((entry: { idx: number }, index: number) => {
+      assert.equal(entry.idx, index);
+    });
     const selected = {
-      ...JSON.parse(journal),
-      entries: JSON.parse(journal).entries.slice(0, prefixLength),
+      ...registered,
+      entries: registered.entries.slice(0, selectedLength),
     };
     writeFileSync(`${folder}/meta/_journal.json`, JSON.stringify(selected));
     for (const entry of selected.entries) {
@@ -221,7 +231,7 @@ export async function openResearchFixture(
       migrationsFolder: folder,
       migrationsSchema: namespace,
     });
-    pass(`actual ${prefixLength}-entry migrator fresh and rerun`);
+    pass(`actual ${selectedLength}-entry migrator fresh and rerun`);
     vi.stubEnv(
       "INTERNAL_JOB_TOKEN",
       "owned-native-research-token".padEnd(64, "x"),
@@ -509,10 +519,20 @@ export async function openResearchFixture(
         ),
       );
     }
-    async function upgrade() {
-      const upgraded = JSON.parse(
+    async function upgrade(targetPrefixLength?: number) {
+      const current = JSON.parse(
         readFileSync(`${root}/drizzle/meta/_journal.json`, "utf8"),
       );
+      const targetLength = targetPrefixLength ?? current.entries.length;
+      assert(
+        Number.isInteger(targetLength) &&
+          targetLength >= selectedLength &&
+          targetLength <= current.entries.length,
+      );
+      const upgraded = {
+        ...current,
+        entries: current.entries.slice(0, targetLength),
+      };
       for (const entry of upgraded.entries) {
         const source = readFileSync(`${root}/drizzle/${entry.tag}.sql`, "utf8");
         writeFileSync(
