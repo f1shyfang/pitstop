@@ -702,6 +702,67 @@ const pure = describe("actor provisioning fixture authority guards", () => {
     ).toBe("/workspace/slowlane-toolchain/node_modules/pnpm/package.json");
   });
 
+  it("recognizes only the genuine current pnpm native package layout", () => {
+    const packageName = `@pnpm/exe.${process.platform}-${process.arch}`;
+    const binaryName = process.platform === "win32" ? "pnpm.exe" : "pnpm";
+    const path = `/toolchain/node_modules/${packageName}/${binaryName}`;
+    const manifest: PnpmPackageManifest = {
+      name: packageName,
+      os: [process.platform],
+      cpu: [process.arch],
+      ...(process.platform === "linux" ? { libc: ["glibc"] } : {}),
+      publishConfig: { executableFiles: [`./${binaryName}`] },
+    };
+    expect(matchesPnpmPackageLayout(path, manifest)).toBe(true);
+    expect(
+      matchesPnpmPackageLayout(path, { ...manifest, name: "untrusted-pnpm" }),
+    ).toBe(false);
+    expect(
+      matchesPnpmPackageLayout(path, {
+        ...manifest,
+        cpu: ["wrong-architecture"],
+      }),
+    ).toBe(false);
+    expect(
+      matchesPnpmPackageLayout(path, { ...manifest, os: ["wrong-platform"] }),
+    ).toBe(false);
+    expect(
+      matchesPnpmPackageLayout(path, {
+        ...manifest,
+        publishConfig: { executableFiles: [] },
+      }),
+    ).toBe(false);
+    expect(matchesPnpmPackageLayout(`${path}.other`, manifest)).toBe(false);
+    expect(matchesPnpmPackageLayout(path, { name: packageName })).toBe(false);
+    expect(
+      matchesPnpmPackageLayout("/toolchain/node_modules/pnpm/bin/pnpm.cjs", {
+        name: "pnpm",
+      }),
+    ).toBe(true);
+    expect(
+      matchesPnpmPackageLayout("/toolchain/node_modules/pnpm/pnpm", {
+        name: "pnpm",
+      }),
+    ).toBe(true);
+    expect(
+      matchesPnpmPackageLayout("/toolchain/node_modules/other/pnpm", {
+        name: "pnpm",
+      }),
+    ).toBe(false);
+    if (process.platform === "linux") {
+      const musl = { ...manifest, name: `${packageName}-musl`, libc: ["musl"] };
+      expect(
+        matchesPnpmPackageLayout(
+          `/toolchain/node_modules/${packageName}-musl/pnpm`,
+          musl,
+        ),
+      ).toBe(true);
+      expect(
+        matchesPnpmPackageLayout(path, { ...manifest, libc: ["unknown-libc"] }),
+      ).toBe(false);
+    }
+  });
+
   it("pins the actual bytes of every canonical identity migration", async () => {
     for (const migration of MIGRATIONS) {
       const bytes = await readFile(
@@ -1003,6 +1064,50 @@ function assertServerIdentity(
     throw new Error(
       "Live PostgreSQL server address differs from root authority.",
     );
+}
+
+type PnpmPackageManifest = {
+  name?: string;
+  version?: string;
+  os?: string[];
+  cpu?: string[];
+  libc?: string[];
+  publishConfig?: { executableFiles?: string[] };
+};
+
+function matchesPnpmPackageLayout(
+  executablePath: string,
+  manifest: PnpmPackageManifest,
+): boolean {
+  const normalized = executablePath.replaceAll("\\", "/");
+  if (manifest.name === "pnpm")
+    return (
+      normalized.endsWith("/pnpm/bin/pnpm.cjs") ||
+      normalized.endsWith("/pnpm/pnpm") ||
+      normalized.endsWith("/pnpm/pnpm.exe")
+    );
+  if (
+    process.platform === "linux" &&
+    (manifest.libc?.length !== 1 ||
+      !["glibc", "musl"].includes(manifest.libc[0]))
+  )
+    return false;
+  const musl =
+    process.platform === "linux" &&
+    manifest.libc?.length === 1 &&
+    manifest.libc[0] === "musl";
+  const expectedName = `@pnpm/exe.${process.platform}-${process.arch}${musl ? "-musl" : ""}`;
+  const binaryName = process.platform === "win32" ? "pnpm.exe" : "pnpm";
+  return (
+    manifest.name === expectedName &&
+    normalized.endsWith(`/${expectedName}/${binaryName}`) &&
+    manifest.os?.length === 1 &&
+    manifest.os[0] === process.platform &&
+    manifest.cpu?.length === 1 &&
+    manifest.cpu[0] === process.arch &&
+    manifest.publishConfig?.executableFiles?.includes(`./${binaryName}`) ===
+      true
+  );
 }
 
 function pnpmPackageManifestPath(executablePath: string): string {
@@ -1339,10 +1444,10 @@ async function verifyCompletePins(authority: NativeAuthority): Promise<string> {
   const actualPnpmPath = await realpath(pnpmTool.path);
   const pnpmPackage = JSON.parse(
     await readFile(pnpmPackageManifestPath(actualPnpmPath), "utf8"),
-  ) as { name?: string; version?: string };
+  ) as PnpmPackageManifest;
   if (
     actualPnpmPath !== pnpmTool.realPath ||
-    pnpmPackage.name !== "pnpm" ||
+    !matchesPnpmPackageLayout(actualPnpmPath, pnpmPackage) ||
     pnpmPackage.version !== pnpmTool.version ||
     fixtureSha256(await readFile(actualPnpmPath)) !== pnpmTool.sha256
   )
