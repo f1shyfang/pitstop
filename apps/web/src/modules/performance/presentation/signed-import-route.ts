@@ -281,9 +281,7 @@ export function performanceSignedImportRoute(
       async (transaction: AppTx, actor) => {
         const entitlementState = await resolveEntitlement({
           transaction,
-          workspaceId: actor.workspaceId,
-          userId: actor.initiatorUserId,
-          serviceContext: actor,
+          principal: { kind: "service", context: actor },
         });
         if (entitlementState.decision !== "allowed")
           throw new IdentityError(

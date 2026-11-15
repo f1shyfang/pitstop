@@ -1,9 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { sql as drizzleSql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   GET,
@@ -11,12 +6,11 @@ import {
 } from "@/app/api/workspaces/[workspaceId]/performance/consent/route";
 import { GET as conversions } from "@/app/api/workspaces/[workspaceId]/performance/conversions/route";
 import { GET as summary } from "@/app/api/workspaces/[workspaceId]/performance/summary/route";
-import type { AppDb, AppTx } from "@/lib/db";
-import * as schemaExports from "@/lib/db/schema";
+import type { AppDb } from "@/lib/db";
 import {
-  assertNativeDatabaseIdentity,
-  nativeAllocationForUrl,
-} from "@/test/native-database-allocation";
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
 
 const boundary = vi.hoisted(() => ({ db: null as AppDb | null, actorId: "" }));
 vi.mock("@/lib/db", async (original) => ({
@@ -38,7 +32,6 @@ const databaseUrl = process.env.SLOWLANE_PERFORMANCE_CONSENT_DATABASE_URL;
 describe.skipIf(!databaseUrl)(
   "Performance consent recovery on isolated native PostgreSQL",
   () => {
-    const testSchema = `performance_consent_${randomUUID().replaceAll("-", "")}`;
     const ownerId = randomUUID(),
       memberId = randomUUID(),
       outsiderId = randomUUID();
@@ -50,9 +43,8 @@ describe.skipIf(!databaseUrl)(
       touchpointId = randomUUID(),
       resultId = randomUUID();
     const tokenHash = "a".repeat(64);
-    let admin: ReturnType<typeof postgres> | undefined;
-    let fixture: ReturnType<typeof postgres> | undefined;
-    let schemaCreated = false;
+    let canonical: ResearchFixture | undefined;
+    let fixture: ResearchFixture["client"] | undefined;
     const route = { params: Promise.resolve({ workspaceId }) };
     function request(enabled?: boolean) {
       return new Request(
@@ -85,75 +77,9 @@ describe.skipIf(!databaseUrl)(
         throw new Error(
           "Consent recovery requires its isolated local test database",
         );
-      const allocation = nativeAllocationForUrl(databaseUrl);
-      if (!allocation)
-        throw new Error(
-          "Consent recovery requires an explicit native allocation manifest",
-        );
-      admin = postgres(databaseUrl, {
-        max: 1,
-        prepare: false,
-        onnotice: () => undefined,
-      });
-      const [identity] = await admin`
-        SELECT current_setting('data_directory') AS directory,
-               current_setting('server_version_num') AS version,
-               current_database() AS database,current_user AS role,
-               host(inet_server_addr()) AS address,inet_server_port() AS port,
-               (SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid
-      `;
-      assertNativeDatabaseIdentity(allocation, identity as typeof allocation);
-      await admin.unsafe(`create schema "${testSchema}"`);
-      schemaCreated = true;
-      fixture = postgres(databaseUrl, {
-        max: 2,
-        prepare: false,
-        onnotice: () => undefined,
-        connection: {
-          search_path: `"${testSchema}",public`,
-          statement_timeout: 10000,
-          lock_timeout: 5000,
-        },
-      });
-      for (const name of [
-        "0000_create_users.sql",
-        "0001_sudden_salo.sql",
-        "0002_identity_foundation.sql",
-        "0009_performance.sql",
-        "0010_billing.sql",
-      ]) {
-        const migration = (
-          await readFile(
-            fileURLToPath(
-              new URL(`../../../../drizzle/${name}`, import.meta.url),
-            ),
-            "utf8",
-          )
-        )
-          .replaceAll('"public".', `"${testSchema}".`)
-          .replaceAll(/\bpublic\./g, `"${testSchema}".`);
-        for (const statement of migration
-          .split(/-->\s*statement-breakpoint/g)
-          .map((part) => part.trim())
-          .filter(Boolean))
-          await fixture.unsafe(statement);
-      }
-      const db = drizzle(fixture, { schema: schemaExports });
-      boundary.db = new Proxy(db, {
-        get(target, property) {
-          if (property === "transaction")
-            return (callback: (tx: AppTx) => Promise<unknown>) =>
-              target.transaction(async (tx) => {
-                await tx.execute(
-                  drizzleSql.raw(
-                    `set local search_path to "${testSchema}",public`,
-                  ),
-                );
-                return callback(tx as AppTx);
-              });
-          return Reflect.get(target, property, target);
-        },
-      }) as AppDb;
+      canonical = await openResearchFixture(databaseUrl);
+      fixture = canonical.client;
+      boundary.db = canonical.db;
       boundary.actorId = ownerId;
       vi.stubEnv("APP_ORIGIN", "https://slowlane.invalid");
       const query = sql();
@@ -177,12 +103,7 @@ describe.skipIf(!databaseUrl)(
     afterAll(async () => {
       boundary.db = null;
       vi.unstubAllEnvs();
-      if (fixture) await fixture.end({ timeout: 5 });
-      if (admin) {
-        if (schemaCreated)
-          await admin.unsafe(`drop schema "${testSchema}" cascade`);
-        await admin.end({ timeout: 5 });
-      }
+      if (canonical) await canonical.close();
     });
 
     it("retains member reads and owner withdrawal without Billing, erases linkage, and does not resurrect it after eligible re-enable", async () => {

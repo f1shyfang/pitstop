@@ -166,8 +166,12 @@ describe("default Performance consent route privacy recovery", () => {
       expect(boundary.entitlement).toHaveBeenCalledWith(
         expect.objectContaining({
           transaction: boundary.transaction,
-          workspaceId: "current-workspace",
-          userId: "current-owner",
+          principal: {
+            kind: "user",
+            context: expect.objectContaining({
+              workspaceId: "current-workspace",
+            }),
+          },
         }),
       );
       expect(boundary.updateConsent).not.toHaveBeenCalled();

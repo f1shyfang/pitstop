@@ -7,6 +7,7 @@ import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
 import { identityWorkspaces } from "@/lib/db/schema";
+import type { PilotAnalyticsPrincipal } from "@/modules/billing/application/pilot-analytics-access";
 import type {
   PerformanceActorContext,
   PerformanceSourceImportScope,
@@ -64,9 +65,7 @@ export function runPerformanceSourceImportInTransaction(
 
 export type PerformanceEntitlementPort = (input: {
   transaction: AppTx;
-  workspaceId: string;
-  userId: string;
-  serviceContext?: import("@/lib/jobs/service").ServiceWorkspaceContext;
+  principal: PilotAnalyticsPrincipal;
 }) => Promise<{
   decision: "allowed" | "denied" | "unavailable";
   reason: string;
@@ -178,8 +177,7 @@ export function createPerformanceWorkspaceRoute(input: {
             input.entitlement ?? performanceBillingEntitlement
           )({
             transaction,
-            workspaceId,
-            userId: String(actor.userId),
+            principal: { kind: "user", context: workspace },
           }).then((entitlement) => {
             context.analyticsEntitled = entitlement.decision === "allowed";
             context.entitlementVersion = entitlement.policyVersion;

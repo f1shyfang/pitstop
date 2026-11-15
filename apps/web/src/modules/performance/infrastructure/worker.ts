@@ -126,9 +126,7 @@ export async function runPerformanceJobsWithCapability(input: {
         async (transaction, serviceContext) => {
           const entitlement = await performanceBillingEntitlement({
             transaction,
-            workspaceId: job.workspaceId,
-            userId: job.initiatorUserId,
-            serviceContext,
+            principal: { kind: "service", context: serviceContext },
           });
           if (entitlement.decision !== "allowed")
             throw new Error("analytics_entitlement_required");
@@ -170,9 +168,7 @@ export async function runPerformanceJobsWithCapability(input: {
           async (transaction, serviceContext) => {
             const entitlement = await performanceBillingEntitlement({
               transaction,
-              workspaceId: job.workspaceId,
-              userId: job.initiatorUserId,
-              serviceContext,
+              principal: { kind: "service", context: serviceContext },
             });
             if (entitlement.decision !== "allowed")
               throw new Error("analytics_entitlement_required");

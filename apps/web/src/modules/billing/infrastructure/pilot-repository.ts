@@ -15,7 +15,10 @@ import {
   type WorkspaceContext,
 } from "@/lib/auth/workspace";
 import type { AppTx } from "@/lib/db";
-import { assertServiceCapability } from "@/lib/jobs/service";
+import {
+  assertServiceCapability,
+  requireServiceWorkspaceInTransaction,
+} from "@/lib/jobs/service";
 import {
   PILOT_OWNER_ENROLLMENT_DISCLOSURE_VERSION,
   verifyPilotOwnerEnrollmentInTransaction,
@@ -33,6 +36,10 @@ import {
   readIntelligencePilotCapacityEvidenceInTransaction,
   readIntelligencePilotOwnerReceiptInTransaction,
 } from "@/modules/intelligence/infrastructure/pilot-capacity-evidence";
+import type {
+  PilotAnalyticsAccess,
+  PilotAnalyticsPrincipal,
+} from "../application/pilot-analytics-access";
 import {
   assertPilotEnrollmentLock,
   type PilotEnrollmentLock,
@@ -3192,6 +3199,57 @@ export async function installPilotPolicyInTransaction(
     })
     .onConflictDoNothing({ target: billingPilotPolicies.policyVersion });
   await assertInstalledPolicy(tx, true);
+}
+
+export async function readPilotAnalyticsAccessInTransaction(
+  tx: AppTx,
+  principal: PilotAnalyticsPrincipal,
+): Promise<PilotAnalyticsAccess> {
+  let workspace: string;
+  if (principal.kind === "user") {
+    const current = await requireWorkspaceInTransaction(
+      tx,
+      principal.context.actor,
+      principal.context.workspaceId,
+      "member",
+    );
+    if (current.role !== principal.context.role)
+      throw conflict("Workspace membership changed.");
+    workspace = current.workspaceId;
+  } else {
+    assertServiceCapability(principal.context.service, "performance.jobs.run");
+    const current = await requireServiceWorkspaceInTransaction(
+      tx,
+      principal.context.service,
+      {
+        workspaceId: principal.context.workspaceId,
+        initiatorUserId: principal.context.initiatorUserId,
+      },
+      "owner",
+    );
+    if (current.role !== principal.context.role)
+      throw conflict("Service workspace role changed.");
+    workspace = current.workspaceId;
+  }
+  const grant = await findGrant(tx, workspace, true);
+  if (!grant) return { kind: "not-enrolled" };
+  await assertInstalledPolicy(tx, true);
+  if (
+    grant.policy_version !== PILOT_POLICY_VERSION ||
+    grant.policy_hash !== PILOT_POLICY_HASH ||
+    (grant.state !== "active" && grant.state !== "revoked")
+  )
+    throw new PilotPersistenceError(
+      "PILOT_POLICY_MISMATCH",
+      "Pilot Analytics policy differs from this server.",
+    );
+  return {
+    kind: "pilot",
+    decision: grant.state === "active" ? "allowed" : "denied",
+    reason: grant.state === "active" ? "pilot_active" : "pilot_revoked",
+    policyVersion: `${PILOT_POLICY_VERSION}@${PILOT_POLICY_HASH}`,
+    effectiveAt: null,
+  };
 }
 
 export async function readPilotDecisionInTransaction(
