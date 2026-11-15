@@ -11,7 +11,8 @@ Use real Clerk sign-in and UI workspace creation for private journeys. Never inj
 - [Studio and Library](studio-library.md): format discovery, saved drafts and search.
 - [Campaign planning](campaign-planning.md): campaign entry points, audience/angle planning, immutable brief review and approval.
 - [Publishing scheduling](publishing-scheduling.md): ready-media placement review, explicit approval, durable future job and Calendar.
+- [Performance consent](performance-consent.md): actual pilot enable/withdrawal, reload persistence, and workspace message/state isolation.
 
-Secondary areas not yet mapped: Radar/Intelligence, Analytics/Performance, Datasets, Billing, Advertising, Provisioning, invitation resend/expiry/transfer flows, and worker/CLI operations. Add journeys when those areas are the verification scope; don't treat this initial map as exhaustive coverage.
+Secondary areas not yet mapped: Radar/Intelligence, Analytics apart from consent, Datasets, Billing, Advertising, Provisioning, invitation resend/expiry/transfer flows, and worker/CLI operations. Add journeys when those areas are the verification scope; don't treat this initial map as exhaustive coverage.
 
 Current boundaries: Planning review and approval use the production reference adapters, and Studio scheduling uses the production options/review/confirm routes. Empty local data lacks the prerequisites for a successful full flow. Use the explicit populated-producer recipe for isolated downstream integration proof: only the external account, Billing entitlement and ready Creative output are synthetic. The browser must create its campaign, brief, approvals, placement and Publishing job. A future job and reloaded Calendar prove scheduling, not worker execution or live social publication. Historical blocker reports do not certify the current implementation; read each new run's independent journey results.

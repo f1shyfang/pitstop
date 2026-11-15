@@ -49,8 +49,10 @@ whole canonical migration/catalog acceptance is a separate #12 check.
 
 Root independently reviewed the delegated GPT-6.1 Sol high implementation and
 executed the native regression. Evidence and the retained failing baseline loader
-are under `/tmp/slowlane-evidence-20261115/performance-*`. Authenticated browser
-proof of this new mounted control remains pending. No whole-domain acceptance,
-deployment, provider call or production database change is claimed.
+are under `/tmp/slowlane-evidence-20261115/performance-*`. The later
+[real pilot browser journey](2026-11-15-pilot-analytics-browser/README.md) also
+proved enable, withdrawal, reload and workspace isolation after the separate
+pilot eligibility repair. No whole-domain acceptance, deployment, provider call
+or production database change is claimed.
 
 Refs #9, #13.

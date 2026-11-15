@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFixtureOrganization } from "./clerk-fixture-organization.mjs";
+import { verifyPerformanceConsent } from "./performance-consent.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -403,6 +404,20 @@ try {
       await saveRead("producer-boundary-disclosure", producer.producerBoundary);
     });
   }
+  await test("performance-pilot-consent", async () => {
+    await verifyPerformanceConsent({
+      page,
+      expect,
+      state,
+      workspaceId,
+      secondaryName: secondName,
+      primaryName: renamed,
+      api,
+      action,
+      saveRead,
+      capture,
+    });
+  });
   await test("studio-discovery", async () => {
     await page.goto(`${state.url}/studio`);
     await link("Browse configured formats").click();
