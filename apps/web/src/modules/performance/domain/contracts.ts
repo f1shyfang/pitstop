@@ -38,6 +38,7 @@ export interface PerformanceIdentityPort {
   resolve(
     request: Request,
     permission: PerformancePermission,
+    access?: "analytics" | "consent-recovery",
   ): Promise<PerformanceActorContext>;
 }
 

@@ -7,6 +7,7 @@ import {
   RadarClient,
 } from "@/modules/intelligence/presentation/client";
 import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
+import { AttributionConsent } from "@/modules/performance/client/AttributionConsent";
 import { Competitors } from "./brand";
 import { SupportPanel } from "./support-panel";
 import { Button, Empty, Icon, Modal, PageHeader } from "./ui";
@@ -76,6 +77,7 @@ export function Extras({
           title="Analytics"
           description="Verified performance observations, coverage and source availability."
         />
+        <AttributionConsent />
         <AnalyticsDashboard />
       </div>
     );
