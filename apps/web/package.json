@@ -10,6 +10,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "intelligence:worker": "node --conditions=react-server --import tsx src/modules/intelligence/cli.ts",
+    "publishing:runner": "node --conditions=react-server --import tsx src/modules/publishing/publication-cli.ts",
+    "publishing:oauth-expiry": "node --conditions=react-server --import tsx src/modules/publishing/oauth-expiry-cli.ts",
     "creative:runner": "node scripts/creative-runner.mjs",
     "creative:readiness": "node scripts/creative-provider-readiness.mjs",
     "brand:refresh-runner": "node scripts/brand-refresh-runner.mjs",

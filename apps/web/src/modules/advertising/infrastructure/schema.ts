@@ -1,6 +1,7 @@
 import { sql as paritySql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   integer,
   jsonb,
   type PgTableExtraConfigValue as ParityExtraConfig,
@@ -16,6 +17,12 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+
+import {
+  identityAuditEvents,
+  identityWorkspaces,
+} from "@/modules/identity/infrastructure/schema";
+import { users } from "@/modules/users/infrastructure/schema";
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
@@ -164,6 +171,16 @@ export const advertisingCampaigns = pgTable(
     objective: varchar("objective", { length: 80 }),
     lifecycle: varchar("lifecycle", { length: 32 }).notNull().default("draft"),
     revision: bigint("revision", { mode: "number" }).notNull().default(1),
+    intentGeneration: bigint("intent_generation", { mode: "number" })
+      .notNull()
+      .default(1),
+    cancellationState: varchar("cancellation_state", { length: 24 })
+      .notNull()
+      .default("none"),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    remoteStopRequired: boolean("remote_stop_required")
+      .notNull()
+      .default(false),
     budgetMode: varchar("budget_mode", { length: 16 }),
     amountMinor: bigint("amount_minor", { mode: "bigint" }),
     currency: varchar("currency", { length: 3 }),
@@ -180,6 +197,16 @@ export const advertisingCampaigns = pgTable(
     updatedAt: updatedAt(),
   },
   (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_campaigns_intent_generation_ck",
+      paritySql.raw("intent_generation BETWEEN 1 AND 9000000000000000"),
+    ),
+    parityCheck(
+      "advertising_campaigns_cancellation_ck",
+      paritySql.raw(
+        "(cancellation_state='none' AND cancelled_at IS NULL AND NOT remote_stop_required) OR (cancellation_state='local_cancelled' AND cancelled_at IS NOT NULL)",
+      ),
+    ),
     parityForeignKey({
       name: "advertising_campaign_accepted_activation_operation_fk",
       columns: [t.workspaceId, t.id, t.acceptedActivationOperationId],
@@ -417,6 +444,9 @@ export const advertisingReviews = pgTable(
     kind: varchar("kind", { length: 24 }).notNull().default("create_paused"),
     creationOperationId: uuid("creation_operation_id"),
     actorId: uuid("actor_id").notNull(),
+    intentGeneration: bigint("intent_generation", { mode: "number" })
+      .notNull()
+      .default(1),
     campaignRevision: bigint("campaign_revision", { mode: "number" }).notNull(),
     canonicalSnapshot: jsonb("canonical_snapshot")
       .$type<Record<string, unknown>>()
@@ -437,6 +467,10 @@ export const advertisingReviews = pgTable(
     createdAt: createdAt(),
   },
   (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_reviews_intent_generation_ck",
+      paritySql.raw("intent_generation BETWEEN 1 AND 9000000000000000"),
+    ),
     parityCheck(
       "advertising_reviews_campaign_revision_check",
       paritySql.raw("campaign_revision > 0"),
@@ -503,6 +537,9 @@ export const advertisingOperations = pgTable(
     kind: varchar("kind", { length: 24 }).notNull().default("create_paused"),
     creationOperationId: uuid("creation_operation_id"),
     actorId: uuid("actor_id").notNull(),
+    intentGeneration: bigint("intent_generation", { mode: "number" })
+      .notNull()
+      .default(1),
     requestKey: varchar("request_key", { length: 128 }).notNull(),
     requestHash: varchar("request_hash", { length: 64 }).notNull(),
     snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
@@ -524,6 +561,10 @@ export const advertisingOperations = pgTable(
     updatedAt: updatedAt(),
   },
   (t): ParityExtraConfig[] => [
+    parityCheck(
+      "advertising_operations_intent_generation_ck",
+      paritySql.raw("intent_generation BETWEEN 1 AND 9000000000000000"),
+    ),
     parityCheck(
       "advertising_operations_account_revision_check",
       paritySql.raw("account_revision > 0"),
@@ -928,5 +969,220 @@ export const advertisingAuditEvents = pgTable(
       paritySql.raw("created_at DESC"),
       paritySql.raw("id"),
     ),
+  ],
+);
+
+/** Immutable local-cancellation decision. This records no remote stop proof. */
+export const advertisingLocalCancellations = pgTable(
+  "advertising_local_cancellations",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    expectedRevision: bigint("expected_revision", { mode: "number" }).notNull(),
+    expectedIntentGeneration: bigint("expected_intent_generation", {
+      mode: "number",
+    }).notNull(),
+    revision: bigint("revision", { mode: "number" }).notNull(),
+    intentGeneration: bigint("intent_generation", { mode: "number" }).notNull(),
+    remoteStopRequired: boolean("remote_stop_required").notNull(),
+    auditId: uuid("audit_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(paritySql`clock_timestamp()`),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "advertising_local_cancellations_pkey",
+      columns: [t.id],
+    }),
+    parityUnique("advertising_local_cancellations_campaign_uq").on(
+      t.workspaceId,
+      t.campaignId,
+    ),
+    parityUnique("advertising_local_cancellations_scope_uq").on(
+      t.id,
+      t.workspaceId,
+      t.campaignId,
+    ),
+    parityCheck(
+      "advertising_local_cancellations_version_ck",
+      paritySql.raw(
+        "expected_revision BETWEEN 1 AND 8999999999999999 AND revision=expected_revision+1 AND expected_intent_generation BETWEEN 1 AND 8999999999999999 AND intent_generation=expected_intent_generation+1",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_local_cancellations_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    }).onDelete("restrict"),
+    parityForeignKey({
+      name: "advertising_local_cancellations_campaign_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    }).onDelete("restrict"),
+    parityForeignKey({
+      name: "advertising_local_cancellations_actor_fk",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    }).onDelete("restrict"),
+    parityForeignKey({
+      name: "advertising_local_cancellations_audit_fk",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    }).onDelete("restrict"),
+  ],
+);
+export const advertisingCancelRequests = pgTable(
+  "advertising_cancel_requests",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    requestKey: varchar("request_key", { length: 128 }).notNull(),
+    requestHash: varchar("request_hash", { length: 64 }).notNull(),
+    cancellationId: uuid("cancellation_id").notNull(),
+    auditId: uuid("audit_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(paritySql`clock_timestamp()`),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "advertising_cancel_requests_pkey",
+      columns: [t.id],
+    }),
+    parityUnique("advertising_cancel_requests_key_uq").on(
+      t.workspaceId,
+      t.actorId,
+      t.requestKey,
+    ),
+    parityCheck(
+      "advertising_cancel_requests_key_ck",
+      paritySql.raw(
+        "length(request_key) BETWEEN 16 AND 128 AND request_key !~ '[^!-~]'",
+      ),
+    ),
+    parityCheck(
+      "advertising_cancel_requests_hash_ck",
+      paritySql.raw("request_hash ~ '^[a-f0-9]{64}$'"),
+    ),
+    parityForeignKey({
+      name: "advertising_cancel_requests_cancellation_fk",
+      columns: [t.cancellationId, t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingLocalCancellations.id,
+        advertisingLocalCancellations.workspaceId,
+        advertisingLocalCancellations.campaignId,
+      ],
+    }).onDelete("restrict"),
+    parityForeignKey({
+      name: "advertising_cancel_requests_actor_fk",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    }).onDelete("restrict"),
+    parityForeignKey({
+      name: "advertising_cancel_requests_audit_fk",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    }).onDelete("restrict"),
+  ],
+);
+
+export const advertisingMetricsMetadataEvidence = pgTable(
+  "advertising_metrics_metadata_evidence",
+  {
+    id: uuid("id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    accountRevision: bigint("account_revision", { mode: "number" }).notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    connectionRevision: bigint("connection_revision", {
+      mode: "number",
+    }).notNull(),
+    connectionSubjectHash: text("connection_subject_hash").notNull(),
+    initiatorUserId: uuid("initiator_user_id").notNull(),
+    credentialFingerprint: text("credential_fingerprint").notNull(),
+    externalAccountId: text("external_account_id").notNull(),
+    apiVersion: text("api_version").notNull(),
+    availability: text("availability").notNull(),
+    reason: text("reason"),
+    httpStatus: integer("http_status").notNull(),
+    providerStatus: integer("provider_status"),
+    reportingTimeZone: text("reporting_time_zone"),
+    currency: text("currency"),
+    responseHash: text("response_hash").notNull(),
+    auditId: uuid("audit_id").notNull(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull(),
+    creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
+      .notNull()
+      .default(paritySql`txid_current()`),
+  },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "advertising_metrics_metadata_evidence_pkey",
+      columns: [t.id],
+    }),
+    parityUnique("ads_metrics_metadata_current_uq").on(
+      t.workspaceId,
+      t.accountId,
+      t.accountRevision,
+    ),
+    parityUnique("ads_metrics_metadata_audit_uq").on(t.auditId),
+    parityCheck(
+      "ads_metrics_metadata_bounds_ck",
+      paritySql.raw(
+        "(account_revision BETWEEN 2 AND 9000000000000000 AND connection_revision BETWEEN 1 AND 9000000000000000 AND connection_subject_hash ~ '^[0-9a-f]{64}$' AND credential_fingerprint ~ '^[0-9a-f]{64}$' AND response_hash ~ '^[0-9a-f]{64}$' AND external_account_id ~ '^(act_)?[0-9]+$' AND api_version='v26.0') IS TRUE",
+      ),
+    ),
+    parityCheck(
+      "ads_metrics_metadata_state_ck",
+      paritySql.raw(
+        "((availability='available' AND reason IS NULL AND http_status=200 AND provider_status=1 AND length(reporting_time_zone) BETWEEN 1 AND 128 AND reporting_time_zone ~ '^[A-Za-z][A-Za-z0-9._+-]*(/[A-Za-z0-9._+-]+)*$' AND currency ~ '^[A-Z]{3}$') OR (availability='unavailable' AND reason='account_unavailable' AND http_status=200 AND provider_status>=0 AND provider_status<>1 AND length(reporting_time_zone) BETWEEN 1 AND 128 AND reporting_time_zone ~ '^[A-Za-z][A-Za-z0-9._+-]*(/[A-Za-z0-9._+-]+)*$' AND currency ~ '^[A-Z]{3}$') OR (availability='unavailable' AND reason='provider_rejected' AND http_status IN(401,403) AND provider_status IS NULL AND reporting_time_zone IS NULL AND currency IS NULL)) IS TRUE",
+      ),
+    ),
+    parityForeignKey({
+      name: "ads_metrics_metadata_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "ads_metrics_metadata_account_fk",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [advertisingAccounts.workspaceId, advertisingAccounts.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "ads_metrics_metadata_connection_fk",
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [
+        advertisingConnections.workspaceId,
+        advertisingConnections.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "ads_metrics_metadata_initiator_fk",
+      columns: [t.initiatorUserId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "ads_metrics_metadata_audit_fk",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
   ],
 );

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 
 const fixture = vi.hoisted(() => ({
   db: undefined as unknown,
@@ -216,6 +217,7 @@ beforeEach(async () => {
     }
     fixture.db = drizzle(engine);
     fixture.clerkUserId = "clerk-owner";
+    await applyPublishingConnectionComponentColumns(engine);
     await engine.exec("BEGIN");
     await engine.query(
       "INSERT INTO users(id,email,clerk_user_id) VALUES ($1,'owner@example.test','clerk-owner'),($2,'member@example.test','clerk-member'),($3,'outside@example.test','clerk-outsider')",

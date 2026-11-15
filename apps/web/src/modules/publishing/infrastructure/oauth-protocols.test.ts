@@ -55,6 +55,42 @@ describe("provider OAuth protocol adapters", () => {
     expect(calls[0]?.url).toBe("https://open.tiktokapis.com/v2/oauth/token/");
   });
 
+  it.each([false, true])(
+    "requests TikTok username only with an actual profile grant: %s",
+    async (profile) => {
+      const scopes = [
+        "user.info.basic",
+        "video.publish",
+        ...(profile ? ["user.info.profile"] : []),
+      ];
+      const protocol = createProviderOAuthProtocol("tiktok", {
+        request: async (_provider, input) => {
+          expect(new URL(input.url).searchParams.get("fields")).toBe(
+            profile ? "open_id,display_name,username" : "open_id,display_name",
+          );
+          return Response.json({
+            error: { code: "ok" },
+            data: {
+              user: {
+                open_id: "actual-open-id",
+                display_name: "Actual creator",
+                ...(profile ? { username: "actual_username" } : {}),
+              },
+            },
+          });
+        },
+      });
+      const accounts = await protocol.discoverAccounts({
+        accessToken: "controlled",
+        refreshToken: null,
+        scopes,
+        expiresAt: null,
+      });
+      expect(accounts).toHaveLength(1);
+      expect(accounts[0]?.handle).toBe(profile ? "actual_username" : null);
+      expect(accounts[0]?.providerSubject).toBe("actual-open-id");
+    },
+  );
   it("discovers YouTube channels and carries the actual granted scope and refresh token", async () => {
     process.env.GOOGLE_CLIENT_ID = "client";
     process.env.GOOGLE_CLIENT_SECRET = "secret";
@@ -65,7 +101,8 @@ describe("provider OAuth protocol adapters", () => {
             access_token: "access",
             refresh_token: "refresh",
             expires_in: 3600,
-            scope: "https://www.googleapis.com/auth/youtube.upload",
+            scope:
+              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
           });
         expect(input.token).toBe("access");
         return Response.json({

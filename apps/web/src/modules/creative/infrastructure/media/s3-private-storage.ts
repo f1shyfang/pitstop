@@ -30,6 +30,7 @@ import type {
 } from "../../application/media-service";
 import { MediaValidationError } from "../../application/media-service";
 import { MAX_MEDIA_UPLOAD_TOKEN_LENGTH } from "../../domain/media-upload-policy";
+import { type MediaReadBudget, withMediaReadBudget } from "./read-budget";
 
 const STORAGE_PREFIX = "creative/private";
 const PART_SIZE = 8 * 1024 * 1024;
@@ -294,24 +295,25 @@ export function createS3PrivateMediaStorage(
   const presignSeconds = config.presignSeconds ?? 900;
   assertTtl(presignSeconds);
 
-  async function send<T = any>(command: any): Promise<T> {
-    const controller = new AbortController();
-    const timeout = setTimeout(
-      () => controller.abort(new Error("S3 request timed out.")),
+  async function send<T = any>(
+    command: any,
+    budget?: MediaReadBudget,
+  ): Promise<T> {
+    return withMediaReadBudget(
+      budget,
       S3_REQUEST_TIMEOUT_MS,
+      async (signal) => {
+        const result = await s3.send(command, { abortSignal: signal });
+        if (config.provider === "r2")
+          delete (result as { VersionId?: string }).VersionId;
+        return result as T;
+      },
+      undefined,
+      (result) => {
+        const body = (result as { Body?: { destroy?: () => void } })?.Body;
+        body?.destroy?.();
+      },
     );
-    try {
-      const result = await s3.send(command, { abortSignal: controller.signal });
-      if (config.provider === "r2") {
-        const object = result as { VersionId?: string };
-        // R2 response generations are not addressable historical versions.
-        // Immutable-key references and subsequent requests omit them entirely.
-        delete object.VersionId;
-      }
-      return result as T;
-    } finally {
-      clearTimeout(timeout);
-    }
   }
 
   function objectClaim(value: string, workspaceId: string): PrivateObjectClaim {
@@ -368,47 +370,44 @@ export function createS3PrivateMediaStorage(
   async function readBody(
     body: unknown,
     maxBytes: number,
+    budget?: MediaReadBudget,
   ): Promise<Uint8Array> {
     if (!body || typeof body !== "object" || !(Symbol.asyncIterator in body))
       throw new Error("S3 returned a non-streaming body.");
     const stream = body as AsyncIterable<Uint8Array> & {
       destroy?: (error?: Error) => void;
     };
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const consume = async () => {
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      for await (const item of stream) {
-        const chunk =
-          item instanceof Uint8Array
-            ? item
-            : new Uint8Array(item as ArrayBuffer);
-        size += chunk.byteLength;
-        if (size > maxBytes)
-          throw new Error("Stored media exceeds the configured byte limit.");
-        chunks.push(chunk);
-      }
-      const out = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) {
-        out.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      return out;
-    };
-    try {
-      return await Promise.race([
-        consume(),
-        new Promise<never>((_, reject) => {
-          timeout = setTimeout(() => {
-            stream.destroy?.(new Error("S3 response stream timed out."));
-            reject(new Error("S3 response stream timed out."));
-          }, S3_REQUEST_TIMEOUT_MS);
-        }),
-      ]);
-    } finally {
-      if (timeout) clearTimeout(timeout);
-    }
+    return withMediaReadBudget(
+      budget,
+      S3_REQUEST_TIMEOUT_MS,
+      async (signal) => {
+        const chunks: Uint8Array[] = [];
+        let size = 0;
+        for await (const item of stream) {
+          if (signal.aborted)
+            throw new Error("Private media read deadline exhausted.");
+          const chunk =
+            item instanceof Uint8Array
+              ? item
+              : new Uint8Array(item as ArrayBuffer);
+          size += chunk.byteLength;
+          if (size > maxBytes) {
+            stream.destroy?.();
+            throw new Error("Stored media exceeds the configured byte limit.");
+          }
+          chunks.push(chunk);
+        }
+        const output = new Uint8Array(size);
+        let offset = 0;
+        for (const chunk of chunks) {
+          output.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        return output;
+      },
+      () =>
+        stream.destroy?.(new Error("Private media read deadline exhausted.")),
+    );
   }
 
   function assertMarkerProgress(
@@ -482,7 +481,11 @@ export function createS3PrivateMediaStorage(
     return parts;
   }
 
-  async function headObject(key: string, versionId?: string) {
+  async function headObject(
+    key: string,
+    versionId?: string,
+    budget?: MediaReadBudget,
+  ) {
     try {
       return await send<any>(
         new HeadObjectCommand({
@@ -490,6 +493,7 @@ export function createS3PrivateMediaStorage(
           Key: key,
           ...(versionId ? { VersionId: versionId } : {}),
         }),
+        budget,
       );
     } catch (error) {
       if (isNotFound(error)) return null;
@@ -589,8 +593,9 @@ export function createS3PrivateMediaStorage(
     maxBytes: number,
     versionId?: string,
     expectedGenerated?: GeneratedOutputClaim,
+    budget?: MediaReadBudget,
   ) {
-    const head = await headObject(key);
+    const head = await headObject(key, undefined, budget);
     if (!head || head.Metadata?.workspace !== workspaceId)
       throw new Error("Stored media is not available in this workspace.");
     if (
@@ -610,8 +615,9 @@ export function createS3PrivateMediaStorage(
           ? { IfMatch: head.ETag }
           : {}),
       }),
+      budget,
     );
-    const bytes = await readBody(result.Body, maxBytes);
+    const bytes = await readBody(result.Body, maxBytes, budget);
     if (
       bytes.byteLength !== head.ContentLength ||
       (expectedGenerated &&
@@ -1296,6 +1302,7 @@ export function createS3PrivateMediaStorage(
           claim.byteSize,
           undefined,
           claim,
+          input.budget,
         );
         const bytes = stored.bytes.slice(input.start, input.endInclusive + 1);
         if (bytes.byteLength !== length)
@@ -1309,7 +1316,7 @@ export function createS3PrivateMediaStorage(
           checksumSha256: claim.checksumSha256,
         };
       }
-      const head = await headObject(claim.key, claim.versionId);
+      const head = await headObject(claim.key, claim.versionId, input.budget);
       if (
         !head ||
         head.Metadata?.workspace !== input.workspaceId ||
@@ -1327,6 +1334,7 @@ export function createS3PrivateMediaStorage(
           ...(claim.versionId ? { VersionId: claim.versionId } : {}),
           Range: `bytes=${input.start}-${input.endInclusive}`,
         }),
+        input.budget,
       );
       const contentRange =
         typeof result.ContentRange === "string"
@@ -1341,7 +1349,7 @@ export function createS3PrivateMediaStorage(
         (claim.versionId && result.VersionId !== claim.versionId)
       )
         throw new Error("S3 returned a mismatched private media range.");
-      const bytes = await readBody(result.Body, input.maxBytes);
+      const bytes = await readBody(result.Body, input.maxBytes, input.budget);
       if (bytes.byteLength !== length)
         throw new Error("S3 returned a truncated private media range.");
       return {

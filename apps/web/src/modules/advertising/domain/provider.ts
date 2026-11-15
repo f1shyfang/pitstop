@@ -118,6 +118,7 @@ export interface AdvertisingProvider {
     step: ProviderDispatchStep,
     remoteIds?: ReadonlyMap<string, string>,
     context?: ProviderDispatchContext,
+    signal?: AbortSignal,
   ): Promise<ProviderStepResult>;
   lookupStep(
     token: string,

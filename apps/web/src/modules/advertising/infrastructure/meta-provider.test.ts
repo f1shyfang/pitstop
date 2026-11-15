@@ -945,3 +945,52 @@ describe("Meta Marketing API adapter", () => {
     ).toBe(true);
   });
 });
+
+describe("Meta dispatch invocation budget", () => {
+  it("rejects an already expired invocation signal before any ordinary HTTP transport without a service/media context", async () => {
+    const transport = vi.fn(async () => Response.json({ id: "900001" }));
+    const provider = createMetaProvider(
+      { appId: "offline-app", appSecret: "offline-secret" },
+      transport,
+    );
+    const [step] = provider.buildPausedSteps(snapshot);
+    if (!step) throw new Error("controlled_step_required");
+    const signal = AbortSignal.abort(new Error("invocation_deadline"));
+    expect(
+      await provider.dispatchStep(
+        "controlled-token",
+        step,
+        new Map(),
+        undefined,
+        signal,
+      ),
+    ).toMatchObject({ state: "rejected" });
+    expect(transport).not.toHaveBeenCalled();
+  });
+  it("passes the remaining invocation abort to ordinary HTTP transport without requiring Creative/service context", async () => {
+    let observed: AbortSignal | undefined;
+    const controller = new AbortController();
+    const transport = vi.fn(
+      async (_url: URL | string, options?: RequestInit) => {
+        observed = options?.signal ?? undefined;
+        controller.abort();
+        return Response.json({ id: "900001" });
+      },
+    );
+    const provider = createMetaProvider(
+      { appId: "offline-app", appSecret: "offline-secret" },
+      transport,
+    );
+    const [step] = provider.buildPausedSteps(snapshot);
+    if (!step) throw new Error("controlled_step_required");
+    await provider.dispatchStep(
+      "controlled-token",
+      step,
+      new Map(),
+      undefined,
+      controller.signal,
+    );
+    expect(transport).toHaveBeenCalledOnce();
+    expect(observed?.aborted).toBe(true);
+  });
+});

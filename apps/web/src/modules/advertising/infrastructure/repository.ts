@@ -194,7 +194,7 @@ async function requireDraftCampaign(
     )
     .limit(1);
   if (!campaign) throw notFound();
-  if (campaign.lifecycle !== "draft")
+  if (campaign.lifecycle !== "draft" || campaign.cancellationState !== "none")
     throw conflict("Only an unattached draft campaign can be changed.");
   return campaign;
 }

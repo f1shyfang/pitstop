@@ -8,6 +8,7 @@ import {
   useWorkspace,
   useWorkspaceApi,
 } from "@/modules/creative/client/workspace-client";
+import type { TikTokDirectConsent } from "../application/tiktok-publication-contract";
 import type { PublishingMode } from "../contracts";
 import type {
   PlacementConfirmResult,
@@ -15,6 +16,8 @@ import type {
   PlacementReviewResult,
   SchedulingOptions,
 } from "../scheduling-contracts";
+import { PublicationDelivery } from "./publication-delivery";
+import { TikTokDirectReview } from "./tiktok-direct-review";
 
 type Props = {
   creativeVersionId: string;
@@ -29,6 +32,8 @@ type FormState = {
   campaignId: string;
   caption: string;
   publicAcknowledged: boolean;
+  madeForKids: "" | "yes" | "no";
+  notifySubscribers: boolean;
   disclosures: string[];
   localDateTime: string;
   timeZone: string;
@@ -128,11 +133,23 @@ export function SchedulePlacement({
   const liveScope = useRef(scopeKey);
   liveScope.current = scopeKey;
   const [open, setOpen] = useState(false);
-  const [options, setOptions] = useState<SchedulingOptions | null>(null);
+  const [loadedOptions, setLoadedOptions] = useState<{
+    scope: string;
+    value: SchedulingOptions;
+  } | null>(null);
+  const options =
+    loadedOptions?.scope === scopeKey ? loadedOptions.value : null;
   const [optionsState, setOptionsState] = useState<
     "loading" | "ready" | "error"
   >("loading");
   const [error, setError] = useState("");
+  const [riskWarning, setRiskWarning] = useState<{
+      scope: string;
+      context: string;
+      digest: string;
+      count: number;
+    } | null>(null),
+    [riskAcknowledged, setRiskAcknowledged] = useState(false);
   const [form, setForm] = useState<FormState>(() => ({
     mediaId: "",
     accountId: "",
@@ -140,11 +157,16 @@ export function SchedulePlacement({
     campaignId: "",
     caption,
     publicAcknowledged: false,
+    madeForKids: "",
+    notifySubscribers: true,
     disclosures: [],
     localDateTime: "",
     timeZone: "UTC",
     chosenOffset: "",
   }));
+  const [tiktokConsent, setTikTokConsent] = useState<
+    TikTokDirectConsent | undefined
+  >();
   const [review, setReview] = useState<PlacementReviewResult | null>(null);
   const [confirmed, setConfirmed] = useState<PlacementConfirmResult | null>(
     null,
@@ -162,6 +184,15 @@ export function SchedulePlacement({
   }, [scopeKey]);
   const updateForm = useCallback(
     (changes: Partial<FormState>) => {
+      if (
+        changes.mediaId !== undefined ||
+        changes.accountId !== undefined ||
+        changes.mode !== undefined
+      ) {
+        setRiskWarning(null);
+        setRiskAcknowledged(false);
+        setTikTokConsent(undefined);
+      }
       setForm((current) => ({ ...current, ...changes }));
       setReview(null);
       setConfirmed(null);
@@ -171,6 +202,28 @@ export function SchedulePlacement({
     [resetKeys],
   );
 
+  const updateTikTokConsent = useCallback(
+    (
+      consent: TikTokDirectConsent | undefined,
+      commercial: readonly string[],
+    ) => {
+      setTikTokConsent(consent);
+      setForm((value) => ({
+        ...value,
+        disclosures: [
+          ...value.disclosures.filter(
+            (item) => !["brand_content", "brand_organic"].includes(item),
+          ),
+          ...commercial,
+        ],
+      }));
+      setReview(null);
+      setConfirmed(null);
+      setError("");
+      resetKeys();
+    },
+    [resetKeys],
+  );
   useEffect(() => {
     requestOrdinal.current += 1;
     const ordinal = requestOrdinal.current;
@@ -179,7 +232,9 @@ export function SchedulePlacement({
       return () => {
         active = false;
       };
-    setOptions(null);
+    setLoadedOptions(null);
+    setRiskWarning(null);
+    setRiskAcknowledged(false);
     setReview(null);
     setConfirmed(null);
     setBusy("");
@@ -208,7 +263,7 @@ export function SchedulePlacement({
           );
           return;
         }
-        setOptions(result);
+        setLoadedOptions({ scope: scopeKey, value: result });
         setOptionsState("ready");
         setForm((current) => ({
           ...current,
@@ -275,25 +330,76 @@ export function SchedulePlacement({
     options?.mandatoryDisclosures.some(
       (disclosure) => !form.disclosures.includes(disclosure),
     ) ||
-    !validTime;
+    !validTime ||
+    (form.mode === "tiktok_direct" && !tiktokConsent);
   const reviewExpired = Boolean(
     review && Date.parse(review.expiresAt) <= Date.now(),
   );
 
+  const riskContext = `${form.mediaId}:${form.accountId}:${form.mode}`;
+  const activeRiskWarning =
+    riskWarning?.scope === scopeKey && riskWarning.context === riskContext
+      ? riskWarning
+      : null;
+  function acceptRiskFields(cause: unknown) {
+    const fields =
+      cause && typeof cause === "object" && "fields" in cause
+        ? (cause.fields as Record<string, string> | undefined)
+        : undefined;
+    if (!fields?.duplicateRisk) return false;
+    const count = Number(fields.duplicateRiskCount),
+      digest = fields.duplicateRiskDigest;
+    if (
+      fields.duplicateRisk === "required" &&
+      Number.isInteger(count) &&
+      count >= 1 &&
+      count <= 50 &&
+      typeof digest === "string" &&
+      /^[a-f0-9]{64}$/u.test(digest)
+    )
+      setRiskWarning({ scope: scopeKey, context: riskContext, digest, count });
+    else setRiskWarning(null);
+    setRiskAcknowledged(false);
+    setReview(null);
+    resetKeys();
+    return true;
+  }
   async function requestReview() {
-    if (!options || !selectedMedia || incomplete || busy) return;
+    if (
+      !options ||
+      !selectedMedia ||
+      incomplete ||
+      busy ||
+      (activeRiskWarning && !riskAcknowledged)
+    )
+      return;
     const scope = scopeKey;
     const ordinal = ++requestOrdinal.current;
     const valid = () =>
       liveScope.current === scope &&
       ordinal === requestOrdinal.current &&
       api.isCurrent?.() !== false;
+    if (form.mode === "youtube_shorts" && !form.madeForKids) {
+      setError("Choose whether this video is made for kids.");
+      return;
+    }
     setBusy("review");
     setError("");
     setReview(null);
     setConfirmed(null);
     const body: PlacementReviewRequest = {
       requestKey: keys.current.review,
+      ...(activeRiskWarning && riskAcknowledged
+        ? {
+            duplicateRiskAcknowledgement: {
+              warningDigest: activeRiskWarning.digest,
+              acknowledged: true as const,
+            },
+          }
+        : {}),
+      ...(form.mode === "tiktok_direct" && tiktokConsent
+        ? { tiktokDirectConsent: tiktokConsent }
+        : {}),
       creativeVersionId,
       mediaId: form.mediaId,
       assetVersion: selectedMedia.assetVersion,
@@ -303,7 +409,19 @@ export function SchedulePlacement({
       caption: form.caption,
       audience: form.mode === "tiktok_inbox" ? "inbox_user_choice" : "public",
       disclosures: [...form.disclosures],
-      providerOptions: {},
+      providerOptions:
+        form.mode === "youtube_shorts"
+          ? {
+              madeForKids: form.madeForKids === "yes",
+              notifySubscribers: form.notifySubscribers,
+            }
+          : form.mode === "tiktok_direct" && tiktokConsent
+            ? {
+                disableComments: !tiktokConsent.allowComment,
+                disableDuet: !tiktokConsent.allowDuet,
+                disableStitch: !tiktokConsent.allowStitch,
+              }
+            : {},
       localDateTime: form.localDateTime,
       timeZone: form.timeZone,
       ...(form.chosenOffset ? { chosenOffset: form.chosenOffset } : {}),
@@ -320,11 +438,17 @@ export function SchedulePlacement({
           );
         } else {
           setReview(result);
+          if (!result.duplicateRiskWarning) {
+            setRiskWarning(null);
+            setRiskAcknowledged(false);
+          }
         }
       }
     } catch (cause) {
-      if (valid() && !(cause instanceof Error && cause.name === "AbortError"))
+      if (valid() && !(cause instanceof Error && cause.name === "AbortError")) {
+        acceptRiskFields(cause);
         setError(message(cause));
+      }
     } finally {
       if (valid()) setBusy("");
     }
@@ -381,6 +505,7 @@ export function SchedulePlacement({
     } catch (cause) {
       if (valid() && !(cause instanceof Error && cause.name === "AbortError")) {
         const text = message(cause);
+        acceptRiskFields(cause);
         setError(text);
         if (
           /stale|expired/i.test(text) ||
@@ -509,6 +634,68 @@ export function SchedulePlacement({
                       }
                     />
                   </label>
+                  {form.mode === "tiktok_direct" && selectedMedia && (
+                    <section aria-label="Approved TikTok video preview">
+                      {/* biome-ignore lint/a11y/useMediaCaption: The original approved media has no separately authored caption track. */}
+                      <video
+                        aria-label="Approved TikTok video"
+                        controls
+                        preload="metadata"
+                        src={`/api/workspaces/${encodeURIComponent(workspaceId)}/creative/media/${encodeURIComponent(selectedMedia.id)}/preview?version=${encodeURIComponent(selectedMedia.assetVersion)}`}
+                      />
+                      <p>
+                        TikTok may take a few minutes to process the video and
+                        show it on your profile.
+                      </p>
+                    </section>
+                  )}
+                  {form.mode === "tiktok_direct" && selectedAccount && (
+                    <TikTokDirectReview
+                      accountId={selectedAccount.id}
+                      accountRevision={selectedAccount.revision}
+                      durationMs={selectedMedia?.durationMs}
+                      mediaKey={`${creativeVersionId}:${form.mediaId}:${selectedMedia?.assetVersion}`}
+                      onChange={updateTikTokConsent}
+                    />
+                  )}
+                  {form.mode === "youtube_shorts" && (
+                    <>
+                      <p>
+                        The first caption line is the YouTube title (1–100
+                        characters); the full caption is the description.
+                        YouTube determines Shorts eligibility.
+                      </p>
+                      <label>
+                        Is this video made for kids?
+                        <select
+                          aria-label="Made for kids"
+                          value={form.madeForKids}
+                          onChange={(event) =>
+                            updateForm({
+                              madeForKids: event.target
+                                .value as FormState["madeForKids"],
+                            })
+                          }
+                        >
+                          <option value="">Choose an audience</option>
+                          <option value="yes">Yes, made for kids</option>
+                          <option value="no">No, not made for kids</option>
+                        </select>
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={form.notifySubscribers}
+                          onChange={(event) =>
+                            updateForm({
+                              notifySubscribers: event.target.checked,
+                            })
+                          }
+                        />{" "}
+                        Notify subscribers
+                      </label>
+                    </>
+                  )}
                   <label>
                     <input
                       type="checkbox"
@@ -580,6 +767,31 @@ export function SchedulePlacement({
                   )}
                 </fieldset>
               )}
+              {activeRiskWarning && !review && (
+                <section aria-label="Duplicate delivery risk">
+                  <p>
+                    {activeRiskWarning.count} earlier{" "}
+                    {activeRiskWarning.count === 1
+                      ? "delivery is"
+                      : "deliveries are"}{" "}
+                    still open for this video and account. Another placement may
+                    publish a duplicate if earlier work completes.
+                  </p>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={riskAcknowledged}
+                      onChange={(event) => {
+                        setRiskAcknowledged(event.target.checked);
+                        setError("");
+                        resetKeys();
+                      }}
+                    />{" "}
+                    I understand the duplicate risk and want a separate
+                    placement.
+                  </label>
+                </section>
+              )}
               {error && <p role="alert">{error}</p>}
               {review && (
                 <section aria-label="Review snapshot">
@@ -591,6 +803,22 @@ export function SchedulePlacement({
                     </dd>
                     <dt>Caption</dt>
                     <dd>{review.snapshot.caption}</dd>
+                    {review.snapshot.mode === "youtube_shorts" && (
+                      <>
+                        <dt>YouTube audience</dt>
+                        <dd>
+                          {review.snapshot.providerOptions.madeForKids
+                            ? "Made for kids"
+                            : "Not made for kids"}
+                        </dd>
+                        <dt>Subscriber notifications</dt>
+                        <dd>
+                          {review.snapshot.providerOptions.notifySubscribers
+                            ? "Enabled"
+                            : "Disabled"}
+                        </dd>
+                      </>
+                    )}
                     <dt>Media</dt>
                     <dd>
                       {review.snapshot.mediaId} ·{" "}
@@ -611,6 +839,19 @@ export function SchedulePlacement({
                         .map(disclosureLabel)
                         .join(", ") || "None"}
                     </dd>
+                    {review.duplicateRiskWarning && (
+                      <>
+                        <dt>Duplicate risk</dt>
+                        <dd>
+                          Acknowledged {review.duplicateRiskWarning.count} open{" "}
+                          {review.duplicateRiskWarning.count === 1
+                            ? "delivery"
+                            : "deliveries"}{" "}
+                          for this video and account. This is a separate
+                          placement; earlier work remains unchanged.
+                        </dd>
+                      </>
+                    )}
                     <dt>Campaign</dt>
                     <dd>
                       {review.snapshot.campaignId
@@ -651,7 +892,11 @@ export function SchedulePlacement({
               {!review && !confirmed && (
                 <Button
                   onClick={() => void requestReview()}
-                  disabled={Boolean(busy) || incomplete}
+                  disabled={
+                    Boolean(busy) ||
+                    incomplete ||
+                    Boolean(activeRiskWarning && !riskAcknowledged)
+                  }
                 >
                   {busy === "review" ? "Reviewing…" : "Review schedule"}
                 </Button>
@@ -660,6 +905,7 @@ export function SchedulePlacement({
                 <section role="status">
                   <p>Scheduled for {confirmed.scheduledAt}.</p>
                   <Link href="/strategy/calendar">Open Calendar</Link>
+                  <PublicationDelivery placementId={confirmed.placementId} />
                 </section>
               )}
             </>

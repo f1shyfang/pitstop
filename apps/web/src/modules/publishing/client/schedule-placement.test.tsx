@@ -83,7 +83,7 @@ const review = {
     disclosures: ["Paid partnership"],
     disclosurePolicyRevision: 1,
     sourceRevision: 1,
-    providerOptions: {},
+    providerOptions: { madeForKids: false, notifySubscribers: true },
     scheduledAt: "2099-01-02T10:00:00Z",
     timeZone: "UTC",
     chosenOffset: "+00:00",
@@ -97,6 +97,9 @@ function baseForm() {
   });
   fireEvent.change(screen.getByLabelText("Publishing mode"), {
     target: { value: "youtube_shorts" },
+  });
+  fireEvent.change(screen.getByLabelText("Made for kids"), {
+    target: { value: "no" },
   });
   fireEvent.change(screen.getByLabelText("Local date and time"), {
     target: { value: "2099-01-02T10:00" },
@@ -140,6 +143,135 @@ describe("SchedulePlacement", () => {
   });
   afterEach(cleanup);
 
+  it("requires a fresh explicit acknowledgement of actual server risk and binds it only to review", async () => {
+    const digest = "a".repeat(64),
+      changedDigest = "b".repeat(64);
+    let attempts = 0;
+    apiState.request.mockImplementation((path) => {
+      if (path.includes("/options?")) return Promise.resolve(options);
+      if (path.endsWith("/placements/review"))
+        return ++attempts === 1
+          ? Promise.reject(
+              Object.assign(new Error("An earlier delivery is open"), {
+                fields: {
+                  duplicateRisk: "required",
+                  duplicateRiskCount: "1",
+                  duplicateRiskDigest: digest,
+                },
+              }),
+            )
+          : Promise.resolve({
+              ...review,
+              duplicateRiskWarning: {
+                digest,
+                count: 1,
+                priorPlacementIds: ["earlier-placement"],
+              },
+            });
+      return Promise.reject(
+        Object.assign(new Error("Earlier delivery state changed"), {
+          fields: {
+            duplicateRisk: "required",
+            duplicateRiskCount: "2",
+            duplicateRiskDigest: changedDigest,
+          },
+        }),
+      );
+    });
+    await openPlacement();
+    fireEvent.click(screen.getByRole("button", { name: "Review schedule" }));
+    await screen.findByRole("region", { name: "Duplicate delivery risk" });
+    const label =
+      "I understand the duplicate risk and want a separate placement.";
+    expect((screen.getByLabelText(label) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Review schedule",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByLabelText(label));
+    fireEvent.click(screen.getByRole("button", { name: "Review schedule" }));
+    await screen.findByRole("region", { name: "Review snapshot" });
+    const reviews = apiState.request.mock.calls
+      .filter(([path]) => path.endsWith("/placements/review"))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(reviews[0].duplicateRiskAcknowledgement).toBeUndefined();
+    expect(reviews[1].duplicateRiskAcknowledgement).toEqual({
+      warningDigest: digest,
+      acknowledged: true,
+    });
+    expect(reviews[0].requestKey).not.toBe(reviews[1].requestKey);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Approve and schedule" }),
+    );
+    await screen.findByRole("region", { name: "Duplicate delivery risk" });
+    expect((screen.getByLabelText(label) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect(
+      screen.getByRole("region", { name: "Duplicate delivery risk" })
+        .textContent,
+    ).toContain("2 earlier deliveries");
+    expect(
+      screen.queryByRole("region", { name: "Review snapshot" }),
+    ).toBeNull();
+    const confirms = apiState.request.mock.calls
+      .filter(([path]) => path.endsWith("/placements/confirm"))
+      .map(([, init]) => JSON.parse(String(init?.body)));
+    expect(confirms[0].duplicateRiskAcknowledgement).toBeUndefined();
+  });
+  it("clears duplicate-risk consent when the account or workspace generation changes", async () => {
+    apiState.request.mockImplementation((path) =>
+      path.includes("/options?")
+        ? Promise.resolve(options)
+        : Promise.reject(
+            Object.assign(new Error("Open delivery"), {
+              fields: {
+                duplicateRisk: "required",
+                duplicateRiskCount: "1",
+                duplicateRiskDigest: "a".repeat(64),
+              },
+            }),
+          ),
+    );
+    const view = render(
+      <SchedulePlacement
+        creativeVersionId="variant-a"
+        caption="Original caption"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Schedule post" }));
+    await screen.findByLabelText("Ready video");
+    baseForm();
+    fireEvent.click(screen.getByRole("button", { name: "Review schedule" }));
+    await screen.findByRole("region", { name: "Duplicate delivery risk" });
+    fireEvent.click(
+      screen.getByLabelText(
+        "I understand the duplicate risk and want a separate placement.",
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Publishing account"), {
+      target: { value: "" },
+    });
+    expect(
+      screen.queryByRole("region", { name: "Duplicate delivery risk" }),
+    ).toBeNull();
+    workspaceState.generation++;
+    view.rerender(
+      <SchedulePlacement
+        creativeVersionId="variant-a"
+        caption="Original caption"
+      />,
+    );
+    await screen.findByLabelText("Ready video");
+    expect(
+      screen.queryByRole("region", { name: "Duplicate delivery risk" }),
+    ).toBeNull();
+  });
   it("invalidates the loaded review when a field changes", async () => {
     await openPlacement();
     fireEvent.click(screen.getByRole("button", { name: "Review schedule" }));

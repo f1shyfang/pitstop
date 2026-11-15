@@ -1,0 +1,24 @@
+{
+  "workspaceId": "2b42d3eb-c024-4e20-b47b-bbf7c42f3631",
+  "secondaryWorkspaceId": "5a0fd63a-a987-4e21-9aee-0bd422914435",
+  "initial": {
+    "snapshotSequence": "1",
+    "knownUsedLowerBound": "0",
+    "knownHeldLowerBound": "0",
+    "state": "verified",
+    "used": "0",
+    "held": "0",
+    "reason": null
+  },
+  "secondary": {
+    "snapshotSequence": "1",
+    "knownUsedLowerBound": "0",
+    "knownHeldLowerBound": "0",
+    "state": "verified",
+    "used": "0",
+    "held": "0",
+    "reason": null
+  },
+  "missingProviderStatus": 503,
+  "boundary": "Real Clerk/UI/pilot admission; provider unavailable before OAuth allocation. No OAuth provider acceptance or publication proved."
+}

@@ -15,6 +15,8 @@ export type ProviderConnection = {
   apiVersion?: string;
   /** Required where provider daily reports use the account's local reporting day. */
   reportingTimeZone?: string;
+
+  dispatchExpiresAt?: number;
 };
 export type ProviderObservation = {
   logicalKey: string;

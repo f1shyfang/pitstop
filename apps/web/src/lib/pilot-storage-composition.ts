@@ -10,6 +10,9 @@ import intelligenceCapacitySource from "@/modules/intelligence/infrastructure/pi
 import { createPilotCompetitorRecoverySource } from "@/modules/intelligence/infrastructure/pilot-competitor-recovery-source";
 import recoverySource from "@/modules/intelligence/infrastructure/pilot-competitor-recovery-source.json";
 
+import { createPilotPublishingConnectionOpeningCollector } from "@/modules/publishing/infrastructure/pilot-connection-opening";
+import publishingOpeningSource from "@/modules/publishing/infrastructure/pilot-connection-opening-source.json";
+
 let composition:
   | { pilot: PilotPorts; storageQuota: BillingPilotStorageQuota }
   | undefined;
@@ -27,6 +30,10 @@ export function getPilotStorageComposition() {
             intelligenceCapacitySource.sha256,
           ),
           "storage.bytes": createCreativePilotStorageOpeningCollector(),
+          "publishing.connections":
+            createPilotPublishingConnectionOpeningCollector(
+              publishingOpeningSource.sha256,
+            ),
         },
         {},
         storageQuota,

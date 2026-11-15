@@ -619,6 +619,17 @@ export const billingPilotOpeningHeaders = pgTable(
         paritySql.raw("recovery_operation_id"),
       )
       .where(paritySql.raw("recovery_operation_id IS NOT NULL")),
+    parityUniqueIndex("billing_pilot_publishing_recovery_operation_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("(provenance ->> 'operation_id'::text)"),
+      )
+      .where(
+        paritySql.raw(
+          "(provenance ->> 'protocol'::text) = 'mvp-current-publishing-connections-v1'::text",
+        ),
+      ),
   ],
 );
 
@@ -1077,19 +1088,14 @@ export const billingPilotCapacityEffects = pgTable(
     parityCheck(
       "billing_pilot_capacity_effects_domain_effect_check",
       paritySql.raw(
-        "effect::text = 'create'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'planning.campaign.create'::character varying, 'advertising.campaign.create'::character varying]::text[])) OR effect::text = 'archive'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.archive'::character varying, 'planning.campaign.archive'::character varying, 'advertising.campaign.archive'::character varying]::text[])) OR effect::text = 'restore'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.restore'::character varying, 'planning.campaign.restore'::character varying, 'advertising.campaign.restore'::character varying]::text[]))",
+        "effect::text = 'create'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'planning.campaign.create'::character varying, 'advertising.campaign.create'::character varying, 'publishing.connection.attach'::character varying]::text[])) OR effect::text = 'restore'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.restore'::character varying, 'planning.campaign.restore'::character varying, 'advertising.campaign.restore'::character varying, 'publishing.connection.restore'::character varying]::text[])) OR effect::text = 'archive'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.archive'::character varying, 'planning.campaign.archive'::character varying, 'advertising.campaign.archive'::character varying, 'publishing.connection.disconnect'::character varying]::text[])) OR effect::text = 'fail'::text AND domain_operation::text = 'publishing.connection.fail'::text OR effect::text = 'refresh'::text AND domain_operation::text = 'publishing.connection.refresh'::text",
       ),
     ),
     parityCheck(
       "billing_pilot_capacity_effects_effect_check",
       paritySql.raw(
-        "effect::text = 'create'::text AND before_state::text = 'held'::text AND after_state::text = 'used'::text AND previous_resource_version IS NULL OR effect::text = 'restore'::text AND before_state::text = 'held'::text AND after_state::text = 'used'::text AND previous_resource_version IS NOT NULL AND current_resource_version > previous_resource_version OR effect::text = 'archive'::text AND before_state::text = 'used'::text AND after_state::text = 'released'::text AND previous_resource_version IS NOT NULL AND current_resource_version > previous_resource_version",
+        "effect::text = 'create'::text AND before_state::text = 'held'::text AND after_state::text = 'used'::text AND previous_resource_version IS NULL OR effect::text = 'restore'::text AND before_state::text = 'held'::text AND after_state::text = 'used'::text AND previous_resource_version IS NOT NULL AND current_resource_version > previous_resource_version OR effect::text = 'archive'::text AND before_state::text = 'used'::text AND after_state::text = 'released'::text AND previous_resource_version IS NOT NULL AND current_resource_version > previous_resource_version OR meter::text = 'publishing.connections'::text AND producer::text = 'publishing'::text AND effect::text = 'fail'::text AND before_state::text = 'held'::text AND after_state::text = 'released'::text AND previous_resource_version IS NULL OR meter::text = 'publishing.connections'::text AND producer::text = 'publishing'::text AND effect::text = 'refresh'::text AND before_state::text = 'used'::text AND after_state::text = 'used'::text AND previous_resource_version IS NOT NULL AND current_resource_version > previous_resource_version",
       ),
-    ),
-    parityUnique("billing_pilot_capacity_effects_generation_effect_unique").on(
-      t.allocationId,
-      t.generation,
-      t.effect,
     ),
     parityForeignKey({
       name: "billing_pilot_capacity_effects_generation_fk",
@@ -1119,7 +1125,7 @@ export const billingPilotCapacityEffects = pgTable(
     parityCheck(
       "billing_pilot_capacity_effects_kind_check",
       paritySql.raw(
-        "meter::text = 'intelligence.competitors'::text AND producer::text = 'intelligence'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'intelligence.competitor.archive'::character varying, 'intelligence.competitor.restore'::character varying]::text[])) OR meter::text = 'planning.campaigns'::text AND producer::text = 'planning'::text AND (domain_operation::text = ANY (ARRAY['planning.campaign.create'::character varying, 'planning.campaign.archive'::character varying, 'planning.campaign.restore'::character varying]::text[])) OR meter::text = 'advertising.campaigns'::text AND producer::text = 'advertising'::text AND (domain_operation::text = ANY (ARRAY['advertising.campaign.create'::character varying, 'advertising.campaign.archive'::character varying, 'advertising.campaign.restore'::character varying]::text[]))",
+        "meter::text = 'intelligence.competitors'::text AND producer::text = 'intelligence'::text AND (domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'intelligence.competitor.archive'::character varying, 'intelligence.competitor.restore'::character varying]::text[])) OR meter::text = 'planning.campaigns'::text AND producer::text = 'planning'::text AND (domain_operation::text = ANY (ARRAY['planning.campaign.create'::character varying, 'planning.campaign.archive'::character varying, 'planning.campaign.restore'::character varying]::text[])) OR meter::text = 'advertising.campaigns'::text AND producer::text = 'advertising'::text AND (domain_operation::text = ANY (ARRAY['advertising.campaign.create'::character varying, 'advertising.campaign.archive'::character varying, 'advertising.campaign.restore'::character varying]::text[])) OR meter::text = 'publishing.connections'::text AND producer::text = 'publishing'::text AND (domain_operation::text = ANY (ARRAY['publishing.connection.attach'::character varying, 'publishing.connection.restore'::character varying, 'publishing.connection.fail'::character varying, 'publishing.connection.refresh'::character varying, 'publishing.connection.disconnect'::character varying]::text[]))",
       ),
     ),
     parityUnique("billing_pilot_capacity_effects_operation_unique").on(
@@ -1152,6 +1158,14 @@ export const billingPilotCapacityEffects = pgTable(
         "generation >= 1 AND generation <= '9000000000000000'::bigint AND current_resource_version >= 1 AND current_resource_version <= '9000000000000000'::bigint AND (previous_resource_version IS NULL OR previous_resource_version >= 1 AND previous_resource_version <= '9000000000000000'::bigint) AND units = 1",
       ),
     ),
+    parityUniqueIndex("billing_pilot_capacity_terminal_effect_uq")
+      .using(
+        "btree",
+        paritySql.raw("allocation_id"),
+        paritySql.raw("generation"),
+        paritySql.raw("effect"),
+      )
+      .where(paritySql.raw("effect::text <> 'refresh'::text")),
   ],
 );
 
@@ -1197,7 +1211,7 @@ export const billingPilotCapacityRequestBindings = pgTable(
     parityCheck(
       "billing_pilot_capacity_request_bindings_domain_check",
       paritySql.raw(
-        "domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'intelligence.competitor.archive'::character varying, 'intelligence.competitor.restore'::character varying, 'planning.campaign.create'::character varying, 'planning.campaign.archive'::character varying, 'planning.campaign.restore'::character varying, 'advertising.campaign.create'::character varying, 'advertising.campaign.archive'::character varying, 'advertising.campaign.restore'::character varying]::text[])",
+        "domain_operation::text = ANY (ARRAY['intelligence.competitor.create'::character varying, 'intelligence.competitor.archive'::character varying, 'intelligence.competitor.restore'::character varying, 'planning.campaign.create'::character varying, 'planning.campaign.archive'::character varying, 'planning.campaign.restore'::character varying, 'advertising.campaign.create'::character varying, 'advertising.campaign.archive'::character varying, 'advertising.campaign.restore'::character varying, 'publishing.connection.attach'::character varying, 'publishing.connection.restore'::character varying, 'publishing.connection.fail'::character varying, 'publishing.connection.refresh'::character varying, 'publishing.connection.disconnect'::character varying]::text[])",
       ),
     ),
     parityForeignKey({

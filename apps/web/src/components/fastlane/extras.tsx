@@ -8,6 +8,7 @@ import {
 } from "@/modules/intelligence/presentation/client";
 import { AnalyticsDashboard } from "@/modules/performance/client/AnalyticsDashboard";
 import { AttributionConsent } from "@/modules/performance/client/AttributionConsent";
+import { MetricsSources } from "@/modules/performance/client/MetricsSources";
 import { Competitors } from "./brand";
 import { SupportPanel } from "./support-panel";
 import { Button, Empty, Icon, Modal, PageHeader } from "./ui";
@@ -78,6 +79,7 @@ export function Extras({
           description="Verified performance observations, coverage and source availability."
         />
         <AttributionConsent />
+        <MetricsSources />
         <AnalyticsDashboard />
       </div>
     );

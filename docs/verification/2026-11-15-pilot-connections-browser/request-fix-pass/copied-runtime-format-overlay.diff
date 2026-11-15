@@ -1,0 +1,52 @@
+--- /tmp/slowlane-verify-ner376x8/repo/apps/web/src/modules/publishing/infrastructure/pilot-oauth-expiry-runtime.ts	2026-11-15 22:01:45.199623558 +1100
++++ /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-oauth-expiry-runtime.ts	2026-11-15 22:15:39.967581831 +1100
+@@ -62,8 +62,8 @@
+     throw error;
+   }
+ }
+-/** Standalone real runtime; mounting routes/package command follows the binding
+- * lease. No provider transport, keyring or current user session is loaded. */
++/** Mounted capability-first runtime. Durable progress coordinates bounded
++ * scans; only the original terminal producer/factory can close a flow. */
+ export function createPilotOAuthExpiryRuntime(database: AppDb) {
+   const factory = createPilotPublishingConnectionFactory();
+   const leases = new WeakMap<
+@@ -71,25 +71,25 @@
+     PilotOAuthExpiryProgressLease
+   >();
+   return createPilotOAuthExpiryWorker({
+-    discover: async(capability,limit,budget)=>{
+-      const lease=await budgeted(database,capability,budget,tx=>claimPilotOAuthExpiryProgress(
++    discover: async (capability, limit, budget) => {
++      const lease = await budgeted(database, capability, budget, (tx) =>
++        claimPilotOAuthExpiryProgress(
+           tx,
+           capability,
+           limit,
+           Math.min(31_000, assertPilotOAuthExpiryBudget(budget) + 1000),
+-        ));
+-      if(!lease) return [];
+-      leases.set(budget,lease);return lease.candidates;
++        ),
++      );
++      if (!lease) return [];
++      leases.set(budget, lease);
++      return lease.candidates;
+     },
+     checkpoint: async (capability, locator, budget) => {
+-      const lease=leases.get(budget);
+-      if(!lease) throw new Error('expiry_progress_lease_missing');
+-      lease.version=await budgeted(database,capability,budget,tx=>checkpointPilotOAuthExpiryProgress(
+-          tx,
+-          capability,
+-          lease,
+-          locator,
+-        ));
++      const lease = leases.get(budget);
++      if (!lease) throw new Error("expiry_progress_lease_missing");
++      lease.version = await budgeted(database, capability, budget, (tx) =>
++        checkpointPilotOAuthExpiryProgress(tx, capability, lease, locator),
++      );
+     },
+     finish: async (capability, budget) => {
+       const lease = leases.get(budget);

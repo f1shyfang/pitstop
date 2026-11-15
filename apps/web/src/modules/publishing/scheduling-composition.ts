@@ -1,3 +1,14 @@
+import {
+  assertDuplicateRiskStillApproved,
+  duplicateRiskWarningFromSnapshot,
+  prepareDuplicateRiskReview,
+} from "./infrastructure/pilot-publication-duplicate-risk";
+import { assertYouTubeSnapshot } from "./infrastructure/providers/youtube-publication";
+import { tiktokDirectReviewConfiguration } from "./infrastructure/tiktok-publication-configuration";
+import {
+  assertTikTokReviewStillApproved,
+  prepareTikTokDirectReview,
+} from "./infrastructure/tiktok-publication-context";
 import "server-only";
 import { sql } from "drizzle-orm";
 import { requireActor } from "@/lib/auth/actor";
@@ -8,6 +19,7 @@ import {
 import type { AppTx } from "@/lib/db";
 import { BillingError } from "@/modules/billing/domain/contracts";
 import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { createPilotPublishingPostFactory } from "@/modules/billing/infrastructure/pilot-publishing-post-runtime";
 import { releasePublishingDistributionRetention } from "@/modules/creative/infrastructure/distribution-media";
 import {
   createPublishingMediaPort,
@@ -15,6 +27,7 @@ import {
 } from "@/modules/creative/infrastructure/publishing-media";
 import { createPlanningReviewReferences } from "@/modules/planning/infrastructure/campaign-review-references";
 import { rowsFromExecution } from "@/modules/planning/infrastructure/planning-sql-connection";
+import type { CreativePort } from "./application/ports";
 import {
   cancelSchedulingPlacement,
   createSchedulingService,
@@ -24,6 +37,11 @@ import {
 } from "./application/scheduling";
 import { listPlanningOrganicAccountsInTransaction } from "./composition";
 import { PublishingError } from "./domain/errors";
+import {
+  admitConfirmedPilotPost,
+  hasPilotPostGrant,
+} from "./infrastructure/pilot-publication-admission";
+import { releaseUnusedPilotPost } from "./infrastructure/pilot-publication-cancellation";
 import { PublishingRepository } from "./infrastructure/repository";
 import type {
   PlacementCancelRequest,
@@ -49,6 +67,7 @@ async function accountsWithCapabilities(
   );
   return rows.map((row) => ({
     id: row.id,
+    revision: String(row.revision),
     provider: row.provider as SchedulingAccount["provider"],
     displayName: row.displayName,
     handle: row.handle,
@@ -56,7 +75,19 @@ async function accountsWithCapabilities(
     grantedScopes: row.grantedScopes,
     sourceVersion:
       options.items.find((item) => item.id === row.id)?.version ?? "",
-    capabilities: projectAccountCapabilities(row),
+    capabilities: projectAccountCapabilities(row).map((capability) =>
+      capability.mode === "youtube_shorts"
+        ? capability
+        : capability.mode === "tiktok_direct"
+          ? tiktokDirectReviewConfiguration()
+            ? capability
+            : {
+                ...capability,
+                available: false,
+                reason: "provider_unconfigured" as const,
+              }
+          : { ...capability, available: false, reason: "unsupported" as const },
+    ),
   }));
 }
 async function campaign(
@@ -107,6 +138,11 @@ async function campaign(
 }
 const billing = createBillingConsumerRuntime({});
 async function requireEntitlement(tx: AppTx, context: WorkspaceContext) {
+  if (await hasPilotPostGrant(tx, context.workspaceId))
+    return createPilotPublishingPostFactory().requireAvailableInTransaction(
+      tx,
+      context,
+    );
   try {
     return await billing.publishing.requireEntitlement(tx, {
       kind: "identity",
@@ -122,13 +158,24 @@ async function requireEntitlement(tx: AppTx, context: WorkspaceContext) {
     throw error;
   }
 }
-function service() {
-  const creative = createPublishingMediaPort();
-  if (!creative)
+function configuredCreative() {
+  const value = createPublishingMediaPort();
+  if (!value)
     throw new PublishingError(
       "PROVIDER_UNAVAILABLE",
       "Private Creative media storage is not configured for scheduling.",
     );
+  return value;
+}
+// Resolve optional media configuration only when a new command actually reads
+// media. Permanent review/confirm replay precedes this dependency.
+const creative: CreativePort = {
+  loadReadyVersion: (...args) => configuredCreative().loadReadyVersion(...args),
+  retain: (...args) => configuredCreative().retain(...args),
+  release: releasePublishingDistributionRetention,
+  openMediaRange: (...args) => configuredCreative().openMediaRange(...args),
+};
+function service() {
   return {
     creative,
     commands: createSchedulingService({
@@ -136,6 +183,71 @@ function service() {
       accounts: accountsWithCapabilities,
       campaign,
       requireEntitlement,
+      reserveConfirmedPost: admitConfirmedPilotPost,
+      releaseUnusedPost: releaseUnusedPilotPost,
+      prepareReviewOptions: async (
+        tx,
+        current,
+        snapshot,
+        ack,
+        exclude,
+        tiktokConsent,
+      ) => {
+        if (snapshot.mode === "tiktok_direct") {
+          const approved = await prepareTikTokDirectReview(
+            tx,
+            current,
+            snapshot,
+            tiktokConsent,
+          );
+          return (
+            await prepareDuplicateRiskReview(
+              tx,
+              current,
+              approved,
+              ack,
+              exclude,
+            )
+          ).providerOptions;
+        }
+        try {
+          assertYouTubeSnapshot(snapshot);
+        } catch {
+          throw new PublishingError(
+            "VALIDATION_ERROR",
+            "YouTube requires a nonempty first caption line of at most 100 characters, a description of at most 5,000 UTF-8 bytes, supported disclosures, and explicit audience/notification options.",
+          );
+        }
+        return (
+          await prepareDuplicateRiskReview(tx, current, snapshot, ack, exclude)
+        ).providerOptions;
+      },
+      assertReviewStillApproved: async (tx, current, snapshot, placementId) => {
+        if (snapshot.mode === "tiktok_direct") {
+          await assertTikTokReviewStillApproved(tx, current, snapshot);
+          return assertDuplicateRiskStillApproved(
+            tx,
+            current,
+            snapshot,
+            placementId,
+          );
+        }
+        try {
+          assertYouTubeSnapshot(snapshot);
+        } catch {
+          throw new PublishingError(
+            "CONFLICT",
+            "The approved YouTube payload is no longer supported. Request a fresh review.",
+          );
+        }
+        await assertDuplicateRiskStillApproved(
+          tx,
+          current,
+          snapshot,
+          placementId,
+        );
+      },
+      duplicateRiskWarning: duplicateRiskWarningFromSnapshot,
     }),
   };
 }
@@ -265,6 +377,7 @@ export async function cancelPlacement(
       context,
       input,
       releasePublishingDistributionRetention,
+      releaseUnusedPilotPost,
     ),
   );
 }

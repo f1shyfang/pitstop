@@ -192,7 +192,20 @@ export function createPerformanceHandlers(dependencies: Dependencies = {}) {
         const query = dateQuery(request);
         const result = await readAnalytics(context, query);
         return Response.json(
-          { ...result, capabilities: providerCatalog },
+          {
+            ...result,
+            capabilities: providerCatalog.map((capability) =>
+              (capability.provider === "youtube" ||
+                capability.provider === "meta") &&
+              result.sources.some(
+                (source) =>
+                  source.provider === capability.provider &&
+                  source.state === "active",
+              )
+                ? { ...capability, configured: true, reason: undefined }
+                : capability,
+            ),
+          },
           { headers: { "cache-control": "private, no-store" } },
         );
       } catch (error) {

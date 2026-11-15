@@ -17,8 +17,18 @@ import {
   text,
   timestamp,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
-import { identityWorkspaces } from "@/modules/identity/infrastructure/schema";
+import {
+  billingPilotAllocationGenerations,
+  billingPilotCapacityEffects,
+  billingPilotGrants,
+  billingPilotReservations,
+} from "@/modules/billing/infrastructure/pilot-schema";
+import {
+  identityAuditEvents,
+  identityWorkspaces,
+} from "@/modules/identity/infrastructure/schema";
 import { users } from "@/modules/users/infrastructure/schema";
 
 const binary = customType<{ data: Buffer; driverData: Buffer }>({
@@ -124,6 +134,7 @@ export const publishingAccounts = pgTable(
     grantedScopes: text("granted_scopes").array().notNull().default([]),
     modeCapabilities: jsonb("mode_capabilities").notNull().default({}),
     credentialId: uuid("credential_id"),
+    revision: bigint("revision", { mode: "number" }).notNull().default(1),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -152,6 +163,10 @@ export const publishingAccounts = pgTable(
       paritySql.raw(
         "provider = ANY (ARRAY['tiktok'::text, 'instagram'::text, 'youtube'::text, 'linkedin'::text])",
       ),
+    ),
+    parityCheck(
+      "publishing_accounts_revision_check",
+      paritySql.raw("revision >= 1 AND revision <= '9000000000000000'::bigint"),
     ),
     parityCheck(
       "publishing_accounts_status_check",
@@ -414,11 +429,47 @@ export const publishingOAuthFlows = pgTable(
     candidateMetadata: jsonb("candidate_metadata"),
     reservationKey: uuid("reservation_key").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revision: bigint("revision", { mode: "bigint" })
+      .notNull()
+      .default(BigInt(1)),
+    pilotProtocol: varchar("pilot_protocol", { length: 40 }),
+    pilotMode: varchar("pilot_mode", { length: 16 }),
+    pilotOperationId: uuid("pilot_operation_id"),
+    pilotGrantId: uuid("pilot_grant_id"),
+    pilotAllocationId: uuid("pilot_allocation_id"),
+    pilotGeneration: bigint("pilot_generation", { mode: "bigint" }),
+    pilotReservationId: uuid("pilot_reservation_id"),
+    pilotPolicyHash: varchar("pilot_policy_hash", { length: 64 }),
+    pilotSessionHash: varchar("pilot_session_hash", { length: 64 }),
+    pilotSessionKeyId: varchar("pilot_session_key_id", { length: 64 }),
+    pilotAccountRevisionAtStart: bigint("pilot_account_revision_at_start", {
+      mode: "bigint",
+    }),
+    pilotRequestKey: varchar("pilot_request_key", { length: 128 }),
+    pilotRequestDigest: varchar("pilot_request_digest", { length: 64 }),
+    pilotStartResponse: binary("pilot_start_response"),
+    pilotStartResponseKeyId: varchar("pilot_start_response_key_id", {
+      length: 64,
+    }),
+    pilotExchangeRevision: bigint("pilot_exchange_revision", {
+      mode: "bigint",
+    }),
+    pilotExchangeFence: uuid("pilot_exchange_fence"),
+    pilotExchangeExpiresAt: timestamp("pilot_exchange_expires_at", {
+      withTimezone: true,
+    }),
+    pilotDiscoveryHash: varchar("pilot_discovery_hash", { length: 64 }),
+    pilotTerminalResultId: uuid("pilot_terminal_result_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t): ParityExtraConfig[] => [
+    parityIndex("publishing_pilot_expiry_scan_idx")
+      .using("btree", t.expiresAt, t.id)
+      .where(
+        sql`pilot_protocol='pilot_publishing_connection_v1' AND status IN ('pending','selecting')`,
+      ),
     parityForeignKey({
       name: "publishing_connections_oauth_actor_user_id_fkey",
       columns: [t.actorUserId],
@@ -430,6 +481,10 @@ export const publishingOAuthFlows = pgTable(
       name: "publishing_connections_oauth_pkey",
       columns: [t.id],
     }),
+    parityCheck(
+      "publishing_connections_oauth_revision_check",
+      paritySql.raw("revision >= 1 AND revision <= '9000000000000000'::bigint"),
+    ),
     parityUnique("publishing_connections_oauth_state_hash_key").on(t.stateHash),
     parityCheck(
       "publishing_connections_oauth_status_check",
@@ -444,6 +499,275 @@ export const publishingOAuthFlows = pgTable(
     })
       .onDelete("cascade")
       .onUpdate("no action"),
+    parityCheck(
+      "publishing_pilot_flow_binding_ck",
+      paritySql.raw(
+        "(pilot_protocol IS NULL AND pilot_mode IS NULL AND pilot_operation_id IS NULL AND pilot_grant_id IS NULL AND pilot_allocation_id IS NULL AND pilot_generation IS NULL AND pilot_reservation_id IS NULL AND pilot_policy_hash IS NULL AND pilot_session_hash IS NULL AND pilot_session_key_id IS NULL AND pilot_account_revision_at_start IS NULL AND pilot_request_key IS NULL AND pilot_request_digest IS NULL AND pilot_start_response IS NULL AND pilot_start_response_key_id IS NULL AND pilot_exchange_revision IS NULL AND pilot_exchange_fence IS NULL AND pilot_exchange_expires_at IS NULL AND pilot_discovery_hash IS NULL AND pilot_terminal_result_id IS NULL OR pilot_protocol::text = 'pilot_publishing_connection_v1'::text AND (pilot_mode::text = ANY (ARRAY['connect'::character varying, 'refresh'::character varying, 'restore'::character varying]::text[])) AND pilot_operation_id IS NOT NULL AND pilot_grant_id IS NOT NULL AND pilot_allocation_id IS NOT NULL AND pilot_generation >= 1 AND pilot_generation <= '9000000000000000'::bigint AND pilot_policy_hash::text ~ '^[0-9a-f]{64}$'::text AND pilot_session_hash::text ~ '^[0-9a-f]{64}$'::text AND length(pilot_session_key_id::text) >= 1 AND length(pilot_session_key_id::text) <= 64 AND length(pilot_request_key::text) >= 16 AND length(pilot_request_key::text) <= 128 AND pilot_request_key::text !~ '[^!-~]'::text AND pilot_request_digest::text ~ '^[0-9a-f]{64}$'::text AND octet_length(pilot_start_response) >= 29 AND octet_length(pilot_start_response) <= 65536 AND length(pilot_start_response_key_id::text) >= 1 AND length(pilot_start_response_key_id::text) <= 64 AND (pilot_discovery_hash IS NULL OR pilot_discovery_hash::text ~ '^[0-9a-f]{64}$'::text) AND (pilot_mode::text = 'connect'::text AND pilot_account_revision_at_start IS NULL OR (pilot_mode::text = ANY (ARRAY['refresh'::character varying, 'restore'::character varying]::text[])) AND pilot_account_revision_at_start >= 1 AND pilot_account_revision_at_start <= '9000000000000000'::bigint) AND (pilot_exchange_revision IS NULL AND pilot_exchange_fence IS NULL AND pilot_exchange_expires_at IS NULL OR pilot_exchange_revision >= 2 AND pilot_exchange_revision <= '9000000000000000'::bigint AND pilot_exchange_fence IS NOT NULL AND pilot_exchange_expires_at IS NOT NULL)) IS TRUE",
+      ),
+    ),
+    parityForeignKey({
+      name: "publishing_pilot_flow_generation_fk",
+      columns: [t.pilotAllocationId, t.pilotGeneration],
+      foreignColumns: [
+        billingPilotAllocationGenerations.allocationId,
+        billingPilotAllocationGenerations.generation,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_pilot_flow_reservation_fk",
+      columns: [t.pilotReservationId, t.workspaceId],
+      foreignColumns: [
+        billingPilotReservations.id,
+        billingPilotReservations.workspaceId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_pilot_flow_result_fk",
+      columns: [t.pilotTerminalResultId],
+      foreignColumns: [publishingPilotConnectionResults.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_pilot_flow_scope_fk",
+      columns: [t.pilotGrantId, t.workspaceId],
+      foreignColumns: [billingPilotGrants.id, billingPilotGrants.workspaceId],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUniqueIndex("publishing_pilot_exchange_fence_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("pilot_exchange_fence"),
+      )
+      .where(paritySql.raw("pilot_exchange_fence IS NOT NULL")),
+    parityUniqueIndex("publishing_pilot_flow_operation_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("pilot_operation_id"),
+      )
+      .where(paritySql.raw("pilot_protocol IS NOT NULL")),
+    parityUniqueIndex("publishing_pilot_flow_request_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("actor_user_id"),
+        paritySql.raw("pilot_request_key"),
+      )
+      .where(paritySql.raw("pilot_protocol IS NOT NULL")),
+  ],
+);
+
+export const publishingPilotConnectionResults = pgTable(
+  "publishing_pilot_connection_results",
+  {
+    id: uuid("id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    operationId: uuid("operation_id").notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    flowId: uuid("flow_id"),
+    grantId: uuid("grant_id").notNull(),
+    allocationId: uuid("allocation_id").notNull(),
+    generation: bigint("generation", { mode: "bigint" }).notNull(),
+    reservationId: uuid("reservation_id"),
+    actorId: uuid("actor_id").notNull(),
+    authority: varchar("authority", { length: 16 }).notNull(),
+    sessionHash: varchar("session_hash", { length: 64 }).notNull(),
+    sessionKeyId: varchar("session_key_id", { length: 64 }),
+    kind: varchar("kind", { length: 24 }).notNull(),
+    reason: varchar("reason", { length: 32 }).notNull(),
+    sourceFlowRevision: bigint("source_flow_revision", { mode: "bigint" }),
+    flowRevision: bigint("flow_revision", { mode: "bigint" }),
+    sourceFlowStatus: varchar("source_flow_status", { length: 24 }),
+    exchangeFence: uuid("exchange_fence"),
+    providerOutcomeHash: varchar("provider_outcome_hash", { length: 64 }),
+    previousAccountRevision: bigint("previous_account_revision", {
+      mode: "bigint",
+    }),
+    accountRevision: bigint("account_revision", { mode: "bigint" }),
+    providerSubjectHash: varchar("provider_subject_hash", { length: 64 }),
+    credentialId: uuid("credential_id"),
+    candidateCredentialId: uuid("candidate_credential_id"),
+    previousCredentialId: uuid("previous_credential_id"),
+    requestKey: varchar("request_key", { length: 128 }).notNull(),
+    requestDigest: varchar("request_digest", { length: 64 }).notNull(),
+    intentHash: varchar("intent_hash", { length: 64 }).notNull(),
+    auditId: uuid("audit_id").notNull(),
+    effectId: uuid("effect_id"),
+    resultHash: varchar("result_hash", { length: 64 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "publishing_pilot_connection_result_candidate_credential_id_fkey",
+      columns: [t.candidateCredentialId],
+      foreignColumns: [publishingCredentialVault.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_pilot_connection_results_actor_id_fkey",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_pilot_connection_results_audit_id_fkey",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("publishing_pilot_connection_results_audit_id_key").on(
+      t.auditId,
+    ),
+    parityCheck(
+      "publishing_pilot_connection_results_authority_check",
+      paritySql.raw(
+        "authority::text = ANY (ARRAY['owner'::character varying, 'terminal'::character varying]::text[])",
+      ),
+    ),
+    parityForeignKey({
+      name: "publishing_pilot_connection_results_credential_id_fkey",
+      columns: [t.credentialId],
+      foreignColumns: [publishingCredentialVault.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("publishing_pilot_connection_results_effect_id_key").on(
+      t.effectId,
+    ),
+    parityForeignKey({
+      name: "publishing_pilot_connection_results_flow_id_fkey",
+      columns: [t.flowId],
+      foreignColumns: [publishingOAuthFlows.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "publishing_pilot_connection_results_intent_hash_check",
+      paritySql.raw("intent_hash::text ~ '^[0-9a-f]{64}$'::text"),
+    ),
+    parityCheck(
+      "publishing_pilot_connection_results_kind_check",
+      paritySql.raw(
+        "kind::text = ANY (ARRAY['attach'::character varying, 'restore'::character varying, 'refresh'::character varying, 'fail'::character varying, 'disconnect'::character varying, 'refresh_failed'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "publishing_pilot_connection_results_pkey",
+      columns: [t.id],
+    }),
+    parityForeignKey({
+      name: "publishing_pilot_connection_results_previous_credential_id_fkey",
+      columns: [t.previousCredentialId],
+      foreignColumns: [publishingCredentialVault.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "publishing_pilot_connection_results_provider_outcome_hash_check",
+      paritySql.raw(
+        "provider_outcome_hash IS NULL OR provider_outcome_hash::text ~ '^[0-9a-f]{64}$'::text",
+      ),
+    ),
+    parityCheck(
+      "publishing_pilot_connection_results_reason_check",
+      paritySql.raw(
+        "reason::text = ANY (ARRAY['connected'::character varying, 'restored'::character varying, 'refreshed'::character varying, 'provider_rejected'::character varying, 'no_accounts'::character varying, 'user_denied'::character varying, 'pending_expired'::character varying, 'selection_expired'::character varying, 'local_disconnected'::character varying, 'known_cleanup'::character varying]::text[])",
+      ),
+    ),
+    parityCheck(
+      "publishing_pilot_connection_results_request_digest_check",
+      paritySql.raw("request_digest::text ~ '^[0-9a-f]{64}$'::text"),
+    ),
+    parityCheck(
+      "publishing_pilot_connection_results_request_key_check",
+      paritySql.raw(
+        "length(request_key::text) >= 16 AND length(request_key::text) <= 128 AND request_key::text !~ '[^!-~]'::text",
+      ),
+    ),
+    parityCheck(
+      "publishing_pilot_connection_results_result_hash_check",
+      paritySql.raw("result_hash::text ~ '^[0-9a-f]{64}$'::text"),
+    ),
+    parityCheck(
+      "publishing_pilot_connection_results_session_hash_check",
+      paritySql.raw("session_hash::text ~ '^[0-9a-f]{64}$'::text"),
+    ),
+    parityForeignKey({
+      name: "publishing_pilot_connection_results_workspace_id_fkey",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_pilot_result_effect_fk",
+      columns: [t.effectId],
+      foreignColumns: [billingPilotCapacityEffects.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("publishing_pilot_result_flow_uq").on(t.workspaceId, t.flowId),
+    parityForeignKey({
+      name: "publishing_pilot_result_generation_fk",
+      columns: [t.allocationId, t.generation],
+      foreignColumns: [
+        billingPilotAllocationGenerations.allocationId,
+        billingPilotAllocationGenerations.generation,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("publishing_pilot_result_operation_uq").on(
+      t.workspaceId,
+      t.operationId,
+    ),
+    parityForeignKey({
+      name: "publishing_pilot_result_reservation_fk",
+      columns: [t.reservationId, t.workspaceId],
+      foreignColumns: [
+        billingPilotReservations.id,
+        billingPilotReservations.workspaceId,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "publishing_pilot_result_revisions_ck",
+      paritySql.raw(
+        "(generation >= 1 AND generation <= '9000000000000000'::bigint AND (account_revision IS NULL OR account_revision >= 1 AND account_revision <= '9000000000000000'::bigint) AND (previous_account_revision IS NULL OR previous_account_revision >= 1 AND previous_account_revision <= '9000000000000000'::bigint) AND (provider_subject_hash IS NULL OR provider_subject_hash::text ~ '^[0-9a-f]{64}$'::text) AND (kind::text = 'disconnect'::text AND flow_id IS NULL AND source_flow_revision IS NULL AND flow_revision IS NULL AND source_flow_status IS NULL AND exchange_fence IS NULL OR kind::text <> 'disconnect'::text AND flow_id IS NOT NULL AND source_flow_revision >= 1 AND source_flow_revision <= '9000000000000000'::bigint AND flow_revision = (source_flow_revision + 1) AND source_flow_status IS NOT NULL) AND (kind::text = 'refresh_failed'::text AND effect_id IS NULL OR kind::text <> 'refresh_failed'::text AND effect_id IS NOT NULL) AND (authority::text = 'owner'::text OR (kind::text = ANY (ARRAY['fail'::character varying, 'disconnect'::character varying, 'refresh_failed'::character varying]::text[])))) IS TRUE",
+      ),
+    ),
+    parityForeignKey({
+      name: "publishing_pilot_result_scope_fk",
+      columns: [t.grantId, t.workspaceId],
+      foreignColumns: [billingPilotGrants.id, billingPilotGrants.workspaceId],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "publishing_pilot_result_semantics_ck",
+      paritySql.raw(
+        "publishing_pilot_terminal_semantics(kind::text, reason::text, source_flow_status::text, exchange_fence, provider_outcome_hash::text)",
+      ),
+    ),
+    parityCheck(
+      "publishing_pilot_result_session_key_ck",
+      paritySql.raw(
+        "(kind::text = 'disconnect'::text AND session_key_id::text ~ '^[A-Za-z0-9._-]{1,64}$'::text OR kind::text <> 'disconnect'::text AND session_key_id IS NULL) IS TRUE",
+      ),
+    ),
   ],
 );
 
@@ -1104,5 +1428,379 @@ export const publishingReviewRetentions = pgTable(
         paritySql.raw("expires_at"),
       )
       .where(paritySql.raw("released_at IS NULL")),
+  ],
+);
+
+export const publishingOAuthExpiryProgress = pgTable(
+  "publishing_oauth_expiry_progress",
+  {
+    workerKey: varchar("worker_key", { length: 40 }).notNull(),
+    version: bigint("version", { mode: "bigint" }).notNull().default(BigInt(1)),
+    cycleCutoffAt: timestamp("cycle_cutoff_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    afterExpiresAt: timestamp("after_expires_at", { withTimezone: true }),
+    afterFlowId: uuid("after_flow_id"),
+    leaseToken: uuid("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    parityPrimaryKey({
+      name: "publishing_oauth_expiry_progress_pkey",
+      columns: [t.workerKey],
+    }),
+    parityCheck(
+      "publishing_oauth_expiry_progress_key_ck",
+      sql`worker_key='pilot_publishing_connection_v1'`,
+    ),
+    parityCheck(
+      "publishing_oauth_expiry_progress_version_ck",
+      sql`version BETWEEN 1 AND 9000000000000000`,
+    ),
+    parityCheck(
+      "publishing_oauth_expiry_progress_cursor_ck",
+      sql`(after_expires_at IS NULL)=(after_flow_id IS NULL) AND (after_expires_at IS NULL OR (isfinite(after_expires_at) AND after_expires_at<=cycle_cutoff_at))`,
+    ),
+    parityCheck(
+      "publishing_oauth_expiry_progress_lease_ck",
+      sql`(lease_token IS NULL)=(lease_expires_at IS NULL) AND (lease_expires_at IS NULL OR (isfinite(lease_expires_at) AND lease_expires_at>updated_at AND lease_expires_at<=updated_at+interval '31 seconds'))`,
+    ),
+    parityCheck(
+      "publishing_oauth_expiry_progress_time_ck",
+      sql`isfinite(cycle_cutoff_at) AND isfinite(updated_at) AND cycle_cutoff_at<=updated_at`,
+    ),
+    parityForeignKey({
+      name: "publishing_oauth_expiry_progress_after_flow_fk",
+      columns: [t.afterFlowId],
+      foreignColumns: [publishingOAuthFlows.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+  ],
+);
+
+// Durable pilot publication protocol; original bindings are never rewritten.
+
+export const publishingPilotPostOperations = pgTable(
+  "publishing_pilot_post_operations",
+  {
+    id: uuid("id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    protocol: text("protocol")
+      .notNull()
+      .default(sql`'pilot_publishing_post_v1'`),
+    placementId: uuid("placement_id").notNull(),
+    placementRevision: integer("placement_revision").notNull(),
+    jobId: uuid("job_id").notNull(),
+    initiatorUserId: uuid("initiator_user_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    accountRevision: bigint("account_revision", { mode: "bigint" }).notNull(),
+    providerSubject: text("provider_subject").notNull(),
+    credentialId: uuid("credential_id").notNull(),
+    snapshotDigest: text("snapshot_digest").notNull(),
+    grantId: uuid("grant_id").notNull(),
+    reservationId: uuid("reservation_id").notNull(),
+    intentHash: text("intent_hash").notNull(),
+    policyHash: text("policy_hash").notNull(),
+    auditId: uuid("audit_id").notNull(),
+    version: bigint("version", { mode: "bigint" }).notNull().default(sql`1`),
+    state: text("state").notNull().default(sql`'ready'`),
+    nextOffset: bigint("next_offset", { mode: "bigint" })
+      .notNull()
+      .default(sql`0`),
+    currentPhaseId: uuid("current_phase_id"),
+    finalOutcomeId: uuid("final_outcome_id"),
+    remoteId: text("remote_id"),
+    sealedSession: binary("sealed_session"),
+    sessionKeyId: text("session_key_id"),
+    observerUserId: uuid("observer_user_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+    creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
+      .notNull()
+      .default(sql`txid_current()`),
+  },
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "publishing_post_operation_protocol_ck",
+      paritySql.raw("(protocol='pilot_publishing_post_v1') IS TRUE"),
+    ),
+    parityCheck(
+      "publishing_post_operation_bounds_ck",
+      paritySql.raw(
+        "(placement_revision>=1 AND account_revision>=1 AND account_revision<=9000000000000000 AND version>=1 AND version<=9000000000000000 AND next_offset>=0 AND next_offset<=52428800) IS TRUE",
+      ),
+    ),
+    parityCheck(
+      "publishing_post_operation_digest_ck",
+      paritySql.raw(
+        "(snapshot_digest ~ '^[a-f0-9]{64}$' AND intent_hash ~ '^[a-f0-9]{64}$' AND policy_hash ~ '^[a-f0-9]{64}$') IS TRUE",
+      ),
+    ),
+    parityCheck(
+      "publishing_post_operation_state_ck",
+      paritySql.raw(
+        "(state IN ('ready','dispatched','unknown','published','failed','cancelled') AND ((state IN ('published','failed','cancelled'))=(final_outcome_id IS NOT NULL))) IS TRUE",
+      ),
+    ),
+    parityCheck(
+      "publishing_post_operation_session_ck",
+      paritySql.raw(
+        "((sealed_session IS NULL AND session_key_id IS NULL) OR (sealed_session IS NOT NULL AND octet_length(sealed_session) BETWEEN 29 AND 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$')) IS TRUE",
+      ),
+    ),
+    parityCheck(
+      "publishing_post_operation_remote_ck",
+      paritySql.raw(
+        "(remote_id IS NULL OR length(remote_id) BETWEEN 1 AND 256) IS TRUE",
+      ),
+    ),
+    parityPrimaryKey({ name: "publishing_post_operation_pk", columns: [t.id] }),
+    parityUnique("publishing_post_operation_tenant_unique").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityUnique("publishing_post_operation_revision_unique").on(
+      t.workspaceId,
+      t.placementId,
+      t.placementRevision,
+    ),
+    parityUnique("publishing_post_operation_job_unique").on(t.jobId),
+    parityUnique("publishing_post_operation_reservation_unique").on(
+      t.reservationId,
+    ),
+    parityForeignKey({
+      name: "publishing_post_operation_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_job_fk",
+      columns: [t.jobId],
+      foreignColumns: [publishingJobs.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_account_fk",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [publishingAccounts.workspaceId, publishingAccounts.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_credential_fk",
+      columns: [t.workspaceId, t.credentialId],
+      foreignColumns: [
+        publishingCredentialVault.workspaceId,
+        publishingCredentialVault.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_snapshot_fk",
+      columns: [t.workspaceId, t.placementId, t.placementRevision],
+      foreignColumns: [
+        publishingPlacementSnapshots.workspaceId,
+        publishingPlacementSnapshots.placementId,
+        publishingPlacementSnapshots.revision,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_reservation_fk",
+      columns: [t.reservationId],
+      foreignColumns: [billingPilotReservations.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_grant_fk",
+      columns: [t.grantId],
+      foreignColumns: [billingPilotGrants.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_audit_fk",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_initiator_fk",
+      columns: [t.initiatorUserId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_observer_fk",
+      columns: [t.observerUserId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_current_fk",
+      columns: [t.workspaceId, t.currentPhaseId],
+      foreignColumns: [
+        publishingPilotPostPhases.workspaceId,
+        publishingPilotPostPhases.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_final_fk",
+      columns: [t.workspaceId, t.finalOutcomeId],
+      foreignColumns: [
+        publishingPilotPostOutcomes.workspaceId,
+        publishingPilotPostOutcomes.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+  ],
+);
+
+export const publishingPilotPostPhases = pgTable(
+  "publishing_pilot_post_phases",
+  {
+    id: uuid("id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    operationId: uuid("operation_id").notNull(),
+    ordinal: integer("ordinal").notNull(),
+    operationVersion: bigint("operation_version", { mode: "bigint" }).notNull(),
+    jobFence: bigint("job_fence", { mode: "bigint" }).notNull(),
+    kind: text("kind").notNull(),
+    requestDigest: text("request_digest").notNull(),
+    startOffset: bigint("start_offset", { mode: "bigint" }).notNull(),
+    actorUserId: uuid("actor_user_id").notNull(),
+    recoveryEvidenceId: uuid("recovery_evidence_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "publishing_post_phase_bounds_ck",
+      paritySql.raw(
+        "(ordinal BETWEEN 1 AND 100 AND operation_version BETWEEN 2 AND 9000000000000000 AND job_fence BETWEEN 1 AND 9000000000000000 AND start_offset BETWEEN 0 AND 52428800) IS TRUE",
+      ),
+    ),
+    parityCheck(
+      "publishing_post_phase_kind_ck",
+      paritySql.raw(
+        "(kind IN ('initialize','upload','probe','verify','recover') AND request_digest ~ '^[a-f0-9]{64}$' AND ((kind='recover')=(recovery_evidence_id IS NOT NULL))) IS TRUE",
+      ),
+    ),
+    parityPrimaryKey({ name: "publishing_post_phase_pk", columns: [t.id] }),
+    parityUnique("publishing_post_phase_tenant_unique").on(t.workspaceId, t.id),
+    parityUnique("publishing_post_phase_ordinal_unique").on(
+      t.operationId,
+      t.ordinal,
+    ),
+    parityForeignKey({
+      name: "publishing_post_phase_recovery_fk",
+      columns: [t.recoveryEvidenceId],
+      foreignColumns: [publishingEvidenceInbox.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_phase_operation_fk",
+      columns: [t.workspaceId, t.operationId],
+      foreignColumns: [
+        publishingPilotPostOperations.workspaceId,
+        publishingPilotPostOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+  ],
+);
+
+export const publishingPilotPostOutcomes = pgTable(
+  "publishing_pilot_post_outcomes",
+  {
+    id: uuid("id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    operationId: uuid("operation_id").notNull(),
+    phaseId: uuid("phase_id"),
+    producerVersion: bigint("producer_version", { mode: "bigint" }).notNull(),
+    jobFence: bigint("job_fence", { mode: "bigint" }).notNull(),
+    kind: text("kind").notNull(),
+    reason: text("reason"),
+    remoteId: text("remote_id"),
+    nextOffset: bigint("next_offset", { mode: "bigint" }),
+    sealedSession: binary("sealed_session"),
+    sessionKeyId: text("session_key_id"),
+    evidenceHash: text("evidence_hash"),
+    actorUserId: uuid("actor_user_id"),
+    auditId: uuid("audit_id").notNull(),
+    resultHash: text("result_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "publishing_post_outcome_bounds_ck",
+      paritySql.raw(
+        "(producer_version BETWEEN 2 AND 9000000000000000 AND job_fence BETWEEN 0 AND 9000000000000000 AND result_hash ~ '^[a-f0-9]{64}$') IS TRUE",
+      ),
+    ),
+    parityCheck(
+      "publishing_post_outcome_matrix_ck",
+      paritySql.raw(
+        "((kind='session' AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NOT NULL AND octet_length(sealed_session) BETWEEN 29 AND 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$' AND evidence_hash IS NULL) OR (kind='progress' AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset BETWEEN 0 AND 52428800 AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) OR (kind='video' AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) BETWEEN 1 AND 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) OR (kind='public' AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) BETWEEN 1 AND 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash ~ '^[a-f0-9]{64}$') OR (kind='unknown' AND phase_id IS NOT NULL AND reason IN ('request_uncertain','evidence_unavailable','provider_failed','authority_unavailable','configuration_unavailable') AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) OR (kind='nonsubmitted' AND phase_id IS NOT NULL AND reason='deadline_before_dispatch' AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) OR (kind='cancelled' AND phase_id IS NULL AND reason='cancelled_before_claim' AND job_fence=0 AND actor_user_id IS NOT NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) OR (kind='unsent' AND phase_id IS NULL AND reason IN ('authority_revoked','grant_revoked','schedule_overdue') AND job_fence=0 AND actor_user_id IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL)) IS TRUE",
+      ),
+    ),
+    parityPrimaryKey({ name: "publishing_post_outcome_pk", columns: [t.id] }),
+    parityUnique("publishing_post_outcome_tenant_unique").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityUnique("publishing_post_outcome_phase_unique").on(t.phaseId),
+    parityForeignKey({
+      name: "publishing_post_outcome_operation_fk",
+      columns: [t.workspaceId, t.operationId],
+      foreignColumns: [
+        publishingPilotPostOperations.workspaceId,
+        publishingPilotPostOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_outcome_phase_fk",
+      columns: [t.workspaceId, t.phaseId],
+      foreignColumns: [
+        publishingPilotPostPhases.workspaceId,
+        publishingPilotPostPhases.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_outcome_audit_fk",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
   ],
 );

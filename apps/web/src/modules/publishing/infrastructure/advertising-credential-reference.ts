@@ -1,10 +1,15 @@
 import "server-only";
 
 import { and, eq } from "drizzle-orm";
+import { IdentityError } from "@/lib/api/errors";
 import type { Actor } from "@/lib/auth/actor";
 import type { AppTx } from "@/lib/db";
+import type { ServiceWorkspaceContext } from "@/lib/jobs/service";
 import type { KeyringPort } from "../application/ports";
-import { createCredentialVault } from "./credential-vault";
+import {
+  createCredentialVault,
+  type ScopedCredentialVault,
+} from "./credential-vault";
 import { publishingCredentialVault } from "./schema";
 import { CredentialVaultError } from "./secrets";
 
@@ -25,8 +30,27 @@ export type AdvertisingCredentialReferenceStatus = Readonly<{
   status: "available" | "expired" | "revoked" | "missing";
   expiresAt: string | null;
 }>;
+export type AdvertisingConsumerCredential = Readonly<{
+  accessToken: string;
+  scopes: readonly string[];
+  expiresAt: string | null;
+  revision: number;
+  keyId: string;
+}>;
 
 export type AdvertisingCredentialReference = Readonly<{
+  readForOwner(input: {
+    tx: AppTx;
+    actor: Actor;
+    workspaceId: string;
+    credentialRef: string;
+    requiredScope: "ads_read" | "ads_management";
+  }): Promise<AdvertisingConsumerCredential | null>;
+  readForService(input: {
+    tx: AppTx;
+    context: ServiceWorkspaceContext;
+    credentialRef: string;
+  }): Promise<AdvertisingConsumerCredential | null>;
   revoke(input: {
     tx: AppTx;
     actor: Actor;
@@ -53,7 +77,99 @@ export function createAdvertisingCredentialReference(input: {
   const vault = createCredentialVault(input.keyring, { now: input.now });
   const now = input.now ?? (() => new Date());
 
+  async function read(
+    tx: AppTx,
+    scopedVault: Pick<ScopedCredentialVault, "load">,
+    workspaceId: string,
+    credentialRef: string,
+    requiredScope: "ads_read" | "ads_management",
+  ): Promise<AdvertisingConsumerCredential | null> {
+    const [row] = await tx
+      .select({ subjectRef: publishingCredentialVault.subjectRef })
+      .from(publishingCredentialVault)
+      .where(
+        and(
+          eq(publishingCredentialVault.id, credentialRef),
+          eq(publishingCredentialVault.workspaceId, workspaceId),
+          eq(publishingCredentialVault.provider, PROVIDER),
+          eq(publishingCredentialVault.purpose, PURPOSE),
+        ),
+      )
+      .limit(1)
+      .for("share");
+    if (!row) return null;
+    const loaded = await scopedVault.load(
+      { provider: PROVIDER, purpose: PURPOSE, subjectRef: row.subjectRef },
+      credentialRef,
+    );
+    if (
+      !loaded ||
+      !loaded.payload.scopes.includes(requiredScope) ||
+      !/^[\x21-\x7e]{1,8192}$/.test(loaded.payload.accessToken) ||
+      (loaded.payload.expiresAt !== null &&
+        (!Number.isFinite(Date.parse(loaded.payload.expiresAt)) ||
+          Date.parse(loaded.payload.expiresAt) <= now().getTime()))
+    )
+      return null;
+    return {
+      accessToken: loaded.payload.accessToken,
+      scopes: Object.freeze([...loaded.payload.scopes]),
+      expiresAt: loaded.payload.expiresAt,
+      revision: loaded.revision,
+      keyId: loaded.keyId,
+    };
+  }
+
   return {
+    async readForOwner({
+      tx,
+      actor,
+      workspaceId,
+      credentialRef,
+      requiredScope,
+    }) {
+      assertCredentialRef(credentialRef);
+      if (requiredScope !== "ads_read" && requiredScope !== "ads_management")
+        throw new IdentityError(
+          "FORBIDDEN",
+          "Credential scope is not allowed.",
+        );
+      return vault.withAuthorizedTransaction(
+        tx,
+        actor,
+        workspaceId,
+        "owner",
+        (scope) =>
+          read(
+            scope.tx,
+            scope.vault,
+            scope.context.workspaceId,
+            credentialRef,
+            requiredScope,
+          ),
+      );
+    },
+    async readForService({ tx, context, credentialRef }) {
+      assertCredentialRef(credentialRef);
+      const purpose = context?.service?.purpose;
+      if (
+        purpose !== "performance.jobs.run" &&
+        purpose !== "advertising.jobs.run"
+      )
+        throw new IdentityError(
+          "FORBIDDEN",
+          "Advertising credential service is not allowed.",
+        );
+      return vault.withReadOnlyServiceTransaction(tx, context, (scope) =>
+        read(
+          scope.tx,
+          scope.vault,
+          scope.context.workspaceId,
+          credentialRef,
+          purpose === "performance.jobs.run" ? "ads_read" : "ads_management",
+        ),
+      );
+    },
     async revoke({ tx, actor, workspaceId, credentialRef }) {
       assertCredentialRef(credentialRef);
       return vault.withAuthorizedTransaction(

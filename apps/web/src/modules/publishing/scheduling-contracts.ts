@@ -1,4 +1,9 @@
 import type {
+  DuplicateRiskAcknowledgement,
+  DuplicateRiskWarning,
+} from "./application/pilot-publication-risk-contract";
+import type { TikTokDirectConsent } from "./application/tiktok-publication-contract";
+import type {
   AccountSummary,
   PlacementSnapshot,
   PublishingMode,
@@ -7,7 +12,7 @@ import type {
 export type SchedulingOptions = {
   workspaceId: string;
   creativeVersionId: string;
-  accounts: AccountSummary[];
+  accounts: Array<Omit<AccountSummary, "revision"> & { revision?: string }>;
   campaigns: Array<{
     id: string;
     version: number;
@@ -24,6 +29,8 @@ export type SchedulingOptions = {
   mandatoryDisclosures: string[];
 };
 export type PlacementReviewRequest = {
+  duplicateRiskAcknowledgement?: DuplicateRiskAcknowledgement;
+  tiktokDirectConsent?: TikTokDirectConsent;
   requestKey: string;
   creativeVersionId: string;
   mediaId: string;
@@ -40,6 +47,7 @@ export type PlacementReviewRequest = {
   chosenOffset?: string;
 };
 export type PlacementReviewResult = {
+  duplicateRiskWarning?: DuplicateRiskWarning;
   placementId: string;
   revision: number;
   digest: string;
@@ -54,6 +62,8 @@ export type PlacementConfirmRequest = {
   reviewDigest: string;
 };
 export type PlacementRescheduleReviewRequest = {
+  duplicateRiskAcknowledgement?: DuplicateRiskAcknowledgement;
+  tiktokDirectConsent?: TikTokDirectConsent;
   requestKey: string;
   placementId: string;
   expectedRevision: number;

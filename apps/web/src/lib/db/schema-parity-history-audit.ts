@@ -26,6 +26,11 @@ import {
   reparseParityExpressions,
 } from "./schema-parity-probe";
 
+import {
+  copyParityRoutinePrerequisites,
+  verifyParityRoutinePrerequisites,
+} from "./schema-parity-routine-prerequisites";
+
 const hash = (source: string) =>
   createHash("sha256").update(source).digest("hex");
 const project = (source: string, namespace: string) =>
@@ -197,15 +202,12 @@ export async function auditRegisteredSnapshotHistory(
         );
         await model.unsafe(`CREATE SCHEMA "${modelNamespace}"`);
         modelCreated = true;
-        const prerequisites = await canonical`
-          SELECT pg_get_functiondef(p.oid) AS definition FROM pg_proc p
-           WHERE p.pronamespace=${namespace}::regnamespace AND p.proname='planning_canonical_jsonb'`;
-        for (const prerequisite of prerequisites)
-          await model.unsafe(
-            String(prerequisite.definition)
-              .replaceAll(`"${namespace}".`, `"${modelNamespace}".`)
-              .replaceAll(`${namespace}.`, `"${modelNamespace}".`),
-          );
+        const prerequisites = await copyParityRoutinePrerequisites(
+          canonical,
+          namespace,
+          model,
+          modelNamespace,
+        );
         const ordered = [
           ...statements.filter(
             (statement) =>
@@ -251,6 +253,13 @@ export async function auditRegisteredSnapshotHistory(
             !["constraints", "indexes"].includes(difference.category) &&
             !isPhysicalColumnOrderDifference(difference),
         );
+        if (!failures.length && !foundation.length)
+          await verifyParityRoutinePrerequisites(
+            canonical,
+            namespace,
+            model,
+            modelNamespace,
+          );
         const reparsed =
           !failures.length && !foundation.length
             ? await reparseParityExpressions(
@@ -288,6 +297,7 @@ export async function auditRegisteredSnapshotHistory(
           rawDifferences,
           semanticDifferences: semantic,
           nativeParserReceipts: reparsed.receipts,
+          prerequisiteRoutines: prerequisites,
           physicalColumnOrder: differences.filter(
             isPhysicalColumnOrderDifference,
           ),

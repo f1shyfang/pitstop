@@ -1,8 +1,16 @@
+import {
+  hasYouTubePublicationGrant,
+  hasYouTubeReadGrant,
+} from "../domain/youtube-scopes";
 import "server-only";
 import { z } from "zod";
 import type { ConnectionProtocolPort } from "../application/ports";
 import type { ProviderName, ProviderTransport } from "./transport";
-import { assertSuccess, responseJson } from "./transport";
+import {
+  assertSuccess,
+  ProviderRequestNotStartedError,
+  responseJson,
+} from "./transport";
 
 export class OAuthExchangeError extends Error {
   constructor(readonly effect: "definite_no_effect" | "ambiguous") {
@@ -104,7 +112,8 @@ async function postForm(
       body: new URLSearchParams(fields),
       timeoutMs: 10_000,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof ProviderRequestNotStartedError) throw error;
     throw new OAuthExchangeError("ambiguous");
   }
   if (response.status >= 400 && response.status < 500)
@@ -146,7 +155,8 @@ async function exchange(
         url: tokenUrl.toString(),
         timeoutMs: 10_000,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ProviderRequestNotStartedError) throw error;
       throw new OAuthExchangeError("ambiguous");
     }
     if (response.status >= 400 && response.status < 500)
@@ -194,7 +204,7 @@ function capabilities(
       };
     case "youtube":
       return {
-        youtube_shorts: has("https://www.googleapis.com/auth/youtube.upload"),
+        youtube_shorts: hasYouTubePublicationGrant(scopes),
       };
     case "linkedin":
       return {
@@ -216,7 +226,12 @@ export function createProviderOAuthProtocol(
       const { accessToken } = credential;
       if (provider === "tiktok") {
         const url = new URL("https://open.tiktokapis.com/v2/user/info/");
-        url.searchParams.set("fields", "open_id,display_name,username");
+        url.searchParams.set(
+          "fields",
+          credential.scopes.includes("user.info.profile")
+            ? "open_id,display_name,username"
+            : "open_id,display_name",
+        );
         const response = await transport.request(provider, {
           url: url.toString(),
           token: accessToken,
@@ -253,6 +268,10 @@ export function createProviderOAuthProtocol(
         ];
       }
       if (provider === "youtube") {
+        if (!hasYouTubeReadGrant(credential.scopes))
+          throw new Error(
+            "YouTube account discovery requires an actual read grant.",
+          );
         const url = new URL("https://www.googleapis.com/youtube/v3/channels");
         url.searchParams.set("part", "id,snippet");
         url.searchParams.set("mine", "true");
@@ -275,7 +294,7 @@ export function createProviderOAuthProtocol(
             ),
           })
           .safeParse(await responseJson(response));
-        if (!parsed.success || parsed.data.items.length === 0)
+        if (!parsed.success)
           throw new Error("Google did not return an authorized channel.");
         return parsed.data.items.map((item) => ({
           providerSubject: item.id,

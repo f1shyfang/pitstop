@@ -7,6 +7,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFixtureOrganization } from "./clerk-fixture-organization.mjs";
 import { verifyPerformanceConsent } from "./performance-consent.mjs";
+import {
+  verifyPublishingConnections,
+  verifyServiceHttpAuthentication,
+} from "./publishing-connections.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -404,6 +408,23 @@ try {
       await saveRead("producer-boundary-disclosure", producer.producerBoundary);
     });
   }
+  await test("connections-service-http-auth", async () => {
+    await verifyServiceHttpAuthentication({ expect, state, saveRead });
+  });
+  await test("connections-pilot-empty", async () => {
+    await verifyPublishingConnections({
+      page,
+      expect,
+      state,
+      workspaceId,
+      secondaryName: secondName,
+      primaryName: renamed,
+      api,
+      action,
+      saveRead,
+      capture,
+    });
+  });
   await test("performance-pilot-consent", async () => {
     await verifyPerformanceConsent({
       page,

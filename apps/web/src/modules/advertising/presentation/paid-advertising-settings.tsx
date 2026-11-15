@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useWorkspace } from "@/components/providers/workspace-provider";
 import { ApiError, useWorkspaceApi } from "@/lib/client/api-fetch";
 import { formatMinorUnits } from "../domain/advertising";
+import { CampaignCancelPanel } from "./campaign-cancel-panel";
+import { CampaignRemoteStopPanel } from "./campaign-remote-stop-panel";
 import { MetaConnectionPanel } from "./meta-connection-panel";
 
 type AdvertisingAccount = {
@@ -29,6 +31,9 @@ type Campaign = {
   amountMinor: string | null;
   currency: string | null;
   activationState: string;
+  intentGeneration?: number;
+  cancellationState?: string;
+  remoteStopRequired?: boolean;
 };
 type Ad = {
   id: string;
@@ -956,6 +961,26 @@ export function PaidAdvertisingSettings() {
         campaignDataScope === accountScopeKey && (
           <div className="section-space">
             <h3>Draft details</h3>
+            <CampaignCancelPanel
+              campaign={detail}
+              owner={isOwner}
+              scopeKey={accountScopeKey}
+              notify={setMessage}
+              onChanged={async () => {
+                await reloadDetail();
+                await refresh();
+              }}
+            />
+            <CampaignRemoteStopPanel
+              campaign={detail}
+              owner={isOwner}
+              scopeKey={accountScopeKey}
+              notify={setMessage}
+              onChanged={async () => {
+                await reloadDetail();
+                await refresh();
+              }}
+            />
             <form onSubmit={saveCampaign}>
               <label htmlFor="advertising-edit-name">Campaign name</label>
               <input

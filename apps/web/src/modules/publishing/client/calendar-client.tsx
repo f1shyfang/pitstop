@@ -15,6 +15,7 @@ import {
   mergeCalendarItems,
   normalizeCalendarTimeZone,
 } from "./calendar-model";
+import { PublicationDelivery } from "./publication-delivery";
 
 type Snapshot = Readonly<{
   key: string;
@@ -320,11 +321,14 @@ export function CalendarClient() {
           </div>
           {dayItems.length ? (
             dayItems.map((item) => (
-              <p key={item.placementId}>
-                {item.displayTime} {item.displayOffset} ·{" "}
-                {item.state.replaceAll("_", " ")}
-                {item.reason ? ` · ${item.reason}` : ""}
-              </p>
+              <div key={item.placementId}>
+                <p>
+                  {item.displayTime} {item.displayOffset} ·{" "}
+                  {item.state.replaceAll("_", " ")}
+                  {item.reason ? ` · ${item.reason}` : ""}
+                </p>
+                <PublicationDelivery placementId={item.placementId} />
+              </div>
             ))
           ) : visible?.phase === "ready" && visible.exhausted ? (
             <p className="muted">No placements on this day.</p>

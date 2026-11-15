@@ -79,6 +79,7 @@ export type CreativePort = Readonly<{
       assetVersion: string;
       start: number;
       endExclusive: number;
+      budget?: Readonly<{ deadlineAtMs: number; signal?: AbortSignal }>;
     },
   ): Promise<
     Readonly<{

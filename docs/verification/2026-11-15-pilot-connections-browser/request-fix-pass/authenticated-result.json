@@ -1,0 +1,151 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "passed"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "passed"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "passed"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=connections,performance"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=connections,performance"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=connections,performance"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=connections,performance"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=connections,performance"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=connections,performance"
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=connections,performance"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=connections,performance"
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=connections,performance"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=connections,performance"
+    }
+  ],
+  "actions": [
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "before",
+      "path": "/home"
+    },
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "after",
+      "path": "/home"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Attempt YouTube connection without administrator provider credentials",
+      "phase": "before",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Attempt YouTube connection without administrator provider credentials",
+      "phase": "after",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Enable attribution through the explicit pilot grant",
+      "phase": "before",
+      "path": "/analytics"
+    },
+    {
+      "label": "Enable attribution through the explicit pilot grant",
+      "phase": "after",
+      "path": "/analytics"
+    },
+    {
+      "label": "Disable attribution through the owner control",
+      "phase": "before",
+      "path": "/analytics"
+    },
+    {
+      "label": "Disable attribution through the owner control",
+      "phase": "after",
+      "path": "/analytics"
+    }
+  ],
+  "externalBoundaries": {
+    "clerk": "real development instance; disposable fixture user; organization only when enabled",
+    "openai": "omitted",
+    "producers": "omitted",
+    "storage": "omitted",
+    "publishing": "durable future job only; no worker or live social dispatch"
+  },
+  "focus": "connections,performance",
+  "notRun": [
+    "external media generation/publication"
+  ]
+}

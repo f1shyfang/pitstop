@@ -249,75 +249,71 @@ export function performanceSignedImportRoute(
   operation: PerformanceSourceImportOperation,
   entitlement?: PerformanceEntitlementPort,
 ) {
-  const routed = identityRoute(async (request) => {
-    const capability = requireServiceCapability(
-      request,
-      "performance.jobs.run",
-    );
-    const workspaceId = request.headers.get("x-performance-workspace-id");
-    if (!workspaceId)
-      throw new IdentityError("NOT_FOUND", "Workspace not found.");
-    const body = await readBoundedBody(request);
-    const verified = verifyRequest({ request, operation, workspaceId, body });
-    if (!verified.grant.enabled)
-      throw new IdentityError(
-        "PROVIDER_UNAVAILABLE",
-        "Performance source imports are disabled.",
-      );
-    const resolveEntitlement = entitlement ?? performanceBillingEntitlement;
-    const scopedRequest = new Request(request.url, {
-      method: request.method,
-      headers: request.headers,
-      body: new Blob([Buffer.from(body)]),
-      signal: request.signal,
-    });
-    return withServiceWorkspaceMutation(
-      capability,
-      {
-        workspaceId: verified.grant.workspaceId,
-        initiatorUserId: verified.grant.initiatorUserId,
-      },
-      "owner",
-      async (transaction: AppTx, actor) => {
-        const entitlementState = await resolveEntitlement({
-          transaction,
-          principal: { kind: "service", context: actor },
-        });
-        if (entitlementState.decision !== "allowed")
-          throw new IdentityError(
-            "FORBIDDEN",
-            "Analytics requires an eligible plan.",
-          );
-        const context: PerformanceActorContext = {
-          actorId: actor.initiatorUserId,
-          workspaceId: actor.workspaceId,
-          permissions: new Set([
-            "performance:read",
-            "performance:write",
-            "performance:ingest",
-          ]),
-          analyticsEntitled: entitlementState.decision === "allowed",
-          entitlementVersion: entitlementState.policyVersion,
-          membershipVersion: 0,
-          transaction,
-        };
-        return runPerformanceSourceImportInTransaction(
-          scopedRequest,
-          transaction,
-          context,
-          verified.scope,
-          handler,
-        );
-      },
-    );
-  });
   return async (
     request: Request,
     route: { params: Promise<{ workspaceId: string }> },
   ) => {
-    const { workspaceId } = await route.params;
-    const headers = new Headers(request.headers);
-    headers.set("x-performance-workspace-id", workspaceId);
-    return routed(new Request(request, { headers }));
+    return identityRoute(async (request) => {
+      const capability = requireServiceCapability(
+        request,
+        "performance.jobs.run",
+      );
+      const { workspaceId } = await route.params;
+      const body = await readBoundedBody(request);
+      const verified = verifyRequest({ request, operation, workspaceId, body });
+      if (!verified.grant.enabled)
+        throw new IdentityError(
+          "PROVIDER_UNAVAILABLE",
+          "Performance source imports are disabled.",
+        );
+      const resolveEntitlement = entitlement ?? performanceBillingEntitlement;
+      const headers = new Headers(request.headers);
+      headers.set("x-performance-workspace-id", workspaceId);
+      const scopedRequest = new Request(request.url, {
+        method: request.method,
+        headers,
+        body: new Blob([Buffer.from(body)]),
+        signal: request.signal,
+      });
+      return withServiceWorkspaceMutation(
+        capability,
+        {
+          workspaceId: verified.grant.workspaceId,
+          initiatorUserId: verified.grant.initiatorUserId,
+        },
+        "owner",
+        async (transaction: AppTx, actor) => {
+          const entitlementState = await resolveEntitlement({
+            transaction,
+            principal: { kind: "service", context: actor },
+          });
+          if (entitlementState.decision !== "allowed")
+            throw new IdentityError(
+              "FORBIDDEN",
+              "Analytics requires an eligible plan.",
+            );
+          const context: PerformanceActorContext = {
+            actorId: actor.initiatorUserId,
+            workspaceId: actor.workspaceId,
+            permissions: new Set([
+              "performance:read",
+              "performance:write",
+              "performance:ingest",
+            ]),
+            analyticsEntitled: entitlementState.decision === "allowed",
+            entitlementVersion: entitlementState.policyVersion,
+            membershipVersion: 0,
+            transaction,
+          };
+          return runPerformanceSourceImportInTransaction(
+            scopedRequest,
+            transaction,
+            context,
+            verified.scope,
+            handler,
+          );
+        },
+      );
+    })(request);
   };
 }

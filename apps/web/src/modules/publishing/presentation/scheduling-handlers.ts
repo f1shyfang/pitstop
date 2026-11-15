@@ -1,3 +1,5 @@
+import { duplicateRiskAcknowledgementSchema } from "../application/pilot-publication-risk-contract";
+import { tiktokDirectConsentSchema } from "../application/tiktok-publication-contract";
 import "server-only";
 import { z } from "zod";
 import { readJson } from "@/lib/api/validation";
@@ -38,6 +40,8 @@ export async function schedulingOptionsHandler(request: Request) {
 const review = z
   .object({
     requestKey: z.string().uuid(),
+    duplicateRiskAcknowledgement: duplicateRiskAcknowledgementSchema.optional(),
+    tiktokDirectConsent: tiktokDirectConsentSchema.optional(),
     creativeVersionId: z.string().uuid(),
     mediaId: z.string().uuid(),
     assetVersion: z.string().regex(/^[1-9][0-9]{0,9}$/),
@@ -93,6 +97,8 @@ export async function placementRescheduleReviewHandler(request: Request) {
           requestKey: z.string().uuid(),
           placementId: z.string().uuid(),
           expectedRevision: z.number().int().positive(),
+          duplicateRiskAcknowledgement:
+            duplicateRiskAcknowledgementSchema.optional(),
           localDateTime: z.string().min(16).max(40),
           timeZone: z.string().min(1).max(64),
           chosenOffset: z

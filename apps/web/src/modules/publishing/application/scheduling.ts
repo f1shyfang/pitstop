@@ -1,3 +1,8 @@
+import type {
+  DuplicateRiskAcknowledgement,
+  DuplicateRiskWarning,
+} from "../application/pilot-publication-risk-contract";
+import type { TikTokDirectConsent } from "./tiktok-publication-contract";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { Temporal } from "@js-temporal/polyfill";
@@ -43,7 +48,10 @@ import type {
   PublishingOwnerContext,
 } from "./ports";
 
-export type SchedulingAccount = AccountSummary & { sourceVersion: string };
+export type SchedulingAccount = Omit<AccountSummary, "revision"> & {
+  sourceVersion: string;
+  revision?: string;
+};
 export type SchedulingCampaign = {
   id: string;
   version: number;
@@ -60,6 +68,40 @@ export type SchedulingDependencies = {
     id: string,
   ): Promise<SchedulingCampaign>;
   requireEntitlement(tx: AppTx, context: WorkspaceContext): Promise<unknown>;
+  prepareReviewOptions?(
+    tx: AppTx,
+    current: WorkspaceContext,
+    snapshot: PlacementSnapshot,
+    ack?: DuplicateRiskAcknowledgement,
+    excludePlacementId?: string,
+    tiktokConsent?: TikTokDirectConsent,
+  ): Promise<PlacementSnapshot["providerOptions"]>;
+  assertReviewStillApproved?(
+    tx: AppTx,
+    current: WorkspaceContext,
+    snapshot: PlacementSnapshot,
+    placementId: string,
+  ): Promise<void>;
+  duplicateRiskWarning?(
+    snapshot: PlacementSnapshot,
+  ): DuplicateRiskWarning | undefined;
+  reserveConfirmedPost?(
+    tx: AppTx,
+    current: WorkspaceContext,
+    input: {
+      jobId: string;
+      placementId: string;
+      revision: number;
+      snapshotDigest: string;
+      snapshot: PlacementSnapshot;
+    },
+  ): Promise<void>;
+  releaseUnusedPost?(
+    tx: AppTx,
+    current: WorkspaceContext,
+    placementId: string,
+    revision: number,
+  ): Promise<void>;
 };
 function rows<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : (value as { rows: T[] }).rows;
@@ -507,7 +549,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
           "VALIDATION_ERROR",
           "Acknowledge all required media disclosures before review.",
         );
-      const snapshot: PlacementSnapshot = {
+      const proposedSnapshot: PlacementSnapshot = {
         creativeVersionId: media.creativeVersionId,
         mediaId: media.mediaId,
         mediaSha256: media.sha256,
@@ -533,6 +575,18 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         campaignId: campaign?.id ?? null,
         campaignVersion: campaign?.version ?? null,
         campaignBriefId: campaign?.briefId ?? null,
+      };
+      const snapshot: PlacementSnapshot = {
+        ...proposedSnapshot,
+        providerOptions:
+          (await dependencies.prepareReviewOptions?.(
+            tx,
+            context,
+            proposedSnapshot,
+            input.duplicateRiskAcknowledgement,
+            undefined,
+            input.tiktokDirectConsent,
+          )) ?? proposedSnapshot.providerOptions,
       };
       if (campaign && !campaign.accountIds.includes(account.id))
         throw new PublishingError(
@@ -588,6 +642,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         digest: reviewDigest,
         expiresAt: expiresAt.toISOString(),
         snapshot,
+        duplicateRiskWarning: dependencies.duplicateRiskWarning?.(snapshot),
         accountLabel: account.displayName,
       };
       await remember(tx, context, input.requestKey, digest, result);
@@ -703,22 +758,22 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         input.timeZone,
         input.chosenOffset,
       );
-      const nextSnapshot: PlacementSnapshot & { assetVersion: string } = {
+      const nextCandidate: PlacementSnapshot & { assetVersion: string } = {
         ...oldSnapshot,
         scheduledAt: new Date(chosen.instant).toISOString(),
         timeZone: input.timeZone,
         chosenOffset: chosen.offset,
       };
       assertScheduleWindow(
-        nextSnapshot.scheduledAt,
+        nextCandidate.scheduledAt,
         Temporal.Instant.from(now.toISOString()),
       );
-      if (Date.parse(nextSnapshot.scheduledAt) <= now.getTime())
+      if (Date.parse(nextCandidate.scheduledAt) <= now.getTime())
         throw new PublishingError(
           "VALIDATION_ERROR",
           "Choose a future publishing time.",
         );
-      assertPlacementCanBeApproved(nextSnapshot);
+      assertPlacementCanBeApproved(nextCandidate);
       const [oldHold] = await tx
         .select()
         .from(publishingReviewRetentions)
@@ -739,8 +794,20 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         tx,
         context,
         dependencies,
-        nextSnapshot,
+        nextCandidate,
       );
+      const nextSnapshot = {
+        ...nextCandidate,
+        providerOptions:
+          (await dependencies.prepareReviewOptions?.(
+            tx,
+            context,
+            nextCandidate,
+            input.duplicateRiskAcknowledgement,
+            placement.id,
+            input.tiktokDirectConsent,
+          )) ?? nextCandidate.providerOptions,
+      };
       const revision = placement.currentRevision + 1;
       const reviewDigest = snapshotDigest(nextSnapshot);
       if (placement.state === "scheduled") {
@@ -778,6 +845,12 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
             "CONFLICT",
             "Publishing changed before the new review could be saved.",
           );
+        await dependencies.releaseUnusedPost?.(
+          tx,
+          context,
+          placement.id,
+          placement.currentRevision,
+        );
         await dependencies.creative.release(tx, ownerContext(context), {
           placementId: placement.id,
           revision: placement.currentRevision,
@@ -859,6 +932,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         digest: reviewDigest,
         expiresAt: expiresAt.toISOString(),
         snapshot: nextSnapshot,
+        duplicateRiskWarning: dependencies.duplicateRiskWarning?.(nextSnapshot),
         accountLabel: account.displayName,
         state: "draft",
       };
@@ -990,6 +1064,12 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         dependencies,
         snapshot,
       );
+      await dependencies.assertReviewStillApproved?.(
+        tx,
+        context,
+        snapshot,
+        placement.id,
+      );
       await tx.insert(publishingReviews).values({
         workspaceId: context.workspaceId,
         placementId: placement.id,
@@ -1075,6 +1155,13 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         targetId: placement.id,
         metadata: { state: "scheduled" },
       });
+      await dependencies.reserveConfirmedPost?.(tx, context, {
+        jobId,
+        placementId: placement.id,
+        revision: stored.revision,
+        snapshotDigest: stored.snapshotDigest,
+        snapshot,
+      });
       return result;
     },
     cancel: (
@@ -1087,6 +1174,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         context,
         input,
         dependencies.creative.release,
+        dependencies.releaseUnusedPost,
       ),
   };
 }
@@ -1096,6 +1184,7 @@ export async function cancelSchedulingPlacement(
   context: WorkspaceContext,
   input: PlacementCancelRequest,
   release: CreativePort["release"],
+  releaseUnusedPost?: SchedulingDependencies["releaseUnusedPost"],
 ): Promise<PlacementCancelResult> {
   ensurePublishingAuditActionsRegistered();
   const digest = intentDigest("cancel", context.actor.userId, input);
@@ -1237,6 +1326,13 @@ export async function cancelSchedulingPlacement(
         "Publishing changed before cancellation completed.",
       );
   }
+  if (scheduled)
+    await releaseUnusedPost?.(
+      tx,
+      context,
+      placement.id,
+      input.expectedRevision,
+    );
   const now = await databaseNow(tx);
   await tx
     .update(publishingReviewRetentions)
