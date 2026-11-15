@@ -1,17 +1,20 @@
-import { sql } from "drizzle-orm";
+import { sql as paritySql, sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
   char,
   date,
-  foreignKey,
-  index,
   integer,
   jsonb,
+  type PgTableExtraConfigValue as ParityExtraConfig,
+  check as parityCheck,
+  foreignKey as parityForeignKey,
+  index as parityIndex,
+  primaryKey as parityPrimaryKey,
+  unique as parityUnique,
+  uniqueIndex as parityUniqueIndex,
   pgTable,
-  primaryKey,
   timestamp,
-  unique,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -28,7 +31,7 @@ const audit = () => ({
 export const performanceSources = pgTable(
   "performance_sources",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceKey: varchar("source_key", { length: 200 }).notNull(),
     provider: varchar("provider", { length: 32 }).notNull(),
@@ -47,18 +50,26 @@ export const performanceSources = pgTable(
       .notNull(),
     ...audit(),
   },
-  (table) => [
-    unique("performance_sources_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({ name: "performance_sources_pkey", columns: [t.id] }),
+    parityCheck(
+      "performance_sources_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['active'::character varying, 'unavailable'::character varying, 'disabled'::character varying, 'failed'::character varying]::text[])",
+      ),
     ),
-    unique("performance_sources_workspace_source_key_unique").on(
-      table.workspaceId,
-      table.sourceKey,
+    parityUnique("performance_sources_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
     ),
-    index("performance_sources_workspace_state_idx").on(
-      table.workspaceId,
-      table.state,
+    parityUnique("performance_sources_workspace_id_source_key_key").on(
+      t.workspaceId,
+      t.sourceKey,
+    ),
+    parityIndex("performance_sources_workspace_state_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("state"),
     ),
   ],
 );
@@ -66,7 +77,7 @@ export const performanceSources = pgTable(
 export const performanceAttributionConsent = pgTable(
   "performance_attribution_consent",
   {
-    workspaceId: uuid("workspace_id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
     enabled: boolean("enabled").default(false).notNull(),
     generation: bigint("generation", { mode: "number" }).default(0).notNull(),
     changedBy: varchar("changed_by", { length: 200 }),
@@ -75,6 +86,12 @@ export const performanceAttributionConsent = pgTable(
       .notNull(),
     ...audit(),
   },
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_attribution_consent_pkey",
+      columns: [t.workspaceId],
+    }),
+  ],
 );
 
 export const performanceConsentJobs = pgTable(
@@ -91,14 +108,27 @@ export const performanceConsentJobs = pgTable(
       .notNull(),
     ...audit(),
   },
-  (table) => [
-    primaryKey({
-      columns: [table.workspaceId, table.generation, table.jobKind],
-      name: "performance_consent_jobs_pk",
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "performance_consent_jobs_job_kind_check",
+      paritySql.raw(
+        "job_kind::text = ANY (ARRAY['erase_linkage'::character varying, 'recompute_attribution'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "performance_consent_jobs_pkey",
+      columns: [t.workspaceId, t.generation, t.jobKind],
     }),
-    index("performance_consent_jobs_pending_idx").on(
-      table.status,
-      table.nextAttemptAt,
+    parityCheck(
+      "performance_consent_jobs_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'done'::character varying, 'blocked'::character varying]::text[])",
+      ),
+    ),
+    parityIndex("performance_consent_jobs_pending_idx").using(
+      "btree",
+      paritySql.raw("status"),
+      paritySql.raw("next_attempt_at"),
     ),
   ],
 );
@@ -106,7 +136,7 @@ export const performanceConsentJobs = pgTable(
 export const performanceRetentionJobs = pgTable(
   "performance_retention_jobs",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     initiatorUserId: varchar("initiator_user_id", { length: 200 }).notNull(),
     runDate: date("run_date").notNull(),
@@ -119,15 +149,26 @@ export const performanceRetentionJobs = pgTable(
       .notNull(),
     ...audit(),
   },
-  (table) => [
-    unique("performance_retention_jobs_workspace_date_unique").on(
-      table.workspaceId,
-      table.runDate,
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_retention_jobs_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "performance_retention_jobs_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'done'::character varying, 'blocked'::character varying]::text[])",
+      ),
     ),
-    index("performance_retention_jobs_pending_idx").on(
-      table.status,
-      table.nextAttemptAt,
-      table.leaseUntil,
+    parityUnique("performance_retention_jobs_workspace_id_run_date_key").on(
+      t.workspaceId,
+      t.runDate,
+    ),
+    parityIndex("performance_retention_jobs_pending_idx").using(
+      "btree",
+      paritySql.raw("status"),
+      paritySql.raw("next_attempt_at"),
+      paritySql.raw("lease_until"),
     ),
   ],
 );
@@ -135,7 +176,7 @@ export const performanceRetentionJobs = pgTable(
 export const performanceMetricRevisions = pgTable(
   "performance_metric_revisions",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
     logicalKey: varchar("logical_key", { length: 300 }).notNull(),
@@ -165,28 +206,50 @@ export const performanceMetricRevisions = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId],
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "performance_metric_revisions_check",
+      paritySql.raw("interval_end > interval_start"),
+    ),
+    parityCheck(
+      "performance_metric_revisions_check1",
+      paritySql.raw("(amount_minor IS NULL) = (currency IS NULL)"),
+    ),
+    parityCheck(
+      "performance_metric_revisions_observation_kind_check",
+      paritySql.raw(
+        "observation_kind::text = ANY (ARRAY['interval'::character varying, 'cumulative'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "performance_metric_revisions_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "performance_metric_revisions_value_check",
+      paritySql.raw("value IS NULL OR value >= 0"),
+    ),
+    parityUnique("performance_metric_revisions_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityForeignKey({
+      name: "performance_metric_revisions_workspace_id_source_id_fkey",
+      columns: [t.workspaceId, t.sourceId],
       foreignColumns: [performanceSources.workspaceId, performanceSources.id],
-      name: "performance_metric_revisions_workspace_source_fk",
-    }).onDelete("cascade"),
-    unique("performance_metric_revisions_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
-    ),
-    unique("performance_metric_revisions_logical_revision_unique").on(
-      table.workspaceId,
-      table.sourceId,
-      table.logicalKey,
-      table.revisionKey,
-    ),
-    index("performance_metric_revisions_query_idx").on(
-      table.workspaceId,
-      table.sourceId,
-      table.metric,
-      table.intervalStart,
-      table.intervalEnd,
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityUnique(
+      "performance_metric_revisions_workspace_id_source_id_logical_key",
+    ).on(t.workspaceId, t.sourceId, t.logicalKey, t.revisionKey),
+    parityIndex("performance_metric_revisions_query_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("source_id"),
+      paritySql.raw("metric"),
+      paritySql.raw("interval_start"),
+      paritySql.raw("interval_end"),
     ),
   ],
 );
@@ -203,31 +266,35 @@ export const performanceMetricHeads = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    primaryKey({
-      columns: [table.workspaceId, table.sourceId, table.logicalKey],
-      name: "performance_metric_heads_pk",
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_metric_heads_pkey",
+      columns: [t.workspaceId, t.sourceId, t.logicalKey],
     }),
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId],
-      foreignColumns: [performanceSources.workspaceId, performanceSources.id],
-      name: "performance_metric_heads_source_fk",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.workspaceId, table.revisionId],
+    parityForeignKey({
+      name: "performance_metric_heads_workspace_id_revision_id_fkey",
+      columns: [t.workspaceId, t.revisionId],
       foreignColumns: [
         performanceMetricRevisions.workspaceId,
         performanceMetricRevisions.id,
       ],
-      name: "performance_metric_heads_revision_fk",
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "performance_metric_heads_workspace_id_source_id_fkey",
+      columns: [t.workspaceId, t.sourceId],
+      foreignColumns: [performanceSources.workspaceId, performanceSources.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
   ],
 );
 
 export const performanceCoverageSegments = pgTable(
   "performance_coverage_segments",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
     metric: varchar("metric", { length: 80 }).notNull(),
@@ -245,23 +312,34 @@ export const performanceCoverageSegments = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId],
-      foreignColumns: [performanceSources.workspaceId, performanceSources.id],
-      name: "performance_coverage_source_fk",
-    }).onDelete("cascade"),
-    unique("performance_coverage_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "performance_coverage_segments_check",
+      paritySql.raw("interval_end > interval_start"),
     ),
-    index("performance_coverage_query_idx").on(
-      table.workspaceId,
-      table.sourceId,
-      table.metric,
-      table.intervalStart,
-      table.intervalEnd,
-      table.verifiedAt,
+    parityPrimaryKey({
+      name: "performance_coverage_segments_pkey",
+      columns: [t.id],
+    }),
+    parityUnique("performance_coverage_segments_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityForeignKey({
+      name: "performance_coverage_segments_workspace_id_source_id_fkey",
+      columns: [t.workspaceId, t.sourceId],
+      foreignColumns: [performanceSources.workspaceId, performanceSources.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityIndex("performance_coverage_query_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("source_id"),
+      paritySql.raw("metric"),
+      paritySql.raw("interval_start"),
+      paritySql.raw("interval_end"),
+      paritySql.raw("verified_at"),
     ),
   ],
 );
@@ -269,7 +347,7 @@ export const performanceCoverageSegments = pgTable(
 export const performanceSyncRuns = pgTable(
   "performance_sync_runs",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
     requestKey: varchar("request_key", { length: 200 }).notNull(),
@@ -288,26 +366,51 @@ export const performanceSyncRuns = pgTable(
     sanitizedError: varchar("sanitized_error", { length: 80 }),
     ...audit(),
   },
-  (table) => [
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId],
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "performance_sync_runs_check",
+      paritySql.raw("range_end > range_start"),
+    ),
+    parityPrimaryKey({ name: "performance_sync_runs_pkey", columns: [t.id] }),
+    parityCheck(
+      "performance_sync_runs_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'succeeded'::character varying, 'partial'::character varying, 'failed'::character varying, 'unavailable'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("performance_sync_runs_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityForeignKey({
+      name: "performance_sync_runs_workspace_id_source_id_fkey",
+      columns: [t.workspaceId, t.sourceId],
       foreignColumns: [performanceSources.workspaceId, performanceSources.id],
-      name: "performance_sync_source_fk",
-    }).onDelete("cascade"),
-    unique("performance_sync_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
-    ),
-    unique("performance_sync_source_request_unique").on(
-      table.workspaceId,
-      table.sourceId,
-      table.requestKey,
-    ),
-    index("performance_sync_pending_idx").on(
-      table.workspaceId,
-      table.status,
-      table.nextAttemptAt,
-      table.leaseUntil,
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityUnique(
+      "performance_sync_runs_workspace_id_source_id_request_key_key",
+    ).on(t.workspaceId, t.sourceId, t.requestKey),
+    parityUniqueIndex("performance_sync_active_range_unique")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("source_id"),
+        paritySql.raw("range_start"),
+        paritySql.raw("range_end"),
+      )
+      .where(
+        paritySql.raw(
+          "status::text = ANY (ARRAY['queued'::character varying, 'running'::character varying]::text[])",
+        ),
+      ),
+    parityIndex("performance_sync_pending_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("status"),
+      paritySql.raw("next_attempt_at"),
+      paritySql.raw("lease_until"),
     ),
   ],
 );
@@ -334,43 +437,44 @@ export const performanceSyncCoverageStaging = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    primaryKey({
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_sync_coverage_staging_pkey",
       columns: [
-        table.workspaceId,
-        table.runId,
-        table.sourceId,
-        table.metric,
-        table.definitionVersion,
-        table.dimensionsHash,
-        table.intervalStart,
-        table.intervalEnd,
+        t.workspaceId,
+        t.runId,
+        t.sourceId,
+        t.metric,
+        t.definitionVersion,
+        t.dimensionsHash,
+        t.intervalStart,
+        t.intervalEnd,
       ],
-      name: "performance_sync_coverage_staging_pk",
     }),
-    foreignKey({
-      columns: [table.workspaceId, table.runId],
+    parityForeignKey({
+      name: "performance_sync_coverage_staging_workspace_id_run_id_fkey",
+      columns: [t.workspaceId, t.runId],
       foreignColumns: [performanceSyncRuns.workspaceId, performanceSyncRuns.id],
-      name: "performance_sync_coverage_staging_run_fk",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "performance_sync_coverage_staging_workspace_id_source_id_fkey",
+      columns: [t.workspaceId, t.sourceId],
       foreignColumns: [performanceSources.workspaceId, performanceSources.id],
-      name: "performance_sync_coverage_staging_source_fk",
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
   ],
 );
 
 export const performanceConversionRevisions = pgTable(
   "performance_conversion_revisions",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
     sourceEventId: varchar("source_event_id", { length: 200 }).notNull(),
-    conversionSourceEventId: varchar("conversion_source_event_id", {
-      length: 200,
-    }).notNull(),
     revision: bigint("revision", { mode: "number" }).notNull(),
     payloadHash: char("payload_hash", { length: 64 }).notNull(),
     conversionType: varchar("conversion_type", { length: 16 }).notNull(),
@@ -383,26 +487,40 @@ export const performanceConversionRevisions = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId],
+  (t): ParityExtraConfig[] => [
+    parityUnique(
+      "performance_conversion_revisi_workspace_id_source_id_source_key",
+    ).on(t.workspaceId, t.sourceId, t.sourceEventId, t.revision),
+    parityCheck(
+      "performance_conversion_revisions_check",
+      paritySql.raw("(amount_minor IS NULL) = (currency IS NULL)"),
+    ),
+    parityCheck(
+      "performance_conversion_revisions_conversion_type_check",
+      paritySql.raw(
+        "conversion_type::text = ANY (ARRAY['signup'::character varying, 'purchase'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "performance_conversion_revisions_pkey",
+      columns: [t.id],
+    }),
+    parityUnique("performance_conversion_revisions_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityForeignKey({
+      name: "performance_conversion_revisions_workspace_id_source_id_fkey",
+      columns: [t.workspaceId, t.sourceId],
       foreignColumns: [performanceSources.workspaceId, performanceSources.id],
-      name: "performance_conversion_revisions_source_fk",
-    }).onDelete("cascade"),
-    unique("performance_conversion_revisions_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
-    ),
-    unique("performance_conversion_revision_unique").on(
-      table.workspaceId,
-      table.sourceId,
-      table.sourceEventId,
-      table.revision,
-    ),
-    index("performance_conversion_time_idx").on(
-      table.workspaceId,
-      table.occurredAt,
-      table.sourceId,
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityIndex("performance_conversion_time_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("occurred_at"),
+      paritySql.raw("source_id"),
     ),
   ],
 );
@@ -419,31 +537,35 @@ export const performanceConversionHeads = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    primaryKey({
-      columns: [table.workspaceId, table.sourceId, table.sourceEventId],
-      name: "performance_conversion_heads_pk",
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_conversion_heads_pkey",
+      columns: [t.workspaceId, t.sourceId, t.sourceEventId],
     }),
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId],
-      foreignColumns: [performanceSources.workspaceId, performanceSources.id],
-      name: "performance_conversion_heads_source_fk",
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.workspaceId, table.revisionId],
+    parityForeignKey({
+      name: "performance_conversion_heads_workspace_id_revision_id_fkey",
+      columns: [t.workspaceId, t.revisionId],
       foreignColumns: [
         performanceConversionRevisions.workspaceId,
         performanceConversionRevisions.id,
       ],
-      name: "performance_conversion_heads_revision_fk",
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "performance_conversion_heads_workspace_id_source_id_fkey",
+      columns: [t.workspaceId, t.sourceId],
+      foreignColumns: [performanceSources.workspaceId, performanceSources.id],
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
   ],
 );
 
 export const performanceConversionAdjustments = pgTable(
   "performance_conversion_adjustments",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
     sourceEventId: varchar("source_event_id", { length: 200 }).notNull(),
@@ -460,38 +582,45 @@ export const performanceConversionAdjustments = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    unique("performance_conversion_adjustments_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
-    ),
-    unique("performance_conversion_adjustment_revision_unique").on(
-      table.workspaceId,
-      table.sourceId,
-      table.sourceEventId,
-      table.revision,
-    ),
-    foreignKey({
-      columns: [
-        table.workspaceId,
-        table.sourceId,
-        table.conversionSourceEventId,
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "performance_conversion_adjust_workspace_id_conversion_revi_fkey",
+      columns: [t.workspaceId, t.conversionRevisionId],
+      foreignColumns: [
+        performanceConversionRevisions.workspaceId,
+        performanceConversionRevisions.id,
       ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "performance_conversion_adjust_workspace_id_source_id_conve_fkey",
+      columns: [t.workspaceId, t.sourceId, t.conversionSourceEventId],
       foreignColumns: [
         performanceConversionHeads.workspaceId,
         performanceConversionHeads.sourceId,
         performanceConversionHeads.sourceEventId,
       ],
-      name: "performance_conversion_adjustment_head_fk",
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique(
+      "performance_conversion_adjust_workspace_id_source_id_source_key",
+    ).on(t.workspaceId, t.sourceId, t.sourceEventId, t.revision),
+    parityPrimaryKey({
+      name: "performance_conversion_adjustments_pkey",
+      columns: [t.id],
     }),
-    foreignKey({
-      columns: [table.workspaceId, table.conversionRevisionId],
-      foreignColumns: [
-        performanceConversionRevisions.workspaceId,
-        performanceConversionRevisions.id,
-      ],
-      name: "performance_conversion_adjustment_revision_fk",
-    }),
+    parityCheck(
+      "performance_conversion_adjustments_reason_check",
+      paritySql.raw(
+        "reason::text = ANY (ARRAY['refund'::character varying, 'correction'::character varying, 'chargeback'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("performance_conversion_adjustments_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
   ],
 );
 
@@ -509,10 +638,10 @@ export const performanceTokenHistoryEpochs = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    primaryKey({
-      columns: [table.workspaceId, table.namespaceId, table.tokenHash],
-      name: "performance_token_history_epochs_pk",
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_token_history_epochs_pkey",
+      columns: [t.workspaceId, t.namespaceId, t.tokenHash],
     }),
   ],
 );
@@ -520,7 +649,7 @@ export const performanceTokenHistoryEpochs = pgTable(
 export const performanceTouchpoints = pgTable(
   "performance_touchpoints",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
     sourceEventId: varchar("source_event_id", { length: 200 }).notNull(),
@@ -538,27 +667,29 @@ export const performanceTouchpoints = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId],
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({ name: "performance_touchpoints_pkey", columns: [t.id] }),
+    parityUnique("performance_touchpoints_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityForeignKey({
+      name: "performance_touchpoints_workspace_id_source_id_fkey",
+      columns: [t.workspaceId, t.sourceId],
       foreignColumns: [performanceSources.workspaceId, performanceSources.id],
-      name: "performance_touchpoints_source_fk",
-    }).onDelete("cascade"),
-    unique("performance_touchpoints_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
-    ),
-    unique("performance_touchpoints_source_event_unique").on(
-      table.workspaceId,
-      table.sourceId,
-      table.sourceEventId,
-    ),
-    index("performance_touchpoint_lookup_idx").on(
-      table.workspaceId,
-      table.namespaceId,
-      table.tokenHash,
-      table.clickedAt,
-      table.id,
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityUnique(
+      "performance_touchpoints_workspace_id_source_id_source_event_key",
+    ).on(t.workspaceId, t.sourceId, t.sourceEventId),
+    parityIndex("performance_touchpoint_lookup_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("namespace_id"),
+      paritySql.raw("token_hash"),
+      paritySql.raw("clicked_at DESC"),
+      paritySql.raw("id"),
     ),
   ],
 );
@@ -581,33 +712,35 @@ export const performanceHistoryCoverage = pgTable(
     verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull(),
     epoch: bigint("epoch", { mode: "number" }).notNull(),
   },
-  (table) => [
-    primaryKey({
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_history_coverage_pkey",
       columns: [
-        table.workspaceId,
-        table.namespaceId,
-        table.tokenHash,
-        table.intervalStart,
-        table.intervalEnd,
+        t.workspaceId,
+        t.namespaceId,
+        t.tokenHash,
+        t.intervalStart,
+        t.intervalEnd,
       ],
-      name: "performance_history_coverage_pk",
     }),
-    foreignKey({
-      columns: [table.workspaceId, table.namespaceId, table.tokenHash],
+    parityForeignKey({
+      name: "performance_history_coverage_workspace_id_namespace_id_tok_fkey",
+      columns: [t.workspaceId, t.namespaceId, t.tokenHash],
       foreignColumns: [
         performanceTokenHistoryEpochs.workspaceId,
         performanceTokenHistoryEpochs.namespaceId,
         performanceTokenHistoryEpochs.tokenHash,
       ],
-      name: "performance_history_coverage_epoch_fk",
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
 export const performanceAttributionResults = pgTable(
   "performance_attribution_results",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     sourceId: uuid("source_id").notNull(),
     sourceEventId: varchar("source_event_id", { length: 200 }).notNull(),
@@ -630,42 +763,55 @@ export const performanceAttributionResults = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId, table.sourceEventId],
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "performance_attribution_resul_workspace_id_conversion_revi_fkey",
+      columns: [t.workspaceId, t.conversionRevisionId],
+      foreignColumns: [
+        performanceConversionRevisions.workspaceId,
+        performanceConversionRevisions.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "performance_attribution_resul_workspace_id_source_id_sourc_fkey",
+      columns: [t.workspaceId, t.sourceId, t.sourceEventId],
       foreignColumns: [
         performanceConversionHeads.workspaceId,
         performanceConversionHeads.sourceId,
         performanceConversionHeads.sourceEventId,
       ],
-      name: "performance_attribution_conversion_fk",
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique(
+      "performance_attribution_resul_workspace_id_source_id_source_key",
+    ).on(t.workspaceId, t.sourceId, t.sourceEventId, t.calculationVersion),
+    parityPrimaryKey({
+      name: "performance_attribution_results_pkey",
+      columns: [t.id],
     }),
-    foreignKey({
-      columns: [table.workspaceId, table.conversionRevisionId],
-      foreignColumns: [
-        performanceConversionRevisions.workspaceId,
-        performanceConversionRevisions.id,
-      ],
-      name: "performance_attribution_revision_fk",
-    }),
-    foreignKey({
-      columns: [table.workspaceId, table.touchpointId],
+    parityCheck(
+      "performance_attribution_results_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['attributed'::character varying, 'unattributed'::character varying, 'unknown_history'::character varying, 'disabled'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("performance_attribution_results_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityForeignKey({
+      name: "performance_attribution_results_workspace_id_touchpoint_id_fkey",
+      columns: [t.workspaceId, t.touchpointId],
       foreignColumns: [
         performanceTouchpoints.workspaceId,
         performanceTouchpoints.id,
       ],
-      name: "performance_attribution_touchpoint_fk",
-    }),
-    unique("performance_attribution_results_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
-    ),
-    unique("performance_attribution_calculation_unique").on(
-      table.workspaceId,
-      table.sourceId,
-      table.sourceEventId,
-      table.calculationVersion,
-    ),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
@@ -683,35 +829,39 @@ export const performanceAttributionHeads = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    primaryKey({
-      columns: [table.workspaceId, table.sourceId, table.sourceEventId],
-      name: "performance_attribution_heads_pk",
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_attribution_heads_pkey",
+      columns: [t.workspaceId, t.sourceId, t.sourceEventId],
     }),
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId, table.sourceEventId],
+    parityForeignKey({
+      name: "performance_attribution_heads_workspace_id_result_id_fkey",
+      columns: [t.workspaceId, t.resultId],
+      foreignColumns: [
+        performanceAttributionResults.workspaceId,
+        performanceAttributionResults.id,
+      ],
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "performance_attribution_heads_workspace_id_source_id_sourc_fkey",
+      columns: [t.workspaceId, t.sourceId, t.sourceEventId],
       foreignColumns: [
         performanceConversionHeads.workspaceId,
         performanceConversionHeads.sourceId,
         performanceConversionHeads.sourceEventId,
       ],
-      name: "performance_attribution_heads_conversion_fk",
-    }),
-    foreignKey({
-      columns: [table.workspaceId, table.resultId],
-      foreignColumns: [
-        performanceAttributionResults.workspaceId,
-        performanceAttributionResults.id,
-      ],
-      name: "performance_attribution_heads_result_fk",
-    }),
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
   ],
 );
 
 export const performanceAttributionJobs = pgTable(
   "performance_attribution_jobs",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     initiatorUserId: varchar("initiator_user_id", { length: 200 }).notNull(),
     namespaceId: uuid("namespace_id"),
@@ -726,25 +876,36 @@ export const performanceAttributionJobs = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    unique("performance_attribution_jobs_event_unique").on(
-      table.workspaceId,
-      table.sourceId,
-      table.sourceEventId,
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_attribution_jobs_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "performance_attribution_jobs_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'done'::character varying, 'blocked'::character varying]::text[])",
+      ),
     ),
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId, table.sourceEventId],
+    parityUnique(
+      "performance_attribution_jobs_workspace_id_source_id_source__key",
+    ).on(t.workspaceId, t.sourceId, t.sourceEventId),
+    parityForeignKey({
+      name: "performance_attribution_jobs_workspace_id_source_id_source_fkey",
+      columns: [t.workspaceId, t.sourceId, t.sourceEventId],
       foreignColumns: [
         performanceConversionHeads.workspaceId,
         performanceConversionHeads.sourceId,
         performanceConversionHeads.sourceEventId,
       ],
-      name: "performance_attribution_jobs_conversion_fk",
-    }),
-    index("performance_attribution_jobs_pending_idx").on(
-      table.workspaceId,
-      table.state,
-      table.nextAttemptAt,
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityIndex("performance_attribution_jobs_pending_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("state"),
+      paritySql.raw("next_attempt_at"),
     ),
   ],
 );
@@ -752,7 +913,7 @@ export const performanceAttributionJobs = pgTable(
 export const performanceLearnings = pgTable(
   "performance_learnings",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     canonicalQuery: jsonb("canonical_query").notNull(),
     policyVersion: varchar("policy_version", { length: 40 }).notNull(),
@@ -772,15 +933,31 @@ export const performanceLearnings = pgTable(
       .notNull(),
     ...audit(),
   },
-  (table) => [
-    unique("performance_learnings_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "performance_learnings_denominator_check",
+      paritySql.raw("denominator IS NULL OR denominator >= 0"),
     ),
-    index("performance_learnings_recent_idx").on(
-      table.workspaceId,
-      table.computedAt,
-      table.status,
+    parityCheck(
+      "performance_learnings_numerator_check",
+      paritySql.raw("numerator IS NULL OR numerator >= 0"),
+    ),
+    parityPrimaryKey({ name: "performance_learnings_pkey", columns: [t.id] }),
+    parityCheck(
+      "performance_learnings_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['ready'::character varying, 'insufficient'::character varying, 'stale'::character varying]::text[])",
+      ),
+    ),
+    parityUnique("performance_learnings_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityIndex("performance_learnings_recent_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("computed_at DESC"),
+      paritySql.raw("status"),
     ),
   ],
 );
@@ -788,7 +965,7 @@ export const performanceLearnings = pgTable(
 export const performanceDecisions = pgTable(
   "performance_decisions",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     learningId: uuid("learning_id").notNull(),
     state: varchar("state", { length: 16 }).default("proposed").notNull(),
@@ -796,23 +973,33 @@ export const performanceDecisions = pgTable(
     actorId: varchar("actor_id", { length: 200 }).notNull(),
     ...audit(),
   },
-  (table) => [
-    unique("performance_decisions_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({ name: "performance_decisions_pkey", columns: [t.id] }),
+    parityCheck(
+      "performance_decisions_state_check",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['proposed'::character varying, 'accepted'::character varying, 'dismissed'::character varying, 'handed_off'::character varying, 'blocked'::character varying]::text[])",
+      ),
     ),
-    foreignKey({
-      columns: [table.workspaceId, table.learningId],
+    parityUnique("performance_decisions_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityForeignKey({
+      name: "performance_decisions_workspace_id_learning_id_fkey",
+      columns: [t.workspaceId, t.learningId],
       foreignColumns: [
         performanceLearnings.workspaceId,
         performanceLearnings.id,
       ],
-      name: "performance_decisions_learning_fk",
-    }),
-    index("performance_decisions_recent_idx").on(
-      table.workspaceId,
-      table.updatedAt,
-      table.state,
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityIndex("performance_decisions_recent_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("updated_at DESC"),
+      paritySql.raw("state"),
     ),
   ],
 );
@@ -820,7 +1007,7 @@ export const performanceDecisions = pgTable(
 export const performanceHandoffOutbox = pgTable(
   "performance_handoff_outbox",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id").defaultRandom().notNull(),
     workspaceId: uuid("workspace_id").notNull(),
     decisionId: uuid("decision_id").notNull(),
     requestKey: varchar("request_key", { length: 200 }).notNull(),
@@ -836,31 +1023,44 @@ export const performanceHandoffOutbox = pgTable(
     sanitizedError: varchar("sanitized_error", { length: 80 }),
     ...audit(),
   },
-  (table) => [
-    unique("performance_handoff_workspace_id_id_unique").on(
-      table.workspaceId,
-      table.id,
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_handoff_outbox_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "performance_handoff_outbox_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'acknowledged'::character varying, 'blocked'::character varying]::text[])",
+      ),
     ),
-    unique("performance_handoff_request_unique").on(
-      table.workspaceId,
-      table.requestKey,
-    ),
-    unique("performance_handoff_decision_unique").on(
-      table.workspaceId,
-      table.decisionId,
-    ),
-    foreignKey({
-      columns: [table.workspaceId, table.decisionId],
+    parityForeignKey({
+      name: "performance_handoff_outbox_workspace_id_decision_id_fkey",
+      columns: [t.workspaceId, t.decisionId],
       foreignColumns: [
         performanceDecisions.workspaceId,
         performanceDecisions.id,
       ],
-      name: "performance_handoff_decision_fk",
-    }),
-    index("performance_handoff_pending_idx").on(
-      table.workspaceId,
-      table.status,
-      table.leaseUntil,
+    })
+      .onDelete("no action")
+      .onUpdate("no action"),
+    parityUnique("performance_handoff_outbox_workspace_id_decision_id_key").on(
+      t.workspaceId,
+      t.decisionId,
+    ),
+    parityUnique("performance_handoff_outbox_workspace_id_id_key").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityUnique("performance_handoff_outbox_workspace_id_request_key_key").on(
+      t.workspaceId,
+      t.requestKey,
+    ),
+    parityIndex("performance_handoff_pending_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("status"),
+      paritySql.raw("lease_until"),
     ),
   ],
 );
@@ -878,16 +1078,17 @@ export const performanceRequestKeys = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     ...audit(),
   },
-  (table) => [
-    primaryKey({
-      columns: [
-        table.workspaceId,
-        table.actorId,
-        table.operation,
-        table.idempotencyKey,
-      ],
-      name: "performance_request_keys_pk",
+  (t): ParityExtraConfig[] => [
+    parityPrimaryKey({
+      name: "performance_request_keys_pkey",
+      columns: [t.workspaceId, t.actorId, t.operation, t.idempotencyKey],
     }),
+    parityCheck(
+      "performance_request_keys_status_check",
+      paritySql.raw(
+        "status::text = ANY (ARRAY['pending'::character varying, 'committed'::character varying, 'failed'::character varying]::text[])",
+      ),
+    ),
   ],
 );
 
@@ -904,19 +1105,28 @@ export const performanceSourceImportNonces = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [
-    primaryKey({
-      columns: [table.workspaceId, table.sourceId, table.nonce],
-      name: "performance_source_import_nonces_pk",
+  (t): ParityExtraConfig[] => [
+    parityCheck(
+      "performance_source_import_nonces_operation_check",
+      paritySql.raw(
+        "operation::text = ANY (ARRAY['conversions'::character varying, 'touchpoints'::character varying, 'adjustments'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "performance_source_import_nonces_pkey",
+      columns: [t.workspaceId, t.sourceId, t.nonce],
     }),
-    foreignKey({
-      columns: [table.workspaceId, table.sourceId],
+    parityForeignKey({
+      name: "performance_source_import_nonces_workspace_id_source_id_fkey",
+      columns: [t.workspaceId, t.sourceId],
       foreignColumns: [performanceSources.workspaceId, performanceSources.id],
-      name: "performance_source_import_nonces_source_fk",
-    }).onDelete("cascade"),
-    index("performance_source_import_nonces_created_idx").on(
-      table.workspaceId,
-      table.createdAt,
+    })
+      .onDelete("cascade")
+      .onUpdate("no action"),
+    parityIndex("performance_source_import_nonces_created_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("created_at"),
     ),
   ],
 );
