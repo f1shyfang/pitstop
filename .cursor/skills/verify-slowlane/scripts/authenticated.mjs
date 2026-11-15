@@ -5,6 +5,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createFixtureOrganization } from "./clerk-fixture-organization.mjs";
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -202,12 +203,14 @@ try {
   });
   owned.userId = user.id;
   await persist();
-  const organization = await clerk.organizations.createOrganization({
+  const organization = await createFixtureOrganization(clerk, {
     name: `Verification ${runId}`,
     createdBy: user.id,
   });
-  owned.organizationId = organization.id;
-  await persist();
+  if (organization) {
+    owned.organizationId = organization.id;
+    await persist();
+  }
   browser = await chromium.launch({
     headless: true,
     executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
@@ -242,7 +245,11 @@ try {
       async () =>
         !new URL(page.url()).pathname.startsWith("/sign-in") ||
         (await otp.isVisible()) ||
-        (await page.getByText(organization.name, { exact: true }).isVisible()),
+        (organization &&
+          (await page
+            .getByText(organization.name, { exact: true })
+            .isVisible())),
+      { timeout: 45_000 },
     )
     .toBeTruthy();
   if (await otp.isVisible()) {
@@ -260,10 +267,14 @@ try {
     .poll(
       async () =>
         !new URL(page.url()).pathname.startsWith("/sign-in") ||
-        (await page.getByText(organization.name, { exact: true }).isVisible()),
+        (organization &&
+          (await page
+            .getByText(organization.name, { exact: true })
+            .isVisible())),
+      { timeout: 45_000 },
     )
     .toBeTruthy();
-  if (new URL(page.url()).pathname.startsWith("/sign-in"))
+  if (organization && new URL(page.url()).pathname.startsWith("/sign-in"))
     await page.getByText(organization.name, { exact: true }).click();
   await page.waitForURL((u) => !u.pathname.startsWith("/sign-in"));
   await page.goto(`${state.url}/home`);
@@ -954,7 +965,7 @@ try {
     actions,
     externalBoundaries: {
       clerk:
-        "real development instance; disposable fixture user and organization",
+        "real development instance; disposable fixture user; organization only when enabled",
       openai: state.live_relay ? "existing authorized key" : "omitted",
       producers: producer
         ? "synthetic external account/Billing/ready-video baseline; see producer-fixtures.json"
