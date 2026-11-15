@@ -3761,7 +3761,7 @@ export async function grantPilotWorkspaceInTransaction(
         knownHeldLowerBound: snapshot.knownHeldLowerBound,
         unavailableReason: snapshot.reason,
         version: sql`${billingPilotUsage.version} + 1`,
-        updatedAt: cutoverAt,
+        updatedAt: sql`now()`,
       })
       .where(
         and(
