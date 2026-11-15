@@ -1,0 +1,102 @@
+{
+  "scope": "Bounded native repository/vault and historical research fixture checks; not authenticated Clerk or live OAuth/Advertising acceptance",
+  "source": {
+    "headBeforeCommit": "7238b4b79a4336a4fecc40b6b26b8e4271ac7dba",
+    "workingTreeFilesSha256": {
+      "apps/web/drizzle/0000_create_users.sql": "f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f",
+      "apps/web/drizzle/0001_sudden_salo.sql": "7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070",
+      "apps/web/drizzle/0002_identity_foundation.sql": "cb52a50fb912b3a27bdbafbb2c1a2e7ff3438acbf251e9297be91228006e7b7e",
+      "apps/web/drizzle/0002_wakeful_mongu.sql": "69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926",
+      "apps/web/drizzle/0003_brand.sql": "0e52dd190976ce63e101268000c44d3a55d92d1a5032f973935028eae57399ea",
+      "apps/web/drizzle/0003_identity_foundation.sql": "d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13",
+      "apps/web/drizzle/0004_identity_dataset_bridge.sql": "60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1",
+      "apps/web/drizzle/0004_intelligence.sql": "8eef9802585a35181994212b443d8600dab73682e273193461eb6e5aafddf87b",
+      "apps/web/drizzle/0005_chat_history.sql": "91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f",
+      "apps/web/drizzle/0005_planning.sql": "82dafd3a773dd14958eb24aae26a77ea2d84d2995b9533884d4b61e42fbb3330",
+      "apps/web/drizzle/0006_creative.sql": "562c2567c80495fbc30f1d9efdc524bcb0c11c191b8f2b45ce6e6516a4fbb749",
+      "apps/web/drizzle/0006_recovery_domains.sql": "94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815",
+      "apps/web/drizzle/0007_publishing.sql": "563edd02a52003ee51b11684d19d4467d041a9268564fe73775cd111744d06ef",
+      "apps/web/drizzle/0008_advertising.sql": "2322a57c46b5374630af7df3dab9190f1961581b0b65436180e479e69d9114f4",
+      "apps/web/drizzle/0009_performance.sql": "fd28627e0d25685eb0539aacbb710c74dc213c17c4e39ebf3ce3530bce0b68b3",
+      "apps/web/drizzle/0010_billing.sql": "a52acf0071196059101dbe33790f8f296f9aca9677fa8bd0148226b66bbe01ce",
+      "apps/web/drizzle/0011_provisioning.sql": "6a0656d3a7eb66df3e1650cc1e4d7875947b2d3beff4c78cdb9943f0027428fe",
+      "apps/web/drizzle/0012_billing_resource_allocation_workspace_id_unique.sql": "643fe98ad043ce2f27265403e0fc2e4dfbf09426b5f6fb7a668f5faa779a48de",
+      "apps/web/drizzle/0013_brand_demo_refresh_admission.sql": "5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825",
+      "apps/web/drizzle/0014_billing_pilot_storage_enrollment.sql": "e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04",
+      "apps/web/drizzle/0015_publishing_scheduling.sql": "8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441",
+      "apps/web/drizzle/0016_publishing_review_authors.sql": "be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d",
+      "apps/web/drizzle/0017_relay_spending.sql": "bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00",
+      "apps/web/drizzle/0018_relay_pricing_validation.sql": "c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6",
+      "apps/web/drizzle/0019_generated_output_capacity.sql": "2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb",
+      "apps/web/drizzle/0020_generated_output_terminal.sql": "c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f",
+      "apps/web/drizzle/0021_pilot_competitor_archive_lineage.sql": "026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991",
+      "apps/web/drizzle/0022_pilot_competitor_recovery.sql": "2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009",
+      "apps/web/drizzle/0023_pilot_research_protocol.sql": "9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf",
+      "apps/web/drizzle/meta/_journal.json": "f56b5e35df121384a0aea28829bf663894ee9134778397b23a1b9c9d9752ff3f",
+      "apps/web/src/lib/auth/actor.ts": "34e81aa0e0af7cdc1250e8ca984dcc5f20a76e00c10c4886c637ed9a8b3286a6",
+      "apps/web/src/lib/auth/workspace.ts": "6820bf0c6634e6f56f8c202a71a9114f2f490394f36a2c16e4a40b9d55863771",
+      "apps/web/src/modules/advertising/infrastructure/operations-native.test.ts": "be1c05efb9619e7a14048e03b48524a2e3b044fb3d994b9e93896fff535f5fee",
+      "apps/web/src/modules/advertising/infrastructure/operations-repository.ts": "1e95ebc4babf9851ccd01b6fe9b15254b311576ef1d0b201f9581d94e28b2fae",
+      "apps/web/src/modules/advertising/infrastructure/schema.ts": "2a3144cd55634d3079a85119589cbca43b17add5ba74bbda07a1ab22bc04fbde",
+      "apps/web/src/modules/billing/infrastructure/pilot-schema.ts": "1522f981077a93002fea3709a20705f6ce58ad79b4fa18f3cb0f031a51aa045e",
+      "apps/web/src/modules/billing/infrastructure/schema.ts": "8bb8c8453b4182d98134276b01451bb4d5c74c68596deadaafdc6d790a754a07",
+      "apps/web/src/modules/brand/infrastructure/media-schema.ts": "87d6ac72c39966a3e13c7170226647381595f1e4a40772e1e7d6108393c6b6e0",
+      "apps/web/src/modules/brand/infrastructure/schema.ts": "c0836efb7d65f3896f789faaacbb338608d8f6e02274a500eb66fbbe9af602ee",
+      "apps/web/src/modules/creative/infrastructure/schema.ts": "b5a3a9864509f6dfbbbc5e946b57925aeed19eb35e529866c33c24dc9fd0a332",
+      "apps/web/src/modules/identity/infrastructure/dataset-bindings-schema.ts": "9769dae3980aaa401dba4410c2fe4610ed6a5fe77481433cd06cf5545bb62504",
+      "apps/web/src/modules/identity/infrastructure/schema.ts": "10a9bab70ef24b461a9725fc9d6863e20a9c02c2867d371b6c92ea0109288d72",
+      "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts": "831553146d6d2712eee69cca09b1b58be62e725e3afa84370481f5bf10739999",
+      "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts": "2174305c57af7ad0487fdb0432146fbdf72f3280ca9e26aa9a3610bcc4ca8649",
+      "apps/web/src/modules/intelligence/infrastructure/pilot-research-schema.ts": "1e848ab19de9df7e77e877d486c288451fbfa0bb3e684e8078e3d1467f7744c6",
+      "apps/web/src/modules/intelligence/infrastructure/schema.ts": "3825e210f9c8de44e6e84a7bc4cd26b0202b5fab8174decf28a77f630b41f797",
+      "apps/web/src/modules/performance/infrastructure/schema.ts": "d319a7e54bc18e592caade0a98d329a42e2635f60157bd7a92fae5f3e1463b34",
+      "apps/web/src/modules/planning/infrastructure/schema.ts": "6b4b18495a6545bded43e02c2eb629058b57e1d7debf8403ffee223a34304da7",
+      "apps/web/src/modules/provisioning/infrastructure/schema.ts": "5ab3d2d51340daccda4162e42e10db2e6e857b4e31deae0236ecb18b004af743",
+      "apps/web/src/modules/publishing/infrastructure/advertising-credential-reference.postgres.integration.test.ts": "0328be41f522e414120b8c1453ac43312bcafa461c389ba599beaae2672e9b63",
+      "apps/web/src/modules/publishing/infrastructure/advertising-credential-reference.ts": "9cc64b267acc00710c32deff6e02cb98152b3d498ac17e369718e440e025c2ed",
+      "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "cb2b044c069e9a9f516181f62f8de3230185751378c90bb4b5cc72bdb37253e9",
+      "apps/web/src/modules/publishing/infrastructure/schema.ts": "7c61ffe5ef03a4cce028b8441d111c2e829aeac297e851de21927a3cc846dddb",
+      "apps/web/src/modules/publishing/infrastructure/secrets.ts": "f53c8d9cfb40100f7b270c872a8f81c3cc3c2c9d21b0e2672151e99cf28af811",
+      "apps/web/src/modules/users/infrastructure/schema.ts": "07f3edb779e90159a77a95157a19b155a358542eef238b49fead346765427331",
+      "apps/web/src/test/native-database-allocation.ts": "6c23550309ff9f434df20f45d437a5812114d042181087743d489757d86ae8d2",
+      "pnpm-lock.yaml": "5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e"
+    }
+  },
+  "environment": {
+    "node": "24.22.1",
+    "pnpm": "12.14.0",
+    "postgres": "17.12",
+    "pgvector": "0.8.7",
+    "allocationManifest": "/tmp/slowlane-evidence-20261115/owned-allocations.json",
+    "database": "test_backend_connections_20261115",
+    "host": "127.0.0.1",
+    "port": 55491
+  },
+  "verification": [
+    {
+      "cases": 5,
+      "files": 2,
+      "skips": 0,
+      "log": "distribution-canonical-native-final.log",
+      "command": "NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=/tmp/slowlane-evidence-20261115/owned-allocations.json PUBLISHING_CREDENTIAL_TEST_DATABASE_URL=postgres://micha@127.0.0.1:55491/test_backend_connections_20261115 TEST_DATABASE_URL=postgres://micha@127.0.0.1:55491/test_backend_connections_20261115 TEST_DATABASE_NAME=test_backend_connections_20261115 pnpm --dir apps/web test src/modules/advertising/infrastructure/operations-native.test.ts src/modules/publishing/infrastructure/advertising-credential-reference.postgres.integration.test.ts"
+    },
+    {
+      "cases": 10,
+      "files": 1,
+      "skips": 0,
+      "log": "root-current-fixture-research.log",
+      "command": "NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=/tmp/slowlane-evidence-20261115/owned-allocations.json PILOT_RESEARCH_PROTOCOL_TEST_DATABASE_URL=postgres://micha@127.0.0.1:55491/test_backend_research_20261115 pnpm --dir apps/web test src/modules/intelligence/infrastructure/pilot-research-protocol.postgres.integration.test.ts"
+    }
+  ],
+  "beforeFailure": {
+    "log": "advertising-old-fixture-native.log",
+    "cause": "The historical standalone0008 fixture omitted the account/connection revision facts required by the real dispatch gate. It also fabricated an Identity schema. Application gate retained; fixture now uses the real registered canonical chain and actual successor membership."
+  },
+  "review": "Independent Sol high source review passed; metadata owner separately reran the related Publishing deferred-FK cases. Final all-source integration checks remain pending.",
+  "limits": [
+    "Controlled persisted runner/review rows establish claim/reservation/fence behavior, not complete provider-plan validation or dispatch.",
+    "Native Actors are fixture identities; authorization and vault use actual Identity/AppTx. Actual Clerk browser acceptance is recorded separately.",
+    "Vault key material and token payloads are ephemeral synthetic fixtures; no live provider access.",
+    "No production migration, deployment, new quota allowance or external provider effect."
+  ]
+}
