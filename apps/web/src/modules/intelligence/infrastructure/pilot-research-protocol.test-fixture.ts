@@ -49,6 +49,10 @@ import {
 } from "@/modules/intelligence/application/pilot-research-plan";
 import { IntelligenceRepository } from "@/modules/intelligence/infrastructure/drizzle-repository";
 import { createIntelligencePilotResearchEvidenceVerifier } from "@/modules/intelligence/infrastructure/pilot-research-evidence";
+import {
+  assertNativeDatabaseIdentity,
+  nativeAllocationForUrl,
+} from "@/test/native-database-allocation";
 import type { AppTxExecutor } from "./drizzle-repository";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -85,7 +89,10 @@ export async function openResearchFixture(
     target.pathname === "/test_brand_kit_ci" &&
     target.username === "brand_kit_ci" &&
     target.password === "brand_kit_ci_password";
-  if (!local && !ci) throw new Error("refusing_unapproved_research_fixture");
+  const allocation =
+    !local && !ci ? nativeAllocationForUrl(databaseUrl) : undefined;
+  if (!local && !ci && !allocation)
+    throw new Error("refusing_unapproved_research_fixture");
   const namespace = `research_foundation_${randomUUID().replaceAll("-", "")}`,
     q = `"${namespace}"`;
   const client = postgres(databaseUrl, {
@@ -110,7 +117,17 @@ export async function openResearchFixture(
   try {
     const [identity] =
       await client`SELECT current_setting('data_directory') AS directory,current_setting('server_version_num') AS version,current_database() AS db,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,(SELECT oid::int FROM pg_database WHERE datname=current_database()) AS oid`;
-    if (local)
+    if (allocation)
+      assertNativeDatabaseIdentity(allocation, {
+        directory: identity.directory,
+        version: identity.version,
+        database: identity.db,
+        role: identity.role,
+        address: identity.address,
+        port: identity.port,
+        oid: String(identity.oid),
+      });
+    else if (local)
       assert.deepEqual(identity, {
         directory: "/tmp/fastlane-backend-native-20261104/data",
         version: "170011",
