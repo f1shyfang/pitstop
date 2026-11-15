@@ -4,6 +4,7 @@ out/
 coverage/
 dist/
 *.tsbuildinfo
+__pycache__/
 .env
 .env.*
 !.env.example

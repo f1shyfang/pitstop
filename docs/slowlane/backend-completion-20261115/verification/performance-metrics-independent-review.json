@@ -1,0 +1,119 @@
+{
+  "unit": "performance-configured-metrics-independent-review",
+  "at": "2026-11-15T15:04:54.091748+00:00",
+  "verdict": "SOURCE_PASS",
+  "findings": [],
+  "manifestSha256": "6e1d159fd8d187c3c3c21987614b48830b3d257b8e3c697f1c782ba559b70e8f",
+  "all21ManifestFilesMatchedBeforeAndAfter": true,
+  "reviewedSource": [
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/metrics-configuration-store.ts",
+      "sha256": "90320947cc4e55a685ae193021a68abe0a082afe52f68c9c25bf06adaa6511c4"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/metrics-runtime.ts",
+      "sha256": "4e3602971cb11d6ece20ff58d2990f53803e54be58c06a6e505f87adc3bc86c1"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/worker-transaction-budget.ts",
+      "sha256": "4c554308c0afa6086e5a5a5011757e9ec86593cdcd535a2cb19affd2830d10d1"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/source-configuration.ts",
+      "sha256": "b0e28d46260d8f51870080ac3ae5c7989ea31321fe9becf9542d0ea22cfb6388"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/schema.ts",
+      "sha256": "274aa3dc4e88e46195e01139df313f035230f489d0cf360bb3252a78c5d7da55"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/worker.ts",
+      "sha256": "91fec69e3136a6f5f3d3f7566fc371efa08849d0dd753dde95e6f9fd23238e12"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/repository.ts",
+      "sha256": "e7aeee7465dfb543707d15f0d25dcadff88fb884d56be330ffed0f16f807d3fd"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/provider-adapter.ts",
+      "sha256": "a3a71032587a69f9b07cdc938fa53ee591e9f2aca3447f0738ea41053b4a86ea"
+    },
+    {
+      "path": "apps/web/src/modules/performance/presentation/jobs.ts",
+      "sha256": "4d5f6df4306d6b8e037038fba6666b5c5c6cf35fdeda964daced8ea45214ec95"
+    },
+    {
+      "path": "apps/web/src/modules/performance/presentation/handlers.ts",
+      "sha256": "b59b85bb54a6c97f7c91a336bb8a7118af573b8b1971780085ce55f2e273d990"
+    },
+    {
+      "path": "apps/web/src/modules/performance/presentation/metrics-sources.ts",
+      "sha256": "c3f74fa8505b4948a4e5c33cefed18e8dd190b2323d6730c8976474c889d5cbd"
+    },
+    {
+      "path": "apps/web/src/modules/performance/presentation/workspace-routes.ts",
+      "sha256": "9d89e03a339878b2ba74ca39830d7a329cb5a647481255271873f5f59e34647b"
+    },
+    {
+      "path": "apps/web/src/modules/performance/client/MetricsSources.tsx",
+      "sha256": "b8a2e4a787890deb945a75c7d3696844c59606491c972033af488ff23e813eea"
+    },
+    {
+      "path": "apps/web/src/components/fastlane/extras.tsx",
+      "sha256": "453a95f733578d749da3e69c93b13d542374aa000e85219fab2bac87ba185496"
+    },
+    {
+      "path": "apps/web/src/app/api/workspaces/[workspaceId]/performance/sources/route.ts",
+      "sha256": "5d569106424b38e515dc6e5b2d883466f0495f4e9ffd049f925b0f10a511d6db"
+    },
+    {
+      "path": "apps/web/src/app/api/workspaces/[workspaceId]/performance/sources/[id]/configuration/route.ts",
+      "sha256": "81371abe1251f7fc003ad898dcef54a11c35e0daf3d5c083a90825207bc916f1"
+    },
+    {
+      "path": "apps/web/src/app/api/workspaces/[workspaceId]/performance/source-options/route.ts",
+      "sha256": "4d5b5e3c8fbacf10506d4e5d9660edd4dc6b83a04b6a2d470293cfbc5743c931"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/staging/0030_performance_metrics_configuration.sql",
+      "sha256": "8ebf0026ad82ae52f77f243e485d72a467ae1628622307ab332aa64ef717e943"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/metrics-configuration.postgres.integration.test.ts",
+      "sha256": "fc642e2f90b737548a067641cefa28278365733a5e2bac19a0434f2fc901f016"
+    },
+    {
+      "path": "apps/web/src/modules/performance/infrastructure/source-configuration.test.ts",
+      "sha256": "d55e53ea4ce43d0c3037299e364a55b5b0b6be1832a1ed919f76d460e3d2c176"
+    },
+    {
+      "path": "apps/web/src/modules/performance/client/MetricsSources.test.tsx",
+      "sha256": "2c9f337bd69d17603b2e54202a530dabf3119818e725624cbf73ff50b2481f5d"
+    }
+  ],
+  "native": {
+    "scope": "actual registered22 plus frozen Performance0030 candidate; not canonical23 acceptance",
+    "selected": 2,
+    "passed": 2,
+    "originalAuthorCasesFiltered": 20,
+    "logSha256": "3a78a5e35795bfb8968c9ab4afa65406dfe5fea9168f833a0b641ba3fe535700",
+    "log": "/tmp/slowlane-evidence-20261115/performance-independent-native-first.log",
+    "probe": "/tmp/slowlane-evidence-20261115/performance-independent-probes/performance-independent.test.ts",
+    "probeSha256": "a49faeca41e1b4fc83e1e0bbe87c0519bb27a9c6442b3e8f77287cd2de74ef51",
+    "cleanup": "research_foundation_4f5a64f50c874b3e90b0c9095fe4e13d absent",
+    "mutex": "flock -w 60 /tmp/slowlane-native-20261115.lock"
+  },
+  "conclusions": [
+    "Actual default equal-payload replay across active1/disabled2/active3 uses fetch-2 then fetch-5; original generic revision lookup does not reuse foreign configuration facts under this legitimate path. All9 current heads bind configuration3/newrun;9 historical configuration1 facts remain; old completed run redispatch starts no HTTP.",
+    "Actual encrypted vault rotation during provider GET makes postfetch owner-binding verification fail source_configuration_changed; no revision/head/coverage commits and current member Analytics becomes missing.",
+    "Default routes use actual Identity AppTx and current-owner mutation checks; source listing/member Analytics verify nonsecret owner/account/credential proof before current facts. Disable and retained command replay precede current eligibility/key requirements after owner authentication.",
+    "Default worker validates genuine purpose before lookup, derives workspace/initiator from stored run, pins config/upstream/generation/fence, rechecks real owner binding and eligibility at every page and commit, and carries original deadline through actual AppTx queries plus preHTTP gates.",
+    "Configuration successors retire current heads/coverage/staging/run work and dependent live proposals while preserving history/completed acknowledgements. Existing native source evidence covers 200-row pagination/terminal coverage, partial final day, UUID normalization, lease/COMMIT deadline, retention/erasure/TRUNCATE and owner/member boundaries. No unverified substitution of those author cases as independent passes."
+  ],
+  "limits": [
+    "No repository/source edits or external writes during this review.",
+    "Two independent selected native cases pass; author20 native cases were filtered, not independently rerun in this invocation.",
+    "Root canonical23 metadata/catalog/history proof and actual live-provider/browser acceptance remain separate.",
+    "No full Performance/MVP completion claim."
+  ]
+}

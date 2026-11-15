@@ -27,3 +27,14 @@ reviewed source hashes; this is not a lint, typecheck or full test pass.
 
 Continue committing and pushing bounded changes as work progresses. Keep
 acceptance claims separate from backup status.
+
+The Billing enrollment clock fix and Advertising UI version-bound cache fix
+are now committed and pushed. The clock regression and 32 Metrics cases passed
+together (33 native tests, no skips); the cache change passed four UI tests.
+Independent Performance source review passed with two additional native probes.
+These passes do not close migration 0030 or the remaining provider work.
+
+Generated Drizzle snapshots and the native generation baseline retain their
+original bytes through a formatter-only Biome override. JSON parsing and the
+schema/history/generation guards remain enabled. Python bytecode caches are
+ignored. Source files still receive normal formatting checks.

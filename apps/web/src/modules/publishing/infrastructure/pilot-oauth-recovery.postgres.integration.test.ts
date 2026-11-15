@@ -147,7 +147,8 @@ native("mounted pilot OAuth recovery routes and real expiry runtime", () => {
           return Response.json({
             access_token: "controlled-private-access-token",
             expires_in: 3600,
-            scope: "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+            scope:
+              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
           });
         }
         if (
