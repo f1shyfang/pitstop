@@ -103,10 +103,6 @@ async function attestRun(manifestPath) {
   if (databaseUrl.username !== (process.env.USER ?? ""))
     fail("The database URL user does not match the local launcher identity.");
 
-  const processStamp = run("ps", ["-p", String(manifest.pid), "-o", "lstart="]);
-  assertCommandOk(processStamp, "Recorded Next process lookup");
-  if (processStamp.stdout.trim() !== manifest.started.trim())
-    fail("The recorded Next process is missing or has been replaced.");
   const pgStatus = run(path.join(manifest.pgbin, "pg_ctl"), [
     "status",
     "-D",

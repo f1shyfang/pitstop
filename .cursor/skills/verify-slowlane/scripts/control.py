@@ -9,9 +9,13 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
+
+from listener_owners import listener_owners
+from process_stamp import linux_process_stamp
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -24,6 +28,11 @@ def port():
         return s.getsockname()[1]
 
 def stamp(pid):
+    if sys.platform.startswith('linux'):
+        try:
+            return linux_process_stamp(Path(f'/proc/{int(pid)}/stat').read_text(), Path('/proc/sys/kernel/random/boot_id').read_text())
+        except FileNotFoundError:
+            return ''
     result = subprocess.run(['ps', '-p', str(pid), '-o', 'lstart='], capture_output=True, text=True)
     return result.stdout.strip()
 
@@ -94,7 +103,11 @@ def doctor(path):
         assert scheduler.get('pid') and stamp(scheduler['pid']) == scheduler.get('started'), 'Owned local Brand scheduler missing or replaced'
         assert os.getpgid(scheduler['pid']) == scheduler['pid'], 'Brand scheduler process group is not owned by this run'
         assert refresh.get('schedule_mode') == 'isolated-local-periodic-runner', 'Unexpected Brand refresh mode'
-    owners = subprocess.check_output(['lsof', '-nP', f"-iTCP:{state['port']}", '-sTCP:LISTEN', '-t'], text=True).split()
+    if sys.platform.startswith('linux'):
+        listeners = subprocess.check_output(['ss', '-H', '-ltnp', 'sport', '=', f":{state['port']}"], text=True)
+        owners = listener_owners(listeners)
+    else:
+        owners = subprocess.check_output(['lsof', '-nP', f"-iTCP:{state['port']}", '-sTCP:LISTEN', '-t'], text=True).split()
     assert owners and all(os.getpgid(int(pid)) == state['pid'] for pid in owners), 'Port is not owned by this run'
     with urllib.request.urlopen(state['url'], timeout=30) as response:
         assert response.status == 200
