@@ -376,6 +376,13 @@ try {
       await context.route(
         (url) => url.hostname === producer.media.browserInterceptHost,
         async (route) => {
+          if (
+            decodeURIComponent(new URL(route.request().url()).pathname) !==
+            `/slowlane-verify-fixture/${producer.media.objectKey}`
+          ) {
+            await route.abort("blockedbyclient");
+            return;
+          }
           const bytes = await readFile(producer.filepath);
           const range = route
             .request()
@@ -518,6 +525,97 @@ try {
       )
     )
       throw Error("Saved prompt missing from persisted variant");
+  });
+  await test("studio-private-video-preview", async () => {
+    if (!producer)
+      throw Error("A real controlled producer baseline is required.");
+    await page.goto(`${state.url}/studio/library`);
+    const card = page.locator(".post-card").filter({
+      has: page.getByText(`Media ${producer.mediaId}`, { exact: true }),
+    });
+    await expect(card).toBeVisible();
+    const previewPath = `/api/workspaces/${workspaceId}/creative/media/${producer.mediaId}/preview`;
+    const responsePromise = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === previewPath,
+    );
+    await action("Preview exact private video", () =>
+      card.getByRole("button", { name: "Preview", exact: true }).click(),
+    );
+    const response = await responsePromise;
+    expect(response.status()).toBe(302);
+    expect(response.headers()["cache-control"]).toBe("no-store");
+    const destination = new URL(response.headers().location);
+    expect(destination.hostname).toBe(producer.media.browserInterceptHost);
+    expect(decodeURIComponent(destination.pathname)).toBe(
+      `/slowlane-verify-fixture/${producer.media.objectKey}`,
+    );
+    const ownedVideo = page.getByLabel(`Workspace video ${producer.mediaId}`, {
+      exact: true,
+    });
+    await expect(ownedVideo).toBeVisible();
+    await expect
+      .poll(() => ownedVideo.evaluate((element) => element.readyState))
+      .toBeGreaterThanOrEqual(2);
+    await ownedVideo.press("Space");
+    await expect
+      .poll(() => ownedVideo.evaluate((element) => element.currentTime))
+      .toBeGreaterThan(0);
+    const playback = await ownedVideo.evaluate((element) => ({
+      width: element.videoWidth,
+      height: element.videoHeight,
+      duration: element.duration,
+      currentTime: element.currentTime,
+    }));
+    expect(playback.width).toBe(320);
+    expect(playback.height).toBe(568);
+    expect(playback.duration).toBeGreaterThan(0);
+    await capture("private-video-playing");
+    const anonymous = await fetch(
+      `${state.url}${previewPath}?version=${producer.assetVersion}`,
+      { redirect: "manual" },
+    );
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get("location")).toBeNull();
+    const workspaces = await api("/api/identity/workspaces");
+    const secondary = workspaces.items.find((item) => item.name === secondName);
+    if (!secondary) throw Error("Secondary UI-created workspace is missing.");
+    const foreign = await context.request.get(
+      `${state.url}/api/workspaces/${secondary.id}/creative/media/${producer.mediaId}/preview?version=${producer.assetVersion}`,
+      { maxRedirects: 0 },
+    );
+    expect(foreign.status()).toBe(400);
+    expect((await foreign.json()).code).toBe("NOT_READY");
+    expect(foreign.headers().location).toBeUndefined();
+    await page.locator(".workspace-select").click();
+    await button(secondName).click();
+    await expect(page.locator(".workspace-select")).toContainText(secondName);
+    await expect(
+      page.getByRole("heading", { name: "No verified media", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByLabel(`Workspace video ${producer.mediaId}`, { exact: true }),
+    ).toHaveCount(0);
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "No verified media", exact: true }),
+    ).toBeVisible();
+    await capture("private-video-secondary-isolated");
+    await page.locator(".workspace-select").click();
+    await button(renamed).click();
+    await expect(page.locator(".workspace-select")).toContainText(renamed);
+    await expect(
+      page.getByText(`Media ${producer.mediaId}`, { exact: true }),
+    ).toBeVisible();
+    await saveRead("private-video-preview-proof", {
+      previewStatus: response.status(),
+      noStore: true,
+      playback,
+      anonymousStatus: anonymous.status,
+      otherWorkspaceStatus: foreign.status(),
+      workspaceSwitchClearedPreview: true,
+      storageBoundary:
+        "Owned controlled R2 SDK bytes and browser transport; no live R2 request.",
+    });
   });
   await test("planning-create-audience-campaign", async () => {
     await page.goto(`${state.url}/strategy`);

@@ -1,0 +1,15 @@
+2026-11-16 17:43:53.427 AEDT [130854] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-16 17:43:53.427 AEDT [130854] LOG:  listening on IPv4 address "127.0.0.1", port 53673
+2026-11-16 17:43:53.430 AEDT [130854] LOG:  listening on Unix socket "/tmp/slowlane-verify-paz4rpmt/.s.PGSQL.53673"
+2026-11-16 17:43:53.435 AEDT [130859] LOG:  database system was shut down at 2026-11-16 17:43:53 AEDT
+2026-11-16 17:43:53.440 AEDT [130854] LOG:  database system is ready to accept connections
+2026-11-16 17:44:29.159 AEDT [131329] ERROR:  Creative job has generated-output quota binding without Pilot allocation
+2026-11-16 17:44:29.159 AEDT [131329] CONTEXT:  PL/pgSQL function billing_pilot_generated_output_job_projection_complete() line 13 at RAISE
+2026-11-16 17:44:29.159 AEDT [131329] STATEMENT:  commit
+2026-11-16 17:45:25.173 AEDT [130854] LOG:  received fast shutdown request
+2026-11-16 17:45:25.176 AEDT [130854] LOG:  aborting any active transactions
+2026-11-16 17:45:25.178 AEDT [130854] LOG:  background worker "logical replication launcher" (PID 130862) exited with exit code 1
+2026-11-16 17:45:25.179 AEDT [130857] LOG:  shutting down
+2026-11-16 17:45:25.181 AEDT [130857] LOG:  checkpoint starting: shutdown immediate
+2026-11-16 17:45:25.535 AEDT [130857] LOG:  checkpoint complete: wrote 1936 buffers (11.8%); 0 WAL file(s) added, 0 removed, 1 recycled; write=0.119 s, sync=0.227 s, total=0.357 s; sync files=1428, longest=0.003 s, average=0.001 s; distance=14536 kB, estimate=14536 kB; lsn=0/2330280, redo lsn=0/2330280
+2026-11-16 17:45:25.551 AEDT [130854] LOG:  database system is shut down

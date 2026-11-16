@@ -1,0 +1,34 @@
+{
+  "scratch": "/tmp/slowlane-verify-5nzrqrqv",
+  "pgbin": "/home/micha/.cache/slowlane-backend-acceptance-20261116/pg-root/usr/lib/postgresql/17/bin",
+  "revision": "deebbb27d9b4c2257cc3baa6fc30aea4f44e7497",
+  "node_version": "v24.22.1",
+  "brand_refresh": {
+    "enabled": false,
+    "schedule_mode": null
+  },
+  "database": "postgres://micha@127.0.0.1:45951/slowlane_verify",
+  "port": 39777,
+  "url": "http://127.0.0.1:39777",
+  "live_relay": false,
+  "producer_fixtures": true,
+  "multi_member_verification": false,
+  "synthetic_producer_environment": {
+    "PUBLISHING_KEYRING_ACTIVE_ID": "slowlane-verify-fixture-v1",
+    "PUBLISHING_KEYRING_KEYS": "{\"slowlane-verify-fixture-v1\":\"WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=\"}",
+    "GOOGLE_CLIENT_ID": "slowlane-fixture-client-id",
+    "GOOGLE_CLIENT_SECRET": "slowlane-fixture-client-secret",
+    "CREATIVE_MEDIA_STORAGE_PROVIDER": "s3",
+    "CREATIVE_MEDIA_S3_BUCKET": "slowlane-verify-fixture",
+    "AWS_REGION": "us-east-1",
+    "CREATIVE_MEDIA_SESSION_SECRET": "slowlane-fixture-session-secret-0123456789",
+    "CREATIVE_MEDIA_S3_ENDPOINT": "https://slowlane-fixture.invalid",
+    "AWS_ACCESS_KEY_ID": "slowlane-fixture-access",
+    "AWS_SECRET_ACCESS_KEY": "slowlane-fixture-secret"
+  },
+  "webpack_disk_cache": false,
+  "migrations": 25,
+  "pid": 128489,
+  "started": "linux:02549aff-221b-4321-9ec4-16240b5245ee:1824215",
+  "cleaned": true
+}
