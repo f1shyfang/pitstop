@@ -7,19 +7,9 @@ publication or paid provider call is authorized by this continuation.
 
 ## Current continuation checkpoint (supersedes progress counts below)
 
-Latest source checkpoint: registered25/220 tables, with full repository quality
-green at `1fc865eb` and real Clerk/browser6+HTTP11 evidence. Conditional Instagram
-public evidence and genuine Facebook User credential retention have subsequently
-been adopted with independent defect/replay proof. Their default publication
-binding remains unavailable while V3 implementation continues externally. Inbox
-remains gated under the user’s accounting-rule decision. See
-`publishing25-schema-unit.md`, `registered25-quality.md`,
-`instagram-credential-retention.md` and `github-backup-status.md` for current scope.
-The chronological smaller-prefix and candidate-only notes below are historical;
-they do not override the registered25 proof. Broader checks on the new credential
-source now pass:2,680tests,687gated skips and7todo, with lint/typecheck/build
-green and1,502unchanged source pins. Hosted jobs remain blocked beforeexecution
-by account payment/spending-limit annotations; no account settings changed.
+Latest green source checkpoint is `3e5c0ba1`: registered25/220 tables with persisted Pilot usage/status UI and full local repository validation. Lint,typecheck,complete recursive tests with two workers,and build pass:2,687tests,687gated skips,7todo; all1,504app/package inputs match committed bytes unchanged. RealClerk mounted Pilot usage5focused checks, guarded private video preview7,and earlier populated Scheduling13 retain distinct source/boundary scopes. See `pilot-usage-quality.md`, `publishing25-schema-unit.md` and `github-backup-status.md`.
+
+Conditional Instagram public evidence and genuine Facebook User credential retention remain adopted; default Instagram publication still requires unfinished externalV3 work. Inbox remains gated under the user’s accounting-rule decision. Broader default Creative/Planning/Advertising producer bindings remain included work in `integration-open-units.md`. HostedCI at3e5c0ba1 did not start any of its three jobs because of account payment/spending-limit checks; no account settings changed. Earlier smaller-prefix/count notes below are historical and do not override this scoped checkpoint. No overall112-obligation acceptance is claimed.
 
 On 16 November, an interruption cleared the temporary runtime, native databases,
 raw evidence and unbacked proposals. GitHub backups survived. The isolated runtime

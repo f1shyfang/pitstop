@@ -1,0 +1,49 @@
+import json,re
+from pathlib import Path
+base=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals')
+catalog=json.loads((base/'instagram-v3-implementation/sql-tests/creative-candidate-native-catalog.json').read_text())
+tables=catalog['catalog']['tables']
+def camel(s):
+ a=s.split('_');return a[0]+''.join(x.title() for x in a[1:])
+other={'creative_media':'creativeMedia','creative_variants':'creativeVariants','creative_jobs':'creativeJobs','creative_quotes':'creativeQuotes','creative_annotation_revisions':'creativeAnnotationRevisions','identity_workspaces':'identityWorkspaces','identity_audit_events':'identityAuditEvents','users':'users','publishing_placements':'publishingPlacements'}
+def ref(table,col):return ('t' if table==current else other.get(table,camel(table)))+'.'+camel(col)
+lines=['import {sql} from "drizzle-orm";', 'import {bigint,integer,jsonb,text,timestamp,uuid,pgTable,check,foreignKey,index,primaryKey,unique,type PgTableExtraConfigValue} from "drizzle-orm/pg-core";', 'import {creativeMedia,creativeVariants,creativeJobs,creativeQuotes,creativeAnnotationRevisions} from "@/modules/creative/infrastructure/schema";', 'import {identityWorkspaces,identityAuditEvents} from "@/modules/identity/infrastructure/schema";', 'import {publishingPlacements} from "@/modules/publishing/infrastructure/schema";', 'import {users} from "@/modules/users/infrastructure/schema";', '']
+order=['creative_instagram_copy_preparations','creative_instagram_technical_receipts','creative_instagram_copy_approvals','creative_instagram_copy_retentions']
+for current in order:
+ t=tables[current];lines += [f'export const {camel(current)} = pgTable({json.dumps(current)}, {{']
+ for c in t['columns']:
+  ty=c['type'];exp={'uuid':'uuid','text':'text','integer':'integer','jsonb':'jsonb'}.get(ty)
+  if exp:exp+=f'({json.dumps(c["name"])})'
+  elif ty=='bigint':exp=f'bigint({json.dumps(c["name"])}, {{mode:"bigint"}})'
+  elif ty=='timestamp with time zone':exp=f'timestamp({json.dumps(c["name"])}, {{withTimezone:true}})'
+  else:raise ValueError(ty)
+  if c['default'] is not None:exp+=f'.default(sql.raw({json.dumps(c["default"])}))'
+  if c['notNull']:exp+='.notNull()'
+  lines.append(f'  {camel(c["name"])}: {exp},')
+ lines += ['}, (t): PgTableExtraConfigValue[] => [']
+ indexed=set()
+ for c in t['constraints']:
+  name=json.dumps(c['name']);d=c['definition'];kind=c['kind']
+  if kind=='c':
+   assert d.startswith('CHECK (') and d.endswith(')');lines.append(f'  check({name}, sql.raw({json.dumps(d[7:-1])})),')
+  elif kind in ('p','u'):
+   cols=d[d.index('(')+1:d.index(')')].split(', ');indexed.add(c['name'])
+   if kind=='p':lines.append(f'  primaryKey({{name:{name},columns:[{",".join(ref(current,x) for x in cols)}]}}),')
+   else:lines.append(f'  unique({name}).on({",".join(ref(current,x) for x in cols)}),')
+  elif kind=='f':
+   m=re.fullmatch(r'FOREIGN KEY \(([^)]+)\) REFERENCES (\w+)\(([^)]+)\)',d)
+   if not m:raise ValueError(d)
+   local,remote,foreign=m.groups()
+   lines.append(f'  foreignKey({{name:{name},columns:[{",".join(ref(current,x) for x in local.split(", "))}],foreignColumns:[{",".join(ref(remote,x) for x in foreign.split(", "))}]}}),')
+  else:raise ValueError(kind)
+  assert not c['deferrable'] and not c['initiallyDeferred']
+ for i in t['indexes']:
+  if i['name'] in indexed:continue
+  d=i['definition'];m=re.search(r' USING btree \(([^)]+)\)(?: WHERE (.+))?$',d)
+  if not m:raise ValueError(d)
+  cols,where=m.groups();expr=f'  index({json.dumps(i["name"])}).using("btree",{",".join("sql.raw("+json.dumps(x)+")" for x in cols.split(", "))})'
+  if where:expr+=f'.where(sql.raw({json.dumps(where)}))'
+  lines.append(expr+',')
+ lines += [']);','']
+out=base/'instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-schema.ts';out.write_text('\n'.join(lines))
+(base/'instagram-creative-v3/evidence/typed-model-origin.json').write_text(json.dumps({'scope':'Unregistered four-table declarative candidate mechanically mirrors native declarations; imperative source/native review remains separate.','catalog':str(base/'instagram-v3-implementation/sql-tests/creative-candidate-native-catalog.json'),'sqlPins':catalog['creativeSqlPins'],'tableCount':len(tables),'columnCount':sum(len(t['columns']) for t in tables.values()),'model':str(out)},indent=2)+'\n')

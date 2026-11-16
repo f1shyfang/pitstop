@@ -2,8 +2,10 @@
 
 The integration is preserved on `MichaelF/backend-acceptance-20261115` and
 [draft PR #119](https://github.com/f1shyfang/fastlane-proj/pull/119). The latest green
-registered25 runtime checkpoint is `1fc865eb`; bounded implementation and evidence
+registered25 runtime/UI checkpoint is `3e5c0ba1`; bounded implementation and evidence
 backups continue. No merge or deployment is authorized by this record.
+
+At `3e5c0ba1`, lint,typecheck,complete recursive tests with two workers,and build pass:2,687passed,687gated skips,7todo,1,504unchanged committed inputs. The mounted Pilot usage page separately passes5focused realClerk/browser checks on byte-identical production UI/runtime (only two test fixtures differ). Initial failures, exact test-only repairs and later green logs remain retained. HostedCI at this source has zero steps in all three jobs, with payment/spending-limit annotations. See [Pilot UI quality](pilot-usage-quality.md). Earlier1fc865eb proofs below retain their original scope.
 
 The local chain has 25 registered entries and 220 tables. Actual guarded CLI
 fresh/populated upgrades/reruns, current native parity, all 25 historical prefixes

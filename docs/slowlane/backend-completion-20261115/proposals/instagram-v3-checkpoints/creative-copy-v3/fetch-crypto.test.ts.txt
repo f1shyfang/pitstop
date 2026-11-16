@@ -1,0 +1,30 @@
+import {createCipheriv,randomBytes,randomUUID} from 'node:crypto';
+import {afterEach,describe,it,expect,vi} from 'vitest';
+import {canonicalJson} from '@/modules/billing/domain/pilot-policy';
+import {instagramFetchConfiguration} from '@/modules/creative/infrastructure/instagram-provider-fetch-configuration';
+import {authorizeInstagramProviderFetchToken,readInstagramProviderFetchAuthority,closeInstagramProviderFetchAuthority,prepareInstagramProviderFetch,discloseInstagramProviderFetch} from '@/modules/creative/infrastructure/instagram-provider-fetch-token';
+const bytes=randomBytes(32),keyId='owned-crypto-key',keyring={getKey:vi.fn(async()=>bytes)};
+function claims(){const now=Date.now(),config=instagramFetchConfiguration()!;return {protocol:'creative_instagram_fetch_v1',provider:'instagram_reel',workspaceId:randomUUID(),operationId:randomUUID(),phaseId:randomUUID(),jobId:randomUUID(),jobFence:'1',placementId:randomUUID(),placementRevision:1,snapshotDigest:'a'.repeat(64),accountId:randomUUID(),accountRevision:'1',professionalSubject:'17841400000000100',credentialId:randomUUID(),creativeVersionId:randomUUID(),mediaId:randomUUID(),assetVersion:'2',objectVersionDigest:'b'.repeat(64),checksumSha256:'c'.repeat(64),byteSize:100,executionApprovalId:randomUUID(),provenanceDigest:'d'.repeat(64),policyHash:'e'.repeat(64),technicalReceiptId:randomUUID(),technicalDigest:'f'.repeat(64),issuedAtMs:now,expiresAtMs:now+86400000,origin:config.origin,fetchPolicyRevision:config.policyRevision};}
+function encrypt(raw:unknown,aadProtocol='creative-instagram-provider-fetch-token-v1'){
+ const nonce=randomBytes(12),cipher=createCipheriv('aes-256-gcm',bytes,nonce);cipher.setAAD(Buffer.from(canonicalJson({protocol:aadProtocol,path:'/api/creative/provider-media',keyId})));
+ const data=Buffer.concat([cipher.update(canonicalJson(raw)),cipher.final()]);return `ig1.${Buffer.from(keyId).toString('base64url')}.${Buffer.concat([nonce,cipher.getAuthTag(),data]).toString('base64url')}`;
+}
+afterEach(()=>{vi.unstubAllEnvs();keyring.getKey.mockClear();});
+function configure(){vi.stubEnv('APP_ORIGIN','https://owned-media.test.invalid');vi.stubEnv('PUBLISHING_INSTAGRAM_FETCH_POLICY','instagram-original-init-24h-v1');}
+describe('distinct Instagram transport crypto only, never persisted phase authority',()=>{
+ it('enforces distinct AAD, original24h cap, exactorigin, tamper rejection and live privatehandle/close isolation',async()=>{
+  configure();const c=claims(),token=encrypt(c),handle=await authorizeInstagramProviderFetchToken(keyring,token,c.origin);
+  expect(readInstagramProviderFetchAuthority(handle).claims).toEqual(c);
+  expect(()=>readInstagramProviderFetchAuthority({...handle})).toThrow();
+  await expect(authorizeInstagramProviderFetchToken(keyring,token,'https://foreign.test.invalid')).rejects.toThrow();
+  await expect(authorizeInstagramProviderFetchToken(keyring,encrypt(c,'creative-provider-fetch-token-v1'),c.origin)).rejects.toThrow();
+  await expect(authorizeInstagramProviderFetchToken(keyring,encrypt({...c,expiresAtMs:c.issuedAtMs+86400001}),c.origin)).rejects.toThrow();
+  await expect(authorizeInstagramProviderFetchToken(keyring,encrypt({...c,issuedAtMs:c.issuedAtMs-2000,expiresAtMs:c.issuedAtMs-1}),c.origin)).rejects.toThrow();
+  const segments=token.split('.');segments[2]=segments[2].slice(0,-2)+(segments[2].slice(-2)==='AA'?'BB':'AA');await expect(authorizeInstagramProviderFetchToken(keyring,segments.join('.'),c.origin)).rejects.toThrow();
+  closeInstagramProviderFetchAuthority(handle);expect(()=>readInstagramProviderFetchAuthority(handle)).toThrow();
+ });
+ it('does not readkeys/renderURL for forged prepared or committed locators; no positiveV3 capability is manufactured',async()=>{
+  configure();await expect(prepareInstagramProviderFetch({} as never,{kind:'instagram_prepared_init'},keyring)).rejects.toMatchObject({code:'FORBIDDEN'});
+  expect(keyring.getKey).not.toHaveBeenCalled();expect(()=>discloseInstagramProviderFetch({kind:'instagram_committed_init'})).toThrow();
+ });
+});

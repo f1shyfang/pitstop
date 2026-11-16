@@ -1,0 +1,153 @@
+generated-parent-native.test.ts:95:44 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    93 │       "creative-instagram-v3-derived.sql",
+    94 │     ])
+  > 95 │       await h.client.unsafe(await readFile(work + "/contracts/" + f, "utf8"));
+       │                                            ^^^^^^^^^^^^^^^^^^^^^^^^
+    96 │     vi.stubEnv("APP_ORIGIN", origin);
+    97 │     vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "derived-native-key");
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     93  93 │         "creative-instagram-v3-derived.sql",
+     94  94 │       ])
+     95     │ - ······await·h.client.unsafe(await·readFile(work·+·"/contracts/"·+·f,·"utf8"));
+         95 │ + ······await·h.client.unsafe(await·readFile(`${work}/contracts/${f}`,·"utf8"));
+     96  96 │       vi.stubEnv("APP_ORIGIN", origin);
+     97  97 │       vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "derived-native-key");
+  
+
+generated-parent-native.test.ts:156:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    154 │     // the parent itself is produced by the actual factory/runner. No ready rows,
+    155 │     // captured quota/evidence, grant or copied approval is seeded.
+  > 156 │     const catalog = "derived-parent-" + randomUUID(),
+        │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    157 │       action = {
+    158 │         feature: "creative_generation",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    154 154 │       // the parent itself is produced by the actual factory/runner. No ready rows,
+    155 155 │       // captured quota/evidence, grant or copied approval is seeded.
+    156     │ - ····const·catalog·=·"derived-parent-"·+·randomUUID(),
+        156 │ + ····const·catalog·=·`derived-parent-${randomUUID()}`,
+    157 157 │         action = {
+    158 158 │           feature: "creative_generation",
+  
+
+generated-parent-native.test.ts:182:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    180 │     await h.client`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES(${account.id},'controlled_gen_fixture','active',${catalog},'controlled_gen_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)`;
+    181 │     await h.client`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${account.id},'controlled_gen_fixture',${catalog},'controlled-original',100,100,0,0,0,0)`;
+  > 182 │     const dir = work + "/evidence/generated-parent-" + randomUUID();
+        │                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    183 │     await mkdir(dir, { recursive: true });
+    184 │     const filepath = dir + "/parent.mp4";
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    180 180 │       await h.client`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES(${account.id},'controlled_gen_fixture','active',${catalog},'controlled_gen_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)`;
+    181 181 │       await h.client`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${account.id},'controlled_gen_fixture',${catalog},'controlled-original',100,100,0,0,0,0)`;
+    182     │ - ····const·dir·=·work·+·"/evidence/generated-parent-"·+·randomUUID();
+        182 │ + ····const·dir·=·`${work}/evidence/generated-parent-${randomUUID()}`;
+    183 183 │       await mkdir(dir, { recursive: true });
+    184 184 │       const filepath = dir + "/parent.mp4";
+  
+
+generated-parent-native.test.ts:184:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    182 │     const dir = work + "/evidence/generated-parent-" + randomUUID();
+    183 │     await mkdir(dir, { recursive: true });
+  > 184 │     const filepath = dir + "/parent.mp4";
+        │                      ^^^^^^^^^^^^^^^^^^^
+    185 │     await promisify(execFile)("/usr/bin/ffmpeg", [
+    186 │       "-nostdin",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    182 182 │       const dir = work + "/evidence/generated-parent-" + randomUUID();
+    183 183 │       await mkdir(dir, { recursive: true });
+    184     │ - ····const·filepath·=·dir·+·"/parent.mp4";
+        184 │ + ····const·filepath·=·`${dir}/parent.mp4`;
+    185 185 │       await promisify(execFile)("/usr/bin/ffmpeg", [
+    186 186 │         "-nostdin",
+  
+
+generated-parent-native.test.ts:204:18 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    202 │     ]);
+    203 │     const bytes = await readFile(filepath),
+  > 204 │       manifest = dir + "/actual-parent-storage.json";
+        │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    205 │     const parent = await produceReadyVideo({
+    206 │       root,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    202 202 │       ]);
+    203 203 │       const bytes = await readFile(filepath),
+    204     │ - ······manifest·=·dir·+·"/actual-parent-storage.json";
+        204 │ + ······manifest·=·`${dir}/actual-parent-storage.json`;
+    205 205 │       const parent = await produceReadyVideo({
+    206 206 │         root,
+  
+
+generated-parent-native.test.ts:89:35 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    87 │   let h: ResearchFixture;
+    88 │   beforeAll(async () => {
+  > 89 │     h = await openResearchFixture(url!);
+       │                                   ^^^^
+    90 │     bound.db = h.db;
+    91 │     for (const f of [
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+generated-parent-native.test.ts:436:37 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    434 │     // A permanent command replay remains its original safe receipt, not authority
+    435 │     // for the changed material. Rotation retains replay only with the old key.
+  > 436 │     const retainedKeys = JSON.parse(process.env.PUBLISHING_KEYRING_KEYS!);
+        │                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    437 │     vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "rotated-derived-native");
+    438 │     vi.stubEnv(
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+Skipped 10 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 20ms. Fixed 1 file.
+Found 2 warnings.
+Found 5 infos.
