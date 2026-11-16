@@ -1,0 +1,31 @@
+{
+  "status": "SCOPED_UI_SOURCE_AND_PORTABLE_REVIEW_PASS_NOT_V3_FEATURE_ACCEPTANCE",
+  "sourceFreezeSha256": "6e0b648cc9198b6f0afed24b14e8a910c7f7419a06ef6cc35ab2861fc1f8bb8b",
+  "independentReplay": {
+    "authorCases": 16,
+    "rootNewCases": 3,
+    "uniqueCasesAcrossTwoGreenRuns": 19,
+    "authorCasesOverlapAuthorResults": true,
+    "actualWholeAuthorLoadedInputMapMeasured": false,
+    "rootCaseLoadedInputs": 5,
+    "rootLoadedInputsChanged": false,
+    "fourAuthorClientInputsAndConfigChanged": false
+  },
+  "covered": [
+    "Original body/key replay after unknown approval, definite stale-material explicit preview/key/consent recovery.",
+    "Unmount/modal close and A-B-A transition quarantine.",
+    "Root three distinct cases replace opaque request identity with SAME workspace/source: late preparation has zero extra preview GET, late approval success and definite stale rejection cannot affect new selection; current positive control requires new consent.",
+    "Closed capacity-only fresh request, preserved Inbox gate and Instagram required campaign label."
+  ],
+  "retainedFailures": {
+    "combinedConfigAttempts": 2,
+    "authorSuitesCollectedCases": 0,
+    "rootCasesPassedInEach": 3,
+    "reasonObserved": "Cannot find module external /@fs author entry; resolver normalization did not fix. Exact original config and explicit author file paths pass. No deeper cause asserted.",
+    "secondCombinedLoadedInputMap": "Overwritten by later root-only map; second result/log retained, no claim the second full map remains."
+  },
+  "limits": [
+    "Actual rendered component/API mock tests only; no native API, provider, mounted Next/Clerk or final V3 acceptance.",
+    "Candidate remains external. Six root source findings are not all closed by UI tests."
+  ]
+}

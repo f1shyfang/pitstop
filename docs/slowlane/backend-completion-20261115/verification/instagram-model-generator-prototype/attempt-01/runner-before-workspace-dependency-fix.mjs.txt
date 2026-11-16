@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {copyFileSync,existsSync,mkdirSync,readFileSync,symlinkSync,writeFileSync} from 'node:fs';
+import {dirname,join,relative} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {captureSchemaInputManifest,assertSchemaInputsUnchanged} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.ts';
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115';
+const base='/home/micha/.cache/slowlane-backend-acceptance-20261116';
+const web=join(root,'apps/web');
+const out=join(base,'proposals/instagram-model-generator-prototype-01');
+const view=join(out,'view'),viewWeb=join(view,'apps/web');
+const hash=b=>createHash('sha256').update(b).digest('hex');
+assert(!existsSync(out),'never overwrite an earlier prototype');
+mkdirSync(out,{recursive:true});
+const source=captureSchemaInputManifest(web);
+writeFileSync(join(out,'main-inputs-before.json'),JSON.stringify(source,null,2)+'\n');
+const overrides=[
+ ['src/modules/publishing/infrastructure/schema.ts',join(base,'proposals/instagram-v3-implementation/typed-model-proposal/schema.ts'),'e3a4e4fb2929f9ddc0abe113994c6e1e301356ef10ac68a78395b8fa3411c3ce'],
+ ['src/modules/publishing/infrastructure/instagram-schema.ts',join(base,'proposals/instagram-v3-implementation/typed-model-proposal/instagram-schema.ts'),'5d3958f458ae0c6d9067c82e6d213932f8fc5b2f03058d578446d19ee12dbe9f'],
+ ['src/modules/creative/infrastructure/instagram-schema.ts',join(base,'proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-schema.ts'),null],
+];
+for(const item of overrides){const actual=hash(readFileSync(item[1]));if(item[2])assert.equal(actual,item[2]);else item[2]=actual;}
+for(const f of source.files){
+ const rel=relative(root,f.path);
+ if(rel.startsWith('..')||rel.split('/').includes('node_modules'))continue;
+ const dst=join(view,rel);mkdirSync(dirname(dst),{recursive:true});copyFileSync(f.path,dst);
+}
+for(const rel of ['package.json','tsconfig.json','scripts/drizzle-bigint-json.cjs']){
+ const dst=join(viewWeb,rel);mkdirSync(dirname(dst),{recursive:true});copyFileSync(join(web,rel),dst);
+}
+for(const [rel,src,h] of overrides){assert.equal(hash(readFileSync(src)),h);const dst=join(viewWeb,rel);mkdirSync(dirname(dst),{recursive:true});copyFileSync(src,dst);}
+// This recorded VIEW-only export makes the existing explicit schema union see
+// Creative's additive four tables. No application source is changed.
+const creativeCore=join(viewWeb,'src/modules/creative/infrastructure/schema.ts');
+const originalCreative=readFileSync(creativeCore,'utf8');
+writeFileSync(creativeCore,originalCreative+'\nexport * from "./instagram-schema";\n');
+symlinkSync(join(web,'node_modules'),join(viewWeb,'node_modules'),'dir');
+symlinkSync(join(root,'node_modules'),join(view,'node_modules'),'dir');
+const journalBytes=readFileSync(join(web,'drizzle/meta/_journal.json'));
+const journal=JSON.parse(journalBytes);assert.equal(journal.entries.length,25);
+mkdirSync(join(viewWeb,'drizzle/meta'),{recursive:true});
+writeFileSync(join(viewWeb,'drizzle/meta/_journal.json'),journalBytes);
+const preserved=[];
+for(const [i,e] of journal.entries.entries()){
+ const sn=`${String(i).padStart(4,'0')}_snapshot.json`;
+ for(const rel of [`drizzle/${e.tag}.sql`,`drizzle/meta/${sn}`]){copyFileSync(join(web,rel),join(viewWeb,rel));preserved.push({path:rel,sha256:hash(readFileSync(join(web,rel)))});}
+}
+const config={schema:source.schemas.map(p=>relative(web,p)),out:'./drizzle',dialect:'postgresql'};
+writeFileSync(join(viewWeb,'drizzle.config.ts'),'export default '+JSON.stringify(config,null,2)+';\n');
+const before={source,overrides:overrides.map(([path,original,sha256])=>({path,original,sha256})),viewOnlyCreativeExport:{beforeSha256:hash(originalCreative),afterSha256:hash(readFileSync(creativeCore))},preserved};
+writeFileSync(join(out,'prototype-inputs.json'),JSON.stringify(before,null,2)+'\n');
+let exitCode=0;
+try{
+ const log=execFileSync(process.execPath,['--require',join(viewWeb,'scripts/drizzle-bigint-json.cjs'),join(viewWeb,'node_modules/drizzle-kit/bin.cjs'),'generate',`--config=${join(viewWeb,'drizzle.config.ts')}`,'--name=instagram_candidate_unregistered'],{cwd:viewWeb,encoding:'utf8',timeout:120000,maxBuffer:8*1024*1024});
+ writeFileSync(join(out,'normal-generator.log'),log);
+}catch(e){exitCode=e.status??1;writeFileSync(join(out,'normal-generator.log'),String(e.stdout??'')+String(e.stderr??'')+'\n'+e.message+'\n');}
+assertSchemaInputsUnchanged(source,web);
+for(const [,src,h] of overrides)assert.equal(hash(readFileSync(src)),h,'external typed input changed');
+for(const p of preserved)assert.equal(hash(readFileSync(join(viewWeb,p.path))),p.sha256);
+const next=JSON.parse(readFileSync(join(viewWeb,'drizzle/meta/_journal.json')));
+assert.deepEqual(next.entries.slice(0,25),journal.entries);
+let generated=null;
+if(exitCode===0){
+ assert.equal(next.entries.length,26);
+ const entry=next.entries[25],snapshotBytes=readFileSync(join(viewWeb,'drizzle/meta/0025_snapshot.json')),snapshot=JSON.parse(snapshotBytes);
+ assert.equal(Object.keys(snapshot.tables).length,232);
+ assert.equal(snapshot.prevId,JSON.parse(readFileSync(join(web,'drizzle/meta/0024_snapshot.json'))).id);
+ generated={entry,tables:Object.keys(snapshot.tables).length,snapshotSha256:hash(snapshotBytes),generatedSqlSha256:hash(readFileSync(join(viewWeb,`drizzle/${entry.tag}.sql`)))};
+}
+const receipt={status:exitCode===0?'NORMAL_GENERATOR_PROTOTYPE_PASS_NOT_NATIVE_PARITY_OR_REGISTRATION':'GENERATOR_PROTOTYPE_FAILED',exitCode,mainInputsUnchanged:true,externalTypedInputsUnchanged:true,preservedPriorSqlAndSnapshots:preserved.length,generated,qualifications:['View-only model/export composition, no main edits or migration allocation.','Generated declarative SQL is not the candidate authoritative SQL, routines/triggers/deferrals require independent native parity.','No database connection or migration application in this prototype.']};
+writeFileSync(join(out,'receipt.json'),JSON.stringify(receipt,null,2)+'\n');console.log(JSON.stringify(receipt));
+process.exitCode=exitCode;

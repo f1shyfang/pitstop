@@ -1,0 +1,24 @@
+{
+  "status": "NORMAL_GENERATOR_PROTOTYPE_PASS_NOT_NATIVE_PARITY_OR_REGISTRATION",
+  "exitCode": 0,
+  "mainInputsUnchanged": true,
+  "externalTypedInputsUnchanged": true,
+  "preservedPriorSqlAndSnapshots": 50,
+  "generated": {
+    "entry": {
+      "idx": 25,
+      "version": "7",
+      "when": 1794832803652,
+      "tag": "0025_instagram_candidate_unregistered",
+      "breakpoints": true
+    },
+    "tables": 232,
+    "snapshotSha256": "5fb093d8c9652825e8f7654178b3c643527fa459049b0ecd94db252f4f73493b",
+    "generatedSqlSha256": "be34a39f885eabca34026be8c74253a6ed11fa00e03930b020abd3b9faa7820f"
+  },
+  "qualifications": [
+    "View-only model/export composition, no main edits or migration allocation.",
+    "Generated declarative SQL is not the candidate authoritative SQL, routines/triggers/deferrals require independent native parity.",
+    "No database connection or migration application in this prototype."
+  ]
+}

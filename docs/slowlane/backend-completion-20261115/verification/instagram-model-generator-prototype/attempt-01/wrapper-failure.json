@@ -1,0 +1,9 @@
+{
+  "status": "HARNESS_SETUP_FAILURE_NOT_MODEL_ACCEPTANCE",
+  "observed": "DrizzleKit printed Cannot find module drizzle-orm from copied packages/datasets-infrastructure/src/schema.ts; child reported exit0 but no journal entry generated; wrapper assertion expected26 actual25 failed.",
+  "rawStdout": "normal-generator.log",
+  "rawStderr": "Tool result only; first wrapper did not persist successful-child stderr. No claim of a complete first raw log.",
+  "mainInputs": "assertSchemaInputsUnchanged and predecessor SQL/snapshot checks completed before failing journal-length assertion.",
+  "databaseContacted": false,
+  "mainOrCanonicalEdits": false
+}

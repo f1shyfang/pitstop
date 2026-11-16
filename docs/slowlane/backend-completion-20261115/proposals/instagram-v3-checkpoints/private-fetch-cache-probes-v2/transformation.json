@@ -1,0 +1,14 @@
+{
+  "originalSourceSha256": "0cea61c040279f4edd97a85000ccb74b891bc37711319ba7388ea9b8bbd3aa4a",
+  "newCaseSha256": "574b538f001c46e47f2c3b6d8d98d14180598bb2531972bdef15802078f094be",
+  "tailSha256": "aaf90868505265bd345bfdf6e577db25ccb7239abc0eca2f2fa0d7874b7614e4",
+  "scope": "ThreeNEWisolatedcases retain genuine actual producer/OAuth/Planning/review/confirm/defaultworker prefix; omit separate61scadence tail. Importactualdisconnectroute; observepostabortmetadata onsetupfailure; no productionedit by test.",
+  "isolation": "fresh owned namespace per case avoids global defaultworker selecting an earlier case workspace; no job or authority edits",
+  "chunkDriver": "test-only header selects1024 instead ofproduction8MiB in actualstreamloop; all actual private tokens/servicecaps/DBcallbacks remainunchanged",
+  "losses": [
+    "actualgranttransaction",
+    "actualcurrentownerdisconnectroute",
+    "actualannotationproducerinvalidatesapproval"
+  ],
+  "barrier": "SameAppDbProxy pausesBEFOREcallingactualdb.transaction forsecondchunk. DelegateoriginalcallbackandrealAppTxunchanged."
+}

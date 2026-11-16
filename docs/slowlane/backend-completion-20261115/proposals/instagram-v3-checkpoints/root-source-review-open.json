@@ -51,28 +51,46 @@
       "finding": "An unknown prior approval followed by refreshed preview can change the approval body while reusing its original permanent key.",
       "required": "Own exact original approval body/key for unresolved retries. Permit explicit new preview/key only after a definite no-existing-key stale-material result, clearing consent. Existing-key mismatch and unknown remain original.",
       "proofRequired": "Mounted unknown retry/exact-body and definite stale recovery tests plus actual server distinction.",
-      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+      "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROADER_SERVER_OR_BROWSER_GATES_REMAIN",
+      "successorEvidence": "../../verification/instagram-v3-client-independent-01/receipt.json"
     },
     {
       "id": "IG-ROOT-04",
       "finding": "Copy-review completion checks workspace scope but lacks an unmount fence; a pending child approval may invoke the parent callback after close and same-scope reopen.",
       "required": "Invalidate pending local callbacks on unmount/request generation changes; do not mutate new mounted selection from old completion.",
       "proofRequired": "Pending approval, unmount/close, same-source reopen, old response resolved with no callback or selection change.",
-      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+      "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROADER_SERVER_OR_BROWSER_GATES_REMAIN",
+      "successorEvidence": "../../verification/instagram-v3-client-independent-01/receipt.json"
     },
     {
       "id": "IG-ROOT-05",
       "finding": "Worker and review HTTP authorization read operator configuration inside a transaction, then dispatch after COMMIT acknowledgement without a synchronous current-configuration comparison.",
       "required": "After blocking authorization/COMMIT waits, compare current reviewed-use/app/version and relevant retained key/expiry to the original immediately before physical fetch. Keep the original wall/physical budget.",
       "proofRequired": "Controlled actual COMMIT acknowledgement removes configuration; zero further Graph calls, restoration positive control. Actual authorization factories retained.",
-      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+      "status": "GENUINE_NATIVE_REVIEW_RACE_REPRODUCED_CORRECTION_FULL_VERIFICATION_PENDING",
+      "observedRed": {
+        "probeSha256": "d60d4c47fdc3b2bc92969d2eb387c189a3ce897fdf63f6a0f34d19a5669e755d",
+        "inputs": 1330,
+        "inputsChanged": false,
+        "actual": "After actual reauthorization COMMIT acknowledgement removed process reviewed-use configuration, one controlled Graph GET was still invoked while it was absent. Route503; durableattempt1/receipts0/placements0/used0/held0.",
+        "qualification": "Author native reproduction of root source finding; no live Graph call or fabricated Actor/transaction. Latest correction suite remains incomplete."
+      }
     },
     {
       "id": "IG-ROOT-06",
       "finding": "Schedule UI labels the campaign optional for Instagram although the existing rule requires one.",
       "required": "Label the requirement according to current mode, preserving the existing rule.",
       "proofRequired": "Mounted accessible label and blocked-without-campaign behavior.",
-      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+      "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROADER_SERVER_OR_BROWSER_GATES_REMAIN",
+      "successorEvidence": "../../verification/instagram-v3-client-independent-01/receipt.json"
+    },
+    {
+      "id": "IG-ROOT-07",
+      "finding": "A pending completion can revive after source A-B-A or opaque request-identity replacement if validation checks only the final material scope.",
+      "required": "Every scope or request-identity transition invalidates the local epoch, busy state and consent. Preserve the original server key/body for explicit retry; quarantine old callbacks.",
+      "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROWSER_GATES_REMAIN",
+      "successorEvidence": "../../verification/instagram-v3-client-independent-01/receipt.json",
+      "proof": "Author16 independently replayed plus root3distinct cases; root3 replaces request identity while material/workspace stay identical, tests late prepare, success and definite stale rejection with current positive controls. Combined earlier collection failures retained."
     }
   ],
   "boundaries": "Candidate runtime remains external; original25 migrations/220 tables and original Pilot policy remain unchanged. Per-case author native passes do not close final source review, mounted browser, canonical migration parity, or all112 obligations."

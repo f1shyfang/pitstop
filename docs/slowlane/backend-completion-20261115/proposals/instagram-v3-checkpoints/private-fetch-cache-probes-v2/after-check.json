@@ -1,0 +1,12 @@
+{
+  "loadedInputs": 266,
+  "changedLoaded": [],
+  "sql-before.json": {
+    "count": 11,
+    "changed": []
+  },
+  "own-production-before.json": {
+    "count": 23,
+    "changed": []
+  }
+}
