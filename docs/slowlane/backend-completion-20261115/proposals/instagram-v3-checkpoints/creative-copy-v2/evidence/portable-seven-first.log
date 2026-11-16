@@ -1,0 +1,7 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3
+
+ ❯ fetch-crypto.test.ts (0 test)
+ ❯ storage-budget.test.ts (3 tests | 2 failed) 373ms
+     × originalabort wins over future per-call readbudget including a streamingbody 133ms
+     × keeps the original monotonic cancellation ceiling across a physical clock rollback 82ms
