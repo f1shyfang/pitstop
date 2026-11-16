@@ -878,6 +878,32 @@ try {
         Date.now(),
       );
       await saveRead("scheduled-database-proof", rows);
+      const original = await db.unsafe(
+        `SELECT o.protocol,o.state AS operation_state,o.job_id,r.state AS reservation_state,
+          l.requested::text,l.committed::text,l.held::text,l.released::text,
+          u.meter_limit::text,u.used::text,u.held::text AS total_held
+         FROM publishing_pilot_post_operations o
+         JOIN billing_pilot_reservations r ON r.id=o.reservation_id AND r.workspace_id=o.workspace_id
+         JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id AND l.meter='publishing.posts'
+         JOIN billing_pilot_usage u ON u.grant_id=o.grant_id AND u.meter=l.meter
+         WHERE o.workspace_id=$1::uuid AND o.placement_id=$2::uuid`,
+        [workspaceId, scheduledPlacement.placementId],
+      );
+      expect(original).toHaveLength(1);
+      expect(original[0]).toMatchObject({
+        protocol: "pilot_publishing_post_v1",
+        operation_state: "ready",
+        job_id: rows[0].job_id,
+        reservation_state: "held",
+        requested: "1",
+        committed: "0",
+        held: "1",
+        released: "0",
+        meter_limit: "50",
+        used: "0",
+        total_held: "1",
+      });
+      await saveRead("scheduled-original-pilot-reservation", original);
     } finally {
       await db.end();
     }

@@ -260,14 +260,14 @@ function assertSyntheticRuntimeConfig(keyring, appOrigin) {
     process.env.GOOGLE_CLIENT_ID !== "slowlane-fixture-client-id" ||
     process.env.GOOGLE_CLIENT_SECRET !== "slowlane-fixture-client-secret" ||
     process.env.APP_ORIGIN !== appOrigin ||
-    process.env.CREATIVE_MEDIA_S3_BUCKET !== "slowlane-verify-fixture" ||
-    process.env.AWS_REGION !== "us-east-1" ||
+    process.env.CREATIVE_MEDIA_STORAGE_PROVIDER !== "r2" ||
+    process.env.CREATIVE_MEDIA_R2_BUCKET !== "slowlane-verify-fixture" ||
+    process.env.CREATIVE_MEDIA_R2_ACCOUNT_ID !== "0".repeat(32) ||
     process.env.CREATIVE_MEDIA_SESSION_SECRET !==
       "slowlane-fixture-session-secret-0123456789" ||
-    process.env.CREATIVE_MEDIA_S3_ENDPOINT !==
-      "https://slowlane-fixture.invalid" ||
-    process.env.AWS_ACCESS_KEY_ID !== "slowlane-fixture-access" ||
-    process.env.AWS_SECRET_ACCESS_KEY !== "slowlane-fixture-secret"
+    process.env.CREATIVE_MEDIA_R2_ACCESS_KEY_ID !== "slowlane-fixture-access" ||
+    process.env.CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY !==
+      "slowlane-fixture-secret"
   )
     fail(
       "Synthetic YouTube/keyring runtime configuration is missing or not fixture-scoped.",
@@ -563,6 +563,7 @@ async function seedFixtures(run, workspaceId) {
     variantId,
     bytes,
     filepath: mediaPath,
+    objectManifestPath: path.join(scratch, "producer-r2-objects.json"),
   });
   const { object } = production;
   const generationJobId = production.jobId;
@@ -619,7 +620,7 @@ async function seedFixtures(run, workspaceId) {
       byteSize: bytes.byteLength,
       checksumSha256: checksum,
       version: storageVersion,
-      browserInterceptHost: "slowlane-fixture.invalid",
+      browserInterceptHost: `${"0".repeat(32)}.r2.cloudflarestorage.com`,
     },
     production,
     producerBoundary: {
@@ -627,7 +628,7 @@ async function seedFixtures(run, workspaceId) {
       setupSteps: [
         "Created a disposable, correctly encrypted YouTube credential bound to this workspace, account subject, current fixture keyring, synthetic YouTube upload and read grants, and future expiry.",
         "Seeded a disclosed synthetic paid Billing/catalog/100-credit-lot baseline for standalone external-producer setup; this does not prove free-pilot generation admission or production pricing.",
-        "Ran actual Creative quote/approve/runner, original credit settlement, real Pilot storage.bytes hold/capture and immutable output receipts with controlled Replicate/S3 transports and locally decoded MP4; no ready/output/job/allocation rows are fabricated.",
+        "Ran actual Creative quote/approve/runner, original credit settlement, real Pilot storage.bytes hold/capture and immutable output receipts with controlled Replicate/R2 transports and locally decoded MP4; no ready/output/job/allocation rows are fabricated.",
       ],
       unverified:
         "These are synthetic external producer outputs. No real YouTube OAuth, purchase, provider generation, or object-store upload occurred. The authenticated browser journey must create campaign/planning/review/approval and publishing placement/snapshot/review/job records through the UI.",

@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {mkdtemp,writeFile,mkdir,rm} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {Readable} from 'node:stream';
+import {pathToFileURL} from 'node:url';
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115';
+const load=(p)=>import(pathToFileURL(root+'/'+p));
+const {fixtureR2Transport}=await load('.cursor/skills/verify-slowlane/scripts/fixture-r2-transport.mjs');
+const {createR2GeneratedOutputStorage}=await load('apps/web/src/modules/creative/infrastructure/media/r2-generated-output-storage.ts');
+const {createS3PrivateMediaStorage}=await load('apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts');
+const require=createRequire(root+'/apps/web/package.json');const{S3Client}=require('@aws-sdk/client-s3');
+const dir=await mkdtemp('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/r2-state-');
+const endpoint='https://'+'0'.repeat(32)+'.r2.cloudflarestorage.com';const workspaceId='11111111-1111-4111-8111-111111111111';const jobId='22222222-2222-4222-8222-222222222222';
+const bucket='slowlane-verify-fixture',secret='slowlane-fixture-session-secret-0123456789',bytes=Buffer.from('owned controlled immutable bytes');const sha=createHash('sha256').update(bytes).digest('hex');
+const filepath=dir+'/producer-fixtures/object.mp4';const manifest=dir+'/objects.json';process.env.VERIFY_R2_OBJECTS_PATH=manifest;
+let stored;const calls=[];
+try{
+ await mkdir(dir+'/producer-fixtures');await writeFile(filepath,bytes);
+ const transport=fixtureR2Transport({endpoint});
+ const storage=createR2GeneratedOutputStorage({accountId:'0'.repeat(32),bucket,accessKeyId:'fixture',secretAccessKey:'fixture',sessionSecret:secret,requestHandler:{async handle(r,o){calls.push(r.method);if(r.method!=='PUT')return transport.handle(r,o);assert.equal(stored,undefined);assert.ok(Buffer.from(r.body).equals(bytes));stored={bucket,objectKey:decodeURIComponent(r.path).replace('/'+bucket+'/',''),workspaceId,jobId,writeAttemptKey:r.headers['x-amz-meta-attempt'],sha256:sha,byteSize:bytes.length,filepath};await writeFile(manifest,JSON.stringify([stored]));return{response:{statusCode:200,headers:{etag:'"'+sha+'"','x-amz-request-id':'fixture-put'},body:Readable.from([])}}},destroy(){}}});
+ const object=await storage.put({workspaceId,jobId,writeAttemptKey:'original-write-1',bytes,mime:'video/mp4',checksumSha256:sha});assert.deepEqual(calls,['PUT','HEAD','GET']);console.log('PASS actual R2 PUT HEAD GET creates authenticated immutable object claim');
+ const client=new S3Client({region:'auto',endpoint,forcePathStyle:true,credentials:{accessKeyId:'fixture',secretAccessKey:'fixture'},requestHandler:transport});
+ const privateStorage=createS3PrivateMediaStorage({provider:'r2',bucket,region:'auto',endpoint,sessionSecret:secret,client});
+ const url=await privateStorage.issueRead({workspaceId,objectKey:object.objectKey,objectVersion:object.objectVersion,ttlSeconds:60});assert.equal(new URL(url).origin,endpoint);console.log('PASS actual private R2 reader accepts exact generated claim with full byte verification');
+ await assert.rejects(()=>privateStorage.issueRead({workspaceId,objectKey:object.objectKey+'-foreign',objectVersion:object.objectVersion,ttlSeconds:60}));console.log('PASS foreign object key rejected');
+ await writeFile(filepath,Buffer.from('changed immutable bytes'));await assert.rejects(()=>privateStorage.issueRead({workspaceId,objectKey:object.objectKey,objectVersion:object.objectVersion,ttlSeconds:60}));console.log('PASS changed immutable bytes rejected');await writeFile(filepath,bytes);
+ assert.throws(()=>fixtureR2Transport({endpoint:'https://other.r2.cloudflarestorage.com'}));console.log('PASS unowned endpoint rejected');
+ await load('.cursor/skills/verify-slowlane/scripts/fixture-r2-network-guard.mjs');const https=await import('node:https');assert.throws(()=>https.request(endpoint));assert.throws(()=>fetch(endpoint));console.log('PASS both live R2 HTTP fallback transports blocked before dispatch');
+ console.log(JSON.stringify({passed:6,failed:0,liveR2HTTP:0,claims:'controlled SDK storage protocol only; no Actor/Billing/browser/provider acceptance'}));
+}finally{await rm(dir,{recursive:true,force:true});delete process.env.VERIFY_R2_OBJECTS_PATH;}

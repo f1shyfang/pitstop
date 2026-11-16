@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
@@ -31,7 +31,7 @@ export async function produceReadyVideo(input) {
     { createPostgresGenerationAccess },
     { creativeSqlRows, creativeSqlStatement },
     { appendCreativeAudit },
-    { createS3GeneratedOutputStorage },
+    { createR2GeneratedOutputStorage },
     { createPrivateOutputMaterializer },
     { ReplicateGenerationProvider },
   ] = await Promise.all([
@@ -46,7 +46,9 @@ export async function produceReadyVideo(input) {
     load("modules/creative/infrastructure/generation-access.ts"),
     load("modules/creative/infrastructure/drizzle-sql-bridge.ts"),
     load("modules/creative/infrastructure/audit.ts"),
-    load("modules/creative/infrastructure/media/generated-output-storage.ts"),
+    load(
+      "modules/creative/infrastructure/media/r2-generated-output-storage.ts",
+    ),
     load("modules/creative/infrastructure/output-materializer.ts"),
     load("modules/creative/infrastructure/providers/replicate-provider.ts"),
   ]);
@@ -173,34 +175,73 @@ export async function produceReadyVideo(input) {
     fetch: controlledFetch,
   });
   const storageRequests = [];
-  const storage = createS3GeneratedOutputStorage({
+  let stored;
+  const storage = createR2GeneratedOutputStorage({
     bucket: "slowlane-verify-fixture",
-    region: "us-east-1",
+    accountId: "0".repeat(32),
     sessionSecret: "slowlane-fixture-session-secret-0123456789",
-    endpoint: "https://slowlane-fixture.invalid",
     accessKeyId: "slowlane-fixture-access",
     secretAccessKey: "slowlane-fixture-secret",
     requestHandler: {
       async handle(request) {
+        const objectPath = request.path;
         if (
-          request.method !== "PUT" ||
-          !request.path.includes(
+          !objectPath.includes(
             `/creative/private/${workspaceId}/generated-output/`,
           ) ||
-          request.headers["x-amz-meta-workspace"] !== workspaceId ||
-          request.headers["x-amz-meta-sha256"] !== checksum ||
-          request.headers["content-type"] !== "video/mp4"
+          request.hostname !== `${"0".repeat(32)}.r2.cloudflarestorage.com`
         )
-          throw Error("Unexpected controlled output storage request.");
+          throw Error("Unexpected controlled output storage path.");
         storageRequests.push({ method: request.method, path: request.path });
+        if (request.method === "PUT") {
+          if (
+            stored ||
+            request.headers["x-amz-meta-workspace"] !== workspaceId ||
+            request.headers["x-amz-meta-job"] !== jobId ||
+            request.headers["x-amz-meta-sha256"] !== checksum ||
+            request.headers["content-type"] !== "video/mp4" ||
+            !Buffer.from(request.body).equals(bytes)
+          )
+            throw Error("Unexpected controlled output storage write.");
+          stored = {
+            filepath,
+            bucket: "slowlane-verify-fixture",
+            objectKey: decodeURIComponent(objectPath).replace(
+              /^\/slowlane-verify-fixture\//,
+              "",
+            ),
+            workspaceId,
+            jobId,
+            writeAttemptKey: request.headers["x-amz-meta-attempt"],
+            sha256: checksum,
+            byteSize: bytes.length,
+          };
+        } else if (
+          !stored ||
+          !["HEAD", "GET"].includes(request.method) ||
+          decodeURIComponent(objectPath) !==
+            `/${stored.bucket}/${stored.objectKey}`
+        )
+          throw Error("Unexpected controlled output verification read.");
+        const etag = `"${checksum}"`;
+        if (request.method === "GET" && request.headers["if-match"] !== etag)
+          throw Error(
+            "Controlled output verification lacks its original validator.",
+          );
         return {
           response: {
             statusCode: 200,
             headers: {
-              "x-amz-request-id": `fixture-put-${jobId}`,
-              "x-amz-version-id": "fixture-object-v2",
+              "x-amz-request-id": `fixture-${request.method.toLowerCase()}-${jobId}`,
+              etag,
+              "content-type": "video/mp4",
+              "content-length": String(bytes.length),
+              "x-amz-meta-workspace": workspaceId,
+              "x-amz-meta-job": jobId,
+              "x-amz-meta-attempt": stored.writeAttemptKey,
+              "x-amz-meta-sha256": checksum,
             },
-            body: Readable.from([]),
+            body: Readable.from(request.method === "GET" ? [bytes] : []),
           },
         };
       },
@@ -252,27 +293,18 @@ export async function produceReadyVideo(input) {
       };
     },
   };
-  const appRequire = createRequire(path.join(root, "apps/web/package.json"));
-  const { createS3PrivateMediaStorage } = await load(
-    "modules/creative/infrastructure/media/s3-private-storage.ts",
-  );
-  const { S3Client } = appRequire("@aws-sdk/client-s3");
-  const privateStorage = createS3PrivateMediaStorage({
-    bucket: "slowlane-verify-fixture",
-    region: "us-east-1",
-    sessionSecret: "slowlane-fixture-session-secret-0123456789",
-    endpoint: "https://slowlane-fixture.invalid",
-    accessKeyId: "slowlane-fixture-access",
-    secretAccessKey: "slowlane-fixture-secret",
-    client: new S3Client({
-      region: "us-east-1",
-      endpoint: "https://slowlane-fixture.invalid",
-      credentials: {
-        accessKeyId: "slowlane-fixture-access",
-        secretAccessKey: "slowlane-fixture-secret",
+  const privateStorage = new Proxy(
+    {},
+    {
+      get() {
+        return () => {
+          throw Error(
+            "Legacy output storage is not part of the controlled Pilot producer.",
+          );
+        };
       },
-    }),
-  });
+    },
+  );
   const materializer = createPrivateOutputMaterializer({
     storage: privateStorage,
     generatedOutputStorage: storage,
@@ -300,7 +332,10 @@ export async function produceReadyVideo(input) {
       job.settlementState === "captured" &&
       job.outputQuotaState === "committed"
     ) {
-      if (requests.length !== 2 || storageRequests.length !== 1)
+      if (
+        requests.length !== 2 ||
+        storageRequests.map((r) => r.method).join(",") !== "PUT,HEAD,GET"
+      )
         throw Error(
           "Controlled producer performed an unexpected effect count.",
         );
@@ -313,6 +348,11 @@ export async function produceReadyVideo(input) {
         throw Error(
           "Controlled producer lacks its single original immutable output.",
         );
+      await writeFile(
+        input.objectManifestPath,
+        `${JSON.stringify([stored], null, 2)}\n`,
+        { mode: 0o600, flag: "wx" },
+      );
       return {
         jobId,
         quoteId: quote.quoteId,
