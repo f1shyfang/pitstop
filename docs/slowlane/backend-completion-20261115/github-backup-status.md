@@ -62,3 +62,5 @@ claimed no-live-provider acceptance; no successful R2 read is evidenced.
 The replacement browser boundary uses host-resolution denial plus raw CDP
 interception, with separate source/control/browser proofs. Backup status and scoped passes do not accept the
 remaining provider, browser or SQL-only behavior obligations.
+
+The populated scheduling checkpoint atba01c2a5 passed13focused checks through an actual future held post and reloaded Calendar. The separate f79f069e private-preview checkpoint passed7focused checks, including actual browser playback, protected redirect headers and anonymous/foreign/workspace-switch isolation, with controlled ownedR2bytes and browser resolver denial. All1,327 inputs and cleanup were verified. See `verification/2026-11-16-populated-scheduling` and `verification/browser-redirect-boundary`. Neither accepts freePilotCreative action binding or InstagramV3; additional source-audited gaps remain in `integration-open-units.md`.

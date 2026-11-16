@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "id": "1ef68d44-5508-446e-b8fd-0ed6eac849c8",
+      "name": "Renamed 4f3a10df",
+      "role": "owner",
+      "joinedAt": "2026-11-16T10:08:30.511Z"
+    },
+    {
+      "id": "2060b0c6-a91f-4250-ada7-4c94cb76b58d",
+      "name": "Second 4f3a10df",
+      "role": "owner",
+      "joinedAt": "2026-11-16T10:08:36.792Z"
+    }
+  ],
+  "nextCursor": null
+}
