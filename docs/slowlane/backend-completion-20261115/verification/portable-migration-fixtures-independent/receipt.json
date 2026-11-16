@@ -1,0 +1,50 @@
+{
+  "verdict": "Independent scoped SOURCE PASS; no actionable finding in frozen5-path portable migration/Ads fixture unit",
+  "reviewMode": "Read-only source review; no independent test/native/provider reruns, no source edits",
+  "sourcePins": {
+    "apps/web/src/test/advertising-cancellation-columns.ts": "53ab90dc72c347e13535e6960776f9304be90e3561eba5391b3cb1b8bfd48bc6",
+    "apps/web/src/test/pglite-canonical-migrations.ts": "2091ca71376621f64b9836360aff2aad3207e4dba48b94f1bd45f69655724507",
+    "apps/web/src/test/pglite-canonical-migrations.test.ts": "536ff2e3c58a725c8bc6dfab7b436ad551747721a43372e8c39dbbe157062e66",
+    "apps/web/src/lib/db/migrations.test.ts": "292fbf4eda51155f85be4e51ea52e3fc4baca15ae65dc8dfe3ea99b228ea71ff",
+    "apps/web/src/modules/billing/application/pilot-baseline-accounting.test.ts": "ed797ab7a0de364100bc3e4596ab5450a12a114769c4c2447c4e12e6717b9f66"
+  },
+  "canonical25SqlAndJournalByteIdenticalToGitHead": true,
+  "canonical25EarlierReviewHashesUnchanged": true,
+  "gitHead": "ff857dfa679445599cac2f8a58724ea47e76b127",
+  "reviewedControls": [
+    "Official installed drizzle-orm readMigrationFiles computes SHA256 over complete actual SQL bytes and uses actual journal folderMillis/breakpoint chunks",
+    "Adapter does not rewrite/split PLpgSQL function bodies or truncate canonical history; all pending tx.exec scripts and authentic ledger inserts share one real PGlite transaction",
+    "Existing ledger count, ordered exact SHA256 prefix and timestamp checks reject unknown/mismatched history before pending SQL; no-ledger nonempty public application schema rejected",
+    "Negative tests retain actual pending-table/ledger rollback, old-row preservation, corrected-unapplied retry/rerun, applied-source hash tampering and explicit existing timestamp mismatch rejection",
+    "Legacy-main migration fixture ledger now uses real canonical file SHA256/time; original18 registered tags remain asserted as prefix while complete currentjournal is executed",
+    "Ads helper uses only actual registered0031 first2 ALTER fragments: campaign stop_state/current_stop_id plus closed CHECK, and operation-step dispatch_reservation_id; excludes REFERENCES/stop tables/functions/triggers and never claims native remote-stop authority",
+    "Billing test change is bootstrap import/call only; production SQL/runtime/Actor/capability authorization unchanged"
+  ],
+  "observedAuthorChecks": {
+    "affectedFiles": 9,
+    "affectedTestsPassed": 51,
+    "affectedTestsSkipped": 0,
+    "affectedLog": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/pglite-shared-diagnosis/affected-green-attempt.log",
+    "finalDedicatedAdapterTests": 2,
+    "finalDedicatedAdapterSkipped": 0,
+    "finalDedicatedAdapterLog": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/pglite-shared-diagnosis/adapter-negative-final.log",
+    "qualification": "51 author batch precedes additive final timestamp negative; final2 dedicated cases were rerun by author, source reviewed. Neither is an independent rerun."
+  },
+  "limits": [
+    "Embedded migration adapter and declarative historical Ads fixtures only; no production migrator/native acceptance replacement",
+    "No broad certification of all guards/remote-stop execution",
+    "Whole pnpm suite/build remains root-owned separate proof",
+    "Preliminary source-before.json predates final author additive timestamp test; final frozen5 pins are verified independently below"
+  ],
+  "artifacts": {
+    "README.md": "f1aca6dd101b1d69e1a8003d7376556de67793bcc6a4dde186ebc6021f644510",
+    "frozen-source-after.json": "670cd01d81a66be7ed72c4353147b539d980d6401a004582e4aee042135ae618",
+    "frozen-source-before.json": "670cd01d81a66be7ed72c4353147b539d980d6401a004582e4aee042135ae618",
+    "unchanged-canonical25.json": "92d7ca04bf5984e782d6d08ef49bf70219c04fbfa82daa25255b9190c3be3bd0"
+  },
+  "frozenSourceBeforeAfterExact": true,
+  "observedAuthorLogHashes": {
+    "affected-green-attempt.log": "e184a17cb9073be7a9731cf09db527656fd44c0c28848281545192e964cec274",
+    "adapter-negative-final.log": "62c48e339d581ee2b4a022e22e67e3f89c725a2e38ba51a832f7ea9f65131dd2"
+  }
+}
