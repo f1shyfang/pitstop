@@ -1,0 +1,5 @@
+import shared from '/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.config.mjs';
+import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const base='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/private-fetch-probes',target='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts',loaded={};
+export default {...shared,plugins:[...(shared.plugins??[]),{name:'owned-original-fetch-component-probe',enforce:'pre',transform(code,id){const path=id.split('?')[0];if(path.includes('/node_modules/')||!existsSync(path))return;if(path.endsWith('.ts')||path.endsWith('.mjs')||path.endsWith('.tsx')){loaded[path]={diskSha256:createHash('sha256').update(readFileSync(path)).digest('hex'),transformedSha256:createHash('sha256').update(code).digest('hex')};writeFileSync(base+'/loaded-inputs.json',JSON.stringify(loaded,null,2)+'\n');}if(path===target)return {code:readFileSync(base+'/run-test.ts.txt','utf8'),map:null};}}]};

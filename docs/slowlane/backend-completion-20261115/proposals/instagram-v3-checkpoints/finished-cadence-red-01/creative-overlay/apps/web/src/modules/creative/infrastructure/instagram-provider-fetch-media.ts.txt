@@ -1,0 +1,94 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import type { AppDb } from "@/lib/db";
+import type { ServiceCapability } from "@/lib/jobs/service";
+import type { PrivateObjectStoragePort } from "@/modules/creative/application/media-service";
+import { DistributionReadDeniedError } from "@/modules/creative/infrastructure/distribution-media";
+import { createR2PrivateMediaStorageFromEnv } from "@/modules/creative/infrastructure/media/r2-private-storage";
+import {
+  type InstagramCopyBudget,
+  withInstagramCopyTransaction,
+} from "./instagram-copy-budget";
+import { loadInstagramOriginalFetchCopyInTransaction } from "./instagram-derived-distribution";
+import { assertInstagramFetchUseStillCurrent } from "./instagram-provider-fetch-authorization";
+import {
+  type InstagramProviderFetchAuthority,
+  readInstagramProviderFetchAuthority,
+} from "./instagram-provider-fetch-token";
+export function createInstagramProviderMediaReader(
+  db: AppDb,
+  storageFactory?: (
+    budget: InstagramCopyBudget,
+  ) => Pick<PrivateObjectStoragePort, "readImmutable">,
+) {
+  async function authorize(
+    cap: ServiceCapability,
+    handle: InstagramProviderFetchAuthority,
+    budget: InstagramCopyBudget,
+  ) {
+    budget.remaining();
+    readInstagramProviderFetchAuthority(handle);
+    const facts = await withInstagramCopyTransaction(db, budget, (tx) =>
+      loadInstagramOriginalFetchCopyInTransaction(tx, cap, handle),
+    );
+    budget.remaining();
+    readInstagramProviderFetchAuthority(handle);
+    assertInstagramFetchUseStillCurrent(facts.reviewedUseCanonical);
+    return facts;
+  }
+  return {
+    authorize,
+    async read(
+      cap: ServiceCapability,
+      handle: InstagramProviderFetchAuthority,
+      start: number,
+      endExclusive: number,
+      budget: InstagramCopyBudget,
+    ) {
+      if (
+        !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(endExclusive) ||
+        start < 0 ||
+        endExclusive <= start ||
+        endExclusive - start > 8 * 1024 * 1024
+      )
+        throw new DistributionReadDeniedError();
+      const before = await authorize(cap, handle, budget);
+      if (before.byteSize > 52_428_800 || endExclusive > before.byteSize)
+        throw new DistributionReadDeniedError();
+      const storage =
+        storageFactory?.(budget) ??
+        createR2PrivateMediaStorageFromEnv(process.env, {
+          deadlineAtMs: Date.now() + budget.remaining(),
+          signal: budget.signal,
+        });
+      if (!storage) throw new DistributionReadDeniedError();
+      const whole = await storage.readImmutable({
+        workspaceId: before.workspaceId,
+        objectKey: before.objectKey,
+        objectVersion: before.objectVersion,
+        maxBytes: before.byteSize,
+      });
+      budget.remaining();
+      if (
+        whole.byteLength !== before.byteSize ||
+        createHash("sha256").update(whole).digest("hex") !==
+          before.checksumSha256
+      )
+        throw new DistributionReadDeniedError();
+      budget.remaining();
+      const after = await authorize(cap, handle, budget);
+      if (
+        after.objectKey !== before.objectKey ||
+        after.objectVersion !== before.objectVersion ||
+        after.checksumSha256 !== before.checksumSha256 ||
+        after.byteSize !== before.byteSize
+      )
+        throw new DistributionReadDeniedError();
+      const bytes = whole.slice(start, endExclusive);
+      readInstagramProviderFetchAuthority(handle);
+      budget.remaining();
+      return bytes;
+    },
+  };
+}
