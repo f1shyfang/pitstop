@@ -38,3 +38,9 @@ Generated Drizzle snapshots and the native generation baseline retain their
 original bytes through a formatter-only Biome override. JSON parsing and the
 schema/history/generation guards remain enabled. Python bytecode caches are
 ignored. Source files still receive normal formatting checks.
+
+After an interruption cleared temporary storage, the pushed source remained
+available. Runtime and evidence now use persistent storage outside the repository.
+The replacement test database passed an actual 22-entry fresh CLI replay and
+ledger comparison; candidate/native checks are being rerun. Lost raw evidence
+and unbacked drafts are identified separately from newly reconstructed proposals.

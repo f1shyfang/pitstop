@@ -24,3 +24,8 @@ after that combined run; subsequent exact-source verification remains recorded
 separately. Raw logs are retained in the local evidence directory as
 `pilot-enrollment-clock-red.log` and
 `metrics-owner-proof-final-candidate30-33.log`.
+
+Recovery qualification, 16 November: those two temporary raw logs were lost
+during the runtime reset. The committed regression and qualified result above
+survived. Exact-source native verification is being rerun against the newly
+allocated persistent PostgreSQL17 cluster; its results are separate evidence.

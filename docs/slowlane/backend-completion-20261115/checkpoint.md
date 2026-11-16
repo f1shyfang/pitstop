@@ -7,6 +7,17 @@ publication or paid provider call is authorized by this continuation.
 
 ## Current continuation checkpoint (supersedes progress counts below)
 
+On 16 November, an interruption cleared the temporary runtime, native databases,
+raw evidence and unbacked proposals. GitHub backups survived. The isolated runtime
+has been rebuilt in persistent storage with Node24.22.1, pnpm12.14.0,
+PostgreSQL17.12 and pgvector0.8.7. New database
+`test_backend_recovered22_20261116` has a verified allocation and an actual fresh
+22-entry CLI replay with210public tables; see `verification/runtime-recovery22.json`.
+Historical claims below retain their original scope, and missing raw artifacts
+are unavailable. New candidate/native proofs are being rerun. The first four
+backup/fix commits are pushed; subsequent bounded increments continue on the
+same integration branch. No overall acceptance, merge or deployment is claimed.
+
 The registered chain now has **22 entries and 210 public tables**, through
 0029 pilot publication. Actual guarded CLI fresh application,
 populated18→19→20→21→22 upgrades, idempotent reruns, current typed/native catalogs,
