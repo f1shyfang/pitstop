@@ -1,0 +1,12 @@
+{
+  "scope": "External Root05 fix after genuine native RED; no main edits",
+  "beforeSha256": "7db1e4e53bd6bd42c62fa522344fa3e7648c323be2e03f64fa52f154aebb61d5",
+  "unformattedAfterSha256": "86c2f76b27142d6cd30d9389c704a35716926620ca0e3afd36d51c069d9c6a23",
+  "physicalExpiry": "Original credential-read entry cutoff retained across GETs; actual native clock sample and conservative1ms truncation allowance",
+  "changes": [
+    "synchronous after-COMMIT exact reviewed-use/app/version comparison",
+    "valid keyring exact original read-config fingerprint",
+    "outer/User expiry +first-read physical expiry checks",
+    "existing SQL read includes outerexpiry; no extra SQL hops/budgets/timers"
+  ]
+}

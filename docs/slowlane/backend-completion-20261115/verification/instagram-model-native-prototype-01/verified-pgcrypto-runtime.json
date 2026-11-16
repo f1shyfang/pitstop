@@ -1,0 +1,43 @@
+{
+  "source": {
+    "signature": "digest(bytea, text)",
+    "definition": "CREATE OR REPLACE FUNCTION public.digest(bytea, text)\n RETURNS bytea\n LANGUAGE c\n IMMUTABLE PARALLEL SAFE STRICT\nAS '$libdir/pgcrypto', $function$pg_digest$function$\n",
+    "body": "pg_digest",
+    "library": "$libdir/pgcrypto",
+    "result": "bytea",
+    "volatility": "i",
+    "parallel": "s",
+    "strict": true,
+    "security_definer": false,
+    "configuration": null,
+    "language": "c",
+    "extname": "pgcrypto",
+    "extversion": "1.3",
+    "extension_namespace": "public",
+    "definitionSha256": "80ee243bb975482cebe0c882dde1cfd062a2d4fe4a66b3f96dfebbf0b29cb5ca",
+    "actualDigestSelfTest": true,
+    "mappedLibrary": "/home/micha/.cache/slowlane-backend-acceptance-20261116/pg-root/usr/lib/postgresql/17/lib/pgcrypto.so",
+    "mappedLibrarySha256": "3a23c89cd3ab86b35deec8a359b9be4ff2192a21803b5809433ed7c491d80faf"
+  },
+  "model": {
+    "signature": "digest(bytea, text)",
+    "definition": "CREATE OR REPLACE FUNCTION public.digest(bytea, text)\n RETURNS bytea\n LANGUAGE c\n IMMUTABLE PARALLEL SAFE STRICT\nAS '$libdir/pgcrypto', $function$pg_digest$function$\n",
+    "body": "pg_digest",
+    "library": "$libdir/pgcrypto",
+    "result": "bytea",
+    "volatility": "i",
+    "parallel": "s",
+    "strict": true,
+    "security_definer": false,
+    "configuration": null,
+    "language": "c",
+    "extname": "pgcrypto",
+    "extversion": "1.3",
+    "extension_namespace": "public",
+    "definitionSha256": "80ee243bb975482cebe0c882dde1cfd062a2d4fe4a66b3f96dfebbf0b29cb5ca",
+    "actualDigestSelfTest": true,
+    "mappedLibrary": "/home/micha/.cache/slowlane-backend-acceptance-20261116/pg-root/usr/lib/postgresql/17/lib/pgcrypto.so",
+    "mappedLibrarySha256": "3a23c89cd3ab86b35deec8a359b9be4ff2192a21803b5809433ed7c491d80faf"
+  },
+  "qualification": "One explicit extension-owned C function retained in public, not copied or generically permitted. Same verified server, function, actual mapped library bytes and digest self-test."
+}

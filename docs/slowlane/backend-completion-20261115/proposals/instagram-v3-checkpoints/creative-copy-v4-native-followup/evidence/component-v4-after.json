@@ -1,0 +1,7 @@
+{
+  "inputs": 41,
+  "changed": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/generated-parent-native.test.ts"
+  ],
+  "qualification": "Only generated-parent test DTO assertions corrected: Creative quota_state reserved; actualpending replay202+exactbody. Production/SQL/support unchanged."
+}

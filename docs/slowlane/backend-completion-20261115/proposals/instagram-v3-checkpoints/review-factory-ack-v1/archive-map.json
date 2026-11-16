@@ -1,0 +1,221 @@
+{
+  "status": "SCOPED_EXTERNAL_EVIDENCE_NOT_CANONICAL_OR_WHOLE_FEATURE_ACCEPTANCE",
+  "sourceManifestSha256": "790939a9fd03303e0681bbfe2c6a63b9f93a84d40cdd2f35acd2ce92a0164e95",
+  "files": [
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/README.md",
+      "archive": "README.md",
+      "sha256": "db4f51667cd08d9910ee115c590f0a4d6da16da095f8d9eaa7d94a328672d7f5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/after.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/after.json",
+      "sha256": "b35af4fd4ee773f86549d95dc9fff9d1f86301bd0c56af99753877cb8e8afed7"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/before.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/before.json",
+      "sha256": "b35af4fd4ee773f86549d95dc9fff9d1f86301bd0c56af99753877cb8e8afed7"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/cleanup-verified.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/cleanup-verified.json",
+      "sha256": "235888f51c9b8a288093418f941fbd4ff1bc32f965c7574c50f78217ad9a4d56"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/global-race-base.native.ts.exact.txt",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/global-race-base.native.ts.exact.txt",
+      "sha256": "5870fc2000953bacd13516cc040f047f5111d279825819460d6228e5d304a6bd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/instagram-review-factory.ts.exact.txt",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/instagram-review-factory.ts.exact.txt",
+      "sha256": "7db1e4e53bd6bd42c62fa522344fa3e7648c323be2e03f64fa52f154aebb61d5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/native.log",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/native.log",
+      "sha256": "4f9bf68eeb3bc755892f9a658b5f89b742ca179b21b2128e3ce8ca3ba249f81b"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/qualification.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/qualification.json",
+      "sha256": "f8a05ae79df1e064a9c958443ca3e288d6a0d275cf672a89bef9363305db469c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/result.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/result.json",
+      "sha256": "cbe7253a1819c1ea032004c9d998cdedf362af7a1b9154d4a85d81eb1f2cc29f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/review-ack-config.config.mjs.exact.txt",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/review-ack-config.config.mjs.exact.txt",
+      "sha256": "0bd1235b496c671ef1e604aef30cbb467fbf51fa82cadee9f34996c3776e7fd5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/review-ack-config.inject.txt.exact.txt",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/review-ack-config.inject.txt.exact.txt",
+      "sha256": "d60d4c47fdc3b2bc92969d2eb387c189a3ce897fdf63f6a0f34d19a5669e755d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/review-ack-remove-reviewed-use.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/review-ack-remove-reviewed-use.json",
+      "sha256": "687f62f1c5c24b067f6829d1ac034f8d43fc9ab58ce08f9dc708d08e85744528"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/run-review-ack-config.py.exact.txt",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T124345154659Z/run-review-ack-config.py.exact.txt",
+      "sha256": "7b9757186a3eee729d03b38e2c93187910c53005471e0902cd88c895bf58c838"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/after.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/after.json",
+      "sha256": "d03e94b7c4b25e58549c0c6e97b16c186545508b30d1fd8fd7b7831466f7bba5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/before.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/before.json",
+      "sha256": "d03e94b7c4b25e58549c0c6e97b16c186545508b30d1fd8fd7b7831466f7bba5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/cleanup-verified.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/cleanup-verified.json",
+      "sha256": "83be8519fed243676bee792d28e64bf95782dd14068a0ae59a6614c10edf1fee"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/factory-fix.patch",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/factory-fix.patch",
+      "sha256": "a18ec55907fde3d1e59740a37fb6a955a74322bcc66b5fb9ab4d354086008df2"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/global-race-base.native.ts.exact.txt",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/global-race-base.native.ts.exact.txt",
+      "sha256": "5870fc2000953bacd13516cc040f047f5111d279825819460d6228e5d304a6bd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/instagram-review-factory.ts.exact.txt",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/instagram-review-factory.ts.exact.txt",
+      "sha256": "23fc4b55d26bccce01306e5e737d95f6ef57d07aca941e9de3f21e1f7f3f3306"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/native.log",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/native.log",
+      "sha256": "93f0b980914e8e7370bd1a34df3d80a3a89b6ffc5168bf2fc68e6029154e0408"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/qualification.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/qualification.json",
+      "sha256": "bc6c222bc3874543d869ed36f4d3b51bf62423e98acf886649e11405861c1959"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/result.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/result.json",
+      "sha256": "b7753c4fd8f93cc4449c4b905fb69df99409e4c93eab44ba48966f9dc43413d0"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/review-ack-change-reviewed-evidence.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/review-ack-change-reviewed-evidence.json",
+      "sha256": "4f612f9ada0ea4d44a68029f4d07a4639debf376d2f8792b9286858fe2a863ef"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/review-ack-config.config.mjs.exact.txt",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/review-ack-config.config.mjs.exact.txt",
+      "sha256": "0bd1235b496c671ef1e604aef30cbb467fbf51fa82cadee9f34996c3776e7fd5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/review-ack-config.inject.txt.exact.txt",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/review-ack-config.inject.txt.exact.txt",
+      "sha256": "d60d4c47fdc3b2bc92969d2eb387c189a3ce897fdf63f6a0f34d19a5669e755d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/review-ack-remove-reviewed-use.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/review-ack-remove-reviewed-use.json",
+      "sha256": "99e3ffae8be5d2a4cedb22afadccba2268acf5b59d8853ff2a410f5f967a95eb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/review-ack-unchanged.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/review-ack-unchanged.json",
+      "sha256": "ae0128702ebc656c4c2d209613b2e269a6301c8e10a11d0bb9c7fe5375922c7e"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/run-review-ack-config.py.exact.txt",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T140533775870Z/run-review-ack-config.py.exact.txt",
+      "sha256": "7b9757186a3eee729d03b38e2c93187910c53005471e0902cd88c895bf58c838"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/after.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/after.json",
+      "sha256": "d03e94b7c4b25e58549c0c6e97b16c186545508b30d1fd8fd7b7831466f7bba5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/before.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/before.json",
+      "sha256": "d03e94b7c4b25e58549c0c6e97b16c186545508b30d1fd8fd7b7831466f7bba5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/cleanup-verified.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/cleanup-verified.json",
+      "sha256": "1691a07beae6a27dc6e9880f018a74d4c81abf3af3c2e214bcb360260302bfb3"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/native.log",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/native.log",
+      "sha256": "f3762332e4a3371b513ad7f653ce2e655a6f740aa5b0193b5eeeca84aad96097"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/result.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/result.json",
+      "sha256": "8550eef2797cc22797ede1ff47baf8850b7e2d5842de7f90661c3cb42a7f7ca0"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/review-ack-remove-keyring.json",
+      "archive": "evidence/global-race-review-ack-current-eight-table-20261116T141840775350Z/review-ack-remove-keyring.json",
+      "sha256": "3975040220caba524b3b019271ce41c36a62669227f2a9160abe84780563efba"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/manifest.json",
+      "archive": "manifest.json",
+      "sha256": "790939a9fd03303e0681bbfe2c6a63b9f93a84d40cdd2f35acd2ce92a0164e95"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/source/instagram-review-factory.ts",
+      "archive": "source/instagram-review-factory.ts.txt",
+      "sha256": "23fc4b55d26bccce01306e5e737d95f6ef57d07aca941e9de3f21e1f7f3f3306"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/tooling/review-ack-config.config.mjs",
+      "archive": "tooling/review-ack-config.config.mjs.txt",
+      "sha256": "0bd1235b496c671ef1e604aef30cbb467fbf51fa82cadee9f34996c3776e7fd5"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/tooling/review-ack-config.inject.txt",
+      "archive": "tooling/review-ack-config.inject.txt",
+      "sha256": "d60d4c47fdc3b2bc92969d2eb387c189a3ce897fdf63f6a0f34d19a5669e755d"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/tooling/review-factory-ack-fix-biome.log",
+      "archive": "tooling/review-factory-ack-fix-biome.log",
+      "sha256": "1caa0fed6da03c5835417a7311ad920606bbe1e630643cfd78c6fb12c1674ae3"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/tooling/review-factory-ack-fix-origin.json",
+      "archive": "tooling/review-factory-ack-fix-origin.json",
+      "sha256": "299b38d6dd5cec69b856728dac8a3bf80f40ae2d9bb278de9e4e89a9d2d3e188"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/tooling/review-factory-ack-fix-typecheck.log",
+      "archive": "tooling/review-factory-ack-fix-typecheck.log",
+      "sha256": "dfde65cdb06591b95f5e661e5f4067b8fcf46cab0acc8f061217b2839c933fed"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/tooling/run-review-ack-config.py",
+      "archive": "tooling/run-review-ack-config.py.txt",
+      "sha256": "7b9757186a3eee729d03b38e2c93187910c53005471e0902cd88c895bf58c838"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/revisions/review-factory-ack-v1/tooling/verify-race-cleanup.mjs",
+      "archive": "tooling/verify-race-cleanup.mjs.txt",
+      "sha256": "dc8f40fbe73de45bcb5409d255f4bdd4dbc59ad3ae208b89f68d6eb5430eadd1"
+    }
+  ]
+}

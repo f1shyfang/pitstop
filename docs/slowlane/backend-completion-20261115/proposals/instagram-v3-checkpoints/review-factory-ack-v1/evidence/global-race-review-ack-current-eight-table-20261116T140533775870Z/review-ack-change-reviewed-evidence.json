@@ -1,0 +1,18 @@
+{
+  "scope": "AUTHOR actual mounted V3 review / genuine Actor, parent producers and actual native COMMIT-ACK process-env change; no DB timestamp or authority mutation",
+  "mode": "change-reviewed-evidence",
+  "namespace": "research_foundation_b3586ab0c8c4475daad374d25bfc0453",
+  "status": 503,
+  "errorCode": "PROVIDER_UNAVAILABLE",
+  "changedAfterRealCommit": true,
+  "commitsWhilePrepared": 2,
+  "graphReads": 0,
+  "absentAtFetch": false,
+  "counts": {
+    "attempts": 1,
+    "receipts": 0,
+    "placements": 0,
+    "used": "0",
+    "held": "0"
+  }
+}
