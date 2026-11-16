@@ -968,38 +968,97 @@ describe.skipIf(!url)(
       expect(f.calls).toHaveLength(count);
       await noStopRows(f);
     });
-    it("default PAUSED runtime keeps its original deadline across an actual workspace lock and starts no new HTTP", async () => {
+    for (const lockedTable of ["workspace", "account"] as const) {
+      it(`default PAUSED runtime ends its budget while an actual ${lockedTable} lock remains held`, async () => {
+        const f = await fixture("error"),
+          stop = await confirm(f, await review(f));
+        const runtime = createRemoteAdvertisingStopRuntime({
+          db: h.db,
+          keyring: keys,
+          provider: f.provider,
+        });
+        let unblock!: () => void, locked!: () => void;
+        const held = new Promise<void>((resolve) => {
+          locked = resolve;
+        });
+        const release = new Promise<void>((resolve) => {
+          unblock = resolve;
+        });
+        const lock = other.begin(async (tx) => {
+          if (lockedTable === "workspace")
+            await tx`SELECT id FROM identity_workspaces WHERE id=${f.workspaceId} FOR UPDATE`;
+          else
+            await tx`SELECT id FROM advertising_accounts WHERE id=${f.account} FOR UPDATE`;
+          locked();
+          await release;
+        });
+        await held;
+        const before = f.calls.length;
+        let settled = false;
+        const attempt = runtime
+          .run(cap(), stop.id, { budgetMs: 80 })
+          .then(
+            (value) => ({ value, error: null }),
+            (error: unknown) => ({ value: null, error }),
+          )
+          .finally(() => {
+            settled = true;
+          });
+        let finishedWhileLocked = false;
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          finishedWhileLocked = settled;
+        } finally {
+          unblock();
+          await lock;
+        }
+        const result = await attempt;
+        expect(finishedWhileLocked).toBe(true);
+        expect(result.error).toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+        expect(f.calls).toHaveLength(before);
+        expect(
+          await h.client`SELECT id FROM advertising_dispatch_reservations WHERE stop_id=${stop.id}`,
+        ).toHaveLength(0);
+        const [persisted] =
+          await h.client`SELECT fence::text,lease_owner FROM advertising_stop_intents WHERE id=${stop.id}`;
+        expect(persisted).toEqual({ fence: "0", lease_owner: null });
+      });
+    }
+    it("default PAUSED runtime starts no HTTP after a real claim COMMIT acknowledgment exhausts the original budget", async () => {
       const f = await fixture("error"),
         stop = await confirm(f, await review(f));
+      let transactions = 0;
+      const delayed = new Proxy(h.db, {
+        get(target, property) {
+          const value = Reflect.get(target, property, target);
+          if (property !== "transaction")
+            return typeof value === "function" ? value.bind(target) : value;
+          return async (...args: Parameters<AppDb["transaction"]>) => {
+            const ordinal = ++transactions;
+            const result = await Reflect.apply(value, target, args);
+            if (ordinal === 2)
+              await new Promise((resolve) => setTimeout(resolve, 250));
+            return result;
+          };
+        },
+      });
       const runtime = createRemoteAdvertisingStopRuntime({
-        db: h.db,
+        db: delayed,
         keyring: keys,
         provider: f.provider,
       });
-      let unblock!: () => void, locked!: () => void;
-      const held = new Promise<void>((resolve) => {
-        locked = resolve;
-      });
-      const release = new Promise<void>((resolve) => {
-        unblock = resolve;
-      });
-      const lock = other.begin(async (tx) => {
-        await tx`SELECT id FROM identity_workspaces WHERE id=${f.workspaceId} FOR UPDATE`;
-        locked();
-        await release;
-      });
-      await held;
       const before = f.calls.length;
-      const attempt = runtime.run(cap(), stop.id, { budgetMs: 20 });
-      const rejected = expect(attempt).rejects.toThrow();
-      await new Promise((resolve) => setTimeout(resolve, 65));
-      unblock();
-      await lock;
-      await rejected;
+      await expect(
+        runtime.run(cap(), stop.id, { budgetMs: 180 }),
+      ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
       expect(f.calls).toHaveLength(before);
       expect(
         await h.client`SELECT id FROM advertising_dispatch_reservations WHERE stop_id=${stop.id}`,
       ).toHaveLength(0);
+      const [persisted] =
+        await h.client`SELECT fence::text,lease_owner FROM advertising_stop_intents WHERE id=${stop.id}`;
+      expect(persisted.fence).toBe("1");
+      expect(persisted.lease_owner).toBeTruthy();
     });
     async function reserveActive(f: F) {
       const operation = randomUUID(),
