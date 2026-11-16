@@ -55,9 +55,12 @@ Evidence is under `verification/publishing25-schema/`,
 UI reviews have separate directories. Raw native evidence remains in persistent
 local storage. Setup/configuration failures are retained and qualified.
 
-This is scoped native schema/workflow verification. Whole lint/typecheck pass,
-but the initial whole test run exposed 48 portable fixture failures and one
-unhandled error that are being repaired separately. Current real-browser,
-live-provider and complete 112-obligation acceptance remain separate. Inbox
+This is scoped native schema/workflow verification. The initial whole test run
+exposed 48 portable fixture failures and one unhandled error; independently
+reviewed test-only repairs closed those gaps. Repository lint, typecheck, tests
+and production build now pass. The separate browser checkpoint passes six
+focused journeys and eleven HTTP authentication observations. See
+[registered25-quality.md](registered25-quality.md) for exact counts and limits.
+Live-provider and complete 112-obligation acceptance remain separate. Inbox
 stays gated by the user's decision; Instagram remains included unfinished work.
 No production migration, merge, deployment or live publication occurred.
