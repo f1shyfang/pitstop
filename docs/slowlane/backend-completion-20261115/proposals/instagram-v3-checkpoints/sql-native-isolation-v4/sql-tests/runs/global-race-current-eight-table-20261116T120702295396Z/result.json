@@ -1,0 +1,87 @@
+{
+  "scope": "AUTHOR SQL repair with retained genuine native cross-workspace/isolation race; controlled provider, no fakeActor/capability/parents. Independent peer SOURCE review pending",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 0,
+  "seconds": 34.63,
+  "pinnedInputs": 1330,
+  "changed": [],
+  "observed": {
+    "serializable": {
+      "scope": "Genuine two-workspace same-subject original review TxA race; controlled provider, no invented parent/proof/clock",
+      "isolation": "serializable",
+      "bucketId": "b6a8a519-f493-403f-988d-4c0c23e27c17",
+      "namespace": "research_foundation_13685292cf0b417db855af49e60420fb",
+      "waiting": 2,
+      "responses": [
+        {
+          "status": 200,
+          "code": null
+        },
+        {
+          "status": 503,
+          "code": "PROVIDER_UNAVAILABLE"
+        }
+      ],
+      "totals": {
+        "known_ids": 30,
+        "attempts": 30
+      },
+      "tagGetsAfterRelease": 1,
+      "graphReadsAfterRelease": [
+        6,
+        0
+      ]
+    },
+    "repeatable-read": {
+      "scope": "Genuine two-workspace same-subject original review TxA race; controlled provider, no invented parent/proof/clock",
+      "isolation": "repeatable read",
+      "bucketId": "2d5e0de4-52f7-4c5a-8178-57263582e8d4",
+      "namespace": "research_foundation_46469af431fc4f148b775a0c2a449b61",
+      "waiting": 2,
+      "responses": [
+        {
+          "status": 200,
+          "code": null
+        },
+        {
+          "status": 503,
+          "code": "PROVIDER_UNAVAILABLE"
+        }
+      ],
+      "totals": {
+        "known_ids": 30,
+        "attempts": 30
+      },
+      "tagGetsAfterRelease": 1,
+      "graphReadsAfterRelease": [
+        6,
+        0
+      ]
+    },
+    "serializable-progress": {
+      "stage": "requests-completed",
+      "isolation": "serializable",
+      "seconds": 14.879,
+      "wallTime": "2026-11-16T12:07:34.875Z"
+    },
+    "repeatable-read-progress": {
+      "stage": "requests-completed",
+      "isolation": "repeatable read",
+      "seconds": 15.18,
+      "wallTime": "2026-11-16T12:07:20.838Z"
+    }
+  },
+  "probeSha256": "f9c3792049da17cf5b813af8c737bb4f4e3247259f0740e7ddbf4d18ca4a3309",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/global-tag-race.config.mjs"
+  ]
+}

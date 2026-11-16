@@ -1,0 +1,69 @@
+{
+  "scope": "AUTHOR genuine resolver alias canonicalization and native immutable/null/cross-tenant-parent negative controls; controlled provider, independent peer SOURCE review pending",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 0,
+  "seconds": 9.53,
+  "pinnedInputs": 1330,
+  "changed": [],
+  "observed": {
+    "resolved-aliases": {
+      "scope": "AUTHOR genuine two-query same-provider-ID aliases/repeat; native row UPDATE/DELETE immutability, FK-blocked TRUNCATE except direct deployment-pin trigger, and cross-tenant/null parent negatives. No public receipt producer/UPDATE/DELETE proof claimed for empty public table.",
+      "namespace": "research_foundation_cf70f190e34c4e7487d772f684dda547",
+      "firstWindow": {
+        "id": "1d5a46c4-3ec0-44f7-a2fd-5a3842db5048",
+        "count_until": "2026-11-23 23:15:34.805+11"
+      },
+      "totals": {
+        "attempts": 3,
+        "resolutions": 3,
+        "id_windows": 1,
+        "query_windows": 2,
+        "canonical_windows": 1,
+        "active": 1,
+        "after_first_fixed_end": 0
+      },
+      "resolverGets": 3,
+      "mutationRejections": {
+        "publishing_instagram_review_requests.UPDATE": "23514",
+        "publishing_instagram_review_requests.DELETE": "55000",
+        "publishing_instagram_review_requests.TRUNCATE": "0A000",
+        "publishing_instagram_review_receipts.UPDATE": "55000",
+        "publishing_instagram_review_receipts.DELETE": "55000",
+        "publishing_instagram_review_receipts.TRUNCATE": "0A000",
+        "publishing_instagram_hashtag_buckets.UPDATE": "23514",
+        "publishing_instagram_hashtag_buckets.DELETE": "55000",
+        "publishing_instagram_hashtag_buckets.TRUNCATE": "0A000",
+        "publishing_instagram_hashtag_attempts.UPDATE": "55000",
+        "publishing_instagram_hashtag_attempts.DELETE": "55000",
+        "publishing_instagram_hashtag_attempts.TRUNCATE": "0A000",
+        "publishing_instagram_hashtag_resolutions.UPDATE": "55000",
+        "publishing_instagram_hashtag_resolutions.DELETE": "55000",
+        "publishing_instagram_hashtag_resolutions.TRUNCATE": "0A000",
+        "publishing_instagram_hashtag_windows.UPDATE": "55000",
+        "publishing_instagram_hashtag_windows.DELETE": "55000",
+        "publishing_instagram_hashtag_windows.TRUNCATE": "0A000",
+        "publishing_instagram_deployment_pins.UPDATE": "55000",
+        "publishing_instagram_deployment_pins.DELETE": "55000",
+        "publishing_instagram_deployment_pins.TRUNCATE": "55000",
+        "publishing_instagram_public_receipts.TRUNCATE": "0A000"
+      },
+      "crossTenantParentRejected": true,
+      "nullParentRejected": true,
+      "publishingUsed": 0,
+      "publishingHeld": 0
+    }
+  },
+  "probeSha256": "3ca193883254894f2410ccd9f6fbf892cc00c1a02d03ee39c12424227b2feb53",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/global-tag-alias-forgery.config.mjs"
+  ]
+}

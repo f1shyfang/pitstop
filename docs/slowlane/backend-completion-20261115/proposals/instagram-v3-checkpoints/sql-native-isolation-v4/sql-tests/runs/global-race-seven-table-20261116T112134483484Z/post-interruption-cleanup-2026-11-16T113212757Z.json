@@ -1,0 +1,23 @@
+{
+  "scope": "Separate guarded post-interruption cleanup audit, original raw run untouched",
+  "originalRawSha256": "cc57a510390bcc88a2a11d3984c28892588993ab251baccb41cffd2fe383179d",
+  "namespace": "research_foundation_62926e20d7dc4045b6dfd0fe40278370",
+  "allocationVerified": {
+    "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+    "version": "170012",
+    "database": "test_backend_publishing25_20261116",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 55493,
+    "oid": "561039"
+  },
+  "recordedRawCleanup": "absent",
+  "beforeAbsent": true,
+  "droppedOnlyOwnedSchema": false,
+  "afterAbsent": true,
+  "remainingFixtureBackends": [],
+  "activityWithoutQueryText": [],
+  "ownedRelationLocks": [],
+  "noBackendTerminated": true,
+  "noPostmasterRestarted": true
+}

@@ -1,0 +1,8 @@
+{
+  "scope": "Test-source-only immutable native bootstrap copy; no production or callback/assertion changes",
+  "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts",
+  "target": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/global-race-base.native.ts",
+  "sha256": "5870fc2000953bacd13516cc040f047f5111d279825819460d6228e5d304a6bd",
+  "fullSourceByteExact": true,
+  "originalFullWorkerCaseFilteredNotCounted": true
+}
