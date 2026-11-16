@@ -11,6 +11,7 @@ const ROOT = path.resolve(path.dirname(SCRIPT), "../../../..");
 const CONTROL = path.join(path.dirname(SCRIPT), "control.py");
 const appRequire = createRequire(path.join(ROOT, "apps/web/package.json"));
 const YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.upload";
+const YOUTUBE_READ_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
 const FIXTURE_KEY_ID_PREFIX = "slowlane-verify-fixture-";
 const FIXTURE_KEY_ID = "slowlane-verify-fixture-v1";
 const FIXTURE_KEY_BASE64 = "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=";
@@ -451,7 +452,7 @@ async function seedFixtures(run, workspaceId) {
   const vault = createDurableCredentialVault(keyring, {
     activeKeyId: process.env.PUBLISHING_KEYRING_ACTIVE_ID,
   });
-  const youtubeScopes = [YOUTUBE_SCOPE];
+  const youtubeScopes = [YOUTUBE_SCOPE, YOUTUBE_READ_SCOPE];
   const accessToken = `synthetic-youtube-token-${randomUUID()}`;
   const refreshToken = `synthetic-youtube-refresh-${randomUUID()}`;
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
@@ -492,8 +493,10 @@ async function seedFixtures(run, workspaceId) {
       verifiedCredential.keyId !== process.env.PUBLISHING_KEYRING_ACTIVE_ID ||
       verifiedCredential.payload.accessToken !== accessToken ||
       verifiedCredential.payload.refreshToken !== refreshToken ||
-      verifiedCredential.payload.scopes.length !== 1 ||
-      verifiedCredential.payload.scopes[0] !== YOUTUBE_SCOPE ||
+      verifiedCredential.payload.scopes.length !== youtubeScopes.length ||
+      !youtubeScopes.every(
+        (scope, index) => verifiedCredential.payload.scopes[index] === scope,
+      ) ||
       Date.parse(verifiedCredential.payload.expiresAt ?? "") <= Date.now()
     )
       fail(
@@ -506,7 +509,7 @@ async function seedFixtures(run, workspaceId) {
          granted_scopes,mode_capabilities,credential_id)
       values (${workspaceId}::uuid,${accountId}::uuid,'youtube',${providerSubject},
         'Synthetic YouTube channel','@slowlane-fixture','connected',
-        ARRAY[${YOUTUBE_SCOPE}]::text[],${JSON.stringify({ youtube_shorts: true })}::jsonb,
+        ARRAY[${YOUTUBE_SCOPE},${YOUTUBE_READ_SCOPE}]::text[],${JSON.stringify({ youtube_shorts: true })}::jsonb,
         ${credentialId}::uuid)
     `);
 
@@ -654,7 +657,7 @@ async function seedFixtures(run, workspaceId) {
     },
     producerBoundary: {
       setupSteps: [
-        "Created a disposable, correctly encrypted YouTube credential bound to this workspace, account subject, current fixture keyring, granted YouTube upload scope, and future expiry.",
+        "Created a disposable, correctly encrypted YouTube credential bound to this workspace, account subject, current fixture keyring, synthetic YouTube upload and read grants, and future expiry.",
         "Seeded an approved, enabled, current synthetic paid Billing subscription and publishing catalog baseline consumed by production entitlement checks.",
         "Seeded one coherent Creative output using the production creative input hash helper, a valid locally encoded MP4, immutable annotation head, approved quote, output_verified/captured job, and matching manifest, SHA-256, byte count, and storage version.",
       ],
