@@ -28,6 +28,35 @@ export async function installFixtureR2Browser({
     throw Error("Invalid owned browser R2 fixture.");
   const client = await context.newCDPSession(page);
   const records = [];
+  const redirects = [];
+  client.on("Network.requestWillBeSent", (event) => {
+    if (!event.redirectResponse) return;
+    const from = new URL(event.redirectResponse.url);
+    const to = new URL(event.request.url);
+    if (from.origin !== origin || to.hostname !== hostname) return;
+    const headers = Object.fromEntries(
+      Object.entries(event.redirectResponse.headers).map(([name, value]) => [
+        name.toLowerCase(),
+        value,
+      ]),
+    );
+    let location;
+    try {
+      location = new URL(headers.location);
+    } catch {
+      location = null;
+    }
+    redirects.push({
+      fromPath: from.pathname,
+      status: event.redirectResponse.status,
+      cacheControl: headers["cache-control"],
+      vary: headers.vary,
+      locationHostname: location?.hostname ?? null,
+      locationPath: location?.pathname ?? null,
+      targetHostname: to.hostname,
+      targetPath: to.pathname,
+    });
+  });
   client.on("Fetch.requestPaused", async (event) => {
     const url = new URL(event.request.url);
     const record = {
@@ -103,6 +132,7 @@ export async function installFixtureR2Browser({
         .catch(() => {});
     }
   });
+  await client.send("Network.enable");
   await client.send("Fetch.enable", {
     patterns: [
       {
@@ -111,5 +141,5 @@ export async function installFixtureR2Browser({
       },
     ],
   });
-  return { records, client };
+  return { records, redirects, client };
 }

@@ -523,11 +523,20 @@ try {
       card.getByRole("button", { name: "Preview", exact: true }).click(),
     );
     const response = await responsePromise;
-    expect(response.status()).toBe(302);
-    expect(response.headers()["cache-control"]).toBe("no-store");
-    const destination = new URL(response.headers().location);
-    expect(destination.hostname).toBe(producer.media.browserInterceptHost);
-    expect(decodeURIComponent(destination.pathname)).toBe(
+    await expect
+      .poll(() =>
+        producerBrowserTransport.redirects.find(
+          (r) => r.fromPath === previewPath,
+        ),
+      )
+      .toBeTruthy();
+    const redirect = producerBrowserTransport.redirects.find(
+      (r) => r.fromPath === previewPath,
+    );
+    expect(redirect.status).toBe(302);
+    expect(redirect.cacheControl).toBe("no-store");
+    expect(redirect.locationHostname).toBe(producer.media.browserInterceptHost);
+    expect(decodeURIComponent(redirect.locationPath)).toBe(
       `/slowlane-verify-fixture/${producer.media.objectKey}`,
     );
     const ownedVideo = page.getByLabel(`Workspace video ${producer.mediaId}`, {
@@ -588,7 +597,8 @@ try {
       page.getByText(`Media ${producer.mediaId}`, { exact: true }),
     ).toBeVisible();
     await saveRead("private-video-preview-proof", {
-      previewStatus: response.status(),
+      previewStatus: redirect.status,
+      browserReportedFinalStatus: response.status(),
       noStore: true,
       playback,
       anonymousStatus: anonymous.status,
@@ -1143,6 +1153,11 @@ try {
     await saveRead(
       "controlled-r2-browser-transports",
       producerBrowserTransport.records,
+    );
+  if (producerBrowserTransport)
+    await saveRead(
+      "controlled-r2-browser-redirects",
+      producerBrowserTransport.redirects,
     );
 }
 if (results.some((r) => r.status === "failed" || r.status === "blocked"))

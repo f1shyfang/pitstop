@@ -1,0 +1,43 @@
+"""Preserve registered25 function bodies and CHECK arms mechanically.
+External proposal only. The new protocol routes to closed V3 helpers; no applied
+SQL, old row, hash or canonical journal is rewritten by this renderer.
+"""
+from pathlib import Path
+import re,json,hashlib
+root=Path(__file__).resolve().parents[1]
+canonical=Path('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/drizzle/0032_provider_aware_publication_v2.sql')
+s=canonical.read_text();parts=[];ledger={}
+def digest(v):return hashlib.sha256(v.encode()).hexdigest()
+def function(name):
+ m=re.search(r'CREATE(?: OR REPLACE)? FUNCTION '+re.escape(name)+r'\([^$]*?\$\$.*?\$\$;',s,re.S)
+ if not m:raise ValueError(name)
+ return m[0]
+def inject(name,line):
+ original=function(name);marker='BEGIN\n';assert original.count(marker)>=1
+ output=original.replace(marker,marker+line+'\n',1)
+ assert output.replace(line+'\n','',1)==original
+ parts.append(output);ledger[name]={'canonicalSha256':digest(original),'proposalSha256':digest(output),'originalBodyPreservedByRemovingOnlyAdditiveDispatch':True}
+for name,kind,fn in [('publishing_post_operation_guard','operation','publishing_post_v3_check_operation'),('publishing_post_phase_guard','phase','publishing_post_v3_check_phase'),('publishing_post_outcome_guard','outcome','publishing_post_v3_check_outcome')]:
+ line=(" IF TG_OP<>'DELETE' AND NEW.protocol='pilot_publishing_post_v3' THEN RETURN "+fn+"(NEW,OLD,TG_OP); END IF;") if kind=='operation' else (" IF TG_OP='INSERT' AND NEW.protocol='pilot_publishing_post_v3' THEN RETURN "+fn+"(NEW); END IF;")
+ inject(name,line)
+inject('publishing_post_assert_terminal'," IF EXISTS(SELECT 1 FROM publishing_pilot_post_operations WHERE workspace_id=w AND id=op AND protocol='pilot_publishing_post_v3') THEN RETURN publishing_post_v3_assert_terminal(w,op,result); END IF;")
+inject('publishing_post_late_evidence_guard'," IF TG_OP IN ('UPDATE','DELETE') AND OLD.redacted_evidence->>'protocol'='pilot_publication_late_v3' THEN RAISE EXCEPTION 'Immutable original Instagram late evidence' USING ERRCODE='23514'; END IF;\n IF TG_OP='INSERT' AND NEW.redacted_evidence->>'protocol'='pilot_publication_late_v3' THEN RETURN publishing_post_v3_check_late(NEW); END IF;")
+for name,args,returns,condition,yes in [
+ ('publishing_post_assert_admission','w uuid,a uuid,jid uuid,pid uuid,rev integer,d text,aid uuid','boolean',"EXISTS(SELECT 1 FROM publishing_placement_snapshots WHERE workspace_id=w AND placement_id=pid AND revision=rev AND mode='instagram_reels')",'publishing_post_v3_assert_admission(w,a,jid,pid,rev,d,aid)'),
+ ('publishing_post_assert_bound','w uuid,op uuid','boolean',"EXISTS(SELECT 1 FROM publishing_pilot_post_operations WHERE workspace_id=w AND id=op AND protocol='pilot_publishing_post_v3')",'publishing_post_v3_assert_bound(w,op)')]:
+ original=function(name);legacy=original.replace(name+'(',name+'_registered25(',1);parts.append(legacy)
+ argnames=','.join(a.split()[0] for a in args.split(','))
+ output=f'CREATE OR REPLACE FUNCTION {name}({args}) RETURNS {returns} LANGUAGE sql STABLE AS $$\n SELECT CASE WHEN {condition} THEN {yes} ELSE {name}_registered25({argnames}) END\n$$;';parts.append(output)
+ ledger[name]={'canonicalSha256':digest(original),'legacyBodySha256':digest(legacy),'originalBodyPreservedExceptFunctionName':True,'dispatchSha256':digest(output)}
+# Preserve exact registered25 CHECK expression as its entire original arm.
+checks={
+ 'publishing_post_operation_protocol_ck':("publishing_pilot_post_operations","protocol='pilot_publishing_post_v3' AND provider='instagram' AND creator_receipt_id IS NULL AND next_offset=0 AND sealed_session IS NULL AND session_key_id IS NULL AND (provider_operation_id IS NULL OR provider_operation_id ~ '^[1-9][0-9]{0,63}$') AND (remote_id IS NULL OR remote_id ~ '^[1-9][0-9]{0,63}$')"),
+ 'publishing_post_phase_kind_ck':("publishing_pilot_post_phases","protocol='pilot_publishing_post_v3' AND kind IN ('preflight','initialize','probe','publish','verify','recover') AND start_offset=0 AND request_digest ~ '^[a-f0-9]{64}$' AND ((kind='recover')=(recovery_evidence_id IS NOT NULL)) AND ((kind='initialize' AND fetch_token_hash ~ '^[a-f0-9]{64}$' AND fetch_expires_at>created_at AND fetch_expires_at<=created_at+interval '24 hours') OR (kind<>'initialize' AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL))"),
+ 'publishing_post_outcome_matrix_ck':("publishing_pilot_post_outcomes","protocol='pilot_publishing_post_v3' AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND (provider_receipt IS NULL OR octet_length(provider_receipt::text)<=8192) AND publishing_instagram_provider_receipt_shape(kind,reason,provider_receipt) AND ((phase_id IS NOT NULL AND actor_user_id IS NULL AND ((kind IN ('prerequisites','container','container_status','media') AND reason IS NULL AND evidence_hash IS NULL AND ((kind='media' AND remote_id=provider_receipt->>'mediaId') OR (kind<>'media' AND remote_id IS NULL))) OR (kind='public' AND reason IS NULL AND remote_id ~ '^[1-9][0-9]{0,63}$' AND evidence_hash ~ '^[a-f0-9]{64}$' AND instagram_public_receipt_id::text=provider_receipt->>'receiptId') OR (kind='unknown' AND reason IN ('request_uncertain','evidence_unavailable','provider_failed','authority_unavailable','configuration_unavailable','original_locator_conflict') AND remote_id IS NULL AND evidence_hash IS NULL) OR (kind='nonsubmitted' AND reason IN ('deadline_before_dispatch','local_precondition_before_dispatch') AND remote_id IS NULL AND evidence_hash IS NULL))) OR (phase_id IS NULL AND provider_receipt IS NULL AND remote_id IS NULL AND evidence_hash IS NULL AND ((kind='cancelled' AND reason='cancelled_before_content' AND actor_user_id IS NOT NULL) OR (kind='unsent' AND reason IN ('authority_revoked','grant_revoked','schedule_overdue') AND actor_user_id IS NULL))))")}
+for name,(table,arm) in checks.items():
+ m=re.search(r'ALTER TABLE '+table+r' ADD CONSTRAINT '+name+r' CHECK (.*?);',s,re.S);assert m,name
+ old=m[1];parts += [f'ALTER TABLE {table} DROP CONSTRAINT {name};',f'ALTER TABLE {table} ADD CONSTRAINT {name} CHECK ((({old}) OR ({arm})) IS TRUE);']
+ ledger[name]={'registeredExpressionSha256':digest(old),'registeredExpressionPreservedAsCompleteArm':True,'newArm':arm}
+(root/'sql/09-registered25-dispatch.sql').write_text('\n--> statement-breakpoint\n'.join(parts)+'\n')
+(root/'sql/registered25-dispatch-ledger.json').write_text(json.dumps({'canonicalPath':str(canonical),'canonicalFileSha256':digest(s),'objects':ledger},indent=2)+'\n')
+print(json.dumps({'objects':len(ledger),'output':'09-registered25-dispatch.sql'}))
