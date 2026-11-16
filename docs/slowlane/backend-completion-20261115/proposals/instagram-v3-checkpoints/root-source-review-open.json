@@ -1,0 +1,79 @@
+{
+  "status": "INDEPENDENT_ROOT_SOURCE_FINDINGS_NOT_FINAL_ACCEPTANCE",
+  "sourceCheckpointManifestSha256": "1e5aeb9d3fff135123447da50d375861d30095d4e28fcbfb15d5819319889dab",
+  "pins": [
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts.txt",
+      "sha256": "fda29b83dbb64d3df3f3fafb2820c45b9b642c26c386f9566f0529ae7511696d"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-candidate.ts.txt",
+      "sha256": "75174d38edfccd1a25ba3dedddaae1b568b59a7428ae3e25a8a63fb0990bc48f"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts.txt",
+      "sha256": "7db1e4e53bd6bd42c62fa522344fa3e7648c323be2e03f64fa52f154aebb61d5"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.tsx.txt",
+      "sha256": "486c24641418a945c3f6ce7271d23289f9d88507e5bedcee2d6db86cd6e1eea6"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/schedule-placement.tsx.txt",
+      "sha256": "0acbede70bfda381b11db6857600abb09f9648c82845d302f1ad0ff64333485e"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts.txt",
+      "sha256": "fde02eb852c8826287ad672b5dfbb690b5b38c12e91544375532b357f9009bf7"
+    },
+    {
+      "path": "full-original-v3-01/sources/instagram-v3-implementation/sql/08-v3-protocol-guards.sql.txt",
+      "sha256": "0eb5c775b5f447bc59142d3c7e99e7bd1dfc3797521eb804994524c26dc1e7f3"
+    }
+  ],
+  "findings": [
+    {
+      "id": "IG-ROOT-01",
+      "finding": "Regular discovery fills the entire limit before terminal retention discovery; a continuous regular queue can starve cleanup. A failed old terminal also needs bounded operational progress before consuming its release budget.",
+      "required": "Merge genuine regular/terminal candidates by existing due order before LIMIT; advance failed terminal operational retry metadata under the same aggregate bounded local budget.",
+      "proofRequired": "Two genuinely cancelled/unused original operations, limit1, first blocked retention then healthy cleanup; no seeded captures or quota facts.",
+      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+    },
+    {
+      "id": "IG-ROOT-02",
+      "finding": "Preflight freshness had only lower timestamp bounds; a prior preflight in the database future can be treated as fresh after an actual observed wall-clock regression.",
+      "required": "Reject future created_at and observedAt using the same current database sample; retain original lower bounds and counters. Also fail closed on future historical first-dispatch/manual-window anchors.",
+      "proofRequired": "Actual SQL syntax/helper and genuine native path regressions. This is a source finding; no deterministic native clock-branch reproduction or timestamp mutation is claimed.",
+      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+    },
+    {
+      "id": "IG-ROOT-03",
+      "finding": "An unknown prior approval followed by refreshed preview can change the approval body while reusing its original permanent key.",
+      "required": "Own exact original approval body/key for unresolved retries. Permit explicit new preview/key only after a definite no-existing-key stale-material result, clearing consent. Existing-key mismatch and unknown remain original.",
+      "proofRequired": "Mounted unknown retry/exact-body and definite stale recovery tests plus actual server distinction.",
+      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+    },
+    {
+      "id": "IG-ROOT-04",
+      "finding": "Copy-review completion checks workspace scope but lacks an unmount fence; a pending child approval may invoke the parent callback after close and same-scope reopen.",
+      "required": "Invalidate pending local callbacks on unmount/request generation changes; do not mutate new mounted selection from old completion.",
+      "proofRequired": "Pending approval, unmount/close, same-source reopen, old response resolved with no callback or selection change.",
+      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+    },
+    {
+      "id": "IG-ROOT-05",
+      "finding": "Worker and review HTTP authorization read operator configuration inside a transaction, then dispatch after COMMIT acknowledgement without a synchronous current-configuration comparison.",
+      "required": "After blocking authorization/COMMIT waits, compare current reviewed-use/app/version and relevant retained key/expiry to the original immediately before physical fetch. Keep the original wall/physical budget.",
+      "proofRequired": "Controlled actual COMMIT acknowledgement removes configuration; zero further Graph calls, restoration positive control. Actual authorization factories retained.",
+      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+    },
+    {
+      "id": "IG-ROOT-06",
+      "finding": "Schedule UI labels the campaign optional for Instagram although the existing rule requires one.",
+      "required": "Label the requirement according to current mode, preserving the existing rule.",
+      "proofRequired": "Mounted accessible label and blocked-without-campaign behavior.",
+      "status": "ACKNOWLEDGED_CORRECTION_OR_VERIFICATION_IN_PROGRESS_NOT_ACCEPTED"
+    }
+  ],
+  "boundaries": "Candidate runtime remains external; original25 migrations/220 tables and original Pilot policy remain unchanged. Per-case author native passes do not close final source review, mounted browser, canonical migration parity, or all112 obligations."
+}
