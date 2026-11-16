@@ -84,17 +84,37 @@ describe.skipIf(!url)(
           new URL("../../../../drizzle/meta/_journal.json", import.meta.url),
           "utf8",
         ),
-      );
-      expect(journal.entries).toHaveLength(22);
-      await h.client.unsafe(
-        readFileSync(
-          new URL(
-            "./staging/0030_performance_metrics_configuration.sql",
-            import.meta.url,
-          ),
-          "utf8",
+      ) as { entries: Array<{ tag: string }> };
+      const stage = readFileSync(
+        new URL(
+          "./staging/0030_performance_metrics_configuration.sql",
+          import.meta.url,
         ),
+        "utf8",
       );
+      const registered = journal.entries.find((entry) =>
+        entry.tag.startsWith("0030_"),
+      );
+      const [existing] =
+        await h.client`SELECT count(*)::int AS count FROM pg_tables WHERE schemaname=${h.namespace} AND tablename IN ('performance_metrics_configurations','performance_metrics_configuration_receipts')`;
+      if (registered) {
+        if (
+          existing.count !== 2 ||
+          !readFileSync(
+            new URL(
+              `../../../../drizzle/${registered.tag}.sql`,
+              import.meta.url,
+            ),
+            "utf8",
+          ).includes(stage)
+        )
+          throw new Error("registered_performance_metrics_body_mismatch");
+      } else {
+        expect(journal.entries).toHaveLength(22);
+        if (existing.count !== 0)
+          throw new Error("unregistered_performance_metrics_already_present");
+        await h.client.unsafe(stage);
+      }
     }, 120000);
     afterAll(async () => {
       vi.unstubAllGlobals();

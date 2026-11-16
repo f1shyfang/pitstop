@@ -18,11 +18,13 @@ are unavailable. New candidate/native proofs are being rerun. The first four
 backup/fix commits are pushed; subsequent bounded increments continue on the
 same integration branch. No overall acceptance, merge or deployment is claimed.
 
-The registered chain now has **22 entries and 210 public tables**, through
-0029 pilot publication. Actual guarded CLI fresh application,
-populated18→19→20→21→22 upgrades, idempotent reruns, current typed/native catalogs,
-all22 historical prefix catalogs and guarded generation no-op passed. The
+The registered chain now has **23 entries and 213 public tables**, through
+0030 configured Metrics. Actual guarded CLI fresh application,
+populated22→23 upgrade, idempotent reruns, current typed/native catalogs,
+all23 historical prefix catalogs and guarded generation no-op passed. Earlier
+18→19→20→21→22 results retain their original evidence scope. The
 original18 SQL files remain byte exact.0024–25 remain reserved to PR109.
+See `metrics23-schema-unit.md` and its compact verification receipts.
 
 0026 binds the five-slot Publishing pilot lifecycle;0027 adds bounded expiry
 scan progress after a real51-row starvation regression. Real Clerk TEST browser
@@ -36,8 +38,9 @@ Performance privacy jobs now process actual persisted consent generations with
 bounded DB claims, leases, fences and a shared50-second invocation deadline.
 Root independently reran13 native cases, including role transfer, revocation,
 obsolete generations,501-row batching, lock waits and delayed commit; all passed
-without skips. Metrics source configuration/default producer binding is a
-separate unfinished unit; it is not covered by privacy-job acceptance.
+without skips. Metrics source configuration/default producer binding now has
+separate independent source review and20 actual registered23 native passes;
+full browser and wider Performance acceptance remain separate.
 
 Advertising local cancellation passed12 independently rerun native cases. It
 invalidates stale review/dispatch authority and preserves uncertain provider
@@ -70,9 +73,10 @@ Meta selection correctly leaves accounts behind its Advertising capability gate.
 This successor has12 native failure/control passes plus a genuine Meta OAuth→
 mounted metadata POST→Metrics reader pass on22+explicit candidate30; it preserves
 Advertising state and consumes no posting allowance. The new typed model has213
-tables but **only22 migrations are registered**.0030 combines the one Ads-owned
-proof table and two Performance configuration tables; SQL/model remain prospective
-until independent review, normal CLI snapshot and native23 catalog/history proof.
+tables and **23 migrations are now registered**.0030 combines the one Ads-owned
+proof table and two Performance configuration tables. Its independent review,
+normal CLI snapshot and native23 fresh/upgrade/catalog/history/no-op proof passed.
+The recovered Root source rerun passed33 cases plus two independent probes.
 
 The exact Creative provider-media GET/HEAD proxy exception passed2behavioral
 RED→GREEN cases and88proxy/service cases overall. Other methods/lookalikes stay
