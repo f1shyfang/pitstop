@@ -1,0 +1,16 @@
+{
+  "overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-budget.ts": "4fa21f65f5dc5654853f59b40940fefa66656b790ce3fe198b32400335a9c02f",
+  "overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-identity.ts": "fa73c3f479c663a826187034394901df2d017eb09e54b1596606336245bd33eb",
+  "overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-upload.ts": "94a69e5e070cf6398c9b4670d479b985e17827527b3fa551014610d72770da95",
+  "overlay/apps/web/src/modules/creative/infrastructure/instagram-copy.ts": "b6341ce85e318b5ca1aa6b54818190e8768b097da47e48c095a3564817c31acc",
+  "overlay/apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts": "66ece8711af3ea519ba76dde3f2989676cc759d72df501cf1f788df53456f90e",
+  "overlay/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer.ts": "8b9b33f25f92558e0f71ac96741d24c6c4d52fa8f9bd4fc2845a156d9be84e30",
+  "overlay/apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/route.ts": "504998f8aba8aeaf611b48ffbad0a6771b2b0bd9f5cf9a4f9a2720cd2c7d9b3a",
+  "contracts/creative-instagram-v3.sql": "5541aeb6d1dcf5216e501a8ec4c44714dac18fc01cb5d77febec1213cdcbcd9d",
+  "contracts/PRIMARY-SOURCES.md": "caeb5373ec0b2616cf864a9cd73c11caa302eb8d8705509831024f599b33b082",
+  "copy-native.test.ts": "d5c8a170a6941a1a08aca7a2f4a33b85fc5bcce2a8b9e3ad078fba292115e2e9",
+  "normalizer.test.ts": "7c5fc66e49a556d1de2b348bcd452e0a544c7f3041a9640c6fd107a740435efc",
+  "native.config.mjs": "ad817005cb90221ad4876cbf1394a2bac2ee683e96d3a4843bcd4a1cb6fe353b",
+  "normalizer.config.mjs": "b02ab889b563d925162d162ff2db16772aa9afa37195d79cd009c5f14737ecef",
+  "tsconfig.json": "0300e91992501524e87e8d2ac3d3fa5ecbf7cba42ada8d1da22a46c5b6458f80"
+}
