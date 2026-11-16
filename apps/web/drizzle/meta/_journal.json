@@ -162,6 +162,13 @@
       "when": 1794793425767,
       "tag": "0030_configured_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794796469802,
+      "tag": "0031_advertising_remote_pause",
+      "breakpoints": true
     }
   ]
 }

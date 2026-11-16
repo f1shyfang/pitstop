@@ -18,13 +18,14 @@ are unavailable. New candidate/native proofs are being rerun. The first four
 backup/fix commits are pushed; subsequent bounded increments continue on the
 same integration branch. No overall acceptance, merge or deployment is claimed.
 
-The registered chain now has **23 entries and 213 public tables**, through
-0030 configured Metrics. Actual guarded CLI fresh application,
-populated22→23 upgrade, idempotent reruns, current typed/native catalogs,
-all23 historical prefix catalogs and guarded generation no-op passed. Earlier
+The registered chain now has **24 entries and 219 public tables**, through
+0031 Advertising remote pause. Actual guarded CLI fresh application,
+populated23→24 upgrade, idempotent reruns, current typed/native catalogs,
+all24 historical prefix catalogs and guarded generation no-op passed. Earlier
 18→19→20→21→22 results retain their original evidence scope. The
 original18 SQL files remain byte exact.0024–25 remain reserved to PR109.
 See `metrics23-schema-unit.md` and its compact verification receipts.
+The latest unit is `advertising24-schema-unit.md`.
 
 0026 binds the five-slot Publishing pilot lifecycle;0027 adds bounded expiry
 scan progress after a real51-row starvation regression. Real Clerk TEST browser
@@ -46,8 +47,11 @@ Advertising local cancellation passed12 independently rerun native cases. It
 invalidates stale review/dispatch authority and preserves uncertain provider
 outcomes without claiming a remote pause. A subsequent post-lock database-clock
 and dispatch-deadline fix passed root source
-review and17 independently rerun native cases; the author also passed159 portable cases. Remote stop and
-quiescence remain in progress, with0031 reserved; no schema31 is registered.
+review and17 independently rerun native cases; the author also passed159 portable cases.
+The remote-stop successor now has combined source review, an independently
+reproduced/corrected SQL deadline, 28 root prototype native passes and26 native
+passes on actual registered24. Its bounded configured-pause observation never
+claims stopped delivery or spend. Schema31 is locally registered and verified.
 
 Publishing's first complete YouTube MP4 publication vertical has author15 native
 and267 portable passes, with controlled Creative/R2/OAuth/YouTube boundaries.
@@ -60,6 +64,11 @@ The original failed model/proposal/database evidence remains diagnostic. Explici
 2focused native cases and15portable cases; the author separately passed17native
 and277portable cases. Remaining included provider modes
 remain open; no whole Publishing or112-obligation acceptance is claimed.
+The reconstructed TikTok32 candidate received scoped independent source review
+after four real recovery/origin/deadline failures were corrected. The original
+failure probes pass, with documented isolation of valid global job scheduling;
+17 unchanged YouTube assertions also pass under the candidate SQL. The candidate
+remains unregistered, and mounted UI/other included provider work remains open.
 
 The purpose-bound credential reader passed7 new and4 existing native cases plus
 15 portable cases; an independent reviewer also passed the new7. It uses the

@@ -195,18 +195,11 @@ export const advertisingCampaigns = pgTable(
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+
+    stopState: varchar("stop_state", { length: 40 }).default("none").notNull(),
+    currentStopId: uuid("current_stop_id"),
   },
   (t): ParityExtraConfig[] => [
-    parityCheck(
-      "advertising_campaigns_intent_generation_ck",
-      paritySql.raw("intent_generation BETWEEN 1 AND 9000000000000000"),
-    ),
-    parityCheck(
-      "advertising_campaigns_cancellation_ck",
-      paritySql.raw(
-        "(cancellation_state='none' AND cancelled_at IS NULL AND NOT remote_stop_required) OR (cancellation_state='local_cancelled' AND cancelled_at IS NOT NULL)",
-      ),
-    ),
     parityForeignKey({
       name: "advertising_campaign_accepted_activation_operation_fk",
       columns: [t.workspaceId, t.id, t.acceptedActivationOperationId],
@@ -248,6 +241,12 @@ export const advertisingCampaigns = pgTable(
       ),
     ),
     parityCheck(
+      "advertising_campaigns_cancellation_ck",
+      paritySql.raw(
+        "cancellation_state::text = 'none'::text AND cancelled_at IS NULL AND NOT remote_stop_required OR cancellation_state::text = 'local_cancelled'::text AND cancelled_at IS NOT NULL",
+      ),
+    ),
+    parityCheck(
       "advertising_campaigns_check",
       paritySql.raw(
         "(activation_state::text = ANY (ARRAY['not_requested'::character varying, 'failed_no_effect'::character varying]::text[])) AND accepted_activation_operation_id IS NULL OR (activation_state::text = ANY (ARRAY['submitting'::character varying, 'reconciliation_required'::character varying]::text[])) OR accepted_activation_operation_id IS NOT NULL",
@@ -271,6 +270,23 @@ export const advertisingCampaigns = pgTable(
         "(lifecycle::text = ANY (ARRAY['draft'::character varying, 'archived'::character varying]::text[])) AND account_id IS NULL OR (lifecycle::text = ANY (ARRAY['draft'::character varying, 'archived'::character varying]::text[])) OR account_id IS NOT NULL",
       ),
     ),
+    parityForeignKey({
+      name: "advertising_campaigns_current_stop_fk",
+      columns: [t.workspaceId, t.id, t.currentStopId],
+      foreignColumns: [
+        advertisingStopIntents.workspaceId,
+        advertisingStopIntents.campaignId,
+        advertisingStopIntents.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_campaigns_intent_generation_ck",
+      paritySql.raw(
+        "intent_generation >= 1 AND intent_generation <= '9000000000000000'::bigint",
+      ),
+    ),
     parityCheck(
       "advertising_campaigns_lifecycle_check",
       paritySql.raw(
@@ -285,6 +301,12 @@ export const advertisingCampaigns = pgTable(
     parityCheck(
       "advertising_campaigns_revision_check",
       paritySql.raw("revision > 0"),
+    ),
+    parityCheck(
+      "advertising_campaigns_stop_state_ck",
+      paritySql.raw(
+        "stop_state::text = 'none'::text AND current_stop_id IS NULL OR (stop_state::text = ANY (ARRAY['requested'::character varying, 'reserved'::character varying, 'reconciling'::character varying, 'configured_paused_observed'::character varying, 'manual_resolution_required'::character varying]::text[])) AND current_stop_id IS NOT NULL",
+      ),
     ),
     parityForeignKey({
       name: "advertising_campaigns_workspace_id_account_id_fkey",
@@ -695,8 +717,27 @@ export const advertisingOperationSteps = pgTable(
     fence: bigint("fence", { mode: "number" }).notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+
+    dispatchReservationId: uuid("dispatch_reservation_id"),
   },
   (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_operation_steps_dispatch_fk",
+      columns: [
+        t.workspaceId,
+        t.operationId,
+        t.ordinal,
+        t.dispatchReservationId,
+      ],
+      foreignColumns: [
+        advertisingDispatchReservations.workspaceId,
+        advertisingDispatchReservations.operationId,
+        advertisingDispatchReservations.stepOrdinal,
+        advertisingDispatchReservations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
     parityCheck(
       "advertising_operation_steps_fence_check",
       paritySql.raw("fence > 0"),
@@ -1181,6 +1222,627 @@ export const advertisingMetricsMetadataEvidence = pgTable(
       name: "ads_metrics_metadata_audit_fk",
       columns: [t.auditId],
       foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+  ],
+);
+
+// New Advertising31 declarations: callbacks are mechanically derived from the exact native candidate catalog.
+
+export const advertisingStopReviews = pgTable(
+  "advertising_stop_reviews",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    campaignRevision: bigint("campaign_revision", { mode: "number" }).notNull(),
+    intentGeneration: bigint("intent_generation", { mode: "number" }).notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    connectionRevision: bigint("connection_revision", {
+      mode: "number",
+    }).notNull(),
+    accountId: uuid("account_id").notNull(),
+    accountRevision: bigint("account_revision", { mode: "number" }).notNull(),
+    remoteAccountId: varchar("remote_account_id", { length: 64 }).notNull(),
+    remoteCampaignId: varchar("remote_campaign_id", { length: 64 }).notNull(),
+    reviewHash: varchar("review_hash", { length: 64 }).notNull(),
+    configuredStatus: varchar("configured_status", { length: 24 }).notNull(),
+    dispatchSnapshotHash: varchar("dispatch_snapshot_hash", {
+      length: 64,
+    }).notNull(),
+    originalsQuiescentAtReview: boolean(
+      "originals_quiescent_at_review",
+    ).notNull(),
+    readBoundaryAt: timestamp("read_boundary_at", {
+      withTimezone: true,
+    }).notNull(),
+    observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedStopId: uuid("consumed_stop_id"),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    auditId: uuid("audit_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_stop_reviews_account_fk",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [advertisingAccounts.workspaceId, advertisingAccounts.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_stop_reviews_actor_id_fkey",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_stop_reviews_audit_id_fkey",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_stop_reviews_campaign_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_stop_reviews_configured_status_check",
+      paritySql.raw(
+        "configured_status::text = ANY (ARRAY['PAUSED'::character varying, 'ACTIVE'::character varying]::text[])",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_stop_reviews_connection_fk",
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [
+        advertisingConnections.workspaceId,
+        advertisingConnections.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_stop_reviews_consumed_ck",
+      paritySql.raw("(consumed_stop_id IS NULL) = (consumed_at IS NULL)"),
+    ),
+    parityForeignKey({
+      name: "advertising_stop_reviews_consumed_fk",
+      columns: [t.workspaceId, t.campaignId, t.consumedStopId],
+      foreignColumns: [
+        advertisingStopIntents.workspaceId,
+        advertisingStopIntents.campaignId,
+        advertisingStopIntents.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_stop_reviews_dispatch_snapshot_hash_check",
+      paritySql.raw("dispatch_snapshot_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityCheck(
+      "advertising_stop_reviews_freshness_ck",
+      paritySql.raw(
+        "observed_at <= created_at AND observed_at >= (created_at - '00:01:00'::interval) AND expires_at = (created_at + '00:10:00'::interval)",
+      ),
+    ),
+    parityCheck(
+      "advertising_stop_reviews_hash_ck",
+      paritySql.raw("review_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityPrimaryKey({
+      name: "advertising_stop_reviews_pkey",
+      columns: [t.id],
+    }),
+    parityUnique("advertising_stop_reviews_scope_uq").on(
+      t.workspaceId,
+      t.campaignId,
+      t.id,
+    ),
+    parityCheck(
+      "advertising_stop_reviews_target_ck",
+      paritySql.raw(
+        "remote_account_id::text ~ '^act_[1-9][0-9]{0,59}$'::text AND remote_campaign_id::text ~ '^[1-9][0-9]{0,63}$'::text",
+      ),
+    ),
+    parityCheck(
+      "advertising_stop_reviews_version_ck",
+      paritySql.raw(
+        "campaign_revision >= 1 AND campaign_revision <= '9000000000000000'::bigint AND intent_generation >= 1 AND intent_generation <= '9000000000000000'::bigint AND connection_revision > 0 AND account_revision > 0",
+      ),
+    ),
+  ],
+);
+
+export const advertisingStopIntents = pgTable(
+  "advertising_stop_intents",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    reviewId: uuid("review_id").notNull(),
+    supersedesId: uuid("supersedes_id"),
+    expectedRevision: bigint("expected_revision", { mode: "number" }).notNull(),
+    expectedIntentGeneration: bigint("expected_intent_generation", {
+      mode: "number",
+    }).notNull(),
+    revision: bigint("revision", { mode: "number" }).notNull(),
+    intentGeneration: bigint("intent_generation", { mode: "number" }).notNull(),
+    connectionId: uuid("connection_id").notNull(),
+    connectionRevision: bigint("connection_revision", {
+      mode: "number",
+    }).notNull(),
+    accountId: uuid("account_id").notNull(),
+    accountRevision: bigint("account_revision", { mode: "number" }).notNull(),
+    remoteAccountId: varchar("remote_account_id", { length: 64 }).notNull(),
+    remoteCampaignId: varchar("remote_campaign_id", { length: 64 }).notNull(),
+    state: varchar("state", { length: 40 }).default("requested").notNull(),
+    fence: bigint("fence", { mode: "number" }).default(0).notNull(),
+    leaseOwner: varchar("lease_owner", { length: 128 }),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    auditId: uuid("audit_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(paritySql.raw("clock_timestamp()"))
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .default(paritySql.raw("clock_timestamp()"))
+      .notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_stop_intents_account_fk",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [advertisingAccounts.workspaceId, advertisingAccounts.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_stop_intents_actor_id_fkey",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_stop_intents_audit_id_fkey",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_stop_intents_campaign_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_stop_intents_connection_fk",
+      columns: [t.workspaceId, t.connectionId],
+      foreignColumns: [
+        advertisingConnections.workspaceId,
+        advertisingConnections.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_stop_intents_generation_uq").on(
+      t.workspaceId,
+      t.campaignId,
+      t.intentGeneration,
+    ),
+    parityCheck(
+      "advertising_stop_intents_lease_ck",
+      paritySql.raw("(lease_owner IS NULL) = (lease_expires_at IS NULL)"),
+    ),
+    parityPrimaryKey({
+      name: "advertising_stop_intents_pkey",
+      columns: [t.id],
+    }),
+    parityForeignKey({
+      name: "advertising_stop_intents_review_fk",
+      columns: [t.workspaceId, t.campaignId, t.reviewId],
+      foreignColumns: [
+        advertisingStopReviews.workspaceId,
+        advertisingStopReviews.campaignId,
+        advertisingStopReviews.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_stop_intents_review_uq").on(t.reviewId),
+    parityUnique("advertising_stop_intents_scope_uq").on(
+      t.workspaceId,
+      t.campaignId,
+      t.id,
+    ),
+    parityCheck(
+      "advertising_stop_intents_state_ck",
+      paritySql.raw(
+        "state::text = ANY (ARRAY['requested'::character varying, 'reserved'::character varying, 'reconciling'::character varying, 'configured_paused_observed'::character varying, 'manual_resolution_required'::character varying, 'superseded'::character varying]::text[])",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_stop_intents_supersedes_fk",
+      columns: [t.workspaceId, t.campaignId, t.supersedesId],
+      foreignColumns: [
+        advertisingStopIntents.workspaceId,
+        advertisingStopIntents.campaignId,
+        advertisingStopIntents.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_stop_intents_target_ck",
+      paritySql.raw(
+        "remote_account_id::text ~ '^act_[1-9][0-9]{0,59}$'::text AND remote_campaign_id::text ~ '^[1-9][0-9]{0,63}$'::text",
+      ),
+    ),
+    parityUnique("advertising_stop_intents_target_uq").on(
+      t.workspaceId,
+      t.campaignId,
+      t.id,
+      t.remoteAccountId,
+      t.remoteCampaignId,
+    ),
+    parityCheck(
+      "advertising_stop_intents_version_ck",
+      paritySql.raw(
+        "expected_revision >= 1 AND expected_revision <= '8999999999999999'::bigint AND revision = (expected_revision + 1) AND expected_intent_generation >= 1 AND expected_intent_generation <= '8999999999999999'::bigint AND intent_generation = (expected_intent_generation + 1) AND connection_revision > 0 AND account_revision > 0 AND fence >= 0",
+      ),
+    ),
+    parityUniqueIndex("advertising_stop_intents_unresolved_uq")
+      .using(
+        "btree",
+        paritySql.raw("workspace_id"),
+        paritySql.raw("campaign_id"),
+      )
+      .where(
+        paritySql.raw(
+          "state::text = ANY (ARRAY['requested'::character varying, 'reserved'::character varying, 'reconciling'::character varying, 'manual_resolution_required'::character varying]::text[])",
+        ),
+      ),
+  ],
+);
+
+export const advertisingStopRequests = pgTable(
+  "advertising_stop_requests",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    requestKey: varchar("request_key", { length: 128 }).notNull(),
+    requestHash: varchar("request_hash", { length: 64 }).notNull(),
+    stopId: uuid("stop_id").notNull(),
+    auditId: uuid("audit_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(paritySql.raw("clock_timestamp()"))
+      .notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_stop_requests_actor_id_fkey",
+      columns: [t.actorId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "advertising_stop_requests_audit_id_fkey",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_stop_requests_hash_ck",
+      paritySql.raw("request_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityForeignKey({
+      name: "advertising_stop_requests_intent_fk",
+      columns: [t.workspaceId, t.campaignId, t.stopId],
+      foreignColumns: [
+        advertisingStopIntents.workspaceId,
+        advertisingStopIntents.campaignId,
+        advertisingStopIntents.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_stop_requests_key_ck",
+      paritySql.raw(
+        "length(request_key::text) >= 16 AND length(request_key::text) <= 128 AND request_key::text !~ '[^!-~]'::text",
+      ),
+    ),
+    parityUnique("advertising_stop_requests_key_uq").on(
+      t.workspaceId,
+      t.actorId,
+      t.requestKey,
+    ),
+    parityPrimaryKey({
+      name: "advertising_stop_requests_pkey",
+      columns: [t.id],
+    }),
+  ],
+);
+
+export const advertisingDispatchReservations = pgTable(
+  "advertising_dispatch_reservations",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    sourceKind: varchar("source_kind", { length: 16 }).notNull(),
+    operationId: uuid("operation_id"),
+    stepOrdinal: integer("step_ordinal"),
+    stopId: uuid("stop_id"),
+    intentGeneration: bigint("intent_generation", { mode: "number" }).notNull(),
+    fence: bigint("fence", { mode: "number" }).notNull(),
+    requestHash: varchar("request_hash", { length: 64 }).notNull(),
+    workerId: varchar("worker_id", { length: 128 }).notNull(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(paritySql.raw("clock_timestamp()"))
+      .notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_dispatch_reservations_campaign_fk",
+      columns: [t.workspaceId, t.campaignId],
+      foreignColumns: [
+        advertisingCampaigns.workspaceId,
+        advertisingCampaigns.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_dispatch_reservations_hash_ck",
+      paritySql.raw(
+        "request_hash::text ~ '^[a-f0-9]{64}$'::text AND token_hash::text ~ '^[a-f0-9]{64}$'::text",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_dispatch_reservations_operation_fk",
+      columns: [t.workspaceId, t.campaignId, t.operationId],
+      foreignColumns: [
+        advertisingOperations.workspaceId,
+        advertisingOperations.campaignId,
+        advertisingOperations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_dispatch_reservations_operation_uq").on(
+      t.workspaceId,
+      t.operationId,
+      t.stepOrdinal,
+      t.fence,
+    ),
+    parityPrimaryKey({
+      name: "advertising_dispatch_reservations_pkey",
+      columns: [t.id],
+    }),
+    parityUnique("advertising_dispatch_reservations_scope_uq").on(
+      t.workspaceId,
+      t.campaignId,
+      t.id,
+    ),
+    parityCheck(
+      "advertising_dispatch_reservations_source_ck",
+      paritySql.raw(
+        "source_kind::text = 'operation'::text AND operation_id IS NOT NULL AND step_ordinal IS NOT NULL AND step_ordinal >= 0 AND stop_id IS NULL OR source_kind::text = 'pause'::text AND operation_id IS NULL AND step_ordinal IS NULL AND stop_id IS NOT NULL",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_dispatch_reservations_step_fk",
+      columns: [t.workspaceId, t.operationId, t.stepOrdinal],
+      foreignColumns: [
+        advertisingOperationSteps.workspaceId,
+        advertisingOperationSteps.operationId,
+        advertisingOperationSteps.ordinal,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_dispatch_reservations_step_identity_uq").on(
+      t.workspaceId,
+      t.operationId,
+      t.stepOrdinal,
+      t.id,
+    ),
+    parityForeignKey({
+      name: "advertising_dispatch_reservations_stop_fk",
+      columns: [t.workspaceId, t.campaignId, t.stopId],
+      foreignColumns: [
+        advertisingStopIntents.workspaceId,
+        advertisingStopIntents.campaignId,
+        advertisingStopIntents.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_dispatch_reservations_stop_uq").on(t.stopId),
+    parityCheck(
+      "advertising_dispatch_reservations_version_ck",
+      paritySql.raw(
+        "intent_generation >= 1 AND intent_generation <= '9000000000000000'::bigint AND fence > 0",
+      ),
+    ),
+    parityCheck(
+      "advertising_dispatch_reservations_worker_ck",
+      paritySql.raw(
+        "length(worker_id::text) >= 1 AND length(worker_id::text) <= 128",
+      ),
+    ),
+  ],
+);
+
+export const advertisingDispatchTerminalReceipts = pgTable(
+  "advertising_dispatch_terminal_receipts",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    reservationId: uuid("reservation_id").notNull(),
+    outcome: varchar("outcome", { length: 32 }).notNull(),
+    resultHash: varchar("result_hash", { length: 64 }).notNull(),
+    providerId: varchar("provider_id", { length: 255 }),
+    parentProviderId: varchar("parent_provider_id", { length: 255 }),
+    providerStatus: varchar("provider_status", { length: 40 }),
+    safeError: varchar("safe_error", { length: 300 }),
+    auditId: uuid("audit_id").notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .default(paritySql.raw("clock_timestamp()"))
+      .notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_dispatch_terminal_receipts_audit_id_fkey",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_dispatch_terminal_receipts_hash_ck",
+      paritySql.raw("result_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityCheck(
+      "advertising_dispatch_terminal_receipts_outcome_ck",
+      paritySql.raw(
+        "outcome::text = ANY (ARRAY['confirmed_response'::character varying, 'definitive_no_effect'::character varying, 'unknown'::character varying]::text[])",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "advertising_dispatch_terminal_receipts_pkey",
+      columns: [t.id],
+    }),
+    parityForeignKey({
+      name: "advertising_dispatch_terminal_receipts_reservation_fk",
+      columns: [t.workspaceId, t.campaignId, t.reservationId],
+      foreignColumns: [
+        advertisingDispatchReservations.workspaceId,
+        advertisingDispatchReservations.campaignId,
+        advertisingDispatchReservations.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("advertising_dispatch_terminal_receipts_reservation_uq").on(
+      t.reservationId,
+    ),
+    parityUnique("advertising_dispatch_terminal_receipts_scope_uq").on(
+      t.workspaceId,
+      t.campaignId,
+      t.id,
+    ),
+  ],
+);
+
+export const advertisingStopObservations = pgTable(
+  "advertising_stop_observations",
+  {
+    id: uuid("id").defaultRandom().notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    campaignId: uuid("campaign_id").notNull(),
+    stopId: uuid("stop_id").notNull(),
+    remoteAccountId: varchar("remote_account_id", { length: 64 }).notNull(),
+    remoteCampaignId: varchar("remote_campaign_id", { length: 64 }).notNull(),
+    configuredStatus: varchar("configured_status", { length: 24 }),
+    providerObservedAt: timestamp("provider_observed_at", {
+      withTimezone: true,
+    }),
+    fence: bigint("fence", { mode: "number" }).notNull(),
+    readStartedAt: timestamp("read_started_at", {
+      withTimezone: true,
+    }).notNull(),
+    authoritative: boolean("authoritative").notNull(),
+    dispatchSnapshotHash: varchar("dispatch_snapshot_hash", {
+      length: 64,
+    }).notNull(),
+    auditId: uuid("audit_id").notNull(),
+    originalDispatchesQuiescent: boolean(
+      "original_dispatches_quiescent",
+    ).notNull(),
+    quiescenceCheckedAt: timestamp("quiescence_checked_at", {
+      withTimezone: true,
+    }),
+    observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .default(paritySql.raw("clock_timestamp()"))
+      .notNull(),
+  },
+  (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "advertising_stop_observations_audit_id_fkey",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "advertising_stop_observations_fence_ck",
+      paritySql.raw(
+        "fence > 0 AND fence <= '9000000000000000'::bigint AND observed_at >= read_started_at AND (authoritative OR NOT original_dispatches_quiescent)",
+      ),
+    ),
+    parityPrimaryKey({
+      name: "advertising_stop_observations_pkey",
+      columns: [t.id],
+    }),
+    parityCheck(
+      "advertising_stop_observations_quiescence_ck",
+      paritySql.raw(
+        "original_dispatches_quiescent AND quiescence_checked_at IS NOT NULL AND observed_at > quiescence_checked_at OR NOT original_dispatches_quiescent AND quiescence_checked_at IS NULL",
+      ),
+    ),
+    parityCheck(
+      "advertising_stop_observations_snapshot_ck",
+      paritySql.raw("dispatch_snapshot_hash::text ~ '^[a-f0-9]{64}$'::text"),
+    ),
+    parityCheck(
+      "advertising_stop_observations_status_ck",
+      paritySql.raw(
+        "configured_status IS NULL AND provider_observed_at IS NULL OR (configured_status::text = ANY (ARRAY['PAUSED'::character varying, 'ACTIVE'::character varying]::text[])) AND provider_observed_at IS NOT NULL",
+      ),
+    ),
+    parityForeignKey({
+      name: "advertising_stop_observations_stop_fk",
+      columns: [
+        t.workspaceId,
+        t.campaignId,
+        t.stopId,
+        t.remoteAccountId,
+        t.remoteCampaignId,
+      ],
+      foreignColumns: [
+        advertisingStopIntents.workspaceId,
+        advertisingStopIntents.campaignId,
+        advertisingStopIntents.id,
+        advertisingStopIntents.remoteAccountId,
+        advertisingStopIntents.remoteCampaignId,
+      ],
     })
       .onDelete("restrict")
       .onUpdate("no action"),
