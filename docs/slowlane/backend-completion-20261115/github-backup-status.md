@@ -1,46 +1,50 @@
 # Incremental GitHub backup
 
-This integration branch is a work in progress. Backup commits preserve ongoing
-backend implementation; they do not establish complete backend acceptance or
-authorize merging, deployment, production migration or live provider effects.
+The integration is preserved on `MichaelF/backend-acceptance-20261115` and
+[draft PR #119](https://github.com/f1shyfang/fastlane-proj/pull/119). The green
+registered 25 checkpoint is `e97b29ff`; bounded implementation and evidence
+backups continue. No merge or deployment is authorized by this record.
 
-The first backup contains the locally registered 22-migration chain through
-0029 and its qualified verification records, plus prospective Metrics,
-Advertising remote-stop and TikTok/Creative work. Migrations 0030 onward are
-not registered. The prospective typed model and in-progress runtime must not
-be treated as an approved deployment unit.
+The local chain has 25 registered entries and 220 tables. Actual guarded CLI
+fresh/populated upgrades/reruns, current native parity, all 25 historical prefixes
+and guarded no-op generation pass. Actual registered 25 TikTok workflows pass
+16/16, unchanged YouTube callbacks pass 17/17, and a separate genuine populated
+YouTube original survives 24→25 and captures once. Exact proof and limits are in
+[publishing25-schema-unit.md](publishing25-schema-unit.md).
 
-At this checkpoint, independent Performance source review and two native
-adversarial probes passed. The latest 32-case Root Metrics native run passed
-31 and failed one during genuine Billing pilot enrollment, before OAuth; its
-timestamp/compare-and-swap failure remains under investigation. TikTok has one
-controlled native happy-path pass; adversarial acceptance and broader quality
-checks remain pending. See checkpoint.md and the individual unit records for
-the exact scope and earlier evidence.
+At checkpoint `e97b29ff`, repository lint, typecheck, tests and build pass: 2,505 web and 88
+package tests passed, with 682 explicitly gated tests skipped and seven todo.
+The first 48 portable fixture failures and unhandled rejection were closed by
+independently reviewed test-only repairs. The real Clerk/browser checkpoint
+passes six focused journeys and eleven HTTP authentication observations, with
+790 runtime inputs unchanged and all owned fixtures cleaned up. See
+[registered25-quality.md](registered25-quality.md).
 
-Concurrent writers paused for the backup. A credential-pattern scan found
-only synthetic test literals, and browser screenshots were inspected.
-Environment files, Clerk state, build output, Python caches and local runtime
-databases are excluded. Reviewed verification records are intentional docs.
-The autofixing pre-commit hook is skipped for this WIP backup to preserve
-reviewed source hashes; this is not a lint, typecheck or full test pass.
+Hosted CI at `e97b29ff` was prevented from starting by GitHub account payment/
+spending-limit checks. This affects the CI, native PostgreSQL and worker-image
+jobs. The source was not executed by those jobs; no account settings changed.
+Exact run/job identities are in `verification/github119-hosted-ci.json`.
 
-Continue committing and pushing bounded changes as work progresses. Keep
-acceptance claims separate from backup status.
+This remains partial acceptance of the 112-obligation inventory. Inbox is gated
+under the user's decision. Instagram remains included unfinished work. The conditional provider reader
+is now separately adopted without a default binding, after 88 focused and eleven
+independent actual-source cases passed. Its defective predecessor bytes and RED
+evidence remain archived. User-token credential work and the V3 publication
+factory remain external or unimplemented pending their own authority review. Commercial, supplier, advanced Identity and
+separate Brand/LinkedIn outbound deferrals remain unchanged.
 
-The Billing enrollment clock fix and Advertising UI version-bound cache fix
-are now committed and pushed. The clock regression and 32 Metrics cases passed
-together (33 native tests, no skips); the cache change passed four UI tests.
-Independent Performance source review passed with two additional native probes.
-These passes do not close migration 0030 or the remaining provider work.
+Earlier backup `c7850ef8` preserved source before temporary runtime storage was
+cleared. The lost raw evidence is not represented as recovered. Replacement
+runtime/databases and new raw evidence now use persistent home-cache storage,
+with fresh allocation identities and qualified native reruns.
 
-Generated Drizzle snapshots and the native generation baseline retain their
-original bytes through a formatter-only Biome override. JSON parsing and the
-schema/history/generation guards remain enabled. Python bytecode caches are
-ignored. Source files still receive normal formatting checks.
+Environment files, Clerk fixture state, build output, Python caches and local
+runtime databases are excluded from commits. Verification records and inspected
+screenshots are intentional evidence. Generated snapshots/baseline keep actual
+CLI bytes through formatter-only overrides; JSON/native/history/generation guards
+remain enabled. Coordinated commits skip the autofixing hook to avoid concurrent
+writer stashes, while explicit read-only quality checks retain reviewed bytes.
 
-After an interruption cleared temporary storage, the pushed source remained
-available. Runtime and evidence now use persistent storage outside the repository.
-The replacement test database passed an actual 22-entry fresh CLI replay and
-ledger comparison; candidate/native checks are being rerun. Lost raw evidence
-and unbacked drafts are identified separately from newly reconstructed proposals.
+No live provider, purchase, public posting, production migration, merge or
+deployment has occurred. Backup status and scoped passes do not accept the
+remaining provider, browser or SQL-only behavior obligations.

@@ -1,0 +1,65 @@
+{
+  "atUtc": "2026-11-16T05:06:48.338468+00:00",
+  "scope": "External provider-only Instagram evidence prototype and Vite-only legacy helper replacement",
+  "sourceBeforeEqualsAfter": true,
+  "results": [
+    {
+      "log": "final-green.log",
+      "exitCode": 0,
+      "sha256": "da4feefaa522dac1c386a56309e62e3ef3005db94c31aab977b86bae93ccb7a5",
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/vitest.config.mts",
+        "--reporter=verbose"
+      ]
+    },
+    {
+      "log": "final-typecheck.log",
+      "exitCode": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/typescript/bin/tsc",
+        "-p",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/tsconfig.json"
+      ]
+    },
+    {
+      "log": "final-biome.log",
+      "exitCode": 0,
+      "sha256": "494e94f9594317ce5431848d7de3ea10c3bdbbbf0f12d201036795eb13e7d9fd",
+      "command": [
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.bin/biome",
+        "check",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/immutable-original.test.ts",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-evidence.ts",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-contract.ts",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-evidence.test.ts",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/legacy-public-evidence.test.ts",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/vitest.config.mts"
+      ]
+    }
+  ],
+  "sourcePins": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/immutable-original.test.ts": "c67a258435ab5a3f0647c00b661e96232c3bc09223401f4bc214812213401e92",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-evidence.ts": "b15f6b54c2be1ec2738afbfd9d83a6da1613ccf8ee066b8574d5593649f77342",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-contract.ts": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/instagram-public-evidence.test.ts": "d81ec003ca6e65d6a500791479b2145be9049ecd18a55da83eb46a1f792094de",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/legacy-public-evidence.test.ts": "3cd932e8f735fd905ade7f6b9fa7acb1f16efe4bcd92406feda86077d26ce518",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/vitest.config.mts": "026a26a221c083368b0a81e9a290df2c9bcef44c6002085c448bbd65cc51d7e2",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/tsconfig.json": "7a7713d2db62a420db35cce8dd656358785c7923f0c42d33787b924158710758",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/providers/instagram.ts": "806827d8c49ff8c120139545b814c959df23727533895697246632ed4a362ae6",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/transport.ts": "f39dd2fab20ab31557057bb1e121e5a8e508a83fd4c59e8049ca8133e5b2161f",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/providers/contracts.ts": "e580d7bd5bfef59d3d57f86824d666c03dd88a0faf69a1520353110d6b94249c"
+  },
+  "repositoryJournalEntries": 25,
+  "mainProductionEdited": false,
+  "liveProviderCalls": false,
+  "nativeDatabaseTests": false,
+  "appReviewApproved": false,
+  "oauthCredentialChanges": false,
+  "sqlChanges": false
+}

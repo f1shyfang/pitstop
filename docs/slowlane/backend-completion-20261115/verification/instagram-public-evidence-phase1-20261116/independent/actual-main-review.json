@@ -1,0 +1,47 @@
+{
+  "unit": "Independent actual-main conditional Instagram provider-reader adoption verification",
+  "verdict": "SCOPED_SOURCE_PASS_ACTUAL_ADOPTED_READER",
+  "at": "2026-11-16T05:30:26.665983+00:00",
+  "source": {
+    "apps/web/src/modules/publishing/application/instagram-public-contract.ts": "1d8506ee94f8613cbd325f2ea98236644a099dea37723957a95146d45c756c77",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence.ts": "3f9a56018c68cdf49dcc5aa943a9ee27ca1a3b66b58fc3f54f587a38fc59f149",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram.ts": "0a7fd5c790fce0933a44b5011cb978f541f4894edcf8e9100d4ce03dc655a9f2",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence.test.ts": "70fac30a183771c114abadd5d0f444ff784e5d4bf896a30376a0ac01ee0cf4f9",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence-immutable.test.ts": "c67a258435ab5a3f0647c00b661e96232c3bc09223401f4bc214812213401e92",
+    "apps/web/src/modules/publishing/infrastructure/providers/instagram-public-evidence-clock.test.ts": "dde120fc41ffdbfa0b0207ba178369536f6782a7e8e756d02acd9be1cb008dc2"
+  },
+  "verification": {
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0,
+    "files": 3,
+    "sourceCount": 45,
+    "sourceBeforeAfterIdentical": true,
+    "sourceBeforeSha256": "399c88ab480f8f157218ee99c08448a1dd8841c5b7a7f1c91b0b4799071f6cbc",
+    "sourceAfterSha256": "399c88ab480f8f157218ee99c08448a1dd8841c5b7a7f1c91b0b4799071f6cbc",
+    "exactOriginal7": "8ade805a57d69c2a93523bb6bff4cec3e49a4e01f9bfbb30d18622e674f56c39",
+    "exactPhysicalClock": "29cef730b1453721eae6c02ba6397a4327d9bec6f1985e5303356ea73a076557",
+    "overlay": "Only independent modules reader import target redirected to actual adopted reader; no assertion/function transformation.",
+    "logSha256": "aec6a1ca05fb25fb4bcffea3454ec2e374016410a11331779ad1af3b83cfd418",
+    "declarationEquivalence": {
+      "scope": "Actual adopted declarations equal reviewed clock prototype excluding imports; unrelated legacy declarations unchanged",
+      "readerDeclarations": 10,
+      "readerDeclarationsByteExact": true,
+      "contractByteExact": true,
+      "unrelatedLegacyDeclarationsByteExact": true,
+      "oldLegacySha256": "806827d8c49ff8c120139545b814c959df23727533895697246632ed4a362ae6",
+      "actualReaderSha256": "3f9a56018c68cdf49dcc5aa943a9ee27ca1a3b66b58fc3f54f587a38fc59f149",
+      "actualLegacySha256": "0a7fd5c790fce0933a44b5011cb978f541f4894edcf8e9100d4ce03dc655a9f2"
+    }
+  },
+  "priorEvidence": {
+    "externalScopedReviewSha256": "b9b01a498920d98e8e93679baed8978784482ed2d8b83ff04aa274dcc599e063",
+    "originalMutableInputAndClockRedRetained": true
+  },
+  "adoptionBounds": [
+    "Conditional provider reader only; legacy permalink-only false-public path safely returns unknown.",
+    "No readiness/OAuth/credential/factory/SQL/V3 activation inferred.",
+    "Actual Facebook User credential/Page grants/tasks, AppReview/permitted use/retention, global30hashtag budget and genuine Actor/AppTx/phase/Billing settlement authority remain separate.",
+    "No reviewer main source edits, live provider API or database calls."
+  ]
+}

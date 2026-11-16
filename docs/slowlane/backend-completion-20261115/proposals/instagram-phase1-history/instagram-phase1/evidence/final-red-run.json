@@ -1,0 +1,24 @@
+{
+  "scope": "Frozen same callback without proposal overlay reproduces existing actual helper false-public inference",
+  "exitCode": 1,
+  "expectedFailure": true,
+  "sourceUnchanged": true,
+  "pins": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/legacy-public-evidence.test.ts": "3cd932e8f735fd905ade7f6b9fa7acb1f16efe4bcd92406feda86077d26ce518",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/providers/instagram.ts": "806827d8c49ff8c120139545b814c959df23727533895697246632ed4a362ae6",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/transport.ts": "f39dd2fab20ab31557057bb1e121e5a8e508a83fd4c59e8049ca8133e5b2161f"
+  },
+  "logSha256": "7764c785030d0a19febb6493b3c6481437c4530aac115736830cd9c0331aff19",
+  "command": [
+    "node",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/vitest.config.mts",
+    "--reporter=verbose",
+    "-t",
+    "an authenticated exact id and permalink"
+  ],
+  "mainEdited": false,
+  "liveCalls": false
+}
