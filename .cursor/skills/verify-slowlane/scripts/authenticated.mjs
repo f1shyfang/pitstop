@@ -573,8 +573,14 @@ try {
       `${state.url}/api/workspaces/${secondary.id}/creative/media/${producer.mediaId}/preview?version=${producer.assetVersion}`,
       { maxRedirects: 0 },
     );
+    const foreignBody = await foreign.json();
+    await saveRead("private-video-other-workspace-response", {
+      status: foreign.status(),
+      code: foreignBody.error?.code,
+      noRedirect: foreign.headers().location === undefined,
+    });
     expect(foreign.status()).toBe(400);
-    expect((await foreign.json()).code).toBe("NOT_READY");
+    expect(foreignBody.error.code).toBe("NOT_READY");
     expect(foreign.headers().location).toBeUndefined();
     await page.locator(".workspace-select").click();
     await button(secondName).click();
