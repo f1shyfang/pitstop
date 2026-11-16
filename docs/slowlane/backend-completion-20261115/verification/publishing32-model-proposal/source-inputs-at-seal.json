@@ -1,0 +1,11 @@
+{
+  "apps/web/src/modules/publishing/infrastructure/schema.ts": "db5849d18fa58c74ef03eeb4c4c7572dab5b3359402b1c6e7eb75b6320fe43c3",
+  "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+  "apps/web/src/lib/db/schema-parity-proposal.ts": "3907eb20ce4ecf2702c13ec24218481b9ab3cb349bd9e8dc76947f2c0dd91cde",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts": "2174305c57af7ad0487fdb0432146fbdf72f3280ca9e26aa9a3610bcc4ca8649",
+  "apps/web/src/test/native-database-allocation.ts": "6c23550309ff9f434df20f45d437a5812114d042181087743d489757d86ae8d2",
+  "apps/web/drizzle.config.ts": "365cd847f9788740bb63ad2c965d0f421841bb280316144502aa8f756df00cd8",
+  "apps/web/scripts/drizzle-bigint-json.cjs": "446880c03f2f61b3d521d7c22aeef6386fca1473bed16519c689fc3aa1ed32cf",
+  "pnpm-lock.yaml": "5f8c4232a9bde853e3e3c7b4e444187eef84bd6ab3196f2a2acce63f74c3719e",
+  "apps/web/drizzle/meta/_journal.json": "27a7e3d421f9e76fc174aad6cfb1d7ce278b681d6330cec3c18db94fa1b2eeef"
+}

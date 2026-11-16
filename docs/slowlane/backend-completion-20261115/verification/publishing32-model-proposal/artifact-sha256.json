@@ -1,0 +1,21 @@
+{
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/bootstrap-path-error.log": "b5aa18ec5c6e2f6c07e777f52ab2369eb274edb86660641a6d4f1cc69ee933b1",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/native-proposal.log": "c806aeb34a1fa6b6accc122545cf587cba932c565ffc8b522cabd5db3b720f16",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/native-proposal.test.ts.txt": "88ad4cfa70b8c531bdb2d021d563f9899689c963ce1ebcad4295ec2db7389df3",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/native-vitest.config.mts.txt": "93687f99276ecdd8819e85f28838acabc577ac40587ed151fad031ccf88fde8d",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/registered24-prefix-at-seal.json": "339cab0d0c1f028da172713ffdddb1962debb293c29721793123b0fc55724bec",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/result.json": "e4e6ebab83ea38089678c9e9936a0ca486679be21f6cbaf75a8e049045ef6ba7",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/source-inputs-at-seal.json": "2e48f1fa59a705813b9c34f0649fb3cc1bd07a8c1043f670e215b53cceb35983",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/structural-column-contracts.json": "c01708047ba669656127c1c1b40605d56e9ad2ef0e560c6c9a9f1ed78ad86add",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/type-overlay-result.json": "ad54732815b626ac8d2b74db78dff6b924f0dad3a3d70441370a05ce8b7ee1f3",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/type-overlay.cjs.txt": "a1e8d87cdabb7092aa21d7aeaaed89e41d42435273b5a0e5830794ca48c5be8c",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/type-overlay.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/typed-contracts-result.json": "c52c5f00f29e23a75870fd6679277ecdd4b413293eb8cb6b01c09b7ddcc5bd8d",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/typed-contracts.config.mts.txt": "633a0003a7a5e5069876775e6fd79048e3a821cfea428416ab6f4303b3a25fcf",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/typed-contracts.log": "e46ae55aeb2947e21c360d3fffdc5508b7a46f5a7e4be59bf05ae8501e32cd93",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/typed-contracts.test.ts.txt": "2cff67ab6b1b134d6b6bc43cfcdd145cdac7ccc5dc7f27fce7781d8b258b103e",
+  "docs/slowlane/backend-completion-20261115/verification/publishing32-model-proposal/verify-structure.cjs.txt": "46060e8f4c1a5a415d5a1ee7cc7dda9719d64eaf73af04241011d7df2b9ffe44",
+  "docs/slowlane/backend-completion-20261115/proposals/publishing32-schema-complete.ts.txt": "81d7ff27871a2eed3fd02d9f7703fc41811ffb01f5eb5b971f8716ba3d64cd41",
+  "docs/slowlane/backend-completion-20261115/proposals/publishing32-schema-ledger.json": "0d0e461738fcbe795fa74f7a9bc3df22176d5e1768aa7f664cdec4f03b9c124e",
+  "docs/slowlane/backend-completion-20261115/proposals/publishing32-schema.md": "a985e1a63888f59591ca302b964a9d4c8aa3f1eaf2942e5126312b45b8f3fc5a"
+}

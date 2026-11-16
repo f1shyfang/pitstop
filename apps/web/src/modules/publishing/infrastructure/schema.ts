@@ -1526,74 +1526,41 @@ export const publishingPilotPostOperations = pgTable(
     creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
       .notNull()
       .default(sql`txid_current()`),
+
+    provider: text("provider")
+      .notNull()
+      .default(paritySql.raw("'youtube'::text")),
+    providerOperationId: text("provider_operation_id"),
+    creatorReceiptId: uuid("creator_receipt_id"),
   },
   (t): ParityExtraConfig[] => [
-    parityCheck(
-      "publishing_post_operation_protocol_ck",
-      paritySql.raw("(protocol='pilot_publishing_post_v1') IS TRUE"),
-    ),
-    parityCheck(
-      "publishing_post_operation_bounds_ck",
-      paritySql.raw(
-        "(placement_revision>=1 AND account_revision>=1 AND account_revision<=9000000000000000 AND version>=1 AND version<=9000000000000000 AND next_offset>=0 AND next_offset<=52428800) IS TRUE",
-      ),
-    ),
-    parityCheck(
-      "publishing_post_operation_digest_ck",
-      paritySql.raw(
-        "(snapshot_digest ~ '^[a-f0-9]{64}$' AND intent_hash ~ '^[a-f0-9]{64}$' AND policy_hash ~ '^[a-f0-9]{64}$') IS TRUE",
-      ),
-    ),
-    parityCheck(
-      "publishing_post_operation_state_ck",
-      paritySql.raw(
-        "(state IN ('ready','dispatched','unknown','published','failed','cancelled') AND ((state IN ('published','failed','cancelled'))=(final_outcome_id IS NOT NULL))) IS TRUE",
-      ),
-    ),
-    parityCheck(
-      "publishing_post_operation_session_ck",
-      paritySql.raw(
-        "((sealed_session IS NULL AND session_key_id IS NULL) OR (sealed_session IS NOT NULL AND octet_length(sealed_session) BETWEEN 29 AND 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$')) IS TRUE",
-      ),
-    ),
-    parityCheck(
-      "publishing_post_operation_remote_ck",
-      paritySql.raw(
-        "(remote_id IS NULL OR length(remote_id) BETWEEN 1 AND 256) IS TRUE",
-      ),
-    ),
-    parityPrimaryKey({ name: "publishing_post_operation_pk", columns: [t.id] }),
-    parityUnique("publishing_post_operation_tenant_unique").on(
-      t.workspaceId,
-      t.id,
-    ),
-    parityUnique("publishing_post_operation_revision_unique").on(
-      t.workspaceId,
-      t.placementId,
-      t.placementRevision,
-    ),
-    parityUnique("publishing_post_operation_job_unique").on(t.jobId),
-    parityUnique("publishing_post_operation_reservation_unique").on(
-      t.reservationId,
-    ),
-    parityForeignKey({
-      name: "publishing_post_operation_workspace_fk",
-      columns: [t.workspaceId],
-      foreignColumns: [identityWorkspaces.id],
-    })
-      .onDelete("restrict")
-      .onUpdate("no action"),
-    parityForeignKey({
-      name: "publishing_post_operation_job_fk",
-      columns: [t.jobId],
-      foreignColumns: [publishingJobs.id],
-    })
-      .onDelete("restrict")
-      .onUpdate("no action"),
     parityForeignKey({
       name: "publishing_post_operation_account_fk",
       columns: [t.workspaceId, t.accountId],
       foreignColumns: [publishingAccounts.workspaceId, publishingAccounts.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_post_operation_audit_fk",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityCheck(
+      "publishing_post_operation_bounds_ck",
+      paritySql.raw(
+        "(placement_revision >= 1 AND account_revision >= 1 AND account_revision <= '9000000000000000'::bigint AND version >= 1 AND version <= '9000000000000000'::bigint AND next_offset >= 0 AND next_offset <= 52428800) IS TRUE",
+      ),
+    ),
+    parityForeignKey({
+      name: "publishing_post_operation_creator_fk",
+      columns: [t.workspaceId, t.creatorReceiptId],
+      foreignColumns: [
+        publishingTikTokCreatorReviews.workspaceId,
+        publishingTikTokCreatorReviews.id,
+      ],
     })
       .onDelete("restrict")
       .onUpdate("no action"),
@@ -1608,20 +1575,28 @@ export const publishingPilotPostOperations = pgTable(
       .onDelete("restrict")
       .onUpdate("no action"),
     parityForeignKey({
-      name: "publishing_post_operation_snapshot_fk",
-      columns: [t.workspaceId, t.placementId, t.placementRevision],
+      name: "publishing_post_operation_current_fk",
+      columns: [t.workspaceId, t.currentPhaseId],
       foreignColumns: [
-        publishingPlacementSnapshots.workspaceId,
-        publishingPlacementSnapshots.placementId,
-        publishingPlacementSnapshots.revision,
+        publishingPilotPostPhases.workspaceId,
+        publishingPilotPostPhases.id,
       ],
     })
       .onDelete("restrict")
       .onUpdate("no action"),
+    parityCheck(
+      "publishing_post_operation_digest_ck",
+      paritySql.raw(
+        "(snapshot_digest ~ '^[a-f0-9]{64}$'::text AND intent_hash ~ '^[a-f0-9]{64}$'::text AND policy_hash ~ '^[a-f0-9]{64}$'::text) IS TRUE",
+      ),
+    ),
     parityForeignKey({
-      name: "publishing_post_operation_reservation_fk",
-      columns: [t.reservationId],
-      foreignColumns: [billingPilotReservations.id],
+      name: "publishing_post_operation_final_fk",
+      columns: [t.workspaceId, t.finalOutcomeId],
+      foreignColumns: [
+        publishingPilotPostOutcomes.workspaceId,
+        publishingPilotPostOutcomes.id,
+      ],
     })
       .onDelete("restrict")
       .onUpdate("no action"),
@@ -1633,13 +1608,6 @@ export const publishingPilotPostOperations = pgTable(
       .onDelete("restrict")
       .onUpdate("no action"),
     parityForeignKey({
-      name: "publishing_post_operation_audit_fk",
-      columns: [t.auditId],
-      foreignColumns: [identityAuditEvents.id],
-    })
-      .onDelete("restrict")
-      .onUpdate("no action"),
-    parityForeignKey({
       name: "publishing_post_operation_initiator_fk",
       columns: [t.initiatorUserId],
       foreignColumns: [users.id],
@@ -1647,29 +1615,79 @@ export const publishingPilotPostOperations = pgTable(
       .onDelete("restrict")
       .onUpdate("no action"),
     parityForeignKey({
+      name: "publishing_post_operation_job_fk",
+      columns: [t.jobId],
+      foreignColumns: [publishingJobs.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("publishing_post_operation_job_unique").on(t.jobId),
+    parityForeignKey({
       name: "publishing_post_operation_observer_fk",
       columns: [t.observerUserId],
       foreignColumns: [users.id],
     })
       .onDelete("restrict")
       .onUpdate("no action"),
+    parityPrimaryKey({ name: "publishing_post_operation_pk", columns: [t.id] }),
+    parityCheck(
+      "publishing_post_operation_protocol_ck",
+      paritySql.raw(
+        "(protocol = 'pilot_publishing_post_v1'::text AND provider = 'youtube'::text AND creator_receipt_id IS NULL AND provider_operation_id IS NULL OR protocol = 'pilot_publishing_post_v2'::text AND provider = 'tiktok'::text AND creator_receipt_id IS NOT NULL AND next_offset = 0 AND (provider_operation_id IS NULL OR length(provider_operation_id) >= 1 AND length(provider_operation_id) <= 64)) IS TRUE",
+      ),
+    ),
+    parityCheck(
+      "publishing_post_operation_remote_ck",
+      paritySql.raw(
+        "(remote_id IS NULL OR length(remote_id) >= 1 AND length(remote_id) <= 256) IS TRUE",
+      ),
+    ),
     parityForeignKey({
-      name: "publishing_post_operation_current_fk",
-      columns: [t.workspaceId, t.currentPhaseId],
+      name: "publishing_post_operation_reservation_fk",
+      columns: [t.reservationId],
+      foreignColumns: [billingPilotReservations.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("publishing_post_operation_reservation_unique").on(
+      t.reservationId,
+    ),
+    parityUnique("publishing_post_operation_revision_unique").on(
+      t.workspaceId,
+      t.placementId,
+      t.placementRevision,
+    ),
+    parityCheck(
+      "publishing_post_operation_session_ck",
+      paritySql.raw(
+        "(sealed_session IS NULL AND session_key_id IS NULL OR sealed_session IS NOT NULL AND octet_length(sealed_session) >= 29 AND octet_length(sealed_session) <= 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text) IS TRUE",
+      ),
+    ),
+    parityForeignKey({
+      name: "publishing_post_operation_snapshot_fk",
+      columns: [t.workspaceId, t.placementId, t.placementRevision],
       foreignColumns: [
-        publishingPilotPostPhases.workspaceId,
-        publishingPilotPostPhases.id,
+        publishingPlacementSnapshots.workspaceId,
+        publishingPlacementSnapshots.placementId,
+        publishingPlacementSnapshots.revision,
       ],
     })
       .onDelete("restrict")
       .onUpdate("no action"),
+    parityCheck(
+      "publishing_post_operation_state_ck",
+      paritySql.raw(
+        "((state = ANY (ARRAY['ready'::text, 'dispatched'::text, 'unknown'::text, 'published'::text, 'failed'::text, 'cancelled'::text])) AND (state = ANY (ARRAY['published'::text, 'failed'::text, 'cancelled'::text])) = (final_outcome_id IS NOT NULL)) IS TRUE",
+      ),
+    ),
+    parityUnique("publishing_post_operation_tenant_unique").on(
+      t.workspaceId,
+      t.id,
+    ),
     parityForeignKey({
-      name: "publishing_post_operation_final_fk",
-      columns: [t.workspaceId, t.finalOutcomeId],
-      foreignColumns: [
-        publishingPilotPostOutcomes.workspaceId,
-        publishingPilotPostOutcomes.id,
-      ],
+      name: "publishing_post_operation_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
     })
       .onDelete("restrict")
       .onUpdate("no action"),
@@ -1693,33 +1711,26 @@ export const publishingPilotPostPhases = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`now()`),
+
+    protocol: text("protocol")
+      .notNull()
+      .default(paritySql.raw("'pilot_publishing_post_v1'::text")),
+    fetchTokenHash: text("fetch_token_hash"),
+    fetchExpiresAt: timestamp("fetch_expires_at", { withTimezone: true }),
   },
   (t): ParityExtraConfig[] => [
     parityCheck(
       "publishing_post_phase_bounds_ck",
       paritySql.raw(
-        "(ordinal BETWEEN 1 AND 100 AND operation_version BETWEEN 2 AND 9000000000000000 AND job_fence BETWEEN 1 AND 9000000000000000 AND start_offset BETWEEN 0 AND 52428800) IS TRUE",
+        "(ordinal >= 1 AND ordinal <= 100 AND operation_version >= 2 AND operation_version <= '9000000000000000'::bigint AND job_fence >= 1 AND job_fence <= '9000000000000000'::bigint AND start_offset >= 0 AND start_offset <= 52428800) IS TRUE",
       ),
     ),
     parityCheck(
       "publishing_post_phase_kind_ck",
       paritySql.raw(
-        "(kind IN ('initialize','upload','probe','verify','recover') AND request_digest ~ '^[a-f0-9]{64}$' AND ((kind='recover')=(recovery_evidence_id IS NOT NULL))) IS TRUE",
+        "((protocol = 'pilot_publishing_post_v1'::text AND (kind = ANY (ARRAY['initialize'::text, 'upload'::text, 'probe'::text, 'verify'::text, 'recover'::text])) AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL OR protocol = 'pilot_publishing_post_v2'::text AND (kind = ANY (ARRAY['creator_check'::text, 'initialize'::text, 'probe'::text, 'verify'::text, 'recover'::text])) AND start_offset = 0 AND (kind = 'initialize'::text AND fetch_token_hash ~ '^[a-f0-9]{64}$'::text AND fetch_expires_at > created_at AND fetch_expires_at <= (created_at + '00:15:00'::interval) OR kind <> 'initialize'::text AND fetch_token_hash IS NULL AND fetch_expires_at IS NULL)) AND request_digest ~ '^[a-f0-9]{64}$'::text AND (kind = 'recover'::text) = (recovery_evidence_id IS NOT NULL)) IS TRUE",
       ),
     ),
-    parityPrimaryKey({ name: "publishing_post_phase_pk", columns: [t.id] }),
-    parityUnique("publishing_post_phase_tenant_unique").on(t.workspaceId, t.id),
-    parityUnique("publishing_post_phase_ordinal_unique").on(
-      t.operationId,
-      t.ordinal,
-    ),
-    parityForeignKey({
-      name: "publishing_post_phase_recovery_fk",
-      columns: [t.recoveryEvidenceId],
-      foreignColumns: [publishingEvidenceInbox.id],
-    })
-      .onDelete("restrict")
-      .onUpdate("no action"),
     parityForeignKey({
       name: "publishing_post_phase_operation_fk",
       columns: [t.workspaceId, t.operationId],
@@ -1730,6 +1741,22 @@ export const publishingPilotPostPhases = pgTable(
     })
       .onDelete("restrict")
       .onUpdate("no action"),
+    parityUnique("publishing_post_phase_ordinal_unique").on(
+      t.operationId,
+      t.ordinal,
+    ),
+    parityPrimaryKey({ name: "publishing_post_phase_pk", columns: [t.id] }),
+    parityForeignKey({
+      name: "publishing_post_phase_recovery_fk",
+      columns: [t.recoveryEvidenceId],
+      foreignColumns: [publishingEvidenceInbox.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityUnique("publishing_post_phase_tenant_unique").on(t.workspaceId, t.id),
+    parityUniqueIndex("publishing_post_phase_fetch_token_unique")
+      .using("btree", paritySql.raw("fetch_token_hash"))
+      .where(paritySql.raw("fetch_token_hash IS NOT NULL")),
   ],
 );
 
@@ -1755,26 +1782,32 @@ export const publishingPilotPostOutcomes = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`now()`),
+
+    protocol: text("protocol")
+      .notNull()
+      .default(paritySql.raw("'pilot_publishing_post_v1'::text")),
+    providerReceipt: jsonb("provider_receipt"),
   },
   (t): ParityExtraConfig[] => [
+    parityForeignKey({
+      name: "publishing_post_outcome_audit_fk",
+      columns: [t.auditId],
+      foreignColumns: [identityAuditEvents.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
     parityCheck(
       "publishing_post_outcome_bounds_ck",
       paritySql.raw(
-        "(producer_version BETWEEN 2 AND 9000000000000000 AND job_fence BETWEEN 0 AND 9000000000000000 AND result_hash ~ '^[a-f0-9]{64}$') IS TRUE",
+        "(producer_version >= 2 AND producer_version <= '9000000000000000'::bigint AND job_fence >= 0 AND job_fence <= '9000000000000000'::bigint AND result_hash ~ '^[a-f0-9]{64}$'::text) IS TRUE",
       ),
     ),
     parityCheck(
       "publishing_post_outcome_matrix_ck",
       paritySql.raw(
-        "((kind='session' AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NOT NULL AND octet_length(sealed_session) BETWEEN 29 AND 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$' AND evidence_hash IS NULL) OR (kind='progress' AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset BETWEEN 0 AND 52428800 AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) OR (kind='video' AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) BETWEEN 1 AND 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) OR (kind='public' AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) BETWEEN 1 AND 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash ~ '^[a-f0-9]{64}$') OR (kind='unknown' AND phase_id IS NOT NULL AND reason IN ('request_uncertain','evidence_unavailable','provider_failed','authority_unavailable','configuration_unavailable') AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) OR (kind='nonsubmitted' AND phase_id IS NOT NULL AND reason='deadline_before_dispatch' AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) OR (kind='cancelled' AND phase_id IS NULL AND reason='cancelled_before_claim' AND job_fence=0 AND actor_user_id IS NOT NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) OR (kind='unsent' AND phase_id IS NULL AND reason IN ('authority_revoked','grant_revoked','schedule_overdue') AND job_fence=0 AND actor_user_id IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL)) IS TRUE",
+        "(protocol = 'pilot_publishing_post_v1'::text AND provider_receipt IS NULL AND (kind = 'session'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NOT NULL AND octet_length(sealed_session) >= 29 AND octet_length(sealed_session) <= 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND evidence_hash IS NULL OR kind = 'progress'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND next_offset >= 0 AND next_offset <= 52428800 AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'video'::text AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) >= 1 AND length(remote_id) <= 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'public'::text AND phase_id IS NOT NULL AND reason IS NULL AND length(remote_id) >= 1 AND length(remote_id) <= 256 AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash ~ '^[a-f0-9]{64}$'::text OR kind = 'unknown'::text AND phase_id IS NOT NULL AND (reason = ANY (ARRAY['request_uncertain'::text, 'evidence_unavailable'::text, 'provider_failed'::text, 'authority_unavailable'::text, 'configuration_unavailable'::text])) AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'nonsubmitted'::text AND phase_id IS NOT NULL AND reason = 'deadline_before_dispatch'::text AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'cancelled'::text AND phase_id IS NULL AND reason = 'cancelled_before_claim'::text AND job_fence = 0 AND actor_user_id IS NOT NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL OR kind = 'unsent'::text AND phase_id IS NULL AND (reason = ANY (ARRAY['authority_revoked'::text, 'grant_revoked'::text, 'schedule_overdue'::text])) AND job_fence = 0 AND actor_user_id IS NULL AND remote_id IS NULL AND next_offset IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL) IS TRUE OR protocol = 'pilot_publishing_post_v2'::text AND (provider_receipt IS NULL OR octet_length(provider_receipt::text) <= 32768) AND next_offset IS NULL AND (kind = 'creator'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_creator_check_v1'::text AND jsonb_typeof(provider_receipt -> 'eligible'::text) = 'boolean'::text AND jsonb_typeof(provider_receipt -> 'creator'::text) = 'object'::text OR kind = 'session'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NOT NULL AND octet_length(sealed_session) >= 29 AND octet_length(sealed_session) <= 16384 AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_session_v1'::text AND length(provider_receipt ->> 'publishId'::text) >= 1 AND length(provider_receipt ->> 'publishId'::text) <= 64 AND (provider_receipt ->> 'sourceTokenDigest'::text) ~ '^[a-f0-9]{64}$'::text AND (provider_receipt ->> 'sourceExpiresAtMs'::text) ~ '^[0-9]{1,16}$'::text OR kind = 'processing'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PROCESSING_DOWNLOAD'::text OR kind = 'public'::text AND phase_id IS NOT NULL AND reason IS NULL AND remote_id ~ '^[0-9]{1,20}$'::text AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash ~ '^[a-f0-9]{64}$'::text AND actor_user_id IS NULL AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PUBLISH_COMPLETE'::text AND jsonb_array_length(provider_receipt -> 'publicIds'::text) = 1 OR kind = 'unknown'::text AND phase_id IS NOT NULL AND (reason = ANY (ARRAY['request_uncertain'::text, 'evidence_unavailable'::text, 'provider_failed'::text, 'authority_unavailable'::text, 'configuration_unavailable'::text, 'public_cardinality_unavailable'::text])) AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND actor_user_id IS NULL AND (reason = 'public_cardinality_unavailable'::text AND (provider_receipt ->> 'protocol'::text) = 'tiktok_direct_status_v1'::text AND (provider_receipt ->> 'status'::text) = 'PUBLISH_COMPLETE'::text AND jsonb_array_length(provider_receipt -> 'publicIds'::text) >= 1 AND jsonb_array_length(provider_receipt -> 'publicIds'::text) <= 100 OR reason <> 'public_cardinality_unavailable'::text AND provider_receipt IS NULL) OR kind = 'nonsubmitted'::text AND phase_id IS NOT NULL AND reason = 'deadline_before_dispatch'::text AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NULL OR kind = 'cancelled'::text AND phase_id IS NULL AND reason = 'cancelled_before_content'::text AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NOT NULL OR kind = 'unsent'::text AND phase_id IS NULL AND (reason = ANY (ARRAY['authority_revoked'::text, 'grant_revoked'::text, 'schedule_overdue'::text])) AND remote_id IS NULL AND sealed_session IS NULL AND session_key_id IS NULL AND evidence_hash IS NULL AND provider_receipt IS NULL AND actor_user_id IS NULL)) IS TRUE",
       ),
     ),
-    parityPrimaryKey({ name: "publishing_post_outcome_pk", columns: [t.id] }),
-    parityUnique("publishing_post_outcome_tenant_unique").on(
-      t.workspaceId,
-      t.id,
-    ),
-    parityUnique("publishing_post_outcome_phase_unique").on(t.phaseId),
     parityForeignKey({
       name: "publishing_post_outcome_operation_fk",
       columns: [t.workspaceId, t.operationId],
@@ -1795,12 +1828,99 @@ export const publishingPilotPostOutcomes = pgTable(
     })
       .onDelete("restrict")
       .onUpdate("no action"),
+    parityUnique("publishing_post_outcome_phase_unique").on(t.phaseId),
+    parityPrimaryKey({ name: "publishing_post_outcome_pk", columns: [t.id] }),
+    parityUnique("publishing_post_outcome_tenant_unique").on(
+      t.workspaceId,
+      t.id,
+    ),
+  ],
+);
+
+// TikTok creator-read receipts; native candidate32 metadata proposal.
+export const publishingTikTokCreatorReviews = pgTable(
+  "publishing_tiktok_creator_reviews",
+  {
+    id: uuid("id").notNull(),
+    workspaceId: uuid("workspace_id").notNull(),
+    actorUserId: uuid("actor_user_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    accountRevision: bigint("account_revision", { mode: "bigint" }).notNull(),
+    credentialId: uuid("credential_id").notNull(),
+    credentialRevision: bigint("credential_revision", {
+      mode: "bigint",
+    }).notNull(),
+    credentialFingerprint: text("credential_fingerprint").notNull(),
+    actorSessionHash: text("actor_session_hash").notNull(),
+    sessionKeyId: text("session_key_id").notNull(),
+    providerSubject: text("provider_subject").notNull(),
+    creator: jsonb("creator").notNull(),
+    observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    auditId: uuid("audit_id").notNull(),
+    resultHash: text("result_hash").notNull(),
+    creationTransactionId: bigint("creation_transaction_id", { mode: "bigint" })
+      .notNull()
+      .default(paritySql.raw("txid_current()")),
+  },
+  (t): ParityExtraConfig[] => [
     parityForeignKey({
-      name: "publishing_post_outcome_audit_fk",
+      name: "publishing_tiktok_creator_review_account_fk",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [publishingAccounts.workspaceId, publishingAccounts.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_tiktok_creator_review_actor_fk",
+      columns: [t.actorUserId],
+      foreignColumns: [users.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityForeignKey({
+      name: "publishing_tiktok_creator_review_audit_fk",
       columns: [t.auditId],
       foreignColumns: [identityAuditEvents.id],
     })
       .onDelete("restrict")
       .onUpdate("no action"),
+    parityCheck(
+      "publishing_tiktok_creator_review_bounds_ck",
+      paritySql.raw(
+        "(account_revision >= 1 AND account_revision <= '9000000000000000'::bigint AND credential_revision >= 1 AND credential_revision <= '9000000000000000'::bigint AND expires_at = (observed_at + '00:05:00'::interval) AND credential_fingerprint ~ '^[a-f0-9]{64}$'::text AND actor_session_hash ~ '^[a-f0-9]{64}$'::text AND result_hash ~ '^[a-f0-9]{64}$'::text AND session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'::text AND length(provider_subject) >= 1 AND length(provider_subject) <= 256 AND octet_length(creator::text) <= 8192) IS TRUE",
+      ),
+    ),
+    parityForeignKey({
+      name: "publishing_tiktok_creator_review_credential_fk",
+      columns: [t.workspaceId, t.credentialId],
+      foreignColumns: [
+        publishingCredentialVault.workspaceId,
+        publishingCredentialVault.id,
+      ],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityPrimaryKey({
+      name: "publishing_tiktok_creator_review_pk",
+      columns: [t.id],
+    }),
+    parityUnique("publishing_tiktok_creator_review_tenant_unique").on(
+      t.workspaceId,
+      t.id,
+    ),
+    parityForeignKey({
+      name: "publishing_tiktok_creator_review_workspace_fk",
+      columns: [t.workspaceId],
+      foreignColumns: [identityWorkspaces.id],
+    })
+      .onDelete("restrict")
+      .onUpdate("no action"),
+    parityIndex("publishing_tiktok_creator_review_account_idx").using(
+      "btree",
+      paritySql.raw("workspace_id"),
+      paritySql.raw("account_id"),
+      paritySql.raw("observed_at"),
+    ),
   ],
 );
