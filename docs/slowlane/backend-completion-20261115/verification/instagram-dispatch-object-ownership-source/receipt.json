@@ -1,0 +1,8 @@
+{
+  "status": "SOURCE_OWNERSHIP_CONCERN_CONFIRMED_NO_MUTATION_OR_NATIVE_PROBE",
+  "scope": "Ordinary dispatch result nested reference ownership only; no endpoint bypass or altered provider facts tested.",
+  "files": 4,
+  "sourceAfterChanged": [],
+  "sourceManifestSha256": "a10387233c7bbe94dce5b7b28fc12fa1ece82545e5a102afe75ed3ec5d3e311d",
+  "reviewSha256": "3829f91d0fbcfb38f597a95a5f94dc2b078030ccfbdb15ad15008e82f6f865fd"
+}

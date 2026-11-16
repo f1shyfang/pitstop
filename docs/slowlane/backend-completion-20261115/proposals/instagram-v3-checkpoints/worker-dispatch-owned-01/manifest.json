@@ -1,0 +1,58 @@
+{
+  "scope": {
+    "status": "AUTHOR_SCOPED_NATIVE_CONTROLS_NOT_WHOLE_SOURCE_APPROVAL",
+    "scope": "External source only; canonical25 plus unregistered8Publishing/4Creative; native1case4scenarios20.72s/1261unchanged; portable66/8files; compositeTypeScript0/74externalfiles",
+    "authorityBeforeOwnedFreezeSha256": "b6e1eea8ca14309eb8890409e8a96aa7776963f2cd45dda740a36ec0286a4e90",
+    "authorityAfterSha256": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231",
+    "controls": [
+      "Actual post-authorization COMMIT ACK followed by reviewed-use removal, evidence change, or keyring removal: zero Graph HTTP",
+      "Restored original configuration dispatches genuine initialize; actual original private URL serves actual media through real controlled SDK",
+      "Non-mutating recursive Object.isFrozen checks on genuine normal getter output, including quota",
+      "Invocation-private minimum physical credential cutoff persists across up to four phases and all reauthorizations; source reviewed, no fabricated native clock mutation"
+    ],
+    "qualifications": [
+      "Test-only safe claim/state logging transforms; no guard changes/provider-ID mutation/handle mint",
+      "First native changed=false attempt preserved as control-not-reached with cause unproven",
+      "Public opaque handle identity preserved in source but final full public/terminal probe pending",
+      "Earlier full-original native is predecessor evidence; this is not a current full-feature pass",
+      "No main adoption, canonical registration or live provider effects"
+    ],
+    "open": [
+      "Independent140s original-terminal/public-handle integration currently pending",
+      "Final mounted actual Instagram read/controller assertions",
+      "50th/51st real private factory admission",
+      "Remaining native closed matrix, manual recovery and protocol negatives; full MVP remains open"
+    ]
+  },
+  "files": {
+    "README.json": "bee440818e02c7bb9a0cfb36ffa6401aa198612aa31d8ed923d71d753b8d2a5e",
+    "authority-before-owned-freeze.ts.txt": "b6e1eea8ca14309eb8890409e8a96aa7776963f2cd45dda740a36ec0286a4e90",
+    "evidence/audit-worker-ack-cleanup.cjs": "f410fcf982bee100a38393ec4baae07bb8a72a33b501c194f63ff950c3c5bc50",
+    "evidence/authority-before-owned-outcome-freeze.json": "6a92d77c4c38e6e435029018b079de4e173da94ffe4abe2dd2ce7a01fdae6e81",
+    "evidence/authority-before-owned-outcome-freeze.ts.txt": "b6e1eea8ca14309eb8890409e8a96aa7776963f2cd45dda740a36ec0286a4e90",
+    "evidence/current-portable-all.log": "aa0b40d6a64a1e237f6c2971eb86833c1673b7e1a6bdcd1d52b6965a9a6e8e54",
+    "evidence/worker-ack-owned-before.json": "763fd2f93403e2a59913a8bd962dafac229b3a990d8474475ed0cec4936140ab",
+    "evidence/worker-ack-owned-cleanup-audit.json": "1c545bed72683d961b2a9549d0c042b52edf1db7ea136d90ed41cb74876ad6fe",
+    "evidence/worker-ack-owned-diagnostic-after.json": "14fc43a9c17cf020e9f6a716c540696e4644033cb39b3e29b6c13bc493d412dd",
+    "evidence/worker-ack-owned-diagnostic-before.json": "14fc43a9c17cf020e9f6a716c540696e4644033cb39b3e29b6c13bc493d412dd",
+    "evidence/worker-ack-owned-diagnostic.log": "a08012652d110d16fb036761ddfc78b2f30db76c6337f3843bbf3b79873eb831",
+    "evidence/worker-ack-owned-first-after.json": "763fd2f93403e2a59913a8bd962dafac229b3a990d8474475ed0cec4936140ab",
+    "evidence/worker-ack-owned-first-result.json": "ad3e509463a2bc4025527082f899482359a391594c9bbb028436db123df2429b",
+    "evidence/worker-ack-owned-first.log": "185e890bdc8accc2665a1910097fbeaecd5212e74963d37bbc392fbed5cd84fb",
+    "evidence/worker-ack-owned-result.json": "154318ede285ead2ee5763f04ca155b30aba735207e1702d5475f1a96b1f7b6b",
+    "evidence/worker-invocation-expiry-tsc.log": "dfde65cdb06591b95f5e661e5f4067b8fcf46cab0acc8f061217b2839c933fed",
+    "evidence/worker-owned-observation-tsc.log": "dfde65cdb06591b95f5e661e5f4067b8fcf46cab0acc8f061217b2839c933fed",
+    "instagram-publication-authority.ts": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231",
+    "instagram-publication-candidate.ts": "a186054291b4c7377f81d5d9bfbe0c73686d0726b8bae86069ee5ca740026adf",
+    "observation-ownership-and-expiry.md": "3074c8b9c9997869005ea65450a55bee05314addac5cb308f0a6f8e5e3fd8538",
+    "observation-ownership-probe.mjs": "04a2e65cc13a575f18914cd4bbb0a42e2ec17209443f17e8070f813d9d37598c",
+    "owned-result.diff": "5c335cbac864d6790952b127d035b4eb5c7710f54aa7d122e1140dafcc58f14f",
+    "pilot-publication-runtime.ts": "3bc56b30425c0567817e180c8af129db43af150b2518300904cc753b7b72a299",
+    "review-native.config.mjs": "0b1f5ffcd42258f7d3a904e818f1626a0a96500d4a8a912a06fcf2f012697a08",
+    "worker-ack-config.config.mjs": "1147e8c7130c2aafa7234a7dbc0e4fa00f1b32d45546a3812448d875b792f62e",
+    "worker-ack-config.native.test.ts": "dc67b8fb1da1db083532cf7a64e441ff0d42909761cae423ea635ad6e3466bdb",
+    "worker-ack-owned-diagnostic.config.mjs": "9b1f7442e40bebc93489c70ebb4525098ce59aec2b187317e82fe9f3650f2bed",
+    "worker-ack-owned.config.mjs": "de36b11d0b816ae77a8131b7522ff9cd3aa72867aaee2666727f932d1fb195af",
+    "worker-diagnostic.config.mjs": "2d00eed9b1788a3a13bd0a787e81f81d0c42a83e695a7af80e2eaf5570b48e86"
+  }
+}

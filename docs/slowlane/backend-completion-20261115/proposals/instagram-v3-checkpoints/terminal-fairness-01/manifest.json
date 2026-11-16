@@ -1,0 +1,72 @@
+{
+  "scope": {
+    "status": "AUTHOR_NATIVE_RED_TO_GREEN_SCOPED_NOT_INDEPENDENT_APPROVAL",
+    "scope": "canonical25 plus unregistered candidate8Publishing/4Creative; native callback exactSHA3426d466cbace15796f72baec009e33d36e7ab5dc11bb649842c54d2da4f4c3c",
+    "red": {
+      "durationSeconds": 75.45,
+      "pins": 1256,
+      "changed": 0,
+      "rawSha256": "95a0a522682ee782013c72c47f2f6a6d477570b30eef3aeab1d382c1acf02634"
+    },
+    "green": {
+      "durationSeconds": 75.31,
+      "pins": 1256,
+      "changed": 0,
+      "rawSha256": "e27fc61b2409d45df56f1fd8f79cdd22d5b51de10ebedbf4e3506c8b0727f379"
+    },
+    "meaning": "Single due-order merge prevents regular priority starvation; pre-attempt operational retry deferral allows later healthy cleanup after a failed oldest cleanup. Same original local deadline covers metadata, settlement and retention; no new quota or terminal authority.",
+    "setupQualifications": [
+      "first actual copy503 before originals; no fairness RED",
+      "second fixture invoked job1 before its DB due; per-job actual due wait corrected",
+      "third copy503 with real future row timestamps after wall-clock regression; guard not weakened",
+      "safe diagnostic bootstrap logs only precondition state on copy failure, unexercised in confirmed RED/GREEN",
+      "read-only cleanup audit first strict inet text mismatch preserved; final uses native host normalization"
+    ],
+    "cleanup": "Separate exact OID561039 allocation read-only audit verifies zero fixture namespaces; no DROP, terminate or restart in audit. Native fixture close performs original owned cleanup.",
+    "open": [
+      "independent terminal review/probe",
+      "worker post-ACK native controls and invocation physical expiry successor",
+      "50th/51st native boundary",
+      "final integrated current source proof; no canonical/live/whole-feature acceptance"
+    ]
+  },
+  "files": {
+    "README.json": "83ba540404f98a3c85542482fd2322a95c3e306de9a877b3656a2887e9f8dcc9",
+    "after/instagram-publication-authority.ts": "bb06e58ba2ec1724aa2f569a60002949cb7980b3b90d44d456f4cab646d1bbd9",
+    "after/pilot-publication-runtime.ts": "3bc56b30425c0567817e180c8af129db43af150b2518300904cc753b7b72a299",
+    "audit-fixture-cleanup-address-setup.cjs": "559106048ed62e1eaebe31873298cf86b45a3004d8c56ac72084c06078264cbd",
+    "audit-fixture-cleanup.cjs": "a21febc1023cc7261dff3eaed62ef01329e880f75a757e4c51c9683e8fc597f1",
+    "before/instagram-publication-authority.ts": "53f2ec712508d74e7165e5e85a30909cf3c87acde4587442939facd5333e4491",
+    "before/pilot-publication-runtime.ts": "fde02eb852c8826287ad672b5dfbb690b5b38c12e91544375532b357f9009bf7",
+    "evidence/terminal-fairness-before-per-job-due.ts.txt": "87bc78f3f44b9738d82a2cfc648f583813252d955b195a57f7faa47eb9743240",
+    "evidence/terminal-fairness-cleanup-address-setup.json": "80f7724fadd66fdb12d05bc9cd288d73183fd4dfa6e52ccee5f92082d1ae0ade",
+    "evidence/terminal-fairness-cleanup-audit.json": "4b6c4aaa703dc5c992c58cb24f2ebec2f15c76ab94e2a6ceca430533f048dc66",
+    "evidence/terminal-fairness-confirmed-red.json": "85b7898dd7010a1beae7747895d819f7fde4e75ac60615403e3c9c6c9424da33",
+    "evidence/terminal-fairness-first-setup-result.json": "001e38a9ff2e4528907c439bb08556f611f0d456586b4f7831d57cadda869fcb",
+    "evidence/terminal-fairness-fixed-tsc.log": "dfde65cdb06591b95f5e661e5f4067b8fcf46cab0acc8f061217b2839c933fed",
+    "evidence/terminal-fairness-fourth-after.json": "2dc57ca75a18141c4b8dbe046d6e0e61ee9fa11322c0e0b693a0f3227cafeeae",
+    "evidence/terminal-fairness-fourth-before.json": "2dc57ca75a18141c4b8dbe046d6e0e61ee9fa11322c0e0b693a0f3227cafeeae",
+    "evidence/terminal-fairness-fourth.log": "95a0a522682ee782013c72c47f2f6a6d477570b30eef3aeab1d382c1acf02634",
+    "evidence/terminal-fairness-green-after.json": "7907a07267fea9f35e7c9edc07f539fa7e94f2475b72994f965c71a60b323160",
+    "evidence/terminal-fairness-green-before.json": "7907a07267fea9f35e7c9edc07f539fa7e94f2475b72994f965c71a60b323160",
+    "evidence/terminal-fairness-green-result.json": "a8549cd0302f4cc23568094d7c485c0c009b7416f597c01a93bf11e14e5fbf6f",
+    "evidence/terminal-fairness-green.log": "e27fc61b2409d45df56f1fd8f79cdd22d5b51de10ebedbf4e3506c8b0727f379",
+    "evidence/terminal-fairness-red-after.json": "073340c045b002e4d2eee4958101bf3a2a9e1385404040921df33edeb764a7db",
+    "evidence/terminal-fairness-red-before.json": "073340c045b002e4d2eee4958101bf3a2a9e1385404040921df33edeb764a7db",
+    "evidence/terminal-fairness-red.log": "8eee94eaf96ae0e93b051c2965f9784495c2adddb62217ee7815d475f690957a",
+    "evidence/terminal-fairness-second-after.json": "8ee30016ef34ab96df4a07b92a2e09d775cf15450cb4a9d3ed5e3b749888589e",
+    "evidence/terminal-fairness-second-before.json": "8ee30016ef34ab96df4a07b92a2e09d775cf15450cb4a9d3ed5e3b749888589e",
+    "evidence/terminal-fairness-second-setup-result.json": "61cf87d13a1fa6a3c79817cf45bcdf61ae6c720f0d044a21573e3260a24c5685",
+    "evidence/terminal-fairness-second.log": "f257008edfd79ce63baa23eb17a0649e2823d2012ce0ae5b5fe4ed8f41804c92",
+    "evidence/terminal-fairness-third-after.json": "2dc57ca75a18141c4b8dbe046d6e0e61ee9fa11322c0e0b693a0f3227cafeeae",
+    "evidence/terminal-fairness-third-before.json": "2dc57ca75a18141c4b8dbe046d6e0e61ee9fa11322c0e0b693a0f3227cafeeae",
+    "evidence/terminal-fairness-third-setup-result.json": "175d764363ec7a3496b3fc5a839b2e7f789e6fd1d2e49ea817a05622f0adec76",
+    "evidence/terminal-fairness-third.log": "66bd10691fd7bc0bd8b04e36196e1307a3d8a99ea6d3770290dc3f7478abaeb4",
+    "instagram-publication-authority.ts.diff": "6c76aeb8d3638dcfcbb13e3ee31acbceb9aa073d76677b4d703b7ff61328e4cb",
+    "pilot-publication-runtime.ts.diff": "c4c433ffd6682e4eb77f79e65f0c8734620a31526a17cc6a91e3566c5d2ef9a5",
+    "source-provenance.json": "70e20e006ea11cbe01381c28ea95e3c194e53903ec37a74224f7a7be8631f398",
+    "terminal-fairness-copy-diagnostic.config.mjs": "73597aedb1008943d15f8422688738239742b65e18d26b767646631843f18e3f",
+    "terminal-fairness.config.mjs": "9ca2a729c0e1cd86e46dc7ae521bcabfb0dba036eb31abb7a0b446e5dde6fc3c",
+    "terminal-fairness.native.test.ts": "3426d466cbace15796f72baec009e33d36e7ab5dc11bb649842c54d2da4f4c3c"
+  }
+}

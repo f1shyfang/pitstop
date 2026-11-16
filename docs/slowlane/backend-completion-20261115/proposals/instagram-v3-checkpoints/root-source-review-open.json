@@ -37,8 +37,10 @@
       "finding": "Regular discovery fills the entire limit before terminal retention discovery; a continuous regular queue can starve cleanup. A failed old terminal also needs bounded operational progress before consuming its release budget.",
       "required": "Merge genuine regular/terminal candidates by existing due order before LIMIT; advance failed terminal operational retry metadata under the same aggregate bounded local budget.",
       "proofRequired": "Two genuinely cancelled/unused original operations, limit1, first blocked retention then healthy cleanup; no seeded captures or quota facts.",
-      "status": "GENUINE_NATIVE_FAIRNESS_RED_CONFIRMED_FIX_AND_UNCHANGED_CALLBACK_GREEN_IN_PROGRESS",
-      "observedRed": "Three genuine confirmed originals; after genuine Identity transfer/member removal two original unused terminal cleanups were due. Real66seconds plus actual DB-due wait, maxJobs1 selected later regular work ahead of older cleanup. No seeded captures or timestamp/quota mutation;1256input hashes unchanged, owned namespace cleaned. Earlier setup failures are not fairness reproductions."
+      "status": "GENUINE_NATIVE_RED_AND_UNCHANGED_CALLBACK_GREEN_SCOPED_PASS",
+      "observedRed": "Three genuine confirmed originals; after genuine Identity transfer/member removal two original unused terminal cleanups were due. Real66seconds plus actual DB-due wait, maxJobs1 selected later regular work ahead of older cleanup. No seeded captures or timestamp/quota mutation;1256input hashes unchanged, owned namespace cleaned. Earlier setup failures are not fairness reproductions.",
+      "successorEvidence": "terminal-fairness-01/manifest.json",
+      "successorQualification": "Same callback: RED75.45s, GREEN75.31s, 1256 unchanged inputs. Failed oldest cleanup yields to healthy owned retention; regular original remains held. Read-only allocation/OID-checked cleanup audit. Setup failures and reconstructed-before-source provenance retained."
     },
     {
       "id": "IG-ROOT-02",
@@ -53,7 +55,7 @@
       "required": "Own exact original approval body/key for unresolved retries. Permit explicit new preview/key only after a definite no-existing-key stale-material result, clearing consent. Existing-key mismatch and unknown remain original.",
       "proofRequired": "Mounted unknown retry/exact-body and definite stale recovery tests plus actual server distinction.",
       "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROADER_SERVER_OR_BROWSER_GATES_REMAIN",
-      "successorEvidence": "../../verification/instagram-v3-client-independent-01/receipt.json"
+      "successorEvidence": "../../verification/instagram-v3-client-independent-02/receipt.json"
     },
     {
       "id": "IG-ROOT-04",
@@ -61,14 +63,14 @@
       "required": "Invalidate pending local callbacks on unmount/request generation changes; do not mutate new mounted selection from old completion.",
       "proofRequired": "Pending approval, unmount/close, same-source reopen, old response resolved with no callback or selection change.",
       "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROADER_SERVER_OR_BROWSER_GATES_REMAIN",
-      "successorEvidence": "../../verification/instagram-v3-client-independent-01/receipt.json"
+      "successorEvidence": "../../verification/instagram-v3-client-independent-02/receipt.json"
     },
     {
       "id": "IG-ROOT-05",
       "finding": "Worker and review HTTP authorization read operator configuration inside a transaction, then dispatch after COMMIT acknowledgement without a synchronous current-configuration comparison.",
       "required": "After blocking authorization/COMMIT waits, compare current reviewed-use/app/version and relevant retained key/expiry to the original immediately before physical fetch. Keep the original wall/physical budget.",
       "proofRequired": "Controlled actual COMMIT acknowledgement removes configuration; zero further Graph calls, restoration positive control. Actual authorization factories retained.",
-      "status": "REVIEW_FACTORY_SOURCE_AND_FOUR_UNIQUE_AUTHOR_NATIVE_CONTROLS_PASS_WORKER_PROOF_PENDING",
+      "status": "REVIEW_AND_WORKER_POST_COMMIT_NATIVE_CONTROLS_PASS_FINAL_BROWSER_REMAINS",
       "observedRed": {
         "probeSha256": "d60d4c47fdc3b2bc92969d2eb387c189a3ce897fdf63f6a0f34d19a5669e755d",
         "inputs": 1330,
@@ -77,7 +79,9 @@
         "qualification": "Author native reproduction of root source finding; no live Graph call or fabricated Actor/transaction. Latest correction suite remains incomplete."
       },
       "successorEvidence": "review-factory-ack-v1/manifest.json",
-      "successorQualification": "Same frozen probe, actual removal/evidence-change/keyring-loss all0Graph and unchanged positive control200. Four unique controls passed across a mixed three-pass/setup-failure batch and an unchanged isolated keyring rerun; no single-batch full-green claim. Root inspected the synchronous post-ACK gate; worker physical-expiry/native successor remains separate."
+      "successorQualification": "Same frozen probe, actual removal/evidence-change/keyring-loss all0Graph and unchanged positive control200. Four unique controls passed across a mixed three-pass/setup-failure batch and an unchanged isolated keyring rerun; no single-batch full-green claim. Root inspected the synchronous post-ACK gate; worker physical-expiry/native successor remains separate.",
+      "workerEvidence": "worker-dispatch-owned-01/manifest.json",
+      "terminalIntegrationEvidence": "../../verification/instagram-terminal-only-native-01/receipt.json"
     },
     {
       "id": "IG-ROOT-06",
@@ -85,15 +89,39 @@
       "required": "Label the requirement according to current mode, preserving the existing rule.",
       "proofRequired": "Mounted accessible label and blocked-without-campaign behavior.",
       "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROADER_SERVER_OR_BROWSER_GATES_REMAIN",
-      "successorEvidence": "../../verification/instagram-v3-client-independent-01/receipt.json"
+      "successorEvidence": "../../verification/instagram-v3-client-independent-02/receipt.json"
     },
     {
       "id": "IG-ROOT-07",
       "finding": "A pending completion can revive after source A-B-A or opaque request-identity replacement if validation checks only the final material scope.",
       "required": "Every scope or request-identity transition invalidates the local epoch, busy state and consent. Preserve the original server key/body for explicit retry; quarantine old callbacks.",
       "status": "CLIENT_SOURCE_AND_PORTABLE_SUCCESSOR_PASS_BROWSER_GATES_REMAIN",
-      "successorEvidence": "../../verification/instagram-v3-client-independent-01/receipt.json",
-      "proof": "Author16 independently replayed plus root3distinct cases; root3 replaces request identity while material/workspace stay identical, tests late prepare, success and definite stale rejection with current positive controls. Combined earlier collection failures retained."
+      "successorEvidence": "../../verification/instagram-v3-client-independent-02/receipt.json",
+      "proof": "Author20 independently replayed plus root3 distinct same-material opaque identity replacement controls;23unique across two green runs. Earlier v2 collection failures remain archived."
+    },
+    {
+      "id": "IG-ROOT-08",
+      "finding": "SQL content authority lacks the original account/credential tuple mirror already enforced by runtime.",
+      "required": "Content-only original account revision and original IR credential ID/revision/fingerprint/User expiry; preserve read-only refresh and do not reapply five-minute confirmation expiry.",
+      "status": "SOURCE_CORRECTION_NATIVE_VERIFICATION_PENDING",
+      "qualification": "No actual default-dispatch bypass claimed. Real OAuth refresh replaces credential ID; no same-vault revision substitution claim."
+    },
+    {
+      "id": "IG-ROOT-09",
+      "finding": "SQL content authority permits a genuine manually rechecked job while reason is read_only_recheck.",
+      "required": "Content-only exclusion of read_only_recheck and read_only_recheck_complete; read-only authority preserved.",
+      "status": "NARROW_GENUINE_NATIVE_PREDICATE_RED_CORRECTION_PENDING_GREEN",
+      "qualification": "Actual genuine phase and metadata predicate consistency; no forged committed phase or default-dispatch bypass."
+    },
+    {
+      "id": "IG-ROOT-10",
+      "finding": "An ordinary dispatch observation projection shared mutable objects with its private owned evidence.",
+      "required": "Schema-parse an owned clone and recursively freeze normal observations; preserve opaque public-fact handle identity.",
+      "status": "SOURCE_CORRECTION_NONMUTATING_NATIVE_FREEZE_AND_PUBLIC_HANDLE_INTEGRATION_PASS",
+      "successorEvidence": "worker-dispatch-owned-01/manifest.json",
+      "independentSourceEvidence": "../../verification/instagram-dispatch-object-ownership-source/receipt.json",
+      "terminalIntegrationEvidence": "../../verification/instagram-terminal-only-native-01/receipt.json",
+      "qualification": "No provider-ID mutation probe was run. Native checks inspect recursive Object.isFrozen; genuine public path exercises the preserved opaque handle."
     }
   ],
   "boundaries": "Candidate runtime remains external; original25 migrations/220 tables and original Pilot policy remain unchanged. Per-case author native passes do not close final source review, mounted browser, canonical migration parity, or all112 obligations.",

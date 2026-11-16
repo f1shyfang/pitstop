@@ -1,0 +1,8 @@
+{
+  "originalPeerSha256": "0cea61c040279f4edd97a85000ccb74b891bc37711319ba7388ea9b8bbd3aa4a",
+  "newCaseSha256": "0a6e4786db8b803d7924b93ecfe07697840a0a3a1615b52cc68de613b9026302",
+  "scope": "NEW independent case; preserves actual original producer/OAuth/review/confirm/worker/public assertions; inserts genuine accounting rowlock +actualIdentity transfer/removal/grantrevocation/configloss before final original assertions. Extended testtimeout only accounts for actual DBretryduewait, no production deadline change.",
+  "status": "PREPARED_NOT_EXECUTED",
+  "bootstrapQualification": "Actual DBdue wait only; native timeout240s accommodates real original cadence+terminal retry metadata without backdating, perinvocation production20s unchanged.",
+  "lockQualification": "Actual5-connection namespace pool; independent rawtx locks exactly1 existing originalusage row, makesno writes, remains held until defaultworker returns. Setup waits are bounded; then real public outcome/receipt plus0settlement evidence and held1 asserted beforeunlock."
+}

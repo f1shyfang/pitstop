@@ -1,0 +1,156 @@
+{
+  "status": "SCOPED_CANDIDATE_EVIDENCE_NOT_CANONICAL_OR_WHOLE_ACCEPTANCE",
+  "sourceManifestSha256": "76d94519499eb87357c7c162e58bce54feae58289f98d3c93f90ccccc37026b2",
+  "files": [
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/README.json",
+      "archive": "README.json",
+      "sha256": "bee440818e02c7bb9a0cfb36ffa6401aa198612aa31d8ed923d71d753b8d2a5e"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/authority-before-owned-freeze.ts.txt",
+      "archive": "authority-before-owned-freeze.ts.txt",
+      "sha256": "b6e1eea8ca14309eb8890409e8a96aa7776963f2cd45dda740a36ec0286a4e90"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/audit-worker-ack-cleanup.cjs",
+      "archive": "evidence/audit-worker-ack-cleanup.cjs.txt",
+      "sha256": "f410fcf982bee100a38393ec4baae07bb8a72a33b501c194f63ff950c3c5bc50"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/authority-before-owned-outcome-freeze.json",
+      "archive": "evidence/authority-before-owned-outcome-freeze.json",
+      "sha256": "6a92d77c4c38e6e435029018b079de4e173da94ffe4abe2dd2ce7a01fdae6e81"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/authority-before-owned-outcome-freeze.ts.txt",
+      "archive": "evidence/authority-before-owned-outcome-freeze.ts.txt",
+      "sha256": "b6e1eea8ca14309eb8890409e8a96aa7776963f2cd45dda740a36ec0286a4e90"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/current-portable-all.log",
+      "archive": "evidence/current-portable-all.log",
+      "sha256": "aa0b40d6a64a1e237f6c2971eb86833c1673b7e1a6bdcd1d52b6965a9a6e8e54"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-ack-owned-before.json",
+      "archive": "evidence/worker-ack-owned-before.json",
+      "sha256": "763fd2f93403e2a59913a8bd962dafac229b3a990d8474475ed0cec4936140ab"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-ack-owned-cleanup-audit.json",
+      "archive": "evidence/worker-ack-owned-cleanup-audit.json",
+      "sha256": "1c545bed72683d961b2a9549d0c042b52edf1db7ea136d90ed41cb74876ad6fe"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-ack-owned-diagnostic-after.json",
+      "archive": "evidence/worker-ack-owned-diagnostic-after.json",
+      "sha256": "14fc43a9c17cf020e9f6a716c540696e4644033cb39b3e29b6c13bc493d412dd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-ack-owned-diagnostic-before.json",
+      "archive": "evidence/worker-ack-owned-diagnostic-before.json",
+      "sha256": "14fc43a9c17cf020e9f6a716c540696e4644033cb39b3e29b6c13bc493d412dd"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-ack-owned-diagnostic.log",
+      "archive": "evidence/worker-ack-owned-diagnostic.log",
+      "sha256": "a08012652d110d16fb036761ddfc78b2f30db76c6337f3843bbf3b79873eb831"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-ack-owned-first-after.json",
+      "archive": "evidence/worker-ack-owned-first-after.json",
+      "sha256": "763fd2f93403e2a59913a8bd962dafac229b3a990d8474475ed0cec4936140ab"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-ack-owned-first-result.json",
+      "archive": "evidence/worker-ack-owned-first-result.json",
+      "sha256": "ad3e509463a2bc4025527082f899482359a391594c9bbb028436db123df2429b"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-ack-owned-first.log",
+      "archive": "evidence/worker-ack-owned-first.log",
+      "sha256": "185e890bdc8accc2665a1910097fbeaecd5212e74963d37bbc392fbed5cd84fb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-ack-owned-result.json",
+      "archive": "evidence/worker-ack-owned-result.json",
+      "sha256": "154318ede285ead2ee5763f04ca155b30aba735207e1702d5475f1a96b1f7b6b"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-invocation-expiry-tsc.log",
+      "archive": "evidence/worker-invocation-expiry-tsc.log",
+      "sha256": "dfde65cdb06591b95f5e661e5f4067b8fcf46cab0acc8f061217b2839c933fed"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/evidence/worker-owned-observation-tsc.log",
+      "archive": "evidence/worker-owned-observation-tsc.log",
+      "sha256": "dfde65cdb06591b95f5e661e5f4067b8fcf46cab0acc8f061217b2839c933fed"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/instagram-publication-authority.ts",
+      "archive": "instagram-publication-authority.ts.txt",
+      "sha256": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/instagram-publication-candidate.ts",
+      "archive": "instagram-publication-candidate.ts.txt",
+      "sha256": "a186054291b4c7377f81d5d9bfbe0c73686d0726b8bae86069ee5ca740026adf"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/manifest.json",
+      "archive": "manifest.json",
+      "sha256": "76d94519499eb87357c7c162e58bce54feae58289f98d3c93f90ccccc37026b2"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/observation-ownership-and-expiry.md",
+      "archive": "observation-ownership-and-expiry.md",
+      "sha256": "3074c8b9c9997869005ea65450a55bee05314addac5cb308f0a6f8e5e3fd8538"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/observation-ownership-probe.mjs",
+      "archive": "observation-ownership-probe.mjs.txt",
+      "sha256": "04a2e65cc13a575f18914cd4bbb0a42e2ec17209443f17e8070f813d9d37598c"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/owned-result.diff",
+      "archive": "owned-result.diff",
+      "sha256": "5c335cbac864d6790952b127d035b4eb5c7710f54aa7d122e1140dafcc58f14f"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/pilot-publication-runtime.ts",
+      "archive": "pilot-publication-runtime.ts.txt",
+      "sha256": "3bc56b30425c0567817e180c8af129db43af150b2518300904cc753b7b72a299"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/review-native.config.mjs",
+      "archive": "review-native.config.mjs.txt",
+      "sha256": "0b1f5ffcd42258f7d3a904e818f1626a0a96500d4a8a912a06fcf2f012697a08"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/worker-ack-config.config.mjs",
+      "archive": "worker-ack-config.config.mjs.txt",
+      "sha256": "1147e8c7130c2aafa7234a7dbc0e4fa00f1b32d45546a3812448d875b792f62e"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/worker-ack-config.native.test.ts",
+      "archive": "worker-ack-config.native.test.ts.txt",
+      "sha256": "dc67b8fb1da1db083532cf7a64e441ff0d42909761cae423ea635ad6e3466bdb"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/worker-ack-owned-diagnostic.config.mjs",
+      "archive": "worker-ack-owned-diagnostic.config.mjs.txt",
+      "sha256": "9b1f7442e40bebc93489c70ebb4525098ce59aec2b187317e82fe9f3650f2bed"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/worker-ack-owned.config.mjs",
+      "archive": "worker-ack-owned.config.mjs.txt",
+      "sha256": "de36b11d0b816ae77a8131b7522ff9cd3aa72867aaee2666727f932d1fb195af"
+    },
+    {
+      "original": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/worker-diagnostic.config.mjs",
+      "archive": "worker-diagnostic.config.mjs.txt",
+      "sha256": "2d00eed9b1788a3a13bd0a787e81f81d0c42a83e695a7af80e2eaf5570b48e86"
+    }
+  ]
+}
