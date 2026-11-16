@@ -1,7 +1,11 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { z } from "zod";
+import type { CredentialPayload } from "../application/credential-payload";
+import { parseCredentialPayload } from "./instagram-credential-codec";
+
+export type { CredentialPayload } from "../application/credential-payload";
+
 import type { AppTx } from "@/lib/db";
 import type { UserId, WorkspaceId } from "@/modules/identity/domain/ids";
 import type { KeyringPort } from "../application/ports";
@@ -19,13 +23,6 @@ export type SealedValue = Readonly<{
   authTag: Uint8Array;
 }>;
 
-export type CredentialPayload = Readonly<{
-  accessToken: string;
-  refreshToken: string | null;
-  scopes: readonly string[];
-  expiresAt: string | null;
-}>;
-
 export class CredentialVaultError extends Error {
   constructor(
     readonly code:
@@ -40,24 +37,6 @@ export class CredentialVaultError extends Error {
   }
 }
 
-const credentialPayloadSchema = z
-  .object({
-    accessToken: z.string().min(1).max(16_384),
-    refreshToken: z.string().max(16_384).nullable(),
-    scopes: z
-      .array(
-        z
-          .string()
-          .min(1)
-          .max(256)
-          // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject control characters in provider scope strings.
-          .regex(/^[^\u0000-\u001f\u007f]+$/),
-      )
-      .max(64)
-      .refine((scopes) => new Set(scopes).size === scopes.length),
-    expiresAt: z.string().datetime({ offset: true }).nullable(),
-  })
-  .strict();
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const credentialRefPattern =
@@ -130,30 +109,33 @@ async function keyBytes(keyring: KeyringPort, keyId: string): Promise<Buffer> {
 }
 
 export function createCredentialVault(keyring: KeyringPort) {
-  function validatePayload(payload: unknown): CredentialPayload {
-    const result = credentialPayloadSchema.safeParse(payload);
-    if (!result.success)
+  function validatePayload(
+    payload: unknown,
+    provider: string,
+  ): CredentialPayload {
+    const data = parseCredentialPayload(payload, provider);
+    if (!data)
       throw new CredentialVaultError(
         "CREDENTIAL_INVALID",
         "Credential payload is invalid or exceeds its bounds.",
       );
-    const serialized = JSON.stringify(result.data);
+    const serialized = JSON.stringify(data);
     if (Buffer.byteLength(serialized, "utf8") > 65_508)
       throw new CredentialVaultError(
         "CREDENTIAL_INVALID",
         "Credential payload is invalid or exceeds its bounds.",
       );
     if (
-      Buffer.byteLength(result.data.accessToken, "utf8") > 16_384 ||
-      (result.data.refreshToken !== null &&
-        Buffer.byteLength(result.data.refreshToken, "utf8") > 16_384) ||
-      result.data.scopes.some((scope) => Buffer.byteLength(scope, "utf8") > 256)
+      Buffer.byteLength(data.accessToken, "utf8") > 16_384 ||
+      (data.refreshToken !== null &&
+        Buffer.byteLength(data.refreshToken, "utf8") > 16_384) ||
+      data.scopes.some((scope) => Buffer.byteLength(scope, "utf8") > 256)
     )
       throw new CredentialVaultError(
         "CREDENTIAL_INVALID",
         "Credential payload is invalid or exceeds its bounds.",
       );
-    return result.data;
+    return data;
   }
   return {
     async seal(
@@ -167,7 +149,7 @@ export function createCredentialVault(keyring: KeyringPort) {
       },
       payload: CredentialPayload,
     ): Promise<SealedValue> {
-      const validPayload = validatePayload(payload);
+      const validPayload = validatePayload(payload, binding.provider);
       if (!keyIdPattern.test(binding.keyId))
         throw new CredentialVaultError(
           "CREDENTIAL_INVALID",
@@ -231,7 +213,10 @@ export function createCredentialVault(keyring: KeyringPort) {
           decipher.update(Buffer.from(sealed.ciphertext)),
           decipher.final(),
         ]).toString("utf8");
-        return validatePayload(JSON.parse(plaintext) as unknown);
+        return validatePayload(
+          JSON.parse(plaintext) as unknown,
+          binding.provider,
+        );
       } catch (error) {
         if (error instanceof CredentialVaultError) throw error;
         throw new CredentialVaultError(

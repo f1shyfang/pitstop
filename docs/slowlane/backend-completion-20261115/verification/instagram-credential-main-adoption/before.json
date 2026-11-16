@@ -1,0 +1,8 @@
+{
+  "apps/web/src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts": "2895b60a2fd14541c87bb337bd72fc2dc1ac26333a16c0ef67a3eb289b1e9410",
+  "apps/web/src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts": "a19e73de882f484b2a614cca37925b14462aa6b561aed94c193f012928a7b88b",
+  "apps/web/src/modules/publishing/infrastructure/read-only-service-vault.postgres.integration.test.ts": "470d315a8abbaa49df6322dbabc6fc75ba1889fcefa7a33c9fa4d19baff57048",
+  "apps/web/src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+  "apps/web/src/modules/publishing/infrastructure/oauth-protocols.test.ts": "4e031003645f96087d37b276c1fccb9fc00fe38c6bd37b12b730b5a69412275d",
+  "apps/web/drizzle/meta/_journal.json": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848"
+}

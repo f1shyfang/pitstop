@@ -1,0 +1,2 @@
+import base from './proposal.config.mjs';
+export default {...base,test:{...base.test,include:[...base.test.include,'src/modules/publishing/infrastructure/secrets.test.ts','src/modules/publishing/infrastructure/pglite.test.ts']}};

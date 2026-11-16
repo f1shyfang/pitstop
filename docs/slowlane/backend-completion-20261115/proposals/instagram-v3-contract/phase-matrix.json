@@ -1,0 +1,237 @@
+{
+  "status": "PROPOSED_CLOSED_MATRIX_NO_SQL",
+  "protocol": "pilot_publishing_post_v3",
+  "phases": {
+    "preflight": {
+      "effect": "fixed readonly current prerequisite GETs; original tag access reservation",
+      "allowed": [
+        "prerequisites",
+        "unknown",
+        "nonsubmitted"
+      ],
+      "gate": "actual original credential/current role/account/vault/use/version; max3 bounded observations before init",
+      "next": "prerequisites supports first initialize only; unknown/nonsubmitted cannot capture/release by themselves",
+      "accounting": "held"
+    },
+    "initialize": {
+      "effect": "ONE actual POST original professionalSubject/media; media_type=REELS, original caption, is_ai_generated=true, original Creative capability URL",
+      "allowed": [
+        "container",
+        "unknown",
+        "nonsubmitted"
+      ],
+      "gate": "actual current original content authority, original cap prepared and COMMIT ACK, budget",
+      "next": "container write-once exact provider_operation_id; unknown no reinitialize",
+      "accounting": "capture never; release only original first init private verified ZERO HTTP nonsubmission, no prior possible effect"
+    },
+    "probe": {
+      "effect": "fixed GET only original container id/status_code",
+      "allowed": [
+        "container_status",
+        "unknown",
+        "nonsubmitted"
+      ],
+      "gate": "Genuine original member or current adopted owner + actual original vault locator and closed current User read facts; max5/60s/original5min and common observation bounds. Grant revoked alone blocks content, not already-original lookup.",
+      "next": "IN_PROGRESS waits; FINISHED may permit first genuine publish; PUBLISHED stage only; ERROR/EXPIRED attention; no locator guessing",
+      "accounting": "held always"
+    },
+    "publish": {
+      "effect": "POST only original professionalSubject/media_publish with exact creation_id",
+      "allowed": [
+        "media",
+        "unknown",
+        "nonsubmitted"
+      ],
+      "gate": "actual FINISHED; current ORIGINAL content authority, no adoption/recheck latch; no earlier possibly-submitted publish",
+      "next": "actual returned mediaID write-once; unknown NEVER resend; max3 local intents ONLY if every preceding has durable zero-HTTP proof and current original authority",
+      "accounting": "held always"
+    },
+    "verify": {
+      "effect": "fixed exact original media ID/owner/VIDEO/REELS/required label, then selected Top Media max3pages50",
+      "allowed": [
+        "public",
+        "unknown",
+        "nonsubmitted"
+      ],
+      "gate": "Original media locator from actual publish/late; genuine original member/current adopted owner; same original account/subject/Page/app/version and SAME original credential_id (legitimate in-place refresh allowed only for readonly), actual new observed revisions/fingerprint and committed global tag attempt.",
+      "next": "exact matched original only public; absence/rate/unsupported/missing identity/label unknown; original-only public receipt",
+      "accounting": "capture1 only real original public receipt; otherwise held"
+    },
+    "recover": {
+      "effect": "LOCAL ONLY, consume actual immutable original late inbox fact",
+      "allowed": [
+        "container",
+        "media",
+        "public",
+        "unknown"
+      ],
+      "gate": "Exact original source kind+phase+fence+request digest+locator, plus genuine original member OR explicitly adopted current owner under unchanged V1/V2 actor selection; no new token/network; no system-only promotion after all phase authority is lost.",
+      "next": "container only from initialize; media only from publish; public only from verify; unknown only explicitly supported original conflict/cardinality marker with all original IDs retained; no general unknown recovery",
+      "accounting": "capture1 only exact public; all other held"
+    },
+    "none": {
+      "effect": "local unused original close",
+      "allowed": [
+        "cancelled",
+        "unsent"
+      ],
+      "gate": "actual current cancel CAS or genuine service original unsent; prove no possibly-invoked initialize; preflight readonly does not equal content; original no-effect proof",
+      "next": "terminal once",
+      "accounting": "release original1 only"
+    }
+  },
+  "outcomes": {
+    "prerequisites": {
+      "required": [
+        "phase preflight",
+        "closed safe current User/Page/grant/task/tag access/use facts",
+        "actual checked snapshot/credential binding digest"
+      ],
+      "forbidden": [
+        "remote_id",
+        "sealed_session",
+        "session_key_id",
+        "next_offset",
+        "public receipt",
+        "release/capture"
+      ]
+    },
+    "container": {
+      "required": [
+        "phase initialize OR recover source initialize",
+        "exact decimal containerId",
+        "original source init request digest/fence"
+      ],
+      "forbidden": [
+        "mediaId/public receipt",
+        "capture/release",
+        "replacement known container"
+      ]
+    },
+    "container_status": {
+      "required": [
+        "phase probe",
+        "exact original containerId",
+        "status IN_PROGRESS|FINISHED|PUBLISHED|ERROR|EXPIRED"
+      ],
+      "forbidden": [
+        "mediaID inference",
+        "public/failed release claim"
+      ]
+    },
+    "media": {
+      "required": [
+        "phase publish OR recover source publish",
+        "exact decimal actual returned mediaId",
+        "exact original creation_id/source publish request/fence"
+      ],
+      "forbidden": [
+        "public receipt",
+        "capture",
+        "replacement known mediaId"
+      ]
+    },
+    "public": {
+      "required": [
+        "phase verify OR recover source verify",
+        "instagram_public_receipt_id",
+        "exact original mediaID/evidence_hash",
+        "original-only minimal fact binding",
+        "no original union cardinality conflict"
+      ],
+      "forbidden": [
+        "siblings/page dump/token/permalink",
+        "new reservation",
+        "current optional prerequisites for already-persisted terminal"
+      ]
+    },
+    "unknown": {
+      "required": [
+        "phase nonnull",
+        "reason in request_uncertain|evidence_unavailable|provider_failed|authority_unavailable|configuration_unavailable|original_locator_conflict",
+        "all-known original conflictingIDs only if reason original_locator_conflict"
+      ],
+      "forbidden": [
+        "capture/release",
+        "sealed/session/offset",
+        "replacement original locator"
+      ]
+    },
+    "nonsubmitted": {
+      "required": [
+        "phase nonnull",
+        "reason deadline_before_dispatch",
+        "actual private not-invoked transport proof and committed phase correlation"
+      ],
+      "forbidden": [
+        "fake sent/unknown classification",
+        "release from publish/probe/verify/preflight",
+        "proof from missing outcome only"
+      ]
+    },
+    "cancelled": {
+      "required": [
+        "phase NULL",
+        "reason cancelled_before_claim",
+        "genuine actor current CAS",
+        "no possibly-invoked content phase"
+      ],
+      "forbidden": [
+        "provider receipt",
+        "remote fields"
+      ]
+    },
+    "unsent": {
+      "required": [
+        "phase NULL",
+        "reason authority_revoked|grant_revoked|schedule_overdue",
+        "genuine service original-binding proof",
+        "no possibly-invoked content phase"
+      ],
+      "forbidden": [
+        "fakeActor",
+        "provider receipt",
+        "remote fields"
+      ]
+    }
+  },
+  "globalNullMatrix": [
+    "All V3 non-public outcomes have instagram_public_receipt_id NULL.",
+    "All V3 outcomes sealed_session/session_key_id/next_offset NULL. Operation next_offset remains0.",
+    "Every phase/outcome/receipt protocol and workspace exactly agree; no NULL acceptance of OR/CHECK matrix.",
+    "No raw provider json beyond closed whitelisted V3 payload; original locators have exact allowed kind coupling."
+  ],
+  "stateTransitions": [
+    "held -> preflight -> first initialize -> known container -> bounded probe FINISHED -> first publish -> exact media -> bounded verify public -> captured",
+    "held -> unused/cancelled or original init proved HTTP never invoked -> released",
+    "any possibly invoked content uncertainty -> unknown/attention/held; only actual late known facts can advance without resend",
+    "read-only recheck/adoption latch persists across ticks/owner return; never selects initialize/publish",
+    "conflicting original locators/unionIDs -> attention+workspace new-content/confirm block, preserve prior history/capture and allIDs"
+  ],
+  "lateSchema": {
+    "protocol": "pilot_publication_late_v3",
+    "required": [
+      "operationId",
+      "sourcePhaseId",
+      "sourceJobFence",
+      "sourceKind",
+      "sourceRequestDigest",
+      "outcomeKind",
+      "exact closed original container/media/public/conflict fields"
+    ],
+    "allowedSourcePairs": {
+      "initialize": [
+        "container"
+      ],
+      "publish": [
+        "media"
+      ],
+      "verify": [
+        "public",
+        "original_locator_conflict"
+      ]
+    },
+    "knownAfterRevocation": "Actual already-in-flight original known response may append after loss. A new recover phase still needs actual original member/current adopted owner; if neither available row/hold stays. Already valid terminal outcome can settle through existing factory without current membership/config/media.",
+    "bounds": "existing max100 entries/40KB each; immutable original source and provenance; unsupported payload rejects23514"
+  }
+}

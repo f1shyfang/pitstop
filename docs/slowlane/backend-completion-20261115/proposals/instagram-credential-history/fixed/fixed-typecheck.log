@@ -1,0 +1,10 @@
+[96msrc/modules/publishing/infrastructure/oauth-protocols.ts[0m:[93m315[0m:[93m26[0m - [91merror[0m[90m TS2304: [0mCannot find name 'source'.
+
+[7m315[0m               expiresAt: source.credential.expiresAt,
+[7m   [0m [91m                         ~~~~~~[0m
+[96msrc/modules/publishing/infrastructure/oauth-protocols.ts[0m:[93m358[0m:[93m24[0m - [91merror[0m[90m TS2304: [0mCannot find name 'source'.
+
+[7m358[0m             expiresAt: source.credential.expiresAt,
+[7m   [0m [91m                       ~~~~~~[0m
+
+External overlay TypeScript: 2 diagnostics; 8 proposed TypeScript files.

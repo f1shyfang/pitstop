@@ -1,0 +1,71 @@
+{
+  "unit": "Independent actual-main Instagram credential adoption verification",
+  "verdict": "SCOPED_SOURCE_PASS_ACTUAL_MAIN_CREDENTIAL_RETENTION",
+  "at": "2026-11-16T06:32:37.620889+00:00",
+  "mainSourceFreezeSha256": "1f2d44925c7a84d80aa91b80270ecabcdc60edf76edcf298091a85f844ca5927",
+  "mainSourcePins": {
+    "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+    "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "ecdc2ea1fe1906dc4535b6ece8e66cfe16c404bbdbe178e1645077f4946aba1d",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "713549d3e0f0025d2a98c4fed410c08aecfd6a693cf49f68281be863b4724864",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-repair.test.ts": "d319fdc4ef03565efe969037beb18315fa18b460d88c0e51ca2ba4352dcba202",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "f7ea002e8394bc8b9ac6d657eda2dd7132bd47468345940113e06e2090fdcfce",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "7958be865813a53c634919ceb4b00f7423095299576f197c7ead7a9a2286efdd",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.test.ts": "5aecc1356df871e1a676a02d9a4e477e10801696c723b02a6adb6d51dc089243",
+    "apps/web/src/modules/publishing/infrastructure/oauth-exchange-provenance.test.ts": "abcc1350ba03b0747d944cbd6a0d179ef6c77166d53c12b64c0887febd4a1c5b",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts": "d96ad2db7a454b33af59e21f4330811214bc7ac1a93cca0689aadf691fdc600d"
+  },
+  "exactReviewedFixed9": true,
+  "sourceOverlayRemoved": true,
+  "verification": {
+    "portablePassed": 34,
+    "portableFailed": 0,
+    "portableSkipped": 0,
+    "nativePassed": 5,
+    "nativeFailed": 0,
+    "duplicateDurableMainGenericCopiesFiltered": 3,
+    "uniqueNativeCases": [
+      "Byte-unchanged reviewer generic store late variant injection rejected",
+      "Byte-unchanged reviewer generic replace late variant injection rejected",
+      "Byte-unchanged reviewer immediate mutation snapshot retains original legacy4",
+      "Actualmain genuine OAuth retention and same-account/allocation refresh",
+      "Actualmain malformed real User/Page evidence refuses connection conservatively"
+    ],
+    "originalOAuth18OrMetaAndReadonlySuitesIndependentlyRerun": false,
+    "actualCanonicalPrefix": 25,
+    "namespace": "research_foundation_28b0b3049e9346b3b248bf017626a7c1",
+    "cleanupConfirmed": true,
+    "inputCount": 1220,
+    "allInputsBeforeAfterUnchanged": true,
+    "runReceipt": "main-run.json",
+    "nativeBootstrap": "Original generic2+snapshot1 callbacks injected unchanged into main dedicated fixture closure; actual main owner() calls requireActor after controlled Clerk/db. No Actor cast or fixture-shaped Actor passed to credential API. Existing genuine OAuth2 also selected.",
+    "portableDiagnosticQualification": {
+      "scope": "Reviewer-owned v2 diagnostic-only null-coalesce after successful rejection; no all-callback-body identity claim",
+      "assertionCount": 2,
+      "assertionsByteExact": true,
+      "sourceHashes": {
+        "exchange-provenance.test.ts": "0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc",
+        "exchange-provenance-v2.test.ts": "2422f19e380c08588bdd940a1eae60171c00beefd1d863557ea811c86454b406"
+      }
+    },
+    "originalGenericProbeSha256": "adee98c86746006fb69a10a5ae3601069814b91b3f94b145d9c878ce45af36de",
+    "immediateSnapshotProbeSha256": "642c1d8518df37a0380e973ab9d3782b30e04d6a9411396046a6b32a92470fd2"
+  },
+  "actorProvenance": "Actual main owner() seeds prerequisite Identity state using h.ownerFixture but discards fixture actor in favor of real requireActor() after controlled Clerk/session/native getDb binding. Original external callback bodies execute in that real main helper closure. No Actor cast, mock or forged capability is introduced by reviewer. This proves local production Actor mint/current authorization with controlled authentication, not live Clerk/browser identity.",
+  "sourceReview": "All nine previously independently reviewed credential files byte-exact to fixed freeze004425; actual-main import resolution has no source overlay. Closed generic legacy4 snapshots/private issued facts and token-free owner metadata retained. V3 User callback remains unconditional FORBIDDEN. No new scoped actionable finding.",
+  "priorEvidence": {
+    "originalRedReviewSha256": "ac1348aa81729b678b40c02c15383bfd3bc01e07b2217f7ba3d292fb9a7c1a7c",
+    "fixedExternalReviewSha256": "335d145d30c8693f2234b9b1cf87cd6e936b856e1edf4a1e3d395b8c5ecc43cf",
+    "v1WitnessSha256": "0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc",
+    "v2WitnessSha256": "2422f19e380c08588bdd940a1eae60171c00beefd1d863557ea811c86454b406",
+    "originalAndCrashRetained": true
+  },
+  "bounds": [
+    "No reviewer main edits, schema/journal mutations or default activation.",
+    "All native DB work in verified canonical25 owned namespace under global persistent mutex; all provider HTTP controlled deny-by-default.",
+    "Author31 compatibility native report is separate observed evidence; original18+Meta1 counted once, no duplicate-count inflation.",
+    "No genuine V3 review/operation/admission/User-token callback or live provider/AppReview/use/retention/global30tagbudget acceptance."
+  ]
+}

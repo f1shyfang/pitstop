@@ -29,8 +29,12 @@ This remains partial acceptance of the 112-obligation inventory. Inbox is gated
 under the user's decision. Instagram remains included unfinished work. The conditional provider reader
 is now separately adopted without a default binding, after 88 focused and eleven
 independent actual-source cases passed. Its defective predecessor bytes and RED
-evidence remain archived. User-token credential work and the V3 publication
-factory remain external or unimplemented pending their own authority review. Commercial, supplier, advanced Identity and
+evidence remain archived. Facebook User credential retention is now adopted with Page-only generic reads and
+private exchange snapshot binding:38 focused cases,31 author native compatibility
+cases and an independent34portable/five-native actual-main replay pass. Counts
+overlap and are not summed. Its User callback stays unavailable. The V3 publication
+factory remains external implementation work; no default Instagram readiness
+is inferred. See `instagram-credential-retention.md`. Commercial, supplier, advanced Identity and
 separate Brand/LinkedIn outbound deferrals remain unchanged.
 
 Earlier backup `c7850ef8` preserved source before temporary runtime storage was

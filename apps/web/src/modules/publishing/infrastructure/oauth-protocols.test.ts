@@ -140,6 +140,8 @@ describe("provider OAuth protocol adapters", () => {
             access_token: "user-token",
             expires_in: 3000,
           });
+        if (new URL(input.url).pathname.endsWith("/me"))
+          return Response.json({ id: "987654321" });
         if (input.url.includes("/permissions"))
           return Response.json({
             data: [
@@ -150,9 +152,14 @@ describe("provider OAuth protocol adapters", () => {
         return Response.json({
           data: [
             {
+              id: "123456789",
               name: "Page",
               access_token: "page-token",
-              instagram_business_account: { id: "ig-1", username: "studio" },
+              tasks: ["CREATE_CONTENT"],
+              instagram_business_account: {
+                id: "17840000000000001",
+                username: "studio",
+              },
             },
           ],
         });
@@ -166,7 +173,7 @@ describe("provider OAuth protocol adapters", () => {
     expect(credential.scopes).toEqual([]);
     const [candidate] = await protocol.discoverAccounts(credential);
     expect(candidate).toMatchObject({
-      providerSubject: "ig-1",
+      providerSubject: "17840000000000001",
       credential: { accessToken: "page-token", scopes: ["instagram_basic"] },
       capabilities: { instagram_reels: false },
     });

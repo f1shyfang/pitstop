@@ -7,6 +7,18 @@ publication or paid provider call is authorized by this continuation.
 
 ## Current continuation checkpoint (supersedes progress counts below)
 
+Latest source checkpoint: registered25/220 tables, with full repository quality
+green at `e97b29ff` and real Clerk/browser6+HTTP11 evidence. Conditional Instagram
+public evidence and genuine Facebook User credential retention have subsequently
+been adopted with independent defect/replay proof. Their default publication
+binding remains unavailable while V3 implementation continues externally. Inbox
+remains gated under the user’s accounting-rule decision. See
+`publishing25-schema-unit.md`, `registered25-quality.md`,
+`instagram-credential-retention.md` and `github-backup-status.md` for current scope.
+The chronological smaller-prefix and candidate-only notes below are historical;
+they do not override the registered25 proof. Broader checks on the new credential
+source are in progress and are not claimed by the older whole-quality result.
+
 On 16 November, an interruption cleared the temporary runtime, native databases,
 raw evidence and unbacked proposals. GitHub backups survived. The isolated runtime
 has been rebuilt in persistent storage with Node24.22.1, pnpm12.14.0,

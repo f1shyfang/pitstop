@@ -1,0 +1,120 @@
+{
+  "status": "External reviewable credential proposal only; no main/source/schema/journal activation",
+  "mainSourceBeforeAfterUnchanged": true,
+  "mainCurrentSourcesPreserved": {
+    "apps/web/src/modules/publishing/application/ports.ts": "5b3490d8e594811a35bc7632ae621aae1f6a5a6c1afc1be9bbea2400196c1f73",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "f53c8d9cfb40100f7b270c872a8f81c3cc3c2c9d21b0e2672151e99cf28af811",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "ef30150f63d37ae32de424182dd8e2044fb912715d566973a2d042224648e4ba",
+    "apps/web/src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts": "2895b60a2fd14541c87bb337bd72fc2dc1ac26333a16c0ef67a3eb289b1e9410",
+    "apps/web/src/modules/publishing/infrastructure/pilot-oauth-runtime.ts": "0649d64778f455fde0101dfacbe01846e044a45c76d310c33cd930f6ecb538b4",
+    "apps/web/src/modules/publishing/application/pilot-oauth-connections.ts": "6fb43f577eba765a5aa81f2d74862ad819a634a32e13c608e498a3e0681132d1",
+    "apps/web/src/modules/publishing/infrastructure/metrics-owner.ts": "1a1fd387c52c010d316d5e307748433ddd97ee7ed6a70716745923f68c83c5f7",
+    "apps/web/src/modules/performance/infrastructure/provider-adapter.ts": "a3a71032587a69f9b07cdc938fa53ee591e9f2aca3447f0738ea41053b4a86ea",
+    "apps/web/drizzle/meta/_journal.json": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "51bba754553cb976b3d5bc771d839a841c582ffe12066de08c25003ef711e46b",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+    "apps/web/src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts": "a19e73de882f484b2a614cca37925b14462aa6b561aed94c193f012928a7b88b",
+    "apps/web/src/test/metrics-oauth-native-flow.ts": "32c8739b14c244e7cce70f478fcc29f6038bb87be2d570832f5cfc15693f84b4"
+  },
+  "overlaySourcePins": {
+    "apps/web/src/modules/publishing/application/credential-payload.ts": "cd494e31a85545362e88d7e34ba582b498318fc005eabfb8dbac53d4d885db7b",
+    "apps/web/src/modules/publishing/application/ports.ts": "f5b1431e188e66433389e0954584badba70d1bcb411d4ad3fb63034a3b827232",
+    "apps/web/src/modules/publishing/infrastructure/credential-vault.ts": "534344d9c3b387289a3d0a77776868797a18cae93aef1179da42bbf2fcc32254",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential-codec.ts": "163c855f3907dbdedda9349361d93a2f90f6611fb0fb7d9ed33bfb276968704a",
+    "apps/web/src/modules/publishing/infrastructure/instagram-credential.proposal.test.ts": "93f619c60398409b36282ef5d04e532a79109fcaaf4fd89a04caf479897396a1",
+    "apps/web/src/modules/publishing/infrastructure/instagram-publication-credential.ts": "097b63260bf7db9ff8f21208bcef989d42430e04796fb8112fb7a1a23124cea1",
+    "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts": "be2017c48942e4eb279740fb8d5f21a306c4cbcd3d3142231cb1c8b03f4a3268",
+    "apps/web/src/modules/publishing/infrastructure/secrets.ts": "77288a8bae4f54b6febab022c8c3a6b048d1388d41bdcc004829c553cb0058bd"
+  },
+  "sourcePlan": "docs/slowlane/backend-completion-20261115/proposals/instagram-positive-public-plan-20261116.md",
+  "sourcePlanSha256": "699ec72b4dac8b041d3729a36d335ade3a0874f06c9406958f8e525c005fe8fa",
+  "portable": {
+    "newBoundaryCases": 18,
+    "unchangedLegacySecretPGliteCases": 10,
+    "passed": 28,
+    "skipped": 0,
+    "durationSeconds": 7.74,
+    "log": "portable-final28.log"
+  },
+  "native": {
+    "actualCanonicalPrefix": 25,
+    "canonicalSqlSha256": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4",
+    "newCasesPassed": 2,
+    "unchangedOriginalOAuthCasesFiltered": 18,
+    "durationSeconds": 3.0,
+    "namespace": "research_foundation_023a65c63ee1495c97f71a904c1b0469",
+    "cleanupConfirmed": true,
+    "log": "native-final2.log",
+    "proves": [
+      "Genuine existing defaultFacebookLogin OAuth/Useridentity/actualpermissions/PageID/tasks/professionalSubject retention into real privatecandidate/accountvault",
+      "Genuine refresh retains sameactualaccountUUID+allocationID/generation, used1/held0, revokesoldcredential and storesactualnew User/Page tokens",
+      "Genuine performance.jobs.run readonlyvault returns exactlylegacy4fields/Page token; nestedUser absent",
+      "Currentowner metadata projection has no tokens",
+      "Genuine publishing service workspace cannot invoke User-token callback without actualV3op/job/phase",
+      "Missing Page tasks/Useridentity yields noaccount and conservativeoriginalexchange_unknown held1/no contentHTTP"
+    ]
+  },
+  "checks": {
+    "externalWholeWebTypeScriptDiagnostics": 0,
+    "readOnlyBiomeExternalFiles": 8,
+    "typecheckLog": "typecheck-final8.log",
+    "readOnlyBiomeErrors": 0,
+    "readOnlyBiomeWarnings": 3,
+    "biomeLog": "biome-frozen.log"
+  },
+  "commands": {
+    "portable": "pnpm exec vitest run --config /home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/regression.config.mjs --reporter=verbose",
+    "native": "flock -w 60 /home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock env NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json PILOT_CONNECTION_TEST_DATABASE_URL=postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116 pnpm exec vitest run --config /home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/native.config.mjs -t 'PROPOSAL NATIVE' --reporter=verbose",
+    "compiler": "node /home/micha/.cache/slowlane-review-20261116/instagram-credential-v1/typecheck.cjs",
+    "workingDirectory": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web",
+    "pathPrefix": "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin:/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/.bin"
+  },
+  "authorityLimits": {
+    "genuineV3ReviewCapabilityPositive": false,
+    "genuineV3PublicationCapabilityPositive": false,
+    "defaultInstagramMetricsActive": false,
+    "newRequestedScopes": false,
+    "operatorApprovalFabricated": false,
+    "liveProviderCalls": false,
+    "original17NativeCallbacksRerun": false,
+    "mainModified": false
+  },
+  "retainedDiagnostics": {
+    "portable-first.log": "Initial resolver selectedmainOAuth/secrets instead ofpatchedcopies;10failuressetupdiagnostic, not completebaseline claim",
+    "native-first.log": "1positivepass;negativefixture wronglyexpectedrelease0 after malformedpostexchange discovery; correctedtoactualtruthfulunknownheld1 withoutaccounting changes",
+    "biome-readonly-stdin": "Read-only stdin checking is not supported as used; final direct external-path Biome check passed8 files with0 errors/3 warnings. Control-character validator uses equivalent codepoint checks."
+  },
+  "artifacts": {
+    "PROPOSAL.md": "ede1bc6defea60915636bdd715b78202e2c743377f0315e3026028c15a96b142",
+    "allocation.json": "58b160ad0557bc887acf5ee28b1d9473f8c633b93ac6784b53d83ffb3482596f",
+    "biome-first.log": "764835578519a603f701dcad14c8813b8f1b3e8171e41230134393470a1e978c",
+    "biome-frozen.log": "057be6817ec21cd80c4939537d37ce5c35c4cf4d6124543bca18b33af4ca391f",
+    "git-head.txt": "26470bb3139bcc9d303555b2be4338ba4daf0e499d1ac2a9275bb11e1f6273d6",
+    "main-source-after.json": "ad32936b972fba8cb33b9859163b591f89e09be2f7a0e2404cbf015fc4863e2b",
+    "native-final.log": "b3d53eb4ee5bffe9439e5b225e6bfe46ffd2233fc48109b11614e4d879e5f741",
+    "native-final2.log": "96cef46500fd7f959b5ac23043b64808cd4438beb7e54ee1c508347ac575198c",
+    "native-first.log": "963a69af5de71f375399ea94561340d97797f85f69eddf1ce4d6a16b720204cc",
+    "native-frozen.log": "bf6429ea438d8d3d14a472269d6a1c8a50d8a03a088d104af7ebc8d04e5ff813",
+    "native.config.mjs": "59cc1dec6980bc8a6e6e2e4386e39031624a4cb16f152df14d2b841aead56cea",
+    "native.inject.txt": "296c360d45bc4a5a10b3031368fb78fb85376cf4e00e81fe8654b3e1fe1f2664",
+    "original17-preserved.json": "fd919408770da39d6758ad0b4259b7343c6a310d65ff6630f068f9fe32ac4c87",
+    "overlay-source-pins.json": "705774dae229138cb64114214cc3e6db7c0adc5fb0c0cb6d251fc05675d121c4",
+    "portable-final-regression.log": "3b290bbf3da50acbe3a3040652ee591372e741b0118b43ad8492c245f1aff083",
+    "portable-final28.log": "aeec66194461709404abc706f44f87b19df2fbdc5e5eb7424b0140b553058531",
+    "portable-first.log": "173077953c3dd701bef84832bab52694f65340daa7a12842aca74cd548274e7a",
+    "portable-frozen28.log": "e144bee2c2e31656156168fd37fe2ea63552dee81c578e7374d8588b82509241",
+    "portable-generic-boundary.log": "4e1a950fc1b0d360abf5aa091e5f1fb59851d6a5e067f541033b3ee403f87f72",
+    "portable-overlay-first.log": "45318f5d22e2a5284e83d59b8d97a8d7442c93e83893078d3081862ba72d5615",
+    "portable-user-identity.log": "45577b5cff095b5308266df8f7f227c0281a4b48f782ad0aff645141c6e09911",
+    "primary-sources.json": "a6a0c78636c2286a5200a5724e49e8e6accc4122523e81d18269bbde09be40b8",
+    "proposal.config.mjs": "6695ed2087c6edb068aa275b36e2d220de6b9f382e4b3f8e02ea45749a47e79b",
+    "proposal.patch": "b85eb917a504cc6c2b7a5ee2668b461109cb76aa4383a65248d93c33accd7a2d",
+    "regression.config.mjs": "17e67fa6a9e4d5d08cc927b5cace66b3641f94d08defbd9c9512df016cd29ae2",
+    "source-before.json": "590fde3e4c8a2876847b2c93bc1db61a4ffe13a90ebf56c89b0dc1391d4e0c72",
+    "typecheck-final.log": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+    "typecheck-final8.log": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+    "typecheck-first.log": "d67c089155b79a945615a1740038a55794830640b61d620da881bbffa1c6e82a",
+    "typecheck-frozen.log": "bc1fa7b57a9eab39b62782d454ee8a629a4cf06047636b4c71f589f1cf05eb91",
+    "typecheck.cjs": "2c176b81b4f0b591a0b6e3efac8599c212df3893aedc95258f54cf0f86136695"
+  }
+}

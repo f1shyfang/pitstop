@@ -1,0 +1,22 @@
+{
+  "fixed-review.json": "335d145d30c8693f2234b9b1cf87cd6e936b856e1edf4a1e3d395b8c5ecc43cf",
+  "fixed-run.json": "5c4280275b6641d5318eee96e8d93a0a87a997402f509fca778936eeb5128212",
+  "fixed-source-before.json": "242942927df06e02eba8044b17da1fcf5e149d746c1d916bb262ebee71d9b0e5",
+  "fixed-source-after.json": "242942927df06e02eba8044b17da1fcf5e149d746c1d916bb262ebee71d9b0e5",
+  "fixed-independent-portable.log": "ae2f765e0c4f0deec7e2be7d6781f66c517fb0392f59b9437f48c23d2121cab7",
+  "fixed-independent-native.log": "cb60dea0b4b46a26b3711f0ef2ec297f4ecafc6e1cbc8b06bc6b5d77fba5e1ba",
+  "fixed-native.config.mjs": "2c54604177c784b81cc4e5b22c4014735f1daf4748e2be1812b87c81210d4145",
+  "fixed-portable.config.mjs": "f045e31f751690437be01d9a3fbffbf05f9779b2343d99cd3e846fc2e876f88d",
+  "fixed-mutation-controls.test.ts": "0dbe3c594d2f45c90252192be59c38bb9d8088051f8a1de3156383b3fd7e8ae8",
+  "fixed-snapshot-native.inject.txt": "642c1d8518df37a0380e973ab9d3782b30e04d6a9411396046a6b32a92470fd2",
+  "exchange-provenance-v2.test.ts": "2422f19e380c08588bdd940a1eae60171c00beefd1d863557ea811c86454b406",
+  "v2-diagnostic-equivalence.json": "c82062bd4fdf4432e4ca6495d28254556a807f226b2d81183906fa505c775b9b",
+  "verify-v2.cjs": "4381fbef92acdb33deec70278c736a866935e3bfe117e35829348133183deb29",
+  "generic-boundary.inject.txt": "adee98c86746006fb69a10a5ae3601069814b91b3f94b145d9c878ce45af36de",
+  "exchange-provenance.test.ts": "0748477935b556dd2e7a9a5e1e9ba8b325c39a4954cb71cdb56d0d5b2cb638fc",
+  "retained-v1-diagnostic-crash.log": "9c517f72a8f12a89a35f1b08dba3a802233befd49d55ae7eb435cfd75a17a91b",
+  "red-review.json": "ac1348aa81729b678b40c02c15383bfd3bc01e07b2217f7ba3d292fb9a7c1a7c",
+  "red-artifact-sha256.json": "a2fef50ab87bc27a496c9f316f19697629a5fc5d1a44fbbe2b7cb9ea9dbbe6cf",
+  "run-fixed.py": "6e07781357423cb6855cffd57374143a345b7c9d09dcce92c6a403cd95cc31fa",
+  "seal-fixed.py": "4ca191617fc184a72c3e732287c8a56995380cb6ff70cd14702ebe23cbb5c13a"
+}

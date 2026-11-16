@@ -15,10 +15,14 @@ import {
   type ServiceWorkspaceContext,
   withServiceWorkspaceMutation,
 } from "@/lib/jobs/service";
+import type { LegacyCredentialPayload } from "../application/credential-payload";
 import type { KeyringPort } from "../application/ports";
 import {
+  captureLegacyCredentialPayload,
+  legacyCredentialProjection,
+} from "./instagram-credential-codec";
+import {
   type CredentialAuditActor,
-  type CredentialPayload,
   type CredentialPurpose,
   CredentialVaultError,
   createDurableCredentialVault,
@@ -42,13 +46,13 @@ export type CredentialBinding = Readonly<{
 export type ScopedCredentialVault = Readonly<{
   store(
     binding: CredentialBinding,
-    payload: CredentialPayload,
+    payload: LegacyCredentialPayload,
   ): Promise<{ credentialRef: string; revision: number; keyId: string }>;
   load(
     binding: CredentialBinding,
     credentialRef: string,
   ): Promise<{
-    payload: CredentialPayload;
+    payload: LegacyCredentialPayload;
     revision: number;
     keyId: string;
   } | null>;
@@ -61,7 +65,7 @@ export type ScopedCredentialVault = Readonly<{
     binding: CredentialBinding,
     credentialRef: string,
     expectedRevision: number,
-    payload: CredentialPayload,
+    payload: LegacyCredentialPayload,
   ): Promise<{ revision: number; keyId: string }>;
   revoke(binding: CredentialBinding, credentialRef: string): Promise<void>;
 }>;
@@ -126,6 +130,16 @@ function scoped(
   allowedLoadPurposes?: ReadonlySet<CredentialPurpose>,
 ): ScopedCredentialVault {
   const vault = createDurableCredentialVault(keyring, options);
+  const genericPayload = (payload: LegacyCredentialPayload) => {
+    try {
+      return captureLegacyCredentialPayload(payload);
+    } catch {
+      throw new CredentialVaultError(
+        "CREDENTIAL_INVALID",
+        "Publication credential variant requires its private producer.",
+      );
+    }
+  };
   const bind = (binding: CredentialBinding): DurableCredentialBinding => ({
     ...binding,
     workspaceId,
@@ -160,9 +174,12 @@ function scoped(
   };
   return {
     store: (binding, payload) =>
-      withinScope(() => vault.store(tx, bind(binding), payload, actor)),
+      withinScope(async () => {
+        const snapshot = genericPayload(payload);
+        return vault.store(tx, bind(binding), snapshot, actor);
+      }),
     load: (binding, credentialRef) =>
-      withinScope(() => {
+      withinScope(async () => {
         if (allowedLoadPurposes && !allowedLoadPurposes.has(binding.purpose))
           return Promise.reject(
             new CredentialVaultError(
@@ -170,23 +187,32 @@ function scoped(
               "This service cannot read that credential purpose.",
             ),
           );
-        return vault.load(tx, bind(binding), credentialRef, actor);
+        const loaded = await vault.load(
+          tx,
+          bind(binding),
+          credentialRef,
+          actor,
+        );
+        return loaded
+          ? { ...loaded, payload: legacyCredentialProjection(loaded.payload) }
+          : null;
       }),
     rotate: (binding, credentialRef, expectedRevision) =>
       withinScope(() =>
         vault.rotate(tx, bind(binding), credentialRef, expectedRevision, actor),
       ),
     replace: (binding, credentialRef, expectedRevision, payload) =>
-      withinScope(() =>
-        vault.replace(
+      withinScope(async () => {
+        const snapshot = genericPayload(payload);
+        return vault.replace(
           tx,
           bind(binding),
           credentialRef,
           expectedRevision,
-          payload,
+          snapshot,
           actor,
-        ),
-      ),
+        );
+      }),
     revoke: (binding, credentialRef) =>
       withinScope(() => vault.revoke(tx, bind(binding), credentialRef, actor)),
   };

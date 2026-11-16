@@ -1,0 +1,10 @@
+    it("INDEPENDENT generic owned snapshot persists only original Page fields despite immediate caller mutation",async()=>{
+      const f=await owner();const {createCredentialVault}=await import("@/modules/publishing/infrastructure/credential-vault");const {createDurableCredentialVault}=await import("@/modules/publishing/infrastructure/secrets");const keys=publishingKeyringFromEnvironment();if(!keys)throw new Error("actual_keys_missing");
+      const binding={provider:"instagram",purpose:"publishing" as const,subjectRef:randomUUID()},expiry=new Date(Date.now()+3600000).toISOString();const supplied={accessToken:"controlled-original-page",refreshToken:null,scopes:["instagram_basic"],expiresAt:expiry};
+      const result=await h.db.transaction(tx=>createCredentialVault(keys).withAuthorizedTransaction(tx,f.actor,f.workspaceId,"owner",async s=>{
+        const pending=s.vault.store(binding,supplied);supplied.accessToken="controlled-replacement-page";supplied.scopes.push("ads_management");Object.assign(supplied,{instagramFacebookLogin:{userAccessToken:"controlled-injected-user"}});return pending;
+      }));
+      const loaded=await h.db.transaction(tx=>createDurableCredentialVault(keys).load(tx,{...binding,workspaceId:f.workspaceId},result.credentialRef,{actorUserId:f.actor.userId,actorKind:"user"}));
+      expect(loaded?.payload).toEqual({accessToken:"controlled-original-page",refreshToken:null,scopes:["instagram_basic"],expiresAt:expiry});
+      expect(Object.isFrozen(supplied)).toBe(false);expect(Object.isFrozen(supplied.scopes)).toBe(false);
+    });

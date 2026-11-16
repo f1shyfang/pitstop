@@ -1,0 +1,5 @@
+import {readFileSync} from 'node:fs';
+import base from './proposal.config.mjs';
+const target='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts';
+const journal=JSON.parse(readFileSync('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/drizzle/meta/_journal.json','utf8'));if(journal.entries.length!==25)throw new Error('actual25_required');
+export default {...base,plugins:[...base.plugins,{name:'external-native-credential-retention',enforce:'pre',transform(code,id){if(id.split('?')[0]!==target)return;const anchor='    it("keeps an unavailable opening';const at=code.indexOf(anchor);if(at<0)throw new Error('unchanged_native_anchor_missing');return code.slice(0,at)+readFileSync('/home/micha/.cache/slowlane-review-20261116/instagram-credential-v1-fixed/native.inject.txt','utf8')+code.slice(at);}}],test:{...base.test,include:['src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts'],testTimeout:30000,hookTimeout:120000}};
