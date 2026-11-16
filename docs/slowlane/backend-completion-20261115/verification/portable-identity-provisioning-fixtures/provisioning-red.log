@@ -1,0 +1,3208 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is loading 80ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is signed_out 22ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is error 5ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is ready 5ms
+ × src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > keeps the notification callback stable across same-scope parent rerenders 1028ms
+   → expected "vi.fn()" to be called with arguments: [ StringContaining "workspace access" ]
+
+Number of calls: 0
+
+
+Ignored nodes: comments, script, style
+[36m<html>[39m
+  [36m<head />[39m
+  [36m<body>[39m
+    [36m<div>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mConnect accounts you already own[0m
+        [36m</h2>[39m
+        [36m<p>[39m
+          [0mSupplier purchasing is deferred during the pilot.[0m
+        [36m</p>[39m
+      [36m</section>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mWhere Guido posts[0m
+        [36m</h2>[39m
+        [36m<p[39m
+          [33mclass[39m=[32m"muted"[39m
+        [36m>[39m
+          [0mNo social accounts connected to this workspace yet.[0m
+        [36m</p>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mTikTok[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mInstagram[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mYouTube[0m
+            [36m</strong>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"muted"[39m
+            [36m>[39m
+              [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+            [36m</p>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mLinkedIn[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<p>[39m
+          [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+        [36m</p>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mRequest a platform[0m
+        [36m</button>[39m
+      [36m</section>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mYour website[0m
+        [36m</h2>[39m
+        [36m<p>[39m
+          [0mWebsite visits and consent settings are managed by Performance.[0m
+        [36m</p>[39m
+        [36m<p[39m
+          [33mclass[39m=[32m"muted"[39m
+        [36m>[39m
+          [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+        [36m</p>[39m
+      [36m</section>[39m
+    [36m</div>[39m
+  [36m</body>[39m
+[36m</html>[39m
+ × src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > deduplicates account and OAuth candidate reads when notify changes in the same flow scope 1006ms
+   → Unable to find role="heading" and name "Choose an account"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ × src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > fences pending old-scope OAuth failure notifications against authoritative current() before rerender 1005ms
+   → Unable to find an element with the text: Loading account choices…. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ × src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > fences a pending old-scope OAuth success notification before React rerenders 1005ms
+   → Unable to find role="heading" and name "Choose an account"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ × src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > ignores old account and candidate successes after remount and keeps the new scope loading 1004ms
+   → Unable to find an element with the text: Loading account choices…. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+        [33mrole[39m=[32m"status"[39m
+      [36m>[39m
+        [0mLoading connected accounts…[0m
+      [36m</p>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+        [33mrole[39m=[32m"status"[39m
+      [36m>[39m
+        [0mLoading connected accounts…[0m
+      [36m</p>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > shows failed account reads and retries through the Publishing boundary 15ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > remounts the Publishing client when actor changes 11ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > remounts the Publishing client when workspace changes 9ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > remounts the Publishing client when generation changes 8ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > unmounts the Publishing client when the current actor signs out 8ms
+ × src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > uses actual Publishing reads, provider start, returned readiness and disconnect routes 1013ms
+   → expected false to be true // Object.is equality
+
+Ignored nodes: comments, script, style
+[36m<html>[39m
+  [36m<head />[39m
+  [36m<body>[39m
+    [36m<div>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mConnect accounts you already own[0m
+        [36m</h2>[39m
+        [36m<p>[39m
+          [0mSupplier purchasing is deferred during the pilot.[0m
+        [36m</p>[39m
+      [36m</section>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mWhere Guido posts[0m
+        [36m</h2>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mTikTok[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mConnected accounts[0m
+            [36m</p>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"muted"[39m
+            [36m>[39m
+              [0m@studio · [0m
+              [0mStudio TikTok[0m
+              [0m · [0m
+              [0mreconnect_required[0m
+              [0m · reconnect required[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mAdd account[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mInstagram[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mYouTube[0m
+            [36m</strong>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"muted"[39m
+            [36m>[39m
+              [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+            [36m</p>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mLinkedIn[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<p>[39m
+          [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+        [36m</p>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mRequest a platform[0m
+        [36m</button>[39m
+      [36m</section>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mYour website[0m
+        [36m</h2>[39m
+        [36m<p>[39m
+          [0mWebsite visits and consent settings are managed by Performance.[0m
+        [36m</p>[39m
+        [36m<p[39m
+          [33mclass[39m=[32m"muted"[39m
+        [36m>[39m
+          [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+        [36m</p>[39m
+      [36m</section>[39m
+    [36m</div>[39m
+  [36m</body>[39m
+[36m</html>[39m
+ × src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > loads OAuth choices and posts only the selected provider subject 1003ms
+   → Unable to find role="heading" and name "Choose an account"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > drops old account rows and fences delayed old-scope errors 12ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > keeps the notification callback stable across same-scope parent rerenders
+AssertionError: expected "vi.fn()" to be called with arguments: [ StringContaining "workspace access" ]
+
+Number of calls: 0
+
+
+Ignored nodes: comments, script, style
+[36m<html>[39m
+  [36m<head />[39m
+  [36m<body>[39m
+    [36m<div>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mConnect accounts you already own[0m
+        [36m</h2>[39m
+        [36m<p>[39m
+          [0mSupplier purchasing is deferred during the pilot.[0m
+        [36m</p>[39m
+      [36m</section>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mWhere Guido posts[0m
+        [36m</h2>[39m
+        [36m<p[39m
+          [33mclass[39m=[32m"muted"[39m
+        [36m>[39m
+          [0mNo social accounts connected to this workspace yet.[0m
+        [36m</p>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mTikTok[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mInstagram[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mYouTube[0m
+            [36m</strong>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"muted"[39m
+            [36m>[39m
+              [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+            [36m</p>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mLinkedIn[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<p>[39m
+          [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+        [36m</p>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mRequest a platform[0m
+        [36m</button>[39m
+      [36m</section>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mYour website[0m
+        [36m</h2>[39m
+        [36m<p>[39m
+          [0mWebsite visits and consent settings are managed by Performance.[0m
+        [36m</p>[39m
+        [36m<p[39m
+          [33mclass[39m=[32m"muted"[39m
+        [36m>[39m
+          [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+        [36m</p>[39m
+      [36m</section>[39m
+    [36m</div>[39m
+  [36m</body>[39m
+[36m</html>[39m
+ ❯ src/modules/provisioning/client/existing-account-setup.test.tsx:155:23
+    153|     fireEvent.click(screen.getAllByRole("button", { name: "Connect" })…
+    154|     await waitFor(() =>
+    155|       expect(notify2).toHaveBeenCalledWith(
+       |                       ^
+    156|         expect.stringContaining("workspace access"),
+    157|       ),
+ ❯ runWithExpensiveErrorDiagnosticsDisabled ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/config.js:47:12
+ ❯ checkCallback ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:124:77
+ ❯ Timeout.checkRealTimersCallback ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:118:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > deduplicates account and OAuth candidate reads when notify changes in the same flow scope
+TestingLibraryElementError: Unable to find role="heading" and name "Choose an account"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ waitForWrapper ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/modules/provisioning/client/existing-account-setup.test.tsx:191:18
+    189|     });
+    190|     const view = render(<ExistingAccountSetup notify={vi.fn()} />);
+    191|     await screen.findByRole("heading", { name: "Choose an account" });
+       |                  ^
+    192|     view.rerender(<ExistingAccountSetup notify={vi.fn()} />);
+    193|     expect(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > fences pending old-scope OAuth failure notifications against authoritative current() before rerender
+TestingLibraryElementError: Unable to find an element with the text: Loading account choices…. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ waitForWrapper ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/modules/provisioning/client/existing-account-setup.test.tsx:223:18
+    221|     const notify = vi.fn();
+    222|     render(<ExistingAccountSetup notify={notify} />);
+    223|     await screen.findByText("Loading account choices…");
+       |                  ^
+    224|
+    225|     fixture.setAuthoritative(state("actor-2", "workspace-2", 2));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > fences a pending old-scope OAuth success notification before React rerenders
+TestingLibraryElementError: Unable to find role="heading" and name "Choose an account"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ waitForWrapper ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/modules/provisioning/client/existing-account-setup.test.tsx:260:18
+    258|     const notify = vi.fn();
+    259|     render(<ExistingAccountSetup notify={notify} />);
+    260|     await screen.findByRole("heading", { name: "Choose an account" });
+       |                  ^
+    261|     fireEvent.click(
+    262|       screen.getByRole("button", { name: "Connect selected account" }),
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > ignores old account and candidate successes after remount and keeps the new scope loading
+TestingLibraryElementError: Unable to find an element with the text: Loading account choices…. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+        [33mrole[39m=[32m"status"[39m
+      [36m>[39m
+        [0mLoading connected accounts…[0m
+      [36m</p>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+        [33mrole[39m=[32m"status"[39m
+      [36m>[39m
+        [0mLoading connected accounts…[0m
+      [36m</p>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ waitForWrapper ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/modules/provisioning/client/existing-account-setup.test.tsx:320:18
+    318|     });
+    319|     const view = render(<ExistingAccountSetup notify={vi.fn()} />);
+    320|     await screen.findByText("Loading account choices…");
+       |                  ^
+    321|     const next = state("actor-2", "workspace-2", 2);
+    322|     fixture.renderState = next;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > uses actual Publishing reads, provider start, returned readiness and disconnect routes
+AssertionError: expected false to be true // Object.is equality
+
+Ignored nodes: comments, script, style
+[36m<html>[39m
+  [36m<head />[39m
+  [36m<body>[39m
+    [36m<div>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mConnect accounts you already own[0m
+        [36m</h2>[39m
+        [36m<p>[39m
+          [0mSupplier purchasing is deferred during the pilot.[0m
+        [36m</p>[39m
+      [36m</section>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mWhere Guido posts[0m
+        [36m</h2>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mTikTok[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mConnected accounts[0m
+            [36m</p>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"muted"[39m
+            [36m>[39m
+              [0m@studio · [0m
+              [0mStudio TikTok[0m
+              [0m · [0m
+              [0mreconnect_required[0m
+              [0m · reconnect required[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mAdd account[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mInstagram[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mYouTube[0m
+            [36m</strong>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"muted"[39m
+            [36m>[39m
+              [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+            [36m</p>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"info-row"[39m
+        [36m>[39m
+          [36m<div>[39m
+            [36m<strong>[39m
+              [0mLinkedIn[0m
+            [36m</strong>[39m
+            [36m<p>[39m
+              [0mNo connected accounts[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<button[39m
+            [33mclass[39m=[32m"button compact"[39m
+            [33mdisabled[39m=[32m""[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mConnect[0m
+          [36m</button>[39m
+        [36m</div>[39m
+        [36m<p>[39m
+          [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+        [36m</p>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mRequest a platform[0m
+        [36m</button>[39m
+      [36m</section>[39m
+      [36m<section[39m
+        [33mclass[39m=[32m"surface section-space"[39m
+      [36m>[39m
+        [36m<h2[39m
+          [33mclass[39m=[32m"label"[39m
+        [36m>[39m
+          [0mYour website[0m
+        [36m</h2>[39m
+        [36m<p>[39m
+          [0mWebsite visits and consent settings are managed by Performance.[0m
+        [36m</p>[39m
+        [36m<p[39m
+          [33mclass[39m=[32m"muted"[39m
+        [36m>[39m
+          [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+        [36m</p>[39m
+      [36m</section>[39m
+    [36m</div>[39m
+  [36m</body>[39m
+[36m</html>[39m
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ src/modules/provisioning/client/existing-account-setup.test.tsx:483:9
+    481|             path.endsWith("/connections/tiktok") && options?.method ==…
+    482|         ),
+    483|       ).toBe(true),
+       |         ^
+    484|     );
+    485|
+ ❯ runWithExpensiveErrorDiagnosticsDisabled ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/config.js:47:12
+ ❯ checkCallback ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:124:77
+ ❯ Timeout.checkRealTimersCallback ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:118:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > loads OAuth choices and posts only the selected provider subject
+TestingLibraryElementError: Unable to find role="heading" and name "Choose an account"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mConnect accounts you already own[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mSupplier purchasing is deferred during the pilot.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mWhere Guido posts[0m
+      [36m</h2>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mNo social accounts connected to this workspace yet.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mTikTok[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mInstagram[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mYouTube[0m
+          [36m</strong>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted"[39m
+          [36m>[39m
+            [0mYouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.[0m
+          [36m</p>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"info-row"[39m
+      [36m>[39m
+        [36m<div>[39m
+          [36m<strong>[39m
+            [0mLinkedIn[0m
+          [36m</strong>[39m
+          [36m<p>[39m
+            [0mNo connected accounts[0m
+          [36m</p>[39m
+        [36m</div>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"button compact"[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnect[0m
+        [36m</button>[39m
+      [36m</div>[39m
+      [36m<p>[39m
+        [0mProvider connections become available when administrator credentials and required permissions are configured.[0m
+      [36m</p>[39m
+      [36m<button[39m
+        [33mclass[39m=[32m"button compact"[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mRequest a platform[0m
+      [36m</button>[39m
+    [36m</section>[39m
+    [36m<section[39m
+      [33mclass[39m=[32m"surface section-space"[39m
+    [36m>[39m
+      [36m<h2[39m
+        [33mclass[39m=[32m"label"[39m
+      [36m>[39m
+        [0mYour website[0m
+      [36m</h2>[39m
+      [36m<p>[39m
+        [0mWebsite visits and consent settings are managed by Performance.[0m
+      [36m</p>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"muted"[39m
+      [36m>[39m
+        [0mWebsite tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.[0m
+      [36m</p>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ waitForWrapper ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:163:27
+ ❯ ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:86:33
+ ❯ src/modules/provisioning/client/existing-account-setup.test.tsx:546:18
+    544|     });
+    545|     render(<ExistingAccountSetup notify={vi.fn()} />);
+    546|     await screen.findByRole("heading", { name: "Choose an account" });
+       |                  ^
+    547|     fireEvent.click(screen.getByLabelText(/Other account/));
+    548|     fireEvent.click(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 1 unhandled error during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯
+Error: old workspace denied
+ ❯ src/modules/provisioning/client/existing-account-setup.test.tsx:614:23
+    612|     );
+    613|
+    614|     oldConnect.reject(new Error("old workspace denied"));
+       |                       ^
+    615|     await waitFor(() =>
+    616|       expect(screen.queryByText(/Old account data/)).toBeNull(),
+ ❯ ../../node_modules/.pnpm/@vitest+runner@4.1.12/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20
+
+This error originated in "src/modules/provisioning/client/existing-account-setup.test.tsx" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The latest test that might've caused the error is "drops old account rows and fences delayed old-scope errors". It might mean one of the following:
+- The error was thrown, while Vitest was running this test.
+- If the error occurred after the test had been completed, this was the last documented test before it was thrown.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  1 failed (1)
+      Tests  7 failed | 10 passed (17)
+     Errors  1 error
+   Start at  15:39:28
+   Duration  7.94s (transform 78ms, setup 0ms, import 158ms, tests 7.24s, environment 445ms)
+
