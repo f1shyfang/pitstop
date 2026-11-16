@@ -1,0 +1,22 @@
+  it("INDEPENDENT discards an actor change before old completion without an explicit fixture rerender", async () => {
+    const old=deferred(),next=deferred();fixture.request.mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
+    render(<PilotUsagePanel/>);
+    fixture.state.actor={id:'reader-b'};fixture.state.generation++;
+    await act(async()=>old.resolve(summary()));
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByText(/free Pilot is active/)).toBeNull();
+    await act(async()=>next.resolve(summary('revoked')));
+    expect(screen.getByRole('table')).toBeTruthy();expect(screen.queryByText(/free Pilot is active/)).toBeNull();
+  });
+  it("INDEPENDENT same-workspace generation change immediately clears prior ready values",async()=>{
+    const old=deferred(),next=deferred();fixture.request.mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
+    const view=render(<PilotUsagePanel/>);await act(async()=>old.resolve(summary()));expect(screen.getByRole('table')).toBeTruthy();
+    fixture.state.generation++;view.rerender(<PilotUsagePanel/>);
+    expect(screen.queryByRole('table')).toBeNull();expect(screen.queryByText('47')).toBeNull();
+    await act(async()=>next.resolve(summary('revoked')));expect(row('Images').getByText('Unavailable')).toBeTruthy();
+  });
+  it("INDEPENDENT contradictory positive remaining never overrides unknown totals or unbound action",async()=>{
+    const value=summary();value.meters['creative.static']={...value.meters['creative.static'],remaining:'47',totals:{state:'unavailable',used:null,held:null,knownUsedLowerBound:'0',knownHeldLowerBound:'0',reason:'missing_source_binding'}};
+    value.meters['creative.video']={...value.meters['creative.video'],remaining:'9',mutationBindingReady:false};fixture.request.mockResolvedValue(value);
+    render(<PilotUsagePanel/>);await screen.findByRole('table');expect(row('Images').queryByText('47')).toBeNull();expect(row('Images').getAllByText('Unknown')).toHaveLength(2);expect(row('Images').getByText('Unavailable')).toBeTruthy();expect(row('Videos').queryByText('9')).toBeNull();expect(row('Videos').getByText('Unavailable')).toBeTruthy();
+  });

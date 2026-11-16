@@ -1,0 +1,137 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-producer-baseline",
+      "status": "passed"
+    },
+    {
+      "id": "pilot-usage",
+      "status": "passed"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "studio-private-video-preview",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=pilot"
+    }
+  ],
+  "actions": [
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "before",
+      "path": "/home"
+    },
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "after",
+      "path": "/home"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    }
+  ],
+  "externalBoundaries": {
+    "clerk": "real development instance; disposable fixture user; organization only when enabled",
+    "openai": "omitted",
+    "producers": "synthetic external account/Billing/ready-video baseline; see producer-fixtures.json",
+    "storage": "production R2 SDK serialization and private object claims with controlled PUT/HEAD/GET; isolated server and browser serve only owned fixture bytes; direct R2 network blocked",
+    "publishing": "durable future job only; no worker or live social dispatch"
+  },
+  "focus": "pilot",
+  "notRun": [
+    "external media generation/publication"
+  ]
+}

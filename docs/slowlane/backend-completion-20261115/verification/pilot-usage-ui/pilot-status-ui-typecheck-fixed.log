@@ -1,0 +1,7 @@
+src/modules/billing/client/PilotUsage.test.tsx(151,9): error TS2322: Type '"collector_unavailable"' is not assignable to type 'PilotOpeningReason'.
+src/modules/billing/client/PilotUsage.tsx(267,28): error TS18047: 'query.summary.meters' is possibly 'null'.
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in /home/micha/dev/fastlane-backend-
+  │ acceptance-20261115/apps/web
+
