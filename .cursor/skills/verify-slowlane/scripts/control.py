@@ -220,6 +220,10 @@ def launch(path):
             state['controlled_r2_transport'] = {'enabled': True, 'wrapper': str(wrapper), 'object_manifest': env['VERIFY_R2_OBJECTS_PATH'], 'live_network_guard': True, 'actual_sdk_entry': actual_sdk, 'actual_sdk_entry_sha256': hashlib.sha256(Path(actual_sdk).read_bytes()).hexdigest(), 'wrapper_sha256': hashlib.sha256(wrapper.read_bytes()).hexdigest()}
             save(path, state)
         scaffold = "const verificationWebpack = nextConfig.webpack;\nnextConfig.webpack = (config, context) => { const result = verificationWebpack ? verificationWebpack(config, context) : config; result.cache = false; "+alias_scaffold+"return result; };\n"
+        if state['producer_fixtures']:
+            # Next's default native externalization otherwise bypasses the
+            # isolated SDK alias. Bundle this one package only in the owned copy.
+            scaffold = "nextConfig.transpilePackages = [...new Set([...(nextConfig.transpilePackages ?? []), '@aws-sdk/client-s3'])];\n" + scaffold
         state['webpack_scaffold'] = scaffold
         config_path.write_text(config_source.replace(marker, scaffold + marker))
         state['webpack_disk_cache'] = False

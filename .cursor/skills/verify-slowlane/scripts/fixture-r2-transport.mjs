@@ -10,8 +10,16 @@ export function fixtureR2Transport(config) {
   const manifest = process.env.VERIFY_R2_OBJECTS_PATH;
   if (config.endpoint !== endpoint || !manifest || !path.isAbsolute(manifest))
     throw Error("The isolated R2 transport requires its exact owned endpoint.");
+  appendFileSync(
+    `${manifest}.clients.jsonl`,
+    `${JSON.stringify({ endpoint })}\n`,
+  );
   return {
     async handle(request, options = {}) {
+      appendFileSync(
+        `${manifest}.attempts.jsonl`,
+        `${JSON.stringify({ method: request.method, hostname: request.hostname, path: request.path })}\n`,
+      );
       if (options.abortSignal?.aborted) throw Error("Aborted fixture R2 read.");
       if (
         request.hostname !== `${account}.r2.cloudflarestorage.com` ||
