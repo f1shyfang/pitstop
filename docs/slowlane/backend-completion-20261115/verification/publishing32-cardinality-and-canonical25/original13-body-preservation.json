@@ -1,0 +1,60 @@
+{
+  "scope": "Env/journal/beforeAll bootstrap only; all13 workflow assertion callback bodies are byte-identical. Separate candidate-only syntax case is not counted as actual registered workflow proof.",
+  "beforeSha256": "ce0104387fa7310e82c8b563e03309308f38db6a77867b5f1111386d64da434f",
+  "afterSha256": "94396aa62004bbe37ec06f47f327786315eed7a18e53e0b5f6e0956532a83009",
+  "unchangedWorkflowCallbackBodies": 13,
+  "bodies": [
+    {
+      "name": "connects with actual basic grant, reviews without hold, then pulls exact media and captures only one public original",
+      "sha256": "93e172c8085aafad7d170a138add2d8788cad116ea4ac9c5f50ead682d2bd2e7"
+    },
+    {
+      "name": "cancels before any creator dispatch with original unit released",
+      "sha256": "09726cf9893a2b11c03eb6232ed4d95fef3ddacf597d4e782cee1ac4a9fca286"
+    },
+    {
+      "name": "cancels after acknowledged creator-only reads without any content create",
+      "sha256": "364bbdbf6fe863961bfaac4faa15749f14ebd04a172ff3d124724d4cdc0bd6f7"
+    },
+    {
+      "name": "releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter",
+      "sha256": "9edb0ec6ea4c3fc482836712acb81aac18da0673c3385d325c365ff4ea281bb0"
+    },
+    {
+      "name": "retains an unknown initialized original and refuses cancel without a second create",
+      "sha256": "e980d710d88edb20e60fe6fffdb4898dd352f5dca346ce01a99908d75464675c"
+    },
+    {
+      "name": "regression: multiple original public IDs preserve all IDs and hold without automatic initialize or capture",
+      "sha256": "58e33e5e084fdd24d554ae4631e744cb2bc70198f447ae89ef5a18a19e53daf0"
+    },
+    {
+      "name": "regression: original private pull capability is origin-bound and current-grant-bound after initialize",
+      "sha256": "da5f89c61f7af34309b9e81194637784f908bbd856556427c4d670f2e2f8888a"
+    },
+    {
+      "name": "regression: genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing",
+      "sha256": "62a05fc2d1809c778a8ae3afb0e72a02c5e3613275ea033b14feceaefa548ad0"
+    },
+    {
+      "name": "regression: known multi-ID late receipt can traverse closed V2 recover matrix and remain held",
+      "sha256": "380db47791d5335a03a80326659094a5872cfe243eb9a3a1a9b4e2aadb0754a2"
+    },
+    {
+      "name": "regression: creator review cannot mint a fresh receipt after original10s deadline through post-HTTP lock wait",
+      "sha256": "877afc565956c9a160a8093ef4270538c10cf1a606086193c532c828b3aaf645"
+    },
+    {
+      "name": "mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations",
+      "sha256": "41e48307664c7cae33aacdeb3d4c9e9473a558890650d0303f16a936b63bbbc7"
+    },
+    {
+      "name": "mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content",
+      "sha256": "34c08921e4d53fdf798e59617c4ef9837dc34eedd35825ff270741ac7c8a6e26"
+    },
+    {
+      "name": "mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence",
+      "sha256": "ee73d272dd881fb454653346001b6ca394f3a77b3da7a952034b0fcaf735362a"
+    }
+  ]
+}

@@ -169,6 +169,13 @@
       "when": 1794796469802,
       "tag": "0031_advertising_remote_pause",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794800050674,
+      "tag": "0032_provider_aware_publication_v2",
+      "breakpoints": true
     }
   ]
 }

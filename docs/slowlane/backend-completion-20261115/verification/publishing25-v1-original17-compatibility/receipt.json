@@ -1,0 +1,85 @@
+{
+  "verdict": "PASS17/17 original V1 callbacks against actual full registered25; zero skips",
+  "gitHead": "7eb826cef3deb3f82239ddeaee26a99ef9a8a0b9",
+  "canonicalSqlSha256": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4",
+  "bootstrap": "External Vite transform replaces exactly h = await openResearchFixture(url, 22); with h = await openResearchFixture(url);; actual journal length25/tag0032 required",
+  "callbackBytes": {
+    "sourceSha256": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+    "original17Callbacks": {
+      "applies the actual candidate protocol DDL": "025641e74a958205e014d6fa97bb00f77e023d83e3bfceceaf9de3cfbeebc78b",
+      "reviews without holds then publishes one exact original through real admission, storage, phases, public proof and settlement": "93d5c2186e812842d1defed8f94103bf63835a0696a61e532255a68301ffbe96",
+      "replays permanent confirmation before provider and storage configuration outages": "df414c6646eb14004306d23504abf1e4f475fe1d18023690981b127deb04e3a3",
+      "holds unknown initialization without another create, blind cancellation or unsafe recheck": "49cafc436ba7875f8d653a3c7fc31470835572b3caed78093d1fc87cddb17ed9",
+      "binds explicit duplicate-risk consent to actual original facts and rechecks them before a new hold": "431b443179b13e46b2d074d0f8b7d8ae44fb93d9531ed75338b4e074bde19144",
+      "rejects unsupported YouTube payloads before persisting a review or reserving quota": "09dcbf9c33b676c718356121f4cffb8c0e52eb8dc0650da34d2ed8e1a8982420",
+      "keeps a private or nonfinal provider result held and exposes a lookup-only recheck": "885d96cfcc07c5a11f29e77c77749defa938f867396df8fe0da818bd7a577aa5",
+      "settles actual public evidence after original membership and grant revocation without current-source authority": "995cb62bbf69ac2433aec69b3d95618ff7ab17b6ac049f66bcae7b81f0149854",
+      "releases a genuinely never-claimed original after membership revocation with no provider call": "7e8540d0af1c5e19544803ea926764dfa7ce597570e4eef701767d9525ac701f",
+      "recovers an actual late initialization acknowledgement under a fresh fence without creating again": "0956c04f9b43f12d7f3aa71e3a528321c9dbf18722738d257a578e15184415e4",
+      "reschedules a never-claimed placement under another genuine member's new review without duplicating the original unit": "052b52b433b77bbc742b6cafa23022b162e8db2edbc3e86c724e4ba88a358251",
+      "rejects forged/wrong-purpose nonterminal writers and closed nullable outcomes without altering the original hold": "df5d828ae274d7049c62cf74b32e60590f3ebc1be6733359d6c10ef1df2f2d36",
+      "does not dispatch while an original workspace lock exhausts the live DB budget": "a56667ff1563d48521fad148751b163f76dba6c36d8c999b86994dfd37d67bc3",
+      "settles actual nonsubmission after a real committed claim acknowledgement arrives past its original deadline": "8f1e0fba3ec4e9c170c8be8874fab4ce51569ae75e9ef111325ae541496ad159",
+      "propagates an in-flight caller abort to actual provider HTTP and preserves its unknown original hold": "1d16bbf712d1c47700b967b3ff620a6798dc8fb4e2e87244382bcbe0d96539a4",
+      "serializes the actual fiftieth and fifty-first confirms against one finite lifetime allowance": "2dde6a6df2ef513a4c8b21ec3484d5948205e3a00b7f46eed76cff1d8859c537",
+      "executes the actual standalone CLI with original unsent terminal authority and zero provider requests": "02bde23cf68b02766592cb02e3838c46937f9575bade9fabc936a79d1ef9c8a6"
+    },
+    "bootstrapOnlyTransformationPreservesAll17CallbackHashes": true
+  },
+  "sourcePins": {
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-native.test-fixture.ts": "1816441c87b9a986afd74b2287822c97ff9e928ccc13573e2fa8848aa596f3eb",
+    "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts": "2174305c57af7ad0487fdb0432146fbdf72f3280ca9e26aa9a3610bcc4ca8649",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts": "f3931df6e5f3b2e63ef85781e74fba52d1864c0040e350bd3c72802ccf3df80b",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts": "77f63b629119c9045554d981da3e97671d73933ca7aad033f090e4e305e4e0f6",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts": "665fcb2ce16830c00dce1280b5c1fb0643e18f81b0b791ceeb63146f0e0bcf29",
+    "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts": "445db3ce545d52967ecaa478aec94c4a41b54e3b3996129a49830fb1571621d9",
+    "apps/web/src/modules/publishing/infrastructure/publication-runtime-budget.ts": "cab1d75639968b0bb5ba5247db3c0a70c1f91c90791a2bd6be7811f31e51fe59",
+    "apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts": "a3bb7770d751b76c2606bce246654586b0619194141bef8a553ff12661689a80",
+    "apps/web/src/modules/publishing/infrastructure/providers/youtube-publication.ts": "f3eafce4f65d2197fd70ccb8982d19be21de27ec32a70efb16f641cc43566fe2",
+    "apps/web/src/modules/publishing/application/pilot-publication-worker.ts": "770d91211003231397eb01ed98b225e43f20618279cbde351aa70eabc7c90bb4",
+    "apps/web/src/modules/publishing/application/pilot-publication-contract.ts": "e5858ef460346e05eaf59f11bf3296b6dfc434ba0005d09f5847e63eb72b8a50",
+    "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts": "6113ab29e7f217f2d838f2e61824f383860c2db0f8920b5a2ee5588d426f2275",
+    "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-repository.ts": "d94f5579bbc25d80da5a1792eeffe38f376cd8759629d70f294482f7c17de67c",
+    "apps/web/src/modules/publishing/application/scheduling.ts": "3a3ba3e1c3fb63c0b2603f1acbd73983e607810c2113de58aa0d7732011ccdf3",
+    "apps/web/src/modules/publishing/scheduling-composition.ts": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c",
+    "apps/web/src/lib/auth/actor.ts": "23c29d382d9d44a436a8126ce0d95a8bf842f910ebf11960433d3df23a144f51",
+    "apps/web/src/lib/auth/workspace.ts": "6820bf0c6634e6f56f8c202a71a9114f2f490394f36a2c16e4a40b9d55863771",
+    "apps/web/src/lib/jobs/service.ts": "48ff38676b5371da4be6b17682b0b948f93f53d3f315256808c245484250895c",
+    "apps/web/drizzle/meta/_journal.json": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848",
+    "apps/web/drizzle/0032_provider_aware_publication_v2.sql": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4"
+  },
+  "sourceAndCallbacksBeforeAfterExact": true,
+  "native": {
+    "passed": 17,
+    "skipped": 0,
+    "failed": 0,
+    "durationSeconds": 60.71,
+    "namespace": "research_foundation_9bfc92b01e5a49da806b2be98375d27c",
+    "cleanupConfirmedAbsent": true,
+    "command": "flock -w 60 /home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock env PATH=\"/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin:/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/.bin:$PATH\" NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/advertising24-allocation.json PILOT_CONNECTION_TEST_DATABASE_URL=postgresql://micha@127.0.0.1:55493/test_backend_advertising24_20261116 pnpm exec vitest run --config /home/micha/.cache/slowlane-review-20261116/v1-upgrade25/full25.config.mjs --reporter=verbose"
+  },
+  "scope": [
+    "Actual namespace fresh canonical25 migrator and rerun; no manually applied candidate SQL",
+    "All original17 test callbacks/expectations byte-identical under bootstrap-only transform",
+    "Real existing owner/OAuth/review/confirm/storage/worker/settlement fixture helpers",
+    "Includes original50th/51st admission, revocation, unknown/no-create replay, private lookup-only, late acknowledgements, forged writer/NULL guards, live lock/COMMIT-ack/abort budget and standaloneCLI cases"
+  ],
+  "limits": [
+    "Not an18-case run; separate injected populated-upgrade1 case is retained in publishing25-v1-populated-upgrade",
+    "Existing fixture suite display label still says canonical22/candidate DDL; configuration and log explicitly prove actual25 bootstrap",
+    "Controlled HTTP and storage only; no live provider/browser or wholeMVP acceptance",
+    "No production/original test-source edits"
+  ],
+  "artifacts": {
+    "README.md": "2f29e82730a5032906fbbf069efa8c9a8f7488720c486f8c3b6479cb599fbfee",
+    "allocation.json": "b7ae8b3f3bfdaaa63ca50834acbe0675e8451d51262373e5c22b03fa79de963b",
+    "full25-source-after.json": "8c11c5df94a9373013d797fbe8481474af6318fd037bb683cdb54dc2e43a5b57",
+    "full25-source-before.json": "8c11c5df94a9373013d797fbe8481474af6318fd037bb683cdb54dc2e43a5b57",
+    "full25.config.mjs": "d0d77784b98378659dcad7a6bbfd9e25813f3ed9aa6cdba62bf870c2a06386d0",
+    "hash-v1-bodies.cjs": "2d518d890bd6148906cbd5559ae2d833cc49c904bec78cc25da018f071456e00",
+    "original17-after.json": "fd919408770da39d6758ad0b4259b7343c6a310d65ff6630f068f9fe32ac4c87",
+    "original17-before.json": "fd919408770da39d6758ad0b4259b7343c6a310d65ff6630f068f9fe32ac4c87",
+    "original17-full25-first.log": "e5d5fee84972278366e62f5fd0e15effa4315121ed7dd66afb8c49f6f22ee28e"
+  }
+}

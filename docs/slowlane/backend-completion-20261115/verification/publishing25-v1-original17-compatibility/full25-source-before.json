@@ -1,0 +1,23 @@
+{
+  "apps/web/src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+  "apps/web/src/modules/publishing/infrastructure/pilot-publication-native.test-fixture.ts": "1816441c87b9a986afd74b2287822c97ff9e928ccc13573e2fa8848aa596f3eb",
+  "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts": "2174305c57af7ad0487fdb0432146fbdf72f3280ca9e26aa9a3610bcc4ca8649",
+  "apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts": "f3931df6e5f3b2e63ef85781e74fba52d1864c0040e350bd3c72802ccf3df80b",
+  "apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts": "77f63b629119c9045554d981da3e97671d73933ca7aad033f090e4e305e4e0f6",
+  "apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts": "665fcb2ce16830c00dce1280b5c1fb0643e18f81b0b791ceeb63146f0e0bcf29",
+  "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts": "445db3ce545d52967ecaa478aec94c4a41b54e3b3996129a49830fb1571621d9",
+  "apps/web/src/modules/publishing/infrastructure/publication-runtime-budget.ts": "cab1d75639968b0bb5ba5247db3c0a70c1f91c90791a2bd6be7811f31e51fe59",
+  "apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts": "a3bb7770d751b76c2606bce246654586b0619194141bef8a553ff12661689a80",
+  "apps/web/src/modules/publishing/infrastructure/providers/youtube-publication.ts": "f3eafce4f65d2197fd70ccb8982d19be21de27ec32a70efb16f641cc43566fe2",
+  "apps/web/src/modules/publishing/application/pilot-publication-worker.ts": "770d91211003231397eb01ed98b225e43f20618279cbde351aa70eabc7c90bb4",
+  "apps/web/src/modules/publishing/application/pilot-publication-contract.ts": "e5858ef460346e05eaf59f11bf3296b6dfc434ba0005d09f5847e63eb72b8a50",
+  "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts": "6113ab29e7f217f2d838f2e61824f383860c2db0f8920b5a2ee5588d426f2275",
+  "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-repository.ts": "d94f5579bbc25d80da5a1792eeffe38f376cd8759629d70f294482f7c17de67c",
+  "apps/web/src/modules/publishing/application/scheduling.ts": "3a3ba3e1c3fb63c0b2603f1acbd73983e607810c2113de58aa0d7732011ccdf3",
+  "apps/web/src/modules/publishing/scheduling-composition.ts": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c",
+  "apps/web/src/lib/auth/actor.ts": "23c29d382d9d44a436a8126ce0d95a8bf842f910ebf11960433d3df23a144f51",
+  "apps/web/src/lib/auth/workspace.ts": "6820bf0c6634e6f56f8c202a71a9114f2f490394f36a2c16e4a40b9d55863771",
+  "apps/web/src/lib/jobs/service.ts": "48ff38676b5371da4be6b17682b0b948f93f53d3f315256808c245484250895c",
+  "apps/web/drizzle/meta/_journal.json": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848",
+  "apps/web/drizzle/0032_provider_aware_publication_v2.sql": "aa2418d93ad21df0113f3341a99270f370f6744e300a00b7053ae450552e6bb4"
+}

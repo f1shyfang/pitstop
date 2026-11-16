@@ -1,0 +1,57 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+❌ Invalid environment variables: [
+  {
+    expected: 'string',
+    code: 'invalid_type',
+    path: [ 'DATABASE_URL' ],
+    message: 'Invalid input: expected string, received undefined'
+  }
+]
+Invalid environment variables
+ × src/lib/db/schema-parity.postgres.integration.test.ts > whole canonical/Drizzle native catalog parity > generates the actual schema union in scratch space and reports every representable catalog difference 617ms
+   → Command failed: /home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node --require /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/scripts/drizzle-bigint-json.cjs /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/drizzle-kit/bin.cjs generate --config /tmp/slowlane-schema-parity-NkrfBm/parity.config.ts
+❌ Invalid environment variables: [
+  {
+    expected: 'string',
+    code: 'invalid_type',
+    path: [ 'DATABASE_URL' ],
+    message: 'Invalid input: expected string, received undefined'
+  }
+]
+Invalid environment variables
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/db/schema-parity.postgres.integration.test.ts > whole canonical/Drizzle native catalog parity > generates the actual schema union in scratch space and reports every representable catalog difference
+Error: Command failed: /home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node --require /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/scripts/drizzle-bigint-json.cjs /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/drizzle-kit/bin.cjs generate --config /tmp/slowlane-schema-parity-NkrfBm/parity.config.ts
+❌ Invalid environment variables: [
+  {
+    expected: 'string',
+    code: 'invalid_type',
+    path: [ 'DATABASE_URL' ],
+    message: 'Invalid input: expected string, received undefined'
+  }
+]
+Invalid environment variables
+
+ ❯ src/lib/db/schema-parity.postgres.integration.test.ts:130:28
+    128|           ].join("\n"),
+    129|         );
+    130|         const generation = execFileSync(
+       |                            ^
+    131|           process.execPath,
+    132|           [
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { status: 1, signal: null, output: [ null, 'Reading config file \'/tmp/slowlane-schema-parity-NkrfBm/parity.config.ts\'\n', '❌ Invalid environment variables: [\n  {\n    expected: \'string\',\n    code: \'invalid_type\',\n    path: [ \'DATABASE_URL\' ],\n    message: \'Invalid input: expected string, received undefined\'\n  }\n]\nInvalid environment variables\n' ], pid: 84872, stdout: 'Reading config file \'/tmp/slowlane-schema-parity-NkrfBm/parity.config.ts\'\n', stderr: '❌ Invalid environment variables: [\n  {\n    expected: \'string\',\n    code: \'invalid_type\',\n    path: [ \'DATABASE_URL\' ],\n    message: \'Invalid input: expected string, received undefined\'\n  }\n]\nInvalid environment variables\n' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  15:29:34
+   Duration  997ms (transform 101ms, setup 0ms, import 280ms, tests 618ms, environment 0ms)
+

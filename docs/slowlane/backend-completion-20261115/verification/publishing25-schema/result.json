@@ -1,0 +1,43 @@
+{
+  "status": "SCOPED_NATIVE_SCHEMA_PASS",
+  "registered": 25,
+  "canonicalTag": "0032_provider_aware_publication_v2",
+  "currentCatalog": {
+    "relations": 220,
+    "columns": 2583,
+    "constraints": 1384,
+    "indexes": 590,
+    "enums": 4,
+    "sequences": 1,
+    "policies": 0
+  },
+  "semanticDifferences": 0,
+  "failedStatements": 0,
+  "historicalPrefixes": 25,
+  "allOriginalSnapshotsPreserved": true,
+  "snapshotReconstructionCount": 0,
+  "unsupportedInventoriedNotBehaviorCertified": {
+    "deferredConstraints": 58,
+    "routines": 127,
+    "triggers": 173
+  },
+  "actualGuardedCli": {
+    "freshAndRerun": true,
+    "populated24To25AndRerun": true,
+    "oldTablesCompared": 219,
+    "oldLedgerRowsPreserved": 24
+  },
+  "generation": "Actual pnpm --filter @repo/web db:generate: no schema changes",
+  "currentCatalogReport": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/parity-registered25-final/parity-catalog-report.json",
+    "sha256": "bca8e7abc067fca4a8ea7e22435bcf8dbc6676a1d27e980e93d6e8dc6926ac9c"
+  },
+  "qualification": [
+    "Native PostgreSQL17.12/vector0.8.7/pgcrypto1.3 on allocation-verified owned local databases; no production migration",
+    "Genuine V1 populated upgrade1, actual25 original17 and TikTok workflow16 have separate durable receipts",
+    "First current-catalog attempt omitted DATABASE_URL for configuration validation; corrected to owned25 URL without source changes",
+    "First generation record was passed the raw incremental history summary, which lacks the guard-required aggregate status. Raw native reports were preserved and all25 reports/hashes/unchanged snapshots plus cleanup were verified into a separate derived aggregate envelope; guard unchanged",
+    "Whole lint/typecheck passed; initial whole test suite has48 portable fixture failures and1 unhandled error under investigation; not full integration acceptance",
+    "Real browser/live/provider/whole112 acceptance remains separate"
+  ]
+}
