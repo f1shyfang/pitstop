@@ -51,7 +51,7 @@ export const tiktokPublicationOutcomeSchema = z.discriminatedUnion("kind", [
     .superRefine((v, ctx) => {
       if (
         v.providerReceipt.status !== "PUBLISH_COMPLETE" ||
-        v.providerReceipt.publicIds.length!==1 ||
+        v.providerReceipt.publicIds.length !== 1 ||
         v.providerReceipt.publicIds[0] !== v.remoteId
       )
         ctx.addIssue({

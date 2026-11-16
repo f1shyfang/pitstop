@@ -96,6 +96,12 @@ export type SchedulingDependencies = {
       snapshot: PlacementSnapshot;
     },
   ): Promise<void>;
+  inspectUnusedPostJob?(
+    tx: AppTx,
+    workspaceId: string,
+    job: typeof publishingJobs.$inferSelect,
+    historical: boolean,
+  ): Promise<boolean>;
   releaseUnusedPost?(
     tx: AppTx,
     current: WorkspaceContext,
@@ -320,7 +326,12 @@ async function inspectPlacementJobs(
   tx: AppTx,
   placement: PlacementRow,
   currentSnapshot: PlacementSnapshotRow,
-): Promise<{ current: PlacementJob | null; historical: PlacementJob[] }> {
+  inspectUnusedPostJob?: SchedulingDependencies["inspectUnusedPostJob"],
+): Promise<{
+  current: PlacementJob | null;
+  historical: PlacementJob[];
+  currentReadOnly: boolean;
+}> {
   const workspaceId = placement.workspaceId;
   await assertNoExecutionEvidence(tx, workspaceId, placement.id);
   const jobs = await tx
@@ -359,9 +370,17 @@ async function inspectPlacementJobs(
     approvals.map((approval) => [approval.revision, approval]),
   );
   let current: PlacementJob | null = null;
+  let currentReadOnly = false;
   const historical: PlacementJob[] = [];
   for (const job of jobs) {
     const revision = job.placementRevision;
+    const readOnly =
+      (await inspectUnusedPostJob?.(
+        tx,
+        workspaceId,
+        job,
+        revision !== placement.currentRevision,
+      )) ?? false;
     if (
       revision === placement.currentRevision &&
       placement.state === "scheduled"
@@ -369,11 +388,12 @@ async function inspectPlacementJobs(
       if (
         current ||
         job.jobKind !== "publish" ||
-        job.status !== "ready" ||
-        job.attempts !== 0 ||
-        job.fence !== 0 ||
-        job.leaseUntil !== null ||
-        job.effectStartedAt !== null ||
+        (!readOnly &&
+          (job.status !== "ready" ||
+            job.attempts !== 0 ||
+            job.fence !== 0 ||
+            job.leaseUntil !== null ||
+            job.effectStartedAt !== null)) ||
         !placement.approvedDigest ||
         job.snapshotDigest !== placement.approvedDigest ||
         currentSnapshot.snapshotDigest !== placement.approvedDigest ||
@@ -387,18 +407,20 @@ async function inspectPlacementJobs(
           "Publishing has started or its delivery state is ambiguous.",
         );
       current = job;
+      currentReadOnly = readOnly;
       continue;
     }
     if (
       revision === null ||
       revision >= placement.currentRevision ||
       job.jobKind !== "publish" ||
-      job.status !== "complete" ||
-      job.reason !== "rescheduled_before_claim" ||
-      job.attempts !== 0 ||
-      job.fence !== 0 ||
-      job.leaseUntil !== null ||
-      job.effectStartedAt !== null
+      (!readOnly &&
+        (job.status !== "complete" ||
+          job.reason !== "rescheduled_before_claim" ||
+          job.attempts !== 0 ||
+          job.fence !== 0 ||
+          job.leaseUntil !== null ||
+          job.effectStartedAt !== null))
     )
       throw new PublishingError(
         "CONFLICT",
@@ -434,7 +456,7 @@ async function inspectPlacementJobs(
       "CONFLICT",
       "The pending review has ambiguous delivery history.",
     );
-  return { current, historical };
+  return { current, historical, currentReadOnly };
 }
 
 async function validateCurrentDependencies(
@@ -726,7 +748,12 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
           "CONFLICT",
           "The current placement snapshot changed after review.",
         );
-      const history = await inspectPlacementJobs(tx, placement, stored);
+      const history = await inspectPlacementJobs(
+        tx,
+        placement,
+        stored,
+        dependencies.inspectUnusedPostJob,
+      );
       const approvedDigest = placement.approvedDigest;
       if (placement.state === "draft" && history.historical.length === 0)
         throw new PublishingError(
@@ -824,7 +851,12 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
           );
         const [retired] = await tx
           .update(publishingJobs)
-          .set({ status: "complete", reason: "rescheduled_before_claim" })
+          .set({
+            status: "complete",
+            reason: history.currentReadOnly
+              ? "rescheduled_before_content"
+              : "rescheduled_before_claim",
+          })
           .where(
             and(
               eq(publishingJobs.workspaceId, context.workspaceId),
@@ -832,11 +864,13 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
               eq(publishingJobs.placementId, placement.id),
               eq(publishingJobs.placementRevision, placement.currentRevision),
               eq(publishingJobs.snapshotDigest, approvedDigest),
-              eq(publishingJobs.status, "ready"),
-              eq(publishingJobs.attempts, 0),
-              eq(publishingJobs.fence, 0),
+              eq(publishingJobs.status, job.status),
+              eq(publishingJobs.attempts, job.attempts),
+              eq(publishingJobs.fence, job.fence),
               sql`${publishingJobs.leaseUntil} IS NULL`,
-              sql`${publishingJobs.effectStartedAt} IS NULL`,
+              job.effectStartedAt === null
+                ? sql`${publishingJobs.effectStartedAt} IS NULL`
+                : sql`${publishingJobs.effectStartedAt} IS NOT NULL`,
             ),
           )
           .returning({ id: publishingJobs.id });
@@ -1022,7 +1056,12 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
             "CONFLICT",
             "Automated placements cannot use manual reschedule review.",
           );
-        const history = await inspectPlacementJobs(tx, placement, stored);
+        const history = await inspectPlacementJobs(
+          tx,
+          placement,
+          stored,
+          dependencies.inspectUnusedPostJob,
+        );
         if (history.historical.length === 0)
           throw new PublishingError(
             "CONFLICT",
@@ -1175,6 +1214,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         input,
         dependencies.creative.release,
         dependencies.releaseUnusedPost,
+        dependencies.inspectUnusedPostJob,
       ),
   };
 }
@@ -1185,6 +1225,7 @@ export async function cancelSchedulingPlacement(
   input: PlacementCancelRequest,
   release: CreativePort["release"],
   releaseUnusedPost?: SchedulingDependencies["releaseUnusedPost"],
+  inspectUnusedPostJob?: SchedulingDependencies["inspectUnusedPostJob"],
 ): Promise<PlacementCancelResult> {
   ensurePublishingAuditActionsRegistered();
   const digest = intentDigest("cancel", context.actor.userId, input);
@@ -1262,7 +1303,12 @@ export async function cancelSchedulingPlacement(
       "CONFLICT",
       "The pending review is not a cancellable manual reschedule.",
     );
-  const history = await inspectPlacementJobs(tx, placement, stored);
+  const history = await inspectPlacementJobs(
+    tx,
+    placement,
+    stored,
+    inspectUnusedPostJob,
+  );
   if (revisedDraft && history.historical.length === 0)
     throw new PublishingError(
       "CONFLICT",
@@ -1312,11 +1358,13 @@ export async function cancelSchedulingPlacement(
           eq(publishingJobs.placementId, placement.id),
           eq(publishingJobs.placementRevision, input.expectedRevision),
           eq(publishingJobs.snapshotDigest, approvedDigest),
-          eq(publishingJobs.status, "ready"),
-          eq(publishingJobs.attempts, 0),
-          eq(publishingJobs.fence, 0),
+          eq(publishingJobs.status, job.status),
+          eq(publishingJobs.attempts, job.attempts),
+          eq(publishingJobs.fence, job.fence),
           sql`${publishingJobs.leaseUntil} IS NULL`,
-          sql`${publishingJobs.effectStartedAt} IS NULL`,
+          job.effectStartedAt === null
+            ? sql`${publishingJobs.effectStartedAt} IS NULL`
+            : sql`${publishingJobs.effectStartedAt} IS NOT NULL`,
         ),
       )
       .returning({ id: publishingJobs.id });

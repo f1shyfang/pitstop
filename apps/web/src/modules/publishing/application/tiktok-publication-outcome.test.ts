@@ -34,11 +34,32 @@ describe("closed TikTok PULL outcome/effect matrix", () => {
           .success,
       ).toBe(false);
   });
-  it("retains every actual anomalous public ID without settling it as one post",()=>{
-    const providerReceipt={...status,publicIds:["9007199254740993","9007199254740995"]};
-    expect(tiktokPublicationOutcomeSchema.parse({kind:"unknown",reason:"public_cardinality_unavailable",providerReceipt})).toMatchObject({providerReceipt});
-    expect(tiktokPublicationOutcomeSchema.safeParse({kind:"public",remoteId:providerReceipt.publicIds[0],evidenceHash:"a".repeat(64),providerReceipt}).success).toBe(false);
-    expect(tiktokPublicationOutcomeSchema.safeParse({kind:"unknown",reason:"public_cardinality_unavailable"}).success).toBe(false);
+  it("retains every actual anomalous public ID without settling it as one post", () => {
+    const providerReceipt = {
+      ...status,
+      publicIds: ["9007199254740993", "9007199254740995"],
+    };
+    expect(
+      tiktokPublicationOutcomeSchema.parse({
+        kind: "unknown",
+        reason: "public_cardinality_unavailable",
+        providerReceipt,
+      }),
+    ).toMatchObject({ providerReceipt });
+    expect(
+      tiktokPublicationOutcomeSchema.safeParse({
+        kind: "public",
+        remoteId: providerReceipt.publicIds[0],
+        evidenceHash: "a".repeat(64),
+        providerReceipt,
+      }).success,
+    ).toBe(false);
+    expect(
+      tiktokPublicationOutcomeSchema.safeParse({
+        kind: "unknown",
+        reason: "public_cardinality_unavailable",
+      }).success,
+    ).toBe(false);
   });
   it("does not treat pull initialization or download processing as public", () => {
     const session = tiktokPublicationOutcomeSchema.parse({

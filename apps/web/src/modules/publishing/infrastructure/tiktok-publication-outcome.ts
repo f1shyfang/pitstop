@@ -157,7 +157,10 @@ export async function writeTikTokPostOutcomeInTransaction(
     sql`UPDATE publishing_pilot_post_operations SET version=version+1,state=${state},final_outcome_id=${terminal ? id : null}::uuid,remote_id=${result.kind === "public" ? result.remoteId : current.remote_id},provider_operation_id=${result.kind === "session" ? result.providerReceipt.publishId : (current as PostOperation & { provider_operation_id: string | null }).provider_operation_id},sealed_session=${result.kind === "session" ? Buffer.from(result.sealedSession) : current.sealed_session},session_key_id=${result.kind === "session" ? result.sessionKeyId : current.session_key_id},updated_at=clock_timestamp() WHERE workspace_id=${operation.workspace_id}::uuid AND id=${operation.id}::uuid AND version=${operation.version}::bigint RETURNING id`,
   );
   if (changed.length !== 1) throw new Error("tiktok_outcome_cas_lost");
-  if (!["cancelled", "unsent", "nonsubmitted"].includes(result.kind)) {
+  if (
+    phase?.kind !== "creator_check" &&
+    !["cancelled", "unsent", "nonsubmitted"].includes(result.kind)
+  ) {
     const anomaly =
       result.kind === "unknown" &&
       result.reason === "public_cardinality_unavailable";
@@ -178,7 +181,8 @@ export async function writeTikTokPostOutcomeInTransaction(
       externalId:
         result.kind === "public"
           ? result.remoteId
-          : result.kind === "unknown" && result.reason === "public_cardinality_unavailable"
+          : result.kind === "unknown" &&
+              result.reason === "public_cardinality_unavailable"
             ? (result.providerReceipt?.publicIds[0] ?? null)
             : null,
       providerObservedAt: null,

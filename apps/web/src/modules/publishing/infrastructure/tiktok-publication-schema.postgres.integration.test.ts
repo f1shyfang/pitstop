@@ -10,7 +10,7 @@ native(
   () => {
     it("applies the full additive draft after the actual registered prefix", async () => {
       if (!url || !draft) throw new Error("explicit_owned_draft_required");
-      const h = await openResearchFixture(url);
+      const h = await openResearchFixture(url, 22);
       try {
         const statements = readFileSync(draft, "utf8")
           .split("--> statement-breakpoint")

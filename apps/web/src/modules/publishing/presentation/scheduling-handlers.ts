@@ -97,6 +97,7 @@ export async function placementRescheduleReviewHandler(request: Request) {
           requestKey: z.string().uuid(),
           placementId: z.string().uuid(),
           expectedRevision: z.number().int().positive(),
+          tiktokDirectConsent: tiktokDirectConsentSchema.optional(),
           duplicateRiskAcknowledgement:
             duplicateRiskAcknowledgementSchema.optional(),
           localDateTime: z.string().min(16).max(40),

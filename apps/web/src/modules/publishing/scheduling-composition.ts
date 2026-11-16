@@ -41,7 +41,10 @@ import {
   admitConfirmedPilotPost,
   hasPilotPostGrant,
 } from "./infrastructure/pilot-publication-admission";
-import { releaseUnusedPilotPost } from "./infrastructure/pilot-publication-cancellation";
+import {
+  inspectUnusedTikTokPostJob,
+  releaseUnusedPilotPost,
+} from "./infrastructure/pilot-publication-cancellation";
 import { PublishingRepository } from "./infrastructure/repository";
 import type {
   PlacementCancelRequest,
@@ -185,6 +188,7 @@ function service() {
       requireEntitlement,
       reserveConfirmedPost: admitConfirmedPilotPost,
       releaseUnusedPost: releaseUnusedPilotPost,
+      inspectUnusedPostJob: inspectUnusedTikTokPostJob,
       prepareReviewOptions: async (
         tx,
         current,
@@ -378,6 +382,7 @@ export async function cancelPlacement(
       input,
       releasePublishingDistributionRetention,
       releaseUnusedPilotPost,
+      inspectUnusedTikTokPostJob,
     ),
   );
 }

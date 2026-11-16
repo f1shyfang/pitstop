@@ -62,7 +62,8 @@ native(
       statusReads = 0,
       creatorReads = 0,
       contentCreates = 0,
-      pullBytes = 0;
+      pullBytes = 0,
+      initializeUnknown = false;
     const objects = new Map<
       string,
       { workspaceId: string; bytes: Buffer; sha: string }
@@ -70,7 +71,7 @@ native(
     beforeAll(async () => {
       if (!databaseUrl || !draft)
         throw new Error("explicit_owned_draft_required");
-      h = await openResearchFixture(databaseUrl);
+      h = await openResearchFixture(databaseUrl, 22);
       for (const statement of readFileSync(draft, "utf8")
         .split("--> statement-breakpoint")
         .map((value) => value.trim())
@@ -80,6 +81,7 @@ native(
       subject = `controlled-tiktok-${randomUUID()}`;
       for (const [key, value] of Object.entries({
         APP_ORIGIN: origin,
+        PUBLISHING_RESCHEDULE_ENABLED: "true",
         TIKTOK_CLIENT_KEY: "controlled-client",
         TIKTOK_CLIENT_SECRET: "controlled-secret",
         PUBLISHING_KEYRING_ACTIVE_ID: "tiktok.original-v1",
@@ -159,6 +161,8 @@ native(
               is_aigc: true,
             });
             contentCreates++;
+            if (initializeUnknown)
+              throw new Error("controlled_uncertain_after_fetch_started");
             const { GET } = await import(
               "@/app/api/creative/provider-media/route"
             );
@@ -282,8 +286,10 @@ native(
         await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='publishing.posts'`;
       return r;
     }
-    it("connects with actual basic grant, reviews without hold, then pulls exact media and captures only one public original", async () => {
-      const f = await owner();
+    async function schedule(
+      f: Awaited<ReturnType<typeof owner>>,
+      delayMs = 3000,
+    ) {
       const { POST: creator } = await import(
         "@/app/api/publishing/workspaces/[workspaceId]/accounts/[accountId]/tiktok-creator-review/route"
       );
@@ -334,7 +340,7 @@ native(
                 musicUsageConfirmed: true,
                 brandedContentTermsConfirmed: false,
               },
-              localDateTime: new Date(Date.now() + 3000)
+              localDateTime: new Date(Date.now() + delayMs)
                 .toISOString()
                 .slice(0, 19),
               timeZone: "UTC",
@@ -357,6 +363,12 @@ native(
         ),
       );
       expect(await usage(f.workspaceId)).toEqual({ used: "0", held: "1" });
+      return { reviewed, scheduled };
+    }
+    it("connects with actual basic grant, reviews without hold, then pulls exact media and captures only one public original", async () => {
+      creatorReads = statusReads = contentCreates = pullBytes = 0;
+      const f = await owner();
+      const { reviewed, scheduled } = await schedule(f);
       await new Promise((done) =>
         setTimeout(
           done,
@@ -368,31 +380,13 @@ native(
       );
       const run = createPilotPublicationRuntime(h.db),
         cap = serviceCapabilityForCli("publishing.jobs.run");
-      const errors: unknown[] = [];
-      const originalTransaction = h.db.transaction.bind(h.db);
-      h.db.transaction = (async (callback: any, ...args: any[]) => {
-        try {
-          return await (originalTransaction as any)(callback, ...args);
-        } catch (error) {
-          const e = error as {
-            message?: string;
-            cause?: { message?: string; code?: string };
-          };
-          errors.push({
-            message: e.message,
-            cause: e.cause?.message,
-            code: e.cause?.code,
-          });
-          throw error;
-        }
-      }) as typeof h.db.transaction;
       for (let i = 0; i < 4; i++) {
         await h.client`UPDATE publishing_jobs SET not_before=clock_timestamp() WHERE id=${scheduled.jobId} AND status='waiting'`;
         const result = await run(cap, { maxJobs: 1 });
         if (result.advanced !== 1) {
           const state =
             await h.client`SELECT o.state,o.version::text,j.status,j.reason,j.fence::text,(SELECT count(*) FROM publishing_pilot_post_phases WHERE operation_id=o.id)::text AS phases FROM publishing_pilot_post_operations o JOIN publishing_jobs j ON j.id=o.job_id WHERE o.workspace_id=${f.workspaceId}`;
-          throw new Error(JSON.stringify({ tick: i, result, state, errors }));
+          throw new Error(JSON.stringify({ tick: i, result, state }));
         }
         expect(await usage(f.workspaceId)).toEqual(
           i === 3 ? { used: "1", held: "0" } : { used: "0", held: "1" },
@@ -413,6 +407,150 @@ native(
       expect(await h.client`SELECT id FROM billing_subscriptions`).toHaveLength(
         0,
       );
+    }, 30000);
+    it("cancels before any creator dispatch with original unit released", async () => {
+      const f = await owner(),
+        { scheduled } = await schedule(f, 60000);
+      const { POST: cancel } = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route"
+      );
+      const response = await cancel(
+        request(
+          `/api/publishing/workspaces/${f.workspaceId}/placements/cancel`,
+          {
+            requestKey: randomUUID(),
+            placementId: scheduled.placementId,
+            expectedRevision: 1,
+          },
+        ),
+      );
+      expect(response.status).toBe(200);
+      expect(await usage(f.workspaceId)).toEqual({ used: "0", held: "0" });
+      const [outcome] =
+        await h.client`SELECT o.state,r.kind,r.reason FROM publishing_pilot_post_operations o JOIN publishing_pilot_post_outcomes r ON r.id=o.final_outcome_id WHERE o.workspace_id=${f.workspaceId}`;
+      expect(outcome).toMatchObject({
+        state: "cancelled",
+        kind: "cancelled",
+        reason: "cancelled_before_content",
+      });
+    }, 30000);
+    async function tick(jobId: string) {
+      await h.client`UPDATE publishing_jobs SET not_before=clock_timestamp() WHERE id=${jobId} AND status='waiting'`;
+      return createPilotPublicationRuntime(h.db)(
+        serviceCapabilityForCli("publishing.jobs.run"),
+        { maxJobs: 1 },
+      );
+    }
+    async function due(reviewed: { snapshot: { scheduledAt: string } }) {
+      await new Promise((done) =>
+        setTimeout(
+          done,
+          Math.max(
+            0,
+            Date.parse(reviewed.snapshot.scheduledAt) - Date.now() + 10,
+          ),
+        ),
+      );
+    }
+    async function cancel(
+      f: Awaited<ReturnType<typeof owner>>,
+      placementId: string,
+    ) {
+      const { POST } = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/placements/cancel/route"
+      );
+      return POST(
+        request(
+          `/api/publishing/workspaces/${f.workspaceId}/placements/cancel`,
+          { requestKey: randomUUID(), placementId, expectedRevision: 1 },
+        ),
+      );
+    }
+    it("cancels after acknowledged creator-only reads without any content create", async () => {
+      const initialCreates = contentCreates;
+      const f = await owner(),
+        { reviewed, scheduled } = await schedule(f, 3000);
+      await due(reviewed);
+      expect((await tick(scheduled.jobId)).advanced).toBe(1);
+      expect((await cancel(f, scheduled.placementId)).status).toBe(200);
+      expect(contentCreates).toBe(initialCreates);
+      expect(await usage(f.workspaceId)).toEqual({ used: "0", held: "0" });
+      const rows =
+        await h.client`SELECT p.kind,r.kind AS outcome FROM publishing_pilot_post_phases p JOIN publishing_pilot_post_outcomes r ON r.phase_id=p.id WHERE p.workspace_id=${f.workspaceId}`;
+      expect(rows).toEqual([{ kind: "creator_check", outcome: "creator" }]);
+    }, 30000);
+    it("releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter", async () => {
+      const f = await owner(),
+        { reviewed, scheduled } = await schedule(f, 3000);
+      await due(reviewed);
+      expect((await tick(scheduled.jobId)).advanced).toBe(1);
+      const { POST: reschedule } = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/placements/reschedule/review/route"
+      );
+      const next = await data(
+        await reschedule(
+          request(
+            `/api/publishing/workspaces/${f.workspaceId}/placements/reschedule/review`,
+            {
+              requestKey: randomUUID(),
+              placementId: scheduled.placementId,
+              expectedRevision: 1,
+              localDateTime: new Date(Date.now() + 60000)
+                .toISOString()
+                .slice(0, 19),
+              timeZone: "UTC",
+              tiktokDirectConsent: JSON.parse(
+                String(
+                  reviewed.snapshot.providerOptions._slowlane_tiktok_direct_v1,
+                ),
+              ).consent,
+            },
+          ),
+        ),
+      );
+      expect(next.revision).toBe(2);
+      expect(await usage(f.workspaceId)).toEqual({ used: "0", held: "0" });
+      const { POST: confirm } = await import(
+        "@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route"
+      );
+      await data(
+        await confirm(
+          request(
+            `/api/publishing/workspaces/${f.workspaceId}/placements/confirm`,
+            {
+              requestKey: randomUUID(),
+              placementId: next.placementId,
+              expectedRevision: 2,
+              reviewDigest: next.digest,
+            },
+          ),
+        ),
+      );
+      expect(await usage(f.workspaceId)).toEqual({ used: "0", held: "1" });
+      const operations =
+        await h.client`SELECT placement_revision,state FROM publishing_pilot_post_operations WHERE workspace_id=${f.workspaceId} ORDER BY placement_revision`;
+      expect(operations).toEqual([
+        { placement_revision: 1, state: "cancelled" },
+        { placement_revision: 2, state: "ready" },
+      ]);
+    }, 30000);
+    it("retains an unknown initialized original and refuses cancel without a second create", async () => {
+      const f = await owner(),
+        { reviewed, scheduled } = await schedule(f, 3000);
+      await due(reviewed);
+      await tick(scheduled.jobId);
+      const initialCreates = contentCreates;
+      initializeUnknown = true;
+      try {
+        await tick(scheduled.jobId);
+      } finally {
+        initializeUnknown = false;
+      }
+      expect(contentCreates).toBe(initialCreates + 1);
+      expect((await cancel(f, scheduled.placementId)).status).toBe(409);
+      await tick(scheduled.jobId);
+      expect(contentCreates).toBe(initialCreates + 1);
+      expect(await usage(f.workspaceId)).toEqual({ used: "0", held: "1" });
     }, 30000);
   },
 );
