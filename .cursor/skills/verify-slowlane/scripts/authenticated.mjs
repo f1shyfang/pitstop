@@ -348,6 +348,10 @@ try {
         APP_ORIGIN: state.url,
         DATABASE_URL: state.database,
         DATABASE_URL_UNPOOLED: state.database,
+        VERIFY_TOOLS_DIR: toolsDir,
+        VERIFY_PRODUCER_SESSION_TOKEN: await page.evaluate(() =>
+          window.Clerk.session.getToken({ skipCache: true }),
+        ),
       };
       const stdout = execFileSync(
         process.execPath,

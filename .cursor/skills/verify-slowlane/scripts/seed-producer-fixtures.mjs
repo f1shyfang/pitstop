@@ -5,6 +5,7 @@ import { chmod, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { produceReadyVideo } from "./produce-ready-video.mjs";
 
 const SCRIPT = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(SCRIPT), "../../../..");
@@ -273,69 +274,6 @@ function assertSyntheticRuntimeConfig(keyring, appOrigin) {
     );
 }
 
-async function makeSyntheticPrivateStorage(bytes, workspaceId, idempotencyKey) {
-  const { createS3PrivateMediaStorage } = await import(
-    pathToFileURL(
-      path.join(
-        ROOT,
-        "apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts",
-      ),
-    )
-  );
-  const { S3Client } = appRequire("@aws-sdk/client-s3");
-  const client = new S3Client({
-    region: "us-east-1",
-    endpoint: "https://slowlane-fixture.invalid",
-    forcePathStyle: true,
-    credentials: {
-      accessKeyId: "slowlane-fixture-access",
-      secretAccessKey: "slowlane-fixture-secret",
-    },
-  });
-  // The only allowed send is captured locally. The .invalid endpoint cannot be
-  // reached, so this proves the production PutObject contract without a request.
-  client.send = async (command) => {
-    if (
-      command?.constructor?.name !== "PutObjectCommand" ||
-      command.input?.Bucket !== "slowlane-verify-fixture" ||
-      command.input?.Body?.byteLength !== bytes.byteLength ||
-      command.input?.Metadata?.workspace !== workspaceId ||
-      command.input?.Metadata?.sha256 !==
-        createHash("sha256").update(bytes).digest("hex")
-    )
-      fail(
-        "Synthetic object-store boundary rejected an unexpected storage command.",
-      );
-    return { VersionId: "fixture-object-v1" };
-  };
-  const storage = createS3PrivateMediaStorage({
-    bucket: "slowlane-verify-fixture",
-    region: "us-east-1",
-    sessionSecret: "slowlane-fixture-session-secret-0123456789",
-    endpoint: "https://slowlane-fixture.invalid",
-    accessKeyId: "slowlane-fixture-access",
-    secretAccessKey: "slowlane-fixture-secret",
-    client,
-  });
-  const object = await storage.putImmutable({
-    workspaceId,
-    bytes,
-    contentType: "video/mp4",
-    idempotencyKey,
-  });
-  const signedRead = await storage.issueRead({
-    workspaceId,
-    objectKey: object.objectKey,
-    objectVersion: object.objectVersion,
-    ttlSeconds: 60,
-  });
-  if (new URL(signedRead).hostname !== "slowlane-fixture.invalid")
-    fail(
-      "Synthetic media read URL did not target the intercepted fixture host.",
-    );
-  return { ...object, storageHost: "slowlane-fixture.invalid" };
-}
-
 async function seedFixtures(run, workspaceId) {
   const { manifest, manifestPath, scratch, client } = run;
   const {
@@ -386,8 +324,6 @@ async function seedFixtures(run, workspaceId) {
   const creativeId = randomUUID();
   const variantId = randomUUID();
   const mediaId = randomUUID();
-  const quoteId = randomUUID();
-  const generationJobId = randomUUID();
   const annotationRevisionId = randomUUID();
   const assetVersion = 1;
   const title = `Synthetic producer output ${creativeId.slice(0, 8)}`;
@@ -399,12 +335,6 @@ async function seedFixtures(run, workspaceId) {
   );
   const bytes = await makeSyntheticMp4(mediaPath);
   const checksum = createHash("sha256").update(bytes).digest("hex");
-  const storedObject = await makeSyntheticPrivateStorage(
-    bytes,
-    workspaceId,
-    `creative:${generationJobId}:output:0`,
-  );
-  const { objectKey, objectVersion: storageVersion } = storedObject;
   const input = {
     creativeId,
     variantId,
@@ -415,39 +345,43 @@ async function seedFixtures(run, workspaceId) {
     output: { width: 320, height: 568, durationMs: 1200, mime: "video/mp4" },
   };
   const inputHash = hashCreativeInput(input);
-  const annotation = {
-    variantId,
-    variantVersion: 1,
-    variantInputHash: inputHash,
-    creativeId,
-    annotationRevisionId,
-  };
-  const jobSnapshot = {
-    ...annotation,
-    generationOption: "synthetic-producer-fixture",
-  };
-  const quoteSnapshot = {
-    ...annotation,
-    generationOption: "synthetic-producer-fixture",
-  };
-  const quoteHash = hashCreativeInput(quoteSnapshot);
-  const jobHash = hashCreativeInput(jobSnapshot);
-  const resultManifest = {
-    objects: [
-      {
-        assetId: mediaId,
-        objectKey,
-        objectVersion: storageVersion,
-        mime: "video/mp4",
-        byteSize: bytes.byteLength,
-        checksumSha256: checksum,
-        assetVersion,
-      },
-    ],
-  };
   const db = drizzle(client);
+  const sessionVerifier = await import("./producer-clerk-session.mjs");
+  const originalToken = process.env.VERIFY_PRODUCER_SESSION_TOKEN;
+  const originalOrigin = process.env.APP_ORIGIN;
+  const tokenParts = originalToken?.split(".");
+  if (tokenParts?.length !== 3 || !tokenParts[2])
+    fail("The browser did not supply a Clerk session JWT.");
+  const requireRejection = async () => {
+    let rejected = false;
+    try {
+      await sessionVerifier.auth();
+    } catch {
+      rejected = true;
+    }
+    if (!rejected) fail("Clerk accepted an invalid producer setup principal.");
+  };
+  try {
+    tokenParts[2] = `${tokenParts[2][0] === "A" ? "B" : "A"}${tokenParts[2].slice(1)}`;
+    process.env.VERIFY_PRODUCER_SESSION_TOKEN = tokenParts.join(".");
+    await requireRejection();
+    process.env.VERIFY_PRODUCER_SESSION_TOKEN = originalToken;
+    const wrongOrigin = new URL(originalOrigin);
+    wrongOrigin.port = wrongOrigin.port === "65534" ? "65533" : "65534";
+    process.env.APP_ORIGIN = wrongOrigin.origin;
+    await requireRejection();
+  } finally {
+    process.env.VERIFY_PRODUCER_SESSION_TOKEN = originalToken;
+    process.env.APP_ORIGIN = originalOrigin;
+  }
+  const { requireActor } = await import(
+    pathToFileURL(path.join(ROOT, "apps/web/src/lib/auth/actor.ts"))
+  );
+  const actor = await requireActor();
+  if (actor.userId !== actorId)
+    fail("The real browser session is not this workspace's owner.");
   const billingRuntime = createBillingConsumerRuntime({
-    identityServices: { actor: async () => ({ userId: actorId }) },
+    identityServices: { actor: async () => actor },
   });
   const vault = createDurableCredentialVault(keyring, {
     activeKeyId: process.env.PUBLISHING_KEYRING_ACTIVE_ID,
@@ -521,8 +455,29 @@ async function seedFixtures(run, workspaceId) {
     billingAccountId = account.id;
     const catalogVersion = `slowlane-fixture-${workspaceId}`;
     const catalogSnapshot = {
-      features: { publishing: true },
+      features: { publishing: true, creative_generation: true },
       caps: { social_connections: 5 },
+      generationActions: {
+        "creative.video": {
+          feature: "creative_generation",
+          units: "7",
+          inputSchema: {
+            type: "object",
+            properties: {
+              inputHash: { type: "string", minLength: 64, maxLength: 64 },
+              capabilityVersion: {
+                type: "string",
+                minLength: 1,
+                maxLength: 80,
+              },
+              operation: { type: "string", minLength: 1, maxLength: 80 },
+            },
+            required: ["inputHash", "capabilityVersion", "operation"],
+            additionalProperties: false,
+          },
+          outputPolicy: { mode: "fixed", outputCount: 1 },
+        },
+      },
     };
     await tx.execute(sql`
       insert into billing_workspace_links(account_id,workspace_id,ownership_version,state)
@@ -543,14 +498,13 @@ async function seedFixtures(run, workspaceId) {
     await tx.execute(sql`
       insert into creative_creatives(workspace_id,id,created_by,updated_by,title,format_key,mode_key,origin)
       values (${workspaceId}::uuid,${creativeId}::uuid,${actorId}::uuid,${actorId}::uuid,
-        ${title},'video','video',${JSON.stringify({ source: "synthetic_external_producer_fixture" })}::jsonb)
+        ${title},'ai','ai:video',${JSON.stringify({ source: "synthetic_external_producer_fixture" })}::jsonb)
     `);
     await tx.execute(sql`
       insert into creative_variants(workspace_id,id,creative_id,created_by,lifecycle,
-        draft_input,draft_input_hash,submitted_input,input_hash,result_manifest,version)
-      values (${workspaceId}::uuid,${variantId}::uuid,${creativeId}::uuid,${actorId}::uuid,'ready',
-        ${JSON.stringify(input)}::jsonb,${inputHash},${JSON.stringify(input)}::jsonb,
-        ${inputHash},${JSON.stringify(resultManifest)}::jsonb,${assetVersion})
+        draft_input,draft_input_hash,version)
+      values (${workspaceId}::uuid,${variantId}::uuid,${creativeId}::uuid,${actorId}::uuid,'draft',
+        ${JSON.stringify(input)}::jsonb,${inputHash},${assetVersion})
     `);
     await tx.execute(sql`
       insert into creative_annotation_revisions(workspace_id,id,variant_id,revision,caption,edited_by)
@@ -562,35 +516,8 @@ async function seedFixtures(run, workspaceId) {
       values (${workspaceId}::uuid,${variantId}::uuid,${annotationRevisionId}::uuid,1)
     `);
     await tx.execute(sql`
-      insert into creative_quotes(workspace_id,id,actor_id,operation,input_snapshot,input_hash,
-        billing_quote_id,price,capability_version,expires_at,approved_at)
-      values (${workspaceId}::uuid,${quoteId}::uuid,${actorId}::uuid,'video',
-        ${JSON.stringify(quoteSnapshot)}::jsonb,${quoteHash},
-        ${`synthetic:${quoteId}`},'{}'::jsonb,'synthetic-producer-fixture',
-        now()+interval '30 days',now())
-    `);
-    await tx.execute(sql`
-      insert into creative_jobs(workspace_id,id,actor_id,quote_id,operation,input_snapshot,input_hash,
-        idempotency_key,request_hash,provider_client_ref,execution_state,settlement_state,
-        result_manifest,output_quota_key,output_quota_bytes,output_quota_state,output_quota_reservation_id)
-      values (${workspaceId}::uuid,${generationJobId}::uuid,${actorId}::uuid,${quoteId}::uuid,'video',
-        ${JSON.stringify(jobSnapshot)}::jsonb,${jobHash},${`fixture:${generationJobId}`},
-        ${jobHash},${`synthetic-producer:${generationJobId}`},'output_verified','captured',
-        ${JSON.stringify(resultManifest)}::jsonb,${`synthetic:${generationJobId}`},
-        ${bytes.byteLength},'committed',${`synthetic-reservation:${generationJobId}`})
-    `);
-    await tx.execute(sql`
-      update creative_quotes set consumed_by_job_id=${generationJobId}::uuid
-       where workspace_id=${workspaceId}::uuid and id=${quoteId}::uuid
-    `);
-    await tx.execute(sql`
-      insert into creative_media(workspace_id,id,created_by,object_key,storage_version,source_job_id,
-        reservation_id,context,original_name,declared_bytes,byte_size,mime,checksum_sha256,
-        width,height,duration_ms,multipart_state,status,upload_state,quota_state,expires_at,version)
-      values (${workspaceId}::uuid,${mediaId}::uuid,${actorId}::uuid,${objectKey},${storageVersion},
-        ${generationJobId}::uuid,${`synthetic-reservation:${generationJobId}`},'generated_output',
-        ${`${title}.mp4`},${bytes.byteLength},${bytes.byteLength},'video/mp4',${checksum},
-        320,568,1200,'complete','ready','complete','committed',now()+interval '30 days',${assetVersion})
+      insert into billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked)
+      values (${billingAccountId},'synthetic_fixture',${`fixture:${billingAccountId}`},'isolated-fixture',100,100,0,0,0,0)
     `);
 
     const { listPlanningOrganicAccountsInTransaction } = await import(
@@ -600,7 +527,7 @@ async function seedFixtures(run, workspaceId) {
     );
     const connected = await listPlanningOrganicAccountsInTransaction(
       tx,
-      { userId: actorId },
+      actor,
       workspaceId,
     );
     if (
@@ -618,7 +545,7 @@ async function seedFixtures(run, workspaceId) {
 
     const entitlement = await billingRuntime.publishing.requireEntitlement(tx, {
       kind: "identity",
-      actor: { userId: actorId },
+      actor,
       workspaceId,
     });
     if (entitlement.decision !== "allowed" || BigInt(entitlement.cap) < 1n)
@@ -627,17 +554,56 @@ async function seedFixtures(run, workspaceId) {
       );
   });
 
+  const production = await produceReadyVideo({
+    root: ROOT,
+    database: db,
+    actor,
+    workspaceId,
+    creativeId,
+    variantId,
+    bytes,
+    filepath: mediaPath,
+  });
+  const { object } = production;
+  const generationJobId = production.jobId;
+  const readyMediaId = object.assetId;
+  const objectKey = object.objectKey;
+  const storageVersion = object.objectVersion;
+  const [persisted] = await client.unsafe(
+    `SELECT version,source_job_id,status,quota_state,checksum_sha256,byte_size::text
+    FROM creative_media WHERE workspace_id=$1::uuid AND id=$2::uuid`,
+    [workspaceId, readyMediaId],
+  );
+  if (
+    !persisted ||
+    persisted.source_job_id !== generationJobId ||
+    persisted.status !== "ready" ||
+    persisted.quota_state !== "committed" ||
+    persisted.checksum_sha256 !== checksum ||
+    Number(persisted.byte_size) !== bytes.byteLength
+  )
+    fail(
+      "The genuine producer did not persist its original allocated immutable output.",
+    );
+
   return {
     status: "seeded",
     createdAt: new Date().toISOString(),
     workspaceId,
     actorId,
+    sessionVerification: {
+      invalidSignatureRejected: true,
+      wrongAuthorizedPartyRejected: true,
+      realClerkBackendSessionVerified: true,
+      productionRequireActorMinted: true,
+      noSessionTokenRetained: true,
+    },
     accountId,
     credentialId,
     creativeId,
     variantId,
-    mediaId,
-    assetVersion,
+    mediaId: readyMediaId,
+    assetVersion: Number(persisted.version),
     storageVersion,
     title,
     filepath: mediaPath,
@@ -653,13 +619,15 @@ async function seedFixtures(run, workspaceId) {
       byteSize: bytes.byteLength,
       checksumSha256: checksum,
       version: storageVersion,
-      browserInterceptHost: storedObject.storageHost,
+      browserInterceptHost: "slowlane-fixture.invalid",
     },
+    production,
     producerBoundary: {
+      identity: production.identity,
       setupSteps: [
         "Created a disposable, correctly encrypted YouTube credential bound to this workspace, account subject, current fixture keyring, synthetic YouTube upload and read grants, and future expiry.",
-        "Seeded an approved, enabled, current synthetic paid Billing subscription and publishing catalog baseline consumed by production entitlement checks.",
-        "Seeded one coherent Creative output using the production creative input hash helper, a valid locally encoded MP4, immutable annotation head, approved quote, output_verified/captured job, and matching manifest, SHA-256, byte count, and storage version.",
+        "Seeded a disclosed synthetic paid Billing/catalog/100-credit-lot baseline for standalone external-producer setup; this does not prove free-pilot generation admission or production pricing.",
+        "Ran actual Creative quote/approve/runner, original credit settlement, real Pilot storage.bytes hold/capture and immutable output receipts with controlled Replicate/S3 transports and locally decoded MP4; no ready/output/job/allocation rows are fabricated.",
       ],
       unverified:
         "These are synthetic external producer outputs. No real YouTube OAuth, purchase, provider generation, or object-store upload occurred. The authenticated browser journey must create campaign/planning/review/approval and publishing placement/snapshot/review/job records through the UI.",
@@ -683,6 +651,21 @@ async function main() {
   if (!isUuid(workspaceId))
     fail("Workspace ID must be a UUID from the UI-created workspace.");
   const run = await attestRun(manifestPath);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const method =
+      init?.method ?? (input instanceof Request ? input.method : "GET");
+    if (
+      method !== "GET" ||
+      url.origin !== "https://api.clerk.com" ||
+      !/^\/v1\/(jwks|sessions\/[^/]+|users\/[^/]+)$/.test(url.pathname)
+    )
+      throw Error(
+        "Unexpected external request during controlled producer setup.",
+      );
+    return originalFetch(input, init);
+  };
   try {
     process.env.DATABASE_URL = run.manifest.database;
     process.env.DATABASE_URL_UNPOOLED = run.manifest.database;
@@ -698,7 +681,13 @@ async function main() {
     await chmod(evidencePath, 0o600);
     console.log(JSON.stringify({ ...evidence, evidencePath }));
   } finally {
+    const { closeDb } = await import(
+      pathToFileURL(path.join(ROOT, "apps/web/src/lib/db/index.ts"))
+    );
+    await closeDb();
     await run.client.end({ timeout: 5 });
+    globalThis.fetch = originalFetch;
+    delete process.env.VERIFY_PRODUCER_SESSION_TOKEN;
   }
 }
 
