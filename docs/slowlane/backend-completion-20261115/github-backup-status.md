@@ -1,8 +1,8 @@
 # Incremental GitHub backup
 
 The integration is preserved on `MichaelF/backend-acceptance-20261115` and
-[draft PR #119](https://github.com/f1shyfang/fastlane-proj/pull/119). The green
-registered 25 checkpoint is `e97b29ff`; bounded implementation and evidence
+[draft PR #119](https://github.com/f1shyfang/fastlane-proj/pull/119). The latest green
+registered25 runtime checkpoint is `1fc865eb`; bounded implementation and evidence
 backups continue. No merge or deployment is authorized by this record.
 
 The local chain has 25 registered entries and 220 tables. Actual guarded CLI
@@ -12,18 +12,22 @@ and guarded no-op generation pass. Actual registered 25 TikTok workflows pass
 YouTube original survives 24→25 and captures once. Exact proof and limits are in
 [publishing25-schema-unit.md](publishing25-schema-unit.md).
 
-At checkpoint `e97b29ff`, repository lint, typecheck, tests and build pass: 2,505 web and 88
-package tests passed, with 682 explicitly gated tests skipped and seven todo.
+At checkpoint `1fc865eb`, repository lint, typecheck, tests and build pass:2,592web
+and88package tests passed, with687explicitly gated tests skipped and seventodo.
+All1,502 recorded source inputs match that committed source. See
+`verification/instagram-credential-whole-quality/result.json`.
 The first 48 portable fixture failures and unhandled rejection were closed by
 independently reviewed test-only repairs. The real Clerk/browser checkpoint
 passes six focused journeys and eleven HTTP authentication observations, with
 790 runtime inputs unchanged and all owned fixtures cleaned up. See
 [registered25-quality.md](registered25-quality.md).
 
-Hosted CI at `e97b29ff` was prevented from starting by GitHub account payment/
+Hosted CI at `1fc865eb` was prevented from starting by GitHub account payment/
 spending-limit checks. This affects the CI, native PostgreSQL and worker-image
 jobs. The source was not executed by those jobs; no account settings changed.
-Exact run/job identities are in `verification/github119-hosted-ci.json`.
+Exact current run/job identities and annotations are in
+`verification/instagram-credential-whole-quality/hosted-ci.json`; the earlier
+checkpoint remains in `verification/github119-hosted-ci.json`.
 
 This remains partial acceptance of the 112-obligation inventory. Inbox is gated
 under the user's decision. Instagram remains included unfinished work. The conditional provider reader
