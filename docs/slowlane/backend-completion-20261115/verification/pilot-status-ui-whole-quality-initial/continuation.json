@@ -1,0 +1,20 @@
+{
+  "sourceHead": "ff6e450732c6ff2ebf3fba64d7bd2a6f688b1ec9",
+  "checks": {
+    "test-two-workers": {
+      "command": [
+        "pnpm",
+        "--recursive",
+        "--if-present",
+        "test",
+        "--maxWorkers=2"
+      ],
+      "exitCode": 1,
+      "seconds": 381.67
+    }
+  },
+  "sourceCount": 1504,
+  "priorFailedRun": "run.json",
+  "timeoutsChanged": false,
+  "sourceInputsUnchanged": true
+}
