@@ -1,34 +1,11 @@
 "use client";
 
-import { z } from "zod";
+import { tiktokPublicEvidencePageSchema } from "../application/publication-evidence-view";
 
-/** Display facts from the original operation's immutable evidence. The pending
- * server projection must derive these facts; a client flag grants no authority. */
-export const tiktokPublicEvidencePageSchema = z
-  .strictObject({
-    protocol: z.literal("tiktok_public_evidence_view_v1"),
-    operationId: z.uuid(),
-    version: z.string().regex(/^[1-9][0-9]{0,15}$/u),
-    publicIds: z.array(z.string().regex(/^[0-9]{1,20}$/u)).max(100),
-    cardinalityAttention: z.boolean(),
-    reservationState: z.enum(["held", "captured", "released"]),
-    hasMore: z.boolean(),
-  })
-  .superRefine((page, context) => {
-    if (new Set(page.publicIds).size !== page.publicIds.length)
-      context.addIssue({ code: "custom", message: "Duplicate public IDs." });
-    if (!page.cardinalityAttention && page.publicIds.length > 1)
-      context.addIssue({
-        code: "custom",
-        message: "Multiple direct public IDs require actual attention facts.",
-      });
-  });
-export type TikTokPublicEvidencePage = z.infer<
-  typeof tiktokPublicEvidencePageSchema
->;
+export { tiktokPublicEvidencePageSchema } from "../application/publication-evidence-view";
 
-/** Unmounted successor component. The authenticated, generation-scoped delivery
- * parent will own pagination and clear pages on actor/workspace/version change.
+/** The authenticated, generation-scoped delivery parent owns pagination and
+ * clears pages on actor/workspace/version change.
  * This component has no network, media capability, publishing or quota action. */
 export function TikTokPublicEvidence({
   page,

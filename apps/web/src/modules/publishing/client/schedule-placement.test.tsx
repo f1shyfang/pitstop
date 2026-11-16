@@ -143,6 +143,39 @@ describe("SchedulePlacement", () => {
   });
   afterEach(cleanup);
 
+  it("keeps TikTok Inbox visibly disabled with its accounting-rule reason", async () => {
+    apiState.request.mockResolvedValue({
+      ...options,
+      accounts: [
+        {
+          ...options.accounts[0],
+          provider: "tiktok",
+          capabilities: [
+            { mode: "tiktok_direct", available: true, reason: "ready" },
+            { mode: "tiktok_inbox", available: true, reason: "ready" },
+          ],
+        },
+      ],
+    });
+    render(
+      <SchedulePlacement
+        creativeVersionId="variant-a"
+        caption="Approved caption"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Schedule post" }));
+    await screen.findByLabelText("Ready video");
+    fireEvent.change(screen.getByLabelText("Publishing account"), {
+      target: { value: options.accounts[0]?.id },
+    });
+    expect(
+      (screen.getByLabelText("Publishing mode") as HTMLSelectElement).value,
+    ).toBe("");
+    const option = screen.getByRole("option", {
+      name: "TikTok · Inbox — accounting rule pending",
+    }) as HTMLOptionElement;
+    expect(option.disabled).toBe(true);
+  });
   it("requires a fresh explicit acknowledgement of actual server risk and binds it only to review", async () => {
     const digest = "a".repeat(64),
       changedDigest = "b".repeat(64);

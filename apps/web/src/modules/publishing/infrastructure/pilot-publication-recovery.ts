@@ -7,6 +7,7 @@ import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
 import { canonicalJson } from "@/modules/billing/domain/pilot-policy";
 import { loadPostOperation } from "./pilot-publication-repository";
+import { projectPublicationEvidence } from "./publication-evidence-read";
 
 registerAuditActions("publishing", {
   "post.rechecked": { targetType: "publication_operation", metadata: {} },
@@ -22,12 +23,18 @@ export async function publicationDelivery(
     async (tx, current) => {
       const [row] =
         await tx.execute(sql`SELECT o.id,o.protocol,o.version::text,o.state,p.state AS publication_state,o.initiator_user_id,o.observer_user_id,o.remote_id,j.reason,j.status,o.final_outcome_id,r.state AS reservation_state,
+   (o.protocol='pilot_publishing_post_v1' AND o.state='ready' AND o.sealed_session IS NOT NULL AND o.remote_id IS NULL AND o.final_outcome_id IS NULL AND j.status='attention' AND j.reason='read_only_recheck_complete' AND j.execution_deadline>clock_timestamp() AND EXISTS(SELECT 1 FROM publishing_pilot_post_phases phase JOIN publishing_pilot_post_outcomes outcome ON outcome.workspace_id=phase.workspace_id AND outcome.phase_id=phase.id AND outcome.operation_id=o.id JOIN billing_pilot_grants grant_row ON grant_row.id=o.grant_id JOIN publishing_accounts account ON account.workspace_id=o.workspace_id AND account.id=o.account_id WHERE phase.workspace_id=o.workspace_id AND phase.id=o.current_phase_id AND phase.kind='probe' AND outcome.kind='progress' AND grant_row.state='active' AND account.status='connected' AND account.revision=o.account_revision AND account.credential_id=o.credential_id AND account.provider_subject=o.provider_subject)) AS resume_available,
    (o.sealed_session IS NOT NULL OR o.remote_id IS NOT NULL OR EXISTS(SELECT 1 FROM publishing_evidence_inbox e JOIN publishing_pilot_post_phases phase ON phase.workspace_id=e.workspace_id AND phase.operation_id=o.id AND phase.id::text=e.redacted_evidence->>'phaseId' AND phase.job_fence=e.fence WHERE e.workspace_id=o.workspace_id AND e.job_id=o.job_id AND e.redacted_evidence->>'operationId'=o.id::text AND e.redacted_evidence->>'protocol'=(CASE o.protocol WHEN 'pilot_publishing_post_v1' THEN 'pilot_publication_late_v1' WHEN 'pilot_publishing_post_v2' THEN 'pilot_publication_late_v2' END))) AS lookup_available
    FROM publishing_pilot_post_operations o JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id JOIN publishing_placements p ON p.workspace_id=o.workspace_id AND p.id=o.placement_id JOIN billing_pilot_reservations r ON r.id=o.reservation_id
    WHERE o.workspace_id=${workspaceId}::uuid AND o.placement_id=${placementId}::uuid ORDER BY o.placement_revision DESC LIMIT 1`);
       if (!row)
         throw new IdentityError("NOT_FOUND", "Publication delivery not found.");
+      const publicEvidence =
+        row.protocol === "pilot_publishing_post_v2"
+          ? await projectPublicationEvidence(tx, workspaceId, placementId)
+          : null;
       return {
+        publicEvidence,
         operationId: String(row.id),
         version: String(row.version),
         state: String(row.publication_state),
@@ -37,8 +44,7 @@ export async function publicationDelivery(
         externalId: row.state === "published" ? row.remote_id : null,
         reason: row.reason,
         canResume:
-          row.protocol === "pilot_publishing_post_v1" &&
-          row.reason === "read_only_recheck_complete" &&
+          row.resume_available === true &&
           row.observer_user_id === null &&
           row.initiator_user_id === current.actor.userId &&
           !row.final_outcome_id,

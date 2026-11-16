@@ -34,6 +34,7 @@ import {
   expirePlacementReviews,
   type SchedulingAccount,
   type SchedulingCampaign,
+  validateCurrentDependencies,
 } from "./application/scheduling";
 import { listPlanningOrganicAccountsInTransaction } from "./composition";
 import { PublishingError } from "./domain/errors";
@@ -384,5 +385,25 @@ export async function cancelPlacement(
       releaseUnusedPilotPost,
       inspectUnusedTikTokPostJob,
     ),
+  );
+}
+
+/** Read-only editor preflight with the actual Scheduling dependency bindings.
+ * Availability checks do not reserve or create any grant, unit or inventory. */
+export async function readPlacementEditorDependencies(
+  tx: AppTx,
+  context: WorkspaceContext,
+  snapshot: Parameters<typeof validateCurrentDependencies>[3],
+) {
+  return validateCurrentDependencies(
+    tx,
+    context,
+    {
+      creative,
+      accounts: accountsWithCapabilities,
+      campaign,
+      requireEntitlement,
+    },
+    snapshot,
   );
 }

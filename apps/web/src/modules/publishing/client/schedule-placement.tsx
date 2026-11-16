@@ -322,6 +322,7 @@ export function SchedulePlacement({
     form.chosenOffset,
   );
   const incomplete =
+    form.mode === "tiktok_inbox" ||
     !form.mediaId ||
     !selectedMedia ||
     !form.accountId ||
@@ -596,8 +597,17 @@ export function SchedulePlacement({
                       }
                     >
                       <option value="">Choose a mode</option>
+                      {selectedAccount?.provider === "tiktok" && (
+                        <option value="tiktok_inbox" disabled>
+                          TikTok · Inbox — accounting rule pending
+                        </option>
+                      )}
                       {modes
-                        .filter((mode) => eligibleModes.includes(mode))
+                        .filter(
+                          (mode) =>
+                            mode !== "tiktok_inbox" &&
+                            eligibleModes.includes(mode),
+                        )
                         .map((mode) => (
                           <option key={mode} value={mode}>
                             {labels[mode]}

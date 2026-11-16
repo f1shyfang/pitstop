@@ -247,7 +247,7 @@ function currentAccount(
   return account;
 }
 type SnapshotRow = typeof publishingPlacementSnapshots.$inferSelect;
-function toSnapshot(
+export function toSnapshot(
   row: SnapshotRow,
 ): PlacementSnapshot & { assetVersion: string } {
   if (
@@ -322,7 +322,7 @@ async function assertNoExecutionEvidence(
     );
 }
 
-async function inspectPlacementJobs(
+export async function inspectPlacementJobs(
   tx: AppTx,
   placement: PlacementRow,
   currentSnapshot: PlacementSnapshotRow,
@@ -459,7 +459,7 @@ async function inspectPlacementJobs(
   return { current, historical, currentReadOnly };
 }
 
-async function validateCurrentDependencies(
+export async function validateCurrentDependencies(
   tx: AppTx,
   context: WorkspaceContext,
   dependencies: SchedulingDependencies,
