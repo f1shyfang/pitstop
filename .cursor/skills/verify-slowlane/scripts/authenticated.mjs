@@ -782,6 +782,20 @@ try {
         .getByRole("button", { name: "Review schedule", exact: true })
         .click(),
     );
+    await expect(modal.getByRole("alert")).toHaveText(
+      "Choose whether this video is made for kids.",
+    );
+    await modal
+      .getByRole("combobox", { name: "Made for kids", exact: true })
+      .selectOption("no");
+    await modal
+      .getByRole("checkbox", { name: "Notify subscribers", exact: true })
+      .uncheck();
+    await action("Review explicit YouTube audience", () =>
+      modal
+        .getByRole("button", { name: "Review schedule", exact: true })
+        .click(),
+    );
     await expect(
       modal.getByRole("button", { name: "Approve and schedule", exact: true }),
     ).toBeVisible();
@@ -1037,7 +1051,7 @@ try {
         ? "synthetic external account/Billing/ready-video baseline; see producer-fixtures.json"
         : "omitted",
       storage: producer
-        ? "production S3 adapter with simulated PutObject response; browser fulfills only slowlane-fixture.invalid"
+        ? "production R2 SDK serialization and private object claims with controlled PUT/HEAD/GET; isolated server and browser serve only owned fixture bytes; direct R2 network blocked"
         : "omitted",
       publishing: "durable future job only; no worker or live social dispatch",
     },
