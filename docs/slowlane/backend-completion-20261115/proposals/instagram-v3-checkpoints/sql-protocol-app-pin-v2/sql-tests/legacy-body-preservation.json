@@ -1,0 +1,55 @@
+{
+  "v1": {
+    "mainFile": "pilot-publication.postgres.integration.test.ts",
+    "mainSha256": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989",
+    "newProbeSha256": "10b79afb70475e1e62285173a7a9fbb50e2b82f96db59152042fb2ac2f7cd6e4",
+    "originalCallbacks": 17,
+    "originalBodySha256": {
+      "applies the actual candidate protocol DDL": "ef4faffc6e8262d58ca81a9a88fcf4ddffc825a7953816050bbcb9fcdf9e2380",
+      "reviews without holds then publishes one exact original through real admission, storage, phases, public proof and settlement": "f1a40ca5a67101fc5909ba5e8d5583733e3c7c818ad38b83aa9d8a4ad1758f19",
+      "replays permanent confirmation before provider and storage configuration outages": "731fe21f9329ad2bbb550996ae9135860f849d4f2f5a1a6a77859e891028ab06",
+      "holds unknown initialization without another create, blind cancellation or unsafe recheck": "4ebdb17a9a81b885bd47464643e11e39345b1512f3bf1723d1aff50aa7ed6c42",
+      "binds explicit duplicate-risk consent to actual original facts and rechecks them before a new hold": "5e764ea9dc0d9aae091ee8c7837a5635cf98cdccb289d2dcfa06ab77dba056e3",
+      "rejects unsupported YouTube payloads before persisting a review or reserving quota": "761fa48c01d431b66d4c6221b511ca4114345dce2f37bbe265521d0929cc3b8a",
+      "keeps a private or nonfinal provider result held and exposes a lookup-only recheck": "5b30b195f603b9ad962f4e4ea9e5d5b433842ec1b31daa9dfff4f40d92bfd4b4",
+      "settles actual public evidence after original membership and grant revocation without current-source authority": "02e51a25746f4e2d81fc6dda8cb04674df9166b2a6ea0f458622b828838ab5d0",
+      "releases a genuinely never-claimed original after membership revocation with no provider call": "0726056b65d72be84d58a447418c182bef13efad72c8417c1f4faacfc8931c4e",
+      "recovers an actual late initialization acknowledgement under a fresh fence without creating again": "8b124a2e4482f63a613f0c855bd9320a55f3dcd1748660201ba0063912b5f981",
+      "reschedules a never-claimed placement under another genuine member's new review without duplicating the original unit": "ab0f3ee6c4f3508613562412f2519b6b154e7cba5436f319a7dba8ffdfda0603",
+      "rejects forged/wrong-purpose nonterminal writers and closed nullable outcomes without altering the original hold": "3a5e0f773c8897e33f28d5b8a675ea35c795e09b9920ffe32a34ad1e4bb8772e",
+      "does not dispatch while an original workspace lock exhausts the live DB budget": "4f014aef3da110a4a68b8e830dfc1ac939338655662a217eafb5ed2c8ab2ab6b",
+      "settles actual nonsubmission after a real committed claim acknowledgement arrives past its original deadline": "2db40904cfff634ee48e4a2711850c927386d33a81e0d41623b93e99cfeee0ab",
+      "propagates an in-flight caller abort to actual provider HTTP and preserves its unknown original hold": "0f297526e2c744f9fc588612884e5d5b5f4924799aee102621fb2b6ab7698e67",
+      "serializes the actual fiftieth and fifty-first confirms against one finite lifetime allowance": "b6e600439cb253aebed5f278a46270af6bdff8dffc49e050f0812b0abea3498c",
+      "executes the actual standalone CLI with original unsent terminal authority and zero provider requests": "25e6d7f28341d2418e640e24b0e67bfcc288a43bad74be3caacb715bd859e736"
+    },
+    "changedOriginalBodies": [],
+    "newAuthorCallbacks": 1
+  },
+  "v2": {
+    "mainFile": "tiktok-publication.postgres.integration.test.ts",
+    "mainSha256": "94396aa62004bbe37ec06f47f327786315eed7a18e53e0b5f6e0956532a83009",
+    "newProbeSha256": "848f65cf02d66eaabcf0030a8351b9f7a1df047d01e89a43d3e7a6448d870e42",
+    "originalCallbacks": 16,
+    "originalBodySha256": {
+      "connects with actual basic grant, reviews without hold, then pulls exact media and captures only one public original": "93e172c8085aafad7d170a138add2d8788cad116ea4ac9c5f50ead682d2bd2e7",
+      "cancels before any creator dispatch with original unit released": "09726cf9893a2b11c03eb6232ed4d95fef3ddacf597d4e782cee1ac4a9fca286",
+      "cancels after acknowledged creator-only reads without any content create": "364bbdbf6fe863961bfaac4faa15749f14ebd04a172ff3d124724d4cdc0bd6f7",
+      "releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter": "9edb0ec6ea4c3fc482836712acb81aac18da0673c3385d325c365ff4ea281bb0",
+      "retains an unknown initialized original and refuses cancel without a second create": "e980d710d88edb20e60fe6fffdb4898dd352f5dca346ce01a99908d75464675c",
+      "regression: multiple original public IDs preserve all IDs and hold without automatic initialize or capture": "58e33e5e084fdd24d554ae4631e744cb2bc70198f447ae89ef5a18a19e53daf0",
+      "regression: original private pull capability is origin-bound and current-grant-bound after initialize": "da5f89c61f7af34309b9e81194637784f908bbd856556427c4d670f2e2f8888a",
+      "regression: genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing": "62a05fc2d1809c778a8ae3afb0e72a02c5e3613275ea033b14feceaefa548ad0",
+      "regression: known multi-ID late receipt can traverse closed V2 recover matrix and remain held": "380db47791d5335a03a80326659094a5872cfe243eb9a3a1a9b4e2aadb0754a2",
+      "regression: creator review cannot mint a fresh receipt after original10s deadline through post-HTTP lock wait": "877afc565956c9a160a8093ef4270538c10cf1a606086193c532c828b3aaf645",
+      "mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations": "41e48307664c7cae33aacdeb3d4c9e9473a558890650d0303f16a936b63bbbc7",
+      "mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content": "34c08921e4d53fdf798e59617c4ef9837dc34eedd35825ff270741ac7c8a6e26",
+      "mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence": "ee73d272dd881fb454653346001b6ca394f3a77b3da7a952034b0fcaf735362a",
+      "cardinality: two genuine single-ID originals block new confirmation when their IDs differ": "0acbe6cfa2a70fc55b81c9317e48608ef441b2314fccdcd183c0aa25782734fd",
+      "cardinality: a repeated same public ID across winning and late originals preserves admission": "08f45502557ea8d1d0ac8bd61c62102b8940b967b31c07c6b726d09d15c28c45",
+      "cardinality: different single public IDs on separate original operations do not block another confirmation": "b1156eafc85b0a0485fac38d0fbc3dbc12fd985de52f6458eeb910345ea4fd4d"
+    },
+    "changedOriginalBodies": [],
+    "newAuthorCallbacks": 1
+  }
+}

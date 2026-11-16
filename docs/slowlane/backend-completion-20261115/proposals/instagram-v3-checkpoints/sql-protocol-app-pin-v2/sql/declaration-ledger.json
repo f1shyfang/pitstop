@@ -1,0 +1,844 @@
+{
+  "publishing_instagram_review_requests": {
+    "columns": {
+      "id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "workspace_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "request_key": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "protocol": {
+        "type": "text",
+        "nullable": false
+      },
+      "actor_user_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "actor_session_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "session_key_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "command_digest": {
+        "type": "text",
+        "nullable": false
+      },
+      "scheduling_intent_digest": {
+        "type": "text",
+        "nullable": false
+      },
+      "kind": {
+        "type": "text",
+        "nullable": false
+      },
+      "placement_id": {
+        "type": "uuid",
+        "nullable": true
+      },
+      "expected_placement_revision": {
+        "type": "integer",
+        "nullable": true
+      },
+      "account_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "account_revision": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "account_source_version": {
+        "type": "text",
+        "nullable": false
+      },
+      "credential_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "credential_revision": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "credential_fingerprint": {
+        "type": "text",
+        "nullable": false
+      },
+      "app_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "graph_version": {
+        "type": "text",
+        "nullable": false
+      },
+      "product": {
+        "type": "text",
+        "nullable": false
+      },
+      "facebook_user_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "page_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "professional_subject": {
+        "type": "text",
+        "nullable": false
+      },
+      "campaign_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "campaign_version": {
+        "type": "integer",
+        "nullable": false
+      },
+      "campaign_brief_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "material_digest": {
+        "type": "text",
+        "nullable": false
+      },
+      "approved_hashtag": {
+        "type": "text",
+        "nullable": false
+      },
+      "required_disclosures": {
+        "type": "text[]",
+        "nullable": false
+      },
+      "use_manifest_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "contract_revision": {
+        "type": "text",
+        "nullable": false
+      },
+      "started_at": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "deadline_at": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "max_gets": {
+        "type": "integer",
+        "nullable": false
+      },
+      "execution_state": {
+        "type": "text",
+        "nullable": false
+      },
+      "dispatch_generation": {
+        "type": "integer",
+        "nullable": false
+      },
+      "created_transaction_id": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "audit_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "request_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "operator_use_manifest": {
+        "type": "jsonb",
+        "nullable": false
+      },
+      "material_canonical": {
+        "type": "text",
+        "nullable": false
+      },
+      "media_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "media_version": {
+        "type": "integer",
+        "nullable": false
+      },
+      "media_object_version_digest": {
+        "type": "text",
+        "nullable": false
+      },
+      "media_checksum_sha256": {
+        "type": "text",
+        "nullable": false
+      },
+      "media_bytes": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "technical_receipt_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "technical_digest": {
+        "type": "text",
+        "nullable": false
+      },
+      "derived_approval_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "creative_version_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "source_revision": {
+        "type": "integer",
+        "nullable": false
+      }
+    },
+    "checks": [
+      "actor_session_hash ~ '^[a-f0-9]{64}$'",
+      "session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'",
+      "command_digest ~ '^[a-f0-9]{64}$'",
+      "scheduling_intent_digest ~ '^[a-f0-9]{64}$'",
+      "(expected_placement_revision IS NULL OR expected_placement_revision>0)",
+      "account_revision BETWEEN 1 AND 9000000000000000",
+      "account_source_version ~ '^[a-f0-9]{64}$'",
+      "octet_length(account_source_version) BETWEEN 1 AND 120",
+      "credential_revision BETWEEN 1 AND 9000000000000000",
+      "credential_fingerprint ~ '^[a-f0-9]{64}$'",
+      "app_id ~ '^[1-9][0-9]{0,63}$'",
+      "graph_version='v27.0'",
+      "product='instagram_facebook_login_page_linked'",
+      "facebook_user_id ~ '^[1-9][0-9]{0,63}$'",
+      "page_id ~ '^[1-9][0-9]{0,63}$'",
+      "professional_subject ~ '^[1-9][0-9]{0,63}$'",
+      "campaign_version>0",
+      "material_digest ~ '^[a-f0-9]{64}$'",
+      "approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$'",
+      "required_disclosures=ARRAY['synthetic_media']::text[]",
+      "use_manifest_hash ~ '^[a-f0-9]{64}$'",
+      "contract_revision ~ '^[a-f0-9]{64}$'",
+      "request_hash ~ '^[a-f0-9]{64}$'",
+      "media_version>0",
+      "media_object_version_digest ~ '^[a-f0-9]{64}$'",
+      "media_checksum_sha256 ~ '^[a-f0-9]{64}$'",
+      "media_bytes BETWEEN 1 AND 9000000000000000",
+      "technical_digest ~ '^[a-f0-9]{64}$'",
+      "source_revision>0",
+      "protocol='instagram_review_request_v1'",
+      "((kind='create' AND placement_id IS NULL AND expected_placement_revision IS NULL) OR (kind='reschedule' AND placement_id IS NOT NULL AND expected_placement_revision IS NOT NULL))",
+      "deadline_at>started_at AND deadline_at<=started_at+interval '10 seconds'",
+      "max_gets=7",
+      "dispatch_generation=1",
+      "execution_state IN ('prepared','complete','abandoned')",
+      "octet_length(operator_use_manifest::text)<=8192",
+      "octet_length(material_canonical) BETWEEN 2 AND 32768",
+      "material_digest=encode(digest(convert_to(material_canonical,'UTF8'),'sha256'),'hex')"
+    ]
+  },
+  "publishing_instagram_review_receipts": {
+    "columns": {
+      "id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "workspace_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "request_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "protocol": {
+        "type": "text",
+        "nullable": false
+      },
+      "actor_user_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "actor_session_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "session_key_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "account_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "account_revision": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "account_source_version": {
+        "type": "text",
+        "nullable": false
+      },
+      "credential_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "credential_revision": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "credential_fingerprint": {
+        "type": "text",
+        "nullable": false
+      },
+      "app_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "graph_version": {
+        "type": "text",
+        "nullable": false
+      },
+      "facebook_user_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "page_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "professional_subject": {
+        "type": "text",
+        "nullable": false
+      },
+      "page_tasks": {
+        "type": "text[]",
+        "nullable": false
+      },
+      "granted_scopes": {
+        "type": "text[]",
+        "nullable": false
+      },
+      "user_expires_at": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "campaign_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "campaign_version": {
+        "type": "integer",
+        "nullable": false
+      },
+      "campaign_brief_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "material_digest": {
+        "type": "text",
+        "nullable": false
+      },
+      "approved_hashtag": {
+        "type": "text",
+        "nullable": false
+      },
+      "hashtag_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "required_disclosures": {
+        "type": "text[]",
+        "nullable": false
+      },
+      "tag_attempt_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "resolution_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "access_probe_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "use_manifest_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "contract_revision": {
+        "type": "text",
+        "nullable": false
+      },
+      "observed_at": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "expires_at": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "audit_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "created_transaction_id": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "result_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "technical_receipt_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "technical_digest": {
+        "type": "text",
+        "nullable": false
+      },
+      "derived_approval_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "quota_usage": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "quota_total": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "quota_duration": {
+        "type": "integer",
+        "nullable": false
+      },
+      "quota_observed_at": {
+        "type": "timestamptz",
+        "nullable": false
+      }
+    },
+    "checks": [
+      "actor_session_hash ~ '^[a-f0-9]{64}$'",
+      "session_key_id ~ '^[A-Za-z0-9._-]{1,64}$'",
+      "account_revision BETWEEN 1 AND 9000000000000000",
+      "octet_length(account_source_version) BETWEEN 1 AND 120",
+      "credential_revision BETWEEN 1 AND 9000000000000000",
+      "credential_fingerprint ~ '^[a-f0-9]{64}$'",
+      "app_id ~ '^[1-9][0-9]{0,63}$'",
+      "graph_version='v27.0'",
+      "facebook_user_id ~ '^[1-9][0-9]{0,63}$'",
+      "page_id ~ '^[1-9][0-9]{0,63}$'",
+      "professional_subject ~ '^[1-9][0-9]{0,63}$'",
+      "campaign_version>0",
+      "material_digest ~ '^[a-f0-9]{64}$'",
+      "approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$'",
+      "hashtag_id ~ '^[1-9][0-9]{0,63}$'",
+      "required_disclosures=ARRAY['synthetic_media']::text[]",
+      "access_probe_hash ~ '^[a-f0-9]{64}$'",
+      "use_manifest_hash ~ '^[a-f0-9]{64}$'",
+      "contract_revision ~ '^[a-f0-9]{64}$'",
+      "result_hash ~ '^[a-f0-9]{64}$'",
+      "technical_digest ~ '^[a-f0-9]{64}$'",
+      "quota_total BETWEEN 1 AND 9000000000000000",
+      "protocol='instagram_reels_review_v1'",
+      "expires_at=observed_at+interval '5 minutes'",
+      "user_expires_at>observed_at",
+      "quota_usage BETWEEN 0 AND 9000000000000000",
+      "quota_usage<quota_total",
+      "quota_duration=86400",
+      "quota_observed_at<=observed_at",
+      "publishing_instagram_string_set(page_tasks,64,64) AND page_tasks && ARRAY['MANAGE','CREATE_CONTENT']::text[]",
+      "publishing_instagram_string_set(granted_scopes,64,256) AND granted_scopes @> ARRAY['instagram_basic','instagram_content_publish','pages_show_list','pages_read_engagement']::text[] AND granted_scopes && ARRAY['ads_read','ads_management']::text[]"
+    ]
+  },
+  "publishing_instagram_hashtag_buckets": {
+    "columns": {
+      "id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "product": {
+        "type": "text",
+        "nullable": false
+      },
+      "app_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "professional_subject": {
+        "type": "text",
+        "nullable": false
+      },
+      "created_at": {
+        "type": "timestamptz",
+        "nullable": false
+      }
+    },
+    "checks": [
+      "product='instagram_facebook_login_page_linked'",
+      "app_id ~ '^[1-9][0-9]{0,63}$'",
+      "professional_subject ~ '^[1-9][0-9]{0,63}$'"
+    ]
+  },
+  "publishing_instagram_hashtag_attempts": {
+    "columns": {
+      "id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "bucket_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "workspace_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "origin_kind": {
+        "type": "text",
+        "nullable": false
+      },
+      "review_request_id": {
+        "type": "uuid",
+        "nullable": true
+      },
+      "operation_id": {
+        "type": "uuid",
+        "nullable": true
+      },
+      "phase_id": {
+        "type": "uuid",
+        "nullable": true
+      },
+      "job_fence": {
+        "type": "bigint",
+        "nullable": true
+      },
+      "approved_hashtag": {
+        "type": "text",
+        "nullable": false
+      },
+      "unresolved_query_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "known_hashtag_id": {
+        "type": "text",
+        "nullable": true
+      },
+      "request_digest": {
+        "type": "text",
+        "nullable": false
+      },
+      "credential_fingerprint": {
+        "type": "text",
+        "nullable": false
+      },
+      "use_manifest_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "prepared_at": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "original_deadline_at": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "count_until": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "created_transaction_id": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "audit_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "intent_hash": {
+        "type": "text",
+        "nullable": false
+      }
+    },
+    "checks": [
+      "(job_fence IS NULL OR job_fence>0)",
+      "approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$'",
+      "unresolved_query_hash ~ '^[a-f0-9]{64}$'",
+      "(known_hashtag_id IS NULL OR known_hashtag_id ~ '^[1-9][0-9]{0,63}$')",
+      "request_digest ~ '^[a-f0-9]{64}$'",
+      "credential_fingerprint ~ '^[a-f0-9]{64}$'",
+      "use_manifest_hash ~ '^[a-f0-9]{64}$'",
+      "intent_hash ~ '^[a-f0-9]{64}$'",
+      "((origin_kind='review' AND review_request_id IS NOT NULL AND operation_id IS NULL AND phase_id IS NULL AND job_fence IS NULL) OR (origin_kind='phase' AND review_request_id IS NULL AND operation_id IS NOT NULL AND phase_id IS NOT NULL AND job_fence IS NOT NULL))",
+      "original_deadline_at>prepared_at AND original_deadline_at<=prepared_at+interval '25 seconds'",
+      "count_until=original_deadline_at+interval '168 hours'",
+      "unresolved_query_hash=encode(digest(convert_to(approved_hashtag,'UTF8'),'sha256'),'hex')"
+    ]
+  },
+  "publishing_instagram_hashtag_resolutions": {
+    "columns": {
+      "id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "workspace_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "attempt_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "protocol": {
+        "type": "text",
+        "nullable": false
+      },
+      "approved_hashtag": {
+        "type": "text",
+        "nullable": false
+      },
+      "hashtag_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "app_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "professional_subject": {
+        "type": "text",
+        "nullable": false
+      },
+      "graph_version": {
+        "type": "text",
+        "nullable": false
+      },
+      "observed_at": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "audit_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "created_transaction_id": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "result_hash": {
+        "type": "text",
+        "nullable": false
+      }
+    },
+    "checks": [
+      "approved_hashtag ~ '^#[A-Za-z0-9_]{1,100}$'",
+      "hashtag_id ~ '^[1-9][0-9]{0,63}$'",
+      "app_id ~ '^[1-9][0-9]{0,63}$'",
+      "professional_subject ~ '^[1-9][0-9]{0,63}$'",
+      "graph_version='v27.0'",
+      "result_hash ~ '^[a-f0-9]{64}$'",
+      "protocol='instagram_hashtag_resolution_v1'"
+    ]
+  },
+  "publishing_instagram_public_receipts": {
+    "columns": {
+      "id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "workspace_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "operation_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "phase_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "job_fence": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "protocol": {
+        "type": "text",
+        "nullable": false
+      },
+      "request_digest": {
+        "type": "text",
+        "nullable": false
+      },
+      "review_receipt_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "tag_attempt_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "hashtag_resolution_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "original_container_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "original_media_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "original_owner_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "app_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "graph_version": {
+        "type": "text",
+        "nullable": false
+      },
+      "hashtag_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "media_type": {
+        "type": "text",
+        "nullable": false
+      },
+      "media_product_type": {
+        "type": "text",
+        "nullable": false
+      },
+      "required_disclosures": {
+        "type": "text[]",
+        "nullable": false
+      },
+      "is_ai_generated": {
+        "type": "boolean",
+        "nullable": false
+      },
+      "source_edge": {
+        "type": "text",
+        "nullable": false
+      },
+      "matched_media_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "page_ordinal": {
+        "type": "integer",
+        "nullable": false
+      },
+      "identity_fact_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "original_public_fact_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "credential_fingerprint": {
+        "type": "text",
+        "nullable": false
+      },
+      "use_manifest_hash": {
+        "type": "text",
+        "nullable": false
+      },
+      "contract_revision": {
+        "type": "text",
+        "nullable": false
+      },
+      "observed_at": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "audit_id": {
+        "type": "uuid",
+        "nullable": false
+      },
+      "created_transaction_id": {
+        "type": "bigint",
+        "nullable": false
+      },
+      "result_hash": {
+        "type": "text",
+        "nullable": false
+      }
+    },
+    "checks": [
+      "job_fence>0",
+      "request_digest ~ '^[a-f0-9]{64}$'",
+      "original_container_id ~ '^[1-9][0-9]{0,63}$'",
+      "original_media_id ~ '^[1-9][0-9]{0,63}$'",
+      "original_owner_id ~ '^[1-9][0-9]{0,63}$'",
+      "app_id ~ '^[1-9][0-9]{0,63}$'",
+      "graph_version='v27.0'",
+      "hashtag_id ~ '^[1-9][0-9]{0,63}$'",
+      "required_disclosures=ARRAY['synthetic_media']::text[]",
+      "matched_media_id ~ '^[1-9][0-9]{0,63}$'",
+      "identity_fact_hash ~ '^[a-f0-9]{64}$'",
+      "original_public_fact_hash ~ '^[a-f0-9]{64}$'",
+      "credential_fingerprint ~ '^[a-f0-9]{64}$'",
+      "use_manifest_hash ~ '^[a-f0-9]{64}$'",
+      "contract_revision ~ '^[a-f0-9]{64}$'",
+      "result_hash ~ '^[a-f0-9]{64}$'",
+      "protocol='instagram_original_top_media_public_v1'",
+      "media_type='VIDEO'",
+      "media_product_type='REELS'",
+      "is_ai_generated IS TRUE",
+      "source_edge='ig_hashtag.top_media'",
+      "matched_media_id=original_media_id",
+      "page_ordinal BETWEEN 1 AND 3"
+    ]
+  },
+  "publishing_instagram_deployment_pins": {
+    "columns": {
+      "product": {
+        "type": "text",
+        "nullable": false
+      },
+      "app_id": {
+        "type": "text",
+        "nullable": false
+      },
+      "created_at": {
+        "type": "timestamptz",
+        "nullable": false
+      },
+      "created_transaction_id": {
+        "type": "bigint",
+        "nullable": false
+      }
+    },
+    "checks": [
+      "product='instagram_facebook_login_page_linked'",
+      "app_id ~ '^[1-9][0-9]{0,63}$'"
+    ]
+  }
+}

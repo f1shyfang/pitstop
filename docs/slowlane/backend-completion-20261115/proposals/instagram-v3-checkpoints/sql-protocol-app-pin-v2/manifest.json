@@ -1,0 +1,193 @@
+{
+  "status": "UNREGISTERED_WIP_WITH_KNOWN_OPEN_WINDOW_AND_ISOLATION_DEFECTS",
+  "files": {
+    "sql/07-public-original-receipt.sql": {
+      "sha256": "c7e2c71684644fdeb88d971ced5c83f071b38077795a2a312ead2d53b1c17a18",
+      "bytes": 8033
+    },
+    "sql/legacy-proof-audit.json": {
+      "sha256": "28a9050ccc40b2dbd7bd51630e195e28e50ed2f02a53a1028db3260a5de5c5d7",
+      "bytes": 2755
+    },
+    "sql/03-review-and-budget-guards.sql": {
+      "sha256": "f9c55bb26b32bccbf84b901caee4523d6c9bf4a57956db56e8f69af4e251905c",
+      "bytes": 22154
+    },
+    "sql/09-registered25-dispatch.sql": {
+      "sha256": "b5f0d541dbfcd8138daabfdde1617d29885f83c73a4857af20ab0856c518a566",
+      "bytes": 37029
+    },
+    "sql/declaration-ledger.json": {
+      "sha256": "f8d308cf42b6c7a3bd74456f54703513ff49166f07a0a703cc8b9a543b6cbe2c",
+      "bytes": 21583
+    },
+    "sql/05-legacy-outcome-hash.sql": {
+      "sha256": "41ee6893ff6a2925c6437d05e674af97b878f6c936aa29b829ff649fa03c8b33",
+      "bytes": 2014
+    },
+    "sql/02-existing-columns.sql": {
+      "sha256": "8f3f15ef614b63565c0fa8a85cbdd627fee2706cd3c674a4b0744bb1d6845528",
+      "bytes": 4184
+    },
+    "sql/registered25-dispatch-ledger.json": {
+      "sha256": "04641a5a0168abbb7b6ec73c0528d0da4af7f765ada66f5b18635ed362d96552",
+      "bytes": 5371
+    },
+    "sql/04-review-receipt-and-snapshot-guards.sql": {
+      "sha256": "557a69eb9bfaa74557c419e84cf3a7317dc9b6615b9e8212354eda58487485ff",
+      "bytes": 19911
+    },
+    "sql/08-v3-protocol-guards.sql": {
+      "sha256": "6e3e49308c8b36bde59f8a135c7df72b5a736343d17670279e3bf6c1c2040297",
+      "bytes": 41588
+    },
+    "sql/01-publishing-declarations.sql": {
+      "sha256": "2b9ac038e4b1a73c36afa2a6a1e68db1f13718c76ab1858023e42b623dfe1009",
+      "bytes": 29417
+    },
+    "sql/render-v25-dispatch.py": {
+      "sha256": "c0239bb3fc66d794f45189b4510c3d5d1eca89dd4a0fabd8a52f340d9f4c3234",
+      "bytes": 6593
+    },
+    "sql/06-v3-shapes-and-digests.sql": {
+      "sha256": "b71e2beb7335ab2a90056017b00408be62d893706e6fe107cd5d34eb0ffb3106",
+      "bytes": 8776
+    },
+    "sql/render-legacy-dispatch.py": {
+      "sha256": "42b338a032fb6b0458e0b49c9ac4cba1e4b548fd367dab396e0bf9e8c9d9f4bc",
+      "bytes": 4124
+    },
+    "sql/render-publishing-ddl.py": {
+      "sha256": "208b6cafd5a7b0943b5e4534c5b9539a27eddb4954ec7bb19184855f303f901f",
+      "bytes": 12675
+    },
+    "sql-tests/protocol-draft.postgres.integration.test.ts": {
+      "sha256": "b1ab8681b8d9142c645e858e3c753942d6b737f7aa1ab1666781b16a024d3a60",
+      "bytes": 9304
+    },
+    "sql-tests/protocol-draft.config.mjs": {
+      "sha256": "2e3dc3c616ede610de9c0c563b2c92a080fbc96c68e7bbbdb1dc8565ef4d3217",
+      "bytes": 437
+    },
+    "sql-tests/run-protocol-draft.py": {
+      "sha256": "f758e83d283921b1c64e5d3c3a253c0a36ed78fbdcd5b58f55536b282b3a41c6",
+      "bytes": 2687
+    },
+    "sql-tests/protocol-draft-before.json": {
+      "sha256": "9c835faae3215119838029b9bc369c5aca0d3ab98de410e6d01d7ed7d07d575a",
+      "bytes": 237902
+    },
+    "sql-tests/protocol-draft-after.json": {
+      "sha256": "9c835faae3215119838029b9bc369c5aca0d3ab98de410e6d01d7ed7d07d575a",
+      "bytes": 237902
+    },
+    "sql-tests/protocol-draft-result.json": {
+      "sha256": "fb25a6b58d2e4695f6b5ac786d26d6358d7a4af27304d06828509711d86b17f7",
+      "bytes": 1118
+    },
+    "sql-tests/protocol-draft-pinned.log": {
+      "sha256": "621d633b6fc72d3ed786f6373c58f2596d3762088a6c501d6ec0842ba90b6bee",
+      "bytes": 246
+    },
+    "sql-tests/creative-candidate-native-catalog.json": {
+      "sha256": "1ae602a2a56f5af97fe5f10d0729e55cc3b1fcdfea2f27b3df3c4ed836a3af83",
+      "bytes": 50654
+    },
+    "sql-tests/legacy-v1-preservation.inject.txt": {
+      "sha256": "10b79afb70475e1e62285173a7a9fbb50e2b82f96db59152042fb2ac2f7cd6e4",
+      "bytes": 5293
+    },
+    "sql-tests/legacy-v1-preservation.config.mjs": {
+      "sha256": "fdc788b60d6f1a7dbaf4fa95e00961b719b0a741817e3f5932afbb1a54220bc7",
+      "bytes": 1278
+    },
+    "sql-tests/run-legacy-v1.py": {
+      "sha256": "cb25a97834bccd8bddeed93e2dc4a51c804020ddb563372f5095e9613f199400",
+      "bytes": 2699
+    },
+    "sql-tests/legacy-v2-preservation.inject.txt": {
+      "sha256": "848f65cf02d66eaabcf0030a8351b9f7a1df047d01e89a43d3e7a6448d870e42",
+      "bytes": 5247
+    },
+    "sql-tests/legacy-v2-preservation.config.mjs": {
+      "sha256": "3a07d9148d806a75d054449161161beffb4058811ada70b1da43c4d829ec19ca",
+      "bytes": 1296
+    },
+    "sql-tests/run-legacy-v2.py": {
+      "sha256": "a5d456a6ebf236924a0883944e0fcbcf81a141b781664c50e0907a4e72653d7e",
+      "bytes": 2699
+    },
+    "sql-tests/assert-legacy-body-preservation.cjs": {
+      "sha256": "6abfcf9d640732c60034ad98d21f91be73de821cfa26074dd1421ebc947f6a47",
+      "bytes": 2397
+    },
+    "sql-tests/legacy-body-preservation.json": {
+      "sha256": "b8223a8c22c7862d830e8f8954318143dfd706b974e7654022f40fa297c150df",
+      "bytes": 6570
+    },
+    "sql-tests/outcome-private-forgery-array-fix.log": {
+      "sha256": "bdf5f802e58d7a044b173188960ebdb5ff2adef03d211a31f133887500c67995",
+      "bytes": 245
+    },
+    "sql-tests/outcome-array-helper-format.json": {
+      "sha256": "3e7a8d0d7b7a9be8e4da3bcfaf2e619bcc264c9c743e1568a1fd20e274d18bf8",
+      "bytes": 808
+    },
+    "sql-tests/runs/legacy-v2-20261116T102743714150Z/result.json": {
+      "sha256": "5f2455d70cf75c8038855779e29124927420c3ee56f37a847d19bfb511acd6bf",
+      "bytes": 1025
+    },
+    "sql-tests/runs/legacy-v2-20261116T102743714150Z/after.json": {
+      "sha256": "898439e43dc3dff78adf6ef1306cacb2bddeb305a16680b0156dce5f744ca1b3",
+      "bytes": 237895
+    },
+    "sql-tests/runs/legacy-v2-20261116T102743714150Z/native.log": {
+      "sha256": "c7e81a1efdda0842068df5cffe54afd8c1f86c2d5e8578e692c8148e17ee91b9",
+      "bytes": 261
+    },
+    "sql-tests/runs/legacy-v2-20261116T102743714150Z/before.json": {
+      "sha256": "898439e43dc3dff78adf6ef1306cacb2bddeb305a16680b0156dce5f744ca1b3",
+      "bytes": 237895
+    },
+    "sql-tests/runs/legacy-v1-20261116T101821404890Z/result.json": {
+      "sha256": "db5e592cc8151a2517dfdf1563f1c07fa756a68f1c2a5c198a9dfa914da2b4cb",
+      "bytes": 1025
+    },
+    "sql-tests/runs/legacy-v1-20261116T101821404890Z/after.json": {
+      "sha256": "18a48a3b0731caf1962d8e80a08c3479eab4dcbbb3a5fdad6a39cd595b79ce86",
+      "bytes": 237895
+    },
+    "sql-tests/runs/legacy-v1-20261116T101821404890Z/native.log": {
+      "sha256": "0bbb8ca71b3ffb73a55189c9d45d6684f5c0c0725a6d218c56db8ef5f452e17a",
+      "bytes": 261
+    },
+    "sql-tests/runs/legacy-v1-20261116T101821404890Z/before.json": {
+      "sha256": "18a48a3b0731caf1962d8e80a08c3479eab4dcbbb3a5fdad6a39cd595b79ce86",
+      "bytes": 237895
+    },
+    "overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts": {
+      "sha256": "3f8642769055ad444116bfcf40e4f2eb243dea8341a915666f306343ffd85964",
+      "bytes": 18067
+    },
+    "overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts": {
+      "sha256": "763f302979fa0fb6678decd80f9a2454ff161a1abb6a96cfd7aa19fcda35f91f",
+      "bytes": 4703
+    },
+    "overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts": {
+      "sha256": "27e62d7e4ebcb353186a6309d6d47c90ae6e9b09d755ea50fb2d15f040a56074",
+      "bytes": 7931
+    },
+    "overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts": {
+      "sha256": "e22f1766915f3a234b68a9c1eea6a5ff70506099e14c3a03def9558f5cc75eff",
+      "bytes": 4303
+    },
+    "test-support/create-approved-instagram-campaign.ts": {
+      "sha256": "aadde3fd2bc02fb1ccc3a0f642c5fcda137af43e3a876358da60834e8e1eb649",
+      "bytes": 7697
+    },
+    "test-support/revisions/approved-campaign-helper-v1.ts.txt": {
+      "sha256": "5669c269201d25f4867ca8a8551f48a13884aca55ec9264407b677c5d78558de",
+      "bytes": 6424
+    }
+  }
+}
