@@ -146,9 +146,44 @@ export async function verifyServiceHttpAuthentication({
     error: body.error.code,
     message: body.error.message,
   });
+  for (const method of ["GET", "HEAD"]) {
+    const pathname = "/api/creative/provider-media";
+    const media = await fetch(`${state.url}${pathname}`, {
+      method,
+      signal: AbortSignal.timeout(45_000),
+    });
+    expect(media.status, `${method} ${pathname}`).toBe(401);
+    expect(media.headers.get("cache-control")).toContain("no-store");
+    expect(await media.text()).toBe("");
+    observations.push({
+      pathname,
+      method,
+      status: media.status,
+      boundary: "Bodyless capability rejection without a Clerk session",
+    });
+  }
+  for (const [method, pathname] of [
+    ["POST", "/api/creative/provider-media"],
+    ["GET", "/api/creative/provider-media-extra"],
+  ]) {
+    const protectedMedia = await fetch(`${state.url}${pathname}`, {
+      method,
+      signal: AbortSignal.timeout(45_000),
+    });
+    expect(protectedMedia.status, `${method} ${pathname}`).toBe(401);
+    const failure = await protectedMedia.json();
+    expect(failure.error.message).toBe("Sign in to continue.");
+    observations.push({
+      pathname,
+      method,
+      status: protectedMedia.status,
+      error: failure.error.code,
+      message: failure.error.message,
+    });
+  }
   await saveRead("service-http-auth-boundaries", {
     observations,
     boundary:
-      "Cookie-free HTTP requests reach service bearer authentication; no service job was authorized or executed. Interactive consent remains Clerk protected.",
+      "Cookie-free HTTP requests reach service bearer authentication; no service job was authorized or executed. Exact media GET/HEAD reach capability rejection without Clerk; other methods and lookalike paths remain Clerk protected. No media capability or content fetch is proved. Interactive consent remains Clerk protected.",
   });
 }

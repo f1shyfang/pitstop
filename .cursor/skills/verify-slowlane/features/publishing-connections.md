@@ -16,3 +16,9 @@ SQL should corroborate genuine pilot grants, no commercial accounts, zero used
 and held connection units, and no OAuth flow or credential created by the failed
 start. This proves missing-provider admission and UI integration; it does not
 prove OAuth authorization, callback, provider acceptance or publication.
+
+The same focused run checks cookie-free service HTTP authentication. Exact
+Creative provider-media GET/HEAD requests without a token must reach bodyless,
+non-cacheable capability rejection; POST and a lookalike path must retain the
+normal Clerk sign-in rejection. This checks the proxy boundary without a valid
+media capability, object-store request or public content delivery.

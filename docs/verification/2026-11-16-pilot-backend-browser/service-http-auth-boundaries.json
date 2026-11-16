@@ -1,0 +1,73 @@
+{
+  "observations": [
+    {
+      "pathname": "/api/internal/jobs/publishing/oauth-expiry",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/internal/jobs/publishing/run",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/performance/jobs",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/touchpoints/import",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/conversions/import",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/conversions/adjustments/import",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Service authentication required."
+    },
+    {
+      "pathname": "/api/workspaces/10000000-0000-4000-8000-000000000001/performance/consent",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Sign in to continue."
+    },
+    {
+      "pathname": "/api/creative/provider-media",
+      "method": "GET",
+      "status": 401,
+      "boundary": "Bodyless capability rejection without a Clerk session"
+    },
+    {
+      "pathname": "/api/creative/provider-media",
+      "method": "HEAD",
+      "status": 401,
+      "boundary": "Bodyless capability rejection without a Clerk session"
+    },
+    {
+      "pathname": "/api/creative/provider-media",
+      "method": "POST",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Sign in to continue."
+    },
+    {
+      "pathname": "/api/creative/provider-media-extra",
+      "method": "GET",
+      "status": 401,
+      "error": "UNAUTHENTICATED",
+      "message": "Sign in to continue."
+    }
+  ],
+  "boundary": "Cookie-free HTTP requests reach service bearer authentication; no service job was authorized or executed. Exact media GET/HEAD reach capability rejection without Clerk; other methods and lookalike paths remain Clerk protected. No media capability or content fetch is proved. Interactive consent remains Clerk protected."
+}
