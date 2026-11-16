@@ -47,6 +47,17 @@ export async function serveProviderMedia(request: Request): Promise<Response> {
       status: 503,
       headers: { "cache-control": "private, no-store" },
     });
+  if (
+    url.origin !== config.origin ||
+    url.origin + url.pathname !== config.prefix ||
+    url.username ||
+    url.password ||
+    url.hash
+  )
+    return new Response(null, {
+      status: 401,
+      headers: { "cache-control": "private, no-store" },
+    });
   let handle: Awaited<ReturnType<typeof authorizeProviderFetchToken>>;
   try {
     handle = await authorizeProviderFetchToken(keyring, token, config.origin);

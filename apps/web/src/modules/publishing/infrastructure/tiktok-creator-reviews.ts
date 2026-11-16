@@ -3,8 +3,11 @@ import { sql } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import { appendAuditReturningId, registerAuditActions } from "@/lib/audit";
 import { requireActor } from "@/lib/auth/actor";
-import { withWorkspaceMutation } from "@/lib/auth/workspace";
-import type { AppTx } from "@/lib/db";
+import {
+  requireWorkspaceInTransaction,
+  type WorkspaceContext,
+} from "@/lib/auth/workspace";
+import { type AppTx, getDb } from "@/lib/db";
 import {
   type TikTokCreatorInfo,
   tiktokCreatorInfoSchema,
@@ -12,6 +15,11 @@ import {
 import { createCredentialVault } from "./credential-vault";
 import { queryTikTokCreator } from "./providers/tiktok-publication";
 import { publishingKeyringFromEnvironment } from "./secrets";
+import {
+  createTikTokCreatorBudget,
+  type TikTokCreatorBudget,
+  withTikTokCreatorTransaction,
+} from "./tiktok-creator-budget";
 import { deriveTikTokCreatorSessionBinding } from "./tiktok-creator-session";
 import { tiktokDirectReviewConfiguration } from "./tiktok-publication-configuration";
 import { createProviderTransport } from "./transport";
@@ -56,6 +64,24 @@ function publicReceipt(row: Record<string, unknown>) {
     creator: tiktokCreatorInfoSchema.parse(row.creator),
   };
 }
+async function creatorWorkspace<T>(
+  budget: TikTokCreatorBudget,
+  workspaceId: string,
+  run: (tx: AppTx, current: WorkspaceContext) => Promise<T>,
+) {
+  return withTikTokCreatorTransaction(getDb(), budget, async (tx) => {
+    const actor = await requireActor({ tx });
+    budget.assert();
+    const current = await requireWorkspaceInTransaction(
+      tx,
+      actor,
+      workspaceId,
+      "member",
+    );
+    budget.assert();
+    return run(tx, current);
+  });
+}
 /** A read operation, despite POST/idempotency: no post reserve or content call.
  * Provider I/O is outside AppTx; exact current account+Actor/session is checked
  * again before recording the immutable short-lived receipt. */
@@ -65,116 +91,121 @@ export async function requestTikTokCreatorReview(
   input: { requestKey: string; expectedAccountRevision: string },
   options: { signal?: AbortSignal } = {},
 ) {
-  const actor = await requireActor(),
-    deadlineAtMs = Date.now() + 10_000;
-  const prepared = await withWorkspaceMutation(
-    actor,
-    workspaceId,
-    "member",
-    async (tx, current) => {
-      const [prior] = await tx.execute(
-        sql`SELECT *,account_revision::text,to_char(observed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS observed_at_text,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at_text FROM publishing_tiktok_creator_reviews WHERE workspace_id=${workspaceId}::uuid AND id=${input.requestKey}::uuid`,
-      );
-      if (prior) {
-        const binding = await deriveTikTokCreatorSessionBinding(
-          current,
-          String(prior.session_key_id),
+  const budget = createTikTokCreatorBudget(options.signal);
+  try {
+    const prepared = await creatorWorkspace(
+      budget,
+      workspaceId,
+      async (tx, current) => {
+        const actor = current.actor;
+        const [prior] = await tx.execute(
+          sql`SELECT *,account_revision::text,to_char(observed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS observed_at_text,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at_text FROM publishing_tiktok_creator_reviews WHERE workspace_id=${workspaceId}::uuid AND id=${input.requestKey}::uuid`,
         );
-        if (
-          prior.actor_user_id !== actor.userId ||
-          prior.actor_session_hash !== binding.hash ||
-          prior.account_id !== accountId ||
-          prior.account_revision !== input.expectedAccountRevision
-        )
-          throw new IdentityError(
-            "CONFLICT",
-            "This TikTok review key belongs to another request.",
-          );
-        return { replay: true as const, value: publicReceipt(prior) };
-      }
-      const keyring = publishingKeyringFromEnvironment();
-      if (!keyring || !tiktokDirectReviewConfiguration())
-        throw new IdentityError(
-          "PROVIDER_UNAVAILABLE",
-          "TikTok direct publication prerequisites have not been configured and reviewed.",
-        );
-      const original = await account(tx, workspaceId, accountId);
-      if (original.revision !== input.expectedAccountRevision)
-        throw new IdentityError(
-          "CONFLICT",
-          "The TikTok account changed. Reload its review.",
-        );
-      const binding = await deriveTikTokCreatorSessionBinding(current);
-      const token = await createCredentialVault(
-        keyring,
-      ).withAuthorizedTransaction(
-        tx,
-        actor,
-        workspaceId,
-        "member",
-        async ({ vault }) => {
-          const loaded = await vault.load(
-            {
-              provider: "tiktok",
-              purpose: "publishing",
-              subjectRef: accountId,
-            },
-            original.credential_id,
+        if (prior) {
+          const binding = await deriveTikTokCreatorSessionBinding(
+            current,
+            String(prior.session_key_id),
           );
           if (
-            !loaded?.payload.accessToken ||
-            !loaded.payload.scopes.includes("video.publish") ||
-            String(loaded.revision) !== original.credential_revision
+            prior.actor_user_id !== actor.userId ||
+            prior.actor_session_hash !== binding.hash ||
+            prior.account_id !== accountId ||
+            prior.account_revision !== input.expectedAccountRevision
           )
             throw new IdentityError(
               "CONFLICT",
-              "The original TikTok publishing grant is unavailable.",
+              "This TikTok review key belongs to another request.",
             );
-          return loaded.payload.accessToken;
-        },
+          return { replay: true as const, value: publicReceipt(prior) };
+        }
+        const keyring = publishingKeyringFromEnvironment();
+        if (!keyring || !tiktokDirectReviewConfiguration())
+          throw new IdentityError(
+            "PROVIDER_UNAVAILABLE",
+            "TikTok direct publication prerequisites have not been configured and reviewed.",
+          );
+        const original = await account(tx, workspaceId, accountId);
+        if (original.revision !== input.expectedAccountRevision)
+          throw new IdentityError(
+            "CONFLICT",
+            "The TikTok account changed. Reload its review.",
+          );
+        const binding = await deriveTikTokCreatorSessionBinding(current);
+        const token = await createCredentialVault(
+          keyring,
+        ).withAuthorizedTransaction(
+          tx,
+          actor,
+          workspaceId,
+          "member",
+          async ({ vault }) => {
+            const loaded = await vault.load(
+              {
+                provider: "tiktok",
+                purpose: "publishing",
+                subjectRef: accountId,
+              },
+              original.credential_id,
+            );
+            if (
+              !loaded?.payload.accessToken ||
+              !loaded.payload.scopes.includes("video.publish") ||
+              String(loaded.revision) !== original.credential_revision
+            )
+              throw new IdentityError(
+                "CONFLICT",
+                "The original TikTok publishing grant is unavailable.",
+              );
+            return loaded.payload.accessToken;
+          },
+        );
+        return { replay: false as const, original, binding, token, actor };
+      },
+    );
+    if (prepared.replay) return prepared.value;
+    await creatorWorkspace(budget, workspaceId, async (tx, current) => {
+      if (
+        current.actor.userId !== prepared.actor.userId ||
+        current.actor.sessionId !== prepared.actor.sessionId
+      )
+        throw new IdentityError(
+          "UNAUTHENTICATED",
+          "The original review session changed.",
+        );
+      const actual = await account(tx, workspaceId, accountId);
+      if (JSON.stringify(actual) !== JSON.stringify(prepared.original))
+        throw new IdentityError(
+          "CONFLICT",
+          "The TikTok account changed before creator information was requested.",
+        );
+    });
+    budget.assert();
+    let creator: TikTokCreatorInfo;
+    try {
+      creator = await queryTikTokCreator(
+        createProviderTransport(fetch, {
+          deadlineAtMs: budget.deadlineAtMs,
+          callerAbortSignal: budget.signal,
+        }),
+        prepared.token,
       );
-      return { replay: false as const, original, binding, token };
-    },
-  );
-  if (prepared.replay) return prepared.value;
-  const currentActor = await requireActor();
-  if (
-    currentActor.userId !== actor.userId ||
-    currentActor.sessionId !== actor.sessionId
-  )
-    throw new IdentityError(
-      "UNAUTHENTICATED",
-      "The original review session changed.",
-    );
-  let creator: TikTokCreatorInfo;
-  try {
-    creator = await queryTikTokCreator(
-      createProviderTransport(fetch, {
-        deadlineAtMs,
-        callerAbortSignal: options.signal,
-      }),
-      prepared.token,
-    );
-  } catch {
-    throw new IdentityError(
-      "PROVIDER_UNAVAILABLE",
-      "The latest TikTok creator details could not be read. Try reading them again; no video was sent.",
-    );
-  }
-  const finalActor = await requireActor();
-  if (
-    finalActor.userId !== actor.userId ||
-    finalActor.sessionId !== actor.sessionId
-  )
-    throw new IdentityError(
-      "UNAUTHENTICATED",
-      "The original review session changed.",
-    );
-  return withWorkspaceMutation(
-    finalActor,
-    workspaceId,
-    "member",
-    async (tx, current) => {
+    } catch {
+      throw new IdentityError(
+        "PROVIDER_UNAVAILABLE",
+        "The latest TikTok creator details could not be read. Try reading them again; no video was sent.",
+      );
+    }
+    budget.assert();
+    return await creatorWorkspace(budget, workspaceId, async (tx, current) => {
+      const actor = current.actor;
+      if (
+        actor.userId !== prepared.actor.userId ||
+        actor.sessionId !== prepared.actor.sessionId
+      )
+        throw new IdentityError(
+          "UNAUTHENTICATED",
+          "The original review session changed.",
+        );
       const actual = await account(tx, workspaceId, accountId),
         binding = await deriveTikTokCreatorSessionBinding(
           current,
@@ -218,6 +249,8 @@ export async function requestTikTokCreatorReview(
       );
       if (!row) throw new Error("tiktok_creator_receipt_missing");
       return publicReceipt(row);
-    },
-  );
+    });
+  } finally {
+    budget.close();
+  }
 }

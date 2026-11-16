@@ -121,4 +121,25 @@ describe("closed TikTok PULL outcome/effect matrix", () => {
       }).success,
     ).toBe(false);
   });
+  it("recovers only exact known multi-ID attention rather than arbitrary unknown outcomes", () => {
+    const outcome = tiktokPublicationOutcomeSchema.parse({
+      kind: "unknown",
+      reason: "public_cardinality_unavailable",
+      providerReceipt: {
+        ...status,
+        publicIds: ["9007199254740993", "9007199254740995"],
+      },
+    });
+    expect(() => assertTikTokPhaseOutcome("recover", outcome)).not.toThrow();
+    for (const reason of [
+      "request_uncertain",
+      "evidence_unavailable",
+      "provider_failed",
+      "authority_unavailable",
+      "configuration_unavailable",
+    ] as const)
+      expect(() =>
+        assertTikTokPhaseOutcome("recover", { kind: "unknown", reason }),
+      ).toThrow("tiktok_phase_outcome_mismatch");
+  });
 });

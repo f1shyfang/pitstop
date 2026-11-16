@@ -122,8 +122,13 @@ export function assertTikTokPhaseOutcome(
         : phase === "probe" || phase === "verify"
           ? ["processing", "public", "unknown", "nonsubmitted"]
           : phase === "recover"
-            ? ["session", "public"]
+            ? ["session", "public", "unknown"]
             : ["cancelled", "unsent"];
-  if (!allowed.includes(outcome.kind))
+  if (
+    !allowed.includes(outcome.kind) ||
+    (phase === "recover" &&
+      outcome.kind === "unknown" &&
+      outcome.reason !== "public_cardinality_unavailable")
+  )
     throw new Error("tiktok_phase_outcome_mismatch");
 }

@@ -21,8 +21,8 @@ export async function publicationDelivery(
     "member",
     async (tx, current) => {
       const [row] =
-        await tx.execute(sql`SELECT o.id,o.version::text,o.state,p.state AS publication_state,o.initiator_user_id,o.observer_user_id,o.remote_id,j.reason,j.status,o.final_outcome_id,r.state AS reservation_state,
-   (o.sealed_session IS NOT NULL OR o.remote_id IS NOT NULL OR EXISTS(SELECT 1 FROM publishing_evidence_inbox e WHERE e.workspace_id=o.workspace_id AND e.job_id=o.job_id AND e.redacted_evidence->>'protocol'='pilot_publication_late_v1')) AS lookup_available
+        await tx.execute(sql`SELECT o.id,o.protocol,o.version::text,o.state,p.state AS publication_state,o.initiator_user_id,o.observer_user_id,o.remote_id,j.reason,j.status,o.final_outcome_id,r.state AS reservation_state,
+   (o.sealed_session IS NOT NULL OR o.remote_id IS NOT NULL OR EXISTS(SELECT 1 FROM publishing_evidence_inbox e JOIN publishing_pilot_post_phases phase ON phase.workspace_id=e.workspace_id AND phase.operation_id=o.id AND phase.id::text=e.redacted_evidence->>'phaseId' AND phase.job_fence=e.fence WHERE e.workspace_id=o.workspace_id AND e.job_id=o.job_id AND e.redacted_evidence->>'operationId'=o.id::text AND e.redacted_evidence->>'protocol'=(CASE o.protocol WHEN 'pilot_publishing_post_v1' THEN 'pilot_publication_late_v1' WHEN 'pilot_publishing_post_v2' THEN 'pilot_publication_late_v2' END))) AS lookup_available
    FROM publishing_pilot_post_operations o JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id JOIN publishing_placements p ON p.workspace_id=o.workspace_id AND p.id=o.placement_id JOIN billing_pilot_reservations r ON r.id=o.reservation_id
    WHERE o.workspace_id=${workspaceId}::uuid AND o.placement_id=${placementId}::uuid ORDER BY o.placement_revision DESC LIMIT 1`);
       if (!row)
@@ -37,6 +37,7 @@ export async function publicationDelivery(
         externalId: row.state === "published" ? row.remote_id : null,
         reason: row.reason,
         canResume:
+          row.protocol === "pilot_publishing_post_v1" &&
           row.reason === "read_only_recheck_complete" &&
           row.observer_user_id === null &&
           row.initiator_user_id === current.actor.userId &&
@@ -113,7 +114,7 @@ export async function recheckPublication(
           "Publication work is still in progress.",
         );
       const [known] = await tx.execute(
-        sql`SELECT EXISTS(SELECT 1 FROM publishing_evidence_inbox WHERE workspace_id=${workspaceId}::uuid AND job_id=${operation.job_id}::uuid AND redacted_evidence->>'protocol'='pilot_publication_late_v1') AS late`,
+        sql`SELECT EXISTS(SELECT 1 FROM publishing_evidence_inbox e JOIN publishing_pilot_post_phases phase ON phase.workspace_id=e.workspace_id AND phase.operation_id=${operation.id}::uuid AND phase.id::text=e.redacted_evidence->>'phaseId' AND phase.job_fence=e.fence WHERE e.workspace_id=${workspaceId}::uuid AND e.job_id=${operation.job_id}::uuid AND e.redacted_evidence->>'operationId'=${operation.id} AND e.redacted_evidence->>'protocol'=${operation.protocol === "pilot_publishing_post_v2" ? "pilot_publication_late_v2" : "pilot_publication_late_v1"}) AS late`,
       );
       if (!operation.sealed_session && !operation.remote_id && !known?.late)
         throw new IdentityError(

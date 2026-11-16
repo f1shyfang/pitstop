@@ -1,0 +1,11 @@
+{
+  "scope": "unchanged original5 after bounded fixes; retain literal4PASS1FAIL execution",
+  "at": "2026-11-16T02:44:54.361835+00:00",
+  "runReceipt": "green-run.json",
+  "failure": "multi-ID case dereferences missing late receipt before reaching recovery assertion",
+  "diagnosis": "tick(jobId) updates one target but invokes global discovery maxJobs1. Preceding now-successful late-session case queues read-only recheck with not_before earlier than subsequent target. Genuine global discovery may select that prior job, leaving target undispatched. Do not interpret as matrix regression; isolated same-body run required.",
+  "probeChanged": false,
+  "isolatedRunPlanned": true,
+  "sourceEdits": false,
+  "mainMetadataSuffixContext": "Root journal progressed23 to24 with independent Advertising31; fixture explicitly22+unregistered32, no24/catalog claim."
+}
