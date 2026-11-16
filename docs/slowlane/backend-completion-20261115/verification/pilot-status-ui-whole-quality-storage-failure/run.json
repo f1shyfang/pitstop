@@ -1,0 +1,35 @@
+{
+  "sourceHead": "290cd3a1aa5d1e371f9f91ec59caf15cf34ee2aa",
+  "checks": {
+    "lint": {
+      "command": [
+        "pnpm",
+        "lint"
+      ],
+      "exitCode": 0,
+      "seconds": 1.18
+    },
+    "typecheck": {
+      "command": [
+        "pnpm",
+        "typecheck"
+      ],
+      "exitCode": 0,
+      "seconds": 9.37
+    },
+    "test": {
+      "command": [
+        "pnpm",
+        "--recursive",
+        "--if-present",
+        "test",
+        "--maxWorkers=2"
+      ],
+      "exitCode": 1,
+      "seconds": 303.41
+    }
+  },
+  "sourceCount": 1504,
+  "changedSources": [],
+  "allChecksPassed": false
+}

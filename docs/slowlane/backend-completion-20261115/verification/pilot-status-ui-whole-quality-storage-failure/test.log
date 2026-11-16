@@ -1,0 +1,78 @@
+Scope: 4 of 5 workspace projects
+packages/datasets test$ vitest run --passWithNoTests --maxWorkers=2
+packages/env test$ pnpm --filter @repo/web exec vitest run --root ../../packages/env --config ../../apps/web/vitest.config.ts --maxWorkers=2
+packages/datasets test: 
+packages/datasets test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets
+packages/datasets test: 
+packages/env test: 
+packages/env test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/env
+packages/env test: 
+packages/datasets test: 
+packages/datasets test:  Test Files  2 passed (2)
+packages/datasets test:       Tests  8 passed (8)
+packages/datasets test:    Start at  21:31:28
+packages/datasets test:    Duration  236ms (transform 72ms, setup 0ms, import 152ms, tests 14ms, environment 0ms)
+packages/datasets test: 
+packages/datasets test: Done
+packages/env test: 
+packages/env test:  Test Files  2 passed (2)
+packages/env test:       Tests  10 passed (10)
+packages/env test:    Start at  21:31:28
+packages/env test:    Duration  226ms (transform 43ms, setup 0ms, import 164ms, tests 23ms, environment 0ms)
+packages/env test: 
+packages/env test: Done
+packages/datasets-infrastructure test$ vitest run --passWithNoTests --maxWorkers=2
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/packages/datasets-infrastructure
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test:  Test Files  9 passed | 1 skipped (10)
+packages/datasets-infrastructure test:       Tests  70 passed | 6 skipped (76)
+packages/datasets-infrastructure test:    Start at  21:31:28
+packages/datasets-infrastructure test:    Duration  8.99s (transform 376ms, setup 0ms, import 1.91s, tests 14.58s, environment 1ms)
+packages/datasets-infrastructure test: 
+packages/datasets-infrastructure test: Done
+apps/web test$ vitest run --maxWorkers=2
+apps/web test: 
+apps/web test:  RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+apps/web test: 
+apps/web test:  ❯ src/modules/billing/infrastructure/pilot-generated-output-quota.pglite.test.ts (14 tests | 1 failed) 5394ms
+apps/web test:      × serializes near-cap holds so two simultaneous jobs cannot overbook Pilot storage 1498ms
+apps/web test: (node:118689) TimeoutNaNWarning: NaN is not a number.
+apps/web test: Timeout duration was set to 1.
+apps/web test: (Use `node --trace-warnings ...` to show where the warning was created)
+apps/web test: 
+apps/web test: ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+apps/web test: 
+apps/web test:  FAIL  src/modules/billing/infrastructure/pilot-generated-output-quota.pglite.test.ts > Pilot generated-output hold on shared storage.bytes usage > serializes near-cap holds so two simultaneous jobs cannot overbook Pilot storage
+apps/web test: Error: Failed query: UPDATE billing_pilot_usage SET used=$1,held=$2,known_used_lower_bound=$3,known_held_lower_bound=$4,version=version+1,updated_at=clock_timestamp() WHERE grant_id=$5 AND workspace_id=$6 AND meter='storage.bytes' AND totals_state='verified' AND used=$7 AND held=$8 RETURNING grant_id
+apps/web test: params: 0,1048576000,0,1048576000,aa7cb6f3-2a97-43e8-8c56-8fbdea1dc315,2195ea20-a595-4dda-824d-cdb798041680,0,1038090240
+apps/web test:  ❯ PglitePreparedQuery.queryWithCache ../../node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/src/pg-core/session.ts:73:10
+apps/web test:  ❯ Object.holdInTransaction src/modules/billing/infrastructure/pilot-generated-output-quota.ts:768:11
+apps/web test: 
+apps/web test:  ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/base.ts:514:23
+apps/web test: 
+apps/web test: Caused by: error: pilot usage identity or compare-and-swap version changed
+apps/web test:  ❯ pe.Oe ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:18162
+apps/web test:  ❯ pe.tt ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:15548
+apps/web test:  ❯ pe.parse ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:14222
+apps/web test:  ❯ D.Ne ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/index.js:5:1763
+apps/web test:  ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/index.js:5:1155
+apps/web test: 
+apps/web test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+apps/web test: Serialized Error: { length: 193, severity: 'ERROR', code: '40001', detail: undefined, hint: undefined, position: undefined, internalPosition: undefined, internalQuery: undefined, where: 'PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE', schema: undefined, table: undefined, dataType: undefined, constraint: undefined, file: 'pl_exec.c', routine: 'exec_stmt_raise', query: 'UPDATE billing_pilot_usage SET used=$1,held=$2,known_used_lower_bound=$3,known_held_lower_bound=$4,version=version+1,updated_at=clock_timestamp() WHERE grant_id=$5 AND workspace_id=$6 AND meter=\'storage.bytes\' AND totals_state=\'verified\' AND used=$7 AND held=$8 RETURNING grant_id', params: [ '0', '1048576000', '0', '1048576000', 'aa7cb6f3-2a97-43e8-8c56-8fbdea1dc315', '2195ea20-a595-4dda-824d-cdb798041680', '0', '1038090240' ], queryOptions: { rowMode: 'object', parsers: { '1082': 'Function<1082>', '1114': 'Function<1114>', '1115': 'Function<1115>', '1182': 'Function<1182>', '1184': 'Function<1184>', '1185': 'Function<1185>', '1186': 'Function<1186>', '1187': 'Function<1187>', '1231': 'Function<1231>' } } }
+apps/web test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+apps/web test: 
+apps/web test: 
+apps/web test:  Test Files  1 failed | 336 passed | 77 skipped (414)
+apps/web test:       Tests  1 failed | 2598 passed | 681 skipped | 7 todo (3287)
+apps/web test:    Start at  21:31:36
+apps/web test:    Duration  308.16s (transform 11.11s, setup 0ms, import 137.86s, tests 405.54s, environment 23.01s)
+apps/web test: 
+apps/web test: Failed
+[ELIFECYCLE] Test failed. See above for more details.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in /home/micha/dev/fastlane-backend-
+  │ acceptance-20261115/apps/web
+
