@@ -1,0 +1,9 @@
+# Pilot usage
+
+Settings → Pilot usage, or account menu → Pilot usage, reads the existing member-authorized workspace Pilot summary. The sidebar status uses the same API. These reads never enroll a workspace or grant allowance. Brand retains its existing explicit owner enrollment and recovery controls. Commercial Billing remains deferred.
+
+The table distinguishes limit, verified used/held, and remaining. Unverified totals show Unknown. Revoked access, unavailable mutation binding or unknown remaining show Unavailable; they never become a zero or an advertised available action. Lifetime allowance and concurrent capacity stay distinct. A positive remaining value does not certify a provider is configured.
+
+Run the isolated populated-producer recipe with `VERIFY_FOCUS=pilot`. The executable check requires actual Clerk sign-in and two UI-created workspaces. It opens Pilot usage through the account-menu link, corroborates the actual policy identity and ten rows against a read-only API response, observes nonzero storage from the actual controlled generation producer, refreshes, switches to the empty second workspace, reloads, switches back and reloads again. The second workspace must show actual zero storage instead of the first workspace’s usage. No Pilot mutation is called by this check. Preserve its raw result and cleanup records; source or component tests do not establish this browser pass.
+
+Component controls cover revoked/missing grants, exact exhaustion, unavailable action binding, unknown totals, malformed responses, failed refresh/retry and late workspace results. These synthetic UI DTOs test presentation only; they are not genuine grants or authority. This page does not certify missing free Pilot Creative action admission/settlement or the full Pilot-G02 lifecycle matrix.

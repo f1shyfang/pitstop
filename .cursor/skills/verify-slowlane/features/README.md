@@ -12,6 +12,7 @@ Use real Clerk sign-in and UI workspace creation for private journeys. Never inj
 - [Campaign planning](campaign-planning.md): campaign entry points, audience/angle planning, immutable brief review and approval.
 - [Publishing scheduling](publishing-scheduling.md): ready-media placement review, explicit approval, durable future job and Calendar.
 - [Pilot connections](publishing-connections.md): empty five-slot inventory, missing-provider admission and workspace isolation.
+- [Pilot usage](pilot-usage.md): persisted status, verified allowance/holds, remaining, refresh and workspace isolation.
 - [Performance consent](performance-consent.md): actual pilot enable/withdrawal, reload persistence, and workspace message/state isolation.
 
 Secondary areas not yet mapped: Radar/Intelligence, Analytics apart from consent, Datasets, Billing, Advertising, Provisioning, invitation resend/expiry/transfer flows, and worker/CLI operations. Add journeys when those areas are the verification scope; don't treat this initial map as exhaustive coverage.

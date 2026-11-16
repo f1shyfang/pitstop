@@ -235,8 +235,9 @@ describe("MVP shell", () => {
 
   it("removes Billing and referral sales UI while keeping account, workspace and pilot copy", () => {
     render(<Pitstop />);
-    expect(screen.getByText("FREE pilot")).toBeTruthy();
-    expect(screen.getByText("Usage is not available here yet.")).toBeTruthy();
+    expect(screen.getByText("Checking Pilot status…")).toBeTruthy();
+    expect(screen.queryByText("FREE pilot")).toBeNull();
+    expect(screen.queryByText("Usage is not available here yet.")).toBeNull();
     expect(screen.queryByText(/billing/i)).toBeNull();
     expect(screen.queryByRole("link", { name: /refer/i })).toBeNull();
     expect(screen.queryByText("Growth")).toBeNull();

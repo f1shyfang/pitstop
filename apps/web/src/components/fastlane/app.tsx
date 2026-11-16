@@ -14,6 +14,7 @@ import {
   useWorkspace,
   type WorkspaceState,
 } from "@/components/providers/workspace-provider";
+import { PilotAccountStatus } from "@/modules/billing/client/PilotUsage";
 import { IdentityWorkspaces } from "@/modules/identity/client/settings";
 import { HomeSummary } from "@/modules/performance/client/HomeSummary";
 import {
@@ -291,13 +292,13 @@ export default function Pitstop() {
               <strong>{actorName}</strong>
               <small>{identity.actor?.email ?? ""}</small>
               <small>{workspace}</small>
-              <small>FREE pilot</small>
-              <small>Usage is not available here yet.</small>
+              <PilotAccountStatus />
             </span>
             <Icon name={menu === "account" ? "down" : "up"} size={15} />
           </button>
           {menu === "account" && (
             <div className="popover account-popover">
+              <Link href="/settings/pilot">Pilot usage</Link>
               <Link href="/settings">
                 <Icon name="settings" size={18} /> Settings
               </Link>

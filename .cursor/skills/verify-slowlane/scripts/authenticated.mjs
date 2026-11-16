@@ -11,6 +11,7 @@ import {
   installFixtureR2Browser,
 } from "./fixture-r2-browser.mjs";
 import { verifyPerformanceConsent } from "./performance-consent.mjs";
+import { verifyPilotUsage } from "./pilot-usage.mjs";
 import {
   verifyPublishingConnections,
   verifyServiceHttpAuthentication,
@@ -400,6 +401,21 @@ try {
       await saveRead("producer-boundary-disclosure", producer.producerBoundary);
     });
   }
+  await test("pilot-usage", async () => {
+    if (!producer)
+      throw Error("Controlled actual producer storage baseline required.");
+    await verifyPilotUsage({
+      page,
+      expect,
+      state,
+      workspaceId,
+      primaryName: renamed,
+      secondaryName: secondName,
+      api,
+      saveRead,
+      capture,
+    });
+  });
   await test("connections-service-http-auth", async () => {
     await verifyServiceHttpAuthentication({ expect, state, saveRead });
   });
