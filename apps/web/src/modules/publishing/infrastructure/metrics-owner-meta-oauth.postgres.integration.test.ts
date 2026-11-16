@@ -15,6 +15,7 @@ import {
   type ResearchFixture,
 } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
 import { applyAdvertisingMetricsNativeCandidate } from "@/test/advertising-metrics-native-candidate";
+import { runOAuthMetricsNativeFlow } from "@/test/metrics-oauth-native-flow";
 
 const locator = vi.hoisted(() => {
   const state = {
@@ -219,15 +220,38 @@ describe.skipIf(!url)(
         await h.client`SELECT state,account_revision::text AS revision FROM advertising_accounts WHERE id=${selected.id}`;
       expect(before).toMatchObject({ state: "error", revision: "1" });
       let metadataCalls = 0;
+      let insightsCalls = 0;
       locator.transport = async (input, init) => {
-        metadataCalls++;
         const url = new URL(
           input instanceof Request ? input.url : input.toString(),
         );
         expect(url.origin).toBe("https://graph.facebook.com");
-        expect(url.pathname).toBe(`/v26.0/${externalAccountId}`);
         expect(init?.method).toBe("GET");
         expect(init?.redirect).toBe("error");
+        if (url.pathname === `/v26.0/${externalAccountId}/insights`) {
+          insightsCalls++;
+          expect(url.searchParams.get("level")).toBe("account");
+          expect(url.searchParams.get("time_range")).toBe(
+            JSON.stringify({ since: "2026-03-07", until: "2026-03-07" }),
+          );
+          expect(new Headers(init?.headers).get("authorization")).toBe(
+            "Bearer owned-meta-metrics-access",
+          );
+          return Response.json({
+            data: [
+              {
+                date_start: "2026-03-07",
+                date_stop: "2026-03-07",
+                impressions: "42",
+                spend: "1.23",
+                account_currency: "AUD",
+              },
+            ],
+          });
+        }
+        if (url.pathname !== `/v26.0/${externalAccountId}`)
+          throw new Error("unexpected_metrics_HTTP");
+        metadataCalls++;
         return Response.json({
           id: externalAccountId,
           account_status: 1,
@@ -315,6 +339,39 @@ describe.skipIf(!url)(
         "/v26.0/me/permissions",
         "/v26.0/me/adaccounts",
       ]);
+      const flow = await runOAuthMetricsNativeFlow({
+        fixture: h,
+        workspaceId: f.workspaceId,
+        actorId: f.actor.userId,
+        origin: "https://owned.example.test",
+        provider: "meta",
+        accountId: selected.id,
+        externalAccountId,
+        upstreamBindingRevision: setup.upstreamBindingRevision,
+        from: "2026-03-06T13:00:00.000Z",
+        to: "2026-03-07T13:00:00.000Z",
+        expectedMetrics: ["impressions", "spend"],
+      });
+      expect(flow.summary.currencyTotals).toContainEqual(
+        expect.objectContaining({
+          currency: "AUD",
+          amountMinor: "123",
+          coverage: "complete",
+        }),
+      );
+      expect(insightsCalls).toBe(1);
+      expect(metadataCalls).toBe(1);
+      expect(flow.revisions).toContainEqual(
+        expect.objectContaining({
+          metric: "spend",
+          amount_minor: "123",
+          currency: "AUD",
+          value: null,
+        }),
+      );
+      const [finalAccount] =
+        await h.client`SELECT state,account_revision::text AS revision FROM advertising_accounts WHERE id=${selected.id}`;
+      expect(finalAccount).toEqual({ state: "error", revision: "2" });
       const [usage] =
         await h.client`SELECT count(*)::int AS count FROM billing_pilot_reservations WHERE workspace_id=${f.workspaceId}`;
       expect(usage.count).toBe(0);

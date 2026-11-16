@@ -18,14 +18,27 @@ import {
   openResearchFixture,
   type ResearchFixture,
 } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { runOAuthMetricsNativeFlow } from "@/test/metrics-oauth-native-flow";
 
 // Only the local DB locator, Clerk transport and provider HTTP are controlled.
 // Identity membership/owner checks, AppTx, vault and the Billing factory are real.
-const runtime = vi.hoisted(() => ({
-  db: null as AppDb | null,
-  clerkUserId: "",
-  sessionId: "owned-oauth-session",
-}));
+const runtime = vi.hoisted(() => {
+  const state = {
+    db: null as AppDb | null,
+    clerkUserId: "",
+    sessionId: "owned-oauth-session",
+    transport: null as typeof fetch | null,
+  };
+  vi.stubGlobal(
+    "fetch",
+    (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      if (!state.transport)
+        throw new Error("external_http_denied_before_fixture");
+      return state.transport(input, init);
+    },
+  );
+  return state;
+});
 vi.mock("@/lib/db", async (original) => ({
   ...(await original<object>()),
   getDb: () => {
@@ -89,6 +102,7 @@ native(
     let onToken: (() => Promise<void>) | null = null;
     let calls: string[] = [];
     let youtubeGrantedScopes: string[] = [];
+    let analyticsCalls = 0;
     const key1 = randomBytes(32).toString("base64"),
       key2 = randomBytes(32).toString("base64");
     beforeAll(async () => {
@@ -112,6 +126,7 @@ native(
         "https://www.googleapis.com/auth/youtube.readonly",
       ];
       tokenSignal = null;
+      analyticsCalls = 0;
       vi.stubEnv("APP_ORIGIN", origin);
       vi.stubEnv("PUBLISHING_KEYRING_ACTIVE_ID", "controlled-v1");
       vi.stubEnv(
@@ -125,64 +140,87 @@ native(
         "intelligence.jobs.run,publishing.jobs.run",
       );
       runtime.sessionId = "owned-oauth-session";
-      vi.stubGlobal(
-        "fetch",
-        async (input: string | URL | Request, init?: RequestInit) => {
-          const endpoint = new URL(
-            typeof input === "string"
-              ? input
-              : input instanceof URL
-                ? input.toString()
-                : input.url,
-          );
-          calls.push(endpoint.origin + endpoint.pathname);
-          if (
-            endpoint.origin === "https://oauth2.googleapis.com" &&
-            endpoint.pathname === "/token"
-          ) {
-            await onToken?.();
-            if (providerMode === "stall") {
-              tokenSignal = init?.signal ?? null;
-              return new Promise<Response>((_resolve, reject) =>
-                tokenSignal?.addEventListener(
-                  "abort",
-                  () => reject(new Error("controlled_http_abort")),
-                  { once: true },
-                ),
-              );
-            }
-            if (providerMode === "unknown")
-              throw new Error("controlled network outcome unknown");
-            if (providerMode === "reject")
-              return Response.json({ error: "invalid_grant" }, { status: 400 });
-            expect(init?.signal?.aborted).toBe(false);
-            return Response.json({
-              access_token: "controlled-private-access-token",
-              refresh_token: "controlled-private-refresh-token",
-              expires_in: 3600,
-              scope: youtubeGrantedScopes.join(" "),
-            });
+      runtime.transport = async (
+        input: string | URL | Request,
+        init?: RequestInit,
+      ) => {
+        const endpoint = new URL(
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url,
+        );
+        calls.push(endpoint.origin + endpoint.pathname);
+        if (
+          endpoint.origin === "https://oauth2.googleapis.com" &&
+          endpoint.pathname === "/token"
+        ) {
+          await onToken?.();
+          if (providerMode === "stall") {
+            tokenSignal = init?.signal ?? null;
+            return new Promise<Response>((_resolve, reject) =>
+              tokenSignal?.addEventListener(
+                "abort",
+                () => reject(new Error("controlled_http_abort")),
+                { once: true },
+              ),
+            );
           }
-          if (
-            endpoint.origin === "https://www.googleapis.com" &&
-            endpoint.pathname === "/youtube/v3/channels"
-          )
-            return Response.json({
-              items:
-                providerMode === "empty"
-                  ? []
-                  : [{ id: subject, snippet: { title: "Controlled channel" } }],
-            });
-          if (
-            endpoint.origin === "https://oauth2.googleapis.com" &&
-            endpoint.pathname === "/revoke"
-          )
-            return new Response(null, { status: 200 });
-          throw new Error(
-            `external_http_forbidden:${endpoint.origin}${endpoint.pathname}`,
+          if (providerMode === "unknown")
+            throw new Error("controlled network outcome unknown");
+          if (providerMode === "reject")
+            return Response.json({ error: "invalid_grant" }, { status: 400 });
+          expect(init?.signal?.aborted).toBe(false);
+          return Response.json({
+            access_token: "controlled-private-access-token",
+            refresh_token: "controlled-private-refresh-token",
+            expires_in: 3600,
+            scope: youtubeGrantedScopes.join(" "),
+          });
+        }
+        if (
+          endpoint.origin === "https://www.googleapis.com" &&
+          endpoint.pathname === "/youtube/v3/channels"
+        )
+          return Response.json({
+            items:
+              providerMode === "empty"
+                ? []
+                : [{ id: subject, snippet: { title: "Controlled channel" } }],
+          });
+        if (
+          endpoint.origin === "https://youtubeanalytics.googleapis.com" &&
+          endpoint.pathname === "/v2/reports"
+        ) {
+          analyticsCalls++;
+          expect(init?.method).toBe("GET");
+          expect(new Headers(init?.headers).get("authorization")).toBe(
+            "Bearer controlled-private-access-token",
           );
-        },
-      );
+          expect(endpoint.searchParams.get("startDate")).toBe("2026-03-07");
+          expect(endpoint.searchParams.get("endDate")).toBe("2026-03-07");
+          return Response.json({
+            kind: "youtubeAnalytics#resultTable",
+            columnHeaders: ["day", "views", "likes", "comments"].map(
+              (name) => ({
+                name,
+                dataType: name === "day" ? "STRING" : "INTEGER",
+                columnType: name === "day" ? "DIMENSION" : "METRIC",
+              }),
+            ),
+            rows: [["2026-03-07", 5, 1, 0]],
+          });
+        }
+        if (
+          endpoint.origin === "https://oauth2.googleapis.com" &&
+          endpoint.pathname === "/revoke"
+        )
+          return new Response(null, { status: 200 });
+        throw new Error(
+          `external_http_forbidden:${endpoint.origin}${endpoint.pathname}`,
+        );
+      };
     });
     async function owner(verify = true) {
       const f = await h.ownerFixture();
@@ -422,6 +460,38 @@ native(
       });
       expect(resolved).not.toHaveProperty("refreshToken");
       expect(JSON.stringify(actual)).not.toContain("controlled-private");
+      const flow = await runOAuthMetricsNativeFlow({
+        fixture: h,
+        workspaceId: f.workspaceId,
+        actorId: f.actor.userId,
+        origin,
+        provider: "youtube",
+        accountId: attached.result.accountId,
+        externalAccountId: subject,
+        upstreamBindingRevision: actual.upstreamBindingRevision,
+        from: "2026-03-07T08:00:00.000Z",
+        to: "2026-03-08T08:00:00.000Z",
+        expectedMetrics: ["views", "likes", "comments"],
+      });
+      expect(flow.summary.totals).toContainEqual(
+        expect.objectContaining({ metric: "views", value: "5" }),
+      );
+      expect(analyticsCalls).toBe(1);
+      expect(flow.revisions).toContainEqual(
+        expect.objectContaining({
+          metric: "views",
+          value: "5",
+          amount_minor: null,
+          currency: null,
+        }),
+      );
+      expect(await usage(f.workspaceId)).toMatchObject({
+        used: "1",
+        held: "0",
+      });
+      const [sameAccount] =
+        await h.client`SELECT count(*)::int AS count FROM publishing_accounts WHERE workspace_id=${f.workspaceId}`;
+      expect(sameAccount.count).toBe(1);
     });
     it("connects once with offered subject, exact revisions, real vault/audit/result/effect and immutable selection replay", async () => {
       const f = await owner(),
