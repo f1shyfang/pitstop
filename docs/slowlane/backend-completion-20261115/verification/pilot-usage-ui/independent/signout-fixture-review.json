@@ -1,0 +1,15 @@
+{
+  "verdict": "SCOPED_SOURCE_PASS",
+  "scope": "Test-only exact-route fixture repair after added read-only Pilot sidebar GET; production unchanged",
+  "file": "apps/web/src/components/fastlane/signout-recovery.integration.test.tsx",
+  "sha256": "920fec1d7e07461b659cabde22b05ebcc0139198257dd0872f6fadc0a3ca3338",
+  "diffSha256": "4a719994edf969d1b99bcf6d12776ca7e5a2a5f550b47bb8e8a88f6f1c9ae60f",
+  "actionableFindings": [],
+  "evidence": [
+    "Exact owned workspace Pilot endpoint accepted only for current no-method GET caller; syntheticunconfigured response, no grant/usage mutation.",
+    "Only exact Identitybootstrap POST increments original fetchCount; every original signout/retry/latebootstrap count and stale-tenant assertion retained.",
+    "Separate pilotReadCount1 assertions ensure no extra Pilot fetch after clear/signout failure/late response.",
+    "All other routes/methods throw. No Actor/context/capability code changed."
+  ],
+  "qualification": "Read-only source review, parent-reported targeted24 evidence; no duplicate native/browser test or new production authority acceptance."
+}
