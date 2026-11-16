@@ -1,0 +1,74 @@
+{
+  "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/editor/route.ts": {
+    "expected": "55fc14a7e390ad87c8d32fc2f1cbe433e8933ec9ac3aadb2b6de4ddcdb8a4da5",
+    "actual": "55fc14a7e390ad87c8d32fc2f1cbe433e8933ec9ac3aadb2b6de4ddcdb8a4da5"
+  },
+  "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/evidence/route.ts": {
+    "expected": "0b5bce6abdaf48660137d3b4deacea97a0dd410d64332295f4d73c41a022c3bf",
+    "actual": "0b5bce6abdaf48660137d3b4deacea97a0dd410d64332295f4d73c41a022c3bf"
+  },
+  "apps/web/src/modules/publishing/application/placement-editor-contract.ts": {
+    "expected": "cc44845d6ce6f9f791456854fb2db118d2f07cd0fa4bba81f195717adb92ee86",
+    "actual": "cc44845d6ce6f9f791456854fb2db118d2f07cd0fa4bba81f195717adb92ee86"
+  },
+  "apps/web/src/modules/publishing/application/publication-evidence-view.ts": {
+    "expected": "f544f3bc87d1da1f2f1540307dca9162f22418dbb884fa1edc151fa65e6daa84",
+    "actual": "f544f3bc87d1da1f2f1540307dca9162f22418dbb884fa1edc151fa65e6daa84"
+  },
+  "apps/web/src/modules/publishing/application/scheduling.ts": {
+    "expected": "3a3ba3e1c3fb63c0b2603f1acbd73983e607810c2113de58aa0d7732011ccdf3",
+    "actual": "3a3ba3e1c3fb63c0b2603f1acbd73983e607810c2113de58aa0d7732011ccdf3"
+  },
+  "apps/web/src/modules/publishing/client/calendar-client.tsx": {
+    "expected": "02180a6939207647e8dd40867605718fbfbd12a116cd15554ddbb3c28809e2af",
+    "actual": "02180a6939207647e8dd40867605718fbfbd12a116cd15554ddbb3c28809e2af"
+  },
+  "apps/web/src/modules/publishing/client/calendar-client.test.tsx": {
+    "expected": "3ed1fab26e31c3b50f8493b1cde8b468e6035a40b3e274180662d5d8ebea8ab7",
+    "actual": "3ed1fab26e31c3b50f8493b1cde8b468e6035a40b3e274180662d5d8ebea8ab7"
+  },
+  "apps/web/src/modules/publishing/client/placement-editor.tsx": {
+    "expected": "a9261a94a6321c770a467dd6423991d7658b1268a7dfd814975defb0d9970ab4",
+    "actual": "a9261a94a6321c770a467dd6423991d7658b1268a7dfd814975defb0d9970ab4"
+  },
+  "apps/web/src/modules/publishing/client/placement-editor.test.tsx": {
+    "expected": "5dccac9217ea89b912174a29c0ff4ffcfc179dadc6ea8b4e906247d745d5daf7",
+    "actual": "5dccac9217ea89b912174a29c0ff4ffcfc179dadc6ea8b4e906247d745d5daf7"
+  },
+  "apps/web/src/modules/publishing/client/publication-delivery.tsx": {
+    "expected": "f817483f6b589c65e79f7c0fdac19f687d4aea1d43e07b981b068ee7fd9f81e0",
+    "actual": "f817483f6b589c65e79f7c0fdac19f687d4aea1d43e07b981b068ee7fd9f81e0"
+  },
+  "apps/web/src/modules/publishing/client/schedule-placement.tsx": {
+    "expected": "ba76847e5c3d7064800dc90411f93693df705a197653b858f66da7ef2122f42e",
+    "actual": "ba76847e5c3d7064800dc90411f93693df705a197653b858f66da7ef2122f42e"
+  },
+  "apps/web/src/modules/publishing/client/schedule-placement.test.tsx": {
+    "expected": "572521df39c80f833637c52bd2c3bbf61a48079d7e31fb1da90e1d919fc03a5b",
+    "actual": "572521df39c80f833637c52bd2c3bbf61a48079d7e31fb1da90e1d919fc03a5b"
+  },
+  "apps/web/src/modules/publishing/client/tiktok-public-evidence.tsx": {
+    "expected": "b49a72e6673f236a920c45f1db3ee6b4bc60ba030d1a8e5f75eba1de68f27385",
+    "actual": "b49a72e6673f236a920c45f1db3ee6b4bc60ba030d1a8e5f75eba1de68f27385"
+  },
+  "apps/web/src/modules/publishing/infrastructure/placement-editor-read.ts": {
+    "expected": "715d9007ac5ac745e185bd5a7fc21ecd1a01afc2abab09f61c3282f5b99cb283",
+    "actual": "715d9007ac5ac745e185bd5a7fc21ecd1a01afc2abab09f61c3282f5b99cb283"
+  },
+  "apps/web/src/modules/publishing/infrastructure/publication-evidence-read.ts": {
+    "expected": "413429a8759f72745d0f2d2241bbb67947c38a8e2430a75011fa4daca2f62d70",
+    "actual": "413429a8759f72745d0f2d2241bbb67947c38a8e2430a75011fa4daca2f62d70"
+  },
+  "apps/web/src/modules/publishing/presentation/placement-read-handlers.ts": {
+    "expected": "3c025f69a32ced5837aaf006675422180396924949434b0088014edd55f03374",
+    "actual": "3c025f69a32ced5837aaf006675422180396924949434b0088014edd55f03374"
+  },
+  "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts": {
+    "expected": "445db3ce545d52967ecaa478aec94c4a41b54e3b3996129a49830fb1571621d9",
+    "actual": "445db3ce545d52967ecaa478aec94c4a41b54e3b3996129a49830fb1571621d9"
+  },
+  "apps/web/src/modules/publishing/scheduling-composition.ts": {
+    "expected": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c",
+    "actual": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c"
+  }
+}

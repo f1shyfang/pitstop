@@ -1,0 +1,69 @@
+{
+  "scope": "Root review of provider-aware candidate adoption inputs, including new cross-receipt cardinality repair and unchanged earlier Actor/deadline/origin/outcome repairs; canonical25 behavior remains to be verified after registration",
+  "verdict": "SCOPED_SOURCE_PASS",
+  "findingsOpen": [],
+  "inputs": [
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts",
+      "sha256": "a3bb7770d751b76c2606bce246654586b0619194141bef8a553ff12661689a80"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql",
+      "sha256": "560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/schema.ts",
+      "sha256": "81d7ff27871a2eed3fd02d9f7703fc41811ffb01f5eb5b971f8716ba3d64cd41"
+    },
+    {
+      "path": "apps/web/src/lib/auth/actor.ts",
+      "sha256": "23c29d382d9d44a436a8126ce0d95a8bf842f910ebf11960433d3df23a144f51"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts",
+      "sha256": "e8e193e33b79280de5680bb739debb43bf9f104e931416c96cef9beb274c9a48"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/tiktok-publication-outcome.ts",
+      "sha256": "8c70cd3d5d77f4a79ffe153f329cde633248d4aa4a5de313914ad15a70521fd7"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/tiktok-creator-budget.ts",
+      "sha256": "1463c7c09d2fa8a1535c6c831145b4f81c45cf84e1ae0a90c1a29c9a26e8126f"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/tiktok-creator-reviews.ts",
+      "sha256": "744acfef4cb8b6f6c11588b18a693323f04059372976445e0aa8d7e9cc53142b"
+    }
+  ],
+  "independentReview": {
+    "path": "docs/slowlane/backend-completion-20261115/verification/publishing32-cardinality-independent/independent-review.json",
+    "sha256": "3d7ef42cb1c7aee07da19d5db15fa8642406f1bdd87edb430072d0753631f438"
+  },
+  "rootAssessment": [
+    "Only the operation cardinality predicate changed in staging0032; all declarative table metadata remains identical to the native-derived model proposal.",
+    "New app/native predicates group distinct complete public IDs per original, retaining tenant/phase/fence/protocol/original-locator bindings and existing explicit markers.",
+    "Original rows and billing settlement are never rewritten by this read predicate. Native independent race preserves both IDs and original capture once while blocking a new confirmation.",
+    "Legacy prefix22 helper access uses row JSON for additive columns; genuine populated V1 compatibility is a required post-registration check.",
+    "Genuine normal-CLI snapshot metadata remains unmodified; preserve its UUID, predecessor, time and all prior24 artifacts, changing only the new reserved-safe registration tag to0032."
+  ],
+  "pending": [
+    "Actual25 fresh/rerun and populated24-to25",
+    "Genuine V1 populated original upgrade continuation",
+    "Actual25 workflow/controller regressions",
+    "Current and all-history native catalogs and guarded no-op",
+    "Whole quality/browser and whole-backend acceptance"
+  ],
+  "authorFocusedControls": {
+    "passed": 3,
+    "unselected": 13,
+    "registeredPrefix": 22,
+    "candidateSha256": "560da4518bad8a72e0c8bb56a3e7a8a5f575ee8b4b508b8e939f010ae293114d",
+    "rawReceipt": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-union-anomaly/focused2-run.json",
+    "rawReceiptSha256": "d6fdacc1131814bd850c37e529507090f212448a64166fabfbc1570dc5f39465",
+    "logSha256": "4ce8b15f67dc52d1f4e6c4ab2fd2dec71fd45c311a03c9c561fec6a43fbaa6e4",
+    "testPath": "apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts",
+    "testSha256": "94396aa62004bbe37ec06f47f327786315eed7a18e53e0b5f6e0956532a83009",
+    "qualification": "Author durable three-case run, not independent frozen single-race run. Raw runner receipt reused generic probe metadata; actual log identifies all three main-file callbacks."
+  }
+}
