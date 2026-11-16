@@ -53,6 +53,12 @@ CLI bytes through formatter-only overrides; JSON/native/history/generation guard
 remain enabled. Coordinated commits skip the autofixing hook to avoid concurrent
 writer stashes, while explicit read-only quality checks retain reviewed bytes.
 
-No live provider, purchase, public posting, production migration, merge or
-deployment has occurred. Backup status and scoped passes do not accept the
+No live provider writes, purchase, public posting, production migration, merge
+or deployment has occurred. Historical failed read-only boundaries remain
+qualified: an earlier dummy-token YouTube read escaped its intended native stub,
+and the failed private-preview browser may have attempted an unmeasured GET to
+the dummy R2 account after a redirect bypassed Playwright routing. Neither is
+claimed no-live-provider acceptance; no successful R2 read is evidenced.
+The replacement browser boundary uses host-resolution denial plus raw CDP
+interception, with separate source/control/browser proofs. Backup status and scoped passes do not accept the
 remaining provider, browser or SQL-only behavior obligations.

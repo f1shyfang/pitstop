@@ -6,6 +6,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFixtureOrganization } from "./clerk-fixture-organization.mjs";
+import {
+  fixtureR2BrowserArgs,
+  installFixtureR2Browser,
+} from "./fixture-r2-browser.mjs";
 import { verifyPerformanceConsent } from "./performance-consent.mjs";
 import {
   verifyPublishingConnections,
@@ -115,6 +119,7 @@ let browser,
   campaignURL,
   draftId,
   producer,
+  producerBrowserTransport,
   scheduledPlacement;
 const runId = randomUUID().slice(0, 8),
   firstName = `Verification ${runId}`,
@@ -218,6 +223,7 @@ try {
   }
   browser = await chromium.launch({
     headless: true,
+    args: state.producer_fixtures ? fixtureR2BrowserArgs : [],
     executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
   });
   context = await browser.newContext({
@@ -343,7 +349,19 @@ try {
     await test("workspace-producer-baseline", async () => {
       if (!workspaceId) throw Error("UI workspace creation failed");
       const fixtureEnv = {
-        ...process.env,
+        ...Object.fromEntries(
+          [
+            "PATH",
+            "HOME",
+            "USER",
+            "TMPDIR",
+            "LANG",
+            "CLERK_SECRET_KEY",
+            "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY",
+          ]
+            .filter((name) => process.env[name] !== undefined)
+            .map((name) => [name, process.env[name]]),
+        ),
         ...state.synthetic_producer_environment,
         APP_ORIGIN: state.url,
         DATABASE_URL: state.database,
@@ -373,49 +391,12 @@ try {
         { cwd: path.join(root, "apps/web"), env: fixtureEnv, encoding: "utf8" },
       );
       producer = JSON.parse(stdout.trim().split("\n").at(-1));
-      await context.route(
-        (url) => url.hostname === producer.media.browserInterceptHost,
-        async (route) => {
-          if (
-            decodeURIComponent(new URL(route.request().url()).pathname) !==
-            `/slowlane-verify-fixture/${producer.media.objectKey}`
-          ) {
-            await route.abort("blockedbyclient");
-            return;
-          }
-          const bytes = await readFile(producer.filepath);
-          const range = route
-            .request()
-            .headers()
-            .range?.match(/^bytes=(\d+)-(\d*)$/);
-          if (range) {
-            const start = Number(range[1]),
-              end = Math.min(
-                Number(range[2] || bytes.length - 1),
-                bytes.length - 1,
-              );
-            await route.fulfill({
-              status: 206,
-              body: bytes.subarray(start, end + 1),
-              headers: {
-                "content-type": "video/mp4",
-                "content-range": `bytes ${start}-${end}/${bytes.length}`,
-                "accept-ranges": "bytes",
-                "access-control-allow-origin": state.url,
-              },
-            });
-          } else
-            await route.fulfill({
-              status: 200,
-              body: bytes,
-              headers: {
-                "content-type": "video/mp4",
-                "accept-ranges": "bytes",
-                "access-control-allow-origin": state.url,
-              },
-            });
-        },
-      );
+      producerBrowserTransport = await installFixtureR2Browser({
+        context,
+        page,
+        producer,
+        origin: state.url,
+      });
       await saveRead("producer-boundary-disclosure", producer.producerBoundary);
     });
   }
@@ -1158,6 +1139,11 @@ try {
   });
   await saveRead("authenticated-network", network);
   await saveRead("authenticated-browser-errors", browserErrors);
+  if (producerBrowserTransport)
+    await saveRead(
+      "controlled-r2-browser-transports",
+      producerBrowserTransport.records,
+    );
 }
 if (results.some((r) => r.status === "failed" || r.status === "blocked"))
   process.exitCode = 1;

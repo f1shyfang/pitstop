@@ -1,0 +1,18 @@
+{
+  "exitCode": 0,
+  "seconds": 1.4710769653320312,
+  "sourceBeforeAfterExact": true,
+  "sourceCount": 5,
+  "probeSourceSha256": "5ab8515011032eef9f507d34882e308ba208f9a2a0965a2638227fd16729c35e",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/browser-producer-modernization/redirect-control-v2.mjs"
+  ],
+  "priorRootResultPreservedByteExact": true,
+  "outputQualification": "Original v2 source executed unchanged. It has a fixed finally-output filename; prior root bytes were backed up, independent result copied separately, then original bytes/mode/mtime restored. No shared prior evidence discarded.",
+  "dbOrClerkCalls": false
+}
