@@ -1,0 +1,57 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed 69d33084"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 69d33084 slowlane-verify-69d33084+clerk_test@example.com Renamed 69d33084 Free Pilot · active":
+    - text: VE
+    - strong: Verification 69d33084
+    - text: slowlane-verify-69d33084+clerk_test@example.com Renamed 69d33084 Free Pilot · active
+- main:
+  - heading "Plan a campaign" [level=1]
+  - paragraph:
+    - link "Strategy":
+      - /url: /strategy
+    - text: › Audience 69d33084
+  - heading "Accounts · 3 of 5" [level=2]
+  - heading "Choose real connected accounts" [level=2]
+  - paragraph: Accounts load from Publishing. A missing account does not prevent saving this draft, but it prevents review.
+  - link "Connect an account":
+    - /url: /settings/integrations
+  - button "Back"
+  - button "Save and continue"
+  - complementary:
+    - button "1 Angles"
+    - button "2 Where it runs"
+    - button "3 Accounts"
+    - button "4 Format and pace"
+    - button "5 Review"
+- alert

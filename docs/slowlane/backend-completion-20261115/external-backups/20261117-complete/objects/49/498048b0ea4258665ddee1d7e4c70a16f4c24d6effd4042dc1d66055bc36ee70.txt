@@ -1,0 +1,76 @@
+diff --git a/.cursor/skills/verify-slowlane/scripts/control.py b/.cursor/skills/verify-slowlane/scripts/control.py
+index 699bbe7f..e48f95ef 100755
+--- a/.cursor/skills/verify-slowlane/scripts/control.py
++++ b/.cursor/skills/verify-slowlane/scripts/control.py
+@@ -166,6 +166,13 @@ def launch(path):
+             webport = port()
+         database = f'postgres://{os.environ["USER"]}@127.0.0.1:{pgport}/slowlane_verify'
+         state.update(database=database, port=webport, url=f'http://127.0.0.1:{webport}', live_relay=bool(env.get('OPENAI_API_KEY')), producer_fixtures=os.environ.get('VERIFY_POPULATED_PRODUCERS') == '1')
++        if verify_controlled_instagram:
++            # Production OAuth permits plain HTTP only for literal localhost.
++            # Keep the actual listener/DB on127.0.0.1 and reject nonlocal DNS.
++            addresses = {entry[4][0] for entry in socket.getaddrinfo('localhost', webport, type=socket.SOCK_STREAM)}
++            if not addresses or '127.0.0.1' not in addresses or not addresses <= {'127.0.0.1', '::1'}:
++                raise RuntimeError('Controlled Instagram requires localhost to resolve only to the owned loopback listener')
++            state['url'] = f'http://localhost:{webport}'
+         save(path, state)
+         with (path.parent / 'database.log').open('w') as log:
+             run([pgbin + '/initdb', '-D', scratch / 'pg', '-A', 'trust', '--no-locale', '-E', 'UTF8'], stdout=log, stderr=log)
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs
+index 4447028a..bdda30e7 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs
+@@ -21,7 +21,7 @@ export async function connectInstagramThroughUI({
+   const origin = new URL(state.url);
+   assert(
+     origin.protocol === "http:" &&
+-      origin.hostname === "127.0.0.1" &&
++      origin.hostname === "localhost" &&
+       Number(origin.port) === state.port,
+   );
+   const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs
+index 56c5a71c..ba0458e3 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs
+@@ -120,7 +120,7 @@ export function attestControlledInstagram() {
+     const origin = new URL(state.url);
+     if (
+       origin.protocol !== "http:" ||
+-      origin.hostname !== "127.0.0.1" ||
++      !["127.0.0.1", "localhost"].includes(origin.hostname) ||
+       origin.port !== String(state.port) ||
+       origin.origin !== process.env.APP_ORIGIN
+     )
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs
+index 7c59718e..546a7c9a 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs
+@@ -200,6 +200,27 @@ test("portable owned-run attestation invokes psql-X and rejects identity/CWD/jou
+     fx.close();
+   }
+ });
++test("owned localhost origin keeps its exact port and rejects public hosts", () => {
++  const fx = fixture();
++  try {
++    fx.state.url = "http://localhost:54321";
++    process.env.APP_ORIGIN = fx.state.url;
++    fx.write();
++    assert.equal(attestControlledInstagram().origin, fx.state.url);
++    for (const origin of [
++      "http://localhost:54322",
++      "http://localhost.example:54321",
++      "http://example.com:54321",
++    ]) {
++      fx.state.url = origin;
++      process.env.APP_ORIGIN = origin;
++      fx.write();
++      assert.throws(attestControlledInstagram, /attestation_failed/);
++    }
++  } finally {
++    fx.close();
++  }
++});
+ test("controlled fetch serves only fixed code/read boundary; original Clerk delegation and direct Meta/DNS denials remain", async () => {
+   const fx = fixture(),
+     originalFetch = globalThis.fetch;
