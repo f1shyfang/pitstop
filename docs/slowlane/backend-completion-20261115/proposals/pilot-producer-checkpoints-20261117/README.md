@@ -93,6 +93,15 @@ the archive was independently decoded and checked byte for byte.
   uses production5s lock/10s statement settings. All129 loaded/SQL inputs,
   protected catalogs/ledger/allocation and owned cleanup match. This does not
   establish static50, default composition or all Creative families.
+- `planning-durable-terminal-native-v1`: one unchanged actual-lock callback fails
+  against the immutable happy-path predecessor because a real completed response
+  rolls back with settlement. The same callback and retained happy case pass on
+  the successor in one two-case batch with no skips. Immutable observed facts now
+  commit first; after configuration/session-key loss, accounting-only recovery
+  captures exactly one original unit without HTTP, a new claim/Actor/grant or an
+  answer insertion. All1,381 inputs, protected catalog/ledger/allocation and owned
+  cleanup match. This is bounded terminal recovery, not default/full-context or
+  complete unknown-outcome acceptance. Both predecessor and successor are retained.
 
 `CREATIVE-FAMILY-GAPS.md` and `creative-families.json` map all nine families and46
 slugs to their source gaps; they do not certify those families. Persona training

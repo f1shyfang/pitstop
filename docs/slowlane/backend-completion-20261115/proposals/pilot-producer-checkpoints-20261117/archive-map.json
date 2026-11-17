@@ -144,6 +144,15 @@
       "members": 748,
       "bytes": 2073564,
       "roundTripVerified": true
+    },
+    {
+      "packet": "planning-durable-terminal-native-v1",
+      "source": "proposals/planning-pilot-implementation/revisions/durable-terminal-native-v1",
+      "originalManifestSha256": "bcce3fb340f126e8c2f988ecbeda45042705b0b731ff14ea6b4376f3b678aafe",
+      "archiveSha256": "ca0590199cba4c12c5db5f1f5b530e186e4b4dd1ceb0384c6aaf9a16d4c4482c",
+      "members": 57,
+      "bytes": 351221,
+      "roundTripVerified": true
     }
   ]
 }
