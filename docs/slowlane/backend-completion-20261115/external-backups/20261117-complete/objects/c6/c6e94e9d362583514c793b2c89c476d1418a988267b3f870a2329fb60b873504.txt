@@ -1,0 +1,11 @@
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{createRequire}=require('node:module');
+const w=__dirname,ts=createRequire('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/package.json')('typescript');
+const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
+function callbacks(file){const text=fs.readFileSync(file,'utf8'),sf=ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true),out={};function walk(n){if(ts.isCallExpression(n)&&n.expression.getText(sf)==='it'&&n.arguments.length>=2&&ts.isStringLiteral(n.arguments[0]))out[n.arguments[0].text]=sha(n.arguments[1].getText(sf));ts.forEachChild(n,walk);}walk(sf);return out;}
+const current=callbacks(w+'/completion.native.test.ts'),old=callbacks(w+'/revisions/original-completion-native-v1/source/completion.native.test.ts');
+for(const [name,hash]of Object.entries(old))if(current[name]!==hash)throw new Error('original_happy_callback_changed');
+const red='terminal-evidence-predecessor-20261117T055707403274Z',green='terminal-evidence-successor-20261117T055741232997Z',test=w+'/completion.native.test.ts';
+const r=JSON.parse(fs.readFileSync(w+'/runs/'+red+'/source-before.json','utf8')),g=JSON.parse(fs.readFileSync(w+'/runs/'+green+'/source-before.json','utf8'));
+if(r[test]!==g[test]||g[test]!==sha(fs.readFileSync(test)))throw new Error('same_terminal_callback_source_changed');
+fs.writeFileSync(w+'/contracts/terminal-evidence-callbacks.json',JSON.stringify({scope:'Actual same native test source RED→GREEN; immutable predecessor module+SQL target redirect only. Original happy callback from prior accepted native1 unchanged.',current,originalHappy:old,wholeTestRedGreenSha:r[test],predecessorTarget:'revisions/original-completion-native-v1/source',red,green},null,2)+'\n');
+console.log(JSON.stringify(current));

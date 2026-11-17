@@ -1,27 +1,31 @@
 {
   "schema": "slowlane-external-backup-verification-v1",
-  "verifiedAtUtc": "2026-11-17T05:58:39.064830+00:00",
-  "capturedAtUtc": "2026-11-17T05:58:24.671573+00:00",
-  "capturePass": 67,
-  "manifestSha256": "11ac0469039bdc43a4b7bfeae53a852a5c623806d78262e601528319cfd4324a",
+  "verifiedAtUtc": "2026-11-17T06:03:40.936588+00:00",
+  "capturedAtUtc": "2026-11-17T06:03:27.114660+00:00",
+  "capturePass": 70,
+  "manifestSha256": "d96f901589eca7c3288666fcdafeee1387795470f2bbad6cc4a71c2614117060",
   "summary": {
-    "currentFiles": 18697,
-    "sourceBytes": 1136756843,
-    "snapshot-blob": 8030,
-    "existing-tracked-blob": 10667,
+    "currentFiles": 18891,
+    "sourceBytes": 1143283647,
+    "snapshot-blob": 8114,
+    "existing-tracked-blob": 10777,
     "sanitizedFiles": 4
   },
-  "allHistoricalAndCurrentBlobsChecked": 7276,
-  "checkedUniqueBlobBytes": 846713262,
-  "privateIndexTree": "4ea5aedbd6efd07e906e913a35ddda26b432113e",
+  "allHistoricalAndCurrentBlobsChecked": 7302,
+  "checkedUniqueBlobBytes": 884423546,
+  "privateIndexTree": "407e85f8d987b14219d140cf3fa936f7ed71b629",
   "allStoragePathsReachableInTree": true,
-  "currentSourceFilesRescanned": 18674,
+  "currentSourceFilesRescanned": 18868,
   "sourceHashMismatches": [
-    "acceptance-cache/native-restored-20261117.log"
+    "acceptance-cache/native-restored-20261117.log",
+    "backend-worktree/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json",
+    "acceptance-cache/proposals/free-pilot-creative-implementation/runs/boundary-76e1c009-dc4f-4e81-b0e3-d56751a733ca/command-stages.jsonl"
   ],
   "missingSourceFiles": [],
-  "changedGitStates": [],
-  "restoredFilesChecked": 18697,
+  "changedGitStates": [
+    "git-state/backend-worktree/unstaged.patch"
+  ],
+  "restoredFilesChecked": 18891,
   "restoreErrors": [],
   "unstableReads": [],
   "vanishedDuringScan": [],

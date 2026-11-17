@@ -1,0 +1,49 @@
+{
+  "scope": "EXTERNAL genuine durable original terminal evidence and accounting-only recovery, zero-context prototype; no default/fullcontext/UI acceptance",
+  "native": {
+    "predecessor": {
+      "failed": 1,
+      "deliberateFilteredSkips": 1,
+      "scope": "Exact immutable accepted happy-v1 module/SQL target; SAME new lock callback; actual provider completion1 asserted, completed durable observation0 under real usage-row lock. Failed at fact persistence assertion BEFORE newer accounting method."
+    },
+    "successor": {
+      "passed": 2,
+      "skips": 0,
+      "durationSeconds": 8.51,
+      "testSeconds": 7.23,
+      "scope": "Same lock callback plus byte-unchanged original happy1 callback."
+    },
+    "both": {
+      "sourcePins": 1381,
+      "sourceUnchanged": true,
+      "publicCatalogLedgerSevenFieldAllocationOIDExact": true,
+      "ownedNamespacesAbsent": true
+    }
+  },
+  "business": [
+    "Original completed fact commits before blocked Billing: persistedcompleted1, used0held1, settlement0.",
+    "After releasing actual usage-row lock and removing optional gateway URL/Planning cursor-secret env, accounting-only native receipt reload captures original1, used1held0, exactlyonefinancialevidence and noHTTP/no new Actor/lease/grant/answer. Same original replay idempotent.",
+    "Existing first happy1 still yields exactlyone actual thread answer/syntheticcompletion/capture."
+  ],
+  "qualifications": [
+    "Planning cursor-secret env removed; no claim that every possible Clerk fallback secret is absent. Gateway configuration is unavailable.",
+    "Predecessor deliberate1skip is not counted as full-suite coverage. There are2unique positive callbacks; predecessor failure and prior happy1 are repetitions, not additionaluniqueacceptance.",
+    "Actual case source is the same whole-fileSHA acrossRED/GREEN. Only source/SQL target changes; oldsource retains no newer method, but actualdurabilityassertion fails before thatmethod.",
+    "Current source adds single final economic evidence/line immutability for new Planning originals; legacy paid/NULL cases remain unproved by this native batch."
+  ],
+  "checks": {
+    "typeDiagnostics": 0,
+    "externalModules": 17,
+    "log": "source/contracts/terminal-evidence-test-typecheck-first.log",
+    "qualification": "Only later comment/runner-scope labels changed; executable product/test source unchanged through native pins."
+  },
+  "remaining": [
+    "Unknown/lost-ACK original status/seal and no-redispatch recovery",
+    "Actual member/source-loss private known terminal tests",
+    "Actual100th/101st boundary/funded explicit retry",
+    "Full context/Identity language/Dataset whole-result transitive read gates",
+    "VisibleGuido/recentchat privacy/no fake placeholders",
+    "Proposalaccept/edit/dismiss/archive +Planningcampaign10 same lifecycle/default bindingregistry",
+    "Maintyped/canonicaladoption ownedbyroot"
+  ]
+}

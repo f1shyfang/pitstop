@@ -1,0 +1,19 @@
+diff --git a/.cursor/skills/verify-slowlane/scripts/brand.mjs b/.cursor/skills/verify-slowlane/scripts/brand.mjs
+index 9732d31e..6f45c8d3 100644
+--- a/.cursor/skills/verify-slowlane/scripts/brand.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/brand.mjs
+@@ -1063,6 +1063,14 @@ try {
+     });
+   }
+ 
++  if (process.env.VERIFY_BRAND_FIELDS === "1") {
++    await test("brand-field-controls", async () => {
++      if (!primaryId || !profilePath) throw Error("Brand primary setup is missing");
++      await page.goto(`${state.url}/brand`);
++      const { verifyBrandFields } = await import("./brand-fields.mjs");
++      await verifyBrandFields({ page, expect, api, action, capture, profilePath, runId, out });
++    });
++  }
+   if (state.brand_refresh?.enabled) {
+     await test("brand-website-refresh", async () => {
+       await page.goto(`${state.url}/brand`);

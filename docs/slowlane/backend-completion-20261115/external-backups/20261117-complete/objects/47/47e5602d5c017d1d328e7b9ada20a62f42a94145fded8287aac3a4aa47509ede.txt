@@ -1,0 +1,481 @@
+diff --git a/.cursor/skills/verify-slowlane/scripts/authenticated.mjs b/.cursor/skills/verify-slowlane/scripts/authenticated.mjs
+index f4a0b297..1dca4d7f 100755
+--- a/.cursor/skills/verify-slowlane/scripts/authenticated.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/authenticated.mjs
+@@ -354,6 +354,27 @@ try {
+     await expect(page.locator(".workspace-select")).toContainText(renamed);
+     await saveRead("bootstrap-selected", await api("/api/identity/workspaces"));
+   });
++  if (
++    process.env.VERIFY_FOCUS?.split(",").some((value) =>
++      ["settings", "support"].includes(value),
++    )
++  ) {
++    const { settingsSupportJourneys } = await import("./settings-support.mjs");
++    for (const [id, journey] of settingsSupportJourneys({
++      page,
++      expect,
++      api,
++      action,
++      saveRead,
++      state,
++      workspaceId,
++      renamed,
++      secondName,
++      runId,
++    })) {
++      await test(id, journey);
++    }
++  }
+   if (state.producer_fixtures) {
+     await test("workspace-producer-baseline", async () => {
+       if (!workspaceId) throw Error("UI workspace creation failed");
+diff --git a/.cursor/skills/verify-slowlane/scripts/brand-fields.mjs b/.cursor/skills/verify-slowlane/scripts/brand-fields.mjs
+new file mode 100644
+index 00000000..ba7be22b
+--- /dev/null
++++ b/.cursor/skills/verify-slowlane/scripts/brand-fields.mjs
+@@ -0,0 +1,187 @@
++import { writeFile } from "node:fs/promises";
++import path from "node:path";
++
++/** Actual field controls, persisted reads and concurrent-tab CAS; no API writes. */
++export async function verifyBrandFields({
++  page,
++  expect,
++  api,
++  action,
++  capture,
++  profilePath,
++  runId,
++  out,
++}) {
++  const fields = [
++    ["Name", "name", 200],
++    ["What you do", "whatYouDo", 4000],
++    ["Country", "country", 100],
++    ["What you sell", "whatYouSell", 4000],
++    ["Price point", "pricePoint", 4000],
++    ["Why they choose you", "whyChooseYou", 4000],
++    ["Who buys", "whoBuys", 4000],
++    ["Niche", "niche", 4000],
++    ["Reviews", "reviews", 4000],
++    ["Figures", "figures", 4000],
++    ["Stock and dates", "stockAndDates", 4000],
++    ["Logo", "logo", 4000],
++    ["Colours", "colours", 4000],
++    ["Other links", "otherLinks", 4000],
++    ["Assets", "assets", 4000],
++  ];
++  const rows = [];
++  const origin = new URL(page.url()).origin;
++  const fieldButton = (target, label) =>
++    target
++      .locator("button.brand-field")
++      .filter({ has: target.getByText(label, { exact: true }) })
++      .first();
++  const responseFor = (target) =>
++    target.waitForResponse(
++      (r) =>
++        r.request().method() === "PATCH" &&
++        new URL(r.url()).pathname === profilePath,
++    );
++  const persist = () =>
++    writeFile(
++      path.join(out, "brand-fields-results.json"),
++      JSON.stringify({ fields: rows }, null, 2),
++    );
++  for (const [label, key, limit] of fields) {
++    await page.goto(`${origin}/brand`);
++    await expect(fieldButton(page, label)).toBeVisible();
++    const before = await api(profilePath);
++    await action(`Cancel ${label} edit`, async () => {
++      await fieldButton(page, label).click();
++      const dialog = page.getByRole("dialog", { name: label, exact: true });
++      await dialog
++        .getByRole("textbox", { name: label, exact: true })
++        .fill(`Cancelled ${key} ${runId}`);
++      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
++    });
++    const cancelled = await api(profilePath);
++    expect(cancelled).toEqual(before);
++    const value = `Controlled ${key} ${runId}`;
++    await fieldButton(page, label).click();
++    let dialog = page.getByRole("dialog", { name: label, exact: true });
++    await dialog.getByRole("textbox", { name: label, exact: true }).fill(value);
++    const save = responseFor(page);
++    await action(`Save ${label}`, () =>
++      dialog.getByRole("button", { name: "Save", exact: true }).click(),
++    );
++    const saved = await save;
++    expect(saved.status()).toBe(200);
++    await expect(dialog).toHaveCount(0);
++    await page.reload();
++    await expect(fieldButton(page, label)).toContainText(value);
++    const after = await api(profilePath);
++    expect(after.fields[key].value).toBe(value);
++    expect(after.revision).toBe(before.revision + 1);
++    await fieldButton(page, label).click();
++    dialog = page.getByRole("dialog", { name: label, exact: true });
++    const invalid = "x".repeat(limit + 1);
++    await dialog
++      .getByRole("textbox", { name: label, exact: true })
++      .fill(invalid);
++    const rejected = responseFor(page);
++    await action(`Reject oversized ${label} without saving`, () =>
++      dialog.getByRole("button", { name: "Save", exact: true }).click(),
++    );
++    const denied = await rejected;
++    expect(denied.status()).toBe(400);
++    await expect(
++      dialog.getByRole("textbox", { name: label, exact: true }),
++    ).toHaveValue(invalid);
++    expect(await api(profilePath)).toEqual(after);
++    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
++    rows.push({
++      label,
++      key,
++      beforeRevision: before.revision,
++      afterRevision: after.revision,
++      cancelledWithoutWrite: true,
++      saveStatus: saved.status(),
++      rejectedStatus: denied.status(),
++      oversizedDraftPreserved: true,
++      value,
++    });
++    await persist();
++  }
++  await page.goto(`${origin}/brand`);
++  await expect(fieldButton(page, "What you do")).toBeVisible();
++  const original = await api(profilePath);
++  await fieldButton(page, "What you do").click();
++  const dialog = page.getByRole("dialog", { name: "What you do", exact: true });
++  const heldDraft = `Held real tab edit ${runId}`;
++  await dialog
++    .getByRole("textbox", { name: "What you do", exact: true })
++    .fill(heldDraft);
++  const other = await page.context().newPage();
++  try {
++    await other.goto(`${origin}/brand`);
++    await expect(fieldButton(other, "Country")).toBeVisible();
++    await fieldButton(other, "Country").click();
++    const otherDialog = other.getByRole("dialog", {
++      name: "Country",
++      exact: true,
++    });
++    const concurrentValue = `Concurrent country ${runId}`;
++    await otherDialog
++      .getByRole("textbox", { name: "Country", exact: true })
++      .fill(concurrentValue);
++    const concurrentSave = responseFor(other);
++    await action(
++      "Save concurrent country through second real tab",
++      () =>
++        otherDialog.getByRole("button", { name: "Save", exact: true }).click(),
++      other,
++    );
++    expect((await concurrentSave).status()).toBe(200);
++    const stale = responseFor(page);
++    await action("Submit held stale Brand field", () =>
++      dialog.getByRole("button", { name: "Save", exact: true }).click(),
++    );
++    expect((await stale).status()).toBe(409);
++    await expect(
++      dialog.getByRole("textbox", { name: "What you do", exact: true }),
++    ).toHaveValue(heldDraft);
++    let current = await api(profilePath);
++    expect(current.fields.country.value).toBe(concurrentValue);
++    expect(current.fields.whatYouDo.value).toBe(
++      original.fields.whatYouDo.value,
++    );
++    await capture("brand-fields-stale-draft-preserved");
++    await dialog
++      .getByRole("button", { name: "Reload current version", exact: true })
++      .click();
++    await expect(
++      dialog.getByRole("textbox", { name: "What you do", exact: true }),
++    ).toHaveValue(heldDraft);
++    const retry = responseFor(page);
++    await action("Save explicitly rebased Brand draft", () =>
++      dialog.getByRole("button", { name: "Save", exact: true }).click(),
++    );
++    expect((await retry).status()).toBe(200);
++    await page.reload();
++    await expect(fieldButton(page, "What you do")).toContainText(heldDraft);
++    current = await api(profilePath);
++    expect(current.fields.country.value).toBe(concurrentValue);
++    expect(current.fields.whatYouDo.value).toBe(heldDraft);
++    await writeFile(
++      path.join(out, "brand-fields-rebased-read.json"),
++      JSON.stringify(
++        {
++          originalRevision: original.revision,
++          concurrentSaveStatus: 200,
++          staleSaveStatus: 409,
++          rebasedSaveStatus: 200,
++          current,
++        },
++        null,
++        2,
++      ),
++    );
++  } finally {
++    await other.close();
++  }
++}
+diff --git a/.cursor/skills/verify-slowlane/scripts/brand.mjs b/.cursor/skills/verify-slowlane/scripts/brand.mjs
+index 9732d31e..4ca25c63 100644
+--- a/.cursor/skills/verify-slowlane/scripts/brand.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/brand.mjs
+@@ -1063,6 +1063,24 @@ try {
+     });
+   }
+ 
++  if (process.env.VERIFY_BRAND_FIELDS === "1") {
++    await test("brand-field-controls", async () => {
++      if (!primaryId || !profilePath)
++        throw Error("Brand primary setup is missing");
++      await page.goto(`${state.url}/brand`);
++      const { verifyBrandFields } = await import("./brand-fields.mjs");
++      await verifyBrandFields({
++        page,
++        expect,
++        api,
++        action,
++        capture,
++        profilePath,
++        runId,
++        out,
++      });
++    });
++  }
+   if (state.brand_refresh?.enabled) {
+     await test("brand-website-refresh", async () => {
+       await page.goto(`${state.url}/brand`);
+diff --git a/.cursor/skills/verify-slowlane/scripts/settings-support.mjs b/.cursor/skills/verify-slowlane/scripts/settings-support.mjs
+new file mode 100644
+index 00000000..8fd9441e
+--- /dev/null
++++ b/.cursor/skills/verify-slowlane/scripts/settings-support.mjs
+@@ -0,0 +1,221 @@
++/** Optional real authenticated UI journeys; no external contact is opened. */
++export function settingsSupportJourneys({
++  page,
++  expect,
++  api,
++  action,
++  saveRead,
++  state,
++  workspaceId,
++  renamed,
++  secondName,
++  runId,
++}) {
++  const button = (name) => page.getByRole("button", { name, exact: true });
++  const preferences = `/api/identity/workspaces/${workspaceId}/preferences`;
++  async function switchWorkspace(name) {
++    await page.locator(".workspace-select").click();
++    await button(name).click();
++    await expect(page.locator(".workspace-select")).toContainText(name);
++  }
++  async function savedPreference(label, operation) {
++    const response = page.waitForResponse(
++      (r) =>
++        r.request().method() === "PATCH" &&
++        new URL(r.url()).pathname === preferences,
++    );
++    await action(label, operation);
++    const actual = await response;
++    if (!actual.ok()) throw Error(`${label} returned HTTP ${actual.status()}`);
++  }
++  return [
++    [
++      "settings-language-persistence",
++      async () => {
++        await page.goto(`${state.url}/settings/language`);
++        const language = page.getByRole("combobox", {
++          name: "Language",
++          exact: true,
++        });
++        await expect(language).toBeEnabled();
++        const before = await api(preferences);
++        const choice =
++          before.workspace.language === "Spanish" ? "French" : "Spanish";
++        await savedPreference("Save workspace writing language", () =>
++          language.selectOption(choice),
++        );
++        await page.reload();
++        await expect(language).toHaveValue(choice);
++        const after = await api(preferences);
++        expect(after.workspace.language).toBe(choice);
++        expect(after.workspace.version).toBeGreaterThan(
++          before.workspace.version,
++        );
++        await switchWorkspace(secondName);
++        await expect(language).toHaveValue("English");
++        await switchWorkspace(renamed);
++        await expect(language).toHaveValue(choice);
++        await saveRead("settings-language-persisted", {
++          before,
++          after,
++          downstreamContent: "not exercised in this UI journey",
++        });
++      },
++    ],
++    [
++      "settings-notification-intent",
++      async () => {
++        await page.goto(`${state.url}/settings/notifications`);
++        const workspaceSwitch = page.getByRole("switch", {
++          name: "Failed posts",
++          exact: true,
++        });
++        const personalSwitch = page.getByRole("switch", {
++          name: "Daily digest",
++          exact: true,
++        });
++        await expect(workspaceSwitch).toBeEnabled();
++        const before = await api(preferences);
++        const workspaceValue = !before.workspace.failedPosts;
++        const personalValue = !before.member.dailyDigest;
++        await savedPreference("Save owner workspace notification intent", () =>
++          workspaceSwitch.click(),
++        );
++        await expect(workspaceSwitch).toHaveAttribute(
++          "aria-checked",
++          String(workspaceValue),
++        );
++        await savedPreference("Save personal notification intent", () =>
++          personalSwitch.click(),
++        );
++        await page.reload();
++        await expect(workspaceSwitch).toHaveAttribute(
++          "aria-checked",
++          String(workspaceValue),
++        );
++        await expect(personalSwitch).toHaveAttribute(
++          "aria-checked",
++          String(personalValue),
++        );
++        const after = await api(preferences);
++        expect(after.workspace.failedPosts).toBe(workspaceValue);
++        expect(after.member.dailyDigest).toBe(personalValue);
++        await saveRead("settings-notification-persisted", {
++          before,
++          after,
++          delivery: "preference intent only; no message sent",
++        });
++      },
++    ],
++    [
++      "settings-theme-tour",
++      async () => {
++        await page.goto(`${state.url}/settings`);
++        const theme = page.getByRole("switch", {
++          name: "Light mode",
++          exact: true,
++        });
++        await expect(theme).toBeVisible();
++        const original = await theme.getAttribute("aria-checked");
++        await action("Toggle device theme", () => theme.click());
++        await page.reload();
++        await expect(theme).toHaveAttribute(
++          "aria-checked",
++          String(original !== "true"),
++        );
++        await action("Replay Settings tour", () =>
++          button("Replay the tour").click(),
++        );
++        const destinations = [
++          "/home",
++          "/strategy",
++          "/studio",
++          "/radar",
++          "/brand",
++        ];
++        for (let i = 0; i < destinations.length; i++) {
++          const dialog = page.getByRole("dialog", {
++            name: `Tour of Pitstop · ${i + 1} of 5`,
++            exact: true,
++          });
++          await expect(dialog).toBeVisible();
++          await expect(
++            dialog.getByRole("link", { name: "Open page", exact: true }),
++          ).toHaveAttribute("href", destinations[i]);
++          await dialog
++            .getByRole("button", {
++              name: i === 4 ? "Done" : "Next",
++              exact: true,
++            })
++            .click();
++        }
++        await expect(page.getByRole("dialog")).toHaveCount(0);
++        await button("Replay the tour").click();
++        await page.keyboard.press("Escape");
++        await expect(page.getByRole("dialog")).toHaveCount(0);
++        await button("Replay the tour").click();
++        await page
++          .getByRole("dialog")
++          .getByRole("link", { name: "Open page", exact: true })
++          .click();
++        await expect(page).toHaveURL(`${state.url}/home`);
++        await expect(page.getByRole("dialog")).toHaveCount(0);
++      },
++    ],
++    [
++      "support-local-draft-scope",
++      async () => {
++        await page.goto(`${state.url}/support`);
++        await expect(
++          page.getByRole("link", { name: "Open support Discord", exact: true }),
++        ).toHaveAttribute("href", "https://discord.gg/aaAQ9VzQ6j");
++        await expect(
++          page.getByRole("link", { name: "Draft an email", exact: true }),
++        ).toHaveAttribute("href", "mailto:hello@usefastlane.ai");
++        await button("Changelog").click();
++        await page.getByText("Read details", { exact: true }).click();
++        await expect(
++          page.getByText(
++            /The workspace brings Home, Strategy, Studio, Radar and Brand together/u,
++          ),
++        ).toBeVisible();
++        await button("Feedback").click();
++        const text = `Scoped local feedback ${runId}`;
++        await expect(
++          page.getByRole("textbox", { name: "Feedback draft", exact: true }),
++        ).toBeVisible();
++        await button("Idea").click();
++        await page
++          .getByRole("textbox", { name: "Feedback draft", exact: true })
++          .fill(text);
++        await action("Save local feedback draft", () =>
++          button("Save draft").click(),
++        );
++        await page.reload();
++        await expect(page.getByText(text, { exact: true })).toBeVisible();
++        await expect(
++          page.locator("article").filter({ hasText: text }),
++        ).toContainText("Idea");
++        await switchWorkspace(secondName);
++        await expect(page.getByText(text, { exact: true })).toHaveCount(0);
++        await switchWorkspace(renamed);
++        await expect(page.getByText(text, { exact: true })).toBeVisible();
++        await button("Edit draft").click();
++        await page
++          .getByRole("textbox", { name: "Feedback draft", exact: true })
++          .fill(`${text} cancelled`);
++        await button("Cancel edit").click();
++        await expect(page.getByText(text, { exact: true })).toBeVisible();
++        await saveRead("support-local-draft-boundary", {
++          workspaceId,
++          kind: "Idea",
++          text,
++          persistence:
++            "browser local storage, scoped to actual account/workspace",
++          externalContactOpened: false,
++          sent: false,
++        });
++      },
++    ],
++  ];
++}

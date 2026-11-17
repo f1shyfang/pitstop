@@ -1,0 +1,23 @@
+{
+  "head": "079e160ce19bc40322d2a5f6225aa0ecc1bccfa1",
+  "status": [
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/authenticated.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/brand-fields.mjs"
+    },
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/brand.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/settings-support.mjs"
+    }
+  ],
+  "deletedPaths": [],
+  "committedHistoryBundle": "git-state/backend-worktree/committed-history.bundle"
+}

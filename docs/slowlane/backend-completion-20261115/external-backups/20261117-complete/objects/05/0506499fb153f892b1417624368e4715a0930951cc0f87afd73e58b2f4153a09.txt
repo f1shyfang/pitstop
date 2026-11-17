@@ -1,0 +1,14 @@
+{
+  "scope": "Actual same native test source RED→GREEN; immutable predecessor module+SQL target redirect only. Original happy callback from prior accepted native1 unchanged.",
+  "current": {
+    "one genuine original full completion is causally prepared and consumed once, natively captured1 and attached to the actual shared thread without caller delivery proof": "f64ef607cdb78121ccca1c215d9df6e4b57df18470e5f64bc86325ad6b9cd184",
+    "durable original completion survives a real usage-row lock; later accounting-only replay captures once after config/key loss with zero HTTP": "142c0eabfbdb6958ac99a5a51752bd50ee05be53766963c7de7bbebcea6a6d56"
+  },
+  "originalHappy": {
+    "one genuine original full completion is causally prepared and consumed once, natively captured1 and attached to the actual shared thread without caller delivery proof": "f64ef607cdb78121ccca1c215d9df6e4b57df18470e5f64bc86325ad6b9cd184"
+  },
+  "wholeTestRedGreenSha": "5c784017ab2e71b6288afd755bce1c86e52bed3387d5efe975397d8dd01556eb",
+  "predecessorTarget": "revisions/original-completion-native-v1/source",
+  "red": "terminal-evidence-predecessor-20261117T055707403274Z",
+  "green": "terminal-evidence-successor-20261117T055741232997Z"
+}
