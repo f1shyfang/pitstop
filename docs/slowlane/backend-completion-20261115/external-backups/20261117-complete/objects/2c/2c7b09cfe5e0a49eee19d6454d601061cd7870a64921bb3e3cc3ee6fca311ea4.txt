@@ -1,0 +1,18 @@
+{
+  "scope": "Fixed external first-admission/retry design and source ONLY; native GREEN pending. No main adoption/default/completion/terminal/UI claim.",
+  "historicalNative1Manifest": "128511ce5506694c04e90670fbb2742b5223b7e6004f8f9915baa1dfef514bac",
+  "redManifestSha256": "d5840af7679856a6fbcbf80c70019be35550d05c8292d7b1f67fe6f10df9e997",
+  "uuidFix": [
+    "factory: lower(key)→key=$uuid",
+    "native original guard: lower(i.key)→i.key=NEW.command_key"
+  ],
+  "type": "0diagnostics on same13source/test interfaces before UUID-only SQL expression fix; no fresh typecheck claimed.",
+  "legacyPortable": "52PASS/1originalSKIP with current retry+durablekey code before UUID-only expression fix.",
+  "unrelatedNamedBodiesByteExact": 63,
+  "remaining": [
+    "native2rerun",
+    "complete durable gateway/effect/terminal execution",
+    "100th101st/unknown/cancel/late/paid/visibleGuido",
+    "campaign10/defaultregistry"
+  ]
+}

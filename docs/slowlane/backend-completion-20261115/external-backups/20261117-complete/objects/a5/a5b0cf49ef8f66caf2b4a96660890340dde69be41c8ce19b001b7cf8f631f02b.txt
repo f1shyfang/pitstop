@@ -1,0 +1,13 @@
+{
+  "unchangedFromRed": true,
+  "bodies": [
+    {
+      "name": "actual Clerk Actor/mounted Planning message admits exactly one original100 hold; replay survives config loss with no prepare, execution or fake lease",
+      "sha256": "32254bceca76543ed1553ff8d5541549299b883cd4434182b18268878106e9bf"
+    },
+    {
+      "name": "preserves a genuine future unavailable message and permanent send/retry identity across mutable cache loss; first funding uses actual ordinal2",
+      "sha256": "baf35dc2afd50dcbaaf7e15ea0560b3571a0a3463bcff589aa4e088e0ade2a7a"
+    }
+  ]
+}

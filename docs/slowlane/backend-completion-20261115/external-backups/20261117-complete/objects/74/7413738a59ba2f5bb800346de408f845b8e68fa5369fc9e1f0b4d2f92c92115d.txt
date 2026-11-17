@@ -1,0 +1,12 @@
+[
+  {
+    "filepath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/runs/producer-d5c0a366-6bea-407d-bd23-b71e4cb8853f/output.mp4",
+    "bucket": "slowlane-verify-fixture",
+    "objectKey": "creative/private/a392c756-7001-4af0-a4ca-b40cf7b15374/generated-output/12a23ccd1353b43b199d4ad54d33f71c4d51a7e536a993d691b5ebd48019f498",
+    "workspaceId": "a392c756-7001-4af0-a4ca-b40cf7b15374",
+    "jobId": "bf158795-3771-457f-888d-433a9177d649",
+    "writeAttemptKey": "e7033c7d-0252-441c-a9c9-1fb54f4deb9c",
+    "sha256": "a1725e9b59222182bf186af5d9ebaafa8893c9b9ac270b12976bc83647290496",
+    "byteSize": 9208
+  }
+]

@@ -1,0 +1,33 @@
+[96msrc/modules/billing/infrastructure/pilot-advertising-capacity.ts[0m:[93m188[0m:[93m11[0m - [91merror[0m[90m TS2322: [0mType 'Readonly<{ prepare(material: { accountId: string | null; planningReference: string | null; planningVersion: string | null; name: string; objective: string | null; budgetMode: "daily" | "lifetime" | null; ... 4 more ...; displayTimezone: string | null; } | undefined): Promise<...>; readPrepared(handle: AdvertisingCap...' is not assignable to type 'Readonly<{ prepare(material?: { accountId: string | null; planningReference: string | null; planningVersion: string | null; name: string; objective: string | null; budgetMode: "daily" | "lifetime" | null; ... 4 more ...; displayTimezone: string | null; } | undefined): Promise<...>; readPrepared(handle: AdvertisingCa...'.
+  The types returned by 'prepare(...)' are incompatible between these types.
+    Type 'Promise<Readonly<AdvertisingCapacityPreparation>>' is not assignable to type 'Promise<AdvertisingCapacityPreparation>'.
+      Property '#identity' is missing in type 'Readonly<AdvertisingCapacityPreparation>' but required in type 'AdvertisingCapacityPreparation'.
+
+[7m188[0m     const ports: AdvertisingCapacityCommandPorts = Object.freeze({
+[7m   [0m [91m          ~~~~~[0m
+
+  [96msrc/modules/billing/infrastructure/pilot-advertising-capacity.ts[0m:[93m34[0m:[93m12[0m
+    [7m34[0m   readonly #identity = true;
+    [7m  [0m [96m           ~~~~~~~~~[0m
+    '#identity' is declared here.
+[96msrc/modules/billing/infrastructure/pilot-advertising-capacity.ts[0m:[93m396[0m:[93m20[0m - [91merror[0m[90m TS2345: [0mArgument of type 'Readonly<AdvertisingCapacityPreparation>' is not assignable to parameter of type 'AdvertisingCapacityPreparation'.
+  Property '#identity' is missing in type 'Readonly<AdvertisingCapacityPreparation>' but required in type 'AdvertisingCapacityPreparation'.
+
+[7m396[0m   preparations.set(handle, {
+[7m   [0m [91m                   ~~~~~~[0m
+
+  [96msrc/modules/billing/infrastructure/pilot-advertising-capacity.ts[0m:[93m34[0m:[93m12[0m
+    [7m34[0m   readonly #identity = true;
+    [7m  [0m [96m           ~~~~~~~~~[0m
+    '#identity' is declared here.
+[96msrc/modules/billing/infrastructure/pilot-advertising-capacity.ts[0m:[93m410[0m:[93m3[0m - [91merror[0m[90m TS2741: [0mProperty '#identity' is missing in type 'Readonly<AdvertisingCapacityPreparation>' but required in type 'AdvertisingCapacityPreparation'.
+
+[7m410[0m   scope.preparation = handle;
+[7m   [0m [91m  ~~~~~~~~~~~~~~~~~[0m
+
+  [96msrc/modules/billing/infrastructure/pilot-advertising-capacity.ts[0m:[93m34[0m:[93m12[0m
+    [7m34[0m   readonly #identity = true;
+    [7m  [0m [96m           ~~~~~~~~~[0m
+    '#identity' is declared here.
+
+External Advertising overlay TypeScript: 3 diagnostics; 4 external files; main unmodified.
