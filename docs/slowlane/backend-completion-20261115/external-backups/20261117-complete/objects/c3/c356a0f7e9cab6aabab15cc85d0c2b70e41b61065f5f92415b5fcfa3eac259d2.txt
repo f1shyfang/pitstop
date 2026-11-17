@@ -1,0 +1,72 @@
+export async function verifyPerformanceConsent({
+  page,
+  expect,
+  state,
+  workspaceId,
+  secondaryName,
+  primaryName,
+  api,
+  action,
+  saveRead,
+}) {
+  const path = `/api/workspaces/${workspaceId}/performance/consent`;
+  await page.goto(`${state.url}/analytics`);
+  const section = page.locator("section").filter({
+    has: page.getByRole("heading", {
+      name: "Conversion attribution",
+      exact: true,
+    }),
+  });
+  await expect(section.getByText("Disabled", { exact: true })).toBeVisible();
+  const initial = await api(path);
+  expect(initial).toEqual({ enabled: false, generation: "0", changedAt: null });
+  await page.reload();
+  await expect(section.getByText("Disabled", { exact: true })).toBeVisible();
+  expect(await api(path)).toEqual(initial);
+
+  const response = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === path && r.request().method() === "PUT",
+  );
+  await action("Enable attribution without Billing configuration", () =>
+    section
+      .getByRole("button", { name: "Enable attribution", exact: true })
+      .click(),
+  );
+  const rejected = await response;
+  expect(rejected.status()).toBe(503);
+  const rejection = await rejected.json();
+  expect(rejection.error.code).toBe("PROVIDER_UNAVAILABLE");
+  await expect(section.getByRole("status")).toHaveText(rejection.error.message);
+  const denied = await api(path);
+  expect(denied).toEqual(initial);
+  await saveRead("performance-consent-enable-denied", {
+    initial,
+    after: denied,
+  });
+
+  await page.locator(".workspace-select").click();
+  await page.getByRole("button", { name: secondaryName, exact: true }).click();
+  await expect(page.locator(".workspace-select")).toContainText(secondaryName);
+  await expect(section.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(section.getByRole("status")).toHaveCount(0);
+  const workspaces = await api("/api/identity/workspaces");
+  const secondary = workspaces.items.find((w) => w.name === secondaryName);
+  expect(secondary?.id).toBeTruthy();
+  const other = await api(
+    `/api/workspaces/${secondary.id}/performance/consent`,
+  );
+  expect(other).toEqual(initial);
+  await saveRead("performance-consent-workspace-isolation", {
+    primaryWorkspaceId: workspaceId,
+    secondaryWorkspaceId: secondary.id,
+    primary: await api(path),
+    secondary: other,
+  });
+  await page.locator(".workspace-select").click();
+  await page.getByRole("button", { name: primaryName, exact: true }).click();
+  await expect(page.locator(".workspace-select")).toContainText(primaryName);
+  await page.reload();
+  await expect(section.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(section.getByRole("status")).toHaveCount(0);
+  expect(await api(path)).toEqual(initial);
+}

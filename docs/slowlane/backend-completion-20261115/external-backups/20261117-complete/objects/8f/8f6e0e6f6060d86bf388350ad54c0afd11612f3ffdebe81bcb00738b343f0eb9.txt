@@ -1,0 +1,11 @@
+✔ real SDK multipart/presign/HTTP roundtrip commits actual bytes, then exact immutable reads and owned abort (56.975596ms)
+✔ dynamic CDP guard serves only actual completed owned manifest objects and keeps DNS/proxy deny (17.897111ms)
+✔ preload allows only exact real-SDK-issued pending part PUT and never falls back to network (10.297567ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 201.707844

@@ -1,0 +1,73 @@
+from pathlib import Path
+import json,hashlib
+root=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');out=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-independent');out.mkdir(parents=True,exist_ok=True)
+source=root/'apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts';s=source.read_text().replace('from "./pilot-publication-native.test-fixture"','from "@/modules/publishing/infrastructure/pilot-publication-native.test-fixture"').replace('from "./pilot-publication-runtime"','from "@/modules/publishing/infrastructure/pilot-publication-runtime"')
+# Deny by default before imports can capture fetch; beforeAll installs the same
+# controlled TikTok transport and real S3 send boundary retained by the author.
+s=s.replace('const current = vi.hoisted(() => ({','const current = vi.hoisted(() => { vi.stubGlobal("fetch",()=>{throw new Error("independent_uncontrolled_HTTP_forbidden");}); return ({').replace('sessionId: "controlled-tiktok-session",\n}));','sessionId: "controlled-tiktok-session",\n}); });')
+ix=s.rfind('  },\n);');assert ix>0
+extra=r'''
+    async function delivery(f:Awaited<ReturnType<typeof owner>>,placementId:string){const {GET}=await import("@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/delivery/route");return data(await GET(request(`/api/publishing/workspaces/${f.workspaceId}/placements/${placementId}/delivery`)));}
+    async function recheck(f:Awaited<ReturnType<typeof owner>>,placementId:string,view:{operationId:string;version:string}){const {POST}=await import("@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route");return POST(request(`/api/publishing/workspaces/${f.workspaceId}/placements/${placementId}/recheck`,{operationId:view.operationId,expectedVersion:view.version,requestKey:randomUUID()}));}
+    const endpointOf=(input:string|URL|Request)=>new URL(input instanceof Request?input.url:String(input));
+    it("INDEPENDENT multiple original public IDs preserve all IDs and hold without automatic initialize or capture",async()=>{
+      creatorReads=statusReads=contentCreates=pullBytes=0;
+      const f=await owner(),{reviewed,scheduled}=await schedule(f,3000),originalFetch=globalThis.fetch;
+      vi.stubGlobal('fetch',async(input:string|URL|Request,init?:RequestInit)=>endpointOf(input).pathname==='/v2/post/publish/status/fetch/'?Response.json({error:{code:'ok'},data:{status:'PUBLISH_COMPLETE',publicaly_available_post_id:['9007199254740993','9007199254740995']}}):originalFetch(input,init));
+      try {await due(reviewed);await tick(scheduled.jobId);await tick(scheduled.jobId);await tick(scheduled.jobId);
+       expect(await usage(f.workspaceId)).toEqual({used:'0',held:'1'});
+       const [op]=await h.client`SELECT state,final_outcome_id,remote_id FROM publishing_pilot_post_operations WHERE workspace_id=${f.workspaceId}`;
+       expect(op).toMatchObject({state:'unknown',final_outcome_id:null,remote_id:null});
+       const [outcome]=await h.client`SELECT reason,provider_receipt->'publicIds' AS ids FROM publishing_pilot_post_outcomes WHERE workspace_id=${f.workspaceId} AND reason='public_cardinality_unavailable'`;
+       expect(outcome).toEqual({reason:'public_cardinality_unavailable',ids:['9007199254740993','9007199254740995']});await tick(scheduled.jobId);expect(contentCreates).toBe(1);
+      } finally {vi.stubGlobal('fetch',originalFetch);}
+    },30000);
+    it("INDEPENDENT original private pull capability is origin-bound and current-grant-bound after initialize",async()=>{
+      creatorReads=statusReads=contentCreates=pullBytes=0;
+      const f=await owner(),{reviewed,scheduled}=await schedule(f,3000),originalFetch=globalThis.fetch;let sourceUrl='';
+      vi.stubGlobal('fetch',async(input:string|URL|Request,init?:RequestInit)=>{if(endpointOf(input).pathname==='/v2/post/publish/video/init/')sourceUrl=JSON.parse(String(init?.body)).source_info.video_url;return originalFetch(input,init);});
+      try {await due(reviewed);await tick(scheduled.jobId);await tick(scheduled.jobId);expect(sourceUrl).toBeTruthy();
+       const {GET}=await import("@/app/api/creative/provider-media/route");
+       const valid=await GET(new Request(sourceUrl));expect(valid.status).toBe(200);expect(Buffer.from(await valid.arrayBuffer()).toString()).toBe('owned-preverified-video-fixture');
+       const foreign=new URL(sourceUrl);foreign.hostname='unapproved-alias.example';const outside=await GET(new Request(foreign));const outsideStatus=outside.status;await outside.arrayBuffer();
+       await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=clock_timestamp() WHERE workspace_id=${f.workspaceId}`;
+       const revoked=await GET(new Request(sourceUrl));expect(revoked.status).toBe(401);await revoked.arrayBuffer();
+       console.info('INDEPENDENT_FETCH_BOUNDARIES',JSON.stringify({valid:200,foreign:outsideStatus,revoked:revoked.status}));expect(outsideStatus).toBe(401);
+      } finally {vi.stubGlobal('fetch',originalFetch);}
+    },30000);
+    it("INDEPENDENT genuine late V2 initialize session is reachable through actual delivery and recheck without reinitializing",async()=>{
+      creatorReads=statusReads=contentCreates=pullBytes=0;
+      const f=await owner(),{reviewed,scheduled}=await schedule(f,3000),originalFetch=globalThis.fetch;
+      vi.stubGlobal('fetch',async(input:string|URL|Request,init?:RequestInit)=>{const response=await originalFetch(input,init);if(endpointOf(input).pathname==='/v2/post/publish/video/init/')await h.client`UPDATE publishing_jobs SET fence=fence+1,status='attention',lease_until=NULL,reason='controlled_superseded_original' WHERE id=${scheduled.jobId} AND status='leased'`;return response;});
+      try {await due(reviewed);await tick(scheduled.jobId);await tick(scheduled.jobId);
+       const [late]=await h.client`SELECT redacted_evidence->>'protocol' AS protocol,redacted_evidence->'outcome'->>'kind' AS kind FROM publishing_evidence_inbox WHERE workspace_id=${f.workspaceId}`;
+       expect(late).toEqual({protocol:'pilot_publication_late_v2',kind:'session'});expect(await usage(f.workspaceId)).toEqual({used:'0',held:'1'});
+       const view=await delivery(f,scheduled.placementId),response=await recheck(f,scheduled.placementId,view),status=response.status;await response.arrayBuffer();
+       console.info('INDEPENDENT_LATE_SESSION_REACHABILITY',JSON.stringify({canRecheck:view.canRecheck,status,creates:contentCreates,view}));expect(status).toBe(200);expect(view.canRecheck).toBe(true);expect(contentCreates).toBe(1);
+      } finally {vi.stubGlobal('fetch',originalFetch);}
+    },30000);
+    it("INDEPENDENT known multi-ID late receipt can traverse closed V2 recover matrix and remain held",async()=>{
+      creatorReads=statusReads=contentCreates=pullBytes=0;
+      const f=await owner(),{reviewed,scheduled}=await schedule(f,3000),originalFetch=globalThis.fetch;
+      try {await due(reviewed);await tick(scheduled.jobId);await tick(scheduled.jobId);
+       vi.stubGlobal('fetch',async(input:string|URL|Request,init?:RequestInit)=>{if(endpointOf(input).pathname!=='/v2/post/publish/status/fetch/')return originalFetch(input,init);await h.client`UPDATE publishing_jobs SET fence=fence+1,status='attention',lease_until=NULL,reason='controlled_superseded_status' WHERE id=${scheduled.jobId} AND status='leased'`;return Response.json({error:{code:'ok'},data:{status:'PUBLISH_COMPLETE',publicaly_available_post_id:['9007199254740993','9007199254740995']}});});
+       await tick(scheduled.jobId);vi.stubGlobal('fetch',originalFetch);
+       const [late]=await h.client`SELECT redacted_evidence->'outcome'->>'reason' AS reason FROM publishing_evidence_inbox WHERE workspace_id=${f.workspaceId}`;expect(late.reason).toBe('public_cardinality_unavailable');
+       const view=await delivery(f,scheduled.placementId),response=await recheck(f,scheduled.placementId,view);expect(response.status).toBe(200);await response.arrayBuffer();
+       let run:unknown;try{run=await tick(scheduled.jobId);}catch(error){run={error:error instanceof Error?error.message:String(error)};}
+       const [fact]=await h.client`SELECT count(*)::int AS n FROM publishing_pilot_post_outcomes WHERE workspace_id=${f.workspaceId} AND kind='unknown' AND reason='public_cardinality_unavailable'`;
+       console.info('INDEPENDENT_LATE_MULTI_RECOVERY',JSON.stringify({run,applied:fact.n,usage:await usage(f.workspaceId)}));expect(fact.n).toBe(1);expect(await usage(f.workspaceId)).toEqual({used:'0',held:'1'});expect(contentCreates).toBe(1);
+      } finally {vi.stubGlobal('fetch',originalFetch);}
+    },30000);
+    it("INDEPENDENT creator review cannot mint a fresh receipt after original10s deadline through post-HTTP lock wait",async()=>{
+      const f=await owner(),originalFetch=globalThis.fetch;let lock:Promise<unknown>|undefined,timer:ReturnType<typeof setTimeout>|undefined;let release:()=>void=()=>{};
+      vi.stubGlobal('fetch',async(input:string|URL|Request,init?:RequestInit)=>{if(endpointOf(input).pathname!=='/v2/post/publish/creator_info/query/')return originalFetch(input,init);await new Promise(r=>setTimeout(r,7600));let entered!:()=>void;const ready=new Promise<void>(r=>{entered=r;}),held=new Promise<void>(r=>{release=r;});lock=h.client.begin(async tx=>{await tx`SELECT id FROM identity_workspaces WHERE id=${f.workspaceId} FOR UPDATE`;entered();await held;});await ready;timer=setTimeout(release,2700);return originalFetch(input,init);});
+      try {const {POST}=await import("@/app/api/publishing/workspaces/[workspaceId]/accounts/[accountId]/tiktok-creator-review/route");const started=Date.now();const response=await POST(request(`/api/publishing/workspaces/${f.workspaceId}/accounts/${f.accountId}/tiktok-creator-review`,{requestKey:randomUUID(),expectedAccountRevision:'1'}));const elapsed=Date.now()-started,status=response.status;await response.arrayBuffer();await lock;
+       const [rows]=await h.client`SELECT count(*)::int AS n FROM publishing_tiktok_creator_reviews WHERE workspace_id=${f.workspaceId}`;console.info('INDEPENDENT_CREATOR_DEADLINE',JSON.stringify({elapsed,status,receipts:rows.n}));expect(elapsed).toBeGreaterThan(10000);expect(status).not.toBe(200);expect(rows.n).toBe(0);
+      } finally {clearTimeout(timer);release();await lock;vi.stubGlobal('fetch',originalFetch);}
+    },30000);
+'''
+s=s[:ix]+extra+s[ix:];(out/'tiktok32-independent.test.ts').write_text(s)
+(out/'node_modules').symlink_to(root/'apps/web/node_modules',target_is_directory=True) if not (out/'node_modules').exists() else None
+(out/'vitest.config.mts').write_text('import {defineConfig} from "vitest/config";export default defineConfig({resolve:{alias:{"@":"'+str(root/'apps/web/src')+'","server-only":"'+str(root/'apps/web/src/test/server-only.ts')+'"}},test:{root:"'+str(out)+'",include:["tiktok32-independent.test.ts"],environment:"node",maxWorkers:1,testTimeout:30000,hookTimeout:120000,passWithNoTests:false}});\n')
+manifest=json.loads((root/'docs/slowlane/backend-completion-20261115/verification/publishing32-cancellation-reconstruction/source-pins-before.json').read_text());(out/'source-before.json').write_text(json.dumps({p:hashlib.sha256((root/p).read_bytes()).hexdigest() for p in manifest},indent=2)+'\n');print(str(out))

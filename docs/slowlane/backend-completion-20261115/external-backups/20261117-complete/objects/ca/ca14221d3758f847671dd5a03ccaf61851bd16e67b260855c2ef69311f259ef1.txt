@@ -1,0 +1,7 @@
+[96msrc/lib/db/schema-parity-routine-prerequisites.successor.postgres.integration.test.ts[0m:[93m14[0m:[93m406[0m - [91merror[0m[90m TS2345: [0mArgument of type 'Row' is not assignable to parameter of type 'NativeDatabaseIdentity'.
+  Type 'Row' is missing the following properties from type 'NativeDatabaseIdentity': directory, version, database, role, and 3 more.
+
+[7m14[0m   try{for(const client of[writer,model]){const[identity]=await client`SELECT current_setting('data_directory') AS directory,current_setting('server_version_num') AS version,current_database() AS database,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid`;assertNativeDatabaseIdentity(allocation,identity);}
+[7m  [0m [91m                                                                                                                                                                                                                                                                                                                                                                                                                     ~~~~~~~~[0m
+
+Composite V3+Creative overlay TypeScript: 1 diagnostics; 77 external files; main unmodified.

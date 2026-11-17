@@ -1,0 +1,123 @@
+{
+  "status": "PASS",
+  "sourceUnchanged": true,
+  "before": {
+    "docs/slowlane/backend-completion-20261115/proposals/legacy-performance-seed.mjs": "aa4f37a9cda4f4804330b2e246fc064d3c640cd1c5c498d955d05d8e87843812",
+    "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts": "2174305c57af7ad0487fdb0432146fbdf72f3280ca9e26aa9a3610bcc4ca8649",
+    "apps/web/src/test/native-database-allocation.ts": "6c23550309ff9f434df20f45d437a5812114d042181087743d489757d86ae8d2",
+    "apps/web/src/modules/advertising/infrastructure/staging/0030a_metrics_metadata.sql": "e2f2b42e87764755dfc89737e02c4ad8f659d45ee7e3123da58fa3790e75124b",
+    "apps/web/src/modules/performance/infrastructure/staging/0030_performance_metrics_configuration.sql": "8ebf0026ad82ae52f77f243e485d72a467ae1628622307ab332aa64ef717e943",
+    "apps/web/drizzle/meta/_journal.json": "62c09794c054dec96ba8146ff67aebb9fd3c2c5a9c2f7cafd3da7592424cd0d3"
+  },
+  "after": {
+    "docs/slowlane/backend-completion-20261115/proposals/legacy-performance-seed.mjs": "aa4f37a9cda4f4804330b2e246fc064d3c640cd1c5c498d955d05d8e87843812",
+    "apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts": "2174305c57af7ad0487fdb0432146fbdf72f3280ca9e26aa9a3610bcc4ca8649",
+    "apps/web/src/test/native-database-allocation.ts": "6c23550309ff9f434df20f45d437a5812114d042181087743d489757d86ae8d2",
+    "apps/web/src/modules/advertising/infrastructure/staging/0030a_metrics_metadata.sql": "e2f2b42e87764755dfc89737e02c4ad8f659d45ee7e3123da58fa3790e75124b",
+    "apps/web/src/modules/performance/infrastructure/staging/0030_performance_metrics_configuration.sql": "8ebf0026ad82ae52f77f243e485d72a467ae1628622307ab332aa64ef717e943",
+    "apps/web/drizzle/meta/_journal.json": "62c09794c054dec96ba8146ff67aebb9fd3c2c5a9c2f7cafd3da7592424cd0d3"
+  },
+  "allocationManifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/recovered22-allocation.json",
+  "namespace": "research_foundation_d998aacbcee545dfb1a1340d455ac301",
+  "cleanup": "fixture closed and verified namespace absent",
+  "result": {
+    "scope": "actual registered prefix22 plus two explicit UNREGISTERED combined candidate30 stages; not registered23 or producer acceptance",
+    "seed": {
+      "scope": "migration preservation only; not producer acceptance",
+      "namespace": "research_foundation_d998aacbcee545dfb1a1340d455ac301",
+      "workspaceId": "1142d2ae-e6d9-403c-9009-4e88e9dd19a8",
+      "actorId": "bf438785-72f7-4492-9e55-34d2eb978bca",
+      "ids": {
+        "source": "a0408a49-ce1a-4e0d-9bf9-edb5099afa9a",
+        "completedRun": "67d8b366-fb01-4820-ba7f-f20a08f1b717",
+        "runningRun": "f28a005a-592b-40ea-9f36-054d178bca8c",
+        "revision": "4f209c1f-72d3-4a8a-a88a-613313296301",
+        "coverage": "a7c5293e-f566-43e9-875e-88e4b383d825",
+        "learning": "31079c15-c0d1-4faf-98ff-85f32b7101cc"
+      },
+      "before": {
+        "performance_sources": {
+          "count": 1,
+          "sha256": "0dad03af87f166c8f6d228baa99cf54f9936ca79ffd8e2e4616dc38ceb416235",
+          "rawRowsJson": "[{\"id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"state\": \"active\", \"provider\": \"youtube\", \"created_at\": \"2026-10-01T10:00:00.123456+10:00\", \"source_key\": \"legacy-preservation:a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"updated_at\": \"2026-10-01T10:00:00.123456+10:00\", \"capabilities\": {\"filters\": [], \"metrics\": [\"views\"]}, \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"fetch_generation\": 7, \"token_namespace_id\": null, \"upstream_account_id\": null, \"metric_definition_version\": \"legacy-preservation-v1\"}]"
+        },
+        "performance_sync_runs": {
+          "count": 2,
+          "sha256": "e30ff6bb2d132aa677a2e983ca2aff632ba9206cb58ccc9f379905ec17d7a9cb",
+          "rawRowsJson": "[{\"id\": \"67d8b366-fb01-4820-ba7f-f20a08f1b717\", \"cursor\": null, \"status\": \"succeeded\", \"attempt\": 1, \"range_end\": \"2026-10-02T10:00:00.123456+10:00\", \"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"created_at\": \"2026-10-01T10:00:00.123456+10:00\", \"updated_at\": \"2026-10-01T10:00:00.123456+10:00\", \"lease_fence\": 2, \"lease_until\": null, \"range_start\": \"2026-10-01T10:00:00.123456+10:00\", \"request_key\": \"legacy-completed\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"next_attempt_at\": null, \"sanitized_error\": null, \"fetch_generation\": 7, \"initiator_user_id\": \"bf438785-72f7-4492-9e55-34d2eb978bca\"}, {\"id\": \"f28a005a-592b-40ea-9f36-054d178bca8c\", \"cursor\": {\"value\": \"legacy-page-2\"}, \"status\": \"running\", \"attempt\": 1, \"range_end\": \"2026-10-03T10:00:00.123456+10:00\", \"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"created_at\": \"2026-10-01T10:00:00.123456+10:00\", \"updated_at\": \"2026-10-01T10:00:00.123456+10:00\", \"lease_fence\": 3, \"lease_until\": \"2099-01-01T11:00:00.654321+11:00\", \"range_start\": \"2026-10-02T10:00:00.123456+10:00\", \"request_key\": \"legacy-running\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"next_attempt_at\": null, \"sanitized_error\": null, \"fetch_generation\": 7, \"initiator_user_id\": \"bf438785-72f7-4492-9e55-34d2eb978bca\"}]"
+        },
+        "performance_metric_revisions": {
+          "count": 1,
+          "sha256": "742beec1ca74004247231b27ff0532d539447391276e854e60d8915638307de3",
+          "rawRowsJson": "[{\"id\": \"4f209c1f-72d3-4a8a-a88a-613313296301\", \"value\": 9223372036854770000, \"metric\": \"views\", \"currency\": null, \"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"created_at\": \"2026-10-01T10:00:00.123456+10:00\", \"dimensions\": {}, \"logical_key\": \"legacy-preservation:views:day\", \"received_at\": \"2026-10-02T10:00:00.123456+10:00\", \"amount_minor\": null, \"interval_end\": \"2026-10-02T10:00:00.123456+10:00\", \"payload_hash\": \"8fb84b8bd827540309486b551e06b8fcafbbd8816aa7d86e92b3ee5b7d942208\", \"revision_key\": \"legacy-r7\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"counter_epoch\": null, \"interval_start\": \"2026-10-01T10:00:00.123456+10:00\", \"provider_as_of\": \"2026-10-02T10:00:00.123456+10:00\", \"revision_order\": 7, \"observation_kind\": \"interval\", \"definition_version\": \"legacy-preservation-v1\"}]"
+        },
+        "performance_metric_heads": {
+          "count": 1,
+          "sha256": "541d2c2429cec943ff55be3360a0a95240220849828bfedae28e7f6dbc167e27",
+          "rawRowsJson": "[{\"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"updated_at\": \"2026-10-02T10:00:00.123456+10:00\", \"logical_key\": \"legacy-preservation:views:day\", \"revision_id\": \"4f209c1f-72d3-4a8a-a88a-613313296301\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"revision_order\": 7}]"
+        },
+        "performance_coverage_segments": {
+          "count": 1,
+          "sha256": "13d77a72cca16dad7173f48ac70f25564679dc290cb1f87f8d6682839170314a",
+          "rawRowsJson": "[{\"id\": \"a7c5293e-f566-43e9-875e-88e4b383d825\", \"metric\": \"views\", \"complete\": true, \"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"created_at\": \"2026-10-01T10:00:00.123456+10:00\", \"verified_at\": \"2026-10-02T10:00:00.123456+10:00\", \"interval_end\": \"2026-10-02T10:00:00.123456+10:00\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"interval_start\": \"2026-10-01T10:00:00.123456+10:00\", \"revision_epoch\": 7, \"dimensions_hash\": \"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\", \"baseline_available\": true, \"definition_version\": \"legacy-preservation-v1\"}]"
+        },
+        "performance_sync_coverage_staging": {
+          "count": 1,
+          "sha256": "ae476fa513fc32394f5ab2648537308986d210dc513f3dfae15c58b9c58f6410",
+          "rawRowsJson": "[{\"metric\": \"views\", \"run_id\": \"f28a005a-592b-40ea-9f36-054d178bca8c\", \"complete\": false, \"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"received_at\": \"2026-10-02T10:00:00.123456+10:00\", \"verified_at\": \"2026-10-02T10:00:00.123456+10:00\", \"interval_end\": \"2026-10-03T10:00:00.123456+10:00\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"interval_start\": \"2026-10-02T10:00:00.123456+10:00\", \"dimensions_hash\": \"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\", \"baseline_available\": true, \"definition_version\": \"legacy-preservation-v1\"}]"
+        },
+        "performance_learnings": {
+          "count": 1,
+          "sha256": "d64955ecc810c6e6f84079f6e1c0184bc7fab7c66edc2b4d2bae5e332992b857",
+          "rawRowsJson": "[{\"id\": \"31079c15-c0d1-4faf-98ff-85f32b7101cc\", \"status\": \"ready\", \"numerator\": 3, \"created_at\": \"2026-10-02T10:00:00.123456+10:00\", \"updated_at\": \"2026-10-02T10:00:00.123456+10:00\", \"computed_at\": \"2026-10-02T10:00:00.123456+10:00\", \"denominator\": 11, \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"evidence_hash\": \"2be30a1c816a55656fdfcb02de03f7c026ca45d9158e18268062332374f86b74\", \"evidence_epoch\": 2, \"policy_version\": \"legacy-fixture-only\", \"canonical_query\": {\"to\": \"2026-10-02T00:00:00.123456Z\", \"from\": \"2026-10-01T00:00:00.123456Z\", \"purpose\": \"migration preservation only\", \"sourceId\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\"}, \"evidence_revision_ids\": [\"4f209c1f-72d3-4a8a-a88a-613313296301\"]}]"
+        }
+      }
+    },
+    "proof": {
+      "scope": "migration preservation only",
+      "rowsPreserved": 8,
+      "tablesPreserved": 7,
+      "newFields": "NULL; source configuration version0",
+      "after": {
+        "performance_sources": {
+          "count": 1,
+          "sha256": "0dad03af87f166c8f6d228baa99cf54f9936ca79ffd8e2e4616dc38ceb416235",
+          "rawRowsJson": "[{\"id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"state\": \"active\", \"provider\": \"youtube\", \"created_at\": \"2026-10-01T10:00:00.123456+10:00\", \"source_key\": \"legacy-preservation:a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"updated_at\": \"2026-10-01T10:00:00.123456+10:00\", \"capabilities\": {\"filters\": [], \"metrics\": [\"views\"]}, \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"fetch_generation\": 7, \"token_namespace_id\": null, \"upstream_account_id\": null, \"metric_definition_version\": \"legacy-preservation-v1\"}]"
+        },
+        "performance_sync_runs": {
+          "count": 2,
+          "sha256": "e30ff6bb2d132aa677a2e983ca2aff632ba9206cb58ccc9f379905ec17d7a9cb",
+          "rawRowsJson": "[{\"id\": \"67d8b366-fb01-4820-ba7f-f20a08f1b717\", \"cursor\": null, \"status\": \"succeeded\", \"attempt\": 1, \"range_end\": \"2026-10-02T10:00:00.123456+10:00\", \"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"created_at\": \"2026-10-01T10:00:00.123456+10:00\", \"updated_at\": \"2026-10-01T10:00:00.123456+10:00\", \"lease_fence\": 2, \"lease_until\": null, \"range_start\": \"2026-10-01T10:00:00.123456+10:00\", \"request_key\": \"legacy-completed\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"next_attempt_at\": null, \"sanitized_error\": null, \"fetch_generation\": 7, \"initiator_user_id\": \"bf438785-72f7-4492-9e55-34d2eb978bca\"}, {\"id\": \"f28a005a-592b-40ea-9f36-054d178bca8c\", \"cursor\": {\"value\": \"legacy-page-2\"}, \"status\": \"running\", \"attempt\": 1, \"range_end\": \"2026-10-03T10:00:00.123456+10:00\", \"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"created_at\": \"2026-10-01T10:00:00.123456+10:00\", \"updated_at\": \"2026-10-01T10:00:00.123456+10:00\", \"lease_fence\": 3, \"lease_until\": \"2099-01-01T11:00:00.654321+11:00\", \"range_start\": \"2026-10-02T10:00:00.123456+10:00\", \"request_key\": \"legacy-running\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"next_attempt_at\": null, \"sanitized_error\": null, \"fetch_generation\": 7, \"initiator_user_id\": \"bf438785-72f7-4492-9e55-34d2eb978bca\"}]"
+        },
+        "performance_metric_revisions": {
+          "count": 1,
+          "sha256": "742beec1ca74004247231b27ff0532d539447391276e854e60d8915638307de3",
+          "rawRowsJson": "[{\"id\": \"4f209c1f-72d3-4a8a-a88a-613313296301\", \"value\": 9223372036854770000, \"metric\": \"views\", \"currency\": null, \"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"created_at\": \"2026-10-01T10:00:00.123456+10:00\", \"dimensions\": {}, \"logical_key\": \"legacy-preservation:views:day\", \"received_at\": \"2026-10-02T10:00:00.123456+10:00\", \"amount_minor\": null, \"interval_end\": \"2026-10-02T10:00:00.123456+10:00\", \"payload_hash\": \"8fb84b8bd827540309486b551e06b8fcafbbd8816aa7d86e92b3ee5b7d942208\", \"revision_key\": \"legacy-r7\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"counter_epoch\": null, \"interval_start\": \"2026-10-01T10:00:00.123456+10:00\", \"provider_as_of\": \"2026-10-02T10:00:00.123456+10:00\", \"revision_order\": 7, \"observation_kind\": \"interval\", \"definition_version\": \"legacy-preservation-v1\"}]"
+        },
+        "performance_metric_heads": {
+          "count": 1,
+          "sha256": "541d2c2429cec943ff55be3360a0a95240220849828bfedae28e7f6dbc167e27",
+          "rawRowsJson": "[{\"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"updated_at\": \"2026-10-02T10:00:00.123456+10:00\", \"logical_key\": \"legacy-preservation:views:day\", \"revision_id\": \"4f209c1f-72d3-4a8a-a88a-613313296301\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"revision_order\": 7}]"
+        },
+        "performance_coverage_segments": {
+          "count": 1,
+          "sha256": "13d77a72cca16dad7173f48ac70f25564679dc290cb1f87f8d6682839170314a",
+          "rawRowsJson": "[{\"id\": \"a7c5293e-f566-43e9-875e-88e4b383d825\", \"metric\": \"views\", \"complete\": true, \"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"created_at\": \"2026-10-01T10:00:00.123456+10:00\", \"verified_at\": \"2026-10-02T10:00:00.123456+10:00\", \"interval_end\": \"2026-10-02T10:00:00.123456+10:00\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"interval_start\": \"2026-10-01T10:00:00.123456+10:00\", \"revision_epoch\": 7, \"dimensions_hash\": \"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\", \"baseline_available\": true, \"definition_version\": \"legacy-preservation-v1\"}]"
+        },
+        "performance_sync_coverage_staging": {
+          "count": 1,
+          "sha256": "ae476fa513fc32394f5ab2648537308986d210dc513f3dfae15c58b9c58f6410",
+          "rawRowsJson": "[{\"metric\": \"views\", \"run_id\": \"f28a005a-592b-40ea-9f36-054d178bca8c\", \"complete\": false, \"source_id\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\", \"received_at\": \"2026-10-02T10:00:00.123456+10:00\", \"verified_at\": \"2026-10-02T10:00:00.123456+10:00\", \"interval_end\": \"2026-10-03T10:00:00.123456+10:00\", \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"interval_start\": \"2026-10-02T10:00:00.123456+10:00\", \"dimensions_hash\": \"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\", \"baseline_available\": true, \"definition_version\": \"legacy-preservation-v1\"}]"
+        },
+        "performance_learnings": {
+          "count": 1,
+          "sha256": "d64955ecc810c6e6f84079f6e1c0184bc7fab7c66edc2b4d2bae5e332992b857",
+          "rawRowsJson": "[{\"id\": \"31079c15-c0d1-4faf-98ff-85f32b7101cc\", \"status\": \"ready\", \"numerator\": 3, \"created_at\": \"2026-10-02T10:00:00.123456+10:00\", \"updated_at\": \"2026-10-02T10:00:00.123456+10:00\", \"computed_at\": \"2026-10-02T10:00:00.123456+10:00\", \"denominator\": 11, \"workspace_id\": \"1142d2ae-e6d9-403c-9009-4e88e9dd19a8\", \"evidence_hash\": \"2be30a1c816a55656fdfcb02de03f7c026ca45d9158e18268062332374f86b74\", \"evidence_epoch\": 2, \"policy_version\": \"legacy-fixture-only\", \"canonical_query\": {\"to\": \"2026-10-02T00:00:00.123456Z\", \"from\": \"2026-10-01T00:00:00.123456Z\", \"purpose\": \"migration preservation only\", \"sourceId\": \"a0408a49-ce1a-4e0d-9bf9-edb5099afa9a\"}, \"evidence_revision_ids\": [\"4f209c1f-72d3-4a8a-a88a-613313296301\"]}]"
+        }
+      }
+    },
+    "registeredLedgerEntries": 22,
+    "ledgerUnchanged": true,
+    "newConfigurationAndMetadataTablesEmpty": true
+  }
+}

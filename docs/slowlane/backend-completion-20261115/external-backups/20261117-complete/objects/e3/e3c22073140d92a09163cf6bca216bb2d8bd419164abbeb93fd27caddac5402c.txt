@@ -1,0 +1,97 @@
+CREATE TABLE "advertising_metrics_metadata_evidence" (
+	"id" uuid NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"account_id" uuid NOT NULL,
+	"account_revision" bigint NOT NULL,
+	"connection_id" uuid NOT NULL,
+	"connection_revision" bigint NOT NULL,
+	"connection_subject_hash" text NOT NULL,
+	"initiator_user_id" uuid NOT NULL,
+	"credential_fingerprint" text NOT NULL,
+	"external_account_id" text NOT NULL,
+	"api_version" text NOT NULL,
+	"availability" text NOT NULL,
+	"reason" text,
+	"http_status" integer NOT NULL,
+	"provider_status" integer,
+	"reporting_time_zone" text,
+	"currency" text,
+	"response_hash" text NOT NULL,
+	"audit_id" uuid NOT NULL,
+	"verified_at" timestamp with time zone NOT NULL,
+	"creation_transaction_id" bigint DEFAULT txid_current() NOT NULL,
+	CONSTRAINT "advertising_metrics_metadata_evidence_pkey" PRIMARY KEY("id"),
+	CONSTRAINT "ads_metrics_metadata_current_uq" UNIQUE("workspace_id","account_id","account_revision"),
+	CONSTRAINT "ads_metrics_metadata_audit_uq" UNIQUE("audit_id"),
+	CONSTRAINT "ads_metrics_metadata_bounds_ck" CHECK ((account_revision BETWEEN 2 AND 9000000000000000 AND connection_revision BETWEEN 1 AND 9000000000000000 AND connection_subject_hash ~ '^[0-9a-f]{64}$' AND credential_fingerprint ~ '^[0-9a-f]{64}$' AND response_hash ~ '^[0-9a-f]{64}$' AND external_account_id ~ '^(act_)?[0-9]+$' AND api_version='v26.0') IS TRUE),
+	CONSTRAINT "ads_metrics_metadata_state_ck" CHECK (((availability='available' AND reason IS NULL AND http_status=200 AND provider_status=1 AND length(reporting_time_zone) BETWEEN 1 AND 128 AND reporting_time_zone ~ '^[A-Za-z][A-Za-z0-9._+-]*(/[A-Za-z0-9._+-]+)*$' AND currency ~ '^[A-Z]{3}$') OR (availability='unavailable' AND reason='account_unavailable' AND http_status=200 AND provider_status>=0 AND provider_status<>1 AND length(reporting_time_zone) BETWEEN 1 AND 128 AND reporting_time_zone ~ '^[A-Za-z][A-Za-z0-9._+-]*(/[A-Za-z0-9._+-]+)*$' AND currency ~ '^[A-Z]{3}$') OR (availability='unavailable' AND reason='provider_rejected' AND http_status IN(401,403) AND provider_status IS NULL AND reporting_time_zone IS NULL AND currency IS NULL)) IS TRUE)
+);
+--> statement-breakpoint
+CREATE TABLE "performance_metrics_configuration_receipts" (
+	"workspace_id" uuid NOT NULL,
+	"actor_id" varchar(200) NOT NULL,
+	"request_key" varchar(200) NOT NULL,
+	"command_hash" char(64) NOT NULL,
+	"source_id" uuid NOT NULL,
+	"result" jsonb NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"expires_at" timestamp with time zone DEFAULT now()+interval '374 days' NOT NULL,
+	CONSTRAINT "performance_metrics_configuration_receipts_pkey" PRIMARY KEY("workspace_id","actor_id","request_key"),
+	CONSTRAINT "performance_metrics_configuration_receipts_command_hash_check" CHECK (command_hash ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "performance_metrics_configuration_receipts_check" CHECK (expires_at>=created_at+interval '374 days')
+);
+--> statement-breakpoint
+CREATE TABLE "performance_metrics_configurations" (
+	"workspace_id" uuid NOT NULL,
+	"source_id" uuid NOT NULL,
+	"revision" bigint NOT NULL,
+	"state" varchar(16) NOT NULL,
+	"provider" varchar(32) NOT NULL,
+	"upstream_kind" varchar(32) NOT NULL,
+	"upstream_account_id" uuid NOT NULL,
+	"external_account_id" varchar(255) NOT NULL,
+	"upstream_binding_revision" varchar(255) NOT NULL,
+	"protocol" varchar(32) NOT NULL,
+	"definition_version" varchar(100) NOT NULL,
+	"metadata" jsonb NOT NULL,
+	"api_version" varchar(32),
+	"reporting_time_zone" varchar(128),
+	"configured_by" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "performance_metrics_configurations_pkey" PRIMARY KEY("workspace_id","source_id","revision"),
+	CONSTRAINT "performance_metrics_configurations_binding_key" UNIQUE("workspace_id","source_id","revision","upstream_binding_revision"),
+	CONSTRAINT "performance_metrics_configurations_revision_check" CHECK (revision > 0 AND revision <= 9007199254740991),
+	CONSTRAINT "performance_metrics_configurations_state_check" CHECK (state IN ('active','disabled')),
+	CONSTRAINT "performance_metrics_configurations_external_account_id_check" CHECK (length(external_account_id)>0),
+	CONSTRAINT "performance_metrics_configurations_binding_revision_ck" CHECK (length(upstream_binding_revision)>0),
+	CONSTRAINT "performance_metrics_configurations_definition_version_check" CHECK (length(definition_version)>0),
+	CONSTRAINT "performance_metrics_configurations_protocol_check" CHECK ((((provider='youtube' AND upstream_kind='publishing_social' AND protocol='youtube_analytics_v2' AND api_version IS NULL AND reporting_time_zone IS NULL AND metadata='{"authority":"protocol","evidenceRevision":"youtube-analytics-v2"}'::jsonb AND definition_version='youtube-analytics-v2-channel-day-v1') OR (provider='meta' AND upstream_kind='advertising' AND protocol='meta_ads_insights' AND api_version='v26.0' AND length(reporting_time_zone)>0 AND reporting_time_zone ~ '^[A-Za-z][A-Za-z0-9._+-]*(/[A-Za-z0-9._+-]+)*$' AND definition_version='meta-marketing-insights-account-day-v1' AND jsonb_typeof(metadata)='object' AND metadata->>'authority'='meta_ad_account' AND length(metadata->>'verifiedAt')>0 AND length(metadata->>'evidenceRevision')>0 AND metadata-ARRAY['authority','verifiedAt','evidenceRevision']='{}'::jsonb)) IS TRUE))
+);
+--> statement-breakpoint
+ALTER TABLE "performance_coverage_segments" ADD COLUMN "configuration_revision" bigint;--> statement-breakpoint
+ALTER TABLE "performance_coverage_segments" ADD COLUMN "sync_run_id" uuid;--> statement-breakpoint
+ALTER TABLE "performance_metric_revisions" ADD COLUMN "configuration_revision" bigint;--> statement-breakpoint
+ALTER TABLE "performance_metric_revisions" ADD COLUMN "sync_run_id" uuid;--> statement-breakpoint
+ALTER TABLE "performance_sources" ADD COLUMN "metrics_configuration_version" bigint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "performance_sources" ADD COLUMN "current_metrics_configuration_revision" bigint;--> statement-breakpoint
+ALTER TABLE "performance_sync_coverage_staging" ADD COLUMN "configuration_revision" bigint;--> statement-breakpoint
+ALTER TABLE "performance_sync_runs" ADD COLUMN "configuration_revision" bigint;--> statement-breakpoint
+ALTER TABLE "performance_sync_runs" ADD COLUMN "upstream_binding_revision" varchar(255);--> statement-breakpoint
+ALTER TABLE "advertising_metrics_metadata_evidence" ADD CONSTRAINT "ads_metrics_metadata_workspace_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."identity_workspaces"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_metrics_metadata_evidence" ADD CONSTRAINT "ads_metrics_metadata_account_fk" FOREIGN KEY ("workspace_id","account_id") REFERENCES "public"."advertising_accounts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_metrics_metadata_evidence" ADD CONSTRAINT "ads_metrics_metadata_connection_fk" FOREIGN KEY ("workspace_id","connection_id") REFERENCES "public"."advertising_connections"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_metrics_metadata_evidence" ADD CONSTRAINT "ads_metrics_metadata_initiator_fk" FOREIGN KEY ("initiator_user_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_metrics_metadata_evidence" ADD CONSTRAINT "ads_metrics_metadata_audit_fk" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "performance_metrics_configuration_receipts" ADD CONSTRAINT "performance_metrics_configuration_receipts_source_fk" FOREIGN KEY ("workspace_id","source_id") REFERENCES "public"."performance_sources"("workspace_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "performance_metrics_configurations" ADD CONSTRAINT "performance_metrics_configurations_workspace_id_source_id_fkey" FOREIGN KEY ("workspace_id","source_id") REFERENCES "public"."performance_sources"("workspace_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "performance_metrics_configuration_receipts_expiry_idx" ON "performance_metrics_configuration_receipts" USING btree ("expires_at");--> statement-breakpoint
+ALTER TABLE "performance_coverage_segments" ADD CONSTRAINT "performance_coverage_segments_configuration_run_fkey" FOREIGN KEY ("workspace_id","source_id","configuration_revision","sync_run_id") REFERENCES "public"."performance_sync_runs"("workspace_id","source_id","configuration_revision","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "performance_metric_revisions" ADD CONSTRAINT "performance_metric_revisions_configuration_run_fkey" FOREIGN KEY ("workspace_id","source_id","configuration_revision","sync_run_id") REFERENCES "public"."performance_sync_runs"("workspace_id","source_id","configuration_revision","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "performance_sources" ADD CONSTRAINT "performance_sources_current_metrics_configuration_fkey" FOREIGN KEY ("workspace_id","id","current_metrics_configuration_revision") REFERENCES "public"."performance_metrics_configurations"("workspace_id","source_id","revision") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "performance_sync_coverage_staging" ADD CONSTRAINT "performance_sync_coverage_staging_configuration_run_fkey" FOREIGN KEY ("workspace_id","source_id","configuration_revision","run_id") REFERENCES "public"."performance_sync_runs"("workspace_id","source_id","configuration_revision","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "performance_sync_runs" ADD CONSTRAINT "performance_sync_runs_configuration_fkey" FOREIGN KEY ("workspace_id","source_id","configuration_revision","upstream_binding_revision") REFERENCES "public"."performance_metrics_configurations"("workspace_id","source_id","revision","upstream_binding_revision") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "performance_sync_runs" ADD CONSTRAINT "performance_sync_runs_configuration_identity_key" UNIQUE("workspace_id","source_id","configuration_revision","id");--> statement-breakpoint
+ALTER TABLE "performance_coverage_segments" ADD CONSTRAINT "performance_coverage_segments_configuration_pair_check" CHECK ((configuration_revision IS NULL)=(sync_run_id IS NULL));--> statement-breakpoint
+ALTER TABLE "performance_metric_revisions" ADD CONSTRAINT "performance_metric_revisions_configuration_pair_check" CHECK ((configuration_revision IS NULL)=(sync_run_id IS NULL));--> statement-breakpoint
+ALTER TABLE "performance_sources" ADD CONSTRAINT "performance_sources_metrics_version_check" CHECK (metrics_configuration_version >= 0 AND (current_metrics_configuration_revision IS NULL OR current_metrics_configuration_revision = metrics_configuration_version));--> statement-breakpoint
+ALTER TABLE "performance_sync_runs" ADD CONSTRAINT "performance_sync_runs_configuration_pair_check" CHECK ((configuration_revision IS NULL)=(upstream_binding_revision IS NULL));

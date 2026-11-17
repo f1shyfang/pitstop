@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync,writeFileSync,copyFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {assertSchemaInputsUnchanged,captureSchemaInputManifest} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.ts';
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115',web=join(root,'apps/web');
+const base='/home/micha/.cache/slowlane-backend-acceptance-20261116',proposal=join(base,'metrics23-proposal');
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const reviewPath=process.env.ROOT_METRICS_REVIEW;assert(reviewPath,'explicit current independent review required');
+const review=JSON.parse(readFileSync(reviewPath,'utf8'));assert.equal(review.verdict,'SOURCE_PASS');assert.deepEqual(review.findings,[]);
+const rootManifest=JSON.parse(readFileSync('/home/micha/.cache/slowlane-review-20261116/root-metrics/source-manifest-reconstructed.json','utf8'));
+assert.equal(rootManifest.files.length,21);for(const file of rootManifest.files)assert.equal(sha(readFileSync(file.path)),file.sha256,file.path);
+const performanceReview=JSON.parse(readFileSync(join(root,'docs/slowlane/backend-completion-20261115/verification/performance-metrics-independent-review.json'),'utf8'));assert.equal(performanceReview.verdict,'SOURCE_PASS');assert.equal(performanceReview.reviewedSource.length,21);for(const file of performanceReview.reviewedSource)assert.equal(sha(readFileSync(join(root,file.path))),file.sha256,file.path);
+const receipt=JSON.parse(readFileSync(join(proposal,'receipt.json'),'utf8'));assertSchemaInputsUnchanged(receipt.source,web);
+const before=readFileSync(join(web,'drizzle/meta/_journal.json'),'utf8');assert.equal(sha(before),receipt.previousJournalSha256);
+const journal=JSON.parse(before);assert.equal(journal.entries.length,22);assert.equal(receipt.entry.idx,22);
+for(const [i,p] of receipt.preserved22.entries()){
+ assert.equal(sha(readFileSync(join(web,`drizzle/${p.tag}.sql`))),p.sqlSha256);
+ assert.equal(sha(readFileSync(join(web,`drizzle/meta/${String(i).padStart(4,'0')}_snapshot.json`))),p.snapshotSha256);
+}
+const snapshot=readFileSync(join(proposal,'drizzle/meta/0022_snapshot.json'));assert.equal(sha(snapshot),receipt.snapshotSha256);const model=JSON.parse(snapshot);assert.equal(Object.keys(model.tables).length,213);assert.equal(model.id,receipt.snapshotId);assert.equal(model.prevId,receipt.snapshotPrevId);
+const ads=readFileSync(join(web,'src/modules/advertising/infrastructure/staging/0030a_metrics_metadata.sql'),'utf8');
+const performance=readFileSync(join(web,'src/modules/performance/infrastructure/staging/0030_performance_metrics_configuration.sql'),'utf8');
+const sql='-- Registered0030: explicit Metrics owner binding and read-only account metadata.\n'+ads+'\n--> statement-breakpoint\n'+performance;
+const tag='0030_configured_metrics';writeFileSync(join(web,`drizzle/${tag}.sql`),sql);copyFileSync(join(proposal,'drizzle/meta/0022_snapshot.json'),join(web,'drizzle/meta/0022_snapshot.json'));journal.entries.push({...receipt.entry,tag});writeFileSync(join(web,'drizzle/meta/_journal.json'),JSON.stringify(journal,null,2)+'\n');
+for(const [i,p] of receipt.preserved22.entries()){
+ assert.equal(sha(readFileSync(join(web,`drizzle/${p.tag}.sql`))),p.sqlSha256);
+ assert.equal(sha(readFileSync(join(web,`drizzle/meta/${String(i).padStart(4,'0')}_snapshot.json`))),p.snapshotSha256);
+}
+const result={scope:'Locally registered23 after independent source/native review; fresh/upgrade/catalog/history verification pending',entry:journal.entries[22],snapshotId:model.id,snapshotPrevId:model.prevId,snapshotTables:213,normalCliSnapshotSha256:sha(snapshot),canonicalSqlSha256:sha(sql),staging:{advertisingSha256:sha(ads),performanceSha256:sha(performance),bothBodiesVerbatim:true},preserved22:receipt.preserved22,independentReviewSha256:sha(readFileSync(reviewPath)),performanceReviewSha256:sha(readFileSync(join(root,'docs/slowlane/backend-completion-20261115/verification/performance-metrics-independent-review.json'))),source:captureSchemaInputManifest(web)};
+writeFileSync(join(base,'evidence/metrics23-canonical-adoption.json'),JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify({entry:result.entry,snapshotId:model.id,sqlSha256:result.canonicalSqlSha256}));

@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFileSync,writeFileSync} from "node:fs";
+import {fileURLToPath} from "node:url";
+import {getTableColumns,getTableName,is} from "drizzle-orm";
+import {PgTable} from "drizzle-orm/pg-core";
+import ts from "typescript";
+import {expect,it,vi} from "vitest";
+import * as allSchema from "@/lib/db/schema";
+import * as adsSchema from "@/modules/advertising/infrastructure/schema";
+import * as identitySchema from "@/modules/identity/infrastructure/schema";
+import * as userSchema from "@/modules/users/infrastructure/schema";
+import {openResearchFixture} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import {applyParitySourceEdits,nativeParityCallback,readNativeCallbackMetadata,type CallbackTable} from "@/lib/db/schema-parity-proposal";
+vi.hoisted(()=>{vi.stubGlobal("fetch",()=>{throw new Error("proposal_network_forbidden");});});
+const root="/home/micha/dev/fastlane-backend-acceptance-20261115",web=`${root}/apps/web`;
+const output="/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/advertising31-model-proposal";
+const mainFile=`${web}/src/modules/advertising/infrastructure/schema.ts`;
+const hash=(v:Uint8Array|string)=>createHash("sha256").update(v).digest("hex");
+const parse=(path:string,text:string)=>ts.createSourceFile(path,text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);
+function tableCalls(source:ts.SourceFile){const found=new Map<string,{variable:string;call:ts.CallExpression}>();const visit=(node:ts.Node)=>{if(ts.isVariableDeclaration(node)&&ts.isIdentifier(node.name)&&node.initializer&&ts.isCallExpression(node.initializer)){const c=node.initializer;if(ts.isIdentifier(c.expression)&&c.expression.text==='pgTable'&&c.arguments[0]&&ts.isStringLiteral(c.arguments[0]))found.set(c.arguments[0].text,{variable:node.name.text,call:c});}ts.forEachChild(node,visit);};visit(source);return found;}
+function columnMap(call:ts.CallExpression){const object=call.arguments[1];assert(ts.isObjectLiteralExpression(object));const columns:Record<string,string>={};for(const p of object.properties){assert(ts.isPropertyAssignment(p)&&ts.isIdentifier(p.name));let value=p.initializer;while(ts.isCallExpression(value)&&ts.isPropertyAccessExpression(value.expression))value=value.expression.expression;assert(ts.isCallExpression(value)&&value.arguments[0]&&ts.isStringLiteral(value.arguments[0]));columns[value.arguments[0].text]=p.name.text;}return columns;}
+it("PURE RENDER REPLAY reproduces exact captured raw draft from its native callback ledger",async()=>{
+ // PURE RENDER REPLAY: no client, connection, fixture or DDL is executed.
+ const main=readFileSync(mainFile,'utf8'),mainHash=hash(main),parsed=parse(mainFile,main),oldCalls=tableCalls(parsed);
+ const stubFile=`${output}/columns-only-before.ts.txt`,stub=readFileSync(stubFile,'utf8'),stubParsed=parse(stubFile,stub),newCalls=tableCalls(stubParsed);expect(newCalls.size).toBe(6);
+ const tables=new Map<string,CallbackTable>();
+ for(const [module,file] of [[allSchema,`${web}/src/lib/db/schema.ts`],[adsSchema,mainFile],[identitySchema,`${web}/src/modules/identity/infrastructure/schema.ts`],[userSchema,`${web}/src/modules/users/infrastructure/schema.ts`]] as const)for(const [variable,value]of Object.entries(module)){if(!is(value,PgTable))continue;tables.set(getTableName(value),{tableName:getTableName(value),variable,file,columns:Object.fromEntries(Object.entries(getTableColumns(value)).map(([property,column])=>[column.name,property]))});}
+ const additions={advertising_campaigns:{stop_state:'stopState',current_stop_id:'currentStopId'},advertising_operation_steps:{dispatch_reservation_id:'dispatchReservationId'}};
+ for(const [name,columns]of Object.entries(additions)){const t=tables.get(name);assert(t);for(const c of Object.keys(columns))assert(!t.columns[c],'main31 model must remain unadopted');t.columns={...t.columns,...columns};}
+ for(const [tableName,source]of newCalls){assert(!tables.has(tableName));tables.set(tableName,{tableName,variable:source.variable,file:mainFile,columns:columnMap(source.call)});}
+ expect([...newCalls.keys()].reduce((n,k)=>n+Object.keys(tables.get(k)!.columns).length,0)).toBe(97);
+ const sqlFiles=[`${web}/src/modules/advertising/infrastructure/staging/0030a_metrics_metadata.sql`,`${web}/src/modules/performance/infrastructure/staging/0030_performance_metrics_configuration.sql`,`${web}/src/modules/advertising/infrastructure/staging/0031_advertising_remote_pause.sql`];
+ const sqlPins=Object.fromEntries(sqlFiles.map(f=>[f,hash(readFileSync(f))]));expect(sqlPins[sqlFiles[2]]).toBe('f1511c02eae2b95a309b0e2a17b4f9250fb66e8780b0effbbd9535ae18f889f4');
+ let h:Awaited<ReturnType<typeof openResearchFixture>>|undefined;let namespace:string|undefined;let catalog:Awaited<ReturnType<typeof readNativeCallbackMetadata>>|undefined;
+ try{const captured=JSON.parse(readFileSync(`${output}/native-callback-ledger.json`,'utf8'));namespace=captured.namespace;catalog={constraints:captured.tables.flatMap((t:any)=>t.constraints),indexes:captured.tables.flatMap((t:any)=>t.indexes)};
+ const targets=[...Object.keys(additions),...newCalls.keys()];
+ const edits:Array<{start:number;end:number;replacement:string}>=[],stubEdits:Array<{start:number;end:number;replacement:string}>=[],imports=new Map<string,string>(),ledger=[];
+ for(const name of targets){const table=tables.get(name);assert(table);const nativeConstraints=catalog.constraints.filter(c=>c.table_name===name),nativeIndexes=catalog.indexes.filter(i=>i.table_name===name);assert(nativeConstraints.length>0);assert(nativeConstraints.every(c=>!c.deferred&&!c.initially_deferred),'deferred semantics require an explicit unsupported ledger');
+ const nativeColumns=Object.keys(table.columns).map(name=>({name}));
+ expect(nativeColumns.map(c=>c.name).sort()).toEqual(Object.keys(table.columns).sort());
+ const callback=nativeParityCallback(table,nativeConstraints,nativeIndexes,tables,imports,web);
+ if(name in additions){const src=oldCalls.get(name);assert(src);const object=src.call.arguments[1];assert(ts.isObjectLiteralExpression(object));const last=object.properties.at(-1);assert(last);const comma=main.slice(last.end,object.end-1).includes(',')?'':',';const fields=name==='advertising_campaigns'?'stopState: varchar("stop_state", {length:40}).default("none").notNull(),\ncurrentStopId: uuid("current_stop_id"),':'dispatchReservationId: uuid("dispatch_reservation_id"),';edits.push({start:object.end-1,end:object.end-1,replacement:`${comma}\n${fields}\n`});const prior=src.call.arguments[2];assert(prior);edits.push({start:prior.getStart(parsed),end:prior.end,replacement:callback});}
+ else{const src=newCalls.get(name)!;assert.equal(src.call.arguments.length,2);const object=src.call.arguments[1];stubEdits.push({start:object.end,end:object.end,replacement:`,\n${callback}`});}
+ ledger.push({table:name,columns:table.columns,constraints:nativeConstraints,indexes:nativeIndexes});
+ }
+ for(const [variable,module]of imports){assert(main.includes(variable),`required explicit import missing ${variable} from ${module}`);}
+ const newText=applyParitySourceEdits(stub,stubEdits).replace(/^\/\/ Columns-only proposal[^\n]*\n/u,'// New Advertising31 declarations: callbacks are mechanically derived from the exact native candidate catalog.\n');
+ const proposal=applyParitySourceEdits(main,edits)+'\n\n'+newText;
+ const proposalParsed=parse('advertising31-schema.ts',proposal);expect(proposalParsed.parseDiagnostics).toHaveLength(0);
+ // Every old non-target table is byte-identical; every existing target column
+ // property is byte-identical. Only the three explicitly approved new fields
+ // and target metadata callbacks are added to the actual main source.
+ const proposedCalls=tableCalls(proposalParsed);
+ for(const [name,old]of oldCalls){const next=proposedCalls.get(name);assert(next);if(!(name in additions)){expect(proposal.slice(next.call.getStart(proposalParsed),next.call.end)).toBe(main.slice(old.call.getStart(parsed),old.call.end));}else{const a=old.call.arguments[1],b=next.call.arguments[1];assert(ts.isObjectLiteralExpression(a)&&ts.isObjectLiteralExpression(b));for(let i=0;i<a.properties.length;i++)expect(proposal.slice(b.properties[i].getStart(proposalParsed),b.properties[i].end)).toBe(main.slice(a.properties[i].getStart(parsed),a.properties[i].end));}}
+ expect(hash(readFileSync(mainFile))).toBe(mainHash);for(const f of sqlFiles)expect(hash(readFileSync(f))).toBe(sqlPins[f]);
+ writeFileSync(`${output}/advertising31-schema.raw.ts`,proposal);
+ writeFileSync(`${output}/native-callback-ledger-replay.json`,JSON.stringify({scope:'registered22 plus explicit unregistered30+31 native draft catalog only; main model and journal untouched',mainFile,mainBeforeSha256:mainHash,candidateSql:sqlPins,namespace,requiredImports:Object.fromEntries(imports),rawProposalSha256:hash(proposal),tables:ledger,counts:{newTables:6,newColumns:97,addedExistingColumns:3,targetTables:targets.length,constraints:ledger.reduce((n,t)=>n+t.constraints.length,0),standaloneIndexes:ledger.reduce((n,t)=>n+t.indexes.length,0)},unsupported:'Native trigger functions/immutability behaviors remain separate from typed callbacks; no new deferrable constraints.'},null,2)+'\n');
+ }finally{if(h)await h.close();}
+ console.info('PURE_RENDER_REPLAY_NO_DATABASE',JSON.stringify({namespace,mainUnchanged:true,proposal:`${output}/advertising31-schema.raw.ts`}));
+});

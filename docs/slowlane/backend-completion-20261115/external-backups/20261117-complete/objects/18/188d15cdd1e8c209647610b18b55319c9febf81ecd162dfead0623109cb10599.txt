@@ -1,0 +1,18 @@
+import {expect,it} from 'vitest';
+import {createInstagramEvidenceReader} from '../../proposals/instagram-phase1-fixed/instagram-public-evidence';
+const A='17900000000000001',O='17840000000000001',H='17870000000000001';
+const original=()=>({version:'v27.0',token:'controlled-extra-user-token',originalMediaId:A,expectedOwnerId:O,approvedHashtagId:H,requiredDisclosures:['synthetic_media'],budget:{deadlineAtMs:Date.now()+1000,signal:undefined as AbortSignal|undefined}});
+it('invalid runtime bearer values and overlong bearer fail before HTTP',async()=>{
+ let calls=0;const reader=createInstagramEvidenceReader(async()=>{calls++;throw new Error('HTTP_forbidden');});
+ for(const token of [null,undefined,123,new String('wrapped-token'),'a'.repeat(16385)])expect(await reader.readPublic({...original(),token:token as string})).toMatchObject({kind:'unknown',public:false});expect(calls).toBe(0);
+});
+it('non-AbortSignal runtime budget values fail before HTTP',async()=>{
+ let calls=0;const reader=createInstagramEvidenceReader(async()=>{calls++;throw new Error('HTTP_forbidden');});
+ for(const signal of [null,'not-a-signal',{aborted:false}]){const input=original();input.budget.signal=signal as AbortSignal;expect(await reader.readPublic(input)).toMatchObject({kind:'unknown',public:false});}expect(calls).toBe(0);
+});
+it('original caller abort during the public edge cancels a late valid response body with no extra request',async()=>{
+ let entered!:()=>void,release!:(response:Response)=>void;const ready=new Promise<void>(r=>entered=r);let calls=0,cancelled=false;let signal:AbortSignal|undefined;
+ const reader=createInstagramEvidenceReader(async(url,init)=>{calls++;if(!new URL(String(url)).pathname.endsWith('/top_media'))return Response.json({id:A,owner:{id:O},media_type:'VIDEO',media_product_type:'REELS',is_ai_generated:true});signal=init?.signal as AbortSignal;entered();return new Promise<Response>(r=>release=r);});
+ const controller=new AbortController(),input=original();input.budget.signal=controller.signal;const pending=reader.readPublic(input);await ready;const started=performance.now();controller.abort();const result=await pending;expect(performance.now()-started).toBeLessThan(200);expect(result).toMatchObject({kind:'unknown',public:false});expect(signal?.aborted).toBe(true);
+ const bytes=new TextEncoder().encode(JSON.stringify({data:[{id:A}]}));release(new Response(new ReadableStream<Uint8Array>({start(c){c.enqueue(bytes);},cancel(){cancelled=true;}}),{headers:{'content-type':'application/json'}}));await new Promise(r=>setTimeout(r,0));expect(cancelled).toBe(true);expect(calls).toBe(2);
+});

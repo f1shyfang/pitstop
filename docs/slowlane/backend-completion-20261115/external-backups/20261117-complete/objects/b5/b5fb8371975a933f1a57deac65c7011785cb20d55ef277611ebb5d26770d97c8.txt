@@ -1,0 +1,548 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:57:14 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    55 │ const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+    56 │ const origin = "https://creative-copy.test.invalid",
+  > 57 │   endpoint = "https://" + "a".repeat(32) + ".r2.cloudflarestorage.com";
+       │              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    58 │ const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+    59 │ if (!url) throw new Error("owned_native_url_required");
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     55  55 │   const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+     56  56 │   const origin = "https://creative-copy.test.invalid",
+     57     │ - ··endpoint·=·"https://"·+·"a".repeat(32)·+·".r2.cloudflarestorage.com";
+         57 │ + ··endpoint·=·`https://${"a".repeat(32)}.r2.cloudflarestorage.com`;
+     58  58 │   const url = process.env.PILOT_CREATIVE_TEST_DATABASE_URL;
+     59  59 │   if (!url) throw new Error("owned_native_url_required");
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:113:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    111 │         let statusCode = 200,
+    112 │           headers: Record<string, string> = {
+  > 113 │             "cf-ray": "controlled-" + ++serial,
+        │                       ^^^^^^^^^^^^^^^^^^^^^^^^
+    114 │           },
+    115 │           body: Uint8Array | string = "";
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    111 111 │           let statusCode = 200,
+    112 112 │             headers: Record<string, string> = {
+    113     │ - ············"cf-ray":·"controlled-"·+·++serial,
+        113 │ + ············"cf-ray":·`controlled-${++serial}`,
+    114 114 │             },
+    115 115 │             body: Uint8Array | string = "";
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:117:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    115 │           body: Uint8Array | string = "";
+    116 │         if (r.method === "POST" && r.query && "uploads" in r.query) {
+  > 117 │           const id = "controlled-multipart-" + serial;
+        │                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    118 │           const meta = Object.fromEntries(
+    119 │             Object.entries(r.headers)
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    115 115 │             body: Uint8Array | string = "";
+    116 116 │           if (r.method === "POST" && r.query && "uploads" in r.query) {
+    117     │ - ··········const·id·=·"controlled-multipart-"·+·serial;
+        117 │ + ··········const·id·=·`controlled-multipart-${serial}`;
+    118 118 │             const meta = Object.fromEntries(
+    119 119 │               Object.entries(r.headers)
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:142:19 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    140 │             bytes,
+    141 │             meta: u.meta,
+  > 142 │             etag: '"controlled-object-' + serial + '"',
+        │                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    143 │           });
+    144 │           uploads.delete(r.query.uploadId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    140 140 │               bytes,
+    141 141 │               meta: u.meta,
+    142     │ - ············etag:·'"controlled-object-'·+·serial·+·'"',
+        142 │ + ············etag:·`"controlled-object-${serial}"`,
+    143 143 │             });
+    144 144 │             uploads.delete(r.query.uploadId);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:155:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    153 │             headers.etag = object.etag;
+    154 │             for (const [k, v] of Object.entries(object.meta))
+  > 155 │               headers["x-amz-meta-" + k] = v;
+        │                       ^^^^^^^^^^^^^^^^^
+    156 │             if (r.method === "GET") {
+    157 │               const m = /^bytes=(\d+)-(\d+)$/.exec(r.headers.range ?? "");
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    153 153 │               headers.etag = object.etag;
+    154 154 │               for (const [k, v] of Object.entries(object.meta))
+    155     │ - ··············headers["x-amz-meta-"·+·k]·=·v;
+        155 │ + ··············headers[`x-amz-meta-${k}`]·=·v;
+    156 156 │               if (r.method === "GET") {
+    157 157 │                 const m = /^bytes=(\d+)-(\d+)$/.exec(r.headers.range ?? "");
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:167:32 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    165 │             }
+    166 │           }
+  > 167 │         } else throw new Error("uncontrolled_sdk_" + r.method);
+        │                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    168 │         return {
+    169 │           response: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    165 165 │               }
+    166 166 │             }
+    167     │ - ········}·else·throw·new·Error("uncontrolled_sdk_"·+·r.method);
+        167 │ + ········}·else·throw·new·Error(`uncontrolled_sdk_${r.method}`);
+    168 168 │           return {
+    169 169 │             response: {
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:215:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    213 │     bound.db = h.db;
+    214 │     await h.client.unsafe(
+  > 215 │       await readFile(work + "/contracts/creative-instagram-v3.sql", "utf8"),
+        │                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    216 │     );
+    217 │     vi.stubEnv("APP_ORIGIN", origin);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    213 213 │       bound.db = h.db;
+    214 214 │       await h.client.unsafe(
+    215     │ - ······await·readFile(work·+·"/contracts/creative-instagram-v3.sql",·"utf8"),
+        215 │ + ······await·readFile(`${work}/contracts/creative-instagram-v3.sql`,·"utf8"),
+    216 216 │       );
+    217 217 │       vi.stubEnv("APP_ORIGIN", origin);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:212:35 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    210 │   let h: ResearchFixture;
+    211 │   beforeAll(async () => {
+  > 212 │     h = await openResearchFixture(url!);
+        │                                   ^^^^
+    213 │     bound.db = h.db;
+    214 │     await h.client.unsafe(
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy.ts:356:57 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    354 │         const probe = {
+    355 │           async inspect(bytes: Uint8Array) {
+  > 356 │             const proof = readNormalizedInstagramOutput(normalized!);
+        │                                                         ^^^^^^^^^^^
+    357 │             if (
+    358 │               sha(bytes) !== proof.facts.outputSha256 ||
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts:26:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    24 │     sql`SELECT r.id,r.technical_digest,r.technical_facts FROM creative_instagram_technical_receipts·...
+    25 │   );
+  > 26 │   if (!row || !row.technical_facts || typeof row.technical_facts !== "object")
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    27 │     throw new DistributionMediaUnavailableError();
+    28 │   const facts = row.technical_facts as Record<string, unknown>;
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    24 24 │   ...e_checksum_sha256,r.checksum_sha256,r.byte_size)`,
+    25 25 │     );
+    26    │ - ··if·(!row·||·!row.technical_facts·||·typeof·row.technical_facts·!==·"object")
+       26 │ + ··if·(!row?.technical_facts·||·typeof·row.technical_facts·!==·"object")
+    27 27 │       throw new DistributionMediaUnavailableError();
+    28 28 │     const facts = row.technical_facts as Record<string, unknown>;
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/copy-native.test.ts:1:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Some imports or exports are not organized.
+  
+   > 1 │ import { createHash, randomUUID } from "node:crypto";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   > 2 │ import { execFile } from "node:child_process";
+   > 3 │ import { mkdtemp, readFile, rm } from "node:fs/promises";
+   > 4 │ import { tmpdir } from "node:os";
+        ...
+  > 54 │ import { createInstagramCopyHandler } from "@/modules/creative/infrastructure/instagram-copy";
+  > 55 │ const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    56 │ const origin = "https://creative-copy.test.invalid",
+    57 │   endpoint = "https://" + "a".repeat(32) + ".r2.cloudflarestorage.com";
+  
+  i Sort these imports.
+  
+   > 1 │ import { createHash, randomUUID } from "node:crypto";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   > 2 │ import { execFile } from "node:child_process";
+   > 3 │ import { mkdtemp, readFile, rm } from "node:fs/promises";
+   > 4 │ import { tmpdir } from "node:os";
+        ...
+   > 9 │ import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
+  > 10 │ import type { AppDb } from "@/lib/db";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    11 │ const bound = vi.hoisted(() => {
+    12 │   const s = {
+  
+  i This statement must be preceded by a blank line. Add a newline before this statement.
+  
+     9 │ import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
+    10 │ import type { AppDb } from "@/lib/db";
+  > 11 │ const bound = vi.hoisted(() => {
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 12 │   const s = {
+        ...
+  > 21 │   return s;
+  > 22 │ });
+       │ ^^^
+    23 │ vi.mock("@/lib/db", async (original) => ({
+    24 │   ...(await original<object>()),
+  
+  i Sort these imports.
+  
+    34 │   }),
+    35 │ }));
+  > 36 │ import { requireActor } from "@/lib/auth/actor";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 37 │ import {
+        ...
+  > 53 │ import { createInstagramCopyBudget } from "@/modules/creative/infrastructure/instagram-copy-budget";
+  > 54 │ import { createInstagramCopyHandler } from "@/modules/creative/infrastructure/instagram-copy";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    55 │ const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+    56 │ const origin = "https://creative-copy.test.invalid",
+  
+  i This statement must be preceded by a blank line. Add a newline before this statement.
+  
+    53 │ import { createInstagramCopyBudget } from "@/modules/creative/infrastructure/instagram-copy-budget";
+    54 │ import { createInstagramCopyHandler } from "@/modules/creative/infrastructure/instagram-copy";
+  > 55 │ const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    56 │ const origin = "https://creative-copy.test.invalid",
+    57 │   endpoint = "https://" + "a".repeat(32) + ".r2.cloudflarestorage.com";
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      1     │ - import·{·createHash,·randomUUID·}·from·"node:crypto";
+      2     │ - import·{·execFile·}·from·"node:child_process";
+          1 │ + import·{·execFile·}·from·"node:child_process";
+          2 │ + import·{·createHash,·randomUUID·}·from·"node:crypto";
+      3   3 │   import { mkdtemp, readFile, rm } from "node:fs/promises";
+      4   4 │   import { tmpdir } from "node:os";
+      5   5 │   import { join } from "node:path";
+      6     │ - import·{·promisify·}·from·"node:util";
+      7     │ - import·{·Readable·}·from·"node:stream";
+      8     │ - import·{·S3Client·}·from·"/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/@aws-sdk/client-s3";
+      9     │ - import·{·afterAll,·beforeAll,·describe,·it,·expect,·vi·}·from·"vitest";
+     10     │ - import·type·{·AppDb·}·from·"@/lib/db";
+          6 │ + import·{·Readable·}·from·"node:stream";
+          7 │ + import·{·promisify·}·from·"node:util";
+          8 │ + import·{·afterAll,·beforeAll,·describe,·expect,·it,·vi·}·from·"vitest";
+          9 │ + import·type·{·AppDb·}·from·"@/lib/db";
+         10 │ + import·{·S3Client·}·from·"/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/@aws-sdk/client-s3";
+         11 │ + 
+     11  12 │   const bound = vi.hoisted(() => {
+     12  13 │     const s = {
+    ······· │ 
+     35  36 │   }));
+     36  37 │   import { requireActor } from "@/lib/auth/actor";
+     37     │ - import·{
+     38     │ - ··openResearchFixture,
+     39     │ - ··type·ResearchFixture,
+     40     │ - }·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+     41     │ - import·{·createS3PrivateMediaStorage·}·from·"@/modules/creative/infrastructure/media/s3-private-storage";
+     42     │ - import·{·createMediaHandlers·}·from·"@/modules/creative/presentation/media-handlers";
+     43     │ - import·{·sharedCreativeIdentity·}·from·"@/modules/creative/infrastructure/shared-identity";
+     44     │ - import·{·createPostgresMediaUploadRepository·}·from·"@/modules/creative/infrastructure/media/postgres-media-repository";
+     45     │ - import·{·createRequestMediaQuota·}·from·"@/modules/creative/infrastructure/media/request-media-quota";
+     46     │ - import·{·createBillingConsumerRuntime·}·from·"@/modules/billing/infrastructure/consumer-runtime";
+     47     │ - import·{
+     48     │ - ··normalizeInstagramVideo,
+     49     │ - ··readNormalizedInstagramOutput,
+     50     │ - ··closeNormalizedInstagramOutput,
+     51     │ - }·from·"@/modules/creative/infrastructure/media/instagram-normalizer";
+     52     │ - import·{·uploadInstagramCopy·}·from·"@/modules/creative/infrastructure/instagram-copy-upload";
+     53     │ - import·{·createInstagramCopyBudget·}·from·"@/modules/creative/infrastructure/instagram-copy-budget";
+     54     │ - import·{·createInstagramCopyHandler·}·from·"@/modules/creative/infrastructure/instagram-copy";
+         38 │ + import·{·createBillingConsumerRuntime·}·from·"@/modules/billing/infrastructure/consumer-runtime";
+         39 │ + import·{·createInstagramCopyHandler·}·from·"@/modules/creative/infrastructure/instagram-copy";
+         40 │ + import·{·createInstagramCopyBudget·}·from·"@/modules/creative/infrastructure/instagram-copy-budget";
+         41 │ + import·{·uploadInstagramCopy·}·from·"@/modules/creative/infrastructure/instagram-copy-upload";
+         42 │ + import·{
+         43 │ + ··closeNormalizedInstagramOutput,
+         44 │ + ··normalizeInstagramVideo,
+         45 │ + ··readNormalizedInstagramOutput,
+         46 │ + }·from·"@/modules/creative/infrastructure/media/instagram-normalizer";
+         47 │ + import·{·createPostgresMediaUploadRepository·}·from·"@/modules/creative/infrastructure/media/postgres-media-repository";
+         48 │ + import·{·createRequestMediaQuota·}·from·"@/modules/creative/infrastructure/media/request-media-quota";
+         49 │ + import·{·createS3PrivateMediaStorage·}·from·"@/modules/creative/infrastructure/media/s3-private-storage";
+         50 │ + import·{·sharedCreativeIdentity·}·from·"@/modules/creative/infrastructure/shared-identity";
+         51 │ + import·{·createMediaHandlers·}·from·"@/modules/creative/presentation/media-handlers";
+         52 │ + import·{
+         53 │ + ··openResearchFixture,
+         54 │ + ··type·ResearchFixture,
+         55 │ + }·from·"@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+         56 │ + 
+     55  57 │   const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+     56  58 │   const origin = "https://creative-copy.test.invalid",
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/normalizer.test.ts:1:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Some imports or exports are not organized.
+  
+   > 1 │ import { execFile } from "node:child_process";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   > 2 │ import { mkdtemp, readFile, rm } from "node:fs/promises";
+   > 3 │ import { tmpdir } from "node:os";
+   > 4 │ import { join } from "node:path";
+        ...
+  > 12 │ } from "./overlay/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer";
+  > 13 │ const run = promisify(execFile);
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    14 │ function budget(ms = 50000) {
+    15 │   const deadline = Date.now() + ms;
+  
+  i Sort the imported names.
+  
+    5 │ import { promisify } from "node:util";
+    6 │ import { createHash } from "node:crypto";
+  > 7 │ import { describe, it, expect } from "vitest";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    8 │ import {
+    9 │   normalizeInstagramVideo,
+  
+  i Sort the imported names.
+  
+     6 │ import { createHash } from "node:crypto";
+     7 │ import { describe, it, expect } from "vitest";
+   > 8 │ import {
+       │ ^^^^^^^^
+   > 9 │   normalizeInstagramVideo,
+  > 10 │   readNormalizedInstagramOutput,
+  > 11 │   closeNormalizedInstagramOutput,
+  > 12 │ } from "./overlay/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    13 │ const run = promisify(execFile);
+    14 │ function budget(ms = 50000) {
+  
+  i Sort these imports.
+  
+  > 1 │ import { execFile } from "node:child_process";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 2 │ import { mkdtemp, readFile, rm } from "node:fs/promises";
+  > 3 │ import { tmpdir } from "node:os";
+  > 4 │ import { join } from "node:path";
+  > 5 │ import { promisify } from "node:util";
+  > 6 │ import { createHash } from "node:crypto";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    7 │ import { describe, it, expect } from "vitest";
+    8 │ import {
+  
+  i This statement must be preceded by a blank line. Add a newline before this statement.
+  
+    11 │   closeNormalizedInstagramOutput,
+    12 │ } from "./overlay/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer";
+  > 13 │ const run = promisify(execFile);
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    14 │ function budget(ms = 50000) {
+    15 │   const deadline = Date.now() + ms;
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+     1  1 │   import { execFile } from "node:child_process";
+     2    │ - import·{·mkdtemp,·readFile,·rm·}·from·"node:fs/promises";
+     3    │ - import·{·tmpdir·}·from·"node:os";
+     4    │ - import·{·join·}·from·"node:path";
+     5    │ - import·{·promisify·}·from·"node:util";
+     6    │ - import·{·createHash·}·from·"node:crypto";
+     7    │ - import·{·describe,·it,·expect·}·from·"vitest";
+        2 │ + import·{·createHash·}·from·"node:crypto";
+        3 │ + import·{·mkdtemp,·readFile,·rm·}·from·"node:fs/promises";
+        4 │ + import·{·tmpdir·}·from·"node:os";
+        5 │ + import·{·join·}·from·"node:path";
+        6 │ + import·{·promisify·}·from·"node:util";
+        7 │ + import·{·describe,·expect,·it·}·from·"vitest";
+     8  8 │   import {
+     9    │ - ··normalizeInstagramVideo,
+    10    │ - ··readNormalizedInstagramOutput,
+    11    │ - ··closeNormalizedInstagramOutput,
+        9 │ + ··closeNormalizedInstagramOutput,
+       10 │ + ··normalizeInstagramVideo,
+       11 │ + ··readNormalizedInstagramOutput,
+    12 12 │   } from "./overlay/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer";
+       13 │ + 
+    13 14 │   const run = promisify(execFile);
+    14 15 │   function budget(ms = 50000) {
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy.ts:2:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Sort these imports.
+  
+     1 │ import "server-only";
+   > 2 │ import { createHash, randomUUID } from "node:crypto";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   > 3 │ import { z } from "zod";
+   > 4 │ import { registerAuditActions } from "@/lib/audit";
+        ...
+  > 33 │ import { createR2PrivateMediaStorageFromEnv } from "@/modules/creative/infrastructure/media/r2-private-storage";
+  > 34 │ import { createRequestMediaQuota } from "@/modules/creative/infrastructure/media/request-media-quota";
+       │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    35 │ 
+    36 │ const sha = (value: string | Uint8Array) =>
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+      2   2 │   import { createHash, randomUUID } from "node:crypto";
+      3   3 │   import { z } from "zod";
+      4     │ - import·{·registerAuditActions·}·from·"@/lib/audit";
+      5     │ - import·{·IdentityError·}·from·"@/lib/api/errors";
+          4 │ + import·{·IdentityError·}·from·"@/lib/api/errors";
+          5 │ + import·{·registerAuditActions·}·from·"@/lib/audit";
+      6   6 │   import { type AppDb, getDb } from "@/lib/db";
+      7   7 │   import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+    ······· │ 
+     14  14 │     CreativeTransaction,
+     15  15 │   } from "@/modules/creative/domain/contracts";
+     16     │ - import·{·createMediaHandlers·}·from·"@/modules/creative/presentation/media-handlers";
+     17     │ - import·{
+     18     │ - ··readBoundedJson,
+     19     │ - ··sharedBillingErrorResponse,
+     20     │ - ··sharedIdentityErrorResponse,
+     21     │ - }·from·"@/modules/creative/presentation/http-utils";
+     22     │ - import·{·createInstagramCopyBudget·}·from·"./instagram-copy-budget";
+     23     │ - import·{·createInstagramCopyIdentity·}·from·"./instagram-copy-identity";
+     24     │ - import·{·uploadInstagramCopy·}·from·"./instagram-copy-upload";
+     25     │ - import·{
+     26     │ - ··normalizeInstagramVideo,
+     27     │ - ··readNormalizedInstagramOutput,
+     28     │ - ··closeNormalizedInstagramOutput,
+     29     │ - ··type·NormalizedInstagramOutput,
+     30     │ - ··type·InstagramTechnicalFacts,
+     31     │ - }·from·"./media/instagram-normalizer";
+     32     │ - import·{·createPostgresMediaUploadRepository·}·from·"@/modules/creative/infrastructure/media/postgres-media-repository";
+     33     │ - import·{·createR2PrivateMediaStorageFromEnv·}·from·"@/modules/creative/infrastructure/media/r2-private-storage";
+     34     │ - import·{·createRequestMediaQuota·}·from·"@/modules/creative/infrastructure/media/request-media-quota";
+         16 │ + import·{·createPostgresMediaUploadRepository·}·from·"@/modules/creative/infrastructure/media/postgres-media-repository";
+         17 │ + import·{·createR2PrivateMediaStorageFromEnv·}·from·"@/modules/creative/infrastructure/media/r2-private-storage";
+         18 │ + import·{·createRequestMediaQuota·}·from·"@/modules/creative/infrastructure/media/request-media-quota";
+         19 │ + import·{
+         20 │ + ··readBoundedJson,
+         21 │ + ··sharedBillingErrorResponse,
+         22 │ + ··sharedIdentityErrorResponse,
+         23 │ + }·from·"@/modules/creative/presentation/http-utils";
+         24 │ + import·{·createMediaHandlers·}·from·"@/modules/creative/presentation/media-handlers";
+         25 │ + import·{·createInstagramCopyBudget·}·from·"./instagram-copy-budget";
+         26 │ + import·{·createInstagramCopyIdentity·}·from·"./instagram-copy-identity";
+         27 │ + import·{·uploadInstagramCopy·}·from·"./instagram-copy-upload";
+         28 │ + import·{
+         29 │ + ··closeNormalizedInstagramOutput,
+         30 │ + ··type·InstagramTechnicalFacts,
+         31 │ + ··type·NormalizedInstagramOutput,
+         32 │ + ··normalizeInstagramVideo,
+         33 │ + ··readNormalizedInstagramOutput,
+         34 │ + }·from·"./media/instagram-normalizer";
+     35  35 │   
+     36  36 │   const sha = (value: string | Uint8Array) =>
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts:2:1 assist/source/organizeImports  FIXABLE  ━━━━━━━━━━
+
+  × Sort these imports.
+  
+    1 │ import "server-only";
+  > 2 │ import { createHash } from "node:crypto";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  > 3 │ import { sql } from "drizzle-orm";
+  > 4 │ import type { AppTx } from "@/lib/db";
+  > 5 │ import type { PublishingOwnerContext } from "@/modules/publishing/application/ports";
+  > 6 │ import { DistributionMediaUnavailableError } from "@/modules/creative/infrastructure/distribution-media";
+  > 7 │ import { createPublishingMediaPort } from "@/modules/creative/infrastructure/publishing-media";
+      │ ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    8 │ 
+    9 │ export async function loadInstagramDistributionTechnicalFactsInTransaction(
+  
+  i Safe fix: Organize imports and exports (Biome)
+  
+     3  3 │   import { sql } from "drizzle-orm";
+     4  4 │   import type { AppTx } from "@/lib/db";
+     5    │ - import·type·{·PublishingOwnerContext·}·from·"@/modules/publishing/application/ports";
+     6    │ - import·{·DistributionMediaUnavailableError·}·from·"@/modules/creative/infrastructure/distribution-media";
+     7    │ - import·{·createPublishingMediaPort·}·from·"@/modules/creative/infrastructure/publishing-media";
+        5 │ + import·{·DistributionMediaUnavailableError·}·from·"@/modules/creative/infrastructure/distribution-media";
+        6 │ + import·{·createPublishingMediaPort·}·from·"@/modules/creative/infrastructure/publishing-media";
+        7 │ + import·type·{·PublishingOwnerContext·}·from·"@/modules/publishing/application/ports";
+     8  8 │   
+     9  9 │   export async function loadInstagramDistributionTechnicalFactsInTransaction(
+  
+
+Checked 9 files in 40ms. No fixes applied.
+Found 4 errors.
+Found 3 warnings.
+Found 7 infos.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while running checks.
+  
+

@@ -1,0 +1,1 @@
+import config from './native.config.mjs';export default{...config,test:{...config.test,include:['src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts']}};

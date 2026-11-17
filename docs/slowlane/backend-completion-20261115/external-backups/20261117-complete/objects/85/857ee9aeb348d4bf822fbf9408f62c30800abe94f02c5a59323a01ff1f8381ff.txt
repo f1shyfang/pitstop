@@ -1,0 +1,22 @@
+{
+  "scope": "External parity helper v2 successor, not main adoption or application authority acceptance",
+  "sourceFreezeSha256": "67ccc9dc8995ee9da94fee42844a6ceac9ca2e28707ab9b6354ae10e9875843d",
+  "portable": {
+    "cases": 38,
+    "log": "portable-frozen.log",
+    "includesUntouchedOriginalCases": 4
+  },
+  "native": {
+    "cases": 2,
+    "run": "runs/20261117T012158399662Z",
+    "qualification": "Untouched original native case plus new six-function/C-expression case; actual extra recognized-name overload rejected before drop/reverification, both owned model namespaces cleaned"
+  },
+  "typecheck": "typecheck-frozen.log",
+  "biome": "biome-final.log",
+  "predecessor": {
+    "manifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/manifest.json",
+    "sha256": "c7dbd3942fe8b755acdc2bbff43c79c016b629bb0abe1f41d6150a22e9fea0d9"
+  },
+  "excludedDuplicate": "runs/mistargeted-v1-replay-20261117T012041030583Z is a preserved old-v1 replay caused by a copied launcher constant, not a v2 pass or extra unique test",
+  "independentRootPortable": "Root final38 replay at evidence/instagram-parity-helper-independent-v2-final; counted once as an independent replay, not additional unique coverage"
+}

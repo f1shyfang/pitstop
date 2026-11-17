@@ -1,0 +1,20 @@
+$ next typegen && tsc --noEmit
+❌ Invalid environment variables: [
+  {
+    expected: 'string',
+    code: 'invalid_type',
+    path: [ 'DATABASE_URL' ],
+    message: 'Invalid input: expected string, received undefined'
+  }
+]
+
+> Unexpected error while generating route types. Original error:
+
+Error: Invalid environment variables
+    at Object.<anonymous> (../../packages/env/src/server.ts:13:38)
+[ELIFECYCLE] Command failed with exit code 1.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in /home/micha/dev/fastlane-backend-
+  │ acceptance-20261115/apps/web
+

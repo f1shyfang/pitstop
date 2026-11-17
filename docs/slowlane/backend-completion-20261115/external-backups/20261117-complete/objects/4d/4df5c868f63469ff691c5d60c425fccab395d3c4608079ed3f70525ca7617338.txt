@@ -1,0 +1,78 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock
+
+ ✓ immutable-original.test.ts > a caller changing media ID during public lookup cannot turn a different returned ID into original public proof 18ms
+ ✓ immutable-original.test.ts > removing caller disclosures while identity is awaited cannot waive the original required AI label 1ms
+ ✓ immutable-original.test.ts > renewing caller deadline during public HTTP cannot extend the captured original150ms budget 150ms
+ ✓ immutable-original.test.ts > captures all lookup primitives and does not mutate or freeze caller-owned objects 1ms
+ ✓ immutable-original.test.ts > replacing caller signal cannot detach the captured original AbortSignal 0ms
+ ✓ immutable-original.test.ts > container response comparison keeps its captured original locator 1ms
+ ✓ immutable-original.test.ts > rejects invalid bearer case0 before any request 0ms
+ ✓ immutable-original.test.ts > rejects invalid bearer case1 before any request 0ms
+ ✓ immutable-original.test.ts > rejects invalid bearer case2 before any request 0ms
+ ✓ immutable-original.test.ts > rejects invalid bearer case3 before any request 0ms
+ ✓ immutable-original.test.ts > rejects invalid bearer case4 before any request 0ms
+ ✓ immutable-original.test.ts > rejects invalid bearer case5 before any request 0ms
+ ✓ immutable-original.test.ts > rejects invalid bearer case6 before any request 0ms
+ ✓ immutable-original.test.ts > rejects invalid bearer case7 before any request 0ms
+ ✓ physical-clock.test.ts > wall rollback between actual GETs cannot renew the one original physical150ms budget 151ms
+ ✓ physical-clock.test.ts > terminal JSON parsing cannot return public after physical expiry while wall time is rolled back 182ms
+ ✓ physical-clock.test.ts > wall clock advancing past the original deadline blocks a next GET even before physical cutoff 1ms
+ ✓ physical-clock.test.ts > hard25second input bound is checked at entry, while a later large rollback does not replace a still-live physical budget 2ms
+ ✓ instagram-public-evidence.test.ts > binds exact media owner/VIDEO/REELS/AI label before a genuine fixed public-only edge ID match 20ms
+ ✓ instagram-public-evidence.test.ts > keeps original container status IN_PROGRESS distinct and nonpublic 1ms
+ ✓ instagram-public-evidence.test.ts > keeps original container status FINISHED distinct and nonpublic 1ms
+ ✓ instagram-public-evidence.test.ts > keeps original container status PUBLISHED distinct and nonpublic 1ms
+ ✓ instagram-public-evidence.test.ts > keeps original container status ERROR distinct and nonpublic 1ms
+ ✓ instagram-public-evidence.test.ts > keeps original container status EXPIRED distinct and nonpublic 0ms
+ ✓ instagram-public-evidence.test.ts > rejects a status receipt identifying a different original container 1ms
+ ✓ instagram-public-evidence.test.ts > keeps wrong id unknown without making a hashtag request 1ms
+ ✓ instagram-public-evidence.test.ts > keeps wrong owner unknown without making a hashtag request 1ms
+ ✓ instagram-public-evidence.test.ts > keeps missing owner unknown without making a hashtag request 1ms
+ ✓ instagram-public-evidence.test.ts > keeps numeric rounded id unknown without making a hashtag request 1ms
+ ✓ instagram-public-evidence.test.ts > keeps image unknown without making a hashtag request 0ms
+ ✓ instagram-public-evidence.test.ts > keeps feed unknown without making a hashtag request 0ms
+ ✓ instagram-public-evidence.test.ts > keeps story unknown without making a hashtag request 0ms
+ ✓ instagram-public-evidence.test.ts > keeps missing label unknown without making a hashtag request 1ms
+ ✓ instagram-public-evidence.test.ts > keeps false label unknown without making a hashtag request 1ms
+ ✓ instagram-public-evidence.test.ts > keeps string label unknown without making a hashtag request 0ms
+ ✓ instagram-public-evidence.test.ts > does not fabricate false label when no label was required and the provider omits it 1ms
+ ✓ instagram-public-evidence.test.ts > a valid own-media permalink alone stays unknown when public-only lookup has no exact ID 1ms
+ ✓ instagram-public-evidence.test.ts > accepts later changed page content even when the provider repeats its documented after cursor 2ms
+ ✓ instagram-public-evidence.test.ts > stops a repeated page even if the provider changes cursor or reorders IDs 1ms
+ ✓ instagram-public-evidence.test.ts > stops at the page cap without promoting absence to private or a release 1ms
+ ✓ instagram-public-evidence.test.ts > rejects more than the documented50 records rather than finding a target outside the bound 1ms
+ ✓ instagram-public-evidence.test.ts > unsupported version v21.0 makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > unsupported version v26.0 makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > unsupported version  makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > unsupported version v27.0/../v21.0 makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > invalid page budget 0 makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > invalid page budget 4 makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > invalid page budget NaN makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > invalid page budget Infinity makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > invalid original deadline NaN makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > invalid original deadline Infinity makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > invalid original deadline 1794806336040 makes zero HTTP calls 0ms
+ ✓ instagram-public-evidence.test.ts > expired or already-aborted original budget makes zero HTTP calls 1ms
+ ✓ instagram-public-evidence.test.ts > original deadline aborts a blocked identity HTTP call and never starts public lookup 30ms
+ ✓ instagram-public-evidence.test.ts > body read is aborted under the same original deadline 29ms
+ ✓ instagram-public-evidence.test.ts > a delayed valid response cannot refresh the original deadline for a second read 19ms
+ ✓ instagram-public-evidence.test.ts > a429 public source is unknown and never blindly retried 0ms
+ ✓ instagram-public-evidence.test.ts > exhausted platform usage prevents another page request 1ms
+ ✓ instagram-public-evidence.test.ts > invalid present platform usage not-json prevents another page 1ms
+ ✓ instagram-public-evidence.test.ts > invalid present platform usage {} prevents another page 1ms
+ ✓ instagram-public-evidence.test.ts > invalid present platform usage {"call_count":"100"} prevents another page 0ms
+ ✓ instagram-public-evidence.test.ts > a caller abort during a real transport read cancels without starting the public edge 11ms
+ ✓ instagram-public-evidence.test.ts > rejects a redirected public lookup instead of following an unauthenticated source 1ms
+ ✓ instagram-public-evidence.test.ts > fixed next-edge reconstruction rejects a foreign next URL without following it 1ms
+ ✓ instagram-public-evidence.test.ts > unknown required labels block before HTTP rather than pretending representability 0ms
+stdout | legacy-public-evidence.test.ts > an authenticated exact id and permalink without owner/product/label/public-only source is unknown
+PERMALINK_ONLY_OBSERVATION {"requests":[],"kind":"unknown","public":false}
+
+ ✓ legacy-public-evidence.test.ts > an authenticated exact id and permalink without owner/product/label/public-only source is unknown 2ms
+
+ Test Files  4 passed (4)
+      Tests  66 passed (66)
+   Start at  16:17:55
+   Duration  1.24s (transform 64ms, setup 0ms, import 257ms, tests 647ms, environment 0ms)
+

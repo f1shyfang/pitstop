@@ -1,0 +1,34 @@
+{
+  "scope": "EXTERNAL_PORTABLE_DRAFT",
+  "mainOrTrackedEdits": false,
+  "nativeOrNextOrBrowserRun": false,
+  "tests": {
+    "command": "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node --test /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/storage.test.mjs",
+    "log": "portable-final.log",
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "realInstalledSDKAndPresigner": true,
+    "controlledProviderTransport": true,
+    "fakeCDPOnly": true,
+    "transportEscapeCount": 0
+  },
+  "format": {
+    "log": "format-check.log",
+    "exit": 0,
+    "files": 6
+  },
+  "sourceManifest": "source-freeze.json",
+  "sourceManifestSha256": "119937eaf0828f297c3ab1c0e640e1c224e580b41527779ff6c3ca313aadddc0",
+  "ephemeralRuntimeEmpty": true,
+  "baselineAllUnchanged": true,
+  "limitations": [
+    "No application readiness or authority created",
+    "No real R2 or live network",
+    "No Next alias/externalization wiring acceptance",
+    "No real browser or native acceptance",
+    "No invented provider VersionId; immutable key/SHA/length/ETag only",
+    "Pending signed URLs are ephemeral runtime state excluded from primary evidence"
+  ],
+  "historicalQualification": "portable-first.log and portable-xml-characterization.log preserve draft parser failures; real SDK XML declaration was then accepted. Current portable-final.log is the post-format 3-test result."
+}

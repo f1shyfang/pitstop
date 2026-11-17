@@ -1,0 +1,4 @@
+{
+  "scope": "Syntax-only actual bootstrap transform; no native/authority/API acceptance",
+  "diagnostics": []
+}

@@ -1,0 +1,2 @@
+import {defineConfig} from 'vitest/config';
+export default defineConfig({resolve:{alias:{'@':'/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src','server-only':'/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/test/server-only.ts'}},test:{root:'/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-phase1-independent',include:['adversarial.test.ts'],environment:'node',maxWorkers:1,testTimeout:5000,passWithNoTests:false}});

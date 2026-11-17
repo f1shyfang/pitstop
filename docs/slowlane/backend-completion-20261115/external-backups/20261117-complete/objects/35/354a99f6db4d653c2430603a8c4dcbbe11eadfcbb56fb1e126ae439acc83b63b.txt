@@ -1,0 +1,53 @@
+{
+  "scope": {
+    "status": "AUTHOR_CURRENT_FULL_PATH_AND_MOUNTED_READ_PASS_SCOPED",
+    "scope": "Actual canonical25 plus reviewed candidate11SQL/232-table prototype; not canonical registration/liveprovider acceptance",
+    "runtimeSha256": {
+      "instagram-publication-authority.ts": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231",
+      "instagram-publication-candidate.ts": "a186054291b4c7377f81d5d9bfbe0c73686d0726b8bae86069ee5ca740026adf",
+      "pilot-publication-runtime.ts": "3bc56b30425c0567817e180c8af129db43af150b2518300904cc753b7b72a299"
+    },
+    "native": {
+      "tests": 1,
+      "seconds": 83.64,
+      "pins": 1263,
+      "changed": 0,
+      "rawSha256": "57d71505f24df97b45ca16bf0e6818b516502171b1513884c1972caec54c8829"
+    },
+    "qualification": "Executed test bytes copied from pre-bootstrap adaptation backup and hash-verified below; later only explicitprefix25 changed in beforeAll, all it/assertion text exact. Initial empty-log mutex timeout is separately preserved as not executed.",
+    "open": "Minimal negative adoption gates and finalregistered-chain proof remain tracked separately.",
+    "executedTestSha256": "44d41f23980b188df6e583e65a6fa9486c7835128504d5f0bdfb07f0749757aa"
+  },
+  "files": {
+    "README.json": "097cda23e22719c51ec74773eb9b3e52636cc7f91110b200a2693cc009ecfa20",
+    "audit-final-full-read-cleanup.cjs": "c0b9b344d3b7942d949a07d1539f1523649d086ffcb8d1223b490818374e0485",
+    "bootstrap-only-successor.json": "be9f7b6cfbc7029812c45883c5beb9cd05878d695a606a68e6e30270abf87abb",
+    "evidence/final-full-read-cleanup-audit.json": "3dab8b551fae0b710322846a0347c6fa44204568922b98f37a1cd4c08770f33c",
+    "evidence/final-full-read-first-after.json": "f06d110ba9b322a52516044a2c43c9c2cb9368359c0b7bb845a64822b0735583",
+    "evidence/final-full-read-first-before.json": "f06d110ba9b322a52516044a2c43c9c2cb9368359c0b7bb845a64822b0735583",
+    "evidence/final-full-read-first-not-executed.json": "b4c99649890e55470e8593d49036d5b78d301cb1c43e957eef352d7bd33b9f09",
+    "evidence/final-full-read-first.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evidence/final-full-read-second-after.json": "f06d110ba9b322a52516044a2c43c9c2cb9368359c0b7bb845a64822b0735583",
+    "evidence/final-full-read-second-before.json": "f06d110ba9b322a52516044a2c43c9c2cb9368359c0b7bb845a64822b0735583",
+    "evidence/final-full-read-second-result.json": "ac73b7b064ec418f1253ff37e13a919c8ebec873419f69ad27c34ccb4812ebec",
+    "evidence/final-full-read-second.log": "57d71505f24df97b45ca16bf0e6818b516502171b1513884c1972caec54c8829",
+    "full-original-current.config.mjs": "cc1e4f16f0a27e0a4e5114c3273b9314d8f0f06bfdfaa922b4a91f97d499cb91",
+    "full-original-current.executed.test.ts.txt": "44d41f23980b188df6e583e65a6fa9486c7835128504d5f0bdfb07f0749757aa",
+    "instagram-publication-authority.ts": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231",
+    "instagram-publication-candidate.ts": "a186054291b4c7377f81d5d9bfbe0c73686d0726b8bae86069ee5ca740026adf",
+    "observation-ownership-probe.mjs": "04a2e65cc13a575f18914cd4bbb0a42e2ec17209443f17e8070f813d9d37598c",
+    "pilot-publication-runtime.ts": "3bc56b30425c0567817e180c8af129db43af150b2518300904cc753b7b72a299",
+    "review-native.config.mjs": "0b1f5ffcd42258f7d3a904e818f1626a0a96500d4a8a912a06fcf2f012697a08",
+    "sql/creative/creative-instagram-v3-derived.sql": "c7e63e265616651143d81b09cb2c572e84f712435d455b4ddf2898d4a943b6aa",
+    "sql/creative/creative-instagram-v3.sql": "12436c9f0c670219aa7ae11df78928a38ec4f108b14b6e4b7ea159d8ed89f20c",
+    "sql/publishing/01-publishing-declarations.sql": "06d2f5222369079bdf730a6fb9736768bf43ea4c9158885f7853b0a63d1a2851",
+    "sql/publishing/02-existing-columns.sql": "8f3f15ef614b63565c0fa8a85cbdd627fee2706cd3c674a4b0744bb1d6845528",
+    "sql/publishing/03-review-and-budget-guards.sql": "6feb18103e38c201c99c6fff07b2d2df6f92fbb2b170ce97ec291a12231288f5",
+    "sql/publishing/04-review-receipt-and-snapshot-guards.sql": "3aeeb9ff73a291d53490c00f8a18c41ffd0006226eedfe33f05f08746c03e3ff",
+    "sql/publishing/05-legacy-outcome-hash.sql": "41ee6893ff6a2925c6437d05e674af97b878f6c936aa29b829ff649fa03c8b33",
+    "sql/publishing/06-v3-shapes-and-digests.sql": "b71e2beb7335ab2a90056017b00408be62d893706e6fe107cd5d34eb0ffb3106",
+    "sql/publishing/07-public-original-receipt.sql": "c7e2c71684644fdeb88d971ced5c83f071b38077795a2a312ead2d53b1c17a18",
+    "sql/publishing/08-v3-protocol-guards.sql": "87b2e6971e365d0e36840c181fe1028d0e35783255c1392f780cfbb6da676e96",
+    "sql/publishing/09-registered25-dispatch.sql": "35ea53570336997bd8e288fddff4a4c454c6432211c87cf54173ee099695d0f5"
+  }
+}

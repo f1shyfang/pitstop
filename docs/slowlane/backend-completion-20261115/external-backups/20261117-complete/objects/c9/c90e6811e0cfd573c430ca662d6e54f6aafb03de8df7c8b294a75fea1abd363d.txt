@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "@clerk/backend": "^2.33.8",
+    "@clerk/testing": "^2.2.50",
+    "@playwright/test": "^1.64.1"
+  }
+}

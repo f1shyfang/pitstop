@@ -1,0 +1,41 @@
+{
+  "status": "PREPARED_NOT_RUN; upgrade awaits root25ACK",
+  "scope": "External Vite bootstrap-only prefix24 plus new injected case; unchanged original17 test bodies filtered",
+  "head": "725e1be1f475287527c9757cd32b48f4cdbf3cae",
+  "inputs": [
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-publication.postgres.integration.test.ts",
+      "sha256": "41e4a8cb08fd16e4aa03efaa6b380d65bbcbfd66ffed3430601b7e122b975989"
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts",
+      "sha256": "f3931df6e5f3b2e63ef85781e74fba52d1864c0040e350bd3c72802ccf3df80b"
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "sha256": "665fcb2ce16830c00dce1280b5c1fb0643e18f81b0b791ceeb63146f0e0bcf29"
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts",
+      "sha256": "7401513451267bebf8d22faf6483deed7cd80977504e04e4b6652b85c43a27e7"
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts",
+      "sha256": "6113ab29e7f217f2d838f2e61824f383860c2db0f8920b5a2ee5588d426f2275"
+    },
+    {
+      "path": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts",
+      "sha256": "2174305c57af7ad0487fdb0432146fbdf72f3280ca9e26aa9a3610bcc4ca8649"
+    }
+  ],
+  "overlay": [
+    {
+      "path": "/home/micha/.cache/slowlane-review-20261116/v1-upgrade25/upgrade.config.mjs",
+      "sha256": "42f9be0df3d080ed20de210d16ed027a1debb9aa8c8aaf9c11f3e91b12477831"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-review-20261116/v1-upgrade25/upgrade.inject.txt",
+      "sha256": "f177aea4b44135e1f39042e8d8660c81915617772bb02c905b3d66f8c0285aba"
+    }
+  ]
+}

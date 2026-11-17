@@ -1,0 +1,29 @@
+diff --git a/apps/web/src/modules/publishing/composition.ts b/apps/web/src/modules/publishing/composition.ts
+index 58c795c5..7e18527b 100644
+--- a/apps/web/src/modules/publishing/composition.ts
++++ b/apps/web/src/modules/publishing/composition.ts
+@@ -23,6 +23,7 @@ import {
+   type DraftListQuery,
+   makeDraftListPage,
+ } from "./application/draft-list";
++import { gateInboxCapability } from "./application/publication-mode-policy";
+ import type {
+   AccountSummary,
+   Capability,
+@@ -127,7 +128,7 @@ function capabilities(
+   const modes = Object.entries(providerByMode)
+     .filter(([, modeProvider]) => modeProvider === provider)
+     .map(([mode]) => mode as PublishingMode);
+-  return modes.map((mode) => ({
++  const projected: Capability[] = modes.map((mode) => ({
+     mode,
+     available:
+       status === "connected" &&
+@@ -154,6 +155,7 @@ function capabilities(
+                 ? "insufficient_grant"
+                 : "ready",
+   }));
++  return projected.map(gateInboxCapability);
+ }
+ 
+ function repositoryInWorkspace<T>(

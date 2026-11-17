@@ -1,0 +1,335 @@
+$ biome check .
+scripts/creative-openai-image-smoke.ts:54:8 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    52 │ let evidence: Record<string, unknown>;
+    53 │ if (resumed) {
+  > 54 │   if (!resumePath!.startsWith("/"))
+       │        ^^^^^^^^^^^
+    55 │     throw new Error("Resume evidence path must be absolute.");
+    56 │   const file = statSync(resumePath!);
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+     52  52 │   let evidence: Record<string, unknown>;
+     53  53 │   if (resumed) {
+     54     │ - ··if·(!resumePath!.startsWith("/"))
+         54 │ + ··if·(!resumePath?.startsWith("/"))
+     55  55 │       throw new Error("Resume evidence path must be absolute.");
+     56  56 │     const file = statSync(resumePath!);
+  
+
+scripts/creative-openai-image-smoke.ts:56:25 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    54 │   if (!resumePath!.startsWith("/"))
+    55 │     throw new Error("Resume evidence path must be absolute.");
+  > 56 │   const file = statSync(resumePath!);
+       │                         ^^^^^^^^^^^
+    57 │   if (!file.isFile() || (file.mode & 0o077) !== 0)
+    58 │     throw new Error("Resume evidence must be a private mode-0600 file.");
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+scripts/creative-openai-image-smoke.ts:59:18 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    57 │   if (!file.isFile() || (file.mode & 0o077) !== 0)
+    58 │     throw new Error("Resume evidence must be a private mode-0600 file.");
+  > 59 │   evidencePath = resumePath!;
+       │                  ^^^^^^^^^^^
+    60 │   evidence = JSON.parse(readFileSync(evidencePath, "utf8")) as Record<
+    61 │     string,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+scripts/creative-openai-image-smoke.ts:224:7 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    222 │   ) {
+    223 │     const artifact = await provider.downloadArtifact(
+  > 224 │       snapshot.outputUrls[0]!,
+        │       ^^^^^^^^^^^^^^^^^^^^^^^
+    225 │       15_000,
+    226 │     );
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+scripts/creative-openai-image-smoke.ts:377:20 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    375 │       markerOffset += 1;
+    376 │     if (markerOffset >= bytes.length) return undefined;
+  > 377 │     const marker = bytes[markerOffset]!;
+        │                    ^^^^^^^^^^^^^^^^^^^^
+    378 │     offset = markerOffset + 1;
+    379 │     if (marker === 0xd9 || marker === 0xda) return undefined;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+scripts/creative-openai-image-smoke.ts:382:28 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    380 │     if (marker >= 0xd0 && marker <= 0xd7) continue;
+    381 │     if (offset + 2 > bytes.length) return undefined;
+  > 382 │     const segmentLength = (bytes[offset]! << 8) | bytes[offset + 1]!;
+        │                            ^^^^^^^^^^^^^^
+    383 │     if (segmentLength < 2 || offset + segmentLength > bytes.length)
+    384 │       return undefined;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+scripts/creative-openai-image-smoke.ts:382:51 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    380 │     if (marker >= 0xd0 && marker <= 0xd7) continue;
+    381 │     if (offset + 2 > bytes.length) return undefined;
+  > 382 │     const segmentLength = (bytes[offset]! << 8) | bytes[offset + 1]!;
+        │                                                   ^^^^^^^^^^^^^^^^^^
+    383 │     if (segmentLength < 2 || offset + segmentLength > bytes.length)
+    384 │       return undefined;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+scripts/creative-openai-image-smoke.ts:393:18 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    391 │       if (segmentLength < 7) return undefined;
+    392 │       return {
+  > 393 │         height: (bytes[offset + 3]! << 8) | bytes[offset + 4]!,
+        │                  ^^^^^^^^^^^^^^^^^^
+    394 │         width: (bytes[offset + 5]! << 8) | bytes[offset + 6]!,
+    395 │       };
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+scripts/creative-openai-image-smoke.ts:393:45 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    391 │       if (segmentLength < 7) return undefined;
+    392 │       return {
+  > 393 │         height: (bytes[offset + 3]! << 8) | bytes[offset + 4]!,
+        │                                             ^^^^^^^^^^^^^^^^^^
+    394 │         width: (bytes[offset + 5]! << 8) | bytes[offset + 6]!,
+    395 │       };
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+scripts/creative-openai-image-smoke.ts:394:17 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    392 │       return {
+    393 │         height: (bytes[offset + 3]! << 8) | bytes[offset + 4]!,
+  > 394 │         width: (bytes[offset + 5]! << 8) | bytes[offset + 6]!,
+        │                 ^^^^^^^^^^^^^^^^^^
+    395 │       };
+    396 │     }
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+scripts/creative-openai-image-smoke.ts:394:44 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    392 │       return {
+    393 │         height: (bytes[offset + 3]! << 8) | bytes[offset + 4]!,
+  > 394 │         width: (bytes[offset + 5]! << 8) | bytes[offset + 6]!,
+        │                                            ^^^^^^^^^^^^^^^^^^
+    395 │       };
+    396 │     }
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/context/route.ts:37:26 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    35 │           const page = await mediaService.list({
+    36 │             workspaceId: authorizedId,
+  > 37 │             transaction: transaction!,
+       │                          ^^^^^^^^^^^^
+    38 │           });
+    39 │           media = page.items;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/context/route.ts:43:57 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    41 │           pronunciationMedia = (
+    42 │             await mediaService.list(
+  > 43 │               { workspaceId: authorizedId, transaction: transaction! },
+       │                                                         ^^^^^^^^^^^^
+    44 │               { usage: "pronunciation", limit: 1 },
+    45 │             )
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/media/[linkId]/route.ts:45:24 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    43 │       return mediaService.classify(
+    44 │         {
+  > 45 │           transaction: transaction!,
+       │                        ^^^^^^^^^^^^
+    46 │           workspaceId: authorizedId,
+    47 │           actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/media/[linkId]/route.ts:90:24 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    88 │       return mediaService.detach(
+    89 │         {
+  > 90 │           transaction: transaction!,
+       │                        ^^^^^^^^^^^^
+    91 │           workspaceId: authorizedId,
+    92 │           actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/media/order/route.ts:44:24 lint/style/noNonNullAssertion ━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    42 │       return mediaService.order(
+    43 │         {
+  > 44 │           transaction: transaction!,
+       │                        ^^^^^^^^^^^^
+    45 │           workspaceId: authorizedId,
+    46 │           actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/media/route.ts:47:51 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    45 │         throw new BrandError("validation", "Media filter is invalid.", 400);
+    46 │       return mediaService.list(
+  > 47 │         { workspaceId: authorizedId, transaction: transaction! },
+       │                                                   ^^^^^^^^^^^^
+    48 │         query.data,
+    49 │       );
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/media/route.ts:88:24 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    86 │       return mediaService.attach(
+    87 │         {
+  > 88 │           transaction: transaction!,
+       │                        ^^^^^^^^^^^^
+    89 │           workspaceId: authorizedId,
+    90 │           actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/pronunciation/route.ts:48:22 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    46 │         );
+    47 │       const context = {
+  > 48 │         transaction: transaction!,
+       │                      ^^^^^^^^^^^^
+    49 │         workspaceId: authorizedId,
+    50 │         actorId: actor.userId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/app/api/brand/[workspaceId]/refresh/route.ts:49:22 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    47 │         expectedRevision: parsed.data.expectedRevision,
+    48 │         idempotencyKey: idempotencyKey(request),
+  > 49 │         transaction: transaction!,
+       │                      ^^^^^^^^^^^^
+    50 │       });
+    51 │       if (result.decision.admitted)
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 926.
+Checked 1281 files in 894ms. No fixes applied.
+Found 896 warnings.
+Found 50 infos.

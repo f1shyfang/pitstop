@@ -1,0 +1,9 @@
+{
+  "README.md": "00dcbaa152ade6889b6f94aa750a8e45967239451b30670f616f4e364ead1589",
+  "connect-owned-browser.mjs": "669123b04949c879bd74c73d67618dbc76108666218db814cb2b293943d01872",
+  "connect-through-ui.mjs": "902b68225cbd7d0578b9121351dc740899625d9dc8637bc88e699acadde1ec1c",
+  "controlled-meta.mjs": "9d00f98ba0fd464092802275ec583d062a11179bedc84218f09db1af5e82c795",
+  "controlled-meta.test.mjs": "0b57eab4f50a3c2b75f0631d6c4cff6d8af3a60ccc00d86da16eed6af6ee3414",
+  "portable-current.log": "bb9c9ee11defbd47297900ef287ca5c878a908e6ffd2b4e5785e69c93239bc7d",
+  "receipt.json": "f37fa16b2861ce9ef20078d5e3e4fc16b26732a6772c375e6efb7924fc8627d0"
+}

@@ -1,0 +1,42 @@
+{
+  "head": "90d34550ea18e416a512bb9a19c20df3f68abb05",
+  "status": [
+    {
+      "status": "??",
+      "path": ".cursor/skills/verify-slowlane/scripts/__pycache__/listener_owners.cpython-312.pyc"
+    },
+    {
+      "status": "??",
+      "path": ".cursor/skills/verify-slowlane/scripts/__pycache__/process_stamp.cpython-312.pyc"
+    },
+    {
+      "status": "??",
+      "path": ".cursor/skills/verify-slowlane/scripts/__pycache__/test_listener_owners.cpython-312.pyc"
+    },
+    {
+      "status": "??",
+      "path": ".husky/_/post-checkout"
+    },
+    {
+      "status": "??",
+      "path": ".husky/_/post-commit"
+    },
+    {
+      "status": "??",
+      "path": ".husky/_/post-merge"
+    },
+    {
+      "status": "??",
+      "path": ".husky/_/pre-push"
+    },
+    {
+      "status": "??",
+      "path": "apps/web/node_modules"
+    },
+    {
+      "status": "??",
+      "path": "node_modules"
+    }
+  ],
+  "deletedPaths": []
+}

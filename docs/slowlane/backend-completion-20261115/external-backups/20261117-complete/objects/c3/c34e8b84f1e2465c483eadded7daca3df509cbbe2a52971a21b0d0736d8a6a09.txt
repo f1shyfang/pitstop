@@ -1,0 +1,44 @@
+{
+  "scope": "Static existing JS canonicalSnapshot key projection vs candidate SQL JSONB projection; not PG/JS serialization equality or native authority",
+  "matched": true,
+  "actualKeyCount": 25,
+  "keys": [
+    "creativeVersionId",
+    "mediaId",
+    "mediaSha256",
+    "mediaBytes",
+    "mediaContentType",
+    "accountId",
+    "mode",
+    "caption",
+    "audience",
+    "disclosures",
+    "disclosurePolicyRevision",
+    "sourceRevision",
+    "providerOptions",
+    "scheduledAt",
+    "timeZone",
+    "chosenOffset",
+    "assetVersion",
+    "immutableObjectVersion",
+    "executionApprovalId",
+    "provenanceSourceId",
+    "provenanceApprovalDigest",
+    "accountSourceVersion",
+    "campaignId",
+    "campaignVersion",
+    "campaignBriefId"
+  ],
+  "checks": [
+    "Same25keys/inorder, though JSONB comparison deliberately structural",
+    "Caption NFC in both",
+    "SHA lowercase in both",
+    "UTC .MS Z matches JS Date.toISOString for supported current scheduling years",
+    "Only own IG review context stripped; actual technical5/duplicate metadata retained",
+    "V3 all optional provenance/account/campaign keys required by actual guards"
+  ],
+  "limits": [
+    "No native projection/hash proof by this static check",
+    "Pending actual complete review fixture/candidate SQL; SQL stillunfrozen"
+  ]
+}

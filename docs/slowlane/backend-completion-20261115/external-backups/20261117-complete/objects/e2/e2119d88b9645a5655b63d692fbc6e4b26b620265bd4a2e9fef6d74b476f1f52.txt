@@ -1,0 +1,152 @@
+diff --git a/.cursor/skills/verify-slowlane/features/README.md b/.cursor/skills/verify-slowlane/features/README.md
+index 16baee69..9613c415 100644
+--- a/.cursor/skills/verify-slowlane/features/README.md
++++ b/.cursor/skills/verify-slowlane/features/README.md
+@@ -11,7 +11,8 @@ Use real Clerk sign-in and UI workspace creation for private journeys. Never inj
+ - [Studio and Library](studio-library.md): format discovery, saved drafts and search.
+ - [Campaign planning](campaign-planning.md): campaign entry points, audience/angle planning, immutable brief review and approval.
+ - [Publishing scheduling](publishing-scheduling.md): ready-media placement review, explicit approval, durable future job and Calendar.
++- [Performance consent](performance-consent.md): consent read/reload, denied enable without Billing, and workspace message/state isolation.
+ 
+-Secondary areas not yet mapped: Radar/Intelligence, Analytics/Performance, Datasets, Billing, Advertising, Provisioning, invitation resend/expiry/transfer flows, and worker/CLI operations. Add journeys when those areas are the verification scope; don't treat this initial map as exhaustive coverage.
++Secondary areas not yet mapped: Radar/Intelligence, Analytics apart from consent, Datasets, Billing, Advertising, Provisioning, invitation resend/expiry/transfer flows, and worker/CLI operations. Add journeys when those areas are the verification scope; don't treat this initial map as exhaustive coverage.
+ 
+ Current boundaries: Planning review and approval use the production reference adapters, and Studio scheduling uses the production options/review/confirm routes. Empty local data lacks the prerequisites for a successful full flow. Use the explicit populated-producer recipe for isolated downstream integration proof: only the external account, Billing entitlement and ready Creative output are synthetic. The browser must create its campaign, brief, approvals, placement and Publishing job. A future job and reloaded Calendar prove scheduling, not worker execution or live social publication. Historical blocker reports do not certify the current implementation; read each new run's independent journey results.
+diff --git a/.cursor/skills/verify-slowlane/features/performance-consent.md b/.cursor/skills/verify-slowlane/features/performance-consent.md
+new file mode 100644
+index 00000000..6dadb19a
+--- /dev/null
++++ b/.cursor/skills/verify-slowlane/features/performance-consent.md
+@@ -0,0 +1,22 @@
++# Performance consent
++
++The empty isolated baseline supports a real authenticated owner reading consent
++on `/analytics`, reloading it, observing a denied enable without Billing, and
++switching workspaces without retaining another workspace's message or state.
++
++Launch a new isolated app with the normal allowlist. Run
++`VERIFY_FOCUS=performance node scripts/authenticated.mjs <absolute-run-manifest>`
++from this skill directory, with the host's tools and Chromium paths configured as
++described in the skill. Workspace setup and real Clerk sign-in remain mandatory.
++The runner creates both workspaces through the UI; it never seeds consent.
++
++`performance-consent-without-billing` requires the real GET to return disabled
++generation zero, a real owner enable to return 503 with unchanged persisted state,
++and both switch/reload paths to clear the old error. It retains screenshots,
++ARIA snapshots, scoped read-only API records and exact-owned cleanup.
++
++This journey does not certify a successful enable or withdrawal of enabled
++consent. The native consent-recovery suite separately exercises generation,
++erasure, denied eligibility, membership and no-resurrection behavior with
++disclosed local fixtures. Other Analytics, provider sync and worker journeys
++remain unmapped and unverified here.
+diff --git a/.cursor/skills/verify-slowlane/scripts/authenticated.mjs b/.cursor/skills/verify-slowlane/scripts/authenticated.mjs
+index 97356468..3ed4870c 100755
+--- a/.cursor/skills/verify-slowlane/scripts/authenticated.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/authenticated.mjs
+@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { createFixtureOrganization } from "./clerk-fixture-organization.mjs";
++import { verifyPerformanceConsent } from "./performance-consent.mjs";
+ 
+ const root = path.resolve(
+   path.dirname(fileURLToPath(import.meta.url)),
+@@ -403,6 +404,19 @@ try {
+       await saveRead("producer-boundary-disclosure", producer.producerBoundary);
+     });
+   }
++  await test("performance-consent-without-billing", async () => {
++    await verifyPerformanceConsent({
++      page,
++      expect,
++      state,
++      workspaceId,
++      secondaryName: secondName,
++      primaryName: renamed,
++      api,
++      action,
++      saveRead,
++    });
++  });
+   await test("studio-discovery", async () => {
+     await page.goto(`${state.url}/studio`);
+     await link("Browse configured formats").click();
+diff --git a/.cursor/skills/verify-slowlane/scripts/performance-consent.mjs b/.cursor/skills/verify-slowlane/scripts/performance-consent.mjs
+new file mode 100644
+index 00000000..1d3698db
+--- /dev/null
++++ b/.cursor/skills/verify-slowlane/scripts/performance-consent.mjs
+@@ -0,0 +1,72 @@
++export async function verifyPerformanceConsent({
++  page,
++  expect,
++  state,
++  workspaceId,
++  secondaryName,
++  primaryName,
++  api,
++  action,
++  saveRead,
++}) {
++  const path = `/api/workspaces/${workspaceId}/performance/consent`;
++  await page.goto(`${state.url}/analytics`);
++  const section = page.locator("section").filter({
++    has: page.getByRole("heading", {
++      name: "Conversion attribution",
++      exact: true,
++    }),
++  });
++  await expect(section.getByText("Disabled", { exact: true })).toBeVisible();
++  const initial = await api(path);
++  expect(initial).toEqual({ enabled: false, generation: "0", changedAt: null });
++  await page.reload();
++  await expect(section.getByText("Disabled", { exact: true })).toBeVisible();
++  expect(await api(path)).toEqual(initial);
++
++  const response = page.waitForResponse(
++    (r) => new URL(r.url()).pathname === path && r.request().method() === "PUT",
++  );
++  await action("Enable attribution without Billing configuration", () =>
++    section
++      .getByRole("button", { name: "Enable attribution", exact: true })
++      .click(),
++  );
++  const rejected = await response;
++  expect(rejected.status()).toBe(503);
++  const rejection = await rejected.json();
++  expect(rejection.error.code).toBe("PROVIDER_UNAVAILABLE");
++  await expect(section.getByRole("status")).toHaveText(rejection.error.message);
++  const denied = await api(path);
++  expect(denied).toEqual(initial);
++  await saveRead("performance-consent-enable-denied", {
++    initial,
++    after: denied,
++  });
++
++  await page.locator(".workspace-select").click();
++  await page.getByRole("button", { name: secondaryName, exact: true }).click();
++  await expect(page.locator(".workspace-select")).toContainText(secondaryName);
++  await expect(section.getByText("Disabled", { exact: true })).toBeVisible();
++  await expect(section.getByRole("status")).toHaveCount(0);
++  const workspaces = await api("/api/identity/workspaces");
++  const secondary = workspaces.items.find((w) => w.name === secondaryName);
++  expect(secondary?.id).toBeTruthy();
++  const other = await api(
++    `/api/workspaces/${secondary.id}/performance/consent`,
++  );
++  expect(other).toEqual(initial);
++  await saveRead("performance-consent-workspace-isolation", {
++    primaryWorkspaceId: workspaceId,
++    secondaryWorkspaceId: secondary.id,
++    primary: await api(path),
++    secondary: other,
++  });
++  await page.locator(".workspace-select").click();
++  await page.getByRole("button", { name: primaryName, exact: true }).click();
++  await expect(page.locator(".workspace-select")).toContainText(primaryName);
++  await page.reload();
++  await expect(section.getByText("Disabled", { exact: true })).toBeVisible();
++  await expect(section.getByRole("status")).toHaveCount(0);
++  expect(await api(path)).toEqual(initial);
++}

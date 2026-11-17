@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import postgres from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/postgres/src/index.js';
+const base='/home/micha/.cache/slowlane-backend-acceptance-20261116',web='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+const allocation=JSON.parse(readFileSync(`${base}/evidence/advertising24-allocation.json`,'utf8')).allocations[0];
+const url='postgresql://micha@127.0.0.1:55493/test_backend_advertising24_20261116',db=postgres(url,{max:1,prepare:false});
+try{
+ const [identity]=await db`SELECT current_database() AS database,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid,current_setting('data_directory') AS directory,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,current_setting('server_version_num') AS version`;assert.deepEqual({...identity},allocation);
+ const [before]=await db`SELECT to_regclass('drizzle.__drizzle_migrations')::text AS ledger`;assert.equal(before.ledger,null);
+ for(const label of ['fresh','rerun']){
+  const log=execFileSync(process.execPath,['--import','tsx','src/lib/db/schema-parity-migration-ledger.ts'],{cwd:web,env:{...process.env,DATABASE_URL:url,DATABASE_URL_UNPOOLED:url,SKIP_ENV_VALIDATION:'1'},encoding:'utf8',timeout:120000,maxBuffer:8*1024*1024});writeFileSync(`${base}/evidence/advertising24-${label}-cli.log`,log);assert(log.includes('postflight verified'));
+  const ledger=await db`SELECT id,hash,created_at::text FROM drizzle.__drizzle_migrations ORDER BY id`,journal=JSON.parse(readFileSync(`${web}/drizzle/meta/_journal.json`,'utf8'));assert.equal(ledger.length,24);assert.equal(journal.entries.length,24);for(const [i,e] of journal.entries.entries())assert.equal(ledger[i].hash,createHash('sha256').update(readFileSync(`${web}/drizzle/${e.tag}.sql`)).digest('hex'));
+ }
+ const [tables]=await db`SELECT count(*)::int AS count FROM pg_tables WHERE schemaname='public'`;assert.equal(tables.count,219);
+ writeFileSync(`${base}/evidence/advertising24-fresh-result.json`,JSON.stringify({status:'pass',allocation,actualGuardedCliFresh:true,actualGuardedCliRerun:true,registered:24,publicTables:219,allLedgerHashesMatch:true,qualification:'New owned empty allocation; current catalog/history/upgrade proof separate.'},null,2)+'\n');console.log('PASS actual24 fresh/rerun; 219tables and all24ledger hashes match');
+}finally{await db.end({timeout:5});}

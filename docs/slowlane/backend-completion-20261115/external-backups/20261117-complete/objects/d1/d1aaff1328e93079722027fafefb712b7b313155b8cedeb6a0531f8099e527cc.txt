@@ -1,0 +1,26 @@
+{
+  "files": {
+    "DRAFT.md": "a0b3d947b90ff04c1161ba3255b3583c507c3f1ac9e4c4ddb88293e0b622c476",
+    "WIRING.md": "52c2f2641bbf5195bc44844e55c37caf4778d0e827a3277b434dffa9ea059133",
+    "baseline/fixture-r2-browser.mjs": "2518da6c6ebdc6037dde5a1145e4cc69f5e5df029cad38b3dc380694af313f1b",
+    "baseline/fixture-r2-network-guard.mjs": "efe7d8014296f30fc4719526eb17564fc8fa32b5cc87bdce9c5f382529696380",
+    "baseline/fixture-r2-transport.mjs": "8836b1673cf551c58bb781e6fb301d57132ee2cf789d9e6b869a754d1f8cf965",
+    "baseline-source-manifest.json": "a0b071f5e02f05a5fd69c3c05e8fc5853fa162aab19832ae628bc82dd2e947c5",
+    "evidence/actual-complete.xml": "f1d198db39f93026849cb0bec646553d690595437fcd7fdea8ad09351288df73",
+    "evidence/roundtrip-result.json": "eb2d47b08108b8fc563dcbda670e30c2f403facef614458b7bfdeced69256689",
+    "fixture-r2-browser.mjs": "9ff51f6dca5eddec971c2f6182a330da988aa784a1cba767e5b70812e5dbb989",
+    "fixture-r2-network-guard.mjs": "8e84aa752437d71835eafb4e5d516012d1f8f0bfb44d27fe254af4bef3115d27",
+    "fixture-r2-presigner.mjs": "10cfc82e94a3a19e3a28e2513d2d04d25ba4147fac4cc985bfee754fb863f051",
+    "fixture-r2-state.mjs": "e32b2429496a5cf54438f33580c61c5474ed8ef77104a92a349c9783294984d2",
+    "fixture-r2-transport.mjs": "7ec995fd4ba73a70a1038ee52948290c007ce616c080532545c27e78fd36daf8",
+    "format-check.log": "3473bdd4e1a5148591347d7ba7f2837639acc5d4af8f5bfbd75f9a86ffe4de06",
+    "portable-final.log": "8f6e0e6f6060d86bf388350ad54c0afd11612f3ffdebe81bcb00738b343f0eb9",
+    "portable-first.log": "7161957b77929fab40a7cdd780c323e6c73cb70ae0b277e2b77fa8daf4408356",
+    "portable-second.log": "ad0d584d68b78bc8dde6c7f90e5dc52bcb00693849caf37e2ba8edf486414531",
+    "portable-third.log": "57ce4a896105db0f85661493ac86981fe43db3296457a2bb92948f4485ac876c",
+    "portable-xml-characterization.log": "470c0da8f9eb6315d86ff07412c57b9f6d3364c0911c02deb8ce70fa321ae011",
+    "receipt.json": "37970f19a5f545803c9c15567160850d1ea09c077a54215e83661f89c0985835",
+    "source-freeze.json": "119937eaf0828f297c3ab1c0e640e1c224e580b41527779ff6c3ca313aadddc0",
+    "storage.test.mjs": "2686689350f5dcb00d40860797e014f683a5fbcfb09fac6bf52471c8a86330d2"
+  }
+}

@@ -1,0 +1,41 @@
+from pathlib import Path
+r=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');o=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok32-union-anomaly');s=(o/'union-anomaly.test.ts').read_text();a=s.index('    async function prepareReviewOnly(');b=s.index('    it("INDEPENDENT_UNION',a);helper=s[a:b];c=s[b:s.rindex('  },\n);')];union=c.replace('INDEPENDENT_UNION two genuine single-ID originals latch cardinality across winning and late evidence','cardinality: two genuine single-ID originals block new confirmation when their IDs differ',1)
+same=c.replace('INDEPENDENT_UNION two genuine single-ID originals latch cardinality across winning and late evidence','cardinality: a repeated same public ID across winning and late originals preserves admission',1).replace('9007199254740995','9007199254740993').replace("['9007199254740993','9007199254740993']","['9007199254740993']").replace("{operation:true,workspace:true}","{operation:false,workspace:false}").replace('expect(applicationAnomaly).toBe(true)','expect(applicationAnomaly).toBe(false)').replace('expect(confirmationStatus).toBe(409)','expect(confirmationStatus).toBe(200)').replace('expect(contentCreates).toBe(1)','expect(contentCreates).toBe(2)').replace('INDEPENDENT_UNION_CARDINALITY','REPEATED_ORIGINAL_ID_CARDINALITY')
+cross=r'''
+    it("cardinality: different single public IDs on separate original operations do not block another confirmation",async()=>{
+      const f=await owner(),first=await schedule(f,3000),next=await prepareReviewOnly(f,10000),third=await prepareReviewOnly(f,20000);
+      const {POST:confirm}=await import('@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route');
+      const confirmReview=(reviewed:typeof next)=>confirm(request(`/api/publishing/workspaces/${f.workspaceId}/placements/confirm`,{requestKey:randomUUID(),placementId:reviewed.placementId,expectedRevision:reviewed.revision,reviewDigest:reviewed.digest}));
+      const second=await data(await confirmReview(next));expect(await usage(f.workspaceId)).toEqual({used:'0',held:'2'});
+      const originalFetch=globalThis.fetch;let initialized=0,statusCalls=0;
+      vi.stubGlobal('fetch',async(input:string|URL|Request,init?:RequestInit)=>{
+        const path=endpointOf(input).pathname;
+        if(path==='/v2/post/publish/video/init/'){
+          const result=await originalFetch(input,init),body=await result.json();initialized++;
+          return Response.json({...body,data:{...body.data,publish_id:`v_distinct~${initialized}`}});
+        }
+        if(path==='/v2/post/publish/status/fetch/'){
+          const id=JSON.parse(String(init?.body)).publish_id;
+          if(!['v_distinct~1','v_distinct~2'].includes(id))throw new Error('unexpected_controlled_original_locator');
+          statusCalls++;return Response.json({error:{code:'ok'},data:{status:'PUBLISH_COMPLETE',publicaly_available_post_id:[id==='v_distinct~1'?'9007199254740993':'9007199254740995']}});
+        }
+        return originalFetch(input,init);
+      });
+      try{
+        await due(first.reviewed);await tick(first.scheduled.jobId);await tick(first.scheduled.jobId);await tick(first.scheduled.jobId);
+        expect(await usage(f.workspaceId)).toEqual({used:'1',held:'1'});
+        await due(next);await tick(second.jobId);await tick(second.jobId);await tick(second.jobId);
+        expect(await usage(f.workspaceId)).toEqual({used:'2',held:'0'});
+        const originals=await h.client`SELECT o.id,o.provider_operation_id,o.remote_id,publishing_post_has_operation_cardinality_anomaly(o.workspace_id,o.id) AS anomaly FROM publishing_pilot_post_operations o WHERE o.workspace_id=${f.workspaceId} ORDER BY o.remote_id`;
+        expect(originals.map(row=>row.remote_id)).toEqual(['9007199254740993','9007199254740995']);expect(originals.every(row=>row.anomaly===false)).toBe(true);
+        const [workspace]=await h.client`SELECT publishing_post_has_cardinality_anomaly(${f.workspaceId}::uuid) AS anomaly`;
+        const {publicationCardinalityAnomaly}=await import('@/modules/publishing/infrastructure/publication-cardinality');
+        const application=await h.db.transaction(tx=>publicationCardinalityAnomaly(tx,f.workspaceId));
+        expect(workspace.anomaly).toBe(false);expect(application).toBe(false);
+        const confirmed=await confirmReview(third);expect(confirmed.status).toBe(200);await confirmed.arrayBuffer();
+        expect(await usage(f.workspaceId)).toEqual({used:'2',held:'1'});expect(initialized).toBe(2);expect(contentCreates).toBe(2);expect(statusCalls).toBe(2);
+        console.info('SEPARATE_ORIGINALS_CARDINALITY',JSON.stringify({originals,workspace,application,confirmationStatus:200,initialized,statusCalls,usage:await usage(f.workspaceId)}));
+      } finally {vi.stubGlobal('fetch',originalFetch);}
+    },30000);
+'''
+p=r/'apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts';main=p.read_text();assert 'function prepareReviewOnly(' not in main;where=main.rindex('  },\n);');p.write_text(main[:where]+helper+union+same+cross+main[where:]);(o/'durable-controls-unformatted.txt').write_text(helper+union+same+cross)

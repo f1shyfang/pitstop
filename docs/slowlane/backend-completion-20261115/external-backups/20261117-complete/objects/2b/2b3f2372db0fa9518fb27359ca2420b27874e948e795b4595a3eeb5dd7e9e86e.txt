@@ -1,0 +1,46 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ src/modules/publishing/application/scheduling.test.ts (40 tests | 1 failed) 9466ms
+     × cancels through fresh workspace authorization when Creative storage is unavailable 327ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/application/scheduling.test.ts > Scheduling review and confirmation on real PostgreSQL semantics (PGlite) > cancels through fresh workspace authorization when Creative storage is unavailable
+Error: Failed query: SELECT o.id,o.final_outcome_id,o.state,
+    NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases p WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.kind<>'creator_check') AS only_creator
+    FROM publishing_pilot_post_operations o
+    WHERE o.workspace_id=$1::uuid AND o.job_id=$2::uuid
+    AND o.protocol='pilot_publishing_post_v2' AND o.provider='tiktok'
+    AND o.placement_id=$3::uuid AND o.placement_revision=$4
+    AND o.snapshot_digest=$5 AND o.provider_operation_id IS NULL AND o.remote_id IS NULL AND o.sealed_session IS NULL FOR UPDATE
+params: 00000000-0000-4000-8000-000000000001,66866036-6f75-4db6-a360-5cb7b764989b,830dac6b-8e74-4334-a954-700dcb4a7196,1,03cb4a17616159beb2a57c6693cf1769c34bef961de949e268ee5ef1f4ea35b2
+ ❯ PglitePreparedQuery.queryWithCache ../../node_modules/.pnpm/drizzle-orm@0.44.7_@electric-sql+pglite@0.5.11_postgres@3.4.9/node_modules/src/pg-core/session.ts:73:10
+ ❯ inspectUnusedTikTokPostJob src/modules/publishing/infrastructure/pilot-publication-cancellation.ts:32:19
+     30|   )
+     31|     return false;
+     32|   const [proof] = await tx.execute(sql`SELECT o.id,o.final_outcome_id,…
+       |                   ^
+     33|     NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases p WHERE p.wo…
+     34|     FROM publishing_pilot_post_operations o
+ ❯ inspectPlacementJobs src/modules/publishing/application/scheduling.ts:378:8
+ ❯ cancelSchedulingPlacement src/modules/publishing/application/scheduling.ts:1306:19
+ ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/base.ts:514:23
+
+Caused by: error: column o.provider does not exist
+ ❯ pe.Oe ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:18162
+ ❯ pe.tt ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:15548
+ ❯ pe.parse ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:14222
+ ❯ D.Ne ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/index.js:5:1763
+ ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/dist/index.js:5:1155
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { length: 109, severity: 'ERROR', code: '42703', detail: undefined, hint: undefined, position: '356', internalPosition: undefined, internalQuery: undefined, where: undefined, schema: undefined, table: undefined, dataType: undefined, constraint: undefined, file: 'parse_relation.c', routine: 'errorMissingColumn', query: 'SELECT o.id,o.final_outcome_id,o.state,\n    NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases p WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.kind<>\'creator_check\') AS only_creator\n    FROM publishing_pilot_post_operations o\n    WHERE o.workspace_id=$1::uuid AND o.job_id=$2::uuid\n    AND o.protocol=\'pilot_publishing_post_v2\' AND o.provider=\'tiktok\'\n    AND o.placement_id=$3::uuid AND o.placement_revision=$4\n    AND o.snapshot_digest=$5 AND o.provider_operation_id IS NULL AND o.remote_id IS NULL AND o.sealed_session IS NULL FOR UPDATE', params: [ '00000000-0000-4000-8000-000000000001', '66866036-6f75-4db6-a360-5cb7b764989b', '830dac6b-8e74-4334-a954-700dcb4a7196', 1, '03cb4a17616159beb2a57c6693cf1769c34bef961de949e268ee5ef1f4ea35b2' ], queryOptions: { rowMode: 'object', parsers: { '1082': 'Function<1082>', '1114': 'Function<1114>', '1115': 'Function<1115>', '1182': 'Function<1182>', '1184': 'Function<1184>', '1185': 'Function<1185>', '1186': 'Function<1186>', '1187': 'Function<1187>', '1231': 'Function<1231>' } } }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 8 passed (9)
+      Tests  1 failed | 73 passed (74)
+   Start at  12:48:06
+   Duration  10.51s (transform 1.38s, setup 0ms, import 4.00s, tests 9.65s, environment 1ms)
+

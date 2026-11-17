@@ -1,0 +1,45 @@
+{
+  "scope": "Our owned runtime paths only; Domain/Creative source manifests must be composed and reviewed separately. No main mutation. Two legacy module changes are additive V3 dispatch/type only. ReviewFactory includes original Domain producer plus narrowly reviewed post-ACK repair.",
+  "files": [
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/owned-runtime/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "externalSha256": "3f8642769055ad444116bfcf40e4f2eb243dea8341a915666f306343ffd85964",
+      "mainTarget": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "mainExists": false,
+      "mainBeforeSha256": null
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/owned-runtime/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "externalSha256": "763f302979fa0fb6678decd80f9a2454ff161a1abb6a96cfd7aa19fcda35f91f",
+      "mainTarget": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "mainExists": false,
+      "mainBeforeSha256": null
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/owned-runtime/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "externalSha256": "27e62d7e4ebcb353186a6309d6d47c90ae6e9b09d755ea50fb2d15f040a56074",
+      "mainTarget": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "mainExists": true,
+      "mainBeforeSha256": "665fcb2ce16830c00dce1280b5c1fb0643e18f81b0b791ceeb63146f0e0bcf29"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/owned-runtime/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "externalSha256": "e22f1766915f3a234b68a9c1eea6a5ff70506099e14c3a03def9558f5cc75eff",
+      "mainTarget": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "mainExists": true,
+      "mainBeforeSha256": "77f63b629119c9045554d981da3e97671d73933ca7aad033f090e4e305e4e0f6"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts",
+      "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/owned-runtime/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts",
+      "externalSha256": "23fc4b55d26bccce01306e5e737d95f6ef57d07aca941e9de3f21e1f7f3f3306",
+      "mainTarget": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts",
+      "mainExists": false,
+      "mainBeforeSha256": null
+    }
+  ]
+}

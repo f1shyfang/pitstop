@@ -1,0 +1,22 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+PostgresError: cannot call jsonb_populate_recordset on a non-array
+    at ErrorResponse (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:815:30)
+    at handle (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:489:6)
+    at Socket.data (file:///home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/postgres@3.4.9/node_modules/postgres/src/connection.js:324:9)
+    at Socket.emit (node:events:514:28)
+    at addChunk (node:internal/streams/readable:569:12)
+    at readableAddChunkPushByteMode (node:internal/streams/readable:520:3)
+    at Readable.push (node:internal/streams/readable:400:5)
+    at TCP.onStreamRead (node:internal/stream_base_commons:194:23) {
+  severity_local: 'ERROR',
+  severity: 'ERROR',
+  code: '22023',
+  file: 'jsonfuncs.c',
+  line: '4200',
+  routine: 'populate_recordset_worker'
+}
+
+Node.js v24.22.1

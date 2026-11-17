@@ -1,0 +1,10 @@
+from pathlib import Path
+import json,subprocess,os,uuid,shutil
+b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');r=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');o=b/'evidence/registered26-native-current';a=json.loads((o/'allocations.json').read_text())['allocations'];fresh=a[-1];model=a[1]
+for n in ['history-current.log','history-result.json','history-command.json']:
+ s=o/n
+ if s.exists():s.rename(o/n.replace('history-','history-first-setup-'))
+scratch=Path('/tmp')/('slowlane-registered26-history-'+uuid.uuid4().hex);assert not scratch.exists();env={'PATH':str(b/'node_modules/node/bin')+':'+str(b/'node_modules/.bin')+':'+os.defpath,'HOME':os.environ['HOME'],'SCHEMA_PARITY_CANONICAL_DATABASE_URL':f"postgresql://micha@127.0.0.1:55493/{fresh['database']}",'SCHEMA_PARITY_MODEL_DATABASE_URL':f"postgresql://micha@127.0.0.1:55493/{model['database']}",'NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST':str(o/'allocations.json'),'SCHEMA_PARITY_HISTORY_EVIDENCE_DIRECTORY':str(scratch),'DATABASE_URL':f"postgresql://micha@127.0.0.1:55493/{fresh['database']}"};cmd=['flock','-o','-w','60',str(b/'native.lock'),str(b/'node_modules/node/bin/node'),'--import','tsx','src/lib/db/schema-parity-history-audit.ts'];(o/'history-command.json').write_text(json.dumps({'command':cmd,'ownedScratch':str(scratch)},indent=2)+'\n')
+with (o/'history-current.log').open('w') as f:result=subprocess.run(cmd,cwd=r/'apps/web',env=env,stdout=f,stderr=subprocess.STDOUT)
+if scratch.exists():shutil.copytree(scratch,o/'history-current')
+(o/'history-result.json').write_text(json.dumps({'exitCode':result.returncode,'scratch':str(scratch),'copiedTo':str(o/'history-current'),'scope':'Actual current26 registered historicalprefix audit; summary/native receipts govern acceptance. First wrong-output-path setup failure preserved separately.'},indent=2)+'\n');print(json.dumps({'historyExit':result.returncode}));print((o/'history-current.log').read_text()[-1500:]);assert result.returncode==0

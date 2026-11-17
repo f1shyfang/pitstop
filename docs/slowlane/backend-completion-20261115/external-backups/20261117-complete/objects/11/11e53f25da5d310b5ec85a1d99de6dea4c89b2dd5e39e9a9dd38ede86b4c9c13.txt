@@ -1,0 +1,16 @@
+from pathlib import Path
+import os,json,hashlib,subprocess,datetime,re,sys
+r=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');o=b/'evidence/tiktok32-union-anomaly';mode=sys.argv[1]if len(sys.argv)>1 else'red';assert re.fullmatch('[a-z0-9-]+',mode)
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+files={r/p for p in json.loads((b/'evidence/tiktok32-independent/green-source-before.json').read_text())}
+for relative in ['apps/web/src/modules/publishing','apps/web/src/modules/creative','apps/web/src/modules/billing','apps/web/src/modules/identity','apps/web/src/lib/auth','apps/web/src/lib/jobs','apps/web/src/app/api/publishing','apps/web/src/app/api/creative/provider-media']:
+ for p in(r/relative).rglob('*'):
+  if p.is_file()and p.suffix in['.ts','.tsx','.mjs','.sql']:files.add(p)
+files.add(r/'apps/web/drizzle/meta/_journal.json')
+for p in(r/'apps/web/src/modules').rglob('*schema.ts'):files.add(p)
+def pin():return {str(p.relative_to(r)):sha(p)for p in sorted(files)}
+before=pin();(o/(mode+'-source-before.json')).write_text(json.dumps(before,indent=2)+'\n');probeHash=sha(o/'union-anomaly.test.ts');assert before['apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql']=='7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6'
+env=dict(os.environ);env['PATH']=str(b/'node_modules/node/bin')+':'+str(b/'node_modules/.bin')+':'+env['PATH'];env.update(PILOT_CONNECTION_TEST_DATABASE_URL='postgresql://micha@127.0.0.1:55493/test_backend_recovered22_20261116',NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST=str(b/'evidence/recovered22-allocation.json'),PILOT_PUBLISHING_V2_DRAFT_SQL=str(r/'apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql'),INTERNAL_JOB_TOKEN='owned-tiktok-union-token-0000000000000',INTERNAL_JOB_SCOPES='intelligence.jobs.run,publishing.jobs.run')
+log=o/(mode+'-native.log');assert not log.exists();cmd=['flock','-w','60',str(b/'native.lock'),'env','node',str(r/'apps/web/node_modules/vitest/vitest.mjs'),'run','--config',str(o/'vitest.config.mts'),'--reporter=verbose','-t','INDEPENDENT_UNION']
+with log.open('w')as f:res=subprocess.run(cmd,cwd=r,env=env,stdout=f,stderr=subprocess.STDOUT)
+after=pin();(o/(mode+'-source-after.json')).write_text(json.dumps(after,indent=2)+'\n');changed=[p for p in before if before[p]!=after[p]];text=log.read_text();receipt={'scope':'Independent genuine original single-ID union cardinality probe; explicit22+unregistered32, compiled220 context','at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'exitCode':res.returncode,'sourceCount':len(before),'sourceUnchanged':not changed,'changedDuringRun':changed,'probeSha256':probeHash,'probeUnchanged':sha(o/'union-anomaly.test.ts')==probeHash,'candidateSqlSha256':before['apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql'],'mainJournalEntriesAtCompletion':len(json.loads((r/'apps/web/drizzle/meta/_journal.json').read_text())['entries']),'verifiedAbsentNamespaces':re.findall(r'CLEANUP (research_foundation_[a-f0-9]+) absent',text),'logSha256':sha(log)};(o/(mode+'-run.json')).write_text(json.dumps(receipt,indent=2)+'\n');print(json.dumps(receipt));raise SystemExit(res.returncode or bool(changed))

@@ -1,0 +1,39 @@
+import {createHash} from "node:crypto";
+import {readFileSync,writeFileSync} from "node:fs";
+import {expect,it,vi} from "vitest";
+import {openResearchFixture} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import {seedLegacyPerformance,assertLegacyPerformancePreserved} from "/home/micha/dev/fastlane-backend-acceptance-20261115/docs/slowlane/backend-completion-20261115/proposals/legacy-performance-seed.mjs";
+vi.hoisted(()=>{vi.stubGlobal("fetch",()=>{throw new Error("legacy_migration_fixture_network_forbidden");});});
+const root="/home/micha/dev/fastlane-backend-acceptance-20261115";
+const base="/home/micha/.cache/slowlane-backend-acceptance-20261116";
+const relative=["docs/slowlane/backend-completion-20261115/proposals/legacy-performance-seed.mjs","apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts","apps/web/src/test/native-database-allocation.ts","apps/web/src/modules/advertising/infrastructure/staging/0030a_metrics_metadata.sql","apps/web/src/modules/performance/infrastructure/staging/0030_performance_metrics_configuration.sql","apps/web/drizzle/meta/_journal.json"];
+const hash=(bytes:Uint8Array|string)=>createHash("sha256").update(bytes).digest("hex");
+const pin=()=>Object.fromEntries(relative.map(path=>[path,hash(readFileSync(`${root}/${path}`))]));
+it("native recovered22 legacy eight rows survive explicit combined candidate30 with NULL provenance and version0",async()=>{
+ const url=process.env.LEGACY_PERFORMANCE_TEST_DATABASE_URL;if(!url)throw new Error("explicit_allocated_database_required");
+ const before=pin();let h:Awaited<ReturnType<typeof openResearchFixture>>|undefined;let namespace:string|undefined;let result:unknown;
+ try {
+  h=await openResearchFixture(url,22);namespace=h.namespace;
+  const f=await h.ownerFixture();
+  const seed=await seedLegacyPerformance(h.client,{namespace:h.namespace,workspaceId:f.workspaceId,actorId:f.owner.actor.userId});
+  const ledgerBefore=await h.client`SELECT hash,created_at::text FROM __drizzle_migrations ORDER BY created_at,id`;
+  expect(ledgerBefore).toHaveLength(22);
+  await h.client.begin(async tx=>{
+   for(const file of relative.slice(3,5)){
+    const source=readFileSync(`${root}/${file}`,"utf8");
+    // Existing registered fixture rewrites SQL to its owned namespace. These
+    // two unregistered stages are likewise applied only in that exact scope.
+    await tx.unsafe(source.replaceAll("public.",`"${h!.namespace}".`).replaceAll('"public".',`"${h!.namespace}".`));
+   }
+  });
+  const proof=await assertLegacyPerformancePreserved(h.client,seed);
+  expect(proof.rowsPreserved).toBe(8);expect(proof.tablesPreserved).toBe(7);
+  expect(await h.client`SELECT hash,created_at::text FROM __drizzle_migrations ORDER BY created_at,id`).toEqual(ledgerBefore);
+  for(const table of ['performance_metrics_configurations','performance_metrics_configuration_receipts','advertising_metrics_metadata_evidence']) expect(await h.client.unsafe(`SELECT * FROM "${h.namespace}"."${table}"`)).toHaveLength(0);
+  result={scope:"actual registered prefix22 plus two explicit UNREGISTERED combined candidate30 stages; not registered23 or producer acceptance",seed,proof,registeredLedgerEntries:ledgerBefore.length,ledgerUnchanged:true,newConfigurationAndMetadataTablesEmpty:true};
+ } finally {if(h)await h.close();}
+ const after=pin();expect(after).toEqual(before);
+ const receipt={status:"PASS",sourceUnchanged:true,before,after,allocationManifest:process.env.NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST,namespace,cleanup:"fixture closed and verified namespace absent",result};
+ writeFileSync(`${base}/evidence/legacy-performance-candidate30-preservation.json`,JSON.stringify(receipt,null,2)+"\n");
+ console.info("LEGACY_MIGRATION_PRESERVATION_ONLY",JSON.stringify({rows:8,tables:7,namespace,newFields:"NULL/version0",ledgerEntries:22}));
+});

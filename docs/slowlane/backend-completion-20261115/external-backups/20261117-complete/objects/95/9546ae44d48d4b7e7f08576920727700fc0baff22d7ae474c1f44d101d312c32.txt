@@ -1,0 +1,250 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ × src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > INDEPENDENT expiry invalidates a pending reschedule review before its delayed reply 172ms
+   → Unable to find a label with the text of: TikTok privacy
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<button[39m
+      [33mtype[39m=[32m"button"[39m
+    [36m>[39m
+      [0mManage schedule[0m
+    [36m</button>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"Manage saved placement"[39m
+    [36m>[39m
+      [36m<button[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mClose schedule editor[0m
+      [36m</button>[39m
+      [36m<p>[39m
+        [0mOriginal creator[0m
+        [0m · [0m
+        [0mtiktok direct[0m
+        [0m ·[0m
+        [0m [0m
+        [0mscheduled[0m
+      [36m</p>[39m
+      [36m<p>[39m
+        [0mPrivate original caption[0m
+      [36m</p>[39m
+      [36m<p>[39m
+        [0mAudience: [0m
+        [0mpublic[0m
+        [0m. Labels:[0m
+        [0m [0m
+        [0msynthetic_media[0m
+        [0m.[0m
+      [36m</p>[39m
+      [36m<video[39m
+        [33maria-label[39m=[32m"Approved saved video"[39m
+        [33mcontrols[39m=[32m""[39m
+        [33mpreload[39m=[32m"metadata"[39m
+        [33msrc[39m=[32m"/api/workspaces/78e172d1-d40a-462e-a817-f328960d2bc2/creative/media/9215c626-c42e-4741-b687-f8c289a45d83/preview?version=1"[39m
+      [36m/>[39m
+      [36m<button[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mCancel saved placement[0m
+      [36m</button>[39m
+      [36m<fieldset>[39m
+        [36m<legend>[39m
+          [0mNew publishing review[0m
+        [36m</legend>[39m
+        [36m<p>[39m
+          [0mRescheduling preserves this video's caption, labels and interactions. Review the current destination details before confirming a new time.[0m
+        [36m</p>[39m
+        [36m<section[39m
+          [33maria-label[39m=[32m"TikTok direct consent"[39m
+        [36m>[39m
+          [36m<button[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mRead latest TikTok creator details[0m
+          [36m</button>[39m
+          [36m<p[39m
+            [33mrole[39m=[32m"alert"[39m
+          [36m>[39m
+            [0m[
+  {
+    "origin": "string",
+    "code": "invalid_format",
+    "format": "datetime",
+    "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{6}(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+    "path": [
+      "expiresAt"
+    ],
+    "message": "Invalid ISO datetime"
+  }
+][0m
+          [36m</p>[39m
+        [36m</section>[39m
+        [36m<label>[39m
+          [0mNew local publishing time[0m
+          [36m<input[39m
+            [33mtype[39m=[32m"datetime-local"[39m
+            [33mvalue[39m=[32m"2026-11-16T05:17"[39m
+          [36m/>[39m
+        [36m</label>[39m
+        [36m<label>[39m
+          [0mPublishing timezone[0m
+          [36m<input[39m
+            [33mvalue[39m=[32m"UTC"[39m
+          [36m/>[39m
+        [36m</label>[39m
+        [36m<button[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mReview new publishing time[0m
+        [36m</button>[39m
+      [36m</fieldset>[39m
+      [36m<button[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mReload saved placement[0m
+      [36m</button>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ✓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > INDEPENDENT cursor conflict discards the partial public ID set and refreshes actual delivery 30ms
+ ↓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > loads saved context, obtains explicit current creator consent, then submits actual review and confirm command shapes
+ ↓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > keeps cancellation available when edit dependencies are unavailable and reuses the exact command key after transport failure
+ ↓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > hides old private placement/media synchronously and ignores a late reload across workspace generations
+ ↓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > renders all returned public-ID pages and clears a pending page after workspace change without a TikTok upload-resume action
+ ↓ src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > discards a delayed review acknowledgement after the reviewed time changes
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/client/placement-editor.test.tsx > saved placement controller and mounted delivery presentation > INDEPENDENT expiry invalidates a pending reschedule review before its delayed reply
+TestingLibraryElementError: Unable to find a label with the text of: TikTok privacy
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<button[39m
+      [33mtype[39m=[32m"button"[39m
+    [36m>[39m
+      [0mManage schedule[0m
+    [36m</button>[39m
+    [36m<section[39m
+      [33maria-label[39m=[32m"Manage saved placement"[39m
+    [36m>[39m
+      [36m<button[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mClose schedule editor[0m
+      [36m</button>[39m
+      [36m<p>[39m
+        [0mOriginal creator[0m
+        [0m · [0m
+        [0mtiktok direct[0m
+        [0m ·[0m
+        [0m [0m
+        [0mscheduled[0m
+      [36m</p>[39m
+      [36m<p>[39m
+        [0mPrivate original caption[0m
+      [36m</p>[39m
+      [36m<p>[39m
+        [0mAudience: [0m
+        [0mpublic[0m
+        [0m. Labels:[0m
+        [0m [0m
+        [0msynthetic_media[0m
+        [0m.[0m
+      [36m</p>[39m
+      [36m<video[39m
+        [33maria-label[39m=[32m"Approved saved video"[39m
+        [33mcontrols[39m=[32m""[39m
+        [33mpreload[39m=[32m"metadata"[39m
+        [33msrc[39m=[32m"/api/workspaces/78e172d1-d40a-462e-a817-f328960d2bc2/creative/media/9215c626-c42e-4741-b687-f8c289a45d83/preview?version=1"[39m
+      [36m/>[39m
+      [36m<button[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mCancel saved placement[0m
+      [36m</button>[39m
+      [36m<fieldset>[39m
+        [36m<legend>[39m
+          [0mNew publishing review[0m
+        [36m</legend>[39m
+        [36m<p>[39m
+          [0mRescheduling preserves this video's caption, labels and interactions. Review the current destination details before confirming a new time.[0m
+        [36m</p>[39m
+        [36m<section[39m
+          [33maria-label[39m=[32m"TikTok direct consent"[39m
+        [36m>[39m
+          [36m<button[39m
+            [33mtype[39m=[32m"button"[39m
+          [36m>[39m
+            [0mRead latest TikTok creator details[0m
+          [36m</button>[39m
+          [36m<p[39m
+            [33mrole[39m=[32m"alert"[39m
+          [36m>[39m
+            [0m[
+  {
+    "origin": "string",
+    "code": "invalid_format",
+    "format": "datetime",
+    "pattern": "/^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{6}(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$/",
+    "path": [
+      "expiresAt"
+    ],
+    "message": "Invalid ISO datetime"
+  }
+][0m
+          [36m</p>[39m
+        [36m</section>[39m
+        [36m<label>[39m
+          [0mNew local publishing time[0m
+          [36m<input[39m
+            [33mtype[39m=[32m"datetime-local"[39m
+            [33mvalue[39m=[32m"2026-11-16T05:17"[39m
+          [36m/>[39m
+        [36m</label>[39m
+        [36m<label>[39m
+          [0mPublishing timezone[0m
+          [36m<input[39m
+            [33mvalue[39m=[32m"UTC"[39m
+          [36m/>[39m
+        [36m</label>[39m
+        [36m<button[39m
+          [33mdisabled[39m=[32m""[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mReview new publishing time[0m
+        [36m</button>[39m
+      [36m</fieldset>[39m
+      [36m<button[39m
+        [33mtype[39m=[32m"button"[39m
+      [36m>[39m
+        [0mReload saved placement[0m
+      [36m</button>[39m
+    [36m</section>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ getAllByLabelText ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/queries/label-text.js:111:38
+ ❯ ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/modules/publishing/client/placement-editor.test.tsx:104:31
+    102|           snapshot: {
+    103|             ...saved,
+    104|             scheduledAt: new Date(Date.now() + 7200000).toISOString(),
+       |                               ^
+    105|           },
+    106|         };
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed | 5 skipped (7)
+   Start at  15:17:08
+   Duration  1.92s (transform 209ms, setup 0ms, import 603ms, tests 202ms, environment 975ms)
+

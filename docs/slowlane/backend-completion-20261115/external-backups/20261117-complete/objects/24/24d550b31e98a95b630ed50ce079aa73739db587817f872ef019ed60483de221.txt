@@ -1,0 +1,4 @@
+{
+  "scope": "Accidental replay of PREDECESSOR v1 due copied runner retaining its constructed v1 folder; not a v2/native-overload test. Preserved raw receipt and actual v1 command. Corrected launcher rerun separately.",
+  "v1SealedMembersUnchanged": true
+}

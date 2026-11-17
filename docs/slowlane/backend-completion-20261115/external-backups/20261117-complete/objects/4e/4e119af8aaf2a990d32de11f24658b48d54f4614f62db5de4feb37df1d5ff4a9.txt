@@ -1,0 +1,20 @@
+  it("independent: unknown outage preserves prior real proof; known403 advances unavailable proof without keyless read or spend",async()=>{
+    const x=await fixture();
+    await refresh(x);
+    const binding=await pin(x);
+    const owner=createAdvertisingMetricsOwner({keyring});
+    const valid=()=>h.db.transaction(tx=>owner.verifyBindingForMember({tx,actor:x.owner.owner.actor,workspaceId:x.owner.workspaceId,configuredBy:x.owner.actor.userId,binding}));
+    keysAvailable=false;let before=keyReads;
+    expect(await valid()).toBe(true);expect(keyReads).toBe(before);
+    keysAvailable=true;
+    await expect(refresh(x,async()=>Response.json({error:{message:"controlled outage"}},{status:503}))).rejects.toThrow();
+    expect(await evidence(x)).toBe(1);
+    expect((await h.client`SELECT account_revision::text AS revision,state FROM advertising_accounts WHERE id=${x.accountId}`)[0]).toMatchObject({revision:"2",state:"error"});
+    keysAvailable=false;before=keyReads;expect(await valid()).toBe(true);expect(keyReads).toBe(before);
+    keysAvailable=true;
+    const rejected=await refresh(x,async()=>Response.json({error:{message:"controlled rejected token"}},{status:403}));
+    expect(rejected.availability).toBe("unavailable");expect(await evidence(x)).toBe(2);
+    expect((await h.client`SELECT account_revision::text AS revision,state FROM advertising_accounts WHERE id=${x.accountId}`)[0]).toMatchObject({revision:"3",state:"error"});
+    keysAvailable=false;before=keyReads;expect(await valid()).toBe(false);expect(keyReads).toBe(before);
+    expect((await h.client`SELECT count(*)::int AS n FROM billing_pilot_reservations WHERE workspace_id=${x.owner.workspaceId}`)[0].n).toBe(0);
+  });

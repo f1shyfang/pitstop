@@ -1,0 +1,36 @@
+{
+  "at": "2026-11-16T05:01:35.098619+00:00",
+  "scope": "Independent external-only Instagram phase1 source/adversarial review; no main edits/live/DB",
+  "manifestSha256": "b570863338f4b07fceddf1cdb619f67cf8d056986802c82625ca910720cadfa4",
+  "sourceCount": 12,
+  "sourceUnchanged": true,
+  "results": [
+    {
+      "label": "author48-retained",
+      "exitCode": 0,
+      "logSha256": "47e44230194841c7ce8d3288a0809c1bac031f6a5b7683b87da1b93c391621c8",
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1/vitest.config.mts",
+        "--reporter=verbose"
+      ]
+    },
+    {
+      "label": "independent7",
+      "exitCode": 1,
+      "logSha256": "c05104c07931e41c99582c9f1c5d67b3266d5c543a1ef7fc8421a2bc65f87ec8",
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-phase1-independent/vitest.config.mts",
+        "--reporter=verbose"
+      ]
+    }
+  ],
+  "independentProbeSha256": "8ade805a57d69c2a93523bb6bff4cec3e49a4e01f9bfbb30d18622e674f56c39"
+}

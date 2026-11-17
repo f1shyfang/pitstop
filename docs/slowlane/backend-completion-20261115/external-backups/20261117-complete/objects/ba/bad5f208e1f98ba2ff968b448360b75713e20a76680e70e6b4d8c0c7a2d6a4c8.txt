@@ -1,0 +1,12 @@
+[
+  {
+    "filepath": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/evidence/generated-parent-23795808-1bad-4930-aa00-cfe0dcdc2511/parent.mp4",
+    "bucket": "slowlane-verify-fixture",
+    "objectKey": "creative/private/12d68a0f-934a-4f9f-bfcd-baa3f5d3dc86/generated-output/901ef9c35613ee48fc5fb832283901cb11abcdc3ab0425bafa7af899697729e4",
+    "workspaceId": "12d68a0f-934a-4f9f-bfcd-baa3f5d3dc86",
+    "jobId": "d4dca5ba-3116-4b56-aa4a-c40bd98e5485",
+    "writeAttemptKey": "646cd9b7-cab4-4a16-821f-48fe06bbdec6",
+    "sha256": "4cd3dedcea8ed0c31c2f05daf5e040b2423017afbe036db04a1dac93a5a3891e",
+    "byteSize": 22376
+  }
+]

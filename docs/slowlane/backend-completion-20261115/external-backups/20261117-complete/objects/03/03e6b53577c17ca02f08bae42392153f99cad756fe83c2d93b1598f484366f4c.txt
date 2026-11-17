@@ -1,0 +1,188 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1792724930550,
+      "tag": "0000_create_users",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792728197937,
+      "tag": "0001_sudden_salo",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793024658686,
+      "tag": "0002_wakeful_mongu",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793276720492,
+      "tag": "0003_identity_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793276938989,
+      "tag": "0004_identity_dataset_bridge",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793284010713,
+      "tag": "0005_chat_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793284010729,
+      "tag": "0006_recovery_domains",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793284010730,
+      "tag": "0013_brand_demo_refresh_admission",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793358000000,
+      "tag": "0014_billing_pilot_storage_enrollment",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793361980254,
+      "tag": "0015_publishing_scheduling",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793783418229,
+      "tag": "0016_publishing_review_authors",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793793843998,
+      "tag": "0017_relay_spending",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793796103679,
+      "tag": "0018_relay_pricing_validation",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793796442845,
+      "tag": "0019_generated_output_capacity",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793803766017,
+      "tag": "0020_generated_output_terminal",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793813400000,
+      "tag": "0021_pilot_competitor_archive_lineage",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793816605054,
+      "tag": "0022_pilot_competitor_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793842799694,
+      "tag": "0023_pilot_research_protocol",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794737682723,
+      "tag": "0026_pilot_publishing_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794740593636,
+      "tag": "0027_publishing_oauth_expiry_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794741998412,
+      "tag": "0028_advertising_local_cancellation",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794747925658,
+      "tag": "0029_pilot_publishing_posts",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1794793425767,
+      "tag": "0030_configured_metrics",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794796469802,
+      "tag": "0031_advertising_remote_pause",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794800050674,
+      "tag": "0032_provider_aware_publication_v2",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794878476597,
+      "tag": "0033_instagram_publication_v3",
+      "breakpoints": true
+    }
+  ]
+}

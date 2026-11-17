@@ -1,0 +1,107 @@
+diff --git a/.cursor/skills/verify-slowlane/scripts/authenticated.mjs b/.cursor/skills/verify-slowlane/scripts/authenticated.mjs
+index 8c45d655..4a232a58 100755
+--- a/.cursor/skills/verify-slowlane/scripts/authenticated.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/authenticated.mjs
+@@ -523,11 +523,20 @@ try {
+       card.getByRole("button", { name: "Preview", exact: true }).click(),
+     );
+     const response = await responsePromise;
+-    expect(response.status()).toBe(302);
+-    expect(response.headers()["cache-control"]).toBe("no-store");
+-    const destination = new URL(response.headers().location);
+-    expect(destination.hostname).toBe(producer.media.browserInterceptHost);
+-    expect(decodeURIComponent(destination.pathname)).toBe(
++    await expect
++      .poll(() =>
++        producerBrowserTransport.redirects.find(
++          (r) => r.fromPath === previewPath,
++        ),
++      )
++      .toBeTruthy();
++    const redirect = producerBrowserTransport.redirects.find(
++      (r) => r.fromPath === previewPath,
++    );
++    expect(redirect.status).toBe(302);
++    expect(redirect.cacheControl).toBe("no-store");
++    expect(redirect.locationHostname).toBe(producer.media.browserInterceptHost);
++    expect(decodeURIComponent(redirect.locationPath)).toBe(
+       `/slowlane-verify-fixture/${producer.media.objectKey}`,
+     );
+     const ownedVideo = page.getByLabel(`Workspace video ${producer.mediaId}`, {
+@@ -588,7 +597,8 @@ try {
+       page.getByText(`Media ${producer.mediaId}`, { exact: true }),
+     ).toBeVisible();
+     await saveRead("private-video-preview-proof", {
+-      previewStatus: response.status(),
++      previewStatus: redirect.status,
++      browserReportedFinalStatus: response.status(),
+       noStore: true,
+       playback,
+       anonymousStatus: anonymous.status,
+@@ -1144,6 +1154,11 @@ try {
+       "controlled-r2-browser-transports",
+       producerBrowserTransport.records,
+     );
++  if (producerBrowserTransport)
++    await saveRead(
++      "controlled-r2-browser-redirects",
++      producerBrowserTransport.redirects,
++    );
+ }
+ if (results.some((r) => r.status === "failed" || r.status === "blocked"))
+   process.exitCode = 1;
+diff --git a/.cursor/skills/verify-slowlane/scripts/fixture-r2-browser.mjs b/.cursor/skills/verify-slowlane/scripts/fixture-r2-browser.mjs
+index 87654a55..4fb2e03f 100644
+--- a/.cursor/skills/verify-slowlane/scripts/fixture-r2-browser.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/fixture-r2-browser.mjs
+@@ -28,6 +28,35 @@ export async function installFixtureR2Browser({
+     throw Error("Invalid owned browser R2 fixture.");
+   const client = await context.newCDPSession(page);
+   const records = [];
++  const redirects = [];
++  client.on("Network.requestWillBeSent", (event) => {
++    if (!event.redirectResponse) return;
++    const from = new URL(event.redirectResponse.url);
++    const to = new URL(event.request.url);
++    if (from.origin !== origin || to.hostname !== hostname) return;
++    const headers = Object.fromEntries(
++      Object.entries(event.redirectResponse.headers).map(([name, value]) => [
++        name.toLowerCase(),
++        value,
++      ]),
++    );
++    let location;
++    try {
++      location = new URL(headers.location);
++    } catch {
++      location = null;
++    }
++    redirects.push({
++      fromPath: from.pathname,
++      status: event.redirectResponse.status,
++      cacheControl: headers["cache-control"],
++      vary: headers.vary,
++      locationHostname: location?.hostname ?? null,
++      locationPath: location?.pathname ?? null,
++      targetHostname: to.hostname,
++      targetPath: to.pathname,
++    });
++  });
+   client.on("Fetch.requestPaused", async (event) => {
+     const url = new URL(event.request.url);
+     const record = {
+@@ -103,6 +132,7 @@ export async function installFixtureR2Browser({
+         .catch(() => {});
+     }
+   });
++  await client.send("Network.enable");
+   await client.send("Fetch.enable", {
+     patterns: [
+       {
+@@ -111,5 +141,5 @@ export async function installFixtureR2Browser({
+       },
+     ],
+   });
+-  return { records, client };
++  return { records, redirects, client };
+ }

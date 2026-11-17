@@ -1,0 +1,10 @@
+import {spawn} from 'node:child_process';
+import {mkdirSync,readdirSync,statSync,copyFileSync,existsSync,writeFileSync} from 'node:fs';
+const base='/home/micha/.cache/slowlane-backend-acceptance-20261116',scratch='/tmp/slowlane-history24-recovery-20261116',durable=`${base}/evidence/history-registered24-sequential`;
+mkdirSync(durable,{recursive:true});
+const copied=new Map();
+function copyCompleted(){if(!existsSync(scratch))return;for(const name of readdirSync(scratch)){const from=`${scratch}/${name}`,s=statSync(from);if(!s.isFile())continue;const key=`${s.size}:${s.mtimeMs}`;if(copied.get(name)===key)continue;copyFileSync(from,`${durable}/${name}`);copied.set(name,key);}}
+const child=spawn(process.execPath,['--import','tsx','src/lib/db/schema-parity-history-audit.ts'],{cwd:'/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web',env:{...process.env,SCHEMA_PARITY_HISTORY_EVIDENCE_DIRECTORY:scratch},stdio:['ignore','pipe','pipe']});
+let pending='';child.stdout.on('data',b=>{process.stdout.write(b);pending+=b.toString();let end;while((end=pending.indexOf('\n'))>=0){const line=pending.slice(0,end);pending=pending.slice(end+1);try{if(JSON.parse(line).report)copyCompleted();}catch{}}});child.stderr.pipe(process.stderr);
+child.on('error',error=>{console.error(error);process.exitCode=1;});
+child.on('close',code=>{copyCompleted();writeFileSync(`${base}/evidence/history24-runner-receipt.json`,JSON.stringify({scratch,durable,exitCode:code,filesCopied:copied.size,qualification:'Unmodified audit uses its required disposable scratch path; completed artifacts copied to persistent cache after each prefix and at exit.'},null,2)+'\n');process.exitCode=code??1;});

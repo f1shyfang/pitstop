@@ -1,0 +1,17 @@
+{
+  "scope": "Coherent external SQL11 + typed232 + prerequisite helper2 + owned runtime adoption packet. No main mutation or canonical registration by author.",
+  "sqlConcatenationSha256": "2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c",
+  "sqlSuccessorFreezeSha256": "99e979470ac192e89b6794b4fe3ac345e1eb92cb14edbe6650fb167a247a92b7",
+  "typedAdoptionSha256": "922ee83b133accd8bb4bcc3291be0ab4a6f13c3d5b12ffb91d31bf352632ac65",
+  "helperManifest": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v2/manifest.json",
+    "sha256": "f175ae64f0b232c452e72d32deb74b86f3e05756b9ed963f68aa995697b69a19"
+  },
+  "gates": {
+    "legacy": "35 unique scopes across qualified full/focused invocations; not a single35green batch",
+    "metadata": "Genuine manual readonly SQL predicate RED\u2192GREEN; actual OAuth replacement control, no invented in-place proof",
+    "helper": "38portable, native2 including actual overload negative, type0/Biome0",
+    "admission": "Actual49\u219250 shared holds; parallel200/429 RATE_LIMITED; exactly50 original jobs/reservations/requested; used0held50; stored-key replay200; zero mutation HTTP; all1330inputs unchanged"
+  },
+  "pending": "Root owns main model/helper adoption, actual normal CLI0033 registration and canonical fresh/populated/native/current/history/no-op verification; Domain/Creative runtime manifests remain separately reviewed ownership packets."
+}

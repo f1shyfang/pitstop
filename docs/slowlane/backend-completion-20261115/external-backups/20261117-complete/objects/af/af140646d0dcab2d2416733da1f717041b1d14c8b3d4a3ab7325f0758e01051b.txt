@@ -1,0 +1,40 @@
+{
+  "at": "2026-11-16T05:08:59.570247+00:00",
+  "scope": "External fixed sibling target-only module resolution; exact frozen7 file/callbacks and original48 byte-unchanged",
+  "originalManifestSha256": "b570863338f4b07fceddf1cdb619f67cf8d056986802c82625ca910720cadfa4",
+  "fixedManifestSha256": "e9927db4e1bbc08fdaf0d1ade18990711c8be9df637cf6d664b77a21814b1b06",
+  "fixedReaderSha256": "b15f6b54c2be1ec2738afbfd9d83a6da1613ccf8ee066b8574d5593649f77342",
+  "probeSha256": "8ade805a57d69c2a93523bb6bff4cec3e49a4e01f9bfbb30d18622e674f56c39",
+  "sourceCount": 23,
+  "sourceUnchanged": true,
+  "results": [
+    {
+      "label": "fixed-exact-independent7",
+      "exitCode": 0,
+      "logSha256": "fb76039d7f5e163dd1fb86c94fd184c38fb4850d15834bdb9936cacffb670410",
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-phase1-independent/fixed-target.config.mts",
+        "--reporter=verbose"
+      ]
+    },
+    {
+      "label": "fixed-author62-retained",
+      "exitCode": 0,
+      "logSha256": "fb3a490c36f04fad6d870fecc13f20397d1eb98e3793a00def0ad711bd5f4d0a",
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed/vitest.config.mts",
+        "--reporter=verbose"
+      ]
+    }
+  ],
+  "mainEdits": false,
+  "liveOrDb": false
+}

@@ -1,0 +1,65 @@
+{
+  "head": "d0843ddcdc8907a8288af7b8ae0fce2750679ced",
+  "files": [
+    {
+      "path": "apps/web/src/modules/advertising/application/remote-stopping.ts",
+      "sha256": "0627b2ee572a326cb92c5f85a6de91af68f92c7fedcdc9b7b9cf9bd7aa2d4d3f",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/staging/0031_advertising_remote_pause.sql",
+      "sha256": "f1511c02eae2b95a309b0e2a17b4f9250fb66e8780b0effbbd9535ae18f889f4",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/remote-stop-repository.ts",
+      "sha256": "43bd5865a839817fbef838082cd492f8a801d382da87ac2b7d0adca4b21d8125",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/remote-stop-observations.ts",
+      "sha256": "99494ff96e5b74cf434d2af46e448baf4a7572184868708966017684662f39fa",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/remote-stop-runtime.ts",
+      "sha256": "8dccb2e622b3318f9dd24b344ea94e93451f8647a1e832a938fe275aa18251fa",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/dispatch-terminal-repository.ts",
+      "sha256": "8a02aa8167e55900c07ace3e155c67762de574460b438f9463000601d9b74569",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/meta-stop-provider.ts",
+      "sha256": "1e9cd7d20eb1a881136118ae952ce7f5d70eb9e13317cb20193c3a482d8f808c",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/operations-repository.ts",
+      "sha256": "8698f3cf93f44725db532a9a3d5f109b424b1689a13567fa52650d44cdef9f91",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/meta-provider.ts",
+      "sha256": "04ba1bd8e264f8b8ab4846bf78cd77747002f794f7c70ec9975f68ae939032ea",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/repository.ts",
+      "sha256": "c0abf6ab8159b415f4f866dfac69ae0182fe21c5a80a1210b45890620fb19836",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/metrics-owner.ts",
+      "sha256": "deb565012859032f4aa574918a16488b51860857d90edf186e4af1d06ef8b58d",
+      "matchesGitHead": true
+    },
+    {
+      "path": "apps/web/src/modules/advertising/infrastructure/remote-stop.postgres.integration.test.ts",
+      "sha256": "dd6c9b708726ef4088c2b74c310a3012ad5685176e4abac86fa4e3f04922da32",
+      "matchesGitHead": true
+    }
+  ]
+}

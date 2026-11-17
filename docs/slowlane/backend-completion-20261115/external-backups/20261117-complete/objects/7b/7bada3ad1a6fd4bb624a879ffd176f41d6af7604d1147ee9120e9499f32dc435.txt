@@ -1,0 +1,21 @@
+const fs = require('node:fs'); const crypto = require('node:crypto');
+const ts = require('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/typescript');
+const ext='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/';
+const repo='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/';
+const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
+function ast(p){return ts.createSourceFile(p,fs.readFileSync(p,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS);}
+function callbacks(p){const s=ast(p), out=[];function visit(n){if(ts.isCallExpression(n)&&/^it(?:\.|\()/.test(n.expression.getText(s)+'(')){for(const a of n.arguments)if(ts.isArrowFunction(a)||ts.isFunctionExpression(a))out.push(sha(a.getText(s)));}ts.forEachChild(n,visit);}visit(s);return out;}
+const oldTests=['instagram-public-evidence.test.ts','legacy-public-evidence.test.ts','immutable-original.test.ts','physical-clock.test.ts'];
+const newTests=['instagram-public-evidence.test.ts','instagram-public-evidence-immutable.test.ts','instagram-public-evidence-clock.test.ts'];
+const before=oldTests.flatMap(p=>callbacks(ext+p)).sort(),after=newTests.flatMap(p=>callbacks(repo+'infrastructure/providers/'+p)).sort();
+if(JSON.stringify(before)!==JSON.stringify(after))throw Error('callback bytes changed');
+function withoutImports(p){const s=ast(p);return s.statements.filter(n=>!ts.isImportDeclaration(n)).map(n=>n.getText(s)).join('\n');}
+if(withoutImports(ext+'instagram-public-evidence.ts')!==withoutImports(repo+'infrastructure/providers/instagram-public-evidence.ts'))throw Error('reader body drift');
+if(fs.readFileSync(ext+'instagram-public-contract.ts','utf8')!==fs.readFileSync(repo+'application/instagram-public-contract.ts','utf8'))throw Error('contract drift');
+const beforeLegacy=ast('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-adoption/original-instagram.ts.txt'),afterLegacy=ast(repo+'infrastructure/providers/instagram.ts');
+for(const name of ['graphBase','instagramCreateReel','instagramContainerStatus','instagramPublishReel']){
+ const pick=s=>s.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name)?.getText(s);
+ if(pick(beforeLegacy)!==pick(afterLegacy))throw Error('unrelated legacy function drift:'+name);
+}
+const result={callbackBodiesByteExact:true,distinctCallbackBodyCount:before.length,expandedAuthoredCaseCount:66,contractByteExact:true,readerDeclarationsByteExactExcludingImports:true,unrelatedLegacyFunctionBodiesByteExact:true,retargets:['external contract -> application/instagram-public-contract.ts','external reader imports -> ../transport and ../../application/instagram-public-contract','external47-reader+1-legacy callbacks combined into first adopted test file; imports only','immutable14/clock4 callback files relocated to providers; import target remains ./instagram-public-evidence'],callbackBodyHashes:before};
+fs.writeFileSync('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-adoption/relocation.json',JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));

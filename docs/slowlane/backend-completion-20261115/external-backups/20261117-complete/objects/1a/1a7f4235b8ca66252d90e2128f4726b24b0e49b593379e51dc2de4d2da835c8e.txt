@@ -1,0 +1,45 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+❌ Invalid environment variables: [
+  {
+    expected: 'string',
+    code: 'invalid_type',
+    path: [ 'DATABASE_URL' ],
+    message: 'Invalid input: expected string, received undefined'
+  }
+]
+Invalid environment variables
+ ❯ src/lib/db/schema-parity.postgres.integration.test.ts (1 test | 1 failed) 599ms
+     × generates the actual schema union in scratch space and reports every representable catalog difference 597ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lib/db/schema-parity.postgres.integration.test.ts > whole canonical/Drizzle native catalog parity > generates the actual schema union in scratch space and reports every representable catalog difference
+Error: Command failed: /home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node --require /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/scripts/drizzle-bigint-json.cjs /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/drizzle-kit/bin.cjs generate --config /tmp/slowlane-schema-parity-I1irkm/parity.config.ts
+❌ Invalid environment variables: [
+  {
+    expected: 'string',
+    code: 'invalid_type',
+    path: [ 'DATABASE_URL' ],
+    message: 'Invalid input: expected string, received undefined'
+  }
+]
+Invalid environment variables
+
+ ❯ src/lib/db/schema-parity.postgres.integration.test.ts:130:28
+    128|           ].join("\n"),
+    129|         );
+    130|         const generation = execFileSync(
+       |                            ^
+    131|           process.execPath,
+    132|           [
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  12:53:33
+   Duration  978ms (transform 90ms, setup 0ms, import 283ms, tests 599ms, environment 0ms)
+

@@ -1,0 +1,12 @@
+{
+  "adversarial.test.ts": "8ade805a57d69c2a93523bb6bff4cec3e49a4e01f9bfbb30d18622e674f56c39",
+  "author48-retained.log": "47e44230194841c7ce8d3288a0809c1bac031f6a5b7683b87da1b93c391621c8",
+  "independent7.log": "c05104c07931e41c99582c9f1c5d67b3266d5c543a1ef7fc8421a2bc65f87ec8",
+  "red-review.json": "4081f5af584bcb771b4953bf833c78fe0e1159db9e6748f4ddb5d5a44cff033d",
+  "run-review.py": "55f1a9574a0d0b010e97284f6293ce0ad7900dc7a20d1ceedfd6bf2a5e2fc72a",
+  "run.json": "9f050a51e02533ced167270d7bd17bfdd9eb2b97e16b74b42948bd6f68f331df",
+  "seal-red-review.py": "85c9f4b6bc5041af6de3486797ff9a4352841486ea03a3117846ebeaf2621e6a",
+  "source-after.json": "cf3f326db6a0e26972683d496f119cfa63702f51756135f02ca13dc711b1b7f9",
+  "source-before.json": "cf3f326db6a0e26972683d496f119cfa63702f51756135f02ca13dc711b1b7f9",
+  "vitest.config.mts": "e6f3f94bb5cb0dc3a42924ae2544d033045bfc565f6808853cbf18134edc26b9"
+}

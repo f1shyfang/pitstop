@@ -1,0 +1,20 @@
+[96msrc/modules/creative/infrastructure/instagram-derived-distribution.ts[0m:[93m69[0m:[93m132[0m - [91merror[0m[90m TS2322: [0mType 'string | undefined' is not assignable to type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+
+[7m69[0m   loadReadyVersion(tx,context,input){if(!options.approvalId)fail();return loadReadyInstagramCopyInTransaction(tx,context,{...input,approvalId:options.approvalId});},
+[7m  [0m [91m                                                                                                                                   ~~~~~~~~~~[0m
+
+  [96msrc/modules/creative/infrastructure/instagram-derived-distribution.ts[0m:[93m30[0m:[93m166[0m
+    [7m30[0m export async function loadReadyInstagramCopyInTransaction(tx:AppTx,context:PublishingOwnerContext,input:{creativeVersionId:string;assetId:string;assetVersion:string;approvalId:string}):Promise<InstagramDerivedMedia>{
+    [7m  [0m [96m                                                                                                                                                                     ~~~~~~~~~~[0m
+    The expected type comes from property 'approvalId' which is declared here on type '{ creativeVersionId: string; assetId: string; assetVersion: string; approvalId: string; }'
+[96msrc/modules/creative/infrastructure/instagram-derived-distribution.ts[0m:[93m86[0m:[93m23[0m - [91merror[0m[90m TS18047: [0m'storage' is possibly 'null'.
+
+[7m86[0m    const result=await storage.readRangeImmutable({workspaceId:String(before.workspace_id),objectKey:String(before.object_key),objectVersion:String(before.object_version),start:input.start,endExclusive:input.endExclusive,maxBytes:8*1024*1024,expectedChecksumSha256:String(before.checksum_sha256),budget:{deadlineAtMs:Date.now()+budget.remaining(),signal:budget.signal}});
+[7m  [0m [91m                      ~~~~~~~[0m
+[96msrc/modules/publishing/infrastructure/instagram-publication-outcome.ts[0m:[93m111[0m:[93m160[0m - [91merror[0m[90m TS2737: [0mBigInt literals are not available when targeting lower than ES2020.
+
+[7m111[0m  VALUES(${id}::uuid,${original.workspace_id}::uuid,'pilot_publishing_post_v3',${original.id}::uuid,${source?.id??null}::uuid,${String(BigInt(original.version)+1n)}::bigint,${source?.fence??Number(job?.fence)},${result.kind},${"reason"in result?result.reason:null},${"remoteId"in result?result.remoteId:null},NULL,NULL,NULL,${"evidenceHash"in result?result.evidenceHash:null},${"providerReceipt"in result?JSON.stringify(result.providerReceipt):null}::jsonb,${result.kind==="public"?result.publicReceiptId:null}::uuid,${actorId}::uuid,${audit}::uuid,${"0".repeat(64)}) RETURNING result_hash`);
+[7m   [0m [91m                                                                                                                                                               ~~[0m
+
+Composite V3+Creative overlay TypeScript: 3 diagnostics; 45 external files; main unmodified.

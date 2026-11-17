@@ -1,0 +1,45 @@
+{
+  "scope": "AUTHOR genuine mounted V3 review/confirm shared lifetime50 boundary; actual private Billing factory and real Actor/AppTx, no workers/provider mutations; independent source review pending",
+  "sqlBaseline": "current-eight-table",
+  "exitCode": 0,
+  "seconds": 68.93,
+  "pinnedInputs": 1330,
+  "changed": [],
+  "observed": {
+    "admission-limits": {
+      "scope": "AUTHOR genuine mounted V3 review/confirm shared50 boundary; no worker/provider mutations",
+      "namespace": "research_foundation_4570a801184847108464b8b504d56ef0",
+      "statuses": [
+        200,
+        429
+      ],
+      "loserCode": "RATE_LIMITED",
+      "counts": {
+        "originals": 50,
+        "jobs": 50,
+        "held_original_reservations": 50,
+        "requested": "50"
+      },
+      "usage": {
+        "used": "0",
+        "held": "50"
+      },
+      "mutationHttp": 0,
+      "graphGets": 306,
+      "winningStoredKeyReplay": 200
+    }
+  },
+  "probeSha256": "3c80c717852d5ace81e65bbb26b660dec19be40bd6ace21bf1286e8265bf24a9",
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/admission-limits.config.mjs"
+  ]
+}

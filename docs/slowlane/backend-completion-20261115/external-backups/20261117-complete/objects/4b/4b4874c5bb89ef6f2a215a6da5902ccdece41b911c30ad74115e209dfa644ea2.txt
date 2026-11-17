@@ -1,0 +1,14 @@
+{
+  "status": "FAILED_TEST_DRIVER_NO_PRODUCT_VERDICT",
+  "tests": 3,
+  "passed": 0,
+  "failures": [
+    "grant/credential consumed full file at1KiB per authorizedchunk, exhausting unchanged25s budget before revocation barrier",
+    "approval had firstworker200/no phases; cause unproven"
+  ],
+  "loadedInputs": 266,
+  "changedCurrentPaths": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-candidate.ts"
+  ],
+  "note": "Current after-snapshot may include authorized peer edits after release; loaded pins remain exact per transformation record. All owned namespaces cleaned by fixture; no security witness written."
+}

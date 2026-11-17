@@ -1,0 +1,10 @@
+{
+  "scope": "Reviewer-owned fixture correction after native observation, not an unchanged whole-callback replay. Manual readonly content-denial assertions unchanged.",
+  "corrections": [
+    "Due query follows actual probe OUTCOME cadence, not earlier phase timestamp",
+    "Mounted OAuth keeps account ID but replaces credential ID, with new vault revision1; expect original and substituted-read denial accordingly",
+    "Safe diagnostic logging only; no producer/SQL guard bypass or time mutation"
+  ],
+  "probeSha256": "f4c3d3b465adb325f3be04487317ce5303f538d076c9082bd19ce015e778de0f",
+  "source08Sha256": "87b2e6971e365d0e36840c181fe1028d0e35783255c1392f780cfbb6da676e96"
+}

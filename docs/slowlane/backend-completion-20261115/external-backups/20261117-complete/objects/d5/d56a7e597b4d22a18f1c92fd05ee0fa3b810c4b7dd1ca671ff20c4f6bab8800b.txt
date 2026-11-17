@@ -1,0 +1,66 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts > does not renew original physical publication budget when the wall clock moves backwards
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts > retains one batch deadline across operations, stops later dispatch and cleans original signal
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts > rejects invalid physical deadline before any dispatch
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > reads actual dynamic provider quota and never invents publicness from an empty access probe
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > fails closed on unavailable or ambiguous quota 0
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > fails closed on unavailable or ambiguous quota 1
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > fails closed on unavailable or ambiguous quota 2
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > fails closed on unavailable or ambiguous quota 3
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > fails closed on unavailable or ambiguous quota 4
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > fails closed on unavailable or ambiguous quota 5
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > fails closed on unavailable or ambiguous quota 6
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > stops at provider quota even though local lifetime allowance is independent
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > uses at most two Page pages and seven fixed GETs without following returned URLs
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > copies actual original lookup bindings before the first provider await
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > rejects wrong current original prerequisites from user
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > rejects wrong current original prerequisites from permissions
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts > fixed original Instagram review GET plan > rejects wrong current original prerequisites from pages
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > requires exact locator and nonnull public proof fields for 'container'
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > requires exact locator and nonnull public proof fields for 'media'
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > requires exact locator and nonnull public proof fields for 'public'
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not bind a different remote media or public receipt
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not let initialize produce cancellation/release
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not let publish produce cancellation/release
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not let verify produce cancellation/release
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not let probe produce cancellation/release
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not let preflight produce cancellation/release
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not let recover produce cancellation/release
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > limits local recovery to known exact source outcomes and explicit conflict
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > correlates late initialize evidence with its distinct original result
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > correlates late publish evidence with its distinct original result
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > correlates late verify evidence with its distinct original result
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > refuses container acceptance as public/capture evidence
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not accept extra credential/session fields for preflight
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not accept extra credential/session fields for initialize
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not accept extra credential/session fields for probe
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not accept extra credential/session fields for publish
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not accept extra credential/session fields for verify
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts > closed Instagram V3 outcome contracts > does not accept extra credential/session fields for recover
+ ↓ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/presentation/instagram-review-response.test.ts > projects only actual safe review fields and strips secret/proof/object references recursively
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts [ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts ]
+Error: Cannot find module '/src/lib/db' imported from /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts:10:1
+      8|   type WorkspaceContext,
+      9| } from "@/lib/auth/workspace";
+     10| import { getDb, type AppTx } from "@/lib/db";
+       | ^
+     11| import { canonicalJson } from "@/modules/billing/domain/pilot-policy";
+     12| import type { PlacementSnapshot } from "../contracts";
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts:2:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'ERR_MODULE_NOT_FOUND' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 4 skipped (5)
+      Tests  39 skipped (39)
+   Start at  18:52:25
+   Duration  2.22s (transform 591ms, setup 0ms, import 636ms, tests 0ms, environment 0ms)
+

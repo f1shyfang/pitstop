@@ -1,0 +1,18 @@
+{
+  "status": "EXTERNAL_BROWSER_DRAFT_NOT_INSTALLED_OR_RUN",
+  "portableProtocolCases": 5,
+  "portableExit": 0,
+  "syntaxOnlyModules": [
+    "connect-through-ui.mjs",
+    "connect-owned-browser.mjs"
+  ],
+  "preferredDriver": "connect-through-ui.mjs",
+  "scope": "Pure external provider-response controls. Owner mutations in preferred driver use actual UI; provider consent/code and Meta HTTP controlled. No native, mounted Next, Clerk, operator approval, live Meta or publication claim.",
+  "legacyHTTPDriver": "connect-owned-browser.mjs retained only as an unexecuted setup draft; not accepted UI proof.",
+  "pending": [
+    "Attested owned launcher composition and strict Meta egress guard.",
+    "Canonical source adoption before actual copied checkout.",
+    "Actual SDK/storage wrappers through Next.",
+    "Real Clerk and persisted UI controls with screenshots and exact owned cleanup."
+  ]
+}

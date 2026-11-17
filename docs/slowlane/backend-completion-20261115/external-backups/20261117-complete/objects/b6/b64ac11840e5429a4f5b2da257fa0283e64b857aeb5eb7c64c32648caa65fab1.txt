@@ -1,0 +1,23 @@
+{
+  "unit": "Separate physical-clock regression after immutable-input repair",
+  "verdict": "SOURCE_CHANGES_REQUIRED_FOR_ORIGINAL_MONOTONIC_BUDGET",
+  "at": "2026-11-16T05:15:25.613736+00:00",
+  "readerSha256": "b15f6b54c2be1ec2738afbfd9d83a6da1613ccf8ee066b8574d5593649f77342",
+  "original7Sha256": "8ade805a57d69c2a93523bb6bff4cec3e49a4e01f9bfbb30d18622e674f56c39",
+  "separateProbeSha256": "29cef730b1453721eae6c02ba6397a4327d9bec6f1985e5303356ea73a076557",
+  "inputs": {
+    "count": 25,
+    "allUnchanged": true
+  },
+  "observed": {
+    "originalBudgetMs": 150,
+    "backwardDateNowOffsetMs": 1000,
+    "realElapsedMs": 237.247269,
+    "requests": 2,
+    "result": "public"
+  },
+  "method": "Only Date.now was offset inside identity fetch, restored in finally. Real timers and performance.now were not faked. A new transport for Top Media derives a renewed timeout from deadline-Date.now after clock rollback.",
+  "scope": "External controlled transport only; original7 and author62 untouched; no main/live/DB.",
+  "repair": "Own monotonic cutoff at entry in addition to original absolute wall deadline; remaining must include both across every get, body read and terminal receipt check, without timer/budget renewal.",
+  "rawLogSha256": "bf4f1d5699b0239cc5ae106e80d9dc59ce6e49193505b2b18bc64e4c15e5f113"
+}

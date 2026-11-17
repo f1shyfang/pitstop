@@ -1,0 +1,38 @@
+import {expect,it} from 'vitest';
+import {createInstagramEvidenceReader} from '../../proposals/instagram-phase1/instagram-public-evidence';
+const A='17900000000000001',B='17900000000000002',O='17840000000000001',H='17870000000000001',TOKEN='controlled-independent-user-token';
+const identity=(ai=true)=>({id:A,owner:{id:O},media_type:'VIDEO',media_product_type:'REELS',is_ai_generated:ai});
+const page=(ids:string[])=>({data:ids.map(id=>({id}))});
+const input=()=>({version:'v27.0',token:TOKEN,originalMediaId:A,expectedOwnerId:O,approvedHashtagId:H,requiredDisclosures:['synthetic_media'],budget:{deadlineAtMs:Date.now()+5000}});
+const path=(value:string|URL|Request)=>new URL(value instanceof Request?value.url:String(value)).pathname;
+it('cannot promote private originalA when caller mutates lookupID to publicB during the original Top Media await',async()=>{
+ let entered!:()=>void,release!:()=>void;const ready=new Promise<void>(r=>entered=r),held=new Promise<void>(r=>release=r),requests:string[]=[];
+ const reader=createInstagramEvidenceReader(async(url)=>{const p=path(url);requests.push(p);if(p.endsWith('/top_media')){entered();await held;return Response.json(page([B]));}return Response.json(identity());});
+ const original=input(),pending=reader.readPublic(original);await ready;original.originalMediaId=B;release();const result=await pending;
+ console.info('INDEPENDENT_MUTABLE_MEDIA',JSON.stringify({initialMediaId:A,publicEdgeReturned:[B],requests,result}));expect(result).toMatchObject({kind:'unknown',public:false});
+});
+it('retains original required synthetic label even if caller mutates its array while identity is loading',async()=>{
+ let entered!:()=>void,release!:()=>void;const ready=new Promise<void>(r=>entered=r),held=new Promise<void>(r=>release=r);let calls=0;
+ const reader=createInstagramEvidenceReader(async(url)=>{calls++;if(!path(url).endsWith('/top_media')){entered();await held;return Response.json(identity(false));}return Response.json(page([A]));});
+ const original=input(),pending=reader.readPublic(original);await ready;original.requiredDisclosures.length=0;release();const result=await pending;
+ console.info('INDEPENDENT_MUTABLE_LABEL',JSON.stringify({initialRequired:['synthetic_media'],providerLabel:false,calls,result}));expect(result).toMatchObject({kind:'unknown',public:false});
+});
+it('keeps the original absolute deadline when the caller extends its budget object during identity await',async()=>{
+ let entered!:()=>void,release!:()=>void;const ready=new Promise<void>(r=>entered=r),held=new Promise<void>(r=>release=r);let calls=0;
+ const reader=createInstagramEvidenceReader(async(url)=>{calls++;if(!path(url).endsWith('/top_media')){entered();await held;return Response.json(identity());}await new Promise(r=>setTimeout(r,220));return Response.json(page([A]));});
+ const original=input(),started=Date.now();original.budget.deadlineAtMs=started+150;const pending=reader.readPublic(original);await ready;original.budget.deadlineAtMs=Date.now()+2000;release();const result=await pending;
+ console.info('INDEPENDENT_MUTABLE_BUDGET',JSON.stringify({initialBudgetMs:150,elapsedMs:Date.now()-started,calls,result}));expect(result).toMatchObject({kind:'unknown',public:false});
+});
+it('rejects a whitespace-only token before issuing provider requests',async()=>{
+ let calls=0;const reader=createInstagramEvidenceReader(async(url)=>{calls++;return Response.json(path(url).endsWith('/top_media')?page([A]):identity());});const original=input();original.token='  \t  ';const result=await reader.readPublic(original);
+ console.info('INDEPENDENT_WHITESPACE_TOKEN',JSON.stringify({calls,result}));expect(result).toMatchObject({kind:'unknown',public:false});expect(calls).toBe(0);
+});
+it('rejects whitespace/path IDs before provider access',async()=>{
+ let calls=0;const reader=createInstagramEvidenceReader(async()=>{calls++;throw new Error('forbidden');});for(const id of [' '+A,A+' ','../'+A,'https://foreign.invalid/'+A])expect(await reader.readPublic({...input(),originalMediaId:id})).toMatchObject({kind:'unknown',public:false});expect(calls).toBe(0);
+});
+it('actual transport caps and cancels an oversized identity body without a public-edge request',async()=>{
+ let cancelled=false,calls=0;const bytes=new TextEncoder().encode(JSON.stringify({...identity(),padding:'x'.repeat(520000)}));const reader=createInstagramEvidenceReader(async()=>{calls++;return new Response(new ReadableStream<Uint8Array>({start(c){c.enqueue(bytes);},cancel(){cancelled=true;}}),{headers:{'content-type':'application/json'}});});expect(await reader.readPublic(input())).toMatchObject({kind:'unknown',public:false});await Promise.resolve();expect(calls).toBe(1);expect(cancelled).toBe(true);
+});
+it('does not leak a rejected provider error containing a token or next URL into public evidence',async()=>{
+ const reader=createInstagramEvidenceReader(async()=>{throw new Error(TOKEN+' https://graph.facebook.com/private?access_token=synthetic-secret');});const result=await reader.readPublic(input());expect(result).toMatchObject({kind:'unknown',public:false});expect(JSON.stringify(result)).not.toMatch(/controlled-independent|access_token|synthetic-secret|graph\.facebook/);
+});

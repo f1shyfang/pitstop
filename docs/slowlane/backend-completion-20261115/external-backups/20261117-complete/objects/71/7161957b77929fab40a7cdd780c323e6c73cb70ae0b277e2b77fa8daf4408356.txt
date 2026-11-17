@@ -1,0 +1,44 @@
+✖ real SDK multipart/presign/HTTP roundtrip commits actual bytes, then exact immutable reads and owned abort (48.681588ms)
+✖ dynamic CDP guard serves only actual completed owned manifest objects and keeps DNS/proxy deny (10.711359ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 189.391077
+
+✖ failing tests:
+
+test at ../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/storage.test.mjs:22:1
+✖ real SDK multipart/presign/HTTP roundtrip commits actual bytes, then exact immutable reads and owned abort (48.681588ms)
+  Error: Unexpected SDK CompleteMultipartUpload XML.
+      at completeParts (file:///home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-transport.mjs:21:18)
+      at Object.handle (file:///home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-transport.mjs:74:22)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+middleware-sdk-s3@3.972.81/node_modules/@aws-sdk/middleware-sdk-s3/dist-cjs/submodules/s3/index.js:389:20
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@smithy+core@3.36.2/node_modules/@smithy/core/dist-cjs/submodules/schema/index.js:19:26
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+middleware-sdk-s3@3.972.81/node_modules/@aws-sdk/middleware-sdk-s3/dist-cjs/submodules/s3/index.js:366:20
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@smithy+core@3.36.2/node_modules/@smithy/core/dist-cjs/submodules/retry/index.js:175:50
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+middleware-sdk-s3@3.972.81/node_modules/@aws-sdk/middleware-sdk-s3/dist-cjs/submodules/s3/index.js:62:28
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+middleware-sdk-s3@3.972.81/node_modules/@aws-sdk/middleware-sdk-s3/dist-cjs/submodules/s3/index.js:89:20
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+core@3.978.5/node_modules/@aws-sdk/core/dist-cjs/submodules/client/index.js:125:26 {
+    '$metadata': { attempts: 1, totalRetryDelay: 0 }
+  }
+
+test at ../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/storage.test.mjs:46:1
+✖ dynamic CDP guard serves only actual completed owned manifest objects and keeps DNS/proxy deny (10.711359ms)
+  Error: Unexpected SDK CompleteMultipartUpload XML.
+      at completeParts (file:///home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-transport.mjs:21:18)
+      at Object.handle (file:///home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-transport.mjs:74:22)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+middleware-sdk-s3@3.972.81/node_modules/@aws-sdk/middleware-sdk-s3/dist-cjs/submodules/s3/index.js:389:20
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@smithy+core@3.36.2/node_modules/@smithy/core/dist-cjs/submodules/schema/index.js:19:26
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+middleware-sdk-s3@3.972.81/node_modules/@aws-sdk/middleware-sdk-s3/dist-cjs/submodules/s3/index.js:366:20
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@smithy+core@3.36.2/node_modules/@smithy/core/dist-cjs/submodules/retry/index.js:175:50
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+middleware-sdk-s3@3.972.81/node_modules/@aws-sdk/middleware-sdk-s3/dist-cjs/submodules/s3/index.js:62:28
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+middleware-sdk-s3@3.972.81/node_modules/@aws-sdk/middleware-sdk-s3/dist-cjs/submodules/s3/index.js:89:20
+      at async /home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.pnpm/@aws-sdk+core@3.978.5/node_modules/@aws-sdk/core/dist-cjs/submodules/client/index.js:125:26 {
+    '$metadata': { attempts: 1, totalRetryDelay: 0 }
+  }

@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Backup task source/evidence with a separate Git index; never touch a worktree index."""
+from pathlib import Path, PurePosixPath
+import os, sys, re, json, hashlib, subprocess, stat, datetime, collections
+
+HERE=Path(__file__).resolve().parent
+REPO=Path('/home/micha/dev/fastlane-backend-acceptance-20261115')
+ROOTS={
+ 'acceptance-cache':Path('/home/micha/.cache/slowlane-backend-acceptance-20261116'),
+ 'review-cache':Path('/home/micha/.cache/slowlane-review-20261116'),
+}
+WORKTREES={
+ 'backend-worktree':REPO,
+ 'original-worktree':Path('/home/micha/dev/Fastlane proj'),
+ 'performance-worktree':Path('/home/micha/dev/fastlane-performance-consent-20261115'),
+ 'migration-worktree':Path('/home/micha/dev/fastlane-native-migration-parity-20261115'),
+ 'harness-worktree':Path('/home/micha/dev/fastlane-verify-harness-20261115'),
+}
+for alias,root in WORKTREES.items():
+ if (root/'.slowlane').is_dir():ROOTS[alias+'-local-coordination']=root/'.slowlane'
+for alias,path in {
+ 'parent-visualizations':'/mnt/c/Users/micha/.codex/visualizations/2026/11/15/01a1de22-0e28-7102-9c1b-e1c66b957767',
+ 'side-visualizations':'/mnt/c/Users/micha/.codex/visualizations/2026/11/16/01a1e4e7-9d9d-78c2-bf15-7c934ba20818',
+}.items():
+ if Path(path).is_dir():ROOTS[alias]=Path(path)
+dataset_notes=WORKTREES['original-worktree']/'apps/web/.dataset-storage'
+if dataset_notes.is_dir():ROOTS['original-dataset-notes']=dataset_notes
+PREFIX='docs/slowlane/backend-completion-20261115/external-backups/20261117-complete'
+STATE=HERE/'state.json'
+ENV=dict(os.environ);ENV['GIT_INDEX_FILE']=str(HERE/'index')
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def run(args, data=None, env=None, cwd=REPO):
+ p=subprocess.run(args,input=data,stdout=subprocess.PIPE,stderr=subprocess.PIPE,cwd=cwd,env=env)
+ if p.returncode:raise RuntimeError(f'{args[:3]} failed ({p.returncode}): '+p.stderr.decode(errors='replace')[:1200])
+ return p.stdout
+def git(*args,data=None,env=None,cwd=REPO):return run(['git',*args],data,env,cwd)
+def sha(data):return hashlib.sha256(data).hexdigest()
+def blob(data):return hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+def dump(p,v):p.write_text(json.dumps(v,indent=2,ensure_ascii=True)+'\n')
+if STATE.exists():state=json.loads(STATE.read_text())
+else:
+ base=git('rev-parse','HEAD').decode().strip()
+ assert git('rev-parse','--show-object-format').decode().strip()=='sha1'
+ branch='MichaelF/external-backup-20261117-c395c135'
+ p=subprocess.run(['git','show-ref','--verify','--quiet','refs/heads/'+branch],cwd=REPO)
+ assert p.returncode==1,'backup branch already exists'
+ git('read-tree',base,env=ENV)
+ state={'baseCommit':base,'branch':branch,'createdAtUtc':now(),'passes':0,'records':{},'objects':{},'head':None}
+ dump(STATE,state)
+
+tracked={}
+for item in git('ls-tree','-r','-l','-z',state['baseCommit']).split(b'\0'):
+ if not item:continue
+ header,path=item.split(b'\t',1);mode,kind,oid,size=header.split()
+ if kind==b'blob':tracked.setdefault(oid.decode(),{'path':os.fsdecode(path),'bytes':int(size)})
+
+runtime_dirs={'node_modules','.git','.next','.turbo','__pycache__','.clerk'}
+runtime_cache_roots={'native-data','pg-root','packages'}
+credential_names={'clerk-fixtures.json','storage-state.json','storagestate.json','auth-state.json','publishing-factory-token.txt','invitation-signing-key.txt'}
+def excluded_reason(rel,cache=False):
+ parts=PurePosixPath(rel).parts;name=parts[-1] if parts else ''
+ if any(p in runtime_dirs for p in parts):return 'generated dependency/cache, Git internals, or local Clerk credential state'
+ if cache and parts and parts[0] in runtime_cache_roots:return 'installed runtime packages or live PostgreSQL data; not source/proposals/evidence'
+ if len(parts)>1 and parts[0]=='.husky' and parts[1]=='_':return 'generated Git hook runtime'
+ if name.startswith('.env') and name not in {'.env.example','.env.sample','.env.template'}:return 'environment credentials/configuration'
+ if name.lower() in credential_names or any(s in name.lower() for s in ['session-token','signing-key']):return 'credential/session/signing material'
+ if name.endswith('.tsbuildinfo') or name.endswith('.pyc') or name=='native.lock' or name.startswith('.s.PGSQL.'):return 'generated runtime cache, lock or socket'
+ return None
+
+secrets=set()
+for root in [REPO,Path('/home/micha/dev/Fastlane proj')]:
+ for folder in [root,root/'apps/web']:
+  for p in folder.glob('.env*'):
+   if not p.is_file() or p.name in {'.env.example','.env.sample','.env.template'}:continue
+   for line in p.read_text(errors='replace').splitlines():
+    m=re.match(r'(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)',line)
+    if not m or not re.search(r'(SECRET|TOKEN|PASSWORD|PRIVATE|DATABASE_URL|API_KEY)',m[1],re.I):continue
+    v=m[2].strip().strip('"\'')
+    if len(v)>=16 and '${' not in v and not v.startswith(('slowlane-fixture','controlled-')):secrets.add(v.encode())
+  clerk=folder/'.clerk/keyless.json'
+  if clerk.exists():
+   try:
+    def collect(v):
+     if isinstance(v,dict):
+      for k,x in v.items():
+       if isinstance(x,str) and re.search(r'(secret|token|password|private)',k,re.I) and len(x)>=16:secrets.add(x.encode())
+       else:collect(x)
+     elif isinstance(v,list):
+      for x in v:collect(x)
+    collect(json.loads(clerk.read_text()))
+   except (ValueError,OSError):pass
+for k,v in os.environ.items():
+ if re.search(r'(SECRET|TOKEN|PASSWORD|PRIVATE|DATABASE_URL|API_KEY)',k,re.I) and len(v)>=20 and not v.startswith(('slowlane-fixture','controlled-')):secrets.add(v.encode())
+patterns=[
+ ('private-key',re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')),
+ ('api-key',re.compile(rb'\b(?:sk_test_|sk_live_|sk-proj-|sk-ant-api)[A-Za-z0-9_\-]{24,}')),
+ ('jwt',re.compile(rb'\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}')),
+ ('aws-access-key',re.compile(rb'\b(?:AKIA|ASIA)[A-Z0-9]{16}\b')),
+]
+def sanitize(data):
+ findings=[];result=data
+ try:data.decode('utf8')
+ except UnicodeDecodeError:return result,findings
+ for value in sorted(secrets,key=len,reverse=True):
+  count=result.count(value)
+  if count:result=result.replace(value,b'[REDACTED:configured-secret]');findings.append({'kind':'configured-secret','count':count})
+ for label,rx in patterns:
+  result,count=rx.subn(('[REDACTED:'+label+']').encode(),result)
+  if count:findings.append({'kind':label,'count':count})
+ return result,findings
+
+updates={};current={};exclusions=[];unstable=[];gitstates={};vanished=[]
+def store(data,relative_hint):
+ digest=sha(data);oid=blob(data)
+ if oid in tracked:return {'kind':'existing-tracked-blob','path':tracked[oid]['path'],'gitBlob':oid,'sha256':digest,'bytes':len(data)}
+ if digest not in state['objects']:
+  try:data.decode('utf8');suffix='.txt'
+  except UnicodeDecodeError:suffix='.bin'
+  path=f'{PREFIX}/objects/{digest[:2]}/{digest}{suffix}'
+  got=git('hash-object','-w','--stdin',data=data).decode().strip();assert got==oid
+  state['objects'][digest]={'path':path,'gitBlob':oid,'sha256':digest,'bytes':len(data)}
+  updates[path]=oid
+ return {'kind':'snapshot-blob',**state['objects'][digest]}
+def add_data(alias,relative,data,mode=0o644,kind='file',metadata=None):
+ key=alias+'/'+relative;original=sha(data);saved,redactions=sanitize(data);storage=store(saved,relative)
+ version={'sha256':original,'bytes':len(data),'backedUp':storage,'capturedAtUtc':now(),'redactions':redactions,'mode':mode,'kind':kind}
+ if metadata:version.update(metadata)
+ entry=state['records'].setdefault(key,{'sourceRoot':alias,'path':relative,'versions':[]})
+ if not any(v['sha256']==original and v['mode']==mode and v['kind']==kind for v in entry['versions']):entry['versions'].append(version)
+ entry['currentSha256']=original;entry['currentMode']=mode;entry['presentInLatestCapture']=True
+ current[key]=original
+ return storage
+def add_file(alias,root,p,cache=False):
+ relative=p.relative_to(root).as_posix();reason=excluded_reason(relative,cache)
+ if alias=='original-dataset-notes' and p.suffix not in {'.md','.txt','.ts','.tsx','.js','.mjs','.py','.sql','.json','.jsonl','.csv','.yaml','.yml','.sh','.patch','.diff'}:reason='application upload or generated media; outside fixes/proposals/evidence scope'
+ if reason:exclusions.append({'sourceRoot':alias,'path':relative,'reason':reason});return
+ try:
+  if p.is_symlink():add_data(alias,relative,os.fsencode(os.readlink(p)),0o777,'symlink');return
+  if not p.is_file():exclusions.append({'sourceRoot':alias,'path':relative,'reason':'non-regular runtime file'});return
+  stable=False
+  for _ in range(4):
+   before=p.stat();data=p.read_bytes();after=p.stat()
+   if (before.st_size,before.st_mtime_ns,before.st_ino)==(after.st_size,after.st_mtime_ns,after.st_ino):stable=True;break
+  if not stable:unstable.append(alias+'/'+relative)
+  add_data(alias,relative,data,stat.S_IMODE(after.st_mode),metadata={'mtimeNs':after.st_mtime_ns,'stableRead':stable})
+ except FileNotFoundError:vanished.append(alias+'/'+relative)
+for v in state['records'].values():v['presentInLatestCapture']=False
+for alias,root in ROOTS.items():
+ assert root.is_dir(),str(root)
+ for directory,dirs,files in os.walk(root,followlinks=False):
+  for name in list(dirs):
+   p=Path(directory)/name;rel=p.relative_to(root).as_posix();reason=excluded_reason(rel,True)
+   if reason:exclusions.append({'sourceRoot':alias,'path':rel+'/', 'reason':reason});dirs.remove(name)
+   elif p.is_symlink():add_file(alias,root,p,True);dirs.remove(name)
+  for name in files:add_file(alias,root,Path(directory)/name,True)
+
+for alias,root in WORKTREES.items():
+ if not root.exists():continue
+ ignored=git('ls-files','--others','--ignored','--exclude-standard','--directory','-z',cwd=root)
+ for raw in ignored.split(b'\0'):
+  if not raw:continue
+  name=os.fsdecode(raw);reason=excluded_reason(name.rstrip('/'))
+  if reason:exclusions.append({'sourceRoot':alias,'path':name,'reason':reason})
+ head=git('rev-parse','HEAD',cwd=root).decode().strip();status=git('status','--porcelain=v1','-z','--untracked-files=all',cwd=root)
+ names=[];items=status.split(b'\0');i=0;status_rows=[]
+ while i<len(items):
+  value=items[i];i+=1
+  if not value:continue
+  xy=value[:2].decode();name=os.fsdecode(value[3:]);status_rows.append({'status':xy,'path':name});names.append(name)
+  if 'R' in xy or 'C' in xy:
+   if i<len(items):status_rows[-1]['oldPath']=os.fsdecode(items[i]);i+=1
+ if head!=state['baseCommit'] and alias!='original-worktree':
+  names+=list(filter(None,os.fsdecode(git('diff','--name-only','-z',state['baseCommit'],head,cwd=root)).split('\0')))
+ deleted=[]
+ for name in sorted(set(names)):
+  p=root/name
+  if not p.exists() and not p.is_symlink():deleted.append(name);continue
+  add_file(alias,root,p)
+ gitstates[alias]={'head':head,'status':status_rows,'deletedPaths':deleted}
+ unique=git('rev-list',state['baseCommit']+'..'+head,cwd=root).splitlines()
+ if unique:
+  bundle=HERE/(alias+'-committed-history.bundle')
+  git('bundle','create',str(bundle),'HEAD','^'+state['baseCommit'],cwd=root)
+  git('bundle','verify',str(bundle),cwd=root)
+  add_data('git-state',alias+'/committed-history.bundle',bundle.read_bytes())
+  add_data('git-state',alias+'/committed-history.txt',git('log','--format=fuller','--stat',state['baseCommit']+'..'+head,cwd=root))
+  gitstates[alias]['committedHistoryBundle']='git-state/'+alias+'/committed-history.bundle'
+ for label,args in [('staged.patch',['diff','--cached','--binary']),('unstaged.patch',['diff','--binary'])]:
+  add_data('git-state',alias+'/'+label,git(*args,cwd=root))
+ add_data('git-state',alias+'/state.json',(json.dumps(gitstates[alias],indent=2)+'\n').encode())
+
+add_data('backup-tooling', 'snapshot.py',Path(__file__).read_bytes(),0o755)
+restore=HERE/'restore.py';assert restore.exists();add_data('backup-tooling','restore.py',restore.read_bytes(),0o755)
+for name in ['verify.py','finalize.py']:
+ if (HERE/name).exists():add_data('backup-tooling',name,(HERE/name).read_bytes(),0o755)
+state['passes']+=1;state['lastCaptureUtc']=now();state['current']=current;state['exclusions']=exclusions;state['gitStates']=gitstates;state['unstableReads']=unstable;state['vanishedDuringScan']=vanished
+counts=collections.Counter()
+for key in current:
+ e=state['records'][key];v=next(v for v in reversed(e['versions']) if v['sha256']==e['currentSha256'] and v['mode']==e['currentMode'])
+ counts['currentFiles']+=1;counts['sourceBytes']+=v['bytes'];counts[v['backedUp']['kind']]+=1
+ if v['redactions']:counts['sanitizedFiles']+=1
+manifest={'schema':'slowlane-complete-external-backup-v1','status':'SOURCE_AND_EVIDENCE_BACKUP_NOT_IMPLEMENTATION_ACCEPTANCE','baseCommit':state['baseCommit'],'branch':state['branch'],'capturePass':state['passes'],'capturedAtUtc':state['lastCaptureUtc'],'sourceRoots':{k:str(v) for k,v in ROOTS.items()},'worktrees':{k:str(v) for k,v in WORKTREES.items()},'summary':dict(counts),'newUniqueBlobs':len(state['objects']),'newUniqueBlobBytes':sum(v['bytes'] for v in state['objects'].values()),'records':list(state['records'].values()),'exclusions':exclusions,'gitStates':gitstates,'unstableReads':unstable,'vanishedDuringScan':vanished,'limitations':['Point-in-time backup while the main chat continues work; no source, verification status, deployed configuration or canonical migration is activated.','Already tracked byte-identical content is referenced by exact Git blob and base-tree path rather than duplicated.','Credentials/session material and installed/live runtime data are excluded; recognized secret values in ordinary text are redacted and explicitly marked.','Dirty/staged related-worktree files and both patches are saved without changing those worktrees or their indexes.']}
+for name,data in [('manifest.json',(json.dumps(manifest,indent=2)+'\n').encode()),('restore.py',restore.read_bytes())]:
+ oid=git('hash-object','-w','--stdin',data=data).decode().strip();updates[PREFIX+'/'+name]=oid
+readme=f'''# Complete external source and evidence backup\n\nThis is a point-in-time backup of the latest backend work, external proposals, scripts, diagnostics, generated model proposals and verification evidence, captured at {state['lastCaptureUtc']}. It is not implementation approval, migration adoption, a merge or a deployment. Original PASS/FAIL/pending qualifications stay inside each file.\n\nThe snapshot starts from backend commit `{state['baseCommit']}` and uses an isolated Git index/backup branch so the main chat can continue without checkout or staging changes. Related worktree committed fixes, pending files and staged/unstaged patches are included; the original worktrees are untouched.\n\n`manifest.json` inventories every captured file/version by original root/path, SHA256, mode and storage location. Byte-identical files already present in the base commit are referenced by exact Git blob/path. Newly needed bytes are saved once under `objects/`; code is text and binary fixtures use `.bin`. Every original path can be reconstructed using the manifest. Related commits beyond the base are also saved as verified Git bundles under the logical `git-state` root. After restoration into a clone containing the base, `git bundle verify /restored/git-state/ALIAS/committed-history.bundle` validates prerequisites; `git fetch /restored/git-state/ALIAS/committed-history.bundle HEAD` recovers the archived commit without checking it out. No external proposal is silently activated in app source.\n\nCaptured current files: **{counts['currentFiles']}**. Source bytes scanned: **{counts['sourceBytes']}**. New unique content blobs: **{len(state['objects'])}**, totaling **{sum(v['bytes'] for v in state['objects'].values())}** bytes. Recognized-secret sanitized files: **{counts['sanitizedFiles']}**. See the explicit exclusions for credentials, local Clerk/session state, installed dependencies/PG binaries, live PostgreSQL data and runtime locks/caches. Those are intentionally not published. Source modules named `secrets.ts` are included and scanned.\n\nTo restore source/evidence, clone this backup branch and run `python3 restore.py --repo /path/to/clone --output /new/empty/output` from this directory. The restore tool validates hashes, writes only into a new empty output directory, never overwrites original paths and represents symlinks as target-text files unless later handled manually. Redactions cannot restore secret values.\n\nThis is a snapshot, not continuous backup. The separately committed `verification.json` records the final rescan and Git object checks; files created after its timestamp belong to later work.\n'''
+updates[PREFIX+'/README.md']=git('hash-object','-w','--stdin',data=readme.encode()).decode().strip()
+index=b''.join(b'100644 '+oid.encode()+b'\t'+path.encode()+b'\0' for path,oid in sorted(updates.items()))
+if index:git('update-index','-z','--index-info',data=index,env=ENV)
+dump(HERE/'manifest.json',manifest);dump(STATE,state)
+print(json.dumps({'baseCommit':state['baseCommit'],'branch':state['branch'],'passes':state['passes'],'currentFiles':counts['currentFiles'],'scannedBytes':counts['sourceBytes'],'existingTrackedFiles':counts['existing-tracked-blob'],'newUniqueBlobs':len(state['objects']),'newUniqueBytes':sum(v['bytes'] for v in state['objects'].values()),'sanitizedFiles':counts['sanitizedFiles'],'exclusions':len(exclusions),'unstableReads':unstable,'vanishedDuringScan':vanished}))

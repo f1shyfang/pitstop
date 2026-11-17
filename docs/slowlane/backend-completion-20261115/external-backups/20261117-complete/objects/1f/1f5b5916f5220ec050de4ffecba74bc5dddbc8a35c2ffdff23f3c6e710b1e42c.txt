@@ -1,0 +1,6 @@
+{
+  "exit": 0,
+  "loadedSourceCount": 87,
+  "changed": [],
+  "scope": "Quote-preflight only; source factory setup uses controlled enrollment prerequisites; auth-dependent calls mint actual Actor via requireActor with controlled Clerk/real native DB."
+}

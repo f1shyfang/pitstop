@@ -1,0 +1,143 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.config.mjs:6:18 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    4 │   folder =
+    5 │     "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1";
+  > 6 │ const original = web + "/src/lib/db/schema-parity-routine-prerequisites.ts";
+      │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    7 │ export default {
+    8 │   root: web,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     4  4 │     folder =
+     5  5 │       "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1";
+     6    │ - const·original·=·web·+·"/src/lib/db/schema-parity-routine-prerequisites.ts";
+        6 │ + const·original·=·`${web}/src/lib/db/schema-parity-routine-prerequisites.ts`;
+     7  7 │   export default {
+     8  8 │     root: web,
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.config.mjs:11:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+     9 │   resolve: {
+    10 │     alias: {
+  > 11 │       "@": web + "/src",
+       │            ^^^^^^^^^^^^
+    12 │       "server-only": web + "/src/test/server-only.ts",
+    13 │     },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     9  9 │     resolve: {
+    10 10 │       alias: {
+    11    │ - ······"@":·web·+·"/src",
+       11 │ + ······"@":·`${web}/src`,
+    12 12 │         "server-only": web + "/src/test/server-only.ts",
+    13 13 │       },
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.config.mjs:12:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    10 │     alias: {
+    11 │       "@": web + "/src",
+  > 12 │       "server-only": web + "/src/test/server-only.ts",
+       │                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    13 │     },
+    14 │   },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    10 10 │       alias: {
+    11 11 │         "@": web + "/src",
+    12    │ - ······"server-only":·web·+·"/src/test/server-only.ts",
+       12 │ + ······"server-only":·`${web}/src/test/server-only.ts`,
+    13 13 │       },
+    14 14 │     },
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.config.mjs:25:18 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    23 │           : source;
+    24 │         if (resolved === original || resolved === original.slice(0, -3))
+  > 25 │           return folder + "/schema-parity-routine-prerequisites.ts";
+       │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    26 │       },
+    27 │     },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    23 23 │             : source;
+    24 24 │           if (resolved === original || resolved === original.slice(0, -3))
+    25    │ - ··········return·folder·+·"/schema-parity-routine-prerequisites.ts";
+       25 │ + ··········return·`${folder}/schema-parity-routine-prerequisites.ts`;
+    26 26 │         },
+    27 27 │       },
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.config.mjs:34:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    32 │     passWithNoTests: false,
+    33 │     include: [
+  > 34 │       folder + "/prerequisites.test.ts",
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    35 │       web + "/src/lib/db/schema-parity-routine-prerequisites.test.ts",
+    36 │     ],
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    32 32 │       passWithNoTests: false,
+    33 33 │       include: [
+    34    │ - ······folder·+·"/prerequisites.test.ts",
+       34 │ + ······`${folder}/prerequisites.test.ts`,
+    35 35 │         web + "/src/lib/db/schema-parity-routine-prerequisites.test.ts",
+    36 36 │       ],
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.config.mjs:35:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    33 │     include: [
+    34 │       folder + "/prerequisites.test.ts",
+  > 35 │       web + "/src/lib/db/schema-parity-routine-prerequisites.test.ts",
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    36 │     ],
+    37 │   },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    33 33 │       include: [
+    34 34 │         folder + "/prerequisites.test.ts",
+    35    │ - ······web·+·"/src/lib/db/schema-parity-routine-prerequisites.test.ts",
+       35 │ + ······`${web}/src/lib/db/schema-parity-routine-prerequisites.test.ts`,
+    36 36 │       ],
+    37 37 │     },
+  
+
+Skipped 6 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 3 files in 8ms. Fixed 1 file.
+Found 6 infos.

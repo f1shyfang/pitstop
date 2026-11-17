@@ -1,0 +1,25 @@
+{
+  "scope": "Mechanical generator/AST structural proof only; compiler/model-native parity still pending",
+  "baselineFile": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/schema.ts",
+  "baselineSha256": "81d7ff27871a2eed3fd02d9f7703fc41811ffb01f5eb5b971f8716ba3d64cd41",
+  "modelFiles": {
+    "schema.ts": "3dd00fb012f055355abd008fd8d091d9e75dfb55c9f65c2f717d64524256cb5e",
+    "instagram-schema.ts": "3caebec258d531326ef5a4df9b2ebc42b1645bcd2ec755f52e8cdb2bd03ca038"
+  },
+  "oldColumnInitializersPreserved": 343,
+  "newNullableLegacyColumns": 10,
+  "newTables": 8,
+  "newColumns": 186,
+  "unsupportedDeferrals": [
+    {
+      "name": "publishing_instagram_hashtag_windows_first_attempt_fk",
+      "canonicalDefinition": "FOREIGN KEY (bucket_id, first_attempt_id) REFERENCES publishing_instagram_hashtag_attempts(bucket_id, id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED",
+      "represented": "named FK/columns/actions; deferral flags unsupported by installed Drizzle API"
+    }
+  ],
+  "afterFormattingOldInitializersExact": 343,
+  "formattedModelFiles": {
+    "schema.ts": "e3a4e4fb2929f9ddc0abe113994c6e1e301356ef10ac68a78395b8fa3411c3ce",
+    "instagram-schema.ts": "5d3958f458ae0c6d9067c82e6d213932f8fc5b2f03058d578446d19ee12dbe9f"
+  }
+}

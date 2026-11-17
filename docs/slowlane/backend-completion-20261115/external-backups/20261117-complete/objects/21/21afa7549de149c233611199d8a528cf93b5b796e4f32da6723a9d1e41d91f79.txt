@@ -1,0 +1,22 @@
+# Performance consent
+
+The empty isolated baseline supports a real authenticated owner reading consent
+on `/analytics`, reloading it, observing a denied enable without Billing, and
+switching workspaces without retaining another workspace's message or state.
+
+Launch a new isolated app with the normal allowlist. Run
+`VERIFY_FOCUS=performance node scripts/authenticated.mjs <absolute-run-manifest>`
+from this skill directory, with the host's tools and Chromium paths configured as
+described in the skill. Workspace setup and real Clerk sign-in remain mandatory.
+The runner creates both workspaces through the UI; it never seeds consent.
+
+`performance-consent-without-billing` requires the real GET to return disabled
+generation zero, a real owner enable to return 503 with unchanged persisted state,
+and both switch/reload paths to clear the old error. It retains screenshots,
+ARIA snapshots, scoped read-only API records and exact-owned cleanup.
+
+This journey does not certify a successful enable or withdrawal of enabled
+consent. The native consent-recovery suite separately exercises generation,
+erasure, denied eligibility, membership and no-resurrection behavior with
+disclosed local fixtures. Other Analytics, provider sync and worker journeys
+remain unmapped and unverified here.

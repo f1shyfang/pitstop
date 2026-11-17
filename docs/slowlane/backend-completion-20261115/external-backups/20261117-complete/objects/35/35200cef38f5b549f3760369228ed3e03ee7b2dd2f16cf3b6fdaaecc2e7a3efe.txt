@@ -1,0 +1,81 @@
+src/modules/identity/infrastructure/pglite-migrations.test.ts format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+    102 102 │           };
+    103 103 │         if (key === "transaction")
+    104     │ - ········return·(callback:·(tx:·AppTx)·=>·Promise<unknown>,·...args:·unknown[])·=>
+        104 │ + ········return·(
+        105 │ + ··········callback:·(tx:·AppTx)·=>·Promise<unknown>,
+        106 │ + ··········...args:·unknown[]
+        107 │ + ········)·=>
+    105 108 │             Reflect.apply(value, target, [
+    106 109 │               (tx: object) => callback(applicationPort(tx) as unknown as AppTx),
+  
+
+src/modules/provisioning/client/existing-account-setup.test.tsx format ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Formatter would have printed the following content:
+  
+    185 185 │       fixture.setAuthoritative(fixture.renderState);
+    186 186 │       render(<ExistingAccountSetup notify={vi.fn()} />);
+    187     │ - ····await·screen.findByText("No·social·accounts·connected·to·this·workspace·yet.");
+        187 │ + ····await·screen.findByText(
+        188 │ + ······"No·social·accounts·connected·to·this·workspace·yet.",
+        189 │ + ····);
+    188 190 │       for (const button of screen.getAllByRole("button", { name: "Connect" })) {
+    189 191 │         expect((button as HTMLButtonElement).disabled).toBe(true);
+    ······· │ 
+    383 385 │         oldCandidates.resolve({
+    384 386 │           flowId: "flow-1",
+    385     │ - ··········revision:·"2",
+        387 │ + ········revision:·"2",
+    386 388 │           provider: "tiktok",
+    387 389 │           expiresAt: new Date(Date.now() + 300000).toISOString(),
+    ······· │ 
+    406 408 │         newCandidates.resolve({
+    407 409 │           flowId: "flow-1",
+    408     │ - ··········revision:·"2",
+        410 │ + ········revision:·"2",
+    409 411 │           provider: "tiktok",
+    410 412 │           expiresAt: new Date(Date.now() + 300000).toISOString(),
+    ······· │ 
+    565 567 │         ).toBe(true),
+    566 568 │       );
+    567     │ - ····const·disconnected·=·fixture.requests.find(({·path,·options·})·=>
+    568     │ - ······path.endsWith("/accounts/account-1/connection")·&&
+    569     │ - ······options?.method·===·"DELETE",
+        569 │ + ····const·disconnected·=·fixture.requests.find(
+        570 │ + ······({·path,·options·})·=>
+        571 │ + ········path.endsWith("/accounts/account-1/connection")·&&
+        572 │ + ········options?.method·===·"DELETE",
+    570 573 │       );
+    571 574 │       expect(JSON.parse(String(disconnected?.options?.body))).toEqual({
+    ······· │ 
+    646 649 │                     {
+    647 650 │                       id: "old-account",
+    648     │ - ··········revision:·"7",
+        651 │ + ····················revision:·"7",
+    649 652 │                       provider: "tiktok",
+    650 653 │                       displayName: "Old account data",
+    ······· │ 
+    666 669 │       await waitFor(() =>
+    667 670 │         expect(
+    668     │ - ········(screen.getByRole("button",·{·name:·"Add·account"·})·as·HTMLButtonElement)
+    669     │ - ··········.disabled,
+        671 │ + ········(
+        672 │ + ··········screen.getByRole("button",·{
+        673 │ + ············name:·"Add·account",
+        674 │ + ··········})·as·HTMLButtonElement
+        675 │ + ········).disabled,
+    670 676 │         ).toBe(false),
+    671 677 │       );
+  
+
+Checked 2 files in 13ms. No fixes applied.
+Found 2 errors.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while running checks.
+  
+

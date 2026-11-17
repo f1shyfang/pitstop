@@ -1,0 +1,6 @@
+[96msrc/modules/publishing/infrastructure/instagram-publication-authority.ts[0m:[93m168[0m:[93m64[0m - [91merror[0m[90m TS2737: [0mBigInt literals are not available when targeting lower than ES2020.
+
+[7m168[0m   const phaseId=randomUUID(),version=String(BigInt(op.version)+1n);
+[7m   [0m [91m                                                               ~~[0m
+
+Composite V3+Creative overlay TypeScript: 1 diagnostics; 58 external files; main unmodified.

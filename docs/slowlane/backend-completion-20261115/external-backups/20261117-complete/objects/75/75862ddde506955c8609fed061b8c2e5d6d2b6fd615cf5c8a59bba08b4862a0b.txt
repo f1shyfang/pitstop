@@ -1,0 +1,11 @@
+{
+  "status": "PREPARED_NOT_EXECUTED",
+  "scope": "test-only external N1; fresh actual canonical25 fixture +reviewed candidate; no main/production/SQL edits",
+  "tests": 5,
+  "inputs": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1-base.native.ts": "7993810ea508de197eedda90084c7d4a8989c0da480edf31a2f0adc158c9a482",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/controls.inject.txt": "1430fb3c1ad0815a2b0b49874e27c1575e61d65096e5b1f33476ad8297a528b3",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/negative-gates/n1/vitest.config.mjs": "4d3240764704d18ec3611e89c1918cde9699ba3671a733d87157a3b0aae45948"
+  },
+  "setupChanges": "Bytecopy currentreview fixture with only relative-import relocation; Vite injects5 distinct review negative callbacks and freshnamespace lifecycle. Original happy remains filtered."
+}

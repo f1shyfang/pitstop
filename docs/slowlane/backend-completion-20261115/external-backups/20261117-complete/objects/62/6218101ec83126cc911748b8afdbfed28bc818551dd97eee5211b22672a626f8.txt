@@ -1,0 +1,18 @@
+{
+  "scope": "Root independent SOURCE finding repair; actual-clock regression observed elsewhere, no isolated preflight-clock regression reproduction claimed",
+  "beforeSha256": "0eb5c775b5f447bc59142d3c7e99e7bd1dfc3797521eb804994524c26dc1e7f3",
+  "afterSha256": "09522c5543f097e15364c1bf45cf47d267d556b098f4a4a4cfa1f162c5e67305",
+  "changes": [
+    "fresh preflight created/observed timestamps nonfuture",
+    "latest known status selected before nonfuture FINISHED check",
+    "first initialize nonfuture for5minute window",
+    "first all-original phase nonfuture for24hour window",
+    "FIRST manual audit nonfuture for1hour window"
+  ],
+  "preserved": [
+    "lower freshness bounds",
+    "original counters and anchors",
+    "canonical25 legacy SQL"
+  ],
+  "nativeProof": "pending syntax capture; prior happy path remains predecessor proof"
+}

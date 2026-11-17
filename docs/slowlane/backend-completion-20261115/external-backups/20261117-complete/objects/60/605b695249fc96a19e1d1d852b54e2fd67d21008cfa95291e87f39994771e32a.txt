@@ -1,0 +1,6 @@
+import {readFileSync} from 'node:fs';
+const base='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+const cache='/home/micha/.cache/slowlane-review-20261116/root-metrics';
+const metadata=base+'/src/modules/advertising/infrastructure/metrics-metadata.postgres.integration.test.ts';
+const billing=base+'/src/modules/billing/infrastructure/pilot-enrollment-clock.postgres.integration.test.ts';
+export default {root:base,resolve:{alias:{'@':base+'/src','server-only':base+'/src/test/server-only.ts'}},plugins:[{name:'independent-Root-Metrics-controls',enforce:'pre',transform(code,id){const path=id.split('?')[0];if(path!==metadata&&path!==billing)return;const anchor=path===metadata?'  it("binds exact native owner/account/credential facts':'    it("commits genuine opening projections';const at=code.indexOf(anchor);if(at<0)throw new Error('frozen Root Metrics fixture anchor changed');const probe=readFileSync(cache+(path===metadata?'/metadata-adversarial.inject.txt':'/billing-backward.inject.txt'),'utf8');return code.slice(0,at)+probe+'\n'+code.slice(at);}}],test:{environment:'node',maxWorkers:1,include:['src/modules/advertising/infrastructure/metrics-metadata.postgres.integration.test.ts','src/modules/billing/infrastructure/pilot-enrollment-clock.postgres.integration.test.ts']}};

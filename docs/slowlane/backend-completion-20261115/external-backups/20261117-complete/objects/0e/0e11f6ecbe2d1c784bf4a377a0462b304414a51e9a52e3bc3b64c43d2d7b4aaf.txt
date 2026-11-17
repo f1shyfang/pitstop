@@ -1,0 +1,9 @@
+{
+  "scope": "Actual bootstrap migrationBody function evaluated without DB, not a native workflow result",
+  "workflowSha256": "1baef981e027ac5469de86d8e9f95dd285e09fac58e3c3a8ef5a66f96ffce606",
+  "functionSha256": "52e4255c15189f564adca6475e13dc0666a641ce48750dfeac5a27ebe663a5b6",
+  "reviewedSha256": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+  "leadingHeaderOnlyAccepted": true,
+  "changedCheckBoundRejected": true,
+  "appendedSqlRejected": true
+}

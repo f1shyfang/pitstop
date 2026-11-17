@@ -1,0 +1,80 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v2/prerequisites.postgres.integration.test.ts:85:26 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    83 │         // apart from their ONE schema header; no application receipt/lease/Actor rows.
+    84 │         for (const fn of functions) {
+  > 85 │           const prefix = fn.namespace + ".";
+       │                          ^^^^^^^^^^^^^^^^^^
+    86 │           assert.equal(fn.definition.split(prefix).length, 2);
+    87 │           await writer.unsafe(fn.definition.replace(prefix, `"${source}".`));
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     83  83 │           // apart from their ONE schema header; no application receipt/lease/Actor rows.
+     84  84 │           for (const fn of functions) {
+     85     │ - ··········const·prefix·=·fn.namespace·+·".";
+         85 │ + ··········const·prefix·=·`${fn.namespace}.`;
+     86  86 │             assert.equal(fn.definition.split(prefix).length, 2);
+     87  87 │             await writer.unsafe(fn.definition.replace(prefix, `"${source}".`));
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v2/prerequisites.postgres.integration.test.ts:125:13 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    123 │           writeFileSync(
+    124 │             process.env.PARITY_ROUTINE_SUCCESSOR_EVIDENCE,
+  > 125 │             JSON.stringify(
+        │             ^^^^^^^^^^^^^^^
+  > 126 │               {
+         ...
+  > 136 │               2,
+  > 137 │             ) + "\n",
+        │             ^^^^^^^^
+    138 │           );
+    139 │       } finally {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    123 123 │             writeFileSync(
+    124 124 │               process.env.PARITY_ROUTINE_SUCCESSOR_EVIDENCE,
+    125     │ - ············JSON.stringify(
+        125 │ + ············`${JSON.stringify(
+    126 126 │                 {
+    127 127 │                   scope:
+    ······· │ 
+    135 135 │                 null,
+    136 136 │                 2,
+    137     │ - ············)·+·"\n",
+        137 │ + ············)}\n`,
+    138 138 │             );
+    139 139 │         } finally {
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v2/prerequisites.test.ts:197:47 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    195 │     expect(helper).toBeDefined();
+    196 │     expect(() =>
+  > 197 │       validateParityRoutineInventory([...old, helper!], old),
+        │                                               ^^^^^^^
+    198 │     ).toThrow("unexpected or missing");
+    199 │   });
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+Skipped 2 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 4 files in 19ms. Fixed 3 files.
+Found 1 warning.
+Found 2 infos.

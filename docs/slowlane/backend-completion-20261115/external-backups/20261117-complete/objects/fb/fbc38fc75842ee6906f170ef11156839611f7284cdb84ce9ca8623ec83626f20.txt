@@ -1,0 +1,42 @@
+[96msrc/modules/billing/client/PilotUsage.tsx[0m:[93m78[0m:[93m24[0m - [91merror[0m[90m TS2339: [0mProperty 'summary' does not exist on type 'Query'.
+  Property 'summary' does not exist on type '{ scope: string; } & { status: "unavailable" | "loading"; }'.
+
+[7m78[0m   return <small>{query.summary.state === "active" ? "Free Pilot · active" : query.summary.state === "revoked" ? "Pilot access revoked" : "Not enrolled in Pilot"}</small>;
+[7m  [0m [91m                       ~~~~~~~[0m
+[96msrc/modules/billing/client/PilotUsage.tsx[0m:[93m78[0m:[93m83[0m - [91merror[0m[90m TS2339: [0mProperty 'summary' does not exist on type 'Query'.
+  Property 'summary' does not exist on type '{ scope: string; } & { status: "unavailable" | "loading"; }'.
+
+[7m78[0m   return <small>{query.summary.state === "active" ? "Free Pilot · active" : query.summary.state === "revoked" ? "Pilot access revoked" : "Not enrolled in Pilot"}</small>;
+[7m  [0m [91m                                                                                  ~~~~~~~[0m
+[96msrc/modules/billing/client/PilotUsage.tsx[0m:[93m109[0m:[93m15[0m - [91merror[0m[90m TS2339: [0mProperty 'summary' does not exist on type 'Query'.
+  Property 'summary' does not exist on type '{ scope: string; } & { status: "unavailable" | "loading"; }'.
+
+[7m109[0m       : query.summary.state === "unconfigured" ? <><p>This workspace is not enrolled in the free Pilot.</p><Link href="/brand">Review Pilot enrollment in Brand</Link></>
+[7m   [0m [91m              ~~~~~~~[0m
+[96msrc/modules/billing/client/PilotUsage.tsx[0m:[93m111[0m:[93m19[0m - [91merror[0m[90m TS2339: [0mProperty 'summary' does not exist on type 'Query'.
+  Property 'summary' does not exist on type '{ scope: string; } & { status: "unavailable" | "loading"; }'.
+
+[7m111[0m         <p>{query.summary.state === "revoked" ? "Pilot access was revoked. New actions are unavailable; recorded usage is shown below." : "This workspace’s free Pilot is active. Pending work holds allowance until its outcome is confirmed."}</p>
+[7m   [0m [91m                  ~~~~~~~[0m
+[96msrc/modules/billing/client/PilotUsage.tsx[0m:[93m113[0m:[93m45[0m - [91merror[0m[90m TS2339: [0mProperty 'summary' does not exist on type 'Query'.
+  Property 'summary' does not exist on type '{ scope: string; } & { status: "unavailable" | "loading"; }'.
+
+[7m113[0m           <table data-policy-version={query.summary.policyVersion} data-policy-hash={query.summary.policyHash}>
+[7m   [0m [91m                                            ~~~~~~~[0m
+[96msrc/modules/billing/client/PilotUsage.tsx[0m:[93m113[0m:[93m92[0m - [91merror[0m[90m TS2339: [0mProperty 'summary' does not exist on type 'Query'.
+  Property 'summary' does not exist on type '{ scope: string; } & { status: "unavailable" | "loading"; }'.
+
+[7m113[0m           <table data-policy-version={query.summary.policyVersion} data-policy-hash={query.summary.policyHash}>
+[7m   [0m [91m                                                                                           ~~~~~~~[0m
+[96msrc/modules/billing/client/PilotUsage.tsx[0m:[93m116[0m:[93m96[0m - [91merror[0m[90m TS2339: [0mProperty 'summary' does not exist on type 'Query'.
+  Property 'summary' does not exist on type '{ scope: string; } & { status: "unavailable" | "loading"; }'.
+
+[7m116[0m             <tbody>{features.map(([key, name]) => <UsageRow key={key} name={name} meter={query.summary.meters[key]} bytes={key === "storage.bytes"} active={query.summary.state === "active"} />)}</tbody>
+[7m   [0m [91m                                                                                               ~~~~~~~[0m
+[96msrc/modules/billing/client/PilotUsage.tsx[0m:[93m116[0m:[93m163[0m - [91merror[0m[90m TS2339: [0mProperty 'summary' does not exist on type 'Query'.
+  Property 'summary' does not exist on type '{ scope: string; } & { status: "unavailable" | "loading"; }'.
+
+[7m116[0m             <tbody>{features.map(([key, name]) => <UsageRow key={key} name={name} meter={query.summary.meters[key]} bytes={key === "storage.bytes"} active={query.summary.state === "active"} />)}</tbody>
+[7m   [0m [91m                                                                                                                                                                  ~~~~~~~[0m
+
+Composite V3+Creative overlay TypeScript: 8 diagnostics; 57 external files; main unmodified.

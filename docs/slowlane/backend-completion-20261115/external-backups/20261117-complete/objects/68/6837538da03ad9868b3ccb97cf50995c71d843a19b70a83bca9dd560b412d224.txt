@@ -1,0 +1,12 @@
+import json,re,subprocess,sys
+from pathlib import Path
+name,output=sys.argv[1:]
+assert re.fullmatch(r'test_[a-z0-9_]+',name)
+pg=Path('/usr/lib/postgresql/17/bin')
+subprocess.run([str(pg/'createdb'),'-h','127.0.0.1','-p','55493',name],check=True)
+url=f'postgresql://micha@127.0.0.1:55493/{name}'
+subprocess.run([str(pg/'psql'),url,'-v','ON_ERROR_STOP=1','-c','CREATE EXTENSION vector; CREATE EXTENSION pgcrypto;'],check=True)
+q="SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'address',host(inet_server_addr()),'port',inet_server_port(),'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))"
+i=json.loads(subprocess.check_output([str(pg/'psql'),url,'-Atc',q],text=True))
+Path(output).write_text(json.dumps({'version':1,'allocations':[i]},indent=2)+'\n')
+print(json.dumps(i))

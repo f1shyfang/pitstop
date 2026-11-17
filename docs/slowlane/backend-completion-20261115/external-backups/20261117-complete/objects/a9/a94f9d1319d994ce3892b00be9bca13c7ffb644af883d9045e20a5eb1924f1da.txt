@@ -1,0 +1,27 @@
+# X VOD extraction: model feedback findings
+
+Source: `X_posts_only.mp4`
+Review snapshot: 700 records, all still `needs_review`. These are automatic-output diagnostics, not human-labeled ground truth.
+
+## Data quality findings
+
+- Complete: 327 / 700 (46.7%); partial: 373 / 700 (53.3%).
+- Missing or blank body: 25 records. Preserve them for review; do not train on them as positive examples.
+- No visible platform ID: 700 / 700. This weakens exact identity deduplication.
+- Repeated exact body groups: 175 groups (260 extra occurrences); 117 repeated groups share author/handle/post type. Identical text may be legitimate repeated posts or duplicate extraction, so review with frame/time evidence before merging.
+- Nonempty pattern fields: hook 671/700, topic 667/700, niche 639/700, audience 657/700, tone 673/700, narrative 667/700, emotion 672/700, cta 253/700, format 267/700, persuasion 667/700.
+- `format` contains 230 distinct free-text values among populated records. CTA and format are absent on many records; absent CTA can be correct, while a non-normalized format makes retrieval inconsistent.
+- All records have frame evidence in the saved snapshot. A field-level reviewer should check whether evidence points to the exact visible text/metric, rather than merely to the post card.
+
+## Recommended model and pipeline changes
+
+1. **Gate classification by completeness.** Keep partial posts as extraction candidates, but defer creative-pattern classification until a reviewer completes or explicitly accepts the text. This avoids spending calls on truncated inputs and reduces speculative labels.
+2. **Improve temporal deduplication.** Cluster candidates by normalized body, author/handle, type, and nearby timeline/frame overlap. Send repeated-text clusters to review; never merge quote/repost records or cross-author matches automatically. Record source timestamp and frame box for each occurrence.
+3. **Normalize pattern taxonomy.** Use controlled labels or a small canonical vocabulary for `format`, `audience`, `niche`, `tone`, and `CTA`; allow null when unsupported and retain a short explanation. The current high-cardinality free text will fragment search and make model evaluation noisy.
+4. **Make completeness decisions explicit.** Ask the extractor to assign a reason code such as clipped-at-top, clipped-at-bottom, collapsed-text, unreadable, or nested-post ambiguity, and require evidence for that decision. Keep body text verbatim and separate commentary from quoted/reposted text.
+5. **Capture human corrections as training data.** For each reviewed candidate, store field name, original value, corrected value, reviewer, evidence frame/time, and reason. Build a balanced gold set across complete/partial posts, post types, and media before prompt tuning or fine-tuning.
+6. **Evaluate field by field.** Track exact body transcription, author/handle, metrics, post-type/quote separation, completeness, evidence grounding, and dedupe precision/recall separately. Review a small stratified sample first; do not treat model-generated labels as their own ground truth.
+
+## Cleanup performed
+
+Created a byte-for-byte pre-clean backup. The working JSONL preserves all 700 records and evidence. Cleanup only converts blank optional values to JSON `null`, trims whitespace on metadata/pattern labels, removes blank hashtag/link entries if present, and writes one compact UTF-8 JSON object per line. Post body text, evidence, model versions, and review states were preserved.

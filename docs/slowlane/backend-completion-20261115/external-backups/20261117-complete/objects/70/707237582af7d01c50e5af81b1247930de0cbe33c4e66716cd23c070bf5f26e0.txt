@@ -1,0 +1,29 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ src/modules/publishing/application/scheduling.test.ts (40 tests | 1 failed) 9096ms
+     × cancels through fresh workspace authorization when Creative storage is unavailable 315ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/application/scheduling.test.ts > Scheduling review and confirmation on real PostgreSQL semantics (PGlite) > cancels through fresh workspace authorization when Creative storage is unavailable
+TypeError: (intermediate value) is not iterable
+ ❯ inspectUnusedTikTokPostJob src/modules/publishing/infrastructure/pilot-publication-cancellation.ts:34:20
+     32|   // The registered V1 shape remains usable before the unregistered V2…
+     33|   // Inspect the existing protocol column before selecting any V2-only…
+     34|   const [cohort] = await tx.execute(
+       |                    ^
+     35|     sql`SELECT protocol FROM publishing_pilot_post_operations WHERE wo…
+     36|   );
+ ❯ inspectPlacementJobs src/modules/publishing/application/scheduling.ts:378:8
+ ❯ cancelSchedulingPlacement src/modules/publishing/application/scheduling.ts:1306:19
+ ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.11/node_modules/@electric-sql/pglite/src/base.ts:514:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 8 passed (9)
+      Tests  1 failed | 73 passed (74)
+   Start at  12:49:13
+   Duration  10.00s (transform 1.08s, setup 0ms, import 3.41s, tests 9.24s, environment 1ms)
+

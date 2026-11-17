@@ -1,0 +1,40 @@
+{
+  "at": "2026-11-16T05:17:56.345271+00:00",
+  "scope": "Independent exact7 +unchanged physical-clock1 +healthy edge3 under only external reader-target redirection; retainedauthor66 separate",
+  "manifestSha256": "3013637d0186e974ebe3cac4f82767eb00c1b39eada1664fdd51abc9aa23ab71",
+  "readerSha256": "e347b6e10df18b8ffe2f3644519e29efd87d95ae278dc1ea6159adf473ea4015",
+  "original7ProbeSha256": "8ade805a57d69c2a93523bb6bff4cec3e49a4e01f9bfbb30d18622e674f56c39",
+  "physicalClockProbeSha256": "29cef730b1453721eae6c02ba6397a4327d9bec6f1985e5303356ea73a076557",
+  "sourceCount": 39,
+  "sourceUnchanged": true,
+  "results": [
+    {
+      "label": "clock-fixed-independent11",
+      "exitCode": 0,
+      "logSha256": "e13813449e9d7a926839746338e1764f73e3ef870859efb8f841fd4ebc87067b",
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-phase1-independent/clock-fixed-target.config.mts",
+        "--reporter=verbose"
+      ]
+    },
+    {
+      "label": "clock-fixed-author66",
+      "exitCode": 0,
+      "logSha256": "4df5c868f63469ff691c5d60c425fccab395d3c4608079ed3f70525ca7617338",
+      "command": [
+        "node",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+        "run",
+        "--config",
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-phase1-fixed-clock/vitest.config.mts",
+        "--reporter=verbose"
+      ]
+    }
+  ],
+  "mainChanges": false,
+  "liveOrDb": false
+}

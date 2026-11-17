@@ -1,0 +1,26 @@
+{
+  "scope": "All original callbacks unchanged; only actual25+unregistered11SQL bootstrap",
+  "mode": "v2",
+  "originalFile": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts",
+  "originalSourceSha256": "94396aa62004bbe37ec06f47f327786315eed7a18e53e0b5f6e0956532a83009",
+  "transformedSourceSha256": "d58ea3f313b2e4b9c22cb7035e963c291dc41b92fcecb0e62287c4f9ec60bf75",
+  "callbacks": 16,
+  "bodySha256": [
+    "93e172c8085aafad7d170a138add2d8788cad116ea4ac9c5f50ead682d2bd2e7",
+    "09726cf9893a2b11c03eb6232ed4d95fef3ddacf597d4e782cee1ac4a9fca286",
+    "364bbdbf6fe863961bfaac4faa15749f14ebd04a172ff3d124724d4cdc0bd6f7",
+    "9edb0ec6ea4c3fc482836712acb81aac18da0673c3385d325c365ff4ea281bb0",
+    "e980d710d88edb20e60fe6fffdb4898dd352f5dca346ce01a99908d75464675c",
+    "58e33e5e084fdd24d554ae4631e744cb2bc70198f447ae89ef5a18a19e53daf0",
+    "da5f89c61f7af34309b9e81194637784f908bbd856556427c4d670f2e2f8888a",
+    "62a05fc2d1809c778a8ae3afb0e72a02c5e3613275ea033b14feceaefa548ad0",
+    "380db47791d5335a03a80326659094a5872cfe243eb9a3a1a9b4e2aadb0754a2",
+    "877afc565956c9a160a8093ef4270538c10cf1a606086193c532c828b3aaf645",
+    "41e48307664c7cae33aacdeb3d4c9e9473a558890650d0303f16a936b63bbbc7",
+    "34c08921e4d53fdf798e59617c4ef9837dc34eedd35825ff270741ac7c8a6e26",
+    "ee73d272dd881fb454653346001b6ca394f3a77b3da7a952034b0fcaf735362a",
+    "0acbe6cfa2a70fc55b81c9317e48608ef441b2314fccdcd183c0aa25782734fd",
+    "08f45502557ea8d1d0ac8bd61c62102b8940b967b31c07c6b726d09d15c28c45",
+    "b1156eafc85b0a0485fac38d0fbc3dbc12fd985de52f6458eeb910345ea4fd4d"
+  ]
+}

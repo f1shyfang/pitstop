@@ -1,0 +1,20 @@
+{
+  "scope": "EXTERNAL successor routine prerequisite draft; no main adoption, no app-authority or full232 acceptance claim",
+  "portable": {
+    "cases": 35,
+    "log": "portable-formatted.log"
+  },
+  "native": {
+    "cases": 2,
+    "run": "runs/20261116T153415008660Z",
+    "scope": "unchanged original native case plus synthetic six-custom-routine/pgcrypto dependency surfaces; OID-guarded cleanup"
+  },
+  "typecheck": "typecheck-with-tests-second.log",
+  "format": "biome-final.log",
+  "limitations": [
+    "Closed explicit transitive prerequisite map, not general PL/pgSQL dependency inference",
+    "Uses same allocation-verified server and exact extension/function metadata plus native SHA selftest; does not require local /proc or attest remote binaries",
+    "Native custom definitions are exact canonical capture projected only into owned namespaces; C function is never copied"
+  ],
+  "createdAt": "2026-11-16T15:37:56.340142+00:00"
+}

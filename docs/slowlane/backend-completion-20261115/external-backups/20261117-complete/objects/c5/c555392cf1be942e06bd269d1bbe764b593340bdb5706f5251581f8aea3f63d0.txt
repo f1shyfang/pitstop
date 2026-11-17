@@ -1,0 +1,6 @@
+{
+  "originalPeerSha256": "0cea61c040279f4edd97a85000ccb74b891bc37711319ba7388ea9b8bbd3aa4a",
+  "newCaseSha256": "1f64a65e3776f84e4237f2d8751c6338d3ead4d1a93eda5b1a27222274a4ffad",
+  "scope": "NEW independent predicate characterization, genuine original producer/OAuth/review/confirm/init/probe prefix. Real manual recheck/actualdue wait, actual readonly lease; mounted same-ID OAuth refresh after claim COMMIT ACK. Unpersisted observed-column composite argument only, no forged leases/caps/Actor/evidence. Not a default dispatch or full forgedphase exploit claim.",
+  "status": "PREPARED_NOT_EXECUTED"
+}

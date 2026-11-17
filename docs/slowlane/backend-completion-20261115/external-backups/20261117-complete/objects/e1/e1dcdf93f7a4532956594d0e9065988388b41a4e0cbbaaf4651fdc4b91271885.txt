@@ -1,0 +1,18 @@
+overlay/apps/web/src/modules/creative/infrastructure/instagram-copy.ts:466:57 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    464 │         const probe = {
+    465 │           async inspect(bytes: Uint8Array) {
+  > 466 │             const proof = readNormalizedInstagramOutput(normalized!);
+        │                                                         ^^^^^^^^^^^
+    467 │             if (
+    468 │               sha(bytes) !== proof.facts.outputSha256 ||
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+Checked 2 files in 17ms. Fixed 2 files.
+Found 1 warning.

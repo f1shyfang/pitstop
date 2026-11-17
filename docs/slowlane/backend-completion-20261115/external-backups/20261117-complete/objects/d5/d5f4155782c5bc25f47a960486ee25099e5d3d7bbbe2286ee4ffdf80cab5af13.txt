@@ -1,0 +1,27 @@
+{
+  "scope": "EXTERNAL_QUOTE_PREFLIGHT_ONLY",
+  "native": {
+    "exit": 0,
+    "loadedSourceCount": 87,
+    "changed": [],
+    "scope": "Quote-preflight only; source factory setup uses controlled enrollment prerequisites; auth-dependent calls mint actual Actor via requireActor with controlled Clerk/real native DB."
+  },
+  "passed": 2,
+  "failed": 0,
+  "skipped": 0,
+  "log": "native-first.log",
+  "canonicalPrefix": 25,
+  "manualSQL": false,
+  "cleanup": "research_foundation_8ce98d46396242ec8fff578af42aa68d absent",
+  "failedSetupPreserved": "runs/quote-preflight-setup-failed",
+  "typecheck": "typecheck-third.log: 0 diagnostics,78 files; production3 unchanged; before documented test-only identityServices.database bindings",
+  "sourceFreezeSha256": "03b914884a8c44933d361af3963db1fb38a6f06c78d201cf409adfc14d4889e3",
+  "limitations": [
+    "No default GenerationService/routes wire",
+    "No real provider capability-resolution proof in this controlled preflight",
+    "No persisted Creative quote/action reservation/output",
+    "Private factory implementation and versioned terminal evidence not implemented",
+    "Foundation SQL unexecuted; no model/registration",
+    "Controlled Clerk+native DB requireActor, not browser Clerk proof"
+  ]
+}

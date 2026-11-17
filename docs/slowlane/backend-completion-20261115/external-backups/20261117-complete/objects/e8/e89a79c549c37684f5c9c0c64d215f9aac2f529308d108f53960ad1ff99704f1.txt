@@ -1,0 +1,18 @@
+{
+  "scope": "Immutable predecessor of authorized content-only original tuple/manual/User-expiry SQL mirror. Root232 prototype and legacy35 precede this change.",
+  "members": {
+    "07-public-original-receipt.sql": "c7e2c71684644fdeb88d971ced5c83f071b38077795a2a312ead2d53b1c17a18",
+    "03-review-and-budget-guards.sql": "6feb18103e38c201c99c6fff07b2d2df6f92fbb2b170ce97ec291a12231288f5",
+    "09-registered25-dispatch.sql": "35ea53570336997bd8e288fddff4a4c454c6432211c87cf54173ee099695d0f5",
+    "typed-schema.ts.txt": "e3a4e4fb2929f9ddc0abe113994c6e1e301356ef10ac68a78395b8fa3411c3ce",
+    "typed-instagram-schema.ts.txt": "5d3958f458ae0c6d9067c82e6d213932f8fc5b2f03058d578446d19ee12dbe9f",
+    "05-legacy-outcome-hash.sql": "41ee6893ff6a2925c6437d05e674af97b878f6c936aa29b829ff649fa03c8b33",
+    "02-existing-columns.sql": "8f3f15ef614b63565c0fa8a85cbdd627fee2706cd3c674a4b0744bb1d6845528",
+    "04-review-receipt-and-snapshot-guards.sql": "3aeeb9ff73a291d53490c00f8a18c41ffd0006226eedfe33f05f08746c03e3ff",
+    "08-v3-protocol-guards.sql": "09522c5543f097e15364c1bf45cf47d267d556b098f4a4a4cfa1f162c5e67305",
+    "01-publishing-declarations.sql": "06d2f5222369079bdf730a6fb9736768bf43ea4c9158885f7853b0a63d1a2851",
+    "06-v3-shapes-and-digests.sql": "b71e2beb7335ab2a90056017b00408be62d893706e6fe107cd5d34eb0ffb3106",
+    "eleven-sql-freeze.json": "a0ace366bd8167b843a7ad42919fd71d514165052a16e0632c2f5eeb36649fa5",
+    "native-partial-red.json": "6571a2fdef105ca6a832c125ebcbfffac11fd8655b47b6901953310dc02d5b3f"
+  }
+}

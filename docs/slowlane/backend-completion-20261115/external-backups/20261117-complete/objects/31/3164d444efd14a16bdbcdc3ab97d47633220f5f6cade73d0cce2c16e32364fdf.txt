@@ -1,0 +1,10 @@
+[96msrc/modules/creative/infrastructure/instagram-provider-fetch-authorization.ts[0m:[93m20[0m:[93m8[0m - [91merror[0m[90m TS2307: [0mCannot find module '@/modules/publishing/infrastructure/instagram-publication-configuration' or its corresponding type declarations.
+
+[7m20[0m } from "@/modules/publishing/infrastructure/instagram-publication-configuration";
+[7m  [0m [91m       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/creative/infrastructure/instagram-provider-fetch-token.ts[0m:[93m18[0m:[93m8[0m - [91merror[0m[90m TS2307: [0mCannot find module '@/modules/publishing/infrastructure/instagram-publication-authority' or its corresponding type declarations.
+
+[7m18[0m } from "@/modules/publishing/infrastructure/instagram-publication-authority";
+[7m  [0m [91m       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+External Pilot Creative successor + frozen Creative V3: 2 diagnostics; 26 external files; main unmodified.

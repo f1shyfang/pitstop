@@ -1,0 +1,120 @@
+test-support/controlled-r2.ts:57:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    55 │         let statusCode = 200,
+    56 │           headers: Record<string, string> = {
+  > 57 │             "cf-ray": "controlled-" + ++serial,
+       │                       ^^^^^^^^^^^^^^^^^^^^^^^^
+    58 │           },
+    59 │           body: Uint8Array | string = "";
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     55  55 │           let statusCode = 200,
+     56  56 │             headers: Record<string, string> = {
+     57     │ - ············"cf-ray":·"controlled-"·+·++serial,
+         57 │ + ············"cf-ray":·`controlled-${++serial}`,
+     58  58 │             },
+     59  59 │             body: Uint8Array | string = "";
+  
+
+test-support/controlled-r2.ts:61:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    59 │           body: Uint8Array | string = "";
+    60 │         if (r.method === "POST" && r.query && "uploads" in r.query) {
+  > 61 │           const id = "controlled-multipart-" + serial;
+       │                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    62 │           const meta = Object.fromEntries(
+    63 │             Object.entries(r.headers)
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     59  59 │             body: Uint8Array | string = "";
+     60  60 │           if (r.method === "POST" && r.query && "uploads" in r.query) {
+     61     │ - ··········const·id·=·"controlled-multipart-"·+·serial;
+         61 │ + ··········const·id·=·`controlled-multipart-${serial}`;
+     62  62 │             const meta = Object.fromEntries(
+     63  63 │               Object.entries(r.headers)
+  
+
+test-support/controlled-r2.ts:86:19 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    84 │             bytes,
+    85 │             meta: u.meta,
+  > 86 │             etag: '"controlled-object-' + serial + '"',
+       │                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    87 │           });
+    88 │           uploads.delete(r.query.uploadId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     84  84 │               bytes,
+     85  85 │               meta: u.meta,
+     86     │ - ············etag:·'"controlled-object-'·+·serial·+·'"',
+         86 │ + ············etag:·`"controlled-object-${serial}"`,
+     87  87 │             });
+     88  88 │             uploads.delete(r.query.uploadId);
+  
+
+test-support/controlled-r2.ts:100:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+     98 │             headers.etag = object.etag;
+     99 │             for (const [k, v] of Object.entries(object.meta))
+  > 100 │               headers["x-amz-meta-" + k] = v;
+        │                       ^^^^^^^^^^^^^^^^^
+    101 │             if (r.method === "GET") {
+    102 │               const m = /^bytes=(\d+)-(\d+)$/.exec(r.headers.range ?? "");
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     98  98 │               headers.etag = object.etag;
+     99  99 │               for (const [k, v] of Object.entries(object.meta))
+    100     │ - ··············headers["x-amz-meta-"·+·k]·=·v;
+        100 │ + ··············headers[`x-amz-meta-${k}`]·=·v;
+    101 101 │               if (r.method === "GET") {
+    102 102 │                 const m = /^bytes=(\d+)-(\d+)$/.exec(r.headers.range ?? "");
+  
+
+test-support/controlled-r2.ts:112:32 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    110 │             }
+    111 │           }
+  > 112 │         } else throw new Error("uncontrolled_sdk_" + r.method);
+        │                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    113 │         return {
+    114 │           response: {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    110 110 │               }
+    111 111 │             }
+    112     │ - ········}·else·throw·new·Error("uncontrolled_sdk_"·+·r.method);
+        112 │ + ········}·else·throw·new·Error(`uncontrolled_sdk_${r.method}`);
+    113 113 │           return {
+    114 114 │             response: {
+  
+
+Skipped 5 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 21ms. Fixed 1 file.
+Found 5 infos.

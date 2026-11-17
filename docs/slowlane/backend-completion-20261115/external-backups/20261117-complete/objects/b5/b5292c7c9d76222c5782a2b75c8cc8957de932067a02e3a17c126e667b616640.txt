@@ -1,0 +1,191 @@
+CREATE TABLE "advertising_dispatch_reservations" (
+	"id" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"campaign_id" uuid NOT NULL,
+	"source_kind" varchar(16) NOT NULL,
+	"operation_id" uuid,
+	"step_ordinal" integer,
+	"stop_id" uuid,
+	"intent_generation" bigint NOT NULL,
+	"fence" bigint NOT NULL,
+	"request_hash" varchar(64) NOT NULL,
+	"worker_id" varchar(128) NOT NULL,
+	"token_hash" varchar(64) NOT NULL,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	CONSTRAINT "advertising_dispatch_reservations_pkey" PRIMARY KEY("id"),
+	CONSTRAINT "advertising_dispatch_reservations_operation_uq" UNIQUE("workspace_id","operation_id","step_ordinal","fence"),
+	CONSTRAINT "advertising_dispatch_reservations_scope_uq" UNIQUE("workspace_id","campaign_id","id"),
+	CONSTRAINT "advertising_dispatch_reservations_step_identity_uq" UNIQUE("workspace_id","operation_id","step_ordinal","id"),
+	CONSTRAINT "advertising_dispatch_reservations_stop_uq" UNIQUE("stop_id"),
+	CONSTRAINT "advertising_dispatch_reservations_hash_ck" CHECK (request_hash::text ~ '^[a-f0-9]{64}$'::text AND token_hash::text ~ '^[a-f0-9]{64}$'::text),
+	CONSTRAINT "advertising_dispatch_reservations_source_ck" CHECK (source_kind::text = 'operation'::text AND operation_id IS NOT NULL AND step_ordinal IS NOT NULL AND step_ordinal >= 0 AND stop_id IS NULL OR source_kind::text = 'pause'::text AND operation_id IS NULL AND step_ordinal IS NULL AND stop_id IS NOT NULL),
+	CONSTRAINT "advertising_dispatch_reservations_version_ck" CHECK (intent_generation >= 1 AND intent_generation <= '9000000000000000'::bigint AND fence > 0),
+	CONSTRAINT "advertising_dispatch_reservations_worker_ck" CHECK (length(worker_id::text) >= 1 AND length(worker_id::text) <= 128)
+);
+--> statement-breakpoint
+CREATE TABLE "advertising_dispatch_terminal_receipts" (
+	"id" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"campaign_id" uuid NOT NULL,
+	"reservation_id" uuid NOT NULL,
+	"outcome" varchar(32) NOT NULL,
+	"result_hash" varchar(64) NOT NULL,
+	"provider_id" varchar(255),
+	"parent_provider_id" varchar(255),
+	"provider_status" varchar(40),
+	"safe_error" varchar(300),
+	"audit_id" uuid NOT NULL,
+	"recorded_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	CONSTRAINT "advertising_dispatch_terminal_receipts_pkey" PRIMARY KEY("id"),
+	CONSTRAINT "advertising_dispatch_terminal_receipts_reservation_uq" UNIQUE("reservation_id"),
+	CONSTRAINT "advertising_dispatch_terminal_receipts_scope_uq" UNIQUE("workspace_id","campaign_id","id"),
+	CONSTRAINT "advertising_dispatch_terminal_receipts_hash_ck" CHECK (result_hash::text ~ '^[a-f0-9]{64}$'::text),
+	CONSTRAINT "advertising_dispatch_terminal_receipts_outcome_ck" CHECK (outcome::text = ANY (ARRAY['confirmed_response'::character varying, 'definitive_no_effect'::character varying, 'unknown'::character varying]::text[]))
+);
+--> statement-breakpoint
+CREATE TABLE "advertising_stop_intents" (
+	"id" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"campaign_id" uuid NOT NULL,
+	"actor_id" uuid NOT NULL,
+	"review_id" uuid NOT NULL,
+	"supersedes_id" uuid,
+	"expected_revision" bigint NOT NULL,
+	"expected_intent_generation" bigint NOT NULL,
+	"revision" bigint NOT NULL,
+	"intent_generation" bigint NOT NULL,
+	"connection_id" uuid NOT NULL,
+	"connection_revision" bigint NOT NULL,
+	"account_id" uuid NOT NULL,
+	"account_revision" bigint NOT NULL,
+	"remote_account_id" varchar(64) NOT NULL,
+	"remote_campaign_id" varchar(64) NOT NULL,
+	"state" varchar(40) DEFAULT 'requested' NOT NULL,
+	"fence" bigint DEFAULT 0 NOT NULL,
+	"lease_owner" varchar(128),
+	"lease_expires_at" timestamp with time zone,
+	"audit_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	CONSTRAINT "advertising_stop_intents_pkey" PRIMARY KEY("id"),
+	CONSTRAINT "advertising_stop_intents_generation_uq" UNIQUE("workspace_id","campaign_id","intent_generation"),
+	CONSTRAINT "advertising_stop_intents_review_uq" UNIQUE("review_id"),
+	CONSTRAINT "advertising_stop_intents_scope_uq" UNIQUE("workspace_id","campaign_id","id"),
+	CONSTRAINT "advertising_stop_intents_target_uq" UNIQUE("workspace_id","campaign_id","id","remote_account_id","remote_campaign_id"),
+	CONSTRAINT "advertising_stop_intents_lease_ck" CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL)),
+	CONSTRAINT "advertising_stop_intents_state_ck" CHECK (state::text = ANY (ARRAY['requested'::character varying, 'reserved'::character varying, 'reconciling'::character varying, 'configured_paused_observed'::character varying, 'manual_resolution_required'::character varying, 'superseded'::character varying]::text[])),
+	CONSTRAINT "advertising_stop_intents_target_ck" CHECK (remote_account_id::text ~ '^act_[1-9][0-9]{0,59}$'::text AND remote_campaign_id::text ~ '^[1-9][0-9]{0,63}$'::text),
+	CONSTRAINT "advertising_stop_intents_version_ck" CHECK (expected_revision >= 1 AND expected_revision <= '8999999999999999'::bigint AND revision = (expected_revision + 1) AND expected_intent_generation >= 1 AND expected_intent_generation <= '8999999999999999'::bigint AND intent_generation = (expected_intent_generation + 1) AND connection_revision > 0 AND account_revision > 0 AND fence >= 0)
+);
+--> statement-breakpoint
+CREATE TABLE "advertising_stop_observations" (
+	"id" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"campaign_id" uuid NOT NULL,
+	"stop_id" uuid NOT NULL,
+	"remote_account_id" varchar(64) NOT NULL,
+	"remote_campaign_id" varchar(64) NOT NULL,
+	"configured_status" varchar(24),
+	"provider_observed_at" timestamp with time zone,
+	"fence" bigint NOT NULL,
+	"read_started_at" timestamp with time zone NOT NULL,
+	"authoritative" boolean NOT NULL,
+	"dispatch_snapshot_hash" varchar(64) NOT NULL,
+	"audit_id" uuid NOT NULL,
+	"original_dispatches_quiescent" boolean NOT NULL,
+	"quiescence_checked_at" timestamp with time zone,
+	"observed_at" timestamp with time zone NOT NULL,
+	"recorded_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	CONSTRAINT "advertising_stop_observations_pkey" PRIMARY KEY("id"),
+	CONSTRAINT "advertising_stop_observations_fence_ck" CHECK (fence > 0 AND fence <= '9000000000000000'::bigint AND observed_at >= read_started_at AND (authoritative OR NOT original_dispatches_quiescent)),
+	CONSTRAINT "advertising_stop_observations_quiescence_ck" CHECK (original_dispatches_quiescent AND quiescence_checked_at IS NOT NULL AND observed_at > quiescence_checked_at OR NOT original_dispatches_quiescent AND quiescence_checked_at IS NULL),
+	CONSTRAINT "advertising_stop_observations_snapshot_ck" CHECK (dispatch_snapshot_hash::text ~ '^[a-f0-9]{64}$'::text),
+	CONSTRAINT "advertising_stop_observations_status_ck" CHECK (configured_status IS NULL AND provider_observed_at IS NULL OR (configured_status::text = ANY (ARRAY['PAUSED'::character varying, 'ACTIVE'::character varying]::text[])) AND provider_observed_at IS NOT NULL)
+);
+--> statement-breakpoint
+CREATE TABLE "advertising_stop_requests" (
+	"id" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"campaign_id" uuid NOT NULL,
+	"actor_id" uuid NOT NULL,
+	"request_key" varchar(128) NOT NULL,
+	"request_hash" varchar(64) NOT NULL,
+	"stop_id" uuid NOT NULL,
+	"audit_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
+	CONSTRAINT "advertising_stop_requests_pkey" PRIMARY KEY("id"),
+	CONSTRAINT "advertising_stop_requests_key_uq" UNIQUE("workspace_id","actor_id","request_key"),
+	CONSTRAINT "advertising_stop_requests_hash_ck" CHECK (request_hash::text ~ '^[a-f0-9]{64}$'::text),
+	CONSTRAINT "advertising_stop_requests_key_ck" CHECK (length(request_key::text) >= 16 AND length(request_key::text) <= 128 AND request_key::text !~ '[^!-~]'::text)
+);
+--> statement-breakpoint
+CREATE TABLE "advertising_stop_reviews" (
+	"id" uuid DEFAULT gen_random_uuid() NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"campaign_id" uuid NOT NULL,
+	"actor_id" uuid NOT NULL,
+	"campaign_revision" bigint NOT NULL,
+	"intent_generation" bigint NOT NULL,
+	"connection_id" uuid NOT NULL,
+	"connection_revision" bigint NOT NULL,
+	"account_id" uuid NOT NULL,
+	"account_revision" bigint NOT NULL,
+	"remote_account_id" varchar(64) NOT NULL,
+	"remote_campaign_id" varchar(64) NOT NULL,
+	"review_hash" varchar(64) NOT NULL,
+	"configured_status" varchar(24) NOT NULL,
+	"dispatch_snapshot_hash" varchar(64) NOT NULL,
+	"originals_quiescent_at_review" boolean NOT NULL,
+	"read_boundary_at" timestamp with time zone NOT NULL,
+	"observed_at" timestamp with time zone NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL,
+	"consumed_stop_id" uuid,
+	"consumed_at" timestamp with time zone,
+	"audit_id" uuid NOT NULL,
+	"created_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "advertising_stop_reviews_pkey" PRIMARY KEY("id"),
+	CONSTRAINT "advertising_stop_reviews_scope_uq" UNIQUE("workspace_id","campaign_id","id"),
+	CONSTRAINT "advertising_stop_reviews_configured_status_check" CHECK (configured_status::text = ANY (ARRAY['PAUSED'::character varying, 'ACTIVE'::character varying]::text[])),
+	CONSTRAINT "advertising_stop_reviews_consumed_ck" CHECK ((consumed_stop_id IS NULL) = (consumed_at IS NULL)),
+	CONSTRAINT "advertising_stop_reviews_dispatch_snapshot_hash_check" CHECK (dispatch_snapshot_hash::text ~ '^[a-f0-9]{64}$'::text),
+	CONSTRAINT "advertising_stop_reviews_freshness_ck" CHECK (observed_at <= created_at AND observed_at >= (created_at - '00:01:00'::interval) AND expires_at = (created_at + '00:10:00'::interval)),
+	CONSTRAINT "advertising_stop_reviews_hash_ck" CHECK (review_hash::text ~ '^[a-f0-9]{64}$'::text),
+	CONSTRAINT "advertising_stop_reviews_target_ck" CHECK (remote_account_id::text ~ '^act_[1-9][0-9]{0,59}$'::text AND remote_campaign_id::text ~ '^[1-9][0-9]{0,63}$'::text),
+	CONSTRAINT "advertising_stop_reviews_version_ck" CHECK (campaign_revision >= 1 AND campaign_revision <= '9000000000000000'::bigint AND intent_generation >= 1 AND intent_generation <= '9000000000000000'::bigint AND connection_revision > 0 AND account_revision > 0)
+);
+--> statement-breakpoint
+ALTER TABLE "advertising_campaigns" DROP CONSTRAINT "advertising_campaigns_intent_generation_ck";--> statement-breakpoint
+ALTER TABLE "advertising_campaigns" DROP CONSTRAINT "advertising_campaigns_cancellation_ck";--> statement-breakpoint
+ALTER TABLE "advertising_campaigns" ADD COLUMN "stop_state" varchar(40) DEFAULT 'none' NOT NULL;--> statement-breakpoint
+ALTER TABLE "advertising_campaigns" ADD COLUMN "current_stop_id" uuid;--> statement-breakpoint
+ALTER TABLE "advertising_operation_steps" ADD COLUMN "dispatch_reservation_id" uuid;--> statement-breakpoint
+ALTER TABLE "advertising_dispatch_reservations" ADD CONSTRAINT "advertising_dispatch_reservations_campaign_fk" FOREIGN KEY ("workspace_id","campaign_id") REFERENCES "public"."advertising_campaigns"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_dispatch_reservations" ADD CONSTRAINT "advertising_dispatch_reservations_operation_fk" FOREIGN KEY ("workspace_id","campaign_id","operation_id") REFERENCES "public"."advertising_operations"("workspace_id","campaign_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_dispatch_reservations" ADD CONSTRAINT "advertising_dispatch_reservations_step_fk" FOREIGN KEY ("workspace_id","operation_id","step_ordinal") REFERENCES "public"."advertising_operation_steps"("workspace_id","operation_id","ordinal") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_dispatch_reservations" ADD CONSTRAINT "advertising_dispatch_reservations_stop_fk" FOREIGN KEY ("workspace_id","campaign_id","stop_id") REFERENCES "public"."advertising_stop_intents"("workspace_id","campaign_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_dispatch_terminal_receipts" ADD CONSTRAINT "advertising_dispatch_terminal_receipts_audit_id_fkey" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_dispatch_terminal_receipts" ADD CONSTRAINT "advertising_dispatch_terminal_receipts_reservation_fk" FOREIGN KEY ("workspace_id","campaign_id","reservation_id") REFERENCES "public"."advertising_dispatch_reservations"("workspace_id","campaign_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_intents" ADD CONSTRAINT "advertising_stop_intents_account_fk" FOREIGN KEY ("workspace_id","account_id") REFERENCES "public"."advertising_accounts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_intents" ADD CONSTRAINT "advertising_stop_intents_actor_id_fkey" FOREIGN KEY ("actor_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_intents" ADD CONSTRAINT "advertising_stop_intents_audit_id_fkey" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_intents" ADD CONSTRAINT "advertising_stop_intents_campaign_fk" FOREIGN KEY ("workspace_id","campaign_id") REFERENCES "public"."advertising_campaigns"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_intents" ADD CONSTRAINT "advertising_stop_intents_connection_fk" FOREIGN KEY ("workspace_id","connection_id") REFERENCES "public"."advertising_connections"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_intents" ADD CONSTRAINT "advertising_stop_intents_review_fk" FOREIGN KEY ("workspace_id","campaign_id","review_id") REFERENCES "public"."advertising_stop_reviews"("workspace_id","campaign_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_intents" ADD CONSTRAINT "advertising_stop_intents_supersedes_fk" FOREIGN KEY ("workspace_id","campaign_id","supersedes_id") REFERENCES "public"."advertising_stop_intents"("workspace_id","campaign_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_observations" ADD CONSTRAINT "advertising_stop_observations_audit_id_fkey" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_observations" ADD CONSTRAINT "advertising_stop_observations_stop_fk" FOREIGN KEY ("workspace_id","campaign_id","stop_id","remote_account_id","remote_campaign_id") REFERENCES "public"."advertising_stop_intents"("workspace_id","campaign_id","id","remote_account_id","remote_campaign_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_requests" ADD CONSTRAINT "advertising_stop_requests_actor_id_fkey" FOREIGN KEY ("actor_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_requests" ADD CONSTRAINT "advertising_stop_requests_audit_id_fkey" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_requests" ADD CONSTRAINT "advertising_stop_requests_intent_fk" FOREIGN KEY ("workspace_id","campaign_id","stop_id") REFERENCES "public"."advertising_stop_intents"("workspace_id","campaign_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_reviews" ADD CONSTRAINT "advertising_stop_reviews_account_fk" FOREIGN KEY ("workspace_id","account_id") REFERENCES "public"."advertising_accounts"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_reviews" ADD CONSTRAINT "advertising_stop_reviews_actor_id_fkey" FOREIGN KEY ("actor_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_reviews" ADD CONSTRAINT "advertising_stop_reviews_audit_id_fkey" FOREIGN KEY ("audit_id") REFERENCES "public"."identity_audit_events"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_reviews" ADD CONSTRAINT "advertising_stop_reviews_campaign_fk" FOREIGN KEY ("workspace_id","campaign_id") REFERENCES "public"."advertising_campaigns"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_reviews" ADD CONSTRAINT "advertising_stop_reviews_connection_fk" FOREIGN KEY ("workspace_id","connection_id") REFERENCES "public"."advertising_connections"("workspace_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_stop_reviews" ADD CONSTRAINT "advertising_stop_reviews_consumed_fk" FOREIGN KEY ("workspace_id","campaign_id","consumed_stop_id") REFERENCES "public"."advertising_stop_intents"("workspace_id","campaign_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "advertising_stop_intents_unresolved_uq" ON "advertising_stop_intents" USING btree (workspace_id,campaign_id) WHERE state::text = ANY (ARRAY['requested'::character varying, 'reserved'::character varying, 'reconciling'::character varying, 'manual_resolution_required'::character varying]::text[]);--> statement-breakpoint
+ALTER TABLE "advertising_campaigns" ADD CONSTRAINT "advertising_campaigns_current_stop_fk" FOREIGN KEY ("workspace_id","id","current_stop_id") REFERENCES "public"."advertising_stop_intents"("workspace_id","campaign_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_operation_steps" ADD CONSTRAINT "advertising_operation_steps_dispatch_fk" FOREIGN KEY ("workspace_id","operation_id","ordinal","dispatch_reservation_id") REFERENCES "public"."advertising_dispatch_reservations"("workspace_id","operation_id","step_ordinal","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "advertising_campaigns" ADD CONSTRAINT "advertising_campaigns_stop_state_ck" CHECK (stop_state::text = 'none'::text AND current_stop_id IS NULL OR (stop_state::text = ANY (ARRAY['requested'::character varying, 'reserved'::character varying, 'reconciling'::character varying, 'configured_paused_observed'::character varying, 'manual_resolution_required'::character varying]::text[])) AND current_stop_id IS NOT NULL);--> statement-breakpoint
+ALTER TABLE "advertising_campaigns" ADD CONSTRAINT "advertising_campaigns_intent_generation_ck" CHECK (intent_generation >= 1 AND intent_generation <= '9000000000000000'::bigint);--> statement-breakpoint
+ALTER TABLE "advertising_campaigns" ADD CONSTRAINT "advertising_campaigns_cancellation_ck" CHECK (cancellation_state::text = 'none'::text AND cancelled_at IS NULL AND NOT remote_stop_required OR cancellation_state::text = 'local_cancelled'::text AND cancelled_at IS NOT NULL);

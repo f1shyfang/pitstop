@@ -1,0 +1,31 @@
+{
+  "scope": "Native manual-content predicate RED observed inside genuine live manually rechecked phase. Test later failed its inaccurate same-vault OAuth refresh assumption; NOT a full passing fixture and NOT a default dispatch bypass.",
+  "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/content-mirror-characterization/runs/20261116T154317038991Z",
+  "inputChanges": [],
+  "observed": {
+    "beforeRefresh": {
+      "status": "leased",
+      "reason": "read_only_recheck",
+      "live": true,
+      "observed_account_revision": "1",
+      "observed_credential_revision": "1",
+      "read_allowed": true,
+      "content_allowed": true
+    },
+    "afterRefresh": {
+      "actual_account_revision": "2",
+      "actual_credential_revision": "1",
+      "same_credential_id": false,
+      "status": "leased",
+      "reason": "read_only_recheck",
+      "live": true,
+      "original_read_allowed": false,
+      "original_content_allowed": false,
+      "substituted_read_allowed": false,
+      "substituted_content_allowed": false
+    },
+    "scope": "Actual mounted original-member manual recheck minted this live readonly phase. Actual mounted OAuth refreshed same account/vault. Only composite function argument observed tuple changes; no phase/lease/Actor/evidence row fabricated or persisted."
+  },
+  "actualInvariantViolation": "beforeRefresh.reason=read_only_recheck AND beforeRefresh.content_allowed=true",
+  "qualification": "Mounted OAuth kept account ID and replaced credential ID; no legitimate in-place replacement proof, no substituted-content bypass claim."
+}

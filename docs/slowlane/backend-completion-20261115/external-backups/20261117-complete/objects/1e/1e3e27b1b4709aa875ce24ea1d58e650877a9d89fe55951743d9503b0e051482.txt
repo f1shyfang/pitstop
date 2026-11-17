@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/final-full-read-01/manifest.json",
+      "sha256": "354a99f6db4d653c2430603a8c4dcbbe11eadfcbb56fb1e126ae439acc83b63b"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/worker-dispatch-owned-01/manifest.json",
+      "sha256": "76d94519499eb87357c7c162e58bce54feae58289f98d3c93f90ccccc37026b2"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/checkpoints/terminal-fairness-01/manifest.json",
+      "sha256": "04bc11d63d26222766c1fa799581746dcf418f5131ddb672a873e717b7aa48f4"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-implementation/copy-ui-repair-freeze-v3.json",
+      "sha256": "12ac4bcf274ab2ddda7cccfdeebb23fbbcf6730bf7664909c0df1385587a8fba"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/manifest.json",
+      "sha256": "53ef33ff52f2fdbde634c5e50f59678c1f4bab353a5d9cec744a990ba256bc07"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/admission-limits-current-eight-table-20261117T012236113430Z/result.json",
+      "sha256": "843b9007b7d1450a65a5c08e1ec19b18bc74695daac34ef4c2121c381f5df0b3"
+    }
+  ],
+  "qualifiedNative": "35legacy unique callback scopes, not single fullbatch pass. Finalfull/read and terminal independent receipts distinct. Main canonical0033 underway root-owned."
+}

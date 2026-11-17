@@ -1,0 +1,37 @@
+{
+  "qualification": "Bootstrap-only after sealed final native1263pins; no production/main/SQL changes. External prototypes stay actual25+candidate after future canonical26 registration. Tracked tests will need actual registered26 without candidate reapply.",
+  "files": [
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts",
+      "beforeSha256": "0cea61c040279f4edd97a85000ccb74b891bc37711319ba7388ea9b8bbd3aa4a",
+      "afterSha256": "d74c1580b140f7580cd390ebf6e356a58c953a5d28a3f1744f25f667cdc57bd6",
+      "itTailBeforeSha256": "1e2815d2c72efdf282a19744c0afabc84c8e472fde5456d82b1b19e03e049abc",
+      "itTailAfterSha256": "1e2815d2c72efdf282a19744c0afabc84c8e472fde5456d82b1b19e03e049abc",
+      "change": "ONLY explicit prefix25 in beforeAll; all it callback/assertion text byte-identical"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/full-original-current.native.test.ts",
+      "beforeSha256": "44d41f23980b188df6e583e65a6fa9486c7835128504d5f0bdfb07f0749757aa",
+      "afterSha256": "36a377d672c1e73d486fd3845639bed1809673a17480c3e925b563bdf3a8714d",
+      "itTailBeforeSha256": "a84f03ec732958a58903a5a95a886439d550aa9ac77af1dbf8422432e5050ce5",
+      "itTailAfterSha256": "a84f03ec732958a58903a5a95a886439d550aa9ac77af1dbf8422432e5050ce5",
+      "change": "ONLY explicit prefix25 in beforeAll; all it callback/assertion text byte-identical"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/terminal-fairness.native.test.ts",
+      "beforeSha256": "3426d466cbace15796f72baec009e33d36e7ab5dc11bb649842c54d2da4f4c3c",
+      "afterSha256": "90c0ecf59b0c82b1c30201133f4add26f2199aa868121985c3452c3fb78cd74b",
+      "itTailBeforeSha256": "1ff5a9e167f782e9279efa67f8bc970192fbccf31a361e9c7a8baa38785ce987",
+      "itTailAfterSha256": "1ff5a9e167f782e9279efa67f8bc970192fbccf31a361e9c7a8baa38785ce987",
+      "change": "ONLY explicit prefix25 in beforeAll; all it callback/assertion text byte-identical"
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/worker-ack-config.native.test.ts",
+      "beforeSha256": "dc67b8fb1da1db083532cf7a64e441ff0d42909761cae423ea635ad6e3466bdb",
+      "afterSha256": "98a61bc675a7f165936a7c03da0bb0d4af7753a7bb2744768a79deaaddba7588",
+      "itTailBeforeSha256": "b0819f5b2326bf3767485e7ccc3d6a4ef67237a66ac45e7bc8f8a08ba697af0d",
+      "itTailAfterSha256": "b0819f5b2326bf3767485e7ccc3d6a4ef67237a66ac45e7bc8f8a08ba697af0d",
+      "change": "ONLY explicit prefix25 in beforeAll; all it callback/assertion text byte-identical"
+    }
+  ]
+}

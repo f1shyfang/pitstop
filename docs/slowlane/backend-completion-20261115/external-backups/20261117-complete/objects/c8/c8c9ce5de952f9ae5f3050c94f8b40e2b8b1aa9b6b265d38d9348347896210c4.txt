@@ -1,0 +1,1 @@
+src/modules/identity/infrastructure/pglite-migrations.test.ts(101,18): error TS18046: 'result' is of type 'unknown'.

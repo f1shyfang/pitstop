@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "allocations": [
+    {
+      "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+      "version": "170012",
+      "database": "test_backend_metrics23_20261116",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55493,
+      "oid": "101736"
+    },
+    {
+      "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+      "version": "170012",
+      "database": "test_backend_model_20261116",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55493,
+      "oid": "102102"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+stderr | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32) > cancels after acknowledged creator-only reads without any content create
+controlled_native_transaction_failure {
+  message: 'Publishing has execution evidence and its delivery state is ambiguous.',
+  code: 'CONFLICT'
+}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32)
+{"namespace":"research_foundation_aa52f0bf2a824cfd81e65362d24a4c4d","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_recovered22_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":16389}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32)
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32)
+PASS 1 actual 22-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32)
+CLEANUP research_foundation_aa52f0bf2a824cfd81e65362d24a4c4d absent
+
+ ❯ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts (5 tests | 2 failed) 18429ms
+     × cancels after acknowledged creator-only reads without any content create 3323ms
+     × releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter 2994ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32) > cancels after acknowledged creator-only reads without any content create
+AssertionError: expected 409 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 409
+
+ ❯ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts:484:63
+    483|       return POST(
+    484|         request(
+    485|           `/api/publishing/workspaces/${f.workspaceId}/placements/canc…
+       |                                              ^
+    486|           { requestKey: randomUUID(), placementId, expectedRevision: 1…
+    487|         ),
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32) > releases the creator-only original when rescheduling then confirms a fresh review under the same finite meter
+Error: actual_tiktok_route_400:{"error":{"code":"VALIDATION_ERROR","message":"Check the highlighted fields.","requestId":"023860a3-96f7-4ce7-86fc-18b4b84e7afd","fields":{"body":"Unrecognized key: \"tiktokDirectConsent\""}}}
+ ❯ data src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts:52:11
+     50|   const value = await response.json();
+     51|   if (!response.ok)
+     52|     throw new Error(
+       |           ^
+     53|       `actual_tiktok_route_${response.status}:${JSON.stringify(value)}…
+     54|     );
+ ❯ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts:499:20
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 4 passed (6)
+   Start at  12:45:18
+   Duration  21.40s (transform 1.20s, setup 0ms, import 1.85s, tests 19.35s, environment 0ms)
+

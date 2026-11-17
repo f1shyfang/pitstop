@@ -1,0 +1,13 @@
+✔ delegates unrelated real authentication traffic without a provider fixture response (0.612863ms)
+✔ only exchanges the exact controlled code at the owned callback (19.040494ms)
+✔ retains controlled User and Page separation and the exact Page/professional pair (1.164758ms)
+✔ declares remote quota separately and never supplies a public post fact (0.679924ms)
+✔ requires a selected existing caption tag and rejects any mutation/publication path (0.37535ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 68.0376

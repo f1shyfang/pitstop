@@ -1,0 +1,179 @@
+import {sql} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/drizzle-orm';
+import {serviceCapabilityForCli,requireServiceWorkspaceInTransaction} from '@/lib/jobs/service';
+import {POST as recheckRoute} from '@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route';
+import {POST as startRoute} from '@/app/api/publishing/workspaces/[workspaceId]/connections/[provider]/route';
+import {GET as callbackRoute} from '@/app/api/publishing/connections/instagram/callback/route';
+import {GET as candidatesRoute} from '@/app/api/publishing/oauth/[workspaceId]/[flowId]/route';
+import {POST as selectRoute} from '@/app/api/publishing/oauth/[workspaceId]/[flowId]/select/route';
+import {createApprovedInstagramCampaign} from './test-support/create-approved-instagram-campaign';
+import {connectOwnedInstagram,controlledInstagramGraph} from './test-support/connect-owned-instagram';
+import {listPlanningOrganicAccountsInTransaction} from '@/modules/publishing/composition';
+import {GET as providerMediaRoute} from '@/app/api/creative/provider-media/route';
+import {POST as confirmRoute} from '@/app/api/publishing/workspaces/[workspaceId]/placements/confirm/route';
+import {POST as workerRoute} from '@/app/api/internal/jobs/publishing/run/route';
+import {POST as reviewRoute} from '@/app/api/publishing/workspaces/[workspaceId]/placements/review/route';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {mkdir,readFile} from 'node:fs/promises';
+import {promisify} from 'node:util';
+import {beforeAll,afterAll,describe,it,expect,vi} from 'vitest';
+import type {AppDb,AppTx} from '@/lib/db';
+import type {PublishingOwnerContext} from '@/modules/publishing/application/ports';
+const bound=vi.hoisted(()=>{const s={db:null as AppDb|null,clerkId:'',sessionId:'genuine-derived-native-session',sdkRequestHandler:undefined as unknown,transport:null as typeof fetch|null};vi.stubGlobal('fetch',(...args:Parameters<typeof fetch>)=>{if(!s.transport)throw new Error('external_http_denied_before_controlled_transport');return s.transport(...args);});return s;});
+vi.mock('@/lib/db',async original=>({...await original<object>(),getDb(){if(!bound.db)throw new Error('owned_db_missing');return bound.db;}}));
+vi.mock('@aws-sdk/client-s3',async original=>{const actual=await original<typeof import('@aws-sdk/client-s3')>();return {...actual,S3Client:class extends actual.S3Client{constructor(config:ConstructorParameters<typeof actual.S3Client>[0]){super({...config,requestHandler:config?.requestHandler??bound.sdkRequestHandler??{handle:async()=>{throw new Error('real_storage_network_denied');}}});}}};});
+vi.mock('@/lib/api/route',async original=>{const actual=await original<typeof import('@/lib/api/route')>();return {...actual,identityRoute:(run:(request:Request)=>Promise<unknown>)=>actual.identityRoute(async request=>{try{return await run(request)}catch(error){console.error('CONTROLLED_ROUTE_DIAGNOSTIC',error instanceof Error?error.stack:error);let nested:unknown=error;for(let depth=0;depth<6&&nested&&typeof nested==='object';depth++){if('code' in nested)console.error('CONTROLLED_NATIVE_CAUSE',{code:nested.code,message:'message' in nested?String(nested.message).slice(0,250):null,constraint:'constraint_name' in nested?nested.constraint_name:null});nested='cause' in nested?nested.cause:null;}throw error;}})};});
+vi.mock('@clerk/nextjs/server',()=>({auth:async()=>({userId:bound.clerkId,sessionId:bound.sessionId})}));
+import {requireActor} from '@/lib/auth/actor';
+import {openResearchFixture,type ResearchFixture} from '@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture';
+import {createCreativeService,hashCreativeInput} from '@/modules/creative/application/creative-service';
+import {createPostgresCreativeRepository} from '@/modules/creative/infrastructure/postgres-creative-repository';
+import {createAnnotationService} from '@/modules/creative/application/annotations';
+import {postgresAnnotationRepository} from '@/modules/creative/infrastructure/postgres-annotation-repository';
+import {createInstagramCopyBudget} from '@/modules/creative/infrastructure/instagram-copy-budget';
+import {createInstagramCopyIdentity} from '@/modules/creative/infrastructure/instagram-copy-identity';
+import {createInstagramCopyHandler} from '@/modules/creative/infrastructure/instagram-copy';
+import {createInstagramCopyApprovalHandlers} from '@/modules/creative/infrastructure/instagram-copy-approval';
+import {loadReadyInstagramCopyInTransaction,listInstagramPublishingMediaOptionsInTransaction} from '@/modules/creative/infrastructure/instagram-derived-distribution';
+import {produceReadyVideo} from '../instagram-creative-v3/test-support/produce-generated-parent.mjs';
+import {createControlledInstagramR2} from '../instagram-creative-v3/test-support/controlled-r2';
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115',work='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3',origin='https://derived-copy.test.invalid';
+const url=process.env.PILOT_CREATIVE_TEST_DATABASE_URL;if(!url)throw new Error('owned_native_url_required');
+function request(wid:string,path:string,body?:unknown,key=randomUUID()){return new Request(`${origin}/api/workspaces/${wid}/creative/${path}`,{method:body===undefined?'GET':'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json','Idempotency-Key':key},...(body===undefined?{}:{body:JSON.stringify(body)})});}
+describe('actual V3 review from genuine generated parent, explicit copy approval, OAuth and Planning',()=>{
+ let h:ResearchFixture;
+ beforeAll(async()=>{h=await openResearchFixture(url!);bound.db=h.db;for(const f of ['creative-instagram-v3.sql','creative-instagram-v3-derived.sql'])await h.client.unsafe(await readFile(work+'/contracts/'+f,'utf8'));for(const f of ['01-publishing-declarations.sql','02-existing-columns.sql','03-review-and-budget-guards.sql','04-review-receipt-and-snapshot-guards.sql','05-legacy-outcome-hash.sql','06-v3-shapes-and-digests.sql','07-public-original-receipt.sql','08-v3-protocol-guards.sql','09-registered25-dispatch.sql'])await h.client.unsafe(await readFile('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/'+f,'utf8'));vi.stubEnv('INTERNAL_JOB_SCOPES','intelligence.jobs.run,publishing.jobs.run,performance.jobs.run');vi.stubEnv('CREATIVE_MEDIA_R2_ACCOUNT_ID','0'.repeat(32));vi.stubEnv('CREATIVE_MEDIA_R2_BUCKET','slowlane-verify-fixture');vi.stubEnv('CREATIVE_MEDIA_R2_ACCESS_KEY_ID','controlled-access');vi.stubEnv('CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY','controlled-secret');vi.stubEnv('CREATIVE_MEDIA_SESSION_SECRET','slowlane-fixture-session-secret-0123456789');vi.stubEnv('APP_ORIGIN',origin);vi.stubEnv('PUBLISHING_INSTAGRAM_FETCH_POLICY','instagram-original-init-24h-v1');vi.stubEnv('META_APP_ID','123456');vi.stubEnv('META_APP_SECRET','controlled-meta-secret');vi.stubEnv('META_GRAPH_VERSION','v27.0');vi.stubEnv('PUBLISHING_INSTAGRAM_REVIEWED_USE_JSON',JSON.stringify({protocol:'instagram_reviewed_use_v1',product:'instagram_facebook_login_page_linked',appId:'123456',graphVersion:'v27.0',reviewedAt:new Date(Date.now()-1000).toISOString(),appReviewEvidenceSha256:'1'.repeat(64),businessVerificationEvidenceSha256:'2'.repeat(64),allowedDiscoveryUseEvidenceSha256:'3'.repeat(64),minimalAccountingRetentionEvidenceSha256:'4'.repeat(64),applicableAgreementsEvidenceSha256:'5'.repeat(64),licensingRetentionBackupPolicySha256:'6'.repeat(64),graphContractSha256:'7'.repeat(64)}));vi.stubEnv('PUBLISHING_KEYRING_ACTIVE_ID','derived-native-key');vi.stubEnv('PUBLISHING_KEYRING_KEYS',JSON.stringify({'derived-native-key':randomBytes(32).toString('base64')}));},120000);
+ afterAll(async()=>{bound.db=null;if(h)await h.close();vi.unstubAllGlobals();vi.unstubAllEnvs();});
+ it('keeps real original content consent distinct from actual readonly recheck and same-ID OAuth refresh in the SQL authority predicate',async()=>{
+  const owner=await h.ownerFixture();bound.clerkId=owner.actor.clerkUserId;bound.transport=async(input,init)=>{const response=controlledInstagramGraph(input,init);if(!response)throw new Error('unexpected_fixture_http');return response;};const connected=await connectOwnedInstagram(owner.workspaceId);const actor=await requireActor();expect(actor.userId).toBe(owner.actor.userId);
+  const identity=createInstagramCopyIdentity(h.db,owner.workspaceId,createInstagramCopyBudget());
+  const material=await identity.withWorkspaceMutation(request(owner.workspaceId,'creatives',{}),'member',async(principal,tx)=>{
+   const creatives=createCreativeService(createPostgresCreativeRepository());
+   const creative=await creatives.createCreative(tx,principal,{title:'Genuine generated parent',formatKey:'ai',modeKey:'ai:video',origin:{source:'controlled_actual_generation_prerequisites'}});
+   const variant=await creatives.createVariant(tx,principal,creative.id,{input:{},language:'en'});
+   await createAnnotationService(postgresAnnotationRepository).append(tx,principal,variant.id,{expectedVersion:1,caption:'Approved generated parent #campaign',feedback:null});
+   return {creativeId:creative.id,variantId:variant.id};
+  });
+  // Existing legacy generation-credit prerequisites are controlled setup only;
+  // the parent itself is produced by the actual factory/runner. No ready rows,
+  // captured quota/evidence, grant or copied approval is seeded.
+  const catalog='derived-parent-'+randomUUID(),action={feature:'creative_generation',units:'7',inputSchema:{type:'object',properties:{inputHash:{type:'string',minLength:64,maxLength:64},capabilityVersion:{type:'string',minLength:1,maxLength:80},operation:{type:'string',minLength:1,maxLength:80}},required:['inputHash','capabilityVersion','operation'],additionalProperties:false},outputPolicy:{mode:'fixed',outputCount:1}},snapshot={features:{creative_generation:true},generationActions:{'creative.video':action}};
+  const [account]=await h.client`INSERT INTO billing_accounts(owner_actor_id,state,financial_hold) VALUES(${actor.userId},'active',false) RETURNING id`;
+  await h.client`INSERT INTO billing_workspace_links(account_id,workspace_id,ownership_version,state) VALUES(${account.id},${owner.workspaceId},${actor.userId},'active')`;
+  await h.client`INSERT INTO billing_catalog_versions(version,snapshot,source_hash,approved_by,approved_at,enabled_at) VALUES(${catalog},${JSON.stringify(snapshot)}::jsonb,${hashCreativeInput(snapshot)},'controlled-original-generation',clock_timestamp(),clock_timestamp())`;
+  await h.client`INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES(${account.id},'controlled_gen_fixture','active',${catalog},'controlled_gen_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)`;
+  await h.client`INSERT INTO billing_credit_lots(account_id,origin_kind,origin_key,grant_period,units,available,reserved,captured,expired,revoked) VALUES(${account.id},'controlled_gen_fixture',${catalog},'controlled-original',100,100,0,0,0,0)`;
+  const dir=work+'/evidence/generated-parent-'+randomUUID();await mkdir(dir,{recursive:true});const filepath=dir+'/parent.mp4';
+  await promisify(execFile)('/usr/bin/ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','testsrc2=size=64x64:rate=24','-t','3.1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',filepath]);
+  const bytes=await readFile(filepath),manifest=dir+'/actual-parent-storage.json';
+  const originalScopes=process.env.INTERNAL_JOB_SCOPES,originalToken=process.env.INTERNAL_JOB_TOKEN;
+  const parent=await produceReadyVideo({root,database:h.db,actor,workspaceId:owner.workspaceId,creativeId:material.creativeId,variantId:material.variantId,bytes,filepath,objectManifestPath:manifest});
+  vi.stubEnv('INTERNAL_JOB_SCOPES',originalScopes);vi.stubEnv('INTERNAL_JOB_TOKEN',originalToken);
+  const [before]=await h.client`SELECT * FROM creative_media WHERE workspace_id=${owner.workspaceId} AND id=${parent.object.assetId}`;
+  expect(before.source_job_id).toBe(parent.jobId);expect(before.quota_state).toBe('committed');
+  const backend=createControlledInstagramR2();bound.sdkRequestHandler=backend.sdkRequestHandler;await backend.loadProducedObject(manifest);bound.transport=async(input,init)=>controlledInstagramGraph(input,init)??backend.transport(input,init);
+  const copy=createInstagramCopyHandler({db:h.db,storageFactory:budget=>backend.createStorage({deadlineAtMs:Date.now()+budget.remaining(),signal:budget.signal})});
+  const copyResponse=await copy(request(owner.workspaceId,`media/${before.id}/instagram-copy`,{expectedVersion:before.version,sourceCreativeVersionId:material.variantId,consent:'prepare_new_instagram_compatible_copy_v1'}));
+  const copied=await copyResponse.json();expect(copyResponse.status,JSON.stringify(copied)).toBe(200);const media=copied.data.media;
+  expect(media.id).not.toBe(before.id);
+  const [stored]=await h.client`SELECT source_job_id,reservation_id,quota_ledger_family,status FROM creative_media WHERE workspace_id=${owner.workspaceId} AND id=${media.id}`;
+  expect(stored.source_job_id).toBeNull();expect(stored.quota_ledger_family).toBe('pilot');expect(stored.status).toBe('ready');
+  const approvals=createInstagramCopyApprovalHandlers(h.db),previewRequest=()=>request(owner.workspaceId,`media/${media.id}/instagram-copy/approval?creativeVersionId=${material.variantId}`);
+  const preview=await approvals.GET(previewRequest()),previewData=await preview.json();expect(preview.status,JSON.stringify(previewData)).toBe(200);const p=previewData.data;
+  expect(p.mandatoryDisclosures).toEqual(['synthetic_media']);
+  const userContext=async<T>(run:(tx:AppTx,context:Extract<PublishingOwnerContext,{kind:'user'}>)=>Promise<T>)=>createInstagramCopyIdentity(h.db,owner.workspaceId,createInstagramCopyBudget()).withWorkspaceRead(previewRequest(),async(_principal,tx)=>{if(!tx.appTx||!tx.workspaceContext)throw new Error('real_app_tx_required');return run(tx.appTx,{kind:'user',actor:tx.workspaceContext.actor,workspace:tx.workspaceContext});});
+  expect(await userContext((tx,ctx)=>listInstagramPublishingMediaOptionsInTransaction(tx,ctx,{creativeVersionId:material.variantId}))).toEqual([]);
+  const key=randomUUID(),body={creativeVersionId:material.variantId,expectedVariantVersion:p.variantVersion,expectedAnnotationRevisionId:p.annotationRevisionId,expectedAnnotationHeadVersion:p.annotationHeadVersion,expectedSourceVersion:p.sourceVersion,consent:'approve_instagram_derived_copy_v1'};
+  const approved=await approvals.POST(request(owner.workspaceId,`media/${media.id}/instagram-copy/approval`,body,key)),approvedData=await approved.json();expect(approved.status,JSON.stringify(approvedData)).toBe(201);
+  const id=approvedData.data.approvalId;expect(id).not.toBe(parent.quoteId);
+  const ready=await userContext((tx,ctx)=>loadReadyInstagramCopyInTransaction(tx,ctx,{creativeVersionId:material.variantId,assetId:media.id,assetVersion:String(media.version),approvalId:id}));
+  expect(ready.distributionProtocol).toBe('creative_instagram_derived_v1');expect(ready.executionApprovalId).toBe(id);expect(ready.provenance.sourceId).toBe(copied.data.preparationId);expect(ready.mandatoryDisclosures).toEqual(['synthetic_media']);
+  expect(await h.client`SELECT * FROM creative_jobs WHERE workspace_id=${owner.workspaceId}`).toHaveLength(1);
+  const originalAfter=await h.client`SELECT * FROM creative_media WHERE workspace_id=${owner.workspaceId} AND id=${before.id}`;expect(originalAfter[0]).toEqual(before);
+  const usageBefore=JSON.stringify(await h.client`SELECT * FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} ORDER BY meter`),calls=backend.calls.length;
+  const replay=await approvals.POST(request(owner.workspaceId,`media/${media.id}/instagram-copy/approval`,body,key));expect(replay.status).toBe(200);expect(await replay.json()).toEqual(approvedData);expect(backend.calls).toHaveLength(calls);expect(JSON.stringify(await h.client`SELECT * FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} ORDER BY meter`)).toBe(usageBefore);
+
+  const accounts=await userContext((tx,ctx)=>listPlanningOrganicAccountsInTransaction(tx,ctx.actor,owner.workspaceId));
+  const organicAccount=accounts.items.find(a=>a.id===connected.accountId);expect(organicAccount?.usable).toBe(true);if(!organicAccount)throw new Error('actual_account_missing');
+  const campaign=await createApprovedInstagramCampaign({actor,workspaceId:owner.workspaceId,accountId:connected.accountId,accountSourceVersion:organicAccount.version});
+  const reviewInput={requestKey:randomUUID(),creativeVersionId:material.variantId,mediaId:media.id,assetVersion:String(media.version),campaignId:campaign.campaignId,accountId:connected.accountId,mode:'instagram_reels',caption:'Approved generated parent #campaign',audience:'public',disclosures:['synthetic_media'],providerOptions:{},localDateTime:new Date(Date.now()+2000).toISOString().slice(0,23),timeZone:'UTC',instagramReview:{derivedApprovalId:id,selectedHashtag:'#campaign',expectedAccountRevision:'1'}};
+  const reviewRequest=()=>new Request(origin+`/api/publishing/workspaces/${owner.workspaceId}/placements/review`,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(reviewInput)});
+  const beforeReview=await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts'`;
+  const reviewed=await reviewRoute(reviewRequest()),reviewedData=await reviewed.json();expect(reviewed.status,JSON.stringify(reviewedData)).toBe(200);
+  expect(reviewedData.data).toMatchObject({revision:1,snapshot:{mode:'instagram_reels',audience:'public'}});
+  expect(JSON.stringify(reviewedData)).not.toMatch(/controlled-original-user|objectKey|immutableObjectVersion|credentialFingerprint|actor_session_hash/);
+  expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts'`).toEqual(beforeReview);
+  expect(await h.client`SELECT * FROM publishing_instagram_review_requests WHERE workspace_id=${owner.workspaceId} AND execution_state='complete'`).toHaveLength(1);
+  expect(await h.client`SELECT * FROM publishing_instagram_hashtag_attempts WHERE workspace_id=${owner.workspaceId}`).toHaveLength(1);
+  const reviewReplay=await reviewRoute(reviewRequest());expect(reviewReplay.status).toBe(200);expect((await reviewReplay.json()).data).toEqual(reviewedData.data);
+
+  const confirmedResponse=await confirmRoute(new Request(origin+`/api/publishing/workspaces/${owner.workspaceId}/placements/confirm`,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify({requestKey:randomUUID(),placementId:reviewedData.data.placementId,expectedRevision:reviewedData.data.revision,reviewDigest:reviewedData.data.digest})}));
+  const confirmed=await confirmedResponse.json();expect(confirmedResponse.status,JSON.stringify(confirmed)).toBe(200);
+  expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts'`).toEqual([{used:'0',held:'1'}]);
+  const [original]=await h.client`SELECT id,protocol,provider FROM publishing_pilot_post_operations WHERE workspace_id=${owner.workspaceId}`;expect(original).toMatchObject({protocol:'pilot_publishing_post_v3',provider:'instagram'});
+  let creates=0,publishes=0,sourceUrl:string|null=null;
+  bound.transport=async(input,init)=>{const u=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);if(u.origin==='https://graph.facebook.com'){
+   if(u.pathname==='/v27.0/17840000000000001/media'&&init?.method==='POST'){const form=new URLSearchParams(String(init.body));expect(form.get('media_type')).toBe('REELS');expect(form.get('caption')).toBe('Approved generated parent #campaign');expect(form.get('is_ai_generated')).toBe('true');sourceUrl=form.get('video_url');expect(sourceUrl?.startsWith(origin+'/api/creative/provider-media?t=ig1.')).toBe(true);creates++;if(!sourceUrl)throw new Error('original_url_missing');const pulled=await providerMediaRoute(new Request(sourceUrl));expect(pulled.status).toBe(200);const pulledBytes=await pulled.arrayBuffer();expect(pulledBytes.byteLength).toBe(ready.byteLength);return Response.json({id:'17910000000000001'});}
+   if(u.pathname==='/v27.0/17910000000000001'){await new Promise(resolve=>setTimeout(resolve,8500));return Response.json({id:'17910000000000001',status_code:'FINISHED'});}
+   if(u.pathname==='/v27.0/17840000000000001/media_publish'&&init?.method==='POST'){expect(new URLSearchParams(String(init.body)).get('creation_id')).toBe('17910000000000001');publishes++;return Response.json({id:'17920000000000001'});}
+   if(u.pathname==='/v27.0/17920000000000001')return Response.json({id:'17920000000000001',owner:{id:'17840000000000001'},media_type:'VIDEO',media_product_type:'REELS',is_ai_generated:true});
+   if(u.pathname==='/v27.0/17890000000000001/top_media'&&publishes)return Response.json({data:[{id:'17920000000000001'}]});
+  }return controlledInstagramGraph(input,init)??backend.transport(input,init);};
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,Date.parse(reviewedData.data.snapshot.scheduledAt)-Date.now()+10)));
+  const run=()=>workerRoute(new Request(origin+'/api/internal/jobs/publishing/run',{method:'POST',headers:{authorization:'Bearer '+process.env.INTERNAL_JOB_TOKEN,'content-type':'application/json'},body:JSON.stringify({maxJobs:1})}));
+  const firstDueEnd=performance.now()+10000;let firstDue=false;while(performance.now()<firstDueEnd){const[j]=await h.client`SELECT j.not_before<=clock_timestamp() AS due FROM publishing_jobs j JOIN publishing_pilot_post_operations o ON o.workspace_id=j.workspace_id AND o.job_id=j.id WHERE o.workspace_id=${owner.workspaceId} AND o.id=${original.id}`;if(j.due===true){firstDue=true;break;}await new Promise(r=>setTimeout(r,50));}expect(firstDue).toBe(true);
+  const first=await run();expect(first.status,JSON.stringify(await first.clone().json())).toBe(200);
+  const phases=await h.client`SELECT kind FROM publishing_pilot_post_phases WHERE workspace_id=${owner.workspaceId} ORDER BY ordinal`;expect(phases.map(p=>p.kind)).toEqual(['preflight','initialize','probe']);expect(creates).toBe(1);expect(publishes).toBe(0);expect(sourceUrl).not.toBeNull();
+
+  const [previousProbe]=await h.client`SELECT id,created_at FROM publishing_pilot_post_phases WHERE workspace_id=${owner.workspaceId} AND kind='probe'`;
+  const [currentOperation]=await h.client`SELECT version::text FROM publishing_pilot_post_operations WHERE workspace_id=${owner.workspaceId} AND id=${original.id}`;
+  const rechecked=await recheckRoute(new Request(origin+`/api/publishing/workspaces/${owner.workspaceId}/placements/${reviewedData.data.placementId}/recheck`,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify({operationId:original.id,expectedVersion:currentOperation.version,requestKey:randomUUID()})}));
+  expect(rechecked.status,JSON.stringify(await rechecked.clone().json())).toBe(200);
+  const cadenceStart=performance.now();await new Promise(r=>setTimeout(r,61000));
+  const dueEnd=performance.now()+10000;let due=false;
+  while(performance.now()<dueEnd){const[j]=await h.client`SELECT j.not_before<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases p WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.kind='probe' AND p.created_at>clock_timestamp()-interval '60 seconds') AS due FROM publishing_jobs j JOIN publishing_pilot_post_operations o ON o.workspace_id=j.workspace_id AND o.job_id=j.id WHERE o.workspace_id=${owner.workspaceId} AND o.id=${original.id}`;if(j.due===true){due=true;break;}await new Promise(r=>setTimeout(r,100));}
+  expect(due).toBe(true);expect(performance.now()-cadenceStart).toBeGreaterThanOrEqual(61000);
+  let witness:Record<string,unknown>|undefined,afterRefreshHttp=0,refreshFinished=false,armed=true;
+  const actualTransport=bound.transport;if(!actualTransport)throw new Error('actual_controlled_transport_missing');
+  bound.transport=(...args)=>{if(refreshFinished)afterRefreshHttp++;return actualTransport(...args);};
+  const capability=serviceCapabilityForCli('publishing.jobs.run');
+  const realDb=bound.db;if(!realDb)throw new Error('actual_database_missing');
+  const originalRequest=(path:string,body?:unknown)=>new Request(origin+path,{method:body===undefined?'GET':'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  async function data(response:Response){const value=await response.json();expect(response.status,JSON.stringify(value)).toBeLessThan(300);return value.data;}
+  bound.db=new Proxy(realDb,{get(target,property,receiver){if(property==='transaction')return async(...args:unknown[])=>{
+   const result=await Reflect.apply(target.transaction,target,args);
+   if(!armed)return result;
+   const [live]=await h.client`SELECT p.id FROM publishing_pilot_post_operations o JOIN publishing_pilot_post_phases p ON p.workspace_id=o.workspace_id AND p.id=o.current_phase_id JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id WHERE o.workspace_id=${owner.workspaceId} AND o.id=${original.id} AND p.kind='probe' AND p.id<>${previousProbe.id} AND j.status='leased' AND j.fence=p.job_fence AND j.lease_until>clock_timestamp()`;
+   if(!live)return result;
+   armed=false;
+   const beforeRefresh=await h.db.transaction(async tx=>{
+    await requireServiceWorkspaceInTransaction(tx,capability,{workspaceId:owner.workspaceId,initiatorUserId:actor.userId},'member');
+    const [proof]=await tx.execute(sql`SELECT j.status,j.reason,j.lease_until>clock_timestamp() AS live,p.observed_account_revision::text,p.observed_credential_revision::text,publishing_post_v3_current_network_authority(o,p,false) AS read_allowed,publishing_post_v3_current_network_authority(o,p,true) AS content_allowed FROM publishing_pilot_post_operations o JOIN publishing_pilot_post_phases p ON p.workspace_id=o.workspace_id AND p.id=o.current_phase_id JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id WHERE o.workspace_id=${owner.workspaceId}::uuid AND o.id=${original.id}::uuid AND p.id=${String(live.id)}::uuid`);return proof;
+   });
+   const started=await data(await startRoute(originalRequest(`/api/publishing/workspaces/${owner.workspaceId}/connections/instagram`,{mode:'refresh',connectionId:connected.accountId,expectedAccountRevision:'1',requestKey:randomUUID()})));
+   const authorization=new URL(started.authorizationUrl);
+   const callback=await callbackRoute(originalRequest(`/api/publishing/connections/instagram/callback?state=${encodeURIComponent(authorization.searchParams.get('state')??'')}&code=controlled-original-code`));expect(callback.status).toBe(303);
+   const candidates=await data(await candidatesRoute(originalRequest(`/api/publishing/oauth/${owner.workspaceId}/${started.flowId}`)));
+   const refreshed=await data(await selectRoute(originalRequest(`/api/publishing/oauth/${owner.workspaceId}/${started.flowId}/select`,{providerSubject:'17840000000000001',expectedFlowRevision:candidates.revision})));
+   expect(refreshed.accountId).toBe(connected.accountId);
+   const afterRefresh=await h.db.transaction(async tx=>{
+    await requireServiceWorkspaceInTransaction(tx,capability,{workspaceId:owner.workspaceId,initiatorUserId:actor.userId},'member');
+    const [proof]=await tx.execute(sql`SELECT a.revision::text AS actual_account_revision,v.revision::text AS actual_credential_revision,a.credential_id=o.credential_id AS same_credential_id,j.status,j.reason,j.lease_until>clock_timestamp() AS live,publishing_post_v3_current_network_authority(o,p,false) AS original_read_allowed,publishing_post_v3_current_network_authority(o,p,true) AS original_content_allowed,publishing_post_v3_current_network_authority(o,variant,false) AS substituted_read_allowed,publishing_post_v3_current_network_authority(o,variant,true) AS substituted_content_allowed FROM publishing_pilot_post_operations o JOIN publishing_pilot_post_phases p ON p.workspace_id=o.workspace_id AND p.id=o.current_phase_id JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id JOIN publishing_accounts a ON a.workspace_id=o.workspace_id AND a.id=o.account_id JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=a.credential_id CROSS JOIN LATERAL jsonb_populate_record(NULL::publishing_pilot_post_phases,to_jsonb(p)||jsonb_build_object('observed_account_revision',a.revision,'observed_credential_revision',v.revision,'observed_credential_fingerprint',encode(digest(v.sealed_payload,'sha256'),'hex'))) variant WHERE o.workspace_id=${owner.workspaceId}::uuid AND o.id=${original.id}::uuid AND p.id=${String(live.id)}::uuid`);return proof;
+   });
+   witness={beforeRefresh,afterRefresh,scope:'Actual mounted original-member manual recheck minted this live readonly phase. Actual mounted OAuth refreshed same account/vault. Only composite function argument observed tuple changes; no phase/lease/Actor/evidence row fabricated or persisted.'};
+   await (await import('node:fs/promises')).writeFile('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/content-mirror/witness.json',JSON.stringify(witness,null,2)+'\n');
+   refreshFinished=true;return result;
+  };return Reflect.get(target,property,receiver);}});
+  try{const checked=await run();expect(checked.status,JSON.stringify(await checked.clone().json())).toBe(200);}finally{bound.db=realDb;}
+  expect(witness).toBeDefined();if(!witness)throw new Error('genuine_live_phase_witness_required');
+  const beforeProof=witness.beforeRefresh as Record<string,unknown>,after=witness.afterRefresh as Record<string,unknown>;
+  expect(beforeProof.live).toBe(true);expect(beforeProof.reason).toBe('read_only_recheck');expect(beforeProof.read_allowed).toBe(true);
+  expect(after.live).toBe(true);expect(after.same_credential_id).toBe(true);expect(after.actual_account_revision).toBe('2');expect(after.actual_credential_revision).toBe('2');
+  expect(after.original_read_allowed).toBe(false);expect(after.original_content_allowed).toBe(false);expect(after.substituted_read_allowed).toBe(true);
+  expect(afterRefreshHttp).toBe(0);expect(creates).toBe(1);expect(publishes).toBe(0);
+  expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts'`).toEqual([{used:'0',held:'1'}]);
+  expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.connections'`).toEqual([{used:'1',held:'0'}]);
+  expect.soft(beforeProof.content_allowed).toBe(false);
+  expect.soft(after.substituted_content_allowed).toBe(false);
+ },150000);
+});

@@ -1,0 +1,155 @@
+src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts:342:30 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    340 │             `actual-page-${generation}`,
+    341 │           );
+  > 342 │           expect(Object.keys(generic!.payload).sort()).toEqual([
+        │                              ^^^^^^^^
+    343 │             "accessToken",
+    344 │             "expiresAt",
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    340 340 │               `actual-page-${generation}`,
+    341 341 │             );
+    342     │ - ··········expect(Object.keys(generic!.payload).sort()).toEqual([
+        342 │ + ··········expect(Object.keys(generic?.payload).sort()).toEqual([
+    343 343 │               "accessToken",
+    344 344 │               "expiresAt",
+  
+
+src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts:421:42 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    419 │               selector: {
+    420 │                 accountId,
+  > 421 │                 expectedAccountRevision: second.metadata!.accountRevision,
+        │                                          ^^^^^^^^^^^^^^^^
+    422 │                 expectedCredentialRevision: second.metadata!.credentialRevision,
+    423 │                 expectedCredentialFingerprint:
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    419 419 │                 selector: {
+    420 420 │                   accountId,
+    421     │ - ················expectedAccountRevision:·second.metadata!.accountRevision,
+        421 │ + ················expectedAccountRevision:·second.metadata?.accountRevision,
+    422 422 │                   expectedCredentialRevision: second.metadata!.credentialRevision,
+    423 423 │                   expectedCredentialFingerprint:
+  
+
+src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts:422:45 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    420 │                 accountId,
+    421 │                 expectedAccountRevision: second.metadata!.accountRevision,
+  > 422 │                 expectedCredentialRevision: second.metadata!.credentialRevision,
+        │                                             ^^^^^^^^^^^^^^^^
+    423 │                 expectedCredentialFingerprint:
+    424 │                   second.metadata!.credentialFingerprint,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    420 420 │                   accountId,
+    421 421 │                   expectedAccountRevision: second.metadata!.accountRevision,
+    422     │ - ················expectedCredentialRevision:·second.metadata!.credentialRevision,
+        422 │ + ················expectedCredentialRevision:·second.metadata?.credentialRevision,
+    423 423 │                   expectedCredentialFingerprint:
+    424 424 │                     second.metadata!.credentialFingerprint,
+  
+
+src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts:424:19 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    422 │                 expectedCredentialRevision: second.metadata!.credentialRevision,
+    423 │                 expectedCredentialFingerprint:
+  > 424 │                   second.metadata!.credentialFingerprint,
+        │                   ^^^^^^^^^^^^^^^^
+    425 │               },
+    426 │             },
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    422 422 │                   expectedCredentialRevision: second.metadata!.credentialRevision,
+    423 423 │                   expectedCredentialFingerprint:
+    424     │ - ··················second.metadata!.credentialFingerprint,
+        424 │ + ··················second.metadata?.credentialFingerprint,
+    425 425 │                 },
+    426 426 │               },
+  
+
+src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts:592:23 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    590 │                   : s.vault.replace(
+    591 │                       binding,
+  > 592 │                       original!.credentialRef,
+        │                       ^^^^^^^^^
+    593 │                       original!.revision,
+    594 │                       supplied,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    590 590 │                     : s.vault.replace(
+    591 591 │                         binding,
+    592     │ - ······················original!.credentialRef,
+        592 │ + ······················original?.credentialRef,
+    593 593 │                         original!.revision,
+    594 594 │                         supplied,
+  
+
+src/modules/publishing/infrastructure/instagram-credentials.postgres.integration.test.ts:593:23 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    591 │                       binding,
+    592 │                       original!.credentialRef,
+  > 593 │                       original!.revision,
+        │                       ^^^^^^^^^
+    594 │                       supplied,
+    595 │                     ),
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    591 591 │                         binding,
+    592 592 │                         original!.credentialRef,
+    593     │ - ······················original!.revision,
+        593 │ + ······················original?.revision,
+    594 594 │                         supplied,
+    595 595 │                       ),
+  
+
+Skipped 12 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 19ms. Fixed 1 file.
+Found 6 warnings.

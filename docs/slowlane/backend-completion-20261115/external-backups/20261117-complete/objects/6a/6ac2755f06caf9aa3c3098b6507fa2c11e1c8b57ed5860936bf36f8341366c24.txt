@@ -1,0 +1,48 @@
+{
+  "scope": "External helper successor adoption map; old original portable4/native1 files remain unchanged. Root owns main adoption.",
+  "files": [
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v2/schema-parity-routine-prerequisites.ts",
+      "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/helper/schema-parity-routine-prerequisites.ts",
+      "sha256": "a06ce8fd3c3572c4fbfdca9a93454531383d48ea3b0cc26353677a1a47bdda8a",
+      "mainTarget": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites.ts",
+      "mainExists": true,
+      "mainBeforeSha256": "ac799ad4f906ddf14924b15f54282f4d9e93b5da84948c23cae85265abee2e39"
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v2/prerequisites.test.ts",
+      "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/helper/prerequisites.test.ts",
+      "sha256": "aa6c73161685a30f940c7941e78b1eb0f317c365cc584d4ab810442dd013d1be",
+      "mainTarget": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites-instagram.test.ts",
+      "mainExists": false,
+      "mainBeforeSha256": null
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v2/prerequisites.postgres.integration.test.ts",
+      "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/helper/prerequisites.postgres.integration.test.ts",
+      "sha256": "c7f80b2bd0ee7975a4432c503cc6c086d72af74a635ea64a6d8acdc443ee09ce",
+      "mainTarget": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-routine-prerequisites-instagram.postgres.integration.test.ts",
+      "mainExists": false,
+      "mainBeforeSha256": null
+    },
+    {
+      "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v2/routine-prerequisites.fixture.json",
+      "copy": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/helper/routine-prerequisites.fixture.json",
+      "sha256": "3e95bb6a24b826ff76ad2f1b7419b454e9f3e14cd05dc0efcad3a54ed4d0e83b",
+      "mainTarget": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/routine-prerequisites.fixture.json",
+      "mainExists": false,
+      "mainBeforeSha256": null
+    }
+  ],
+  "testPortability": [
+    "New test fixture is a compact exact two-key subset of the existing native pg_catalog capture, stored beside tests; no absolute cache path in tests.",
+    "Native identity helper uses existing @/test/native-database-allocation, existing allocation manifest and explicit model URL; no new fixed port/role/date.",
+    "External Vitest/typecheck/runner config files are evidence-only and are not adopted into main.",
+    "Expected portable38 combines untouched original4 with new34; native2 combines untouched original1 with new1 containing actual extra-overload rejection. No extra test counted for an assertion inside the case."
+  ],
+  "sourceReview": [
+    "Model inventory validates all recognized-name routines before exact signature-set comparison; overloads and unused extra recognized helpers fail.",
+    "Namespace projection requires complete identifier and call boundary; longer prefix/suffix identifiers remain untouched.",
+    "Only six custom profiles and one preexisting public.digest(bytea,text) pgcrypto1.3 are supported; C function is verified, never copied."
+  ]
+}

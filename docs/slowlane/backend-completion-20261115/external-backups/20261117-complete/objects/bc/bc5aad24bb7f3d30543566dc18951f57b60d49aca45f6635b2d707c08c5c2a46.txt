@@ -1,0 +1,19 @@
+{
+  "status": "STAGED_ONLY_NO_MAIN_WRITES_OR_REGISTRATION",
+  "sqlSha256": "2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c",
+  "snapshotSha256": "5fb093d8c9652825e8f7654178b3c643527fa459049b0ecd94db252f4f73493b",
+  "oldJournalSha256": "c392abd9eafa61b1147a9cf7167630af14506b975b4de8566fa2a0f0c68b4848",
+  "newEntry": {
+    "idx": 25,
+    "version": "7",
+    "when": 1794878476597,
+    "tag": "0033_instagram_publication_v3",
+    "breakpoints": true
+  },
+  "gates": [
+    "Await native helper2 and genuine50th/51st completion and source-release.",
+    "Canonical adoption then normal guardedCLI fresh/rerun/populated25upgrade/parity/history/no-op, not certified by this staging."
+  ],
+  "preservation": "All25 original SQL/snapshots unchanged; reserved0024\u201325 SQL tags untouched. Snapshot0025 is metadata index25, not SQL tag0025.",
+  "sourceModel": "Real DrizzleKit prototype02 at232 tables; no hand-edited snapshot declarations."
+}

@@ -1,0 +1,8 @@
+import shared from '/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/worker-diagnostic.config.mjs';
+import {readFileSync,writeFileSync,mkdirSync,existsSync,statSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
+const base='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/content-mirror-characterization';
+const target='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts';
+const loaded={};
+export default {...shared,plugins:[...(shared.plugins??[]),{name:'independent-original-consent-content-mirror',enforce:'pre',transform(code,id){const file=id.split('?')[0];if(file.includes('/node_modules/')||!existsSync(file)||!statSync(file).isFile()||!/[.](ts|tsx|mjs)$/.test(file))return;const disk=readFileSync(file),emitted=file===target?readFileSync(base+'/run-test.ts.txt','utf8'):code;loaded[file]={diskSha256:createHash('sha256').update(disk).digest('hex'),inputSha256:createHash('sha256').update(code).digest('hex'),emittedSha256:createHash('sha256').update(emitted).digest('hex')};const out=base+'/loaded-source/'+file.slice(1);mkdirSync(path.dirname(out),{recursive:true});writeFileSync(out,disk);writeFileSync(base+'/loaded-inputs.json',JSON.stringify(loaded,null,2)+'\n');if(file===target)return {code:emitted,map:null};}}]};

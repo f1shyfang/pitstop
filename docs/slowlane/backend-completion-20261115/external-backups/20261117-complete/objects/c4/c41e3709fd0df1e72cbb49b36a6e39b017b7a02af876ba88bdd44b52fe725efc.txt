@@ -1,0 +1,22 @@
+[96msrc/modules/creative/infrastructure/__instagram_candidate_tests/generated-parent-native.test.ts[0m:[93m66[0m:[93m45[0m - [91merror[0m[90m TS2307: [0mCannot find module './test-support/controlled-r2' or its corresponding type declarations.
+
+[7m66[0m import { createControlledInstagramR2 } from "./test-support/controlled-r2";
+[7m  [0m [91m                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/creative/infrastructure/__instagram_candidate_tests/generated-parent-native.test.ts[0m:[93m67[0m:[93m35[0m - [91merror[0m[90m TS2307: [0mCannot find module './test-support/produce-generated-parent.mjs' or its corresponding type declarations.
+
+[7m67[0m import { produceReadyVideo } from "./test-support/produce-generated-parent.mjs";
+[7m  [0m [91m                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/creative/infrastructure/__instagram_candidate_tests/generated-parent-native.test.ts[0m:[93m626[0m:[93m8[0m - [91merror[0m[90m TS7006: [0mParameter 'c' implicitly has an 'any' type.
+
+[7m626[0m       (c) => c.method === "POST",
+[7m   [0m [91m       ~[0m
+[96msrc/modules/creative/infrastructure/__instagram_candidate_tests/generated-parent-native.test.ts[0m:[93m647[0m:[93m34[0m - [91merror[0m[90m TS7006: [0mParameter 'c' implicitly has an 'any' type.
+
+[7m647[0m     expect(backend.calls.filter((c) => c.method === "POST")).toHaveLength(
+[7m   [0m [91m                                 ~[0m
+[96msrc/modules/creative/infrastructure/__instagram_candidate_tests/generated-parent-native.test.ts[0m:[93m675[0m:[93m34[0m - [91merror[0m[90m TS7006: [0mParameter 'c' implicitly has an 'any' type.
+
+[7m675[0m     expect(backend.calls.filter((c) => c.method === "POST")).toHaveLength(
+[7m   [0m [91m                                 ~[0m
+
+Composite V3+Creative and actual native3/helper2 TypeScript: 5 diagnostics; 79 external files; main unmodified.

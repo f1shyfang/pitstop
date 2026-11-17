@@ -1,0 +1,44 @@
+--- contracts/creative-instagram-v3.sql
++++ contracts/creative-instagram-v3.sql
+@@ -3,7 +3,7 @@
+  source_media_id uuid NOT NULL,source_media_version integer NOT NULL CHECK(source_media_version>0),
+  source_object_version text NOT NULL,source_checksum_sha256 text NOT NULL CHECK(source_checksum_sha256~'^[0-9a-f]{64}$'),
+  source_bytes bigint NOT NULL CHECK(source_bytes BETWEEN 1 AND 52428800),output_media_id uuid NOT NULL,
+- state text NOT NULL CHECK(state IN('encoding','uploading','ready','unknown','failed')),
++ state text NOT NULL CHECK(state IN('encoding','uploading','ready','unknown','failed','capacity_denied')),
+  lease_token uuid NOT NULL,fence bigint NOT NULL CHECK(fence>0),lease_until timestamptz NOT NULL,
+  normalized_checksum_sha256 text,normalized_bytes bigint,technical_facts jsonb,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+@@ -14,7 +14,7 @@
+  FOREIGN KEY(workspace_id,source_media_id) REFERENCES creative_media(workspace_id,id),
+  CHECK(source_media_id<>output_media_id),
+  CHECK(((state IN('encoding','failed') AND normalized_checksum_sha256 IS NULL AND normalized_bytes IS NULL AND technical_facts IS NULL)
+- OR(state IN('uploading','ready','unknown') AND normalized_checksum_sha256~'^[0-9a-f]{64}$' AND normalized_bytes BETWEEN 1 AND 52428800 AND jsonb_typeof(technical_facts)='object')) IS TRUE)
++ OR(state IN('uploading','ready','unknown','capacity_denied') AND normalized_checksum_sha256~'^[0-9a-f]{64}$' AND normalized_bytes BETWEEN 1 AND 52428800 AND jsonb_typeof(technical_facts)='object')) IS TRUE)
+ );
+ CREATE TABLE creative_instagram_technical_receipts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,preparation_id uuid NOT NULL UNIQUE,
+@@ -55,14 +55,21 @@
+   IF (NEW.lease_token,NEW.fence,NEW.lease_until) IS DISTINCT FROM (OLD.lease_token,OLD.fence,OLD.lease_until) AND (OLD.lease_until>clock_timestamp() OR NEW.fence<>OLD.fence+1 OR NEW.lease_token=OLD.lease_token OR NEW.state<>OLD.state) THEN RAISE EXCEPTION 'Instagram preparation reclaim lacks expired original lease' USING ERRCODE='23514'; END IF;
+   IF (NEW.id,NEW.workspace_id,NEW.actor_id,NEW.request_key,NEW.source_media_id,NEW.source_media_version,NEW.source_object_version,NEW.source_checksum_sha256,NEW.source_bytes,NEW.output_media_id,NEW.created_at,NEW.creation_transaction_id)
+    IS DISTINCT FROM(OLD.id,OLD.workspace_id,OLD.actor_id,OLD.request_key,OLD.source_media_id,OLD.source_media_version,OLD.source_object_version,OLD.source_checksum_sha256,OLD.source_bytes,OLD.output_media_id,OLD.created_at,OLD.creation_transaction_id)
+-   OR OLD.state IN('ready','failed') OR NEW.fence<OLD.fence OR NEW.fence>OLD.fence+1 OR NEW.lease_until<=clock_timestamp()
++   OR OLD.state IN('ready','failed','capacity_denied') OR NEW.fence<OLD.fence OR NEW.fence>OLD.fence+1 OR NEW.lease_until<=clock_timestamp()
+    OR (OLD.technical_facts IS NOT NULL AND (NEW.technical_facts,NEW.normalized_checksum_sha256,NEW.normalized_bytes) IS DISTINCT FROM(OLD.technical_facts,OLD.normalized_checksum_sha256,OLD.normalized_bytes))
+    THEN RAISE EXCEPTION 'Instagram preparation binding is immutable' USING ERRCODE='23514'; END IF;
+-  IF NOT ((OLD.state='encoding' AND NEW.state IN('encoding','uploading','failed')) OR (OLD.state='uploading' AND NEW.state IN('ready','unknown')) OR (OLD.state='unknown' AND NEW.state='ready') OR (OLD.state IN('uploading','unknown') AND NEW.state=OLD.state AND OLD.lease_until<=clock_timestamp() AND NEW.fence=OLD.fence+1))
++  IF NOT ((OLD.state='encoding' AND NEW.state IN('encoding','uploading','failed')) OR (OLD.state='uploading' AND NEW.state IN('ready','unknown','capacity_denied')) OR (OLD.state='unknown' AND NEW.state='ready') OR (OLD.state IN('uploading','unknown') AND NEW.state=OLD.state AND OLD.lease_until<=clock_timestamp() AND NEW.fence=OLD.fence+1))
+    THEN RAISE EXCEPTION 'Invalid Instagram preparation transition' USING ERRCODE='23514'; END IF;
+  ELSE
+   NEW.creation_transaction_id:=txid_current();
+   IF NEW.state<>'encoding' OR NEW.fence<>1 OR NEW.lease_until<=clock_timestamp() OR NEW.created_at>clock_timestamp() THEN RAISE EXCEPTION 'Invalid Instagram preparation birth' USING ERRCODE='23514'; END IF;
++ END IF;
++ IF NEW.state='capacity_denied' THEN
++  IF TG_OP<>'UPDATE' OR OLD.state<>'uploading' OR NEW.fence<>OLD.fence OR NEW.lease_token<>OLD.lease_token
++   OR EXISTS(SELECT 1 FROM creative_media WHERE workspace_id=NEW.workspace_id AND id=NEW.output_media_id)
++   OR EXISTS(SELECT 1 FROM billing_pilot_reservations WHERE workspace_id=NEW.workspace_id AND producer='creative' AND job_or_resource_id=NEW.output_media_id::text)
++   OR NOT EXISTS(SELECT 1 FROM billing_pilot_grants g JOIN billing_pilot_policies policy ON policy.policy_version=g.policy_version AND policy.policy_hash=g.policy_hash JOIN billing_pilot_usage u ON u.grant_id=g.id AND u.workspace_id=g.workspace_id WHERE g.workspace_id=NEW.workspace_id AND g.policy_version='mvp-free-pilot-v1' AND g.state='active' AND g.revoked_at IS NULL AND u.meter='storage.bytes' AND u.totals_state='verified' AND u.meter_limit::text=policy.policy_document->'meters'->'storage.bytes'->>'limit' AND u.used+u.held+NEW.normalized_bytes>u.meter_limit)
++   THEN RAISE EXCEPTION 'Instagram capacity denial requires original definite nonadmission proof' USING ERRCODE='23514'; END IF;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=NEW.workspace_id AND user_id=NEW.actor_id) THEN RAISE EXCEPTION 'Instagram preparation current member missing' USING ERRCODE='23514'; END IF;
+  SELECT * INTO m FROM creative_media WHERE workspace_id=NEW.workspace_id AND id=NEW.source_media_id;

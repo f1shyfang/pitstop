@@ -1,0 +1,54 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ src/modules/publishing/client/schedule-placement.test.tsx (12 tests | 1 failed) 991ms
+     × keeps TikTok Inbox visibly disabled with its accounting-rule reason 104ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/client/schedule-placement.test.tsx > SchedulePlacement > keeps TikTok Inbox visibly disabled with its accounting-rule reason
+TestingLibraryElementError: Unable to find an accessible element with the role "button" and name "Schedule"
+
+Here are the accessible roles:
+
+  button:
+
+  Name "Schedule post":
+  [36m<button[39m
+    [33mclass[39m=[32m"button "[39m
+    [33mtype[39m=[32m"button"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<button[39m
+      [33mclass[39m=[32m"button "[39m
+      [33mtype[39m=[32m"button"[39m
+    [36m>[39m
+      [0mSchedule post[0m
+    [36m</button>[39m
+  [36m</div>[39m
+[36m</body>[39m
+ ❯ Object.getElementError ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/config.js:37:19
+ ❯ ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:76:38
+ ❯ ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:52:17
+ ❯ ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:95:19
+ ❯ src/modules/publishing/client/schedule-placement.test.tsx:153:28
+    151|       />,
+    152|     );
+    153|     fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+       |                            ^
+    154|     await screen.findByLabelText("Ready video");
+    155|     const option = screen.getByRole("option", {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 7 passed (8)
+      Tests  1 failed | 95 passed (96)
+   Start at  14:43:07
+   Duration  9.42s (transform 1.33s, setup 0ms, import 4.08s, tests 11.02s, environment 2.74s)
+

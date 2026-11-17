@@ -1,0 +1,27 @@
+{
+  "scope": "AUTHOR external unregistered candidate SQL compile and helper controls only; not V3 producer, execution, global30 isolation or terminal acceptance",
+  "exitCode": 0,
+  "seconds": 3.0,
+  "pinnedInputs": 1232,
+  "changed": [],
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/publishing-typed-catalog.config.mjs"
+  ],
+  "nativeAllocationManifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json",
+  "canonicalPrefix": 25,
+  "log": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/typed-catalog-20261116T122848536851Z/protocol-draft-pinned.log",
+  "priorSetupFailures": [
+    "protocol-draft-first.log: shell PATH spaces",
+    "protocol-draft-second.log: incorrect manifest env name; guard denied before namespace"
+  ],
+  "priorUnpinnedSyntaxPass": "protocol-draft-third.log"
+}

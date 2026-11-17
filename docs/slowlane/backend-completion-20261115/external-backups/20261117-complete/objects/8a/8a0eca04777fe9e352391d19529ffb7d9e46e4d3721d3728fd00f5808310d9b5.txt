@@ -1,0 +1,154 @@
+{
+  "scope": "35 UNIQUE author native callback scopes, not a single green batch: original YouTube17 and TikTok16 on actual registered25 plus frozen external Creative4/Publishing8; two genuine original pending proof-preservation/rerun callbacks. Actual main legacy runtime; not V3 runtime acceptance or canonical future upgrade.",
+  "passedUnique": 35,
+  "coverage": {
+    "YouTube17": "Full per-case lifecycle run passed15; same two original remaining bodies passed in focused fresh namespaces. Earlier shared-namespace run and focused late-body run retained.",
+    "TikTok16": "Full run passed15; unchanged remaining repeated-same-ID body passed alone in fresh namespace. Full-run final content dispatch count failed; no unsupported cause attribution.",
+    "PendingV1": "One new preservation callback passed; 17 existing bodies filtered honestly.",
+    "PendingV2": "Same new preservation callback passed after a retained failed final settlement attempt; all pre/post/rerun preservation assertions passed before that failed attempt. Existing16 filtered honestly."
+  },
+  "qualifications": [
+    "No callback expectation/body edits; only native bootstrap/lifecycle and disclosed safe diagnostic logging. Original AST body hashes retained in each runner evidence.",
+    "Original fixtures include controlled legacy Creative/Identity enrollment prerequisites; no real external provider or Clerk acceptance claim.",
+    "Per-case owned schemas prevent cross-case queue interference. No job timing mutation or disabled native SQL guards.",
+    "All recorded before/after source maps unchanged. Each fixture owns cleanup; native namespace absence is reported separately when verified.",
+    "Skipped counts on focused invocations are explicit Vitest filters and not counted as passes. No blanket full-suite success."
+  ],
+  "runs": [
+    {
+      "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/legacy-full-v1-20261116T144246680400Z",
+      "exitCode": 1,
+      "seconds": 93.72,
+      "changedInputs": [],
+      "diagnosticPattern": null,
+      "artifacts": {
+        "after.json": "68dc3dd14028a68c07a92ea94f1f45a63a731b88a3583119fc2eb2479ebd7594",
+        "before.json": "68dc3dd14028a68c07a92ea94f1f45a63a731b88a3583119fc2eb2479ebd7594",
+        "bootstrap-transformed.ts.txt": "9b2fb7c685dc7eaea7c51d75fbf9991c288fc4218bda5ae0b4033f22d839a4f3",
+        "callback-bodies.json": "8e93fef429b5405b902d95a0033f20de0852e53039ba6da8c16ebee582969134",
+        "legacy-full-candidate.config.mjs.exact.txt": "ff4517ebd417904bdf5bf456945b7d97fb786319c8e8a48aec5f6d10cec21f0d",
+        "native.log": "a2267764ab3dd8392d18c009dc8221c6c5b7025f59d938ac1f914881930eb5e3",
+        "result.json": "756f4a866544b46e488b86550590204918914ef22f2110f9100f4121e3bf37af",
+        "run-legacy-full.py.exact.txt": "93094d5403c11efcda8d163d6ab0a35b6e84313584d8c15782562059110be9f7"
+      }
+    },
+    {
+      "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/legacy-full-v1-20261116T144650354808Z",
+      "exitCode": 0,
+      "seconds": 8.09,
+      "changedInputs": [],
+      "diagnosticPattern": "recovers an actual late initialization acknowledgement",
+      "artifacts": {
+        "after.json": "a620cb49542affd59d3e325ba7c8b8de336806e7f27c4706be796371307cc0a2",
+        "before.json": "a620cb49542affd59d3e325ba7c8b8de336806e7f27c4706be796371307cc0a2",
+        "bootstrap-transformed.ts.txt": "9b2fb7c685dc7eaea7c51d75fbf9991c288fc4218bda5ae0b4033f22d839a4f3",
+        "callback-bodies.json": "8e93fef429b5405b902d95a0033f20de0852e53039ba6da8c16ebee582969134",
+        "native.log": "4daa755b195de14b3f903c97ba8cc59748ff67a10a18f702f6495bbf32a37949",
+        "result.json": "d3973d4be7709f5d3484484559c64cf9e1434a52a780f9f8d2584809e6a0ad62"
+      }
+    },
+    {
+      "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/legacy-full-v1-20261116T145321770227Z",
+      "exitCode": 1,
+      "seconds": 72.53,
+      "changedInputs": [],
+      "diagnosticPattern": null,
+      "artifacts": {
+        "after.json": "f05abb92729a06a46b51dc27e2f32b317fa5d3f33d32fb91b0981d1d75c2fa30",
+        "before.json": "f05abb92729a06a46b51dc27e2f32b317fa5d3f33d32fb91b0981d1d75c2fa30",
+        "bootstrap-transformed.ts.txt": "553c3ebb1994e346f98659ebb9d2f746f6e50e5fb89d48915560bf232cadd1ec",
+        "callback-bodies.json": "a90e0e8e63cbd8242194a8cd05a0a840b3e360bfb60e8a15723620c9c46e51c9",
+        "legacy-full-candidate.config.mjs.exact.txt": "ee262395bbc45c4c4dddfdf278566fe3eca098eb94e34149cf40d609df75b4ca",
+        "native.log": "fb6a4ece1f996d89dc7f0e1f7cb91b34f67707745d534584c756e1491286441f",
+        "result.json": "45cc32d7d5bc84d630da2f9e4f75be8349db42f30eb60b785a37faefc15383f4",
+        "run-legacy-full.py.exact.txt": "51a3418338d0367de4f1df8a273d532639347996a9d2087a467adba36ff5afa8"
+      }
+    },
+    {
+      "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/legacy-full-v1-20261116T151108017785Z",
+      "exitCode": 0,
+      "seconds": 26.96,
+      "changedInputs": [],
+      "diagnosticPattern": "reviews without holds then publishes|serializes the actual fiftieth",
+      "artifacts": {
+        "after.json": "c279e34d97f9ddb2a9dee7be64271599128f17059f2c7bc6b9815d9f8e32b742",
+        "before.json": "c279e34d97f9ddb2a9dee7be64271599128f17059f2c7bc6b9815d9f8e32b742",
+        "bootstrap-transformed.ts.txt": "553c3ebb1994e346f98659ebb9d2f746f6e50e5fb89d48915560bf232cadd1ec",
+        "callback-bodies.json": "a90e0e8e63cbd8242194a8cd05a0a840b3e360bfb60e8a15723620c9c46e51c9",
+        "native.log": "866fab79e9e1f56c0292ec0ddebdc1e8215e42e370edd768af9d38aad23775d0",
+        "result.json": "4ca32f0c13b142a4bd00b750d81750ec2aa6a472c60e4efe2a265deb5264418c"
+      }
+    },
+    {
+      "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/legacy-full-v2-20261116T150105954015Z",
+      "exitCode": 1,
+      "seconds": 109.6,
+      "changedInputs": [],
+      "diagnosticPattern": null,
+      "artifacts": {
+        "after.json": "f05abb92729a06a46b51dc27e2f32b317fa5d3f33d32fb91b0981d1d75c2fa30",
+        "before.json": "f05abb92729a06a46b51dc27e2f32b317fa5d3f33d32fb91b0981d1d75c2fa30",
+        "bootstrap-transformed.ts.txt": "d58ea3f313b2e4b9c22cb7035e963c291dc41b92fcecb0e62287c4f9ec60bf75",
+        "callback-bodies.json": "07b40298c1e58fa37d700d2b29234aa958f8a1b8ac8cfd567fd541c8a801e36b",
+        "legacy-full-candidate.config.mjs.exact.txt": "ee262395bbc45c4c4dddfdf278566fe3eca098eb94e34149cf40d609df75b4ca",
+        "native.log": "1198cace7e12ad500f17289ef846357ed8fa12c23aa0dfb88577a6369a8fd17a",
+        "result.json": "1073fb071b13e08eb6a992c50b68ad930f44d7f65d80d5e22e34229925e640c3",
+        "run-legacy-full.py.exact.txt": "51a3418338d0367de4f1df8a273d532639347996a9d2087a467adba36ff5afa8"
+      }
+    },
+    {
+      "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/legacy-full-v2-20261116T151650577677Z",
+      "exitCode": 0,
+      "seconds": 14.78,
+      "changedInputs": [],
+      "diagnosticPattern": "a repeated same public ID across winning and late originals preserves admission",
+      "artifacts": {
+        "after.json": "c279e34d97f9ddb2a9dee7be64271599128f17059f2c7bc6b9815d9f8e32b742",
+        "before.json": "c279e34d97f9ddb2a9dee7be64271599128f17059f2c7bc6b9815d9f8e32b742",
+        "bootstrap-transformed.ts.txt": "d58ea3f313b2e4b9c22cb7035e963c291dc41b92fcecb0e62287c4f9ec60bf75",
+        "callback-bodies.json": "07b40298c1e58fa37d700d2b29234aa958f8a1b8ac8cfd567fd541c8a801e36b",
+        "native.log": "c1efdbe08df7f86ddb644f2466ff4939effea0a2fc2f711a9b0a176862e58874",
+        "result.json": "3dd1c53a9a4569ecabf0d57ba807e2e7be4f9ca729159954e6d3268e50f4c0e9"
+      }
+    },
+    {
+      "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/legacy-v1-20261116T152404623597Z",
+      "exitCode": 0,
+      "seconds": 8.32,
+      "changedInputs": [],
+      "diagnosticPattern": null,
+      "artifacts": {
+        "after.json": "954ed01553e1ef0c6b89c8c2a35b1017826331741abfc7bff6a7900092fd69bd",
+        "before.json": "954ed01553e1ef0c6b89c8c2a35b1017826331741abfc7bff6a7900092fd69bd",
+        "native.log": "fad6704e89416190793fe0d36f2bb55fb59d93162ac5ef427474c76f5795581a",
+        "result.json": "9acd5c883ef7595ac76368a238e88127a4acfb5eb66f66af32fb4cd5c0c4f922"
+      }
+    },
+    {
+      "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/legacy-v2-20261116T152413207860Z",
+      "exitCode": 1,
+      "seconds": 10.46,
+      "changedInputs": [],
+      "diagnosticPattern": null,
+      "artifacts": {
+        "after.json": "8dc5f95ef1bb9e405d8ce1a7ef8ff3e0d2a72dc18d719395a14b75f8acfc281a",
+        "before.json": "8dc5f95ef1bb9e405d8ce1a7ef8ff3e0d2a72dc18d719395a14b75f8acfc281a",
+        "native.log": "17cd158959268539864d3e31d37592679ed9fb9a01ffe16e2693eb0f89ed5ba5",
+        "result.json": "e8fbd0092568aa42a75e8afdd31dfa7353090851e20f911c7340695f4bc79126"
+      }
+    },
+    {
+      "run": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/runs/legacy-v2-20261116T152830269259Z",
+      "exitCode": 0,
+      "seconds": 9.13,
+      "changedInputs": [],
+      "diagnosticPattern": null,
+      "artifacts": {
+        "after.json": "8dc5f95ef1bb9e405d8ce1a7ef8ff3e0d2a72dc18d719395a14b75f8acfc281a",
+        "before.json": "8dc5f95ef1bb9e405d8ce1a7ef8ff3e0d2a72dc18d719395a14b75f8acfc281a",
+        "native.log": "8607ecb46097e4d4706e9327be65d8456c6617d669dd9ba8d12719a455e80f2e",
+        "result.json": "23fdc72f70a6e70b5305eadacb807c7139c8587e2fca98bbde6df29ac1e283ce"
+      }
+    }
+  ]
+}

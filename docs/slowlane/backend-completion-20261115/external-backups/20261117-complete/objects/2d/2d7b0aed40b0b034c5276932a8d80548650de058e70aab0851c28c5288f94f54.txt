@@ -1,0 +1,97 @@
+docs/slowlane/backend-completion-20261115/proposals/legacy-performance-seed.mjs:49:41 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    47 │   for (const table of tables) {
+    48 │     const [found] =
+  > 49 │       await client`SELECT to_regclass(${namespace + "." + table})::text AS relation`;
+       │                                         ^^^^^^^^^^^^^^^^^^^^^^^
+    50 │     assert(
+    51 │       found.relation,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     47  47 │     for (const table of tables) {
+     48  48 │       const [found] =
+     49     │ - ······await·client`SELECT·to_regclass(${namespace·+·"."·+·table})::text·AS·relation`;
+         49 │ + ······await·client`SELECT·to_regclass(${`${namespace}.${table}`})::text·AS·relation`;
+     50  50 │       assert(
+     51  51 │         found.relation,
+  
+
+docs/slowlane/backend-completion-20261115/proposals/legacy-performance-seed.mjs:106:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    104 │         ids.source,
+    105 │         workspaceId,
+  > 106 │         "legacy-preservation:" + ids.source,
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    107 │         definition,
+    108 │         JSON.stringify({ metrics: ["views"], filters: [] }),
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    104 104 │           ids.source,
+    105 105 │           workspaceId,
+    106     │ - ········"legacy-preservation:"·+·ids.source,
+        106 │ + ········`legacy-preservation:${ids.source}`,
+    107 107 │           definition,
+    108 108 │           JSON.stringify({ metrics: ["views"], filters: [] }),
+  
+
+docs/slowlane/backend-completion-20261115/proposals/legacy-performance-seed.mjs:252:33 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    250 │       (after23 && added.length
+    251 │         ? " - ARRAY[" +
+  > 252 │           added.map((column) => "'" + column + "'").join(",") +
+        │                                 ^^^^^^^^^^^^^^^^^^
+    253 │           "]::text[]"
+    254 │         : "");
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    250 250 │         (after23 && added.length
+    251 251 │           ? " - ARRAY[" +
+    252     │ - ··········added.map((column)·=>·"'"·+·column·+·"'").join(",")·+
+        252 │ + ··········added.map((column)·=>·`'${column}'`).join(",")·+
+    253 253 │             "]::text[]"
+    254 254 │           : "");
+  
+
+docs/slowlane/backend-completion-20261115/proposals/legacy-performance-seed.mjs:279:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    277 │         bad.count,
+    278 │         0,
+  > 279 │         "legacy fields must remain NULL/version0: " + table,
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    280 │       );
+    281 │     }
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    277 277 │           bad.count,
+    278 278 │           0,
+    279     │ - ········"legacy·fields·must·remain·NULL/version0:·"·+·table,
+        279 │ + ········`legacy·fields·must·remain·NULL/version0:·${table}`,
+    280 280 │         );
+    281 281 │       }
+  
+
+Skipped 4 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 10ms. No fixes applied.
+Found 4 infos.

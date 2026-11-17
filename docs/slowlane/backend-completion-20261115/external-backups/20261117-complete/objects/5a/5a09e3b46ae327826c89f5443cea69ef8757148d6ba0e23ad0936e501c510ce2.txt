@@ -1,0 +1,34 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts [ src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts ]
+Error: owned_database_required
+ ❯ getDb src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts:31:29
+     29|   ...(await original<object>()),
+     30|   getDb: () => {
+     31|     if (!boundary.db) throw new Error("owned_database_required");
+       |                             ^
+     32|     return boundary.db;
+     33|   },
+ ❯ createBillingIdentityRuntime src/modules/billing/infrastructure/identity-runtime.ts:193:33
+ ❯ createBillingConsumerRuntime src/modules/billing/infrastructure/consumer-runtime.ts:165:5
+ ❯ src/modules/publishing/scheduling-composition.ts:143:17
+ ❯ src/modules/publishing/presentation/scheduling-handlers.ts:8:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  14:44:10
+   Duration  1.83s (transform 1.03s, setup 0ms, import 0ms, tests 0ms, environment 0ms)
+
+Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL
+
+  × "pnpm recursive exec" failed in /home/micha/dev/fastlane-backend-
+  │ acceptance-20261115/apps/web
+

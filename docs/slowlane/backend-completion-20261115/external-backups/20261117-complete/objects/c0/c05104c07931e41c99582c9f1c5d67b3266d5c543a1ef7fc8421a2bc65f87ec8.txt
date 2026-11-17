@@ -1,0 +1,120 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-phase1-independent
+
+stdout | adversarial.test.ts > cannot promote private originalA when caller mutates lookupID to publicB during the original Top Media await
+INDEPENDENT_MUTABLE_MEDIA {"initialMediaId":"17900000000000001","publicEdgeReturned":["17900000000000002"],"requests":["/v27.0/17900000000000001","/v27.0/17870000000000001/top_media"],"result":{"kind":"public","public":true,"receipt":{"protocol":"instagram_hashtag_top_media_public_v1","apiVersion":"v27.0","mediaId":"17900000000000001","ownerId":"17840000000000001","hashtagId":"17870000000000001","mediaType":"VIDEO","mediaProductType":"REELS","isAiGenerated":true,"identityDigest":"f174ed1d15bb9c850c604c46c5e1d74d1d942ab7721c3c5125a674e88fb225c4","publicPageDigest":"acb11ec11e985143f4d8cdcccfcab023d65640e5fe03235cb46326a921503cf3","pageOrdinal":1}}}
+
+stdout | adversarial.test.ts > retains original required synthetic label even if caller mutates its array while identity is loading
+INDEPENDENT_MUTABLE_LABEL {"initialRequired":["synthetic_media"],"providerLabel":false,"calls":2,"result":{"kind":"public","public":true,"receipt":{"protocol":"instagram_hashtag_top_media_public_v1","apiVersion":"v27.0","mediaId":"17900000000000001","ownerId":"17840000000000001","hashtagId":"17870000000000001","mediaType":"VIDEO","mediaProductType":"REELS","isAiGenerated":false,"identityDigest":"71a13ad1195c21c7b3abce3f3c51867dda18a5ddbcb64e79ad10a653bdfc4ecd","publicPageDigest":"2c510d907af84f3a0635145bc66694f77fd917322f91537b64ad108228198bc9","pageOrdinal":1}}}
+
+ × adversarial.test.ts > cannot promote private originalA when caller mutates lookupID to publicB during the original Top Media await 24ms
+   → expected { kind: 'public', public: true, …(1) } to match object { kind: 'unknown', public: false }
+(12 matching properties omitted from actual)
+ × adversarial.test.ts > retains original required synthetic label even if caller mutates its array while identity is loading 2ms
+   → expected { kind: 'public', public: true, …(1) } to match object { kind: 'unknown', public: false }
+(12 matching properties omitted from actual)
+stdout | adversarial.test.ts > keeps the original absolute deadline when the caller extends its budget object during identity await
+INDEPENDENT_MUTABLE_BUDGET {"initialBudgetMs":150,"elapsedMs":221,"calls":2,"result":{"kind":"public","public":true,"receipt":{"protocol":"instagram_hashtag_top_media_public_v1","apiVersion":"v27.0","mediaId":"17900000000000001","ownerId":"17840000000000001","hashtagId":"17870000000000001","mediaType":"VIDEO","mediaProductType":"REELS","isAiGenerated":true,"identityDigest":"f174ed1d15bb9c850c604c46c5e1d74d1d942ab7721c3c5125a674e88fb225c4","publicPageDigest":"2c510d907af84f3a0635145bc66694f77fd917322f91537b64ad108228198bc9","pageOrdinal":1}}}
+
+stdout | adversarial.test.ts > rejects a whitespace-only token before issuing provider requests
+INDEPENDENT_WHITESPACE_TOKEN {"calls":2,"result":{"kind":"public","public":true,"receipt":{"protocol":"instagram_hashtag_top_media_public_v1","apiVersion":"v27.0","mediaId":"17900000000000001","ownerId":"17840000000000001","hashtagId":"17870000000000001","mediaType":"VIDEO","mediaProductType":"REELS","isAiGenerated":true,"identityDigest":"f174ed1d15bb9c850c604c46c5e1d74d1d942ab7721c3c5125a674e88fb225c4","publicPageDigest":"2c510d907af84f3a0635145bc66694f77fd917322f91537b64ad108228198bc9","pageOrdinal":1}}}
+
+ × adversarial.test.ts > keeps the original absolute deadline when the caller extends its budget object during identity await 223ms
+   → expected { kind: 'public', public: true, …(1) } to match object { kind: 'unknown', public: false }
+(12 matching properties omitted from actual)
+ × adversarial.test.ts > rejects a whitespace-only token before issuing provider requests 1ms
+   → expected { kind: 'public', public: true, …(1) } to match object { kind: 'unknown', public: false }
+(12 matching properties omitted from actual)
+ ✓ adversarial.test.ts > rejects whitespace/path IDs before provider access 1ms
+ ✓ adversarial.test.ts > actual transport caps and cancels an oversized identity body without a public-edge request 3ms
+ ✓ adversarial.test.ts > does not leak a rejected provider error containing a token or next URL into public evidence 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  adversarial.test.ts > cannot promote private originalA when caller mutates lookupID to publicB during the original Top Media await
+AssertionError: expected { kind: 'public', public: true, …(1) } to match object { kind: 'unknown', public: false }
+(12 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "kind": "unknown",
+-   "public": false,
++   "kind": "public",
++   "public": true,
+  }
+
+ ❯ adversarial.test.ts:12:133
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  adversarial.test.ts > retains original required synthetic label even if caller mutates its array while identity is loading
+AssertionError: expected { kind: 'public', public: true, …(1) } to match object { kind: 'unknown', public: false }
+(12 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "kind": "unknown",
+-   "public": false,
++   "kind": "public",
++   "public": true,
+  }
+
+ ❯ adversarial.test.ts:18:146
+     16|  const reader=createInstagramEvidenceReader(async(url)=>{calls++;if(!p…
+     17|  const original=input(),pending=reader.readPublic(original);await read…
+     18|  console.info('INDEPENDENT_MUTABLE_LABEL',JSON.stringify({initialRequi…
+       |                                                                                                                                                  ^
+     19| });
+     20| it('keeps the original absolute deadline when the caller extends its b…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  adversarial.test.ts > keeps the original absolute deadline when the caller extends its budget object during identity await
+AssertionError: expected { kind: 'public', public: true, …(1) } to match object { kind: 'unknown', public: false }
+(12 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "kind": "unknown",
+-   "public": false,
++   "kind": "public",
++   "public": true,
+  }
+
+ ❯ adversarial.test.ts:24:140
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  adversarial.test.ts > rejects a whitespace-only token before issuing provider requests
+AssertionError: expected { kind: 'public', public: true, …(1) } to match object { kind: 'unknown', public: false }
+(12 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "kind": "unknown",
+-   "public": false,
++   "kind": "public",
++   "public": true,
+  }
+
+ ❯ adversarial.test.ts:28:93
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 3 passed (7)
+   Start at  16:01:34
+   Duration  431ms (transform 38ms, setup 0ms, import 87ms, tests 254ms, environment 0ms)
+

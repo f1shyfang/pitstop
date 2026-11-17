@@ -1,0 +1,44 @@
+from pathlib import Path
+import json,hashlib
+w=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3');b=w/'private-fetch-cache-probes';peer=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation');source=(peer/'review-native.test.ts').read_text();(b/'original-peer-test.ts.txt').write_text(source)
+old=(w/'private-fetch-probes/run-test.ts.txt').read_text();tail=old[old.index('  // Independent component probe:'):old.index(' },120000);',old.index('  // Independent component probe:'))]
+cut=tail.index('  // Controlled negative prerequisite:')
+tail=tail[:cut]+r'''  expect(ready.byteLength).toBeGreaterThan(1024);
+  const getCount=()=>backend.calls.filter(c=>c.method==='GET'&&c.path.endsWith('/'+String(asset.object_key))).length;
+  const chunks={'x-owned-ig-chunk-driver':'1024'};
+  const beforeMulti=getCount(),multi=await providerMediaRoute(new Request(originalUrl,{headers:chunks}));expect(multi.status).toBe(200);expect(new Uint8Array(await multi.arrayBuffer())).toEqual(originalBytes);expect(getCount()-beforeMulti).toBe(1);
+  const beforeCancel=getCount(),cancelled=await providerMediaRoute(new Request(originalUrl,{headers:chunks}));if(!cancelled.body)throw new Error('actual_stream_required');const cancelledReader=cancelled.body.getReader(),cancelledFirst=await cancelledReader.read();expect(cancelledFirst.done).toBe(false);expect(cancelledFirst.value).toEqual(originalBytes.slice(0,1024));await cancelledReader.cancel();expect((await cancelledReader.read()).done).toBe(true);expect(cancelledFirst.value).toEqual(originalBytes.slice(0,1024));expect(getCount()-beforeCancel).toBe(1);
+  // Pause before the NEXT real db.transaction is invoked. No callback, AppTx,
+  // membership, capability or workspace lock is manufactured or held here.
+  let armed=false,arrive!:()=>void,resume!:()=>void;const arrived=new Promise<void>(yes=>arrive=yes),gate=new Promise<void>(yes=>resume=yes);
+  const realDatabase=bound.db;if(!realDatabase)throw new Error('actual_database_required');
+  bound.db=new Proxy(realDatabase,{get(target,property,receiver){if(property==='transaction')return async(...args:unknown[])=>{if(armed){armed=false;arrive();await gate;}return Reflect.apply(target.transaction,target,args);};return Reflect.get(target,property,receiver);}});
+  let firstChunk:Uint8Array|undefined;
+  const beforeLoss=getCount();
+  try{
+   const streamed=await providerMediaRoute(new Request(originalUrl,{headers:chunks}));expect(streamed.status).toBe(200);if(!streamed.body)throw new Error('actual_stream_required');const reader=streamed.body.getReader(),firstChunkResult=await reader.read();expect(firstChunkResult.done).toBe(false);firstChunk=firstChunkResult.value;expect(firstChunk).toEqual(originalBytes.slice(0,1024));
+   armed=true;const secondChunk=reader.read();
+   const barrierObserved=await Promise.race([arrived.then(()=>true),new Promise<boolean>(resolve=>setTimeout(()=>resolve(false),2000))]);expect(barrierObserved).toBe(true);
+   if(loss==='grant'){
+    await h.db.transaction(async tx=>{await tx.execute(sql`UPDATE billing_pilot_grants SET state='revoked',revoked_at=greatest(clock_timestamp(),created_at) WHERE workspace_id=${owner.workspaceId}::uuid`);});
+   }else if(loss==='credential'){
+    const response=await disconnectRoute(new Request(origin+`/api/publishing/workspaces/${owner.workspaceId}/accounts/${connected.accountId}/connection`,{method:'DELETE',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify({requestKey:randomUUID(),expectedAccountRevision:'1'})}));expect(response.status).toBe(200);expect((await response.json()).data.localAccessRevoked).toBe(true);
+   }else{
+    await createInstagramCopyIdentity(h.db,owner.workspaceId,createInstagramCopyBudget()).withWorkspaceMutation(previewRequest(),'member',(principal,tx)=>createAnnotationService(postgresAnnotationRepository).append(tx,principal,material.variantId,{expectedVersion:p.annotationHeadVersion,caption:'Changed after first authorized chunk #campaign',feedback:null}));
+   }
+   resume();await expect(secondChunk).rejects.toThrow();expect(firstChunk).toEqual(originalBytes.slice(0,1024));expect(getCount()-beforeLoss).toBe(1);
+  }finally{armed=false;resume();bound.db=realDatabase;}
+  expect(creates).toBe(1);expect(publishes).toBe(0);
+  expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts'`).toEqual([{used:'0',held:'1'}]);
+  expect(await h.client`SELECT released_at FROM creative_instagram_copy_retentions WHERE workspace_id=${owner.workspaceId}`).toEqual([{released_at:null}]);
+  const [grantAfter]=await h.client`SELECT state FROM billing_pilot_grants WHERE workspace_id=${owner.workspaceId}`;expect(grantAfter.state).toBe(loss==='grant'?'revoked':'active');
+  await (await import('node:fs/promises')).writeFile('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/private-fetch-cache-probes/witness-'+loss+'.json',JSON.stringify({loss,phaseAdvance:advance,actualBytes:ready.byteLength,defaultStreamChunkBytes:8*1024*1024,qualifiedTestDriverBytes:1024,wholeObjectGetsPerMultiChunkRequest:1,barrierBeforeRealTransaction:true,noSecondChunk:true,firstDeliveredCopyUnchangedAfterClose:true,postUsed:'0',postHeld:'1',retentionActive:true,initializes:creates,publishes},null,2)+'\n');
+'''
+start=source.index('  // At least one real minute passes.');end=source.index(' },120000);',start);run=source[:start]+tail+source[end:]
+needle="it('produces a real current Instagram review without a post hold and permanently replays its original result',async()=>{";assert needle in run
+run=run.replace(needle,"it.each(['grant','credential','approval'] as const)('actual cached original URL rechecks %s before second real chunk',async(loss)=>{")
+run="import {sql} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/drizzle-orm';\nimport {DELETE as disconnectRoute} from '@/app/api/publishing/workspaces/[workspaceId]/accounts/[accountId]/connection/route';\n"+run
+# Record any recurrent original OAuth guard failure before namespace cleanup.
+needle='const connected=await connectOwnedInstagram(owner.workspaceId);';assert needle in run
+run=run.replace(needle,r'''const connected=await connectOwnedInstagram(owner.workspaceId).catch(async error=>{const rows=await h.client`WITH actual_clock AS MATERIALIZED(SELECT clock_timestamp() AS now) SELECT u.meter,u.used::text,u.held::text,u.version::text,u.creation_transaction_id::text,u.updated_at::text AS old_updated_at,actual_clock.now::text AS backend_now,u.updated_at>actual_clock.now AS clock_regressed FROM billing_pilot_usage u CROSS JOIN actual_clock WHERE u.workspace_id=${owner.workspaceId} ORDER BY u.meter`;await(await import('node:fs/promises')).writeFile('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/private-fetch-cache-probes/oauth-postabort-'+loss+'.json',JSON.stringify({phase:'OriginalOAuthbeforeV3',rows},null,2)+'\n');throw error;});''')
+(b/'run-test.ts.txt').write_text(run);(b/'transformation.json').write_text(json.dumps({'originalSourceSha256':hashlib.sha256(source.encode()).hexdigest(),'newCaseSha256':hashlib.sha256(run.encode()).hexdigest(),'tailSha256':hashlib.sha256(tail.encode()).hexdigest(),'scope':'ThreeNEWisolatedcases retain genuine actual producer/OAuth/Planning/review/confirm/defaultworker prefix; omit separate61scadence tail. Importactualdisconnectroute; observepostabortmetadata onsetupfailure; no productionedit by test.','chunkDriver':'test-only header selects1024 instead ofproduction8MiB in actualstreamloop; all actual private tokens/servicecaps/DBcallbacks remainunchanged','losses':['actualgranttransaction','actualcurrentownerdisconnectroute','actualannotationproducerinvalidatesapproval'],'barrier':'SameAppDbProxy pausesBEFOREcallingactualdb.transaction forsecondchunk. DelegateoriginalcallbackandrealAppTxunchanged.'},indent=2)+'\n')

@@ -1,0 +1,8 @@
+{
+  "scope": "Prospective typed model only; registered chain24 until root adoption/native25 proof",
+  "beforeSHA256": "db5849d18fa58c74ef03eeb4c4c7572dab5b3359402b1c6e7eb75b6320fe43c3",
+  "afterSHA256": "81d7ff27871a2eed3fd02d9f7703fc41811ffb01f5eb5b971f8716ba3d64cd41",
+  "proposalCopiedByteExact": true,
+  "expectedTables": 220,
+  "priorAdvertising24Verified": true
+}

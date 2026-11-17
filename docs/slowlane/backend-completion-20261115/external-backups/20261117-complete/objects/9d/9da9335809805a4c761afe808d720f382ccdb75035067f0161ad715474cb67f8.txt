@@ -1,0 +1,161 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { requireActor } from "@/lib/auth/actor";
+import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
+import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { createGenerationBillingAdapter } from "@/modules/creative/infrastructure/generation-billing-adapter";
+import { createGenerationFundingQuotePort } from "@/modules/creative/infrastructure/generation-funding-quote";
+import { creativeSqlStatement } from "@/modules/creative/infrastructure/drizzle-sql-bridge";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+
+const authState = vi.hoisted(() => ({ userId: "", sessionId: "" }));
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({ ...authState }),
+}));
+vi.hoisted(() => {
+  vi.stubGlobal("fetch", () => {
+    throw Error("external_http_denied");
+  });
+});
+const url = process.env.FREE_PILOT_CREATIVE_TEST_DATABASE_URL;
+if (!url) throw Error("explicit_owned_database_required");
+
+describe("external Pilot funding quote preflight, not output admission", () => {
+  let h: ResearchFixture;
+  beforeAll(async () => {
+    h = await openResearchFixture(url, 25);
+  }, 120000);
+  afterAll(async () => {
+    if (h) await h.close();
+    vi.unstubAllGlobals();
+  });
+
+  it("quotes genuine enrolled member input without paid rows, credits, reservations, or usage mutation", async () => {
+    const f = await h.ownerFixture();
+    authState.userId = f.actor.clerkUserId;
+    authState.sessionId = "owned-quote-preflight-session";
+    const actor = await h.db.transaction((tx) => requireActor({ tx }));
+    const legacy = createGenerationBillingAdapter(
+      createBillingConsumerRuntime({}),
+    );
+    const funding = createGenerationFundingQuotePort(legacy);
+    const before =
+      await h.client`SELECT meter,used::text,held::text,version::text FROM billing_pilot_usage WHERE workspace_id=${f.workspaceId} ORDER BY meter`;
+    const run = (quote: typeof legacy.quote) =>
+      withWorkspaceMutationInDb(
+        h.db,
+        actor,
+        f.workspaceId,
+        "member",
+        (tx, current) =>
+          quote({
+            tx: {
+              appTx: tx,
+              workspaceContext: current,
+              async unsafe(query, values = []) {
+                return Array.from(
+                  await tx.execute(creativeSqlStatement(query, values)),
+                ) as never;
+              },
+            },
+            workspaceId: current.workspaceId,
+            actorId: current.actor.userId,
+            operation: "image",
+            inputHash: "a".repeat(64),
+            snapshot: { operation: "image" },
+            capabilityVersion: "controlled-preflight-capability-v1",
+          }),
+      );
+    await expect(run(legacy.quote)).rejects.toThrow();
+    for (const operation of ["image", "persona_base", "video"] as const) {
+      const quote = await withWorkspaceMutationInDb(
+        h.db,
+        actor,
+        f.workspaceId,
+        "member",
+        (tx, current) =>
+          funding.quote({
+            tx: {
+              appTx: tx,
+              workspaceContext: current,
+              async unsafe(query, values = []) {
+                return Array.from(
+                  await tx.execute(creativeSqlStatement(query, values)),
+                ) as never;
+              },
+            },
+            workspaceId: current.workspaceId,
+            actorId: current.actor.userId,
+            operation,
+            inputHash: "a".repeat(64),
+            snapshot: { operation },
+            capabilityVersion: "controlled-preflight-capability-v1",
+          }),
+      );
+      expect(quote.protocol).toBe("pilot_creative_v1");
+      expect(quote).not.toHaveProperty("billingQuoteId");
+      expect(quote.price).toEqual({
+        kind: "included",
+        action: operation === "video" ? "creative.video" : "creative.static",
+        units: "1",
+      });
+      expect(Number.isFinite(quote.expiresAt.getTime())).toBe(true);
+    }
+    expect(
+      await h.client`SELECT meter,used::text,held::text,version::text FROM billing_pilot_usage WHERE workspace_id=${f.workspaceId} ORDER BY meter`,
+    ).toEqual(before);
+    const [counts] =
+      await h.client`SELECT (SELECT count(*)::int FROM billing_quotes) AS quotes,(SELECT count(*)::int FROM billing_operations) AS operations,(SELECT count(*)::int FROM billing_credit_lots) AS credits,(SELECT count(*)::int FROM billing_pilot_reservations) AS reservations`;
+    expect(counts).toEqual({
+      quotes: 0,
+      operations: 0,
+      credits: 0,
+      reservations: 0,
+    });
+  });
+
+  it("never falls back to paid quoting after actual grant revocation", async () => {
+    const f = await h.ownerFixture();
+    authState.userId = f.actor.clerkUserId;
+    authState.sessionId = "owned-revoked-session";
+    const actor = await h.db.transaction((tx) => requireActor({ tx }));
+    await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=clock_timestamp() WHERE workspace_id=${f.workspaceId}`;
+    const quote = createGenerationFundingQuotePort(
+      createGenerationBillingAdapter(createBillingConsumerRuntime({})),
+    );
+    await expect(
+      withWorkspaceMutationInDb(
+        h.db,
+        actor,
+        f.workspaceId,
+        "member",
+        (tx, current) =>
+          quote.quote({
+            tx: {
+              appTx: tx,
+              workspaceContext: current,
+              async unsafe(query, values = []) {
+                return Array.from(
+                  await tx.execute(creativeSqlStatement(query, values)),
+                ) as never;
+              },
+            },
+            workspaceId: current.workspaceId,
+            actorId: current.actor.userId,
+            operation: "video",
+            inputHash: "b".repeat(64),
+            snapshot: { operation: "video" },
+            capabilityVersion: "controlled-preflight-capability-v1",
+          }),
+      ),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Current Pilot Creative funding is unavailable.",
+    });
+    expect(
+      (await h.client`SELECT count(*)::int AS n FROM billing_quotes`)[0].n,
+    ).toBe(0);
+  });
+});

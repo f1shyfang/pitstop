@@ -1,0 +1,28 @@
+import {readFileSync} from 'node:fs';
+import {expect,it} from 'vitest';
+import {openResearchFixture} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture';
+it('external Creative and partial V3 Publishing review foundation syntax applies over actual25 (no producer or worker authority acceptance)',async()=>{
+ const url=process.env.PILOT_CONNECTION_TEST_DATABASE_URL;if(!url)throw new Error('owned_actual25_database_required');
+ const h=await openResearchFixture(url,25);
+ try{
+  const prefix='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/';
+  await h.client.begin(async tx=>{await tx.unsafe(readFileSync('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/contracts/creative-instagram-v3.sql','utf8'));for(const file of ['01-publishing-declarations.sql','02-existing-columns.sql','03-review-and-budget-guards.sql','04-review-receipt-and-snapshot-guards.sql','05-legacy-outcome-hash.sql','06-v3-shapes-and-digests.sql'])await tx.unsafe(readFileSync(prefix+file,'utf8'));});
+  expect(await h.client`SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() AND table_name LIKE 'publishing_instagram_%'`).toHaveLength(6);
+  const [closed]=await h.client`SELECT publishing_instagram_provider_receipt_shape('container',NULL,'{"protocol":"instagram_container_v1","containerId":"123456"}'::jsonb) AS valid, publishing_instagram_provider_receipt_shape('container',NULL,'{"protocol":"instagram_container_v1","containerId":123456}'::jsonb) AS numeric, publishing_instagram_provider_receipt_shape('container',NULL,'{"protocol":"instagram_container_v1","containerId":"123456","extra":true}'::jsonb) AS extra, publishing_instagram_provider_receipt_shape('container',NULL,'{"protocol":"instagram_container_v1","containerId":null}'::jsonb) AS absent`;
+  expect(closed).toEqual({valid:true,numeric:false,extra:false,absent:false});
+  const [sets]=await h.client`SELECT publishing_instagram_string_set(ARRAY['a','b'],64,256) AS valid, publishing_instagram_string_set(ARRAY['a','a'],64,256) AS duplicate, publishing_instagram_string_set(ARRAY['a',NULL],64,256) AS absent`;
+  expect(sets).toEqual({valid:true,duplicate:false,absent:false});
+  await h.client.begin(async tx=>{
+   const input={id:'00000000-0000-0000-0000-000000000001',started_at:'2026-10-03T15:59:59.123456Z',deadline_at:'2026-10-03T16:00:09.123456Z'};
+   await tx`SET LOCAL TIME ZONE 'UTC'`;
+   const [utc]=await tx`SELECT publishing_instagram_review_request_hash(jsonb_populate_record(NULL::publishing_instagram_review_requests,${JSON.stringify(input)}::jsonb)) AS hash`;
+   await tx`SET LOCAL TIME ZONE 'Australia/Sydney'`;
+   const [sydney]=await tx`SELECT publishing_instagram_review_request_hash(jsonb_populate_record(NULL::publishing_instagram_review_requests,${JSON.stringify(input)}::jsonb)) AS hash`;
+   const [changed]=await tx`SELECT publishing_instagram_review_request_hash(jsonb_populate_record(NULL::publishing_instagram_review_requests,${JSON.stringify({...input,started_at:'2026-10-03T15:59:59.123457Z'})}::jsonb)) AS hash`;
+   expect(sydney.hash).toBe(utc.hash);expect(changed.hash).not.toBe(utc.hash);
+  });
+  const [legacy]=await h.client`WITH r AS (SELECT jsonb_populate_record(NULL::publishing_pilot_post_outcomes,jsonb_build_object('id','00000000-0000-0000-0000-000000000001','protocol','pilot_publishing_post_v2','sealed_session',decode('deadbeef','hex'),'provider_receipt',jsonb_build_object('protocol','controlled-original-v2'),'producer_version',9000000000000000::bigint)) AS value) SELECT publishing_post_outcome_hash(value) AS actual,encode(digest(convert_to((to_jsonb(value)-ARRAY['result_hash','created_at','instagram_public_receipt_id'])::text,'UTF8'),'sha256'),'hex') AS previous FROM r`;
+  expect(legacy.actual).toBe(legacy.previous);
+
+ }finally{await h.close();}
+},120000);

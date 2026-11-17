@@ -1,0 +1,2 @@
+src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts(1045,16): error TS2737: BigInt literals are not available when targeting lower than ES2020.
+src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts(1082,18): error TS2737: BigInt literals are not available when targeting lower than ES2020.

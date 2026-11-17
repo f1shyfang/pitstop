@@ -1,0 +1,15 @@
+# Proposed coherent Instagram V3 adoption unit
+
+This packet is external and unregistered. Main remains canonical25/220 tables. Root owns application adoption, actual normal Drizzle generation, canonical0033 registration and native current/prefix/history/guarded no-op checks. Reserved0024–25 remain untouched.
+
+Use `typed-adoption.json` and `helper-adoption.json` as exact before-hash/absence gates before copying each proposal. Add the two listed new Drizzle schema entries. The three typed modules describe232 tables in the full union; original Publishing343 column initializers remain byte exact. The explicit ledger retains unsupported deferred behavior separately from representable metadata.
+
+`candidate-0033.sql.txt` concatenates the eleven original SQL bodies, in manifest order, with only explicit Drizzle statement-breakpoint separators between files. `python3 verify-concatenation.py` verifies every byte without touching a database. The first two files are Creative foundation/derived guards; Publishing01–09 follow. Root may adjust only the eventual canonical file header with a separately recorded body-equivalence receipt.
+
+SQL08 content-only authority clauses now require the original account revision and original review credential tuple, a current original User expiry, and absence of both manual read-only reasons. The consumed five-minute review TTL is deliberately not required after confirm. Read-only authority is unchanged. Root232 native model evidence predates this imperative-only correction; all model declarations remain unchanged.
+
+The metadata native case observed the manual-latch RED on a genuine original live manually rechecked phase. Its early fixture assumption about OAuth refreshing the same vault was false: mounted OAuth preserved the account but replaced the credential ID. The corrected case proves manual read remains allowed/content denied and the stale original/replaced credential stays denied, zero post-refresh HTTP, original held1. It does not claim a legitimate in-place refresh native positive or native expiration-time manipulation. All earlier failures and exact source pins remain retained.
+
+`evidence/legacy-qualified-closure.json` indexes35 unique native callback scopes across full and focused invocations, not one green35 batch. Existing controlled legacy setup, focused filter counts, the failed full runs and subsequent individual passes remain explicit.
+
+The helper successor retains old portable4/native1 files. Its new compact local fixture removes absolute cache dependencies from adopted tests. The external runner and compiler scripts are evidence tooling only. Domain/Creative application runtime manifests are separate ownership packets; this packet alone is not full product or live-provider acceptance.

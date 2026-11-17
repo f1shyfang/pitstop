@@ -1,0 +1,28 @@
+{
+  "scope": "external controlled storage provider draft only",
+  "files": {
+    "fixture-r2-browser.mjs": "9ff51f6dca5eddec971c2f6182a330da988aa784a1cba767e5b70812e5dbb989",
+    "fixture-r2-network-guard.mjs": "8e84aa752437d71835eafb4e5d516012d1f8f0bfb44d27fe254af4bef3115d27",
+    "fixture-r2-presigner.mjs": "10cfc82e94a3a19e3a28e2513d2d04d25ba4147fac4cc985bfee754fb863f051",
+    "fixture-r2-state.mjs": "e32b2429496a5cf54438f33580c61c5474ed8ef77104a92a349c9783294984d2",
+    "fixture-r2-transport.mjs": "7ec995fd4ba73a70a1038ee52948290c007ce616c080532545c27e78fd36daf8",
+    "storage.test.mjs": "2686689350f5dcb00d40860797e014f683a5fbcfb09fac6bf52471c8a86330d2"
+  },
+  "baseline": {
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/fixture-r2-transport.mjs": {
+      "expected": "8836b1673cf551c58bb781e6fb301d57132ee2cf789d9e6b869a754d1f8cf965",
+      "actual": "8836b1673cf551c58bb781e6fb301d57132ee2cf789d9e6b869a754d1f8cf965",
+      "unchanged": true
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/fixture-r2-browser.mjs": {
+      "expected": "2518da6c6ebdc6037dde5a1145e4cc69f5e5df029cad38b3dc380694af313f1b",
+      "actual": "2518da6c6ebdc6037dde5a1145e4cc69f5e5df029cad38b3dc380694af313f1b",
+      "unchanged": true
+    },
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/fixture-r2-network-guard.mjs": {
+      "expected": "efe7d8014296f30fc4719526eb17564fc8fa32b5cc87bdce9c5f382529696380",
+      "actual": "efe7d8014296f30fc4719526eb17564fc8fa32b5cc87bdce9c5f382529696380",
+      "unchanged": true
+    }
+  }
+}

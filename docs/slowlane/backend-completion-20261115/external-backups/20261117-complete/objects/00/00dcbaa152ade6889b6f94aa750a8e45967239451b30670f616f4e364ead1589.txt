@@ -1,0 +1,7 @@
+# Draft controlled Meta transport
+
+This external draft supplies only the fixed HTTP data needed for actual OAuth/selection and Instagram review in a later isolated browser run. It installs no global fetch hook and is not imported by tracked application or harness code. The producer must still call actual mounted owner routes under a real Clerk-backed Actor, and the UI must create its own compatible copy, approval, campaign, review and confirmation.
+
+The controlled returned grants model an existing provider permission set; requested OAuth scopes remain unchanged. These fixture values establish no real OAuth permission, operator App Review, business verification or production provider readiness. The remote quota fixture is100 and has no effect on the unchanged local50post allowance. Post initialization/publication is deliberately unsupported because the browser journey must start no worker or public effect.
+
+Integration remains pending: exact owned-run manifest/process/PG attestation before transport installation, test-only whitelist configuration, real Clerk producer adapter, synthetic paid-generation baseline with no fabricated ready output or Publishing account, actual OAuth route producer, multipart SDK/presigned-upload control, committed-object browser preview allowlist, source pins and cleanup. Unknown Meta requests must fail closed; unrelated traffic uses the existing guarded transport. Full request URLs, tokens and secrets must never enter event logs.

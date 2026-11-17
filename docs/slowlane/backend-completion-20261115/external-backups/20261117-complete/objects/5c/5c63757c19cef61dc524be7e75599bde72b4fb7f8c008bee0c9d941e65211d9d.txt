@@ -1,0 +1,13 @@
+const fs=require('node:fs'),path=require('node:path');
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115',web=path.join(root,'apps/web'),out='/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/tiktok25-bootstrap';
+const ts=require(path.join(web,'node_modules/typescript'));
+const main=path.join(web,'src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts'),proposal=fs.readFileSync(main,'utf8');
+const parsed=ts.readConfigFile(path.join(web,'tsconfig.json'),ts.sys.readFile);if(parsed.error)throw new Error(ts.flattenDiagnosticMessageText(parsed.error.messageText,'\n'));
+const config=ts.parseJsonConfigFileContent(parsed.config,ts.sys,web);config.options.noEmit=true;config.options.incremental=false;delete config.options.tsBuildInfoFile;
+const host=ts.createCompilerHost(config.options),read=host.readFile.bind(host);host.readFile=file=>path.resolve(file)===main?proposal:read(file);
+const program=ts.createProgram(config.fileNames,config.options,host),diagnostics=ts.getPreEmitDiagnostics(program);
+const format=ts.formatDiagnosticsWithColorAndContext(diagnostics,{getCanonicalFileName:x=>x,getCurrentDirectory:()=>web,getNewLine:()=> '\n'});
+fs.writeFileSync(path.join(out,'type-overlay.log'),format);
+const own=diagnostics.filter(d=>d.file&&path.resolve(d.file.fileName)===main);
+fs.writeFileSync(path.join(out,'type-overlay-result.json'),JSON.stringify({scope:'Full web TypeScript check of current bootstrap; no source writes or native acceptance',totalDiagnostics:diagnostics.length,publishingSchemaDiagnostics:own.length,diagnostics:diagnostics.map(d=>({file:d.file?.fileName,code:d.code,message:ts.flattenDiagnosticMessageText(d.messageText,'\n')}))},null,2)+'\n');
+console.log(JSON.stringify({totalDiagnostics:diagnostics.length,publishingSchemaDiagnostics:own.length}));process.exitCode=own.length?1:0;

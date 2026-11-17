@@ -1,0 +1,77 @@
+from pathlib import Path
+import json,hashlib
+b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/content-mirror')
+peer=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation')
+source=(peer/'review-native.test.ts').read_text()
+(b/'original-peer-test.ts.txt').write_text(source)
+cut=source.index('  // At least one real minute passes.')
+run=source[:cut]+r'''
+  const [previousProbe]=await h.client`SELECT id,created_at FROM publishing_pilot_post_phases WHERE workspace_id=${owner.workspaceId} AND kind='probe'`;
+  const [currentOperation]=await h.client`SELECT version::text FROM publishing_pilot_post_operations WHERE workspace_id=${owner.workspaceId} AND id=${original.id}`;
+  const rechecked=await recheckRoute(new Request(origin+`/api/publishing/workspaces/${owner.workspaceId}/placements/${reviewedData.data.placementId}/recheck`,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify({operationId:original.id,expectedVersion:currentOperation.version,requestKey:randomUUID()})}));
+  expect(rechecked.status,JSON.stringify(await rechecked.clone().json())).toBe(200);
+  const cadenceStart=performance.now();await new Promise(r=>setTimeout(r,61000));
+  const dueEnd=performance.now()+10000;let due=false;
+  while(performance.now()<dueEnd){const[j]=await h.client`SELECT j.not_before<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases p WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.kind='probe' AND p.created_at>clock_timestamp()-interval '60 seconds') AS due FROM publishing_jobs j JOIN publishing_pilot_post_operations o ON o.workspace_id=j.workspace_id AND o.job_id=j.id WHERE o.workspace_id=${owner.workspaceId} AND o.id=${original.id}`;if(j.due===true){due=true;break;}await new Promise(r=>setTimeout(r,100));}
+  expect(due).toBe(true);expect(performance.now()-cadenceStart).toBeGreaterThanOrEqual(61000);
+  let witness:Record<string,unknown>|undefined,afterRefreshHttp=0,refreshFinished=false,armed=true;
+  const actualTransport=bound.transport;if(!actualTransport)throw new Error('actual_controlled_transport_missing');
+  bound.transport=(...args)=>{if(refreshFinished)afterRefreshHttp++;return actualTransport(...args);};
+  const capability=serviceCapabilityForCli('publishing.jobs.run');
+  const realDb=bound.db;if(!realDb)throw new Error('actual_database_missing');
+  const originalRequest=(path:string,body?:unknown)=>new Request(origin+path,{method:body===undefined?'GET':'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  async function data(response:Response){const value=await response.json();expect(response.status,JSON.stringify(value)).toBeLessThan(300);return value.data;}
+  bound.db=new Proxy(realDb,{get(target,property,receiver){if(property==='transaction')return async(...args:unknown[])=>{
+   const result=await Reflect.apply(target.transaction,target,args);
+   if(!armed)return result;
+   const [live]=await h.client`SELECT p.id FROM publishing_pilot_post_operations o JOIN publishing_pilot_post_phases p ON p.workspace_id=o.workspace_id AND p.id=o.current_phase_id JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id WHERE o.workspace_id=${owner.workspaceId} AND o.id=${original.id} AND p.kind='probe' AND p.id<>${previousProbe.id} AND j.status='leased' AND j.fence=p.job_fence AND j.lease_until>clock_timestamp()`;
+   if(!live)return result;
+   armed=false;
+   const beforeRefresh=await h.db.transaction(async tx=>{
+    await requireServiceWorkspaceInTransaction(tx,capability,{workspaceId:owner.workspaceId,initiatorUserId:actor.userId},'member');
+    const [proof]=await tx.execute(sql`SELECT j.status,j.reason,j.lease_until>clock_timestamp() AS live,p.observed_account_revision::text,p.observed_credential_revision::text,publishing_post_v3_current_network_authority(o,p,false) AS read_allowed,publishing_post_v3_current_network_authority(o,p,true) AS content_allowed FROM publishing_pilot_post_operations o JOIN publishing_pilot_post_phases p ON p.workspace_id=o.workspace_id AND p.id=o.current_phase_id JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id WHERE o.workspace_id=${owner.workspaceId}::uuid AND o.id=${original.id}::uuid AND p.id=${String(live.id)}::uuid`);return proof;
+   });
+   const started=await data(await startRoute(originalRequest(`/api/publishing/workspaces/${owner.workspaceId}/connections/instagram`,{mode:'refresh',connectionId:connected.accountId,expectedAccountRevision:'1',requestKey:randomUUID()})));
+   const authorization=new URL(started.authorizationUrl);
+   const callback=await callbackRoute(originalRequest(`/api/publishing/connections/instagram/callback?state=${encodeURIComponent(authorization.searchParams.get('state')??'')}&code=controlled-original-code`));expect(callback.status).toBe(303);
+   const candidates=await data(await candidatesRoute(originalRequest(`/api/publishing/oauth/${owner.workspaceId}/${started.flowId}`)));
+   const refreshed=await data(await selectRoute(originalRequest(`/api/publishing/oauth/${owner.workspaceId}/${started.flowId}/select`,{providerSubject:'17840000000000001',expectedFlowRevision:candidates.revision})));
+   expect(refreshed.accountId).toBe(connected.accountId);
+   const afterRefresh=await h.db.transaction(async tx=>{
+    await requireServiceWorkspaceInTransaction(tx,capability,{workspaceId:owner.workspaceId,initiatorUserId:actor.userId},'member');
+    const [proof]=await tx.execute(sql`SELECT a.revision::text AS actual_account_revision,v.revision::text AS actual_credential_revision,a.credential_id=o.credential_id AS same_credential_id,j.status,j.reason,j.lease_until>clock_timestamp() AS live,publishing_post_v3_current_network_authority(o,p,false) AS original_read_allowed,publishing_post_v3_current_network_authority(o,p,true) AS original_content_allowed,publishing_post_v3_current_network_authority(o,variant,false) AS substituted_read_allowed,publishing_post_v3_current_network_authority(o,variant,true) AS substituted_content_allowed FROM publishing_pilot_post_operations o JOIN publishing_pilot_post_phases p ON p.workspace_id=o.workspace_id AND p.id=o.current_phase_id JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id JOIN publishing_accounts a ON a.workspace_id=o.workspace_id AND a.id=o.account_id JOIN publishing_credential_vault v ON v.workspace_id=a.workspace_id AND v.id=a.credential_id CROSS JOIN LATERAL jsonb_populate_record(NULL::publishing_pilot_post_phases,to_jsonb(p)||jsonb_build_object('observed_account_revision',a.revision,'observed_credential_revision',v.revision,'observed_credential_fingerprint',encode(digest(v.sealed_payload,'sha256'),'hex'))) variant WHERE o.workspace_id=${owner.workspaceId}::uuid AND o.id=${original.id}::uuid AND p.id=${String(live.id)}::uuid`);return proof;
+   });
+   witness={beforeRefresh,afterRefresh,scope:'Actual mounted original-member manual recheck minted this live readonly phase. Actual mounted OAuth refreshed same account/vault. Only composite function argument observed tuple changes; no phase/lease/Actor/evidence row fabricated or persisted.'};
+   await (await import('node:fs/promises')).writeFile('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-publication-independent/content-mirror/witness.json',JSON.stringify(witness,null,2)+'\n');
+   refreshFinished=true;return result;
+  };return Reflect.get(target,property,receiver);}});
+  try{const checked=await run();expect(checked.status,JSON.stringify(await checked.clone().json())).toBe(200);}finally{bound.db=realDb;}
+  expect(witness).toBeDefined();if(!witness)throw new Error('genuine_live_phase_witness_required');
+  const before=witness.beforeRefresh as Record<string,unknown>,after=witness.afterRefresh as Record<string,unknown>;
+  expect(before.live).toBe(true);expect(before.reason).toBe('read_only_recheck');expect(before.read_allowed).toBe(true);
+  expect(after.live).toBe(true);expect(after.same_credential_id).toBe(true);expect(after.actual_account_revision).toBe('2');expect(after.actual_credential_revision).toBe('2');
+  expect(after.original_read_allowed).toBe(false);expect(after.original_content_allowed).toBe(false);expect(after.substituted_read_allowed).toBe(true);
+  expect(afterRefreshHttp).toBe(0);expect(creates).toBe(1);expect(publishes).toBe(0);
+  expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.posts'`).toEqual([{used:'0',held:'1'}]);
+  expect(await h.client`SELECT used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter='publishing.connections'`).toEqual([{used:'1',held:'0'}]);
+  expect.soft(before.content_allowed).toBe(false);
+  expect.soft(after.substituted_content_allowed).toBe(false);
+ },150000);
+});
+'''
+old="it('produces a real current Instagram review without a post hold and permanently replays its original result',async()=>{"
+assert old in run
+run=run.replace(old,"it('keeps real original content consent distinct from actual readonly recheck and same-ID OAuth refresh in the SQL authority predicate',async()=>{")
+run="""import {sql} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/drizzle-orm';
+import {serviceCapabilityForCli,requireServiceWorkspaceInTransaction} from '@/lib/jobs/service';
+import {POST as recheckRoute} from '@/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/recheck/route';
+import {POST as startRoute} from '@/app/api/publishing/workspaces/[workspaceId]/connections/[provider]/route';
+import {GET as callbackRoute} from '@/app/api/publishing/connections/instagram/callback/route';
+import {GET as candidatesRoute} from '@/app/api/publishing/oauth/[workspaceId]/[flowId]/route';
+import {POST as selectRoute} from '@/app/api/publishing/oauth/[workspaceId]/[flowId]/select/route';
+"""+run
+anchor='  const first=await run();expect(first.status,JSON.stringify(await first.clone().json())).toBe(200);'
+assert anchor in run
+run=run.replace(anchor,"  const firstDueEnd=performance.now()+10000;let firstDue=false;while(performance.now()<firstDueEnd){const[j]=await h.client`SELECT j.not_before<=clock_timestamp() AS due FROM publishing_jobs j JOIN publishing_pilot_post_operations o ON o.workspace_id=j.workspace_id AND o.job_id=j.id WHERE o.workspace_id=${owner.workspaceId} AND o.id=${original.id}`;if(j.due===true){firstDue=true;break;}await new Promise(r=>setTimeout(r,50));}expect(firstDue).toBe(true);\n"+anchor)
+(b/'run-test.ts.txt').write_text(run)
+(b/'transformation.json').write_text(json.dumps({'originalPeerSha256':hashlib.sha256(source.encode()).hexdigest(),'newCaseSha256':hashlib.sha256(run.encode()).hexdigest(),'scope':'NEW independent predicate characterization, genuine original producer/OAuth/review/confirm/init/probe prefix. Real manual recheck/actualdue wait, actual readonly lease; mounted same-ID OAuth refresh after claim COMMIT ACK. Unpersisted observed-column composite argument only, no forged leases/caps/Actor/evidence. Not a default dispatch or full forgedphase exploit claim.','status':'PREPARED_NOT_EXECUTED'},indent=2)+'\n')

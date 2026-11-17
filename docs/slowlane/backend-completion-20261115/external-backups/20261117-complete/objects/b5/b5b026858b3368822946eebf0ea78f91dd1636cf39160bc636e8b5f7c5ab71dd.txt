@@ -1,0 +1,213 @@
+ALTER TABLE creative_instagram_copy_preparations
+ ADD COLUMN source_kind text NOT NULL DEFAULT 'uploaded' CHECK(source_kind IN('uploaded','generated')),
+ ADD COLUMN parent_creative_version_id uuid,
+ ADD COLUMN parent_source_job_id uuid,
+ ADD COLUMN parent_quote_id uuid,
+ ADD COLUMN parent_annotation_revision_id uuid,
+ ADD COLUMN parent_provenance jsonb,
+ ADD COLUMN parent_provenance_digest text,
+ ADD CONSTRAINT creative_instagram_parent_variant_fk FOREIGN KEY(workspace_id,parent_creative_version_id) REFERENCES creative_variants(workspace_id,id),
+ ADD CONSTRAINT creative_instagram_parent_job_fk FOREIGN KEY(workspace_id,parent_source_job_id) REFERENCES creative_jobs(workspace_id,id),
+ ADD CONSTRAINT creative_instagram_parent_quote_fk FOREIGN KEY(workspace_id,parent_quote_id) REFERENCES creative_quotes(workspace_id,id),
+ ADD CONSTRAINT creative_instagram_parent_annotation_fk FOREIGN KEY(workspace_id,parent_annotation_revision_id) REFERENCES creative_annotation_revisions(workspace_id,id),
+ ADD CONSTRAINT creative_instagram_parent_closed_ck CHECK(((source_kind='uploaded' AND parent_creative_version_id IS NULL AND parent_source_job_id IS NULL AND parent_quote_id IS NULL AND parent_annotation_revision_id IS NULL AND parent_provenance IS NULL AND parent_provenance_digest IS NULL) OR (source_kind='generated' AND parent_creative_version_id IS NOT NULL AND parent_source_job_id IS NOT NULL AND parent_quote_id IS NOT NULL AND parent_annotation_revision_id IS NOT NULL AND jsonb_typeof(parent_provenance)='object' AND parent_provenance_digest~'^[0-9a-f]{64}$')) IS TRUE);
+CREATE FUNCTION creative_instagram_parent_valid(p creative_instagram_copy_preparations) RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(SELECT 1 FROM creative_media m JOIN creative_jobs j ON j.workspace_id=m.workspace_id AND j.id=m.source_job_id
+ JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
+ JOIN creative_variants v ON v.workspace_id=j.workspace_id AND v.id=p.parent_creative_version_id
+ JOIN creative_creatives c ON c.workspace_id=v.workspace_id AND c.id=v.creative_id
+ JOIN creative_annotation_revisions a ON a.workspace_id=v.workspace_id AND a.variant_id=v.id AND a.id=p.parent_annotation_revision_id
+ WHERE p.source_kind='generated' AND m.workspace_id=p.workspace_id AND m.id=p.source_media_id
+ AND m.version=p.source_media_version AND m.storage_version=p.source_object_version AND m.checksum_sha256=p.source_checksum_sha256 AND m.byte_size=p.source_bytes
+ AND m.context='generated_output' AND m.status='ready' AND m.upload_state='complete' AND m.quota_state='committed' AND m.mime='video/mp4'
+ AND j.id=p.parent_source_job_id AND q.id=p.parent_quote_id AND j.execution_state='output_verified' AND j.settlement_state='captured'
+ AND q.approved_at IS NOT NULL AND q.consumed_by_job_id=j.id AND q.input_hash=j.input_hash AND q.input_snapshot=j.input_snapshot
+ AND j.input_snapshot->>'variantId'=v.id::text AND j.input_snapshot->>'creativeId'=c.id::text AND j.input_snapshot->>'annotationRevisionId'=a.id::text
+ AND v.lifecycle<>'archived' AND c.archived_at IS NULL
+ AND EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(j.result_manifest->'objects')='array' THEN j.result_manifest->'objects' ELSE '[]'::jsonb END) o
+ WHERE o->>'assetId'=m.id::text AND o->>'objectKey'=m.object_key AND o->>'objectVersion'=m.storage_version AND o->>'mime'='video/mp4' AND o->'byteSize'=to_jsonb(m.byte_size) AND o->>'checksumSha256'=m.checksum_sha256)
+ AND p.parent_provenance=jsonb_build_object('protocol','creative_instagram_generated_parent_v1','creativeVersionId',v.id::text,'sourceMediaId',m.id::text,'sourceAssetVersion',m.version::text,'sourceJobId',j.id::text,'quoteId',q.id::text,'quoteDigest',q.input_hash,'annotationRevisionId',a.id::text,'sourceRevision',a.revision,'mandatoryDisclosures',jsonb_build_array('synthetic_media'),'disclosurePolicyRevision',1,'checksumSha256',m.checksum_sha256,'objectVersionDigest',encode(digest(m.storage_version,'sha256'),'hex'),'byteSize',m.byte_size)
+ AND p.parent_provenance_digest=encode(digest(p.parent_provenance::text,'sha256'),'hex'))
+$$;
+
+CREATE OR REPLACE FUNCTION creative_instagram_preparation_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE m creative_media%ROWTYPE;
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Instagram preparation is retained' USING ERRCODE='23514'; END IF;
+ IF NEW.lease_until>clock_timestamp()+interval '50 seconds' OR NEW.updated_at>clock_timestamp() THEN RAISE EXCEPTION 'Instagram preparation lease exceeds bounded invocation' USING ERRCODE='23514'; END IF;
+ IF TG_OP='UPDATE' THEN
+  IF (NEW.lease_token,NEW.fence,NEW.lease_until) IS DISTINCT FROM (OLD.lease_token,OLD.fence,OLD.lease_until) AND (OLD.lease_until>clock_timestamp() OR NEW.fence<>OLD.fence+1 OR NEW.lease_token=OLD.lease_token OR NEW.state<>OLD.state) THEN RAISE EXCEPTION 'Instagram preparation reclaim lacks expired original lease' USING ERRCODE='23514'; END IF;
+  IF (NEW.id,NEW.workspace_id,NEW.actor_id,NEW.request_key,NEW.source_media_id,NEW.source_media_version,NEW.source_object_version,NEW.source_checksum_sha256,NEW.source_bytes,NEW.output_media_id,NEW.created_at,NEW.creation_transaction_id,NEW.source_kind,NEW.parent_creative_version_id,NEW.parent_source_job_id,NEW.parent_quote_id,NEW.parent_annotation_revision_id,NEW.parent_provenance,NEW.parent_provenance_digest)
+   IS DISTINCT FROM(OLD.id,OLD.workspace_id,OLD.actor_id,OLD.request_key,OLD.source_media_id,OLD.source_media_version,OLD.source_object_version,OLD.source_checksum_sha256,OLD.source_bytes,OLD.output_media_id,OLD.created_at,OLD.creation_transaction_id,OLD.source_kind,OLD.parent_creative_version_id,OLD.parent_source_job_id,OLD.parent_quote_id,OLD.parent_annotation_revision_id,OLD.parent_provenance,OLD.parent_provenance_digest)
+   OR OLD.state IN('ready','failed','capacity_denied') OR NEW.fence<OLD.fence OR NEW.fence>OLD.fence+1 OR NEW.lease_until<=clock_timestamp()
+   OR (OLD.technical_facts IS NOT NULL AND (NEW.technical_facts,NEW.normalized_checksum_sha256,NEW.normalized_bytes) IS DISTINCT FROM(OLD.technical_facts,OLD.normalized_checksum_sha256,OLD.normalized_bytes))
+   THEN RAISE EXCEPTION 'Instagram preparation binding is immutable' USING ERRCODE='23514'; END IF;
+  IF NOT ((OLD.state='encoding' AND NEW.state IN('encoding','uploading','failed')) OR (OLD.state='uploading' AND NEW.state IN('ready','unknown','capacity_denied')) OR (OLD.state='unknown' AND NEW.state='ready') OR (OLD.state IN('uploading','unknown') AND NEW.state=OLD.state AND OLD.lease_until<=clock_timestamp() AND NEW.fence=OLD.fence+1))
+   THEN RAISE EXCEPTION 'Invalid Instagram preparation transition' USING ERRCODE='23514'; END IF;
+ ELSE
+  NEW.creation_transaction_id:=txid_current();
+  IF NEW.state<>'encoding' OR NEW.fence<>1 OR NEW.lease_until<=clock_timestamp() OR NEW.created_at>clock_timestamp() THEN RAISE EXCEPTION 'Invalid Instagram preparation birth' USING ERRCODE='23514'; END IF;
+ END IF;
+ IF NEW.state='capacity_denied' THEN
+  IF TG_OP<>'UPDATE' OR OLD.state<>'uploading' OR NEW.fence<>OLD.fence OR NEW.lease_token<>OLD.lease_token
+   OR EXISTS(SELECT 1 FROM creative_media WHERE workspace_id=NEW.workspace_id AND id=NEW.output_media_id)
+   OR EXISTS(SELECT 1 FROM billing_pilot_reservations WHERE workspace_id=NEW.workspace_id AND producer='creative' AND job_or_resource_id=NEW.output_media_id::text)
+   OR NOT EXISTS(SELECT 1 FROM billing_pilot_grants g JOIN billing_pilot_policies policy ON policy.policy_version=g.policy_version AND policy.policy_hash=g.policy_hash JOIN billing_pilot_usage u ON u.grant_id=g.id AND u.workspace_id=g.workspace_id WHERE g.workspace_id=NEW.workspace_id AND g.policy_version='mvp-free-pilot-v1' AND g.state='active' AND g.revoked_at IS NULL AND u.meter='storage.bytes' AND u.totals_state='verified' AND u.meter_limit::text=policy.policy_document->'meters'->'storage.bytes'->>'limit' AND u.used+u.held+NEW.normalized_bytes>u.meter_limit)
+   THEN RAISE EXCEPTION 'Instagram capacity denial requires original definite nonadmission proof' USING ERRCODE='23514'; END IF;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=NEW.workspace_id AND user_id=NEW.actor_id) THEN RAISE EXCEPTION 'Instagram preparation current member missing' USING ERRCODE='23514'; END IF;
+ SELECT * INTO m FROM creative_media WHERE workspace_id=NEW.workspace_id AND id=NEW.source_media_id;
+ IF m.id IS NULL OR m.version<>NEW.source_media_version OR m.storage_version IS DISTINCT FROM NEW.source_object_version OR m.checksum_sha256 IS DISTINCT FROM NEW.source_checksum_sha256 OR m.byte_size IS DISTINCT FROM NEW.source_bytes OR m.status<>'ready' OR m.upload_state<>'complete' OR m.quota_state<>'committed' OR m.mime IS NULL OR m.mime NOT IN('video/mp4','video/quicktime') OR NOT ((NEW.source_kind='uploaded' AND m.context IN('library','composer','custom') AND m.source_job_id IS NULL) OR (NEW.source_kind='generated' AND creative_instagram_parent_valid(NEW))) THEN RAISE EXCEPTION 'Instagram preparation source changed' USING ERRCODE='23514'; END IF;
+ IF NEW.technical_facts IS NOT NULL AND NOT creative_instagram_facts_valid(NEW.technical_facts,NEW.source_checksum_sha256,NEW.normalized_checksum_sha256,NEW.normalized_bytes) THEN RAISE EXCEPTION 'Instagram technical facts are invalid' USING ERRCODE='23514'; END IF;
+ IF NEW.state='ready' AND NOT EXISTS(SELECT 1 FROM creative_instagram_technical_receipts WHERE workspace_id=NEW.workspace_id AND preparation_id=NEW.id) THEN RAISE EXCEPTION 'Instagram ready preparation requires receipt' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TABLE creative_instagram_copy_approvals (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,
+ protocol text NOT NULL CHECK(protocol='creative_instagram_derived_approval_v1'),
+ preparation_id uuid NOT NULL,media_id uuid NOT NULL,media_version integer NOT NULL CHECK(media_version>0),
+ technical_receipt_id uuid NOT NULL,technical_digest text NOT NULL CHECK(technical_digest~'^[0-9a-f]{64}$'),
+ parent_provenance_digest text NOT NULL CHECK(parent_provenance_digest~'^[0-9a-f]{64}$'),
+ creative_version_id uuid NOT NULL,variant_version integer NOT NULL CHECK(variant_version>0),
+ annotation_revision_id uuid NOT NULL,annotation_revision integer NOT NULL CHECK(annotation_revision>0),annotation_head_version integer NOT NULL CHECK(annotation_head_version>0),
+ actor_user_id uuid NOT NULL,actor_session_hash text NOT NULL CHECK(actor_session_hash~'^[0-9a-f]{64}$'),session_key_id text NOT NULL CHECK(session_key_id~'^[A-Za-z0-9._-]{1,64}$'),
+ request_key uuid NOT NULL,request_digest text NOT NULL CHECK(request_digest~'^[0-9a-f]{64}$'),source_version text NOT NULL CHECK(source_version~'^[0-9a-f]{64}$'),
+ approval_digest text NOT NULL CHECK(approval_digest~'^[0-9a-f]{64}$'),
+ disclosure_policy_revision integer NOT NULL CHECK(disclosure_policy_revision>0),mandatory_disclosures jsonb NOT NULL CHECK(jsonb_typeof(mandatory_disclosures)='array'),
+ audit_event_id uuid NOT NULL,created_at timestamptz NOT NULL DEFAULT clock_timestamp(),creation_transaction_id bigint NOT NULL DEFAULT txid_current(),
+ UNIQUE(workspace_id,id),UNIQUE(workspace_id,actor_user_id,request_key),
+ FOREIGN KEY(workspace_id,preparation_id) REFERENCES creative_instagram_copy_preparations(workspace_id,id),
+ FOREIGN KEY(workspace_id,media_id) REFERENCES creative_media(workspace_id,id),
+ FOREIGN KEY(workspace_id,technical_receipt_id) REFERENCES creative_instagram_technical_receipts(workspace_id,id),
+ FOREIGN KEY(workspace_id,creative_version_id) REFERENCES creative_variants(workspace_id,id),
+ FOREIGN KEY(workspace_id,creative_version_id,annotation_revision_id) REFERENCES creative_annotation_revisions(workspace_id,variant_id,id),
+ FOREIGN KEY(actor_user_id) REFERENCES users(id),FOREIGN KEY(audit_event_id) REFERENCES identity_audit_events(id)
+);
+CREATE TABLE creative_instagram_copy_retentions (
+ workspace_id uuid NOT NULL,placement_id uuid NOT NULL,placement_revision integer NOT NULL CHECK(placement_revision>0),
+ media_id uuid NOT NULL,media_version integer NOT NULL CHECK(media_version>0),creative_version_id uuid NOT NULL,
+ derived_approval_id uuid NOT NULL,technical_receipt_id uuid NOT NULL,technical_digest text NOT NULL CHECK(technical_digest~'^[0-9a-f]{64}$'),
+ snapshot_digest text NOT NULL CHECK(snapshot_digest~'^[0-9a-f]{64}$'),source_revision integer NOT NULL CHECK(source_revision>0),
+ disclosure_policy_revision integer NOT NULL CHECK(disclosure_policy_revision>0),mandatory_disclosures jsonb NOT NULL CHECK(jsonb_typeof(mandatory_disclosures)='array'),
+ object_key text NOT NULL CHECK(length(object_key)>0),object_version text NOT NULL CHECK(length(object_version)>0),checksum_sha256 text NOT NULL CHECK(checksum_sha256~'^[0-9a-f]{64}$'),
+ byte_size bigint NOT NULL CHECK(byte_size BETWEEN 1 AND 52428800),content_type text NOT NULL CHECK(content_type='video/mp4'),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),released_at timestamptz,
+ PRIMARY KEY(workspace_id,placement_id,placement_revision,media_id),
+ FOREIGN KEY(workspace_id,placement_id) REFERENCES publishing_placements(workspace_id,id),
+ FOREIGN KEY(workspace_id,media_id) REFERENCES creative_media(workspace_id,id),
+ FOREIGN KEY(workspace_id,creative_version_id) REFERENCES creative_variants(workspace_id,id),
+ FOREIGN KEY(workspace_id,derived_approval_id) REFERENCES creative_instagram_copy_approvals(workspace_id,id),
+ FOREIGN KEY(workspace_id,technical_receipt_id) REFERENCES creative_instagram_technical_receipts(workspace_id,id),
+ CHECK(released_at IS NULL OR released_at>=created_at)
+);
+CREATE INDEX creative_instagram_approval_material_idx ON creative_instagram_copy_approvals(workspace_id,creative_version_id,media_id,media_version);
+CREATE INDEX creative_instagram_approval_preparation_idx ON creative_instagram_copy_approvals(workspace_id,preparation_id);
+CREATE INDEX creative_instagram_approval_technical_idx ON creative_instagram_copy_approvals(workspace_id,technical_receipt_id);
+CREATE INDEX creative_instagram_approval_annotation_idx ON creative_instagram_copy_approvals(workspace_id,creative_version_id,annotation_revision_id);
+CREATE INDEX creative_instagram_approval_actor_idx ON creative_instagram_copy_approvals(actor_user_id);
+CREATE INDEX creative_instagram_approval_audit_idx ON creative_instagram_copy_approvals(audit_event_id);
+CREATE INDEX creative_instagram_retention_active_media_idx ON creative_instagram_copy_retentions(workspace_id,media_id) WHERE released_at IS NULL;
+CREATE INDEX creative_instagram_retention_approval_idx ON creative_instagram_copy_retentions(workspace_id,derived_approval_id);
+CREATE INDEX creative_instagram_retention_technical_idx ON creative_instagram_copy_retentions(workspace_id,technical_receipt_id);
+CREATE INDEX creative_instagram_retention_variant_idx ON creative_instagram_copy_retentions(workspace_id,creative_version_id);
+CREATE INDEX creative_instagram_parent_variant_idx ON creative_instagram_copy_preparations(workspace_id,parent_creative_version_id);
+CREATE INDEX creative_instagram_parent_job_idx ON creative_instagram_copy_preparations(workspace_id,parent_source_job_id);
+CREATE INDEX creative_instagram_parent_quote_idx ON creative_instagram_copy_preparations(workspace_id,parent_quote_id);
+CREATE INDEX creative_instagram_parent_annotation_idx ON creative_instagram_copy_preparations(workspace_id,parent_annotation_revision_id);
+CREATE FUNCTION creative_instagram_copy_material(wid uuid,mid uuid,vid uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT jsonb_build_object('protocol','creative_instagram_derived_material_v1','preparationId',p.id::text,
+ 'technicalReceiptId',t.id::text,'technicalDigest',t.technical_digest,'parentProvenanceDigest',p.parent_provenance_digest,
+ 'mediaId',m.id::text,'mediaVersion',m.version,'objectVersionDigest',t.object_version_digest,'checksumSha256',m.checksum_sha256,'byteSize',m.byte_size,
+ 'width',m.width,'height',m.height,'durationMs',m.duration_ms,'creativeVersionId',v.id::text,'variantVersion',v.version,'creativeId',c.id::text,
+ 'annotationRevisionId',a.id::text,'annotationRevision',a.revision,'annotationHeadVersion',h.version,'captionSha256',encode(digest(a.caption,'sha256'),'hex'),
+ 'mandatoryDisclosures',p.parent_provenance->'mandatoryDisclosures','disclosurePolicyRevision',p.parent_provenance->'disclosurePolicyRevision')
+ FROM creative_instagram_copy_preparations p JOIN creative_instagram_technical_receipts t ON t.workspace_id=p.workspace_id AND t.preparation_id=p.id
+ JOIN creative_media m ON m.workspace_id=t.workspace_id AND m.id=t.media_id AND m.version=t.media_version
+ JOIN creative_variants v ON v.workspace_id=p.workspace_id AND v.id=p.parent_creative_version_id
+ JOIN creative_creatives c ON c.workspace_id=v.workspace_id AND c.id=v.creative_id
+ JOIN creative_annotation_heads h ON h.workspace_id=v.workspace_id AND h.variant_id=v.id
+ JOIN creative_annotation_revisions a ON a.workspace_id=h.workspace_id AND a.variant_id=h.variant_id AND a.id=h.revision_id
+ WHERE p.workspace_id=wid AND t.media_id=mid AND v.id=vid AND p.state='ready' AND p.source_kind='generated'
+ AND m.status='ready' AND m.upload_state='complete' AND m.quota_state='committed' AND m.mime='video/mp4' AND m.source_job_id IS NULL
+ AND m.checksum_sha256=t.checksum_sha256 AND m.byte_size=t.byte_size AND encode(digest(m.storage_version,'sha256'),'hex')=t.object_version_digest
+ AND t.technical_digest=encode(digest(t.technical_facts::text,'sha256'),'hex') AND creative_instagram_facts_valid(t.technical_facts,t.source_checksum_sha256,t.checksum_sha256,t.byte_size)
+ AND v.lifecycle<>'archived' AND c.archived_at IS NULL AND creative_instagram_parent_valid(p)
+$$;
+CREATE FUNCTION creative_instagram_derived_approval_digest(a creative_instagram_copy_approvals) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+ SELECT encode(digest(jsonb_build_object('protocol',a.protocol,'workspaceId',a.workspace_id::text,'preparationId',a.preparation_id::text,
+ 'mediaId',a.media_id::text,'mediaVersion',a.media_version,'technicalReceiptId',a.technical_receipt_id::text,'technicalDigest',a.technical_digest,
+ 'parentProvenanceDigest',a.parent_provenance_digest,'creativeVersionId',a.creative_version_id::text,'variantVersion',a.variant_version,
+ 'annotationRevisionId',a.annotation_revision_id::text,'annotationRevision',a.annotation_revision,'annotationHeadVersion',a.annotation_head_version,
+ 'actorUserId',a.actor_user_id::text,'actorSessionHash',a.actor_session_hash,'sessionKeyId',a.session_key_id,'requestKey',a.request_key::text,
+ 'requestDigest',a.request_digest,'sourceVersion',a.source_version,'disclosurePolicyRevision',a.disclosure_policy_revision,'mandatoryDisclosures',a.mandatory_disclosures)::text,'sha256'),'hex')
+$$;
+CREATE FUNCTION creative_instagram_derived_approval_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE material jsonb; expected_digest text;
+BEGIN
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Instagram derived approval is immutable' USING ERRCODE='23514'; END IF;
+ material:=creative_instagram_copy_material(NEW.workspace_id,NEW.media_id,NEW.creative_version_id);
+ IF material IS NULL OR NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=NEW.workspace_id AND user_id=NEW.actor_user_id)
+ OR NEW.source_version IS DISTINCT FROM encode(digest(material::text,'sha256'),'hex')
+ OR (NEW.preparation_id::text,NEW.media_version,NEW.technical_receipt_id::text,NEW.technical_digest,NEW.parent_provenance_digest,NEW.variant_version,NEW.annotation_revision_id::text,NEW.annotation_revision,NEW.annotation_head_version,NEW.disclosure_policy_revision,NEW.mandatory_disclosures)
+ IS DISTINCT FROM(material->>'preparationId',(material->>'mediaVersion')::integer,material->>'technicalReceiptId',material->>'technicalDigest',material->>'parentProvenanceDigest',(material->>'variantVersion')::integer,material->>'annotationRevisionId',(material->>'annotationRevision')::integer,(material->>'annotationHeadVersion')::integer,(material->>'disclosurePolicyRevision')::integer,material->'mandatoryDisclosures')
+ OR NOT EXISTS(SELECT 1 FROM identity_audit_events e WHERE e.id=NEW.audit_event_id AND e.workspace_id=NEW.workspace_id AND e.actor_user_id=NEW.actor_user_id AND e.actor_kind='user' AND e.action='creative.media.instagram_copy.approved' AND e.target_type='media' AND e.target_id=NEW.media_id::text)
+ OR NEW.created_at>clock_timestamp()
+ THEN RAISE EXCEPTION 'Instagram derived approval differs from genuine current material' USING ERRCODE='23514'; END IF;
+ expected_digest:=creative_instagram_derived_approval_digest(NEW);
+ IF NEW.approval_digest IS NOT NULL AND NEW.approval_digest IS DISTINCT FROM expected_digest THEN RAISE EXCEPTION 'Instagram derived approval digest differs' USING ERRCODE='23514'; END IF;
+ NEW.approval_digest:=expected_digest;NEW.creation_transaction_id:=txid_current();
+ RETURN NEW;
+END $$;
+CREATE TRIGGER creative_instagram_derived_approval_guard BEFORE INSERT OR UPDATE OR DELETE ON creative_instagram_copy_approvals FOR EACH ROW EXECUTE FUNCTION creative_instagram_derived_approval_guard();
+CREATE TRIGGER creative_instagram_derived_approval_truncate_guard BEFORE TRUNCATE ON creative_instagram_copy_approvals FOR EACH STATEMENT EXECUTE FUNCTION creative_instagram_derived_approval_guard();
+CREATE FUNCTION creative_instagram_retention_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE a creative_instagram_copy_approvals%ROWTYPE; s publishing_placement_snapshots%ROWTYPE; m creative_media%ROWTYPE;
+BEGIN
+ IF TG_OP IN('DELETE','TRUNCATE') THEN RAISE EXCEPTION 'Instagram retention is retained' USING ERRCODE='23514'; END IF;
+ IF TG_OP='UPDATE' THEN
+  IF (to_jsonb(NEW)-'released_at') IS DISTINCT FROM(to_jsonb(OLD)-'released_at') OR OLD.released_at IS NOT NULL OR NEW.released_at IS NULL OR NEW.released_at>clock_timestamp()
+  OR NOT EXISTS(SELECT 1 FROM publishing_pilot_post_operations o JOIN publishing_pilot_post_outcomes x ON x.workspace_id=o.workspace_id AND x.operation_id=o.id AND x.id=o.final_outcome_id JOIN billing_pilot_reservations r ON r.workspace_id=o.workspace_id AND r.id=o.reservation_id WHERE o.workspace_id=OLD.workspace_id AND o.placement_id=OLD.placement_id AND o.placement_revision=OLD.placement_revision AND o.protocol='pilot_publishing_post_v3' AND o.provider='instagram' AND o.snapshot_digest=OLD.snapshot_digest AND o.grant_id=r.grant_id AND o.intent_hash=r.intent_hash AND ((x.kind='nonsubmitted' AND r.state='released') OR (x.kind IN('cancelled','unsent') AND x.phase_id IS NULL AND r.state='released' AND ((x.kind='cancelled' AND x.reason='cancelled_before_content') OR (x.kind='unsent' AND x.reason IN('authority_revoked','grant_revoked','schedule_overdue'))) AND NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases cp WHERE cp.workspace_id=o.workspace_id AND cp.operation_id=o.id AND cp.kind IN('initialize','publish'))) OR (x.kind='public' AND o.state='published' AND r.state='captured')))
+  THEN RAISE EXCEPTION 'Instagram release lacks exact original terminal proof' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ SELECT * INTO a FROM creative_instagram_copy_approvals WHERE workspace_id=NEW.workspace_id AND id=NEW.derived_approval_id;
+ SELECT * INTO s FROM publishing_placement_snapshots WHERE workspace_id=NEW.workspace_id AND placement_id=NEW.placement_id AND revision=NEW.placement_revision;
+ SELECT * INTO m FROM creative_media WHERE workspace_id=NEW.workspace_id AND id=NEW.media_id;
+ IF a.id IS NULL OR s.placement_id IS NULL OR m.id IS NULL OR NEW.released_at IS NOT NULL OR NEW.created_at>clock_timestamp()
+ OR a.source_version IS DISTINCT FROM encode(digest(creative_instagram_copy_material(a.workspace_id,a.media_id,a.creative_version_id)::text,'sha256'),'hex')
+ OR a.approval_digest IS DISTINCT FROM creative_instagram_derived_approval_digest(a)
+ OR NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=a.workspace_id AND user_id=a.actor_user_id)
+ OR (NEW.media_id,NEW.media_version,NEW.creative_version_id,NEW.technical_receipt_id,NEW.technical_digest,NEW.source_revision,NEW.disclosure_policy_revision,NEW.mandatory_disclosures)
+ IS DISTINCT FROM(a.media_id,a.media_version,a.creative_version_id,a.technical_receipt_id,a.technical_digest,a.annotation_revision,a.disclosure_policy_revision,a.mandatory_disclosures)
+ OR (NEW.media_id,NEW.media_version::text,NEW.creative_version_id,NEW.snapshot_digest,NEW.checksum_sha256,NEW.byte_size,NEW.object_version,NEW.derived_approval_id,NEW.source_revision,NEW.disclosure_policy_revision,NEW.mandatory_disclosures)
+ IS DISTINCT FROM(s.media_id,s.asset_version,s.creative_version_id,s.snapshot_digest,s.media_sha256,s.media_bytes,s.immutable_object_version,s.execution_approval_id,s.source_revision,s.disclosure_policy_revision,s.disclosures)
+ OR s.mode<>'instagram_reels' OR s.provenance_source_id IS DISTINCT FROM a.preparation_id OR s.provenance_approval_digest IS DISTINCT FROM a.approval_digest
+ OR (s.provider_options->>'_slowlane_instagram_technical_v1')::jsonb IS DISTINCT FROM jsonb_build_object('receiptId',a.technical_receipt_id::text,'technicalDigest',a.technical_digest,'policy','creative-instagram-h264-copy-v1','distributionProtocol','creative_instagram_derived_v1','approvalId',a.id::text)
+ OR (NEW.object_key,NEW.object_version,NEW.checksum_sha256,NEW.byte_size,NEW.media_version) IS DISTINCT FROM(m.object_key,m.storage_version,m.checksum_sha256,m.byte_size,m.version)
+ OR m.status<>'ready' OR m.upload_state<>'complete' OR m.quota_state<>'committed'
+ OR NOT EXISTS(SELECT 1 FROM publishing_placements p JOIN publishing_reviews r ON r.workspace_id=p.workspace_id AND r.placement_id=p.id AND r.revision=p.current_revision WHERE p.workspace_id=NEW.workspace_id AND p.id=NEW.placement_id AND p.current_revision=NEW.placement_revision AND p.approved_digest=NEW.snapshot_digest AND r.approved_digest=NEW.snapshot_digest AND NOT p.automation_requested)
+ THEN RAISE EXCEPTION 'Instagram retention differs from actual derived approval and Publishing snapshot' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER creative_instagram_retention_guard BEFORE INSERT OR UPDATE OR DELETE ON creative_instagram_copy_retentions FOR EACH ROW EXECUTE FUNCTION creative_instagram_retention_guard();
+CREATE TRIGGER creative_instagram_retention_truncate_guard BEFORE TRUNCATE ON creative_instagram_copy_retentions FOR EACH STATEMENT EXECUTE FUNCTION creative_instagram_retention_guard();
+CREATE FUNCTION creative_instagram_retained_media_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='UPDATE' AND OLD.status IN('archived','rejected') AND NEW.status='ready' AND NEW.version<=OLD.version AND EXISTS(SELECT 1 FROM creative_instagram_technical_receipts WHERE workspace_id=OLD.workspace_id AND media_id=OLD.id) THEN RAISE EXCEPTION 'Revoked Instagram copy needs a new media version and evidence' USING ERRCODE='23514'; END IF;
+ IF TG_OP='TRUNCATE' THEN IF EXISTS(SELECT 1 FROM creative_instagram_copy_retentions WHERE released_at IS NULL) THEN RAISE EXCEPTION 'Instagram retained media cannot be truncated' USING ERRCODE='23514'; END IF;RETURN NULL;END IF;
+ IF EXISTS(SELECT 1 FROM creative_instagram_copy_retentions WHERE workspace_id=OLD.workspace_id AND media_id=OLD.id AND released_at IS NULL) THEN
+  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Instagram retained media cannot be deleted' USING ERRCODE='23514'; END IF;
+  IF (NEW.object_key,NEW.storage_version,NEW.checksum_sha256,NEW.byte_size,NEW.version) IS DISTINCT FROM(OLD.object_key,OLD.storage_version,OLD.checksum_sha256,OLD.byte_size,OLD.version)
+   OR NEW.status='rejected' OR NEW.upload_state='cleanup_pending' OR NEW.quota_state IN('release_pending','deleted','released')
+   THEN RAISE EXCEPTION 'Instagram retained object cannot enter physical cleanup' USING ERRCODE='23514'; END IF;
+ END IF;
+ RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
+END $$;
+CREATE TRIGGER creative_instagram_retained_media_guard BEFORE UPDATE OR DELETE ON creative_media FOR EACH ROW EXECUTE FUNCTION creative_instagram_retained_media_guard();
+CREATE TRIGGER creative_instagram_retained_media_truncate_guard BEFORE TRUNCATE ON creative_media FOR EACH STATEMENT EXECUTE FUNCTION creative_instagram_retained_media_guard();
+CREATE FUNCTION creative_instagram_retained_creative_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NEW.archived_at IS NOT NULL AND OLD.archived_at IS NULL AND EXISTS(SELECT 1 FROM creative_instagram_copy_retentions t JOIN creative_variants v ON v.workspace_id=t.workspace_id AND v.id=t.creative_version_id WHERE t.workspace_id=OLD.workspace_id AND v.creative_id=OLD.id AND t.released_at IS NULL) THEN RAISE EXCEPTION 'Instagram retained creative cannot be archived' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER creative_instagram_retained_creative_guard BEFORE UPDATE ON creative_creatives FOR EACH ROW EXECUTE FUNCTION creative_instagram_retained_creative_guard();

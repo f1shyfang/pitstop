@@ -1,0 +1,10 @@
+{
+  "status": "NOT_EXECUTED_MUTEX_TIMEOUT",
+  "commandExitCode": 1,
+  "vitestLogBytes": 0,
+  "logSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "sourcePins": 1263,
+  "changed": [],
+  "observed": "No Vitest/full-original process; flock -n native.lock fails; owned postmaster PID8726 fd3 points native.lock after restore. Root notified; no lock unlink/bypass/restart performed by author.",
+  "qualification": "Initial launched shell was reported running before runner observation; corrected. No test/fixture execution, result or per-case cleanup identity inferred. Fresh evidence required after root restoration."
+}

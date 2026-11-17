@@ -1,0 +1,8 @@
+{
+  "scope": "Prospective typed model only; chain23 still registered, no native24 acceptance yet",
+  "beforeSHA256": "74283354f2d30a0b0093afb68840dcb36ed6eac9793c0b7a75ad860dca5a97d0",
+  "afterSHA256": "52cb8df6c2a9e02858b0b5255833c08406a4728fce2966017a806a144467ad21",
+  "proposalCopiedByteExact": true,
+  "expectedTables": 219,
+  "priorMetrics23Verified": true
+}

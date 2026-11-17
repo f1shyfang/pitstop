@@ -1,0 +1,20 @@
+from pathlib import Path
+import subprocess,json,hashlib,os
+b=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');r=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');pg=b/'pg-root/usr/lib/postgresql/17/bin';out=b/'evidence/registered26-native-current';out.mkdir(exist_ok=False)
+q="SELECT json_build_object('directory',current_setting('data_directory'),'version',current_setting('server_version_num'),'database',current_database(),'role',current_user,'address',host(inet_server_addr()),'port',inet_server_port(),'oid',(SELECT oid::text FROM pg_database WHERE datname=current_database()))"
+def query(db,sql):return subprocess.check_output([str(pg/'psql'),'-h','127.0.0.1','-p','55493','-U','micha','-d',db,'-v','ON_ERROR_STOP=1','-At','-c',sql],text=True)
+a=json.loads((b/'evidence/publishing25-parity-allocations.json').read_text());expected=a['allocations'][0];assert json.loads(query(expected['database'],q))==expected
+name='test_backend_schema26_20261117';assert query(expected['database'],f"SELECT count(*) FROM pg_database WHERE datname='{name}'").strip()=='0'
+subprocess.run([str(pg/'createdb'),'-h','127.0.0.1','-p','55493','-U','micha',name],check=True)
+fresh=json.loads(query(name,q));assert all(fresh[k]==v for k,v in expected.items() if k not in ['database','oid']);a['allocations'].append(fresh);(out/'allocations.json').write_text(json.dumps(a,indent=2)+'\n')
+# Extensions are owned local prerequisites; original migration SQL is unchanged.
+query(name,'CREATE EXTENSION vector; CREATE EXTENSION pgcrypto;')
+receipt=json.loads((b/'proposals/instagram-root-registration-stage-v1/main-adoption-receipt.json').read_text());files=[r/x['path'] for x in receipt['files']];pins={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in files};(out/'source-before.json').write_text(json.dumps(pins,indent=2)+'\n')
+url=f'postgresql://micha@127.0.0.1:55493/{name}';env={'PATH':str(b/'node_modules/node/bin')+':'+str(b/'node_modules/.bin')+':'+os.defpath,'HOME':os.environ['HOME'],'DATABASE_URL':url,'DATABASE_URL_UNPOOLED':url}
+results={}
+for label in ['fresh26','fresh26-rerun']:
+ with (out/(label+'.log')).open('w') as f:result=subprocess.run([str(b/'node_modules/.bin/pnpm'),'db:migrate'],cwd=r/'apps/web',env=env,stdout=f,stderr=subprocess.STDOUT)
+ results[label]=result.returncode;(out/'result.json').write_text(json.dumps({'checks':results,'allocation':fresh},indent=2)+'\n');print(json.dumps({label:result.returncode}),flush=True)
+ if result.returncode:raise RuntimeError(label+' failed; retain state')
+rows=json.loads(query(name,"SELECT json_build_object('ledger',(SELECT count(*) FROM drizzle.__drizzle_migrations),'publicTables',(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND NOT EXISTS(SELECT 1 FROM pg_depend d WHERE d.classid='pg_class'::regclass AND d.objid=c.oid AND d.deptype='e')))"));assert rows=={'ledger':26,'publicTables':232},rows
+assert pins=={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in files};(out/'source-after.json').write_text(json.dumps(pins,indent=2)+'\n');(out/'result.json').write_text(json.dumps({'checks':results,'allocation':fresh,'actual':rows,'elevenAdoptedInputsUnchanged':True,'scope':'Actual guardedCLI fresh26 and repeat only; populated25upgrade/nativeparity/history/no-op pending.'},indent=2)+'\n');print(json.dumps(rows))

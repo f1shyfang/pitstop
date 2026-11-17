@@ -1,0 +1,149 @@
+{
+  "scope": "Enforce authoritative Nov16 user choice to keep default Inbox gated until its accounting rule is defined; preserve Direct and original50/public-only policy",
+  "timestampUtc": "2026-11-16T03:52:36.247467+00:00",
+  "userDecision": {
+    "date": "2026-11-16",
+    "exactAnswer": "Keep Inbox gated until its accounting rule is defined (Recommended).",
+    "answered": true,
+    "instagramDeferred": false
+  },
+  "ownedFrozenInputs": [
+    {
+      "path": "apps/web/src/modules/publishing/composition.ts",
+      "sha256": "267890e8f707b9366efe835c64479b36e21e36412fc45d6ae5975391e02673ff"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/publication-mode-policy.ts",
+      "sha256": "8e7532fe773a784a718bb28a3faa9fa3f4f793957c813433744842b7e23d9e57"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/inbox-policy-gate.postgres.integration.test.ts",
+      "sha256": "956e1aeabf8f0f30a6fe10da44f9d4f3bff61cf894c75d33797a11d6deca505c"
+    },
+    {
+      "path": "docs/slowlane/backend-completion-20261115/proposals/instagram-public-evidence-and-inbox-accounting-20261116.md",
+      "sha256": "c6350d22e4902bb8bf4094f4b119d5bb5b0345de2cf6b574beefadc46b6fcaa0"
+    },
+    {
+      "path": "docs/slowlane/backend-completion-20261115/proposals/instagram-public-evidence-and-inbox-sources-20261116.json",
+      "sha256": "7c4fc7a28685f8e5e4f00a12c0739c55c4af44a714b0faab18f39c9ccb1b624e"
+    }
+  ],
+  "sourceAuditPins": [
+    {
+      "path": "apps/web/src/modules/publishing/application/scheduling.ts",
+      "sha256": "3a3ba3e1c3fb63c0b2603f1acbd73983e607810c2113de58aa0d7732011ccdf3"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/scheduling-composition.ts",
+      "sha256": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/presentation/scheduling-handlers.ts",
+      "sha256": "e3a9c4e97ee0ced0ce1408b98258e4c8059b1ff0004989d773d2f6e74ad93f7a"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/oauth-protocols.ts",
+      "sha256": "ef30150f63d37ae32de424182dd8e2044fb912715d566973a2d042224648e4ba"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/tiktok-publication-context.ts",
+      "sha256": "f636ccf756ec9bddde86b1bda0e6071daab024769826c33d1b22017f63fc00df"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/tiktok-publication-runtime.ts",
+      "sha256": "043ed5a4602722356ec505ad7710f0a690ca57e5c5d3a78053dfef4ad3dc724d"
+    },
+    {
+      "path": "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts",
+      "sha256": "6113ab29e7f217f2d838f2e61824f383860c2db0f8920b5a2ee5588d426f2275"
+    },
+    {
+      "path": "apps/web/drizzle/0029_pilot_publishing_posts.sql",
+      "sha256": "83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/staging/0032_provider_aware_publication_v2.sql",
+      "sha256": "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/account-summary-routes.integration.test.ts",
+      "sha256": "4c3dcb58dfe34b3dc343c7a2dd98abc71e3e918181ad3fbfa68824999dbb8c82"
+    },
+    {
+      "path": "apps/web/src/modules/billing/domain/pilot-policy.ts",
+      "sha256": "42f45be03fa40e5673263f857042a0189f15150ce502d3576584ee1996cae5a2"
+    }
+  ],
+  "sourceAuditQualification": "These are current after-run review pins. Domain-leased scheduling files were read only; source mtime for both precedes the14:45 native run. No independently claimed whole-file pre/post hash receipt for concurrent writers.",
+  "productionDelta": [
+    "New seven-line pure gate maps otherwise-ready tiktok_inbox capability to available=false/reason=unsupported",
+    "composition.ts adds import, types intermediate capability projection and applies gate; four-line diff",
+    "Already-unavailable missing grant/config/credential/status reason precedence and all Direct capabilities unchanged"
+  ],
+  "native": {
+    "registeredMigrationCount": 24,
+    "candidateSQL": false,
+    "database": "test_backend_advertising24_20261116",
+    "serverVersion": "170012",
+    "oid": "357520",
+    "allocationManifestSha256": "b7ae8b3f3bfdaaa63ca50834acbe0675e8451d51262373e5c22b03fa79de963b",
+    "mutex": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "red": {
+      "passed": 1,
+      "failed": 1,
+      "log": "public-readiness-red.log",
+      "expected": "Public Inbox capability unavailable after genuine upload grant",
+      "actual": "available:true,reason:ready; Direct remained available:true"
+    },
+    "green": {
+      "passed": 2,
+      "skipped": 0,
+      "log": "public-readiness-green.log",
+      "durationSeconds": 3.18
+    },
+    "finalRegression": {
+      "nativePassed": 2,
+      "existingAccountSummaryPassed": 4,
+      "totalPassed": 6,
+      "skipped": 0,
+      "log": "final-six.log",
+      "durationSeconds": 8.6
+    },
+    "cleanup": "ResearchFixture close completed and verifies owned namespace absent"
+  },
+  "otherChecks": {
+    "fullTypecheck": {
+      "exitCode": 0,
+      "log": "typecheck.log"
+    },
+    "scopedBiome": {
+      "files": 3,
+      "exitCode": 0,
+      "log": "biome.log"
+    }
+  },
+  "nativeProof": [
+    "Genuine actual TikTok OAuth basic+publish-only token creates/selects real account; public accounts and scheduling options both expose Direct as available without video.upload",
+    "Second genuine token adds video.upload and stores its actual Inbox provider capability; public accounts and scheduling options still deny Inbox",
+    "Inbox review with inbox_user_choice and public both409; strict confirm rejects mode/audience injection400",
+    "Zero new placement snapshots, jobs and pilot post operations; exact original posting usage and all existing reservation rows unchanged",
+    "Hoisted deny-by-default HTTP allows only OAuth token and user/info; no creator/content request issued"
+  ],
+  "sourceGates": [
+    "Scheduling options/review currentAccount uses mode capability; same validateCurrentDependencies gate precedes confirmation/reschedule admission",
+    "Strict confirmation body accepts no caller mode override",
+    "Canonical29 admission allows only YouTube/public; candidate32 closed admission adds only TikTok Direct/public",
+    "Direct approved context rejects any snapshot whose mode is not tiktok_direct or audience is not public; no Inbox-to-Direct conversion",
+    "Default worker discovers genuine pilot operations only; no legacy Inbox provider library is bound by this unit"
+  ],
+  "limitations": [
+    "Native Direct positive control covers genuine OAuth and default readiness, not a full Direct content dispatch",
+    "No worker invocation is claimed for this gate test. Native proves zero admitted jobs/operations; source audit verifies closed mode admission/dispatch. Operation protocol already exists in canonical29; no prefix24 worker incompatibility was reproduced.",
+    "No25 acceptance, live provider call, pricing/quota amendment or manual force-settlement authority",
+    "Initial fixture import-before-DB failure and later tuple binding failure were test construction errors, retained in persistent cache; neither is claimed as a product RED",
+    "Root independently reviews/commits the bounded fix; no whole Publishing or MVP approval is asserted"
+  ],
+  "persistentEvidenceDirectory": "/home/micha/.cache/slowlane-review-20261116/inbox-policy-gate",
+  "correction": "The initial limitation mistakenly treated operation.protocol as new32 state. It exists in29; the unsupported schema-dependency inference was removed. Native results and source/test hashes are unchanged."
+}

@@ -1,0 +1,20 @@
+{
+  "scope": "AUTHOR SQL predicate characterization only: actual original producer and manual readonly phase/lease, actual mounted same-ID OAuth refresh; unpersisted composite observed tuple argument. Not a forged phase or reachable default-runtime content dispatch claim.",
+  "probeSha256": "b7a0a8484f45d268a32715cd7245bf063464d42a69426f9a603bb4b6842dfc53",
+  "exitCode": 1,
+  "seconds": 83.69,
+  "pinnedInputs": 1321,
+  "changed": [],
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/content-mirror-characterization/native.config.mjs"
+  ]
+}

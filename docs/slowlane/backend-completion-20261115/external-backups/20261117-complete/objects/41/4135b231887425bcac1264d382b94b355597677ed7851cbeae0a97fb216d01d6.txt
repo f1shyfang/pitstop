@@ -1,0 +1,207 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+stderr | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32) > mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations
+Identity request failed {
+  requestId: '2d9a4853-d4a1-4b19-a70f-94cc1777509f',
+  errorClass: 'ZodError'
+}
+
+stderr | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32) > mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content
+Identity request failed {
+  requestId: '80da62c2-386c-4beb-a95c-f8704a843afb',
+  errorClass: 'ZodError'
+}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32)
+{"namespace":"research_foundation_16ebacbd981148ccb92b326984252e94","identity":{"directory":"/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data","version":"170012","db":"test_backend_recovered22_20261116","role":"micha","address":"127.0.0.1","port":55493,"oid":16389}}
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32)
+0000_create_users f4e8ca04ae553b7e2407435ae3a61edfc2ce9ad1e13714ca154f1aa888ac2b3f
+0001_sudden_salo 7379641f4d6987fe01d42c5a8bb442c5f1e3aff7f6d6878a659798a67c2ff070
+0002_wakeful_mongu 69e03680718e7a8a90163121af95543e327ef96b3caa91065859f98a56d77926
+0003_identity_foundation d60d33fb5f358e2de302cca2b99b05c36b8bc3e4152bf6a8b7ea86fa188aeb13
+0004_identity_dataset_bridge 60cef018a288f4790a6e36b2ee940bbe8f758e3816aa62e9b6c9a71455b803e1
+0005_chat_history 91fa940f76ea905e934e7a83a094649987c9c3c8e3b75bd73e9eb88c016a9f4f
+0006_recovery_domains 94301561a288a243b754d55735abf21bc523a166dd348d2a71d3f48d072a3815
+0013_brand_demo_refresh_admission 5ad9ef814520f3991d43546bf42dc8e4618d1a0a98461e48cfd285ef01618825
+0014_billing_pilot_storage_enrollment e17e422cf9a055e78f523205c6d9e03b46c90f65b854727334452b5a5b54fd04
+0015_publishing_scheduling 8fb2fed558c9796f63199b1598fbd187d04696b1e35d6b8b82565ae721384441
+0016_publishing_review_authors be9232b2e487681d36982ca4874dd1decc0a2fa5b9da85e14f99faaf9ad8d29d
+0017_relay_spending bf75228ccd0c143a6198381162fec5185f66960cba8a032a67a5d1e6ebd53b00
+0018_relay_pricing_validation c4c6ffb9a81bf4b5dbe827ebff460a49b4a0c3719090b718640d072bed39d5c6
+0019_generated_output_capacity 2b544374aab8ab815db891e980631958676df49ee3a8c7ee9d60cd2b4f44acdb
+0020_generated_output_terminal c91d1349a3024491a430e794b70d0054a0f489a4cfdf92fbf0f422565bb66a6f
+0021_pilot_competitor_archive_lineage 026ed852620a7a8796c3ff8087a0fa3cc5698a7571b3e36fb333ce66f1484991
+0022_pilot_competitor_recovery 2929f062723acd51f1aed0da1bf1cd2d515bc3ae858e3866086ee95b6963b009
+0023_pilot_research_protocol 9a85727c7e929fd73e6abf7d7e1f00754a2101e55568ad8af9200a8f7eb188cf
+0026_pilot_publishing_connections e2f87ca641eca8e273a7b39fdc490a08e7f48c92e85eef65fe4b620f92f01c62
+0027_publishing_oauth_expiry_progress abfa4994d62556124e51b398adbe214a4faf7d5833ae893fc37ae5ca34e7b666
+0028_advertising_local_cancellation 8658eb842ce272cdee057242bc2bbf7adc3c1c889062f637bac2ddc9ad5c957a
+0029_pilot_publishing_posts 83c1639a1488c5f343aa7cf9206fdf6673288167bb8dfd3ccab6186b0c6a931a
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32)
+PASS 1 actual 22-entry migrator fresh and rerun
+
+stdout | src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32)
+CLEANUP research_foundation_16ebacbd981148ccb92b326984252e94 absent
+
+ ❯ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts (13 tests | 3 failed | 10 skipped) 8303ms
+     × mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations 1628ms
+     × mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content 815ms
+     × mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence 4905ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32) > mounted editor reads genuine saved account/media and new consent drives reschedule-confirm-cancel with no read mutations
+Error: actual_tiktok_route_500:{"error":{"code":"INTERNAL_ERROR","message":"The request could not be completed.","requestId":"2d9a4853-d4a1-4b19-a70f-94cc1777509f"}}
+ ❯ data src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts:52:11
+     50|   const value = await response.json();
+     51|   if (!response.ok)
+     52|     throw new Error(
+       |           ^
+     53|       `actual_tiktok_route_${response.status}:${JSON.stringify(value)}…
+     54|     );
+ ❯ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts:886:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32) > mounted editor denies missing/foreign identity, preserves local cancellation without provider config and blocks unknown content
+Error: actual_tiktok_route_500:{"error":{"code":"INTERNAL_ERROR","message":"The request could not be completed.","requestId":"80da62c2-386c-4beb-a95c-f8704a843afb"}}
+ ❯ data src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts:52:11
+     50|   const value = await response.json();
+     51|   if (!response.ok)
+     52|     throw new Error(
+       |           ^
+     53|       `actual_tiktok_route_${response.status}:${JSON.stringify(value)}…
+     54|     );
+ ❯ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts:1021:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts > TikTok direct PULL original pilot route (controlled prerequisites; candidate32) > mounted public evidence pages preserve every lossless original ID and reject stale ID-set cursors after real late evidence
+AssertionError: expected [] to deeply equal [ '1000000000000000000', …(99) ]
+
+- Expected
++ Received
+
+- [
+-   "1000000000000000000",
+-   "1000000000000000001",
+-   "1000000000000000002",
+-   "1000000000000000003",
+-   "1000000000000000004",
+-   "1000000000000000005",
+-   "1000000000000000006",
+-   "1000000000000000007",
+-   "1000000000000000008",
+-   "1000000000000000009",
+-   "1000000000000000010",
+-   "1000000000000000011",
+-   "1000000000000000012",
+-   "1000000000000000013",
+-   "1000000000000000014",
+-   "1000000000000000015",
+-   "1000000000000000016",
+-   "1000000000000000017",
+-   "1000000000000000018",
+-   "1000000000000000019",
+-   "1000000000000000020",
+-   "1000000000000000021",
+-   "1000000000000000022",
+-   "1000000000000000023",
+-   "1000000000000000024",
+-   "1000000000000000025",
+-   "1000000000000000026",
+-   "1000000000000000027",
+-   "1000000000000000028",
+-   "1000000000000000029",
+-   "1000000000000000030",
+-   "1000000000000000031",
+-   "1000000000000000032",
+-   "1000000000000000033",
+-   "1000000000000000034",
+-   "1000000000000000035",
+-   "1000000000000000036",
+-   "1000000000000000037",
+-   "1000000000000000038",
+-   "1000000000000000039",
+-   "1000000000000000040",
+-   "1000000000000000041",
+-   "1000000000000000042",
+-   "1000000000000000043",
+-   "1000000000000000044",
+-   "1000000000000000045",
+-   "1000000000000000046",
+-   "1000000000000000047",
+-   "1000000000000000048",
+-   "1000000000000000049",
+-   "1000000000000000050",
+-   "1000000000000000051",
+-   "1000000000000000052",
+-   "1000000000000000053",
+-   "1000000000000000054",
+-   "1000000000000000055",
+-   "1000000000000000056",
+-   "1000000000000000057",
+-   "1000000000000000058",
+-   "1000000000000000059",
+-   "1000000000000000060",
+-   "1000000000000000061",
+-   "1000000000000000062",
+-   "1000000000000000063",
+-   "1000000000000000064",
+-   "1000000000000000065",
+-   "1000000000000000066",
+-   "1000000000000000067",
+-   "1000000000000000068",
+-   "1000000000000000069",
+-   "1000000000000000070",
+-   "1000000000000000071",
+-   "1000000000000000072",
+-   "1000000000000000073",
+-   "1000000000000000074",
+-   "1000000000000000075",
+-   "1000000000000000076",
+-   "1000000000000000077",
+-   "1000000000000000078",
+-   "1000000000000000079",
+-   "1000000000000000080",
+-   "1000000000000000081",
+-   "1000000000000000082",
+-   "1000000000000000083",
+-   "1000000000000000084",
+-   "1000000000000000085",
+-   "1000000000000000086",
+-   "1000000000000000087",
+-   "1000000000000000088",
+-   "1000000000000000089",
+-   "1000000000000000090",
+-   "1000000000000000091",
+-   "1000000000000000092",
+-   "1000000000000000093",
+-   "1000000000000000094",
+-   "1000000000000000095",
+-   "1000000000000000096",
+-   "1000000000000000097",
+-   "1000000000000000098",
+-   "1000000000000000099",
+- ]
++ []
+
+ ❯ src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts:1077:52
+    1075|         await tick(scheduled.jobId);
+    1076|         let view = await delivery(f, scheduled.placementId);
+    1077|         expect(view.publicEvidence.page.publicIds).toEqual(ids);
+       |                                                    ^
+    1078|         expect((await recheck(f, scheduled.placementId, view)).status)…
+    1079|           200,
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed | 1 skipped (2)
+      Tests  3 failed | 11 skipped (14)
+   Start at  14:28:51
+   Duration  10.28s (transform 1.19s, setup 0ms, import 1.77s, tests 8.30s, environment 0ms)
+

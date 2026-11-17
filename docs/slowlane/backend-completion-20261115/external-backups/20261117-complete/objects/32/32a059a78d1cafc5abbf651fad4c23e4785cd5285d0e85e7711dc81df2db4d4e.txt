@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {mkdirSync,readFileSync,writeFileSync,copyFileSync} from 'node:fs';
+import {join,relative} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {captureSchemaInputManifest,assertSchemaInputsUnchanged} from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/lib/db/schema-parity-inputs.ts';
+const web='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+const out='/home/micha/.cache/slowlane-backend-acceptance-20261116/advertising24-proposal';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+const source=captureSchemaInputManifest(web);
+const previousText=readFileSync(join(web,'drizzle/meta/_journal.json'),'utf8');
+const previous=JSON.parse(previousText);assert.equal(previous.entries.length,23);
+mkdirSync(join(out,'drizzle/meta'),{recursive:true});
+copyFileSync(join(web,'drizzle/meta/_journal.json'),join(out,'drizzle/meta/_journal.json'));
+const preserved=previous.entries.map((e,i)=>{
+ const sql=readFileSync(join(web,`drizzle/${e.tag}.sql`));
+ const name=`${String(i).padStart(4,'0')}_snapshot.json`;
+ const snapshot=readFileSync(join(web,`drizzle/meta/${name}`));
+ writeFileSync(join(out,`drizzle/${e.tag}.sql`),sql);writeFileSync(join(out,`drizzle/meta/${name}`),snapshot);
+ return {tag:e.tag,sqlSha256:sha(sql),snapshotSha256:sha(snapshot)};
+});
+const configuration={schema:source.schemas,out:relative(web,join(out,'drizzle')),dialect:'postgresql',dbCredentials:{url:process.env.DATABASE_URL}};
+const config=join(out,'drizzle.config.ts');writeFileSync(config,`export default ${JSON.stringify(configuration,null,2)};\n`);
+const log=execFileSync(process.execPath,['--require',join(web,'scripts/drizzle-bigint-json.cjs'),join(web,'node_modules/drizzle-kit/bin.cjs'),'generate',`--config=${config}`,'--name=advertising_remote_pause'],{cwd:web,env:process.env,encoding:'utf8',timeout:120000,maxBuffer:8*1024*1024});
+writeFileSync(join(out,'normal-cli.log'),log);
+assertSchemaInputsUnchanged(source,web);
+const journal=JSON.parse(readFileSync(join(out,'drizzle/meta/_journal.json'),'utf8'));assert.equal(journal.entries.length,24);assert.deepEqual(journal.entries.slice(0,23),previous.entries);
+for(const [i,e] of preserved.entries()){
+ assert.equal(sha(readFileSync(join(out,`drizzle/${e.tag}.sql`))),e.sqlSha256);
+ assert.equal(sha(readFileSync(join(out,`drizzle/meta/${String(i).padStart(4,'0')}_snapshot.json`))),e.snapshotSha256);
+}
+const entry=journal.entries[23],snapshotBytes=readFileSync(join(out,'drizzle/meta/0023_snapshot.json')),snapshot=JSON.parse(snapshotBytes);
+assert.equal(Object.keys(snapshot.tables).length,219);assert.equal(snapshot.prevId,JSON.parse(readFileSync(join(web,'drizzle/meta/0022_snapshot.json'),'utf8')).id);
+const receipt={scope:'Genuine normal-CLI Advertising24 proposal; unregistered, native24 not established',source,sourceVerifiedUnchanged:true,previousJournalSha256:sha(previousText),entry,snapshotId:snapshot.id,snapshotPrevId:snapshot.prevId,snapshotTables:Object.keys(snapshot.tables).length,snapshotSha256:sha(snapshotBytes),generatedSqlSha256:sha(readFileSync(join(out,`drizzle/${entry.tag}.sql`))),preserved23:preserved};
+writeFileSync(join(out,'receipt.json'),JSON.stringify(receipt,null,2)+'\n');console.log(JSON.stringify({entry,snapshotId:snapshot.id,tables:receipt.snapshotTables}));

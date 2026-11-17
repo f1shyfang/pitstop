@@ -1,0 +1,178 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/prerequisites.postgres.integration.test.ts:76:26 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    74 │         // apart from their ONE schema header; no application receipt/lease/Actor rows.
+    75 │         for (const fn of functions) {
+  > 76 │           const prefix = fn.namespace + ".";
+       │                          ^^^^^^^^^^^^^^^^^^
+    77 │           assert.equal(fn.definition.split(prefix).length, 2);
+    78 │           await writer.unsafe(fn.definition.replace(prefix, `"${source}".`));
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     74  74 │           // apart from their ONE schema header; no application receipt/lease/Actor rows.
+     75  75 │           for (const fn of functions) {
+     76     │ - ··········const·prefix·=·fn.namespace·+·".";
+         76 │ + ··········const·prefix·=·`${fn.namespace}.`;
+     77  77 │             assert.equal(fn.definition.split(prefix).length, 2);
+     78  78 │             await writer.unsafe(fn.definition.replace(prefix, `"${source}".`));
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/prerequisites.postgres.integration.test.ts:106:13 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    104 │           writeFileSync(
+    105 │             process.env.PARITY_ROUTINE_SUCCESSOR_EVIDENCE,
+  > 106 │             JSON.stringify(
+        │             ^^^^^^^^^^^^^^^
+  > 107 │               {
+         ...
+  > 117 │               2,
+  > 118 │             ) + "\n",
+        │             ^^^^^^^^
+    119 │           );
+    120 │       } finally {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    104 104 │             writeFileSync(
+    105 105 │               process.env.PARITY_ROUTINE_SUCCESSOR_EVIDENCE,
+    106     │ - ············JSON.stringify(
+        106 │ + ············`${JSON.stringify(
+    107 107 │                 {
+    108 108 │                   scope:
+    ······· │ 
+    116 116 │                 null,
+    117 117 │                 2,
+    118     │ - ············)·+·"\n",
+        118 │ + ············)}\n`,
+    119 119 │             );
+    120 120 │         } finally {
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.native.config.mjs:6:18 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    4 │   folder =
+    5 │     "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1";
+  > 6 │ const original = web + "/src/lib/db/schema-parity-routine-prerequisites.ts";
+      │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    7 │ export default {
+    8 │   root: web,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     4  4 │     folder =
+     5  5 │       "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1";
+     6    │ - const·original·=·web·+·"/src/lib/db/schema-parity-routine-prerequisites.ts";
+        6 │ + const·original·=·`${web}/src/lib/db/schema-parity-routine-prerequisites.ts`;
+     7  7 │   export default {
+     8  8 │     root: web,
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.native.config.mjs:11:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+     9 │   resolve: {
+    10 │     alias: {
+  > 11 │       "@": web + "/src",
+       │            ^^^^^^^^^^^^
+    12 │       "server-only": web + "/src/test/server-only.ts",
+    13 │     },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     9  9 │     resolve: {
+    10 10 │       alias: {
+    11    │ - ······"@":·web·+·"/src",
+       11 │ + ······"@":·`${web}/src`,
+    12 12 │         "server-only": web + "/src/test/server-only.ts",
+    13 13 │       },
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.native.config.mjs:12:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    10 │     alias: {
+    11 │       "@": web + "/src",
+  > 12 │       "server-only": web + "/src/test/server-only.ts",
+       │                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    13 │     },
+    14 │   },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    10 10 │       alias: {
+    11 11 │         "@": web + "/src",
+    12    │ - ······"server-only":·web·+·"/src/test/server-only.ts",
+       12 │ + ······"server-only":·`${web}/src/test/server-only.ts`,
+    13 13 │       },
+    14 14 │     },
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.native.config.mjs:25:18 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    23 │           : source;
+    24 │         if (resolved === original || resolved === original.slice(0, -3))
+  > 25 │           return folder + "/schema-parity-routine-prerequisites.ts";
+       │                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    26 │       },
+    27 │     },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    23 23 │             : source;
+    24 24 │           if (resolved === original || resolved === original.slice(0, -3))
+    25    │ - ··········return·folder·+·"/schema-parity-routine-prerequisites.ts";
+       25 │ + ··········return·`${folder}/schema-parity-routine-prerequisites.ts`;
+    26 26 │         },
+    27 27 │       },
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.native.config.mjs:34:7 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    32 │     passWithNoTests: false,
+    33 │     include: [
+  > 34 │       folder + "/prerequisites.postgres.integration.test.ts",
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    35 │       web +
+    36 │         "/src/lib/db/schema-parity-routine-prerequisites.postgres.integration.test.ts",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    32 32 │       passWithNoTests: false,
+    33 33 │       include: [
+    34    │ - ······folder·+·"/prerequisites.postgres.integration.test.ts",
+       34 │ + ······`${folder}/prerequisites.postgres.integration.test.ts`,
+    35 35 │         web +
+    36 36 │           "/src/lib/db/schema-parity-routine-prerequisites.postgres.integration.test.ts",
+  
+
+Skipped 10 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 2 files in 12ms. Fixed 2 files.
+Found 7 infos.

@@ -1,0 +1,12 @@
+{
+  "exitCode": 0,
+  "inputsUnchanged": true,
+  "command": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v2/vitest.config.mjs"
+  ],
+  "scope": "Current formatted/portable helperv2 after prior independent replay,38overlapping cases; no native/all-feature claim."
+}

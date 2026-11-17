@@ -1,0 +1,11 @@
+{
+  "at": "2026-11-16T05:11:27.408418+00:00",
+  "scope": "Separate physical-clock regression; Date.now only offset, real timers/performance.now unchanged; no main/live/DB",
+  "exitCode": 1,
+  "sourceCount": 25,
+  "sourceUnchanged": true,
+  "probeSha256": "29cef730b1453721eae6c02ba6397a4327d9bec6f1985e5303356ea73a076557",
+  "readerSha256": "b15f6b54c2be1ec2738afbfd9d83a6da1613ccf8ee066b8574d5593649f77342",
+  "logSha256": "bf4f1d5699b0239cc5ae106e80d9dc59ce6e49193505b2b18bc64e4c15e5f113",
+  "original7UnchangedSha256": "8ade805a57d69c2a93523bb6bff4cec3e49a4e01f9bfbb30d18622e674f56c39"
+}

@@ -1,0 +1,4 @@
+{
+  "exitCode": 0,
+  "scope": "Actual adopted source with registered26 via normal native parity; detailed report governs acceptance."
+}

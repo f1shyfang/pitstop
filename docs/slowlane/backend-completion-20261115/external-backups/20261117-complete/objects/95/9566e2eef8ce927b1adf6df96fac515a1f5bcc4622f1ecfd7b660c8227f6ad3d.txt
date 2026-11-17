@@ -1,0 +1,3 @@
+../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-budget.ts(2,21): error TS2307: Cannot find module 'drizzle-orm' or its corresponding type declarations.
+../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy.ts(3,19): error TS2307: Cannot find module 'zod' or its corresponding type declarations.
+../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts(3,21): error TS2307: Cannot find module 'drizzle-orm' or its corresponding type declarations.

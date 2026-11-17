@@ -1,0 +1,3 @@
+import config from './review-native.config.mjs';
+import {observationOwnershipProbe} from './observation-ownership-probe.mjs';
+export default {...config,plugins:[...config.plugins,observationOwnershipProbe()],test:{...config.test,include:['/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/full-original-current.native.test.ts']}};

@@ -1,0 +1,46 @@
+ it.each(['read committed','repeatable read','serializable'] as const)('INDEPENDENT global thirty-tag race across genuine workspaces under %s',async(isolation)=>{
+  const caption='Approved '+Array.from({length:31},(_,index)=>'#tag'+String(index).padStart(2,'0')).join(' ');
+  const first=await createGenuineInstagramReviewFixture(h,bound,caption);
+  bound.sessionId='genuine-second-race-session';
+  const second=await createGenuineInstagramReviewFixture(h,bound,caption);
+  const authStorage=new IndependentAsyncLocalStorage<{userId:string;sessionId:string}>();
+  independentRaceAuth.read=async()=>authStorage.getStore()??{userId:bound.clerkId,sessionId:bound.sessionId};
+  let tagGets=0;
+  bound.transport=async(input,init)=>{
+   const endpoint=new URL(input instanceof Request?input.url:String(input));
+   if(endpoint.origin==='https://graph.facebook.com'){
+    if(new Headers(init?.headers).get('authorization')!=='Bearer controlled-original-user'&&endpoint.pathname!=='/v27.0/oauth/access_token')throw new Error('actual_retained_user_required');
+    if(endpoint.pathname==='/v27.0/ig_hashtag_search'){const match=/^tag([0-9]{2})$/u.exec(endpoint.searchParams.get('q')??'');if(!match)throw new Error('controlled_existing_caption_tag_required');tagGets++;return Response.json({data:[{id:String(17890000000000000n+BigInt(Number(match[1])+1))}]});}
+    if(/^\/v27\.0\/178900000000000(?:0[1-9]|[12][0-9]|3[01])\/top_media$/u.test(endpoint.pathname))return Response.json({data:[]});
+    const response=controlledInstagramGraph(input,init);if(response)return response;
+   }
+   throw new Error('unowned_external_race_http_forbidden');
+  };
+  async function actualReview(f:typeof first,index:number){return authStorage.run({userId:f.actor.clerkUserId,sessionId:f.actor.sessionId},async()=>{
+   const input=f.reviewInput('#tag'+String(index).padStart(2,'0'));
+   const response=await reviewRoute(new Request(`${origin}/api/publishing/workspaces/${f.owner.workspaceId}/placements/review`,{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify(input)}));
+   const body=await response.json();return{status:response.status,code:body.error?.code??null};
+  });}
+  for(let index=0;index<29;index++){const response=await actualReview(first,index);expect(response,`genuine seed review ${index}`).toEqual({status:200,code:null});}
+  const [bucket]=await h.client`SELECT id FROM publishing_instagram_hashtag_buckets WHERE product='instagram_facebook_login_page_linked' AND professional_subject='17840000000000001'`;
+  expect(bucket?.id).toBeTruthy();
+  const originalDb=h.db;
+  // Select a REAL PostgreSQL isolation mode while preserving the actual native
+  // transaction object and all production Actor/AppTx/kernel/guard boundaries.
+  bound.db=new Proxy(originalDb,{get(target,property){const value=Reflect.get(target,property,target);if(property==='transaction')return(run:Parameters<typeof originalDb.transaction>[0],options:Parameters<typeof originalDb.transaction>[1])=>originalDb.transaction(run,{...options,isolationLevel:isolation});return typeof value==='function'?value.bind(target):value;}});
+  const locker=await h.client.reserve();let locked=true;
+  try{
+   await locker`BEGIN`;await locker`SELECT id FROM publishing_instagram_hashtag_buckets WHERE id=${bucket.id} FOR UPDATE`;
+   const beforeGets=tagGets;
+   const a=actualReview(first,29),b=actualReview(second,30);
+   let waiting=0;const waitStart=performance.now();
+   while(performance.now()-waitStart<4000){const[row]=await h.client`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND application_name='owned_research_canonical_foundation' AND state='active' AND wait_event_type='Lock' AND query ILIKE '%publishing_instagram_hashtag_attempts%'`;waiting=Number(row.n);if(waiting>=2)break;await new Promise(resolve=>setTimeout(resolve,10));}
+   expect(waiting,'both actual prepared request transactions wait on same global bucket').toBeGreaterThanOrEqual(2);
+   await locker`COMMIT`;locked=false;
+   const responses=await Promise.all([a,b]);
+   const[totals]=await h.client`SELECT count(DISTINCT r.hashtag_id)::int AS known_ids,(SELECT count(*)::int FROM publishing_instagram_hashtag_attempts WHERE bucket_id=${bucket.id}) AS attempts FROM publishing_instagram_hashtag_resolutions r JOIN publishing_instagram_hashtag_attempts a ON a.id=r.attempt_id WHERE a.bucket_id=${bucket.id}`;
+   const fact={scope:'Genuine two-workspace same-subject original review TxA race; controlled provider, no invented parent/proof/clock',isolation,bucketId:bucket.id,namespace:h.namespace,waiting,responses,totals,tagGetsAfterRelease:tagGets-beforeGets};
+   saveRaceEvidence(`${process.env.V3_RACE_EVIDENCE_DIR}/${isolation.replaceAll(' ','-')}.json`,JSON.stringify(fact,null,2)+'\n');console.log('GENUINE_GLOBAL_TAG_RACE',JSON.stringify(fact));
+   expect(totals.known_ids).toBeLessThanOrEqual(30);expect(totals.attempts).toBeLessThanOrEqual(30);expect(tagGets-beforeGets).toBeLessThanOrEqual(1);
+  }finally{if(locked)await locker`ROLLBACK`;locker.release();bound.db=originalDb;independentRaceAuth.read=null;}
+ },120000);

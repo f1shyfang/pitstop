@@ -1,0 +1,11 @@
+{
+  "scope": "Native metadata control history, preserving all raw failures and exact corrected fixture versions",
+  "runs": {
+    "20261116T153822237793Z": "Parse-only duplicated local before variable; no test/DB execution",
+    "20261116T153833476294Z": "Genuine prefix and manual route, but no live new phase witness; obsolete phase-based cadence wait",
+    "20261116T154105588158Z": "Same missing witness with diagnostics: actual candidate waited for later probe outcome+60; no product failure inferred",
+    "20261116T154317038991Z": "Native live manual phase read=true/content=true, recorded predicate RED. Later fixture same-vault assumption failed because mounted OAuth replaced credential ID.",
+    "20261116T154704357903Z": "Corrected genuine manual/OAuth control GREEN; content=false/read=true before replacement, stale original and substituted tuples denied after actual credential replacement, held1/zeroHTTP. All1321pins unchanged."
+  },
+  "qualification": "The same manual content-denial invariant is checked before/after SQL mirror. Whole callback changed only for actual cadence, diagnostics, and correcting observed OAuth behavior; no claim of an entirely byte-unchanged callback or legitimate in-place native refresh proof."
+}

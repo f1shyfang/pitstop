@@ -1,0 +1,12 @@
+from pathlib import Path
+import json,hashlib
+root=Path(__file__).resolve().parent
+manifest=json.loads((root/'sql-successor-freeze.json').read_text());parts=[]
+for part in manifest['concatenation']['parts']:
+ value=(root/part['copiedRelative']).read_bytes()
+ assert hashlib.sha256(value).hexdigest()==part['sha256'],part['copiedRelative']
+ assert len(value)==part['bytes'];parts.append(value)
+combined=manifest['concatenation']['separatorUtf8'].encode().join(parts)
+assert combined==(root/'candidate-0033.sql.txt').read_bytes()
+assert hashlib.sha256(combined).hexdigest()==manifest['concatenation']['sha256']
+print('Verified11orderedSQLbodiesbyteexact; no database or main mutation.')

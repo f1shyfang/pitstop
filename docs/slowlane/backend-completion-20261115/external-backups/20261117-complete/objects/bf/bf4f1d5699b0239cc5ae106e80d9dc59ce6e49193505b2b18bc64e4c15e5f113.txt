@@ -1,0 +1,42 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-phase1-independent
+
+stdout | physical-clock.test.ts > one original150ms physical budget survives a1000ms backward wall-clock step between requests
+INDEPENDENT_PHYSICAL_CLOCK {"originalBudgetMs":150,"wallRollbackMs":1000,"realElapsedMs":237.247269,"calls":2,"result":{"kind":"public","public":true,"receipt":{"protocol":"instagram_hashtag_top_media_public_v1","apiVersion":"v27.0","mediaId":"17900000000000001","ownerId":"17840000000000001","hashtagId":"17870000000000001","mediaType":"VIDEO","mediaProductType":"REELS","isAiGenerated":true,"identityDigest":"f174ed1d15bb9c850c604c46c5e1d74d1d942ab7721c3c5125a674e88fb225c4","publicPageDigest":"2c510d907af84f3a0635145bc66694f77fd917322f91537b64ad108228198bc9","pageOrdinal":1}}}
+
+ × physical-clock.test.ts > one original150ms physical budget survives a1000ms backward wall-clock step between requests 244ms
+   → expected { kind: 'public', public: true, …(1) } to match object { kind: 'unknown', public: false }
+(12 matching properties omitted from actual)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  physical-clock.test.ts > one original150ms physical budget survives a1000ms backward wall-clock step between requests
+AssertionError: expected { kind: 'public', public: true, …(1) } to match object { kind: 'unknown', public: false }
+(12 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "kind": "unknown",
+-   "public": false,
++   "kind": "public",
++   "public": true,
+  }
+
+ ❯ physical-clock.test.ts:17:18
+     15|   const elapsed=performance.now()-started;
+     16|   console.info('INDEPENDENT_PHYSICAL_CLOCK',JSON.stringify({originalBu…
+     17|   expect(result).toMatchObject({kind:'unknown',public:false});expect(e…
+       |                  ^
+     18|  }finally{clock.mockRestore();}
+     19| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  16:11:26
+   Duration  421ms (transform 40ms, setup 0ms, import 86ms, tests 244ms, environment 0ms)
+

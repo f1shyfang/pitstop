@@ -1,0 +1,184 @@
+{
+  "scope": "Exact11SQL successor candidate, UNREGISTERED. Only SQL08 content-original tuple/manual/User-expiry mirror changes from root232 predecessor a0ac. Main canonical25 immutable; root owns eventual0033 registration.",
+  "files": [
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/contracts/creative-instagram-v3.sql",
+      "sha256": "12436c9f0c670219aa7ae11df78928a38ec4f108b14b6e4b7ea159d8ed89f20c",
+      "bytes": 12753
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/contracts/creative-instagram-v3-derived.sql",
+      "sha256": "c7e63e265616651143d81b09cb2c572e84f712435d455b4ddf2898d4a943b6aa",
+      "bytes": 28861
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/01-publishing-declarations.sql",
+      "sha256": "06d2f5222369079bdf730a6fb9736768bf43ea4c9158885f7853b0a63d1a2851",
+      "bytes": 32634
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/02-existing-columns.sql",
+      "sha256": "8f3f15ef614b63565c0fa8a85cbdd627fee2706cd3c674a4b0744bb1d6845528",
+      "bytes": 4184
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/03-review-and-budget-guards.sql",
+      "sha256": "6feb18103e38c201c99c6fff07b2d2df6f92fbb2b170ce97ec291a12231288f5",
+      "bytes": 32712
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/04-review-receipt-and-snapshot-guards.sql",
+      "sha256": "3aeeb9ff73a291d53490c00f8a18c41ffd0006226eedfe33f05f08746c03e3ff",
+      "bytes": 20408
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/05-legacy-outcome-hash.sql",
+      "sha256": "41ee6893ff6a2925c6437d05e674af97b878f6c936aa29b829ff649fa03c8b33",
+      "bytes": 2014
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/06-v3-shapes-and-digests.sql",
+      "sha256": "b71e2beb7335ab2a90056017b00408be62d893706e6fe107cd5d34eb0ffb3106",
+      "bytes": 8776
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/07-public-original-receipt.sql",
+      "sha256": "c7e2c71684644fdeb88d971ced5c83f071b38077795a2a312ead2d53b1c17a18",
+      "bytes": 8033
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/08-v3-protocol-guards.sql",
+      "sha256": "87b2e6971e365d0e36840c181fe1028d0e35783255c1392f780cfbb6da676e96",
+      "bytes": 43808
+    },
+    {
+      "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/09-registered25-dispatch.sql",
+      "sha256": "35ea53570336997bd8e288fddff4a4c454c6432211c87cf54173ee099695d0f5",
+      "bytes": 37599
+    }
+  ],
+  "concatenation": {
+    "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/candidate-0033.sql.txt",
+    "sha256": "2fb0af64941382192e610f4e6d4ef81d609a2adb7a2efcc4f44e05d38af0db5c",
+    "bytes": 232042,
+    "separatorUtf8": "\n--> statement-breakpoint\n",
+    "parts": [
+      {
+        "order": 1,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/contracts/creative-instagram-v3.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/01-creative-instagram-v3.sql",
+        "sha256": "12436c9f0c670219aa7ae11df78928a38ec4f108b14b6e4b7ea159d8ed89f20c",
+        "bytes": 12753,
+        "startByteInclusive": 0,
+        "endByteExclusive": 12753,
+        "copiedRelative": "sql/01-creative-instagram-v3.sql"
+      },
+      {
+        "order": 2,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/contracts/creative-instagram-v3-derived.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/02-creative-instagram-v3-derived.sql",
+        "sha256": "c7e63e265616651143d81b09cb2c572e84f712435d455b4ddf2898d4a943b6aa",
+        "bytes": 28861,
+        "startByteInclusive": 12779,
+        "endByteExclusive": 41640,
+        "copiedRelative": "sql/02-creative-instagram-v3-derived.sql"
+      },
+      {
+        "order": 3,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/01-publishing-declarations.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/03-01-publishing-declarations.sql",
+        "sha256": "06d2f5222369079bdf730a6fb9736768bf43ea4c9158885f7853b0a63d1a2851",
+        "bytes": 32634,
+        "startByteInclusive": 41666,
+        "endByteExclusive": 74300,
+        "copiedRelative": "sql/03-01-publishing-declarations.sql"
+      },
+      {
+        "order": 4,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/02-existing-columns.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/04-02-existing-columns.sql",
+        "sha256": "8f3f15ef614b63565c0fa8a85cbdd627fee2706cd3c674a4b0744bb1d6845528",
+        "bytes": 4184,
+        "startByteInclusive": 74326,
+        "endByteExclusive": 78510,
+        "copiedRelative": "sql/04-02-existing-columns.sql"
+      },
+      {
+        "order": 5,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/03-review-and-budget-guards.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/05-03-review-and-budget-guards.sql",
+        "sha256": "6feb18103e38c201c99c6fff07b2d2df6f92fbb2b170ce97ec291a12231288f5",
+        "bytes": 32712,
+        "startByteInclusive": 78536,
+        "endByteExclusive": 111248,
+        "copiedRelative": "sql/05-03-review-and-budget-guards.sql"
+      },
+      {
+        "order": 6,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/04-review-receipt-and-snapshot-guards.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/06-04-review-receipt-and-snapshot-guards.sql",
+        "sha256": "3aeeb9ff73a291d53490c00f8a18c41ffd0006226eedfe33f05f08746c03e3ff",
+        "bytes": 20408,
+        "startByteInclusive": 111274,
+        "endByteExclusive": 131682,
+        "copiedRelative": "sql/06-04-review-receipt-and-snapshot-guards.sql"
+      },
+      {
+        "order": 7,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/05-legacy-outcome-hash.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/07-05-legacy-outcome-hash.sql",
+        "sha256": "41ee6893ff6a2925c6437d05e674af97b878f6c936aa29b829ff649fa03c8b33",
+        "bytes": 2014,
+        "startByteInclusive": 131708,
+        "endByteExclusive": 133722,
+        "copiedRelative": "sql/07-05-legacy-outcome-hash.sql"
+      },
+      {
+        "order": 8,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/06-v3-shapes-and-digests.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/08-06-v3-shapes-and-digests.sql",
+        "sha256": "b71e2beb7335ab2a90056017b00408be62d893706e6fe107cd5d34eb0ffb3106",
+        "bytes": 8776,
+        "startByteInclusive": 133748,
+        "endByteExclusive": 142524,
+        "copiedRelative": "sql/08-06-v3-shapes-and-digests.sql"
+      },
+      {
+        "order": 9,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/07-public-original-receipt.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/09-07-public-original-receipt.sql",
+        "sha256": "c7e2c71684644fdeb88d971ced5c83f071b38077795a2a312ead2d53b1c17a18",
+        "bytes": 8033,
+        "startByteInclusive": 142550,
+        "endByteExclusive": 150583,
+        "copiedRelative": "sql/09-07-public-original-receipt.sql"
+      },
+      {
+        "order": 10,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/08-v3-protocol-guards.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/10-08-v3-protocol-guards.sql",
+        "sha256": "87b2e6971e365d0e36840c181fe1028d0e35783255c1392f780cfbb6da676e96",
+        "bytes": 43808,
+        "startByteInclusive": 150609,
+        "endByteExclusive": 194417,
+        "copiedRelative": "sql/10-08-v3-protocol-guards.sql"
+      },
+      {
+        "order": 11,
+        "source": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql/09-registered25-dispatch.sql",
+        "copied": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/adoption-packet-v1/sql/11-09-registered25-dispatch.sql",
+        "sha256": "35ea53570336997bd8e288fddff4a4c454c6432211c87cf54173ee099695d0f5",
+        "bytes": 37599,
+        "startByteInclusive": 194443,
+        "endByteExclusive": 232042,
+        "copiedRelative": "sql/11-09-registered25-dispatch.sql"
+      }
+    ]
+  },
+  "bounds": [
+    "No canonical journal/snapshot edits",
+    "Root232 representable model proof predates this imperative-only08 mirror; model declarations unchanged",
+    "Native manual latch RED/GREEN and actual replacement-credential control; no invented in-place refresh positive proof",
+    "Original User expiry is checked for content; consumed5minute review TTL is not a post-confirm content condition"
+  ]
+}

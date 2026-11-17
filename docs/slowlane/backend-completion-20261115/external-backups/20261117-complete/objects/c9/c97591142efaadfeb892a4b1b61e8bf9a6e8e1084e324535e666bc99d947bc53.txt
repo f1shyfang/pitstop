@@ -1,0 +1,25 @@
+{
+  "scope": "Scoped client repair; rendered14 tests/2 files; not native/API authority acceptance",
+  "files": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.tsx": "56cb6badefdbacd20427bb999f584d6918f18495069d94ccd3ab85217ada60ff",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx": "32debfc0d7c6ba8fc71584e8fd6969c7ff2e3d606f6b9e7a601366de42636420",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/schedule-placement.tsx": "cbb9b9c2b442e999efb4aa94d85a1120631bfc90b093d665c611c6e9542bceeb",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx": "76d23a717ef8101769ae073498ae7c932d80580f27e53dd82d2735d8c35442bd"
+  },
+  "rawLog": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-v3-implementation/copy-approval-mounted-first.log",
+  "rawLogSha256": "214842f72bd72a0a12a89eb09d46a7e713c6904400e6ed31d72a10866046a2b3",
+  "controls": [
+    "closed capacity response explicit fresh action only",
+    "ambiguous preparation original key",
+    "unknown/mismatched approval exact original body and key",
+    "definite stale annotation explicit fresh preview/key/consent",
+    "same-scope unmount+reopen old response quarantine and original request replay",
+    "actual SchedulePlacement modal close/reopen leaves selected source unchanged until current explicit approval",
+    "Instagram campaign label required"
+  ],
+  "limits": [
+    "External overlay only",
+    "current server fields supplied by Creative peer; actual API native proof separate",
+    "no new default provider readiness or credential authority"
+  ]
+}

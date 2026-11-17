@@ -1,0 +1,12 @@
+{
+  "scope": "Exact mechanically extracted two-property subset of existing native pg_catalog capture; metadata/function bodies unchanged, external source DB identity not needed for portable tests",
+  "origin": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/publishing-candidate-native-catalog-with-dependencies.json",
+  "originSha256": "df8b3f2f0a8c2f0b6afb9d0fc9877c31bfa5e73c33310e1fee4f46f629d19de7",
+  "fixtureSha256": "3e95bb6a24b826ff76ad2f1b7419b454e9f3e14cd05dc0efcad3a54ed4d0e83b",
+  "selectedKeys": [
+    "expressionDependencies",
+    "transitiveReceiptHelpers"
+  ],
+  "adoption": "Copy routine-prerequisites.fixture.json beside the two successor tests; neither test requires a cache path or provider/DB for portable validation.",
+  "formatterNormalization": "Biome whitespace only; parsed JSON exactly equals selected native capture properties"
+}

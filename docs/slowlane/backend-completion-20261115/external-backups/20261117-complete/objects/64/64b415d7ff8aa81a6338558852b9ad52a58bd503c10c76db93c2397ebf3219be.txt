@@ -1,0 +1,13 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/advertising31-model-proposal
+
+stdout | render-replay.test.ts > PURE RENDER REPLAY reproduces exact captured raw draft from its native callback ledger
+PURE_RENDER_REPLAY_NO_DATABASE {"namespace":"research_foundation_1f5fd5bb973b463d9bb8d052983e5d7f","mainUnchanged":true,"proposal":"/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/advertising31-model-proposal/advertising31-schema.raw.ts"}
+
+ ✓ render-replay.test.ts > PURE RENDER REPLAY reproduces exact captured raw draft from its native callback ledger 48ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  12:57:16
+   Duration  1.13s (transform 350ms, setup 0ms, import 968ms, tests 49ms, environment 0ms)
+

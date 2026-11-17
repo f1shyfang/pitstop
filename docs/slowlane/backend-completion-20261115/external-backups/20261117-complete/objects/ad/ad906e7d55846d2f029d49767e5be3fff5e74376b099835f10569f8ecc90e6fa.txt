@@ -1,0 +1,6 @@
+{
+  "scope": "Full web TypeScript check of current bootstrap; no source writes or native acceptance",
+  "totalDiagnostics": 0,
+  "publishingSchemaDiagnostics": 0,
+  "diagnostics": []
+}

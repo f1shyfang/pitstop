@@ -1,0 +1,56 @@
+commit fb1a9b276a3ccc14f1ba8d2fcd46543e13633ab6
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Sun Nov 15 19:08:23 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Sun Nov 15 19:08:31 2026 +1100
+
+    fix(performance): preserve consent withdrawal after eligibility loss
+
+ apps/web/src/components/fastlane/extras.tsx        |   2 +
+ .../performance/client/AttributionConsent.test.tsx | 129 +++++++++
+ .../performance/client/AttributionConsent.tsx      |  40 ++-
+ .../src/modules/performance/domain/contracts.ts    |   1 +
+ .../consent-recovery.postgres.integration.test.ts  | 315 +++++++++++++++++++++
+ .../performance/infrastructure/identity-runtime.ts |  37 ++-
+ .../performance/presentation/consent-route.test.ts | 240 ++++++++++++++++
+ .../modules/performance/presentation/handlers.ts   |  14 +-
+ .../verification/2026-11-15-performance-consent.md |  56 ++++
+ 9 files changed, 808 insertions(+), 26 deletions(-)
+
+commit d480ed66b85d2a5290fa6fc08b4fd296e03923e9
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Sun Nov 15 19:04:53 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Sun Nov 15 19:08:31 2026 +1100
+
+    test(database): pin disposable native allocations by server identity
+
+ .../pilot-research-protocol.test-fixture.ts        | 21 ++++-
+ .../src/test/native-database-allocation.test.ts    | 94 ++++++++++++++++++++++
+ apps/web/src/test/native-database-allocation.ts    | 80 ++++++++++++++++++
+ docs/verification/2026-11-15-native-allocation.md  | 40 +++++++++
+ 4 files changed, 233 insertions(+), 2 deletions(-)
+
+commit 90d34550ea18e416a512bb9a19c20df3f68abb05
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Sun Nov 15 19:01:51 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Sun Nov 15 19:01:51 2026 +1100
+
+    fix(verification): support isolated Linux and Clerk browser checks
+
+ .../verify-slowlane/scripts/authenticated.mjs      |  25 ++++--
+ .cursor/skills/verify-slowlane/scripts/brand.mjs   |  62 ++++++++------
+ .../scripts/clerk-fixture-organization.mjs         |  14 ++++
+ .../scripts/clerk-fixture-organization.test.mjs    |  46 +++++++++++
+ .cursor/skills/verify-slowlane/scripts/control.py  |  15 +++-
+ .../verify-slowlane/scripts/listener_owners.py     |  15 ++++
+ .../verify-slowlane/scripts/process_stamp.py       |   3 +
+ .../scripts/seed-producer-fixtures.mjs             |   4 -
+ .../scripts/test_listener_owners.py                |  27 ++++++
+ .../verify-slowlane/scripts/test_process_stamp.py  |  27 ++++++
+ .../2026-11-15-linux-browser-harness/README.md     |  56 +++++++++++++
+ .../2026-11-15-linux-browser-harness/result.json   |  91 +++++++++++++++++++++
+ .../studio-draft-library.png                       | Bin 0 -> 178522 bytes
+ .../workspace-create-rename.png                    | Bin 0 -> 160492 bytes
+ 14 files changed, 346 insertions(+), 39 deletions(-)

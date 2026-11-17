@@ -1,0 +1,54 @@
+apps/web/src/modules/publishing/application/tiktok-publication-outcome.ts:79:12 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    77 │       if (
+    78 │         (v.reason === "public_cardinality_unavailable" &&
+  > 79 │           (!v.providerReceipt ||
+       │            ^^^^^^^^^^^^^^^^^^^^^
+  > 80 │             v.providerReceipt.status !== "PUBLISH_COMPLETE" ||
+       │             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    81 │             v.providerReceipt.publicIds.length < 1)) ||
+    82 │         (v.reason !== "public_cardinality_unavailable" &&
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     77  77 │         if (
+     78  78 │           (v.reason === "public_cardinality_unavailable" &&
+     79     │ - ··········(!v.providerReceipt·||
+     80     │ - ············v.providerReceipt.status·!==·"PUBLISH_COMPLETE"·||
+         79 │ + ··········(v.providerReceipt?.status·!==·"PUBLISH_COMPLETE"·||
+     81  80 │               v.providerReceipt.publicIds.length < 1)) ||
+     82  81 │           (v.reason !== "public_cardinality_unavailable" &&
+  
+
+apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts:248:9 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    246 │    WHERE j.workspace_id=${workspaceId}::uuid AND j.id=${operation.job_id}::uuid FOR UPDATE OF j`);
+    247 │       if (
+  > 248 │         !facts ||
+        │         ^^^^^^^^^
+  > 249 │         facts.reason !== "read_only_recheck_complete" ||
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    250 │         facts.status !== "attention" ||
+    251 │         facts.kind !== "probe" ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    246 246 │      WHERE j.workspace_id=${workspaceId}::uuid AND j.id=${operation.job_id}::uuid FOR UPDATE OF j`);
+    247 247 │         if (
+    248     │ - ········!facts·||
+    249     │ - ········facts.reason·!==·"read_only_recheck_complete"·||
+        248 │ + ········facts?.reason·!==·"read_only_recheck_complete"·||
+    250 249 │           facts.status !== "attention" ||
+    251 250 │           facts.kind !== "probe" ||
+  
+
+Checked 9 files in 16ms. No fixes applied.
+Found 2 warnings.

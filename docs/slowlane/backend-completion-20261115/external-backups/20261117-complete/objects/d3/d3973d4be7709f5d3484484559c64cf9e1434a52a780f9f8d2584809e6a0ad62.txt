@@ -1,0 +1,23 @@
+{
+  "scope": "AUTHOR full ORIGINAL legacy callback assertions on actual25 + current unregisteredCreative4/Publishing8 SQL; actual MAIN runtime, not candidateV3runtime acceptance",
+  "diagnosticPattern": "recovers an actual late initialization acknowledgement",
+  "mode": "v1",
+  "expectedOriginalCallbacks": 17,
+  "exitCode": 0,
+  "seconds": 8.09,
+  "pinnedInputs": 1230,
+  "changed": [],
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/legacy-full-candidate.config.mjs"
+  ],
+  "qualification": "Existing native legacy fixtures include controlled legacyCreative/Identity enrollment prerequisites; no realClerk/provider integration claim. All callback bodies unchanged, no testNamePattern filter, native skips reported by Vitest honestly."
+}

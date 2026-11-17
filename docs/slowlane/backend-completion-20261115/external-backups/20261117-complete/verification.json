@@ -1,0 +1,27 @@
+{
+  "schema": "slowlane-external-backup-verification-v1",
+  "verifiedAtUtc": "2026-11-17T01:35:55.096930+00:00",
+  "capturedAtUtc": "2026-11-17T01:35:48.584345+00:00",
+  "capturePass": 8,
+  "manifestSha256": "8deb2eb56b01658ef1132c13c9a4c7522e191fa392f9c551ad9d0cae49330e30",
+  "summary": {
+    "currentFiles": 6635,
+    "sourceBytes": 685451201,
+    "snapshot-blob": 1657,
+    "existing-tracked-blob": 4978
+  },
+  "allHistoricalAndCurrentBlobsChecked": 3136,
+  "checkedUniqueBlobBytes": 421732981,
+  "privateIndexTree": "cc991c2aee39be076773459d36cd63615b29472f",
+  "allStoragePathsReachableInTree": true,
+  "currentSourceFilesRescanned": 6614,
+  "sourceHashMismatches": [],
+  "missingSourceFiles": [],
+  "changedGitStates": [],
+  "restoredFilesChecked": 6635,
+  "restoreErrors": [],
+  "unstableReads": [],
+  "vanishedDuringScan": [],
+  "status": "PASS",
+  "scope": "Point-in-time source, proposals and evidence backup; credentials, dependencies, live database runtime, uploaded application media and generated caches excluded. No implementation acceptance, merge or deployment."
+}

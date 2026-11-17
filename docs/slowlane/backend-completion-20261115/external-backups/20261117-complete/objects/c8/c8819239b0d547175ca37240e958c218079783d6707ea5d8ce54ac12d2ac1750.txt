@@ -1,0 +1,143 @@
+commit 1969a2fd093cd075ceba86037d9cf52568348b4b
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Sun Nov 15 21:23:42 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Sun Nov 15 21:23:42 2026 +1100
+
+    docs(database): record isolated review branch verification
+
+ .../review-branch-validation.json                  | 65 ++++++++++++++++++++++
+ 1 file changed, 65 insertions(+)
+
+commit c3bdf86ea4258231989f3b67c56c37c6127d4a8a
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Sun Nov 15 21:01:08 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Sun Nov 15 21:01:08 2026 +1100
+
+    test(identity): recognize pinned pnpm native executable packages
+
+ ...actor-provisioning.postgres.integration.test.ts | 109 ++++++++++++++++++++-
+ 1 file changed, 107 insertions(+), 2 deletions(-)
+
+commit 0bb053adad294b040046100e8428b93293fbde31
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Sun Nov 15 20:47:25 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Sun Nov 15 20:48:51 2026 +1100
+
+    fix(database): reconstruct native schema history and guard registered migrations
+
+ apps/web/drizzle-native-baseline.json              |   338 +
+ apps/web/drizzle/meta/0003_snapshot.json           |  2777 +-
+ apps/web/drizzle/meta/0004_snapshot.json           |  3020 +-
+ apps/web/drizzle/meta/0005_snapshot.json           |  3075 +-
+ apps/web/drizzle/meta/0006_snapshot.json           | 26078 ++++++++-------
+ apps/web/drizzle/meta/0007_snapshot.json           | 26678 ++++++++-------
+ apps/web/drizzle/meta/0008_snapshot.json           | 28429 ++++++++--------
+ apps/web/drizzle/meta/0009_snapshot.json           | 26487 ++++++++-------
+ apps/web/drizzle/meta/0010_snapshot.json           | 25945 ++++++++-------
+ apps/web/drizzle/meta/0011_snapshot.json           | 28509 ++++++++--------
+ apps/web/drizzle/meta/0012_snapshot.json           | 28526 ++++++++--------
+ apps/web/drizzle/meta/0013_snapshot.json           | 31156 ++++++++---------
+ apps/web/drizzle/meta/0014_snapshot.json           | 29605 +++++++++--------
+ apps/web/drizzle/meta/0015_snapshot.json           | 33106 ++++++++++---------
+ apps/web/drizzle/meta/0016_snapshot.json           | 30625 +++++++++--------
+ apps/web/drizzle/meta/0017_snapshot.json           |  8015 +++--
+ apps/web/package.json                              |     4 +-
+ apps/web/src/lib/db/schema-parity-contracts.ts     |     4 +
+ ...ma-parity-deferred.postgres.integration.test.ts |   132 +
+ .../lib/db/schema-parity-generation-guard.test.ts  |   276 +
+ .../src/lib/db/schema-parity-generation-guard.ts   |   594 +
+ apps/web/src/lib/db/schema-parity-history-audit.ts |   360 +
+ .../lib/db/schema-parity-history-reconstruction.ts |   389 +
+ apps/web/src/lib/db/schema-parity-inputs.test.ts   |   140 +
+ apps/web/src/lib/db/schema-parity-inputs.ts        |   223 +
+ .../lib/db/schema-parity-migration-ledger.test.ts  |   581 +
+ .../src/lib/db/schema-parity-migration-ledger.ts   |   308 +
+ apps/web/src/lib/db/schema-parity-probe.test.ts    |   137 +
+ apps/web/src/lib/db/schema-parity-probe.ts         |   295 +
+ apps/web/src/lib/db/schema-parity-proposal.test.ts |    61 +
+ apps/web/src/lib/db/schema-parity-proposal.ts      |   674 +
+ .../db/schema-parity.postgres.integration.test.ts  |   483 +
+ .../modules/advertising/infrastructure/schema.ts   |   685 +-
+ .../modules/billing/infrastructure/pilot-schema.ts |  1570 +-
+ .../src/modules/billing/infrastructure/schema.ts   |   968 +-
+ .../src/modules/creative/infrastructure/schema.ts  |  1158 +-
+ .../src/modules/identity/infrastructure/schema.ts  |   425 +-
+ .../modules/intelligence/infrastructure/schema.ts  |   815 +-
+ .../modules/performance/infrastructure/schema.ts   |   898 +-
+ .../src/modules/planning/infrastructure/schema.ts  |   966 +-
+ .../modules/provisioning/infrastructure/schema.ts  |   370 +-
+ .../modules/publishing/infrastructure/schema.ts    |   930 +-
+ .../verification/migration-parity-20261115.md      |    70 +
+ .../0003-cli-generation.log                        |    27 +
+ .../0004-cli-generation.log                        |    28 +
+ .../0005-cli-generation.log                        |    29 +
+ .../0006-cli-generation.log                        |   177 +
+ .../0007-cli-generation.log                        |   178 +
+ .../0008-cli-generation.log                        |   193 +
+ .../0009-cli-generation.log                        |   194 +
+ .../0010-cli-generation.log                        |   194 +
+ .../0011-cli-generation.log                        |   196 +
+ .../0012-cli-generation.log                        |   197 +
+ .../0013-cli-generation.log                        |   199 +
+ .../0014-cli-generation.log                        |   200 +
+ .../0015-cli-generation.log                        |   203 +
+ .../0016-cli-generation.log                        |   200 +
+ .../0017-cli-generation.log                        |   207 +
+ .../actual-cli-results.json                        |    44 +
+ .../migration-parity-20261115/artifacts.json       |    67 +
+ .../canonical-columns.json                         | 24829 ++++++++++++++
+ .../canonical-constraints.json                     |  9410 ++++++
+ .../migration-parity-20261115/canonical-enums.json |    26 +
+ .../canonical-indexes.json                         |  4258 +++
+ .../canonical-policies.json                        |     1 +
+ .../canonical-relations.json                       |  1829 +
+ .../canonical-sequences.json                       |    14 +
+ .../migration-parity-20261115/current-report.json  | 13617 ++++++++
+ .../independent-prefix-results.json                |   249 +
+ .../metadata-format-equivalence.json               |   114 +
+ .../migration-parity-20261115/model-columns.json   | 24829 ++++++++++++++
+ .../model-constraints.json                         |  9410 ++++++
+ .../migration-parity-20261115/model-enums.json     |    26 +
+ .../migration-parity-20261115/model-indexes.json   |  4258 +++
+ .../migration-parity-20261115/model-policies.json  |     1 +
+ .../migration-parity-20261115/model-relations.json |  1829 +
+ .../migration-parity-20261115/model-sequences.json |    14 +
+ .../native-parser-receipts.json                    |  1332 +
+ .../migration-parity-20261115/raw-differences.json |  9214 ++++++
+ .../reconstruction-ledger.json                     |   218 +
+ .../reconstruction-results.json                    |   240 +
+ .../migration-parity-20261115/root-adoption.json   |    11 +
+ .../unsupported-native-semantics.json              |  2076 ++
+ 83 files changed, 296415 insertions(+), 159808 deletions(-)
+
+commit 8e18438b3e5477f586578de2c8fce4a4af150b49
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Sun Nov 15 20:30:43 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Sun Nov 15 20:48:51 2026 +1100
+
+    test(distribution): verify current Identity and vault on canonical PostgreSQL
+
+ .../infrastructure/operations-native.test.ts       |  76 ++----
+ ...-research-protocol.postgres.integration.test.ts |   6 +-
+ .../pilot-research-protocol.test-fixture.ts        |  34 ++-
+ ...edential-reference.postgres.integration.test.ts | 256 +++++++++++++++++++--
+ .../verification/distribution-native-20261115.json | 102 ++++++++
+ 5 files changed, 398 insertions(+), 76 deletions(-)
+
+commit 4bf23c34b507647383b602fe70f0c2faa4cc370d
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Sun Nov 15 19:04:53 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Sun Nov 15 20:48:51 2026 +1100
+
+    test(database): pin disposable native allocations by server identity
+
+ .../pilot-research-protocol.test-fixture.ts        | 21 ++++-
+ .../src/test/native-database-allocation.test.ts    | 94 ++++++++++++++++++++++
+ apps/web/src/test/native-database-allocation.ts    | 80 ++++++++++++++++++
+ docs/verification/2026-11-15-native-allocation.md  | 40 +++++++++
+ 4 files changed, 233 insertions(+), 2 deletions(-)

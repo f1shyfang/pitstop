@@ -1,0 +1,19 @@
+{
+  "status": "AUTHOR_CURRENT_FULL_PATH_AND_MOUNTED_READ_PASS_SCOPED",
+  "scope": "Actual canonical25 plus reviewed candidate11SQL/232-table prototype; not canonical registration/liveprovider acceptance",
+  "runtimeSha256": {
+    "instagram-publication-authority.ts": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231",
+    "instagram-publication-candidate.ts": "a186054291b4c7377f81d5d9bfbe0c73686d0726b8bae86069ee5ca740026adf",
+    "pilot-publication-runtime.ts": "3bc56b30425c0567817e180c8af129db43af150b2518300904cc753b7b72a299"
+  },
+  "native": {
+    "tests": 1,
+    "seconds": 83.64,
+    "pins": 1263,
+    "changed": 0,
+    "rawSha256": "57d71505f24df97b45ca16bf0e6818b516502171b1513884c1972caec54c8829"
+  },
+  "qualification": "Executed test bytes copied from pre-bootstrap adaptation backup and hash-verified below; later only explicitprefix25 changed in beforeAll, all it/assertion text exact. Initial empty-log mutex timeout is separately preserved as not executed.",
+  "open": "Minimal negative adoption gates and finalregistered-chain proof remain tracked separately.",
+  "executedTestSha256": "44d41f23980b188df6e583e65a6fa9486c7835128504d5f0bdfb07f0749757aa"
+}

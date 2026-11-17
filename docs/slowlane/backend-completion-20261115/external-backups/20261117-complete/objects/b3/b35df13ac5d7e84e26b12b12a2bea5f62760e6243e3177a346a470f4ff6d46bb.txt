@@ -1,0 +1,8 @@
+    it("independent: genuine grant still rejects a one-microsecond backward usage timestamp with rollback",async()=>{
+      const owner=await h.ownerFixture();
+      const [before]=await h.client`SELECT grant_id,meter,to_jsonb(u)::text AS snapshot FROM billing_pilot_usage u WHERE workspace_id=${owner.workspaceId} AND meter='storage.bytes'`;
+      expect(before).toBeTruthy();
+      await expect(h.client`UPDATE billing_pilot_usage SET updated_at=updated_at-interval '1 microsecond',version=version+1 WHERE grant_id=${before.grant_id} AND meter=${before.meter}`).rejects.toMatchObject({code:"40001"});
+      const [after]=await h.client`SELECT to_jsonb(u)::text AS snapshot FROM billing_pilot_usage u WHERE workspace_id=${owner.workspaceId} AND meter='storage.bytes'`;
+      expect(after.snapshot).toBe(before.snapshot);
+    });

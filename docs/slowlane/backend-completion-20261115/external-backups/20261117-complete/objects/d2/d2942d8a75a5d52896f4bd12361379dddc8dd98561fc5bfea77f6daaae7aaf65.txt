@@ -1,0 +1,171 @@
+--- original-frozen13-workflow.ts
++++ canonical-bootstrap-and-owned-per-case-fixture.ts
+@@ -1,6 +1,15 @@
+-import { randomBytes, randomUUID } from "node:crypto";
++import { createHash, randomBytes, randomUUID } from "node:crypto";
+ import { readFileSync } from "node:fs";
+-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
++import {
++  afterAll,
++  afterEach,
++  beforeAll,
++  beforeEach,
++  describe,
++  expect,
++  it,
++  vi,
++} from "vitest";
+ import type { AppDb } from "@/lib/db";
+ import { serviceCapabilityForCli } from "@/lib/jobs/service";
+ import {
+@@ -33,8 +42,26 @@
+ }));
+ const databaseUrl = process.env.PILOT_CONNECTION_TEST_DATABASE_URL,
+   draft = process.env.PILOT_PUBLISHING_V2_DRAFT_SQL,
+-  native = databaseUrl && draft ? describe : describe.skip,
++  journal = JSON.parse(
++    readFileSync(
++      new URL("../../../../drizzle/meta/_journal.json", import.meta.url),
++      "utf8",
++    ),
++  ) as { entries: Array<{ tag: string }> },
++  protocolEntries = journal.entries.filter((entry) =>
++    entry.tag.startsWith("0032_"),
++  ),
++  native =
++    databaseUrl && (protocolEntries.length > 0 || draft)
++      ? describe
++      : describe.skip,
++  reviewedDraftHash =
++    "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+   origin = "https://controlled-owned.example";
++// Only leading migration comments may differ when the reviewed draft is registered.
++function migrationBody(source: string) {
++  return source.replace(/^(?:\s|--[^\n]*(?:\n|$))*/u, "");
++}
+ function request(path: string, body?: unknown) {
+   return new Request(origin + path, {
+     method: body === undefined ? "GET" : "POST",
+@@ -55,7 +82,7 @@
+   return value.data;
+ }
+ native(
+-  "TikTok direct PULL original pilot route (controlled prerequisites; candidate32)",
++  `TikTok direct PULL original pilot route (controlled prerequisites; ${protocolEntries.length > 0 ? "registered protocol" : "explicit candidate32"})`,
+   () => {
+     let h: ResearchFixture,
+       subject: string,
+@@ -64,20 +91,86 @@
+       contentCreates = 0,
+       pullBytes = 0,
+       initializeUnknown = false;
++    let fixtureOpen = false;
+     const objects = new Map<
+       string,
+       { workspaceId: string; bytes: Buffer; sha: string }
+     >();
++    beforeEach(async () => {
++      fixtureOpen = false;
++      objects.clear();
++      statusReads = creatorReads = contentCreates = pullBytes = 0;
++      initializeUnknown = false;
++      current.sessionId = "controlled-tiktok-session";
++      if (!databaseUrl) throw new Error("explicit_owned_database_required");
++      expect(protocolEntries.length).toBeLessThanOrEqual(1);
++      const reviewed = readFileSync(
++        new URL(
++          "./staging/0032_provider_aware_publication_v2.sql",
++          import.meta.url,
++        ),
++        "utf8",
++      );
++      expect(createHash("sha256").update(reviewed).digest("hex")).toBe(
++        reviewedDraftHash,
++      );
++      const registered = protocolEntries[0];
++      if (registered) {
++        expect(registered.tag).toMatch(/^0032_[a-z0-9_]+$/u);
++        const canonical = readFileSync(
++          new URL(`../../../../drizzle/${registered.tag}.sql`, import.meta.url),
++          "utf8",
++        );
++        expect(migrationBody(canonical)).toBe(migrationBody(reviewed));
++        // The fixture replays the actual complete journal; never reapply the draft.
++        h = await openResearchFixture(databaseUrl);
++        fixtureOpen = true;
++      } else {
++        if (!draft) throw new Error("explicit_owned_draft_required");
++        const candidate = readFileSync(draft, "utf8");
++        expect(createHash("sha256").update(candidate).digest("hex")).toBe(
++          reviewedDraftHash,
++        );
++        h = await openResearchFixture(databaseUrl, 22);
++        fixtureOpen = true;
++        await h.client.begin(async (tx) => {
++          for (const statement of candidate
++            .split("--> statement-breakpoint")
++            .map((value) => value.trim())
++            .filter(Boolean))
++            await tx.unsafe(statement);
++        });
++      }
++      const [creatorTable] = await h.client`
++        SELECT to_regclass(${`${h.namespace}.publishing_tiktok_creator_reviews`}) IS NOT NULL AS present`;
++      expect(creatorTable?.present).toBe(true);
++      const protocolColumns = await h.client`
++        SELECT table_name,column_name FROM information_schema.columns
++        WHERE table_schema=${h.namespace}
++          AND (table_name,column_name) IN (
++            ('publishing_pilot_post_operations','provider'),
++            ('publishing_pilot_post_operations','provider_operation_id'),
++            ('publishing_pilot_post_operations','creator_receipt_id'),
++            ('publishing_pilot_post_phases','protocol'),
++            ('publishing_pilot_post_phases','fetch_token_hash'),
++            ('publishing_pilot_post_phases','fetch_expires_at'),
++            ('publishing_pilot_post_outcomes','protocol'),
++            ('publishing_pilot_post_outcomes','provider_receipt'))`;
++      expect(protocolColumns).toHaveLength(8);
++      console.info(
++        "TIKTOK_NATIVE_BOOTSTRAP",
++        JSON.stringify({
++          mode: registered
++            ? "registered full journal"
++            : "explicit prefix22 plus candidate32",
++          selectedPrefixLength: registered ? journal.entries.length : 22,
++          reviewedDraftHash,
++          manualDraftApplied: !registered,
++        }),
++      );
++      current.db = h.db;
++    }, 120000);
+     beforeAll(async () => {
+-      if (!databaseUrl || !draft)
+-        throw new Error("explicit_owned_draft_required");
+-      h = await openResearchFixture(databaseUrl, 22);
+-      for (const statement of readFileSync(draft, "utf8")
+-        .split("--> statement-breakpoint")
+-        .map((value) => value.trim())
+-        .filter(Boolean))
+-        await h.client.unsafe(statement);
+-      current.db = h.db;
+       subject = `controlled-tiktok-${randomUUID()}`;
+       for (const [key, value] of Object.entries({
+         APP_ORIGIN: origin,
+@@ -201,9 +294,15 @@
+         },
+       );
+     }, 120000);
++    afterEach(async () => {
++      current.db = null;
++      if (fixtureOpen) {
++        fixtureOpen = false;
++        await h.close();
++      }
++      objects.clear();
++    });
+     afterAll(async () => {
+-      current.db = null;
+-      if (h) await h.close();
+       vi.restoreAllMocks();
+       vi.unstubAllEnvs();
+       vi.unstubAllGlobals();

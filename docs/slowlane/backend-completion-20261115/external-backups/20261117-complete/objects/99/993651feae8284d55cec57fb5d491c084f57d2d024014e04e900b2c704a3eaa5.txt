@@ -1,0 +1,433 @@
+diff --git a/apps/web/src/modules/advertising/infrastructure/remote-stop-runtime.ts b/apps/web/src/modules/advertising/infrastructure/remote-stop-runtime.ts
+index e69aa76e..5baee34f 100644
+--- a/apps/web/src/modules/advertising/infrastructure/remote-stop-runtime.ts
++++ b/apps/web/src/modules/advertising/infrastructure/remote-stop-runtime.ts
+@@ -2,7 +2,10 @@ import "server-only";
+ import { randomUUID } from "node:crypto";
+ import { IdentityError } from "@/lib/api/errors";
+ import type { Actor } from "@/lib/auth/actor";
+-import { withWorkspaceMutationInDb } from "@/lib/auth/workspace";
++import {
++  requireWorkspaceInTransaction,
++  type WorkspaceContext,
++} from "@/lib/auth/workspace";
+ import { type AppDb, type AppTx, getDb } from "@/lib/db";
+ import {
+   assertServiceCapability,
+@@ -18,6 +21,11 @@ import {
+ } from "./dispatch-terminal-repository";
+ import { createConfiguredMetaCredentialKeyring } from "./meta-credentials";
+ import { createMetaStopProvider } from "./meta-stop-provider";
++import {
++  createRemoteStopBudget,
++  type RemoteStopBudget,
++  withRemoteStopTransaction,
++} from "./remote-stop-budget";
+ import {
+   beginRemoteStopObservationInTransaction,
+   beginRemoteStopOwnerObservationInTransaction,
+@@ -34,28 +42,6 @@ import {
+   storeRemoteAdvertisingStopReviewInTransaction,
+ } from "./remote-stop-repository";
+ 
+-/** Database waits never extend this invocation's original transport budget. */
+-function budget(milliseconds: number) {
+-  if (
+-    !Number.isSafeInteger(milliseconds) ||
+-    milliseconds < 1 ||
+-    milliseconds > 30000
+-  )
+-    throw new Error("invalid_stop_invocation_budget");
+-  const started = performance.now(),
+-    wall = Date.now(),
+-    signal = AbortSignal.timeout(milliseconds);
+-  return {
+-    signal,
+-    assert() {
+-      signal.throwIfAborted();
+-      if (
+-        Math.max(performance.now() - started, Date.now() - wall) >= milliseconds
+-      )
+-        throw new Error("remote_stop_invocation_deadline");
+-    },
+-  };
+-}
+ export function createRemoteAdvertisingStopRuntime(input: {
+   db: AppDb;
+   keyring: KeyringPort;
+@@ -67,8 +53,15 @@ export function createRemoteAdvertisingStopRuntime(input: {
+   const owner = <T>(
+     actor: Actor,
+     workspaceId: string,
+-    run: Parameters<typeof withWorkspaceMutationInDb<T>>[4],
+-  ) => withWorkspaceMutationInDb(input.db, actor, workspaceId, "owner", run);
++    run: (tx: AppTx, current: WorkspaceContext) => Promise<T>,
++    clock: RemoteStopBudget = createRemoteStopBudget(),
++  ) =>
++    withRemoteStopTransaction(input.db, clock, async (tx) =>
++      run(
++        tx,
++        await requireWorkspaceInTransaction(tx, actor, workspaceId, "owner"),
++      ),
++    );
+   return {
+     async review(
+       actor: Actor,
+@@ -76,28 +69,33 @@ export function createRemoteAdvertisingStopRuntime(input: {
+       campaignId: string,
+       command: unknown,
+     ) {
+-      const clock = budget(30000);
+-      const prepared = await owner(actor, workspaceId, async (tx, current) => {
+-        const facts = await loadRemoteAdvertisingStopForOwnerInTransaction(
+-          tx,
+-          current,
+-          campaignId,
+-          command,
+-        );
+-        const credential = await credentials.readForOwner({
+-          tx,
+-          actor: current.actor,
+-          workspaceId,
+-          credentialRef: facts.credentialRef,
+-          requiredScope: "ads_management",
+-        });
+-        if (!credential)
+-          throw new IdentityError(
+-            "PROVIDER_UNAVAILABLE",
+-            "Current Meta management access is unavailable; local cancellation remains available.",
++      const clock = createRemoteStopBudget();
++      const prepared = await owner(
++        actor,
++        workspaceId,
++        async (tx, current) => {
++          const facts = await loadRemoteAdvertisingStopForOwnerInTransaction(
++            tx,
++            current,
++            campaignId,
++            command,
+           );
+-        return { facts, token: credential.accessToken };
+-      });
++          const credential = await credentials.readForOwner({
++            tx,
++            actor: current.actor,
++            workspaceId,
++            credentialRef: facts.credentialRef,
++            requiredScope: "ads_management",
++          });
++          if (!credential)
++            throw new IdentityError(
++              "PROVIDER_UNAVAILABLE",
++              "Current Meta management access is unavailable; local cancellation remains available.",
++            );
++          return { facts, token: credential.accessToken };
++        },
++        clock,
++      );
+       clock.assert();
+       const read = await input.provider.readCampaign({
+         token: prepared.token,
+@@ -112,13 +110,17 @@ export function createRemoteAdvertisingStopRuntime(input: {
+           read.safeReason ?? "The exact Meta campaign could not be verified.",
+         );
+       const target = read.target;
+-      return owner(actor, workspaceId, (tx, current) =>
+-        storeRemoteAdvertisingStopReviewInTransaction(
+-          tx,
+-          current,
+-          prepared.facts,
+-          target,
+-        ),
++      return owner(
++        actor,
++        workspaceId,
++        (tx, current) =>
++          storeRemoteAdvertisingStopReviewInTransaction(
++            tx,
++            current,
++            prepared.facts,
++            target,
++          ),
++        clock,
+       );
+     },
+     confirm(
+@@ -150,43 +152,52 @@ export function createRemoteAdvertisingStopRuntime(input: {
+       );
+     },
+     async reconcile(actor: Actor, workspaceId: string, campaignId: string) {
+-      const clock = budget(30000);
+-      const prepared = await owner(actor, workspaceId, async (tx, current) => {
+-        const claim = await claimRemoteAdvertisingStopOwnerReadInTransaction(
+-          tx,
+-          current,
+-          campaignId,
+-          randomUUID(),
+-        );
+-        if (!claim) return null;
+-        const credential = await credentials.readForOwner({
+-          tx,
+-          actor: current.actor,
+-          workspaceId,
+-          credentialRef: claim.credentialRef,
+-          requiredScope: "ads_management",
+-        });
+-        if (!credential)
+-          throw new IdentityError(
+-            "PROVIDER_UNAVAILABLE",
+-            "Current Meta management access is unavailable; local cancellation remains available.",
++      const clock = createRemoteStopBudget();
++      const prepared = await owner(
++        actor,
++        workspaceId,
++        async (tx, current) => {
++          const claim = await claimRemoteAdvertisingStopOwnerReadInTransaction(
++            tx,
++            current,
++            campaignId,
++            randomUUID(),
+           );
+-        const ticket = await beginRemoteStopOwnerObservationInTransaction(
+-          tx,
+-          current,
+-          claim,
+-        );
+-        return { claim, ticket, token: credential.accessToken };
+-      });
++          if (!claim) return null;
++          const credential = await credentials.readForOwner({
++            tx,
++            actor: current.actor,
++            workspaceId,
++            credentialRef: claim.credentialRef,
++            requiredScope: "ads_management",
++          });
++          if (!credential)
++            throw new IdentityError(
++              "PROVIDER_UNAVAILABLE",
++              "Current Meta management access is unavailable; local cancellation remains available.",
++            );
++          const ticket = await beginRemoteStopOwnerObservationInTransaction(
++            tx,
++            current,
++            claim,
++          );
++          return { claim, ticket, token: credential.accessToken };
++        },
++        clock,
++      );
+       if (!prepared)
+         return {
+           busy: true,
+-          status: await owner(actor, workspaceId, (tx, current) =>
+-            getRemoteAdvertisingStopForOwnerInTransaction(
+-              tx,
+-              current,
+-              campaignId,
+-            ),
++          status: await owner(
++            actor,
++            workspaceId,
++            (tx, current) =>
++              getRemoteAdvertisingStopForOwnerInTransaction(
++                tx,
++                current,
++                campaignId,
++              ),
++            clock,
+           ),
+         };
+       clock.assert();
+@@ -196,7 +207,7 @@ export function createRemoteAdvertisingStopRuntime(input: {
+         campaignId: prepared.claim.remoteCampaignId,
+         signal: clock.signal,
+       });
+-      const evidence = await input.db.transaction((tx) =>
++      const evidence = await withRemoteStopTransaction(input.db, clock, (tx) =>
+         retainRemoteStopOwnerObservationInTransaction(
+           tx,
+           prepared.ticket,
+@@ -206,12 +217,16 @@ export function createRemoteAdvertisingStopRuntime(input: {
+       return {
+         busy: false,
+         ...evidence,
+-        status: await owner(actor, workspaceId, (tx, current) =>
+-          getRemoteAdvertisingStopForOwnerInTransaction(
+-            tx,
+-            current,
+-            campaignId,
+-          ),
++        status: await owner(
++          actor,
++          workspaceId,
++          (tx, current) =>
++            getRemoteAdvertisingStopForOwnerInTransaction(
++              tx,
++              current,
++              campaignId,
++            ),
++          clock,
+         ),
+       };
+     },
+@@ -230,15 +245,15 @@ export function createRemoteAdvertisingStopRuntime(input: {
+           "VALIDATION_ERROR",
+           "A valid stop ID is required.",
+         );
+-      const clock = budget(options.budgetMs ?? 30000);
+-      const job = await input.db.transaction((tx) =>
++      const clock = createRemoteStopBudget(options.budgetMs);
++      const job = await withRemoteStopTransaction(input.db, clock, (tx) =>
+         remoteStopJobInTransaction(tx, capability, stopId),
+       );
+       if (!job) return { processed: false, reason: "unavailable" as const };
+       const service = <T>(
+         run: (tx: AppTx, current: ServiceWorkspaceContext) => Promise<T>,
+       ) =>
+-        input.db.transaction(async (tx) =>
++        withRemoteStopTransaction(input.db, clock, async (tx) =>
+           run(
+             tx,
+             await requireServiceWorkspaceInTransaction(
+@@ -328,7 +343,7 @@ export function createRemoteAdvertisingStopRuntime(input: {
+           };
+         }
+         // Original private evidence survives auth loss; no new command or vault read occurs here.
+-        await input.db.transaction((tx) =>
++        await withRemoteStopTransaction(input.db, clock, (tx) =>
+           retainOriginalDispatchResultInTransaction(
+             tx,
+             capability,
+@@ -352,7 +367,7 @@ export function createRemoteAdvertisingStopRuntime(input: {
+         campaignId: claim.remoteCampaignId,
+         signal: clock.signal,
+       });
+-      const evidence = await input.db.transaction((tx) =>
++      const evidence = await withRemoteStopTransaction(input.db, clock, (tx) =>
+         retainRemoteStopObservationInTransaction(
+           tx,
+           capability,
+diff --git a/apps/web/src/modules/advertising/infrastructure/remote-stop.postgres.integration.test.ts b/apps/web/src/modules/advertising/infrastructure/remote-stop.postgres.integration.test.ts
+index 666ccb69..501593ff 100644
+--- a/apps/web/src/modules/advertising/infrastructure/remote-stop.postgres.integration.test.ts
++++ b/apps/web/src/modules/advertising/infrastructure/remote-stop.postgres.integration.test.ts
+@@ -968,38 +968,97 @@ describe.skipIf(!url)(
+       expect(f.calls).toHaveLength(count);
+       await noStopRows(f);
+     });
+-    it("default PAUSED runtime keeps its original deadline across an actual workspace lock and starts no new HTTP", async () => {
++    for (const lockedTable of ["workspace", "account"] as const) {
++      it(`default PAUSED runtime ends its budget while an actual ${lockedTable} lock remains held`, async () => {
++        const f = await fixture("error"),
++          stop = await confirm(f, await review(f));
++        const runtime = createRemoteAdvertisingStopRuntime({
++          db: h.db,
++          keyring: keys,
++          provider: f.provider,
++        });
++        let unblock!: () => void, locked!: () => void;
++        const held = new Promise<void>((resolve) => {
++          locked = resolve;
++        });
++        const release = new Promise<void>((resolve) => {
++          unblock = resolve;
++        });
++        const lock = other.begin(async (tx) => {
++          if (lockedTable === "workspace")
++            await tx`SELECT id FROM identity_workspaces WHERE id=${f.workspaceId} FOR UPDATE`;
++          else
++            await tx`SELECT id FROM advertising_accounts WHERE id=${f.account} FOR UPDATE`;
++          locked();
++          await release;
++        });
++        await held;
++        const before = f.calls.length;
++        let settled = false;
++        const attempt = runtime
++          .run(cap(), stop.id, { budgetMs: 80 })
++          .then(
++            (value) => ({ value, error: null }),
++            (error: unknown) => ({ value: null, error }),
++          )
++          .finally(() => {
++            settled = true;
++          });
++        let finishedWhileLocked = false;
++        try {
++          await new Promise((resolve) => setTimeout(resolve, 350));
++          finishedWhileLocked = settled;
++        } finally {
++          unblock();
++          await lock;
++        }
++        const result = await attempt;
++        expect(finishedWhileLocked).toBe(true);
++        expect(result.error).toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
++        expect(f.calls).toHaveLength(before);
++        expect(
++          await h.client`SELECT id FROM advertising_dispatch_reservations WHERE stop_id=${stop.id}`,
++        ).toHaveLength(0);
++        const [persisted] =
++          await h.client`SELECT fence::text,lease_owner FROM advertising_stop_intents WHERE id=${stop.id}`;
++        expect(persisted).toEqual({ fence: "0", lease_owner: null });
++      });
++    }
++    it("default PAUSED runtime starts no HTTP after a real claim COMMIT acknowledgment exhausts the original budget", async () => {
+       const f = await fixture("error"),
+         stop = await confirm(f, await review(f));
++      let transactions = 0;
++      const delayed = new Proxy(h.db, {
++        get(target, property) {
++          const value = Reflect.get(target, property, target);
++          if (property !== "transaction")
++            return typeof value === "function" ? value.bind(target) : value;
++          return async (...args: Parameters<AppDb["transaction"]>) => {
++            const ordinal = ++transactions;
++            const result = await Reflect.apply(value, target, args);
++            if (ordinal === 2)
++              await new Promise((resolve) => setTimeout(resolve, 250));
++            return result;
++          };
++        },
++      });
+       const runtime = createRemoteAdvertisingStopRuntime({
+-        db: h.db,
++        db: delayed,
+         keyring: keys,
+         provider: f.provider,
+       });
+-      let unblock!: () => void, locked!: () => void;
+-      const held = new Promise<void>((resolve) => {
+-        locked = resolve;
+-      });
+-      const release = new Promise<void>((resolve) => {
+-        unblock = resolve;
+-      });
+-      const lock = other.begin(async (tx) => {
+-        await tx`SELECT id FROM identity_workspaces WHERE id=${f.workspaceId} FOR UPDATE`;
+-        locked();
+-        await release;
+-      });
+-      await held;
+       const before = f.calls.length;
+-      const attempt = runtime.run(cap(), stop.id, { budgetMs: 20 });
+-      const rejected = expect(attempt).rejects.toThrow();
+-      await new Promise((resolve) => setTimeout(resolve, 65));
+-      unblock();
+-      await lock;
+-      await rejected;
++      await expect(
++        runtime.run(cap(), stop.id, { budgetMs: 180 }),
++      ).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+       expect(f.calls).toHaveLength(before);
+       expect(
+         await h.client`SELECT id FROM advertising_dispatch_reservations WHERE stop_id=${stop.id}`,
+       ).toHaveLength(0);
++      const [persisted] =
++        await h.client`SELECT fence::text,lease_owner FROM advertising_stop_intents WHERE id=${stop.id}`;
++      expect(persisted.fence).toBe("1");
++      expect(persisted.lease_owner).toBeTruthy();
+     });
+     async function reserveActive(f: F) {
+       const operation = randomUUID(),

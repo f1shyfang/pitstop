@@ -1,0 +1,26 @@
+{
+  "status": "PASS",
+  "scope": "Actual canonical25 plus frozen unregistered8Publishing/4Creative (SQL08 87b2), controlled provider HTTP and actual SDK transport; current default runtime",
+  "tests": 1,
+  "durationSeconds": 83.64,
+  "pins": 1263,
+  "changed": [],
+  "rawLogSha256": "57d71505f24df97b45ca16bf0e6818b516502171b1513884c1972caec54c8829",
+  "controls": [
+    "Genuine Actor, OAuth, real generated parent/new compatible copy/distinct approval/Planning/review/confirm hold1",
+    "Actual default20s worker, original private URL GET through real controlled SDK; original initialize and FINISHED probe8.5s overhead",
+    "At least61physical seconds plus actual DBdue; fresh preflight/publish/exact original media public predicate and original capture used1 held0",
+    "Actual mounted editor before dispatch exposes safe real IG selectors and current cancel/reschedule authority; afterinitialize both false",
+    "Actual mounted delivery always canResume=false forIG; lookup available only after known original container",
+    "Actual mounted IG evidence endpoint returns one exact public observed ID/captured state; final delivery cannot recheck",
+    "Read endpoints leave actual scoped audits/commands/reservations/usage unchanged; genuine foreign actor gets404 on all3 reads",
+    "Exact original derived retention released; old signed source URL401/no-store and0extraSDK",
+    "Real getter recursive freeze checks include public_fact with original opaque WeakMap identity; actual native publicreceipt/capture proves handle unbroken"
+  ],
+  "qualifications": [
+    "Existing reschedule feature flag explicitly enabled in controlled fixture; no deploymentdefault claim",
+    "Test-only non-mutating Object.isFrozen observer; no provider-ID mutation, authority or handle mint",
+    "No main writes/canonical registration/live provider effects",
+    "Prior mutex-timeout attempt had no Vitest execution and remains separately recorded"
+  ]
+}

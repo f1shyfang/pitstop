@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Read-only checks of captured Git blobs, current sources and restored bytes."""
+import argparse, datetime, hashlib, json, os, stat, subprocess
+from pathlib import Path
+
+p=argparse.ArgumentParser()
+p.add_argument('--restore-dir',type=Path)
+a=p.parse_args()
+here=Path(__file__).resolve().parent
+m=json.loads((here/'manifest.json').read_text())
+repo=Path(m['worktrees']['backend-worktree'])
+roots={**m['sourceRoots'],**m['worktrees'],'backup-tooling':str(here)}
+def sha(data): return hashlib.sha256(data).hexdigest()
+def git(*args): return subprocess.check_output(['git','-C',str(repo),*args])
+stores={}
+for entry in m['records']:
+ for v in entry['versions']:
+  b=v['backedUp'];oid=b['gitBlob']
+  if oid in stores: assert stores[oid]==b,(oid,'inconsistent blob metadata')
+  stores[oid]=b
+process=subprocess.Popen(['git','-C',str(repo),'cat-file','--batch'],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+checked_bytes=0
+for oid,b in stores.items():
+ process.stdin.write((oid+'\n').encode());process.stdin.flush()
+ header=process.stdout.readline().decode().split()
+ assert header==[oid,'blob',str(b['bytes'])],header
+ data=process.stdout.read(b['bytes']);assert process.stdout.read(1)==b'\n'
+ assert len(data)==b['bytes'] and sha(data)==b['sha256'],oid
+ assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==oid
+ checked_bytes+=len(data)
+process.stdin.close();assert process.wait()==0
+env=dict(os.environ,GIT_INDEX_FILE=str(here/'index'))
+tree=subprocess.check_output(['git','-C',str(repo),'write-tree'],env=env).decode().strip()
+paths={}
+for row in git('ls-tree','-r','-z',tree).split(b'\0'):
+ if not row:continue
+ header,path=row.split(b'\t',1);mode,kind,oid=header.split()
+ paths[os.fsdecode(path)]=oid.decode()
+for b in stores.values(): assert paths.get(b['path'])==b['gitBlob'],b['path']
+source_checked=restored_checked=0
+mismatches=[];missing=[];restore_errors=[]
+for e in m['records']:
+ if not e['presentInLatestCapture']:continue
+ v=next(v for v in reversed(e['versions']) if v['sha256']==e['currentSha256'] and v['mode']==e['currentMode'])
+ if e['sourceRoot'] in roots:
+  f=Path(roots[e['sourceRoot']])/e['path']
+  try:
+   data=os.fsencode(os.readlink(f)) if v['kind']=='symlink' else f.read_bytes()
+   mode=0o777 if v['kind']=='symlink' else stat.S_IMODE(f.stat().st_mode)
+   if sha(data)!=v['sha256'] or mode!=v['mode']:mismatches.append(e['sourceRoot']+'/'+e['path'])
+   source_checked+=1
+  except FileNotFoundError:missing.append(e['sourceRoot']+'/'+e['path'])
+ if a.restore_dir:
+  f=a.restore_dir/e['sourceRoot']/e['path']
+  if v['kind']=='symlink':f=Path(str(f)+'.symlink-target.txt')
+  if not f.is_file() or sha(f.read_bytes())!=v['backedUp']['sha256'] or (v['kind']=='file' and stat.S_IMODE(f.stat().st_mode)!=(v['mode']&0o777)):
+   restore_errors.append(e['sourceRoot']+'/'+e['path'])
+  restored_checked+=1
+git_state_changes=[]
+for alias,root in m['worktrees'].items():
+ current=subprocess.check_output(['git','-C',root,'rev-parse','HEAD']).decode().strip()
+ if current!=m['gitStates'][alias]['head']:git_state_changes.append(alias+'/HEAD')
+ for name,args in [('staged.patch',['diff','--cached','--binary']),('unstaged.patch',['diff','--binary'])]:
+  data=subprocess.check_output(['git','-C',root,*args]);key=alias+'/'+name
+  e=next(e for e in m['records'] if e['sourceRoot']=='git-state' and e['path']==key)
+  if sha(data)!=e['currentSha256']:git_state_changes.append('git-state/'+key)
+report={
+ 'schema':'slowlane-external-backup-verification-v1',
+ 'verifiedAtUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+ 'capturedAtUtc':m['capturedAtUtc'],'capturePass':m['capturePass'],
+ 'manifestSha256':sha((here/'manifest.json').read_bytes()),
+ 'summary':m['summary'],'allHistoricalAndCurrentBlobsChecked':len(stores),
+ 'checkedUniqueBlobBytes':checked_bytes,'privateIndexTree':tree,
+ 'allStoragePathsReachableInTree':True,
+ 'currentSourceFilesRescanned':source_checked,'sourceHashMismatches':mismatches,'missingSourceFiles':missing,
+ 'changedGitStates':git_state_changes,'restoredFilesChecked':restored_checked,'restoreErrors':restore_errors,
+ 'unstableReads':m['unstableReads'],'vanishedDuringScan':m['vanishedDuringScan'],
+ 'status':'PASS' if not (mismatches or missing or restore_errors or git_state_changes or m['unstableReads'] or m['vanishedDuringScan']) else 'RESCAN_REQUIRED',
+ 'scope':'Point-in-time source, proposals and evidence backup; credentials, dependencies, live database runtime, uploaded application media and generated caches excluded. No implementation acceptance, merge or deployment.',
+}
+(here/'verification.json').write_text(json.dumps(report,indent=2)+'\n')
+print(json.dumps(report,indent=2))
+raise SystemExit(0 if report['status']=='PASS' else 2)

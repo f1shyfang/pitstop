@@ -1,0 +1,17 @@
+const fs=require('node:fs'),path=require('node:path'),{createRequire}=require('node:module');
+const main='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web',work='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3';
+const overlays=[work+'/overlay/apps/web','/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web'];
+const ts=createRequire(main+'/package.json')('typescript'),map=new Map();
+for(const overlay of overlays){function visit(p){if(!fs.existsSync(p))return;for(const f of fs.readdirSync(p,{withFileTypes:true})){const v=path.join(p,f.name);if(f.isDirectory())visit(v);else if(/\.tsx?$/.test(v))map.set(main+v.slice(overlay.length),v)}}visit(overlay)}
+map.set(main+'/src/modules/creative/infrastructure/instagram-provider-fetch-media.ts',work+'/drafts/request-reader-cache/instagram-provider-fetch-media.ts');
+map.set(main+'/src/modules/creative/infrastructure/instagram-provider-fetch-runtime.ts',work+'/drafts/request-reader-cache/instagram-provider-fetch-runtime.ts');
+const nativeBase=main+'/src/modules/creative/infrastructure/__instagram_candidate_tests';
+for(const name of ['generated-parent-native.test.ts','budget-native.test.ts','copy-native.test.ts'])map.set(nativeBase+'/'+name,work+'/'+name);
+for(const name of ['controlled-r2.ts','produce-generated-parent.mjs'])map.set(nativeBase+'/test-support/'+name,work+'/test-support/'+name);
+const raw=ts.readConfigFile(main+'/tsconfig.json',ts.sys.readFile);if(raw.error)throw raw.error;
+const parsed=ts.parseJsonConfigFileContent(raw.config,ts.sys,main),host=ts.createCompilerHost(parsed.options),read=host.readFile.bind(host),exists=host.fileExists.bind(host);
+host.readFile=p=>read(map.get(p)||p);host.fileExists=p=>map.has(p)||exists(p);
+const directoryExists=host.directoryExists.bind(host);host.directoryExists=p=>directoryExists(p)||[...map.keys()].some(f=>f.startsWith(p+"/"));
+const program=ts.createProgram([...new Set([...parsed.fileNames,...map.keys()])],{...parsed.options,noEmit:true,incremental:false},host);
+const ds=ts.getPreEmitDiagnostics(program);if(ds.length)console.log(ts.formatDiagnosticsWithColorAndContext(ds,{getCurrentDirectory:()=>main,getCanonicalFileName:p=>p,getNewLine:()=> '\n'}));
+console.log(`Composite V3+Creative and actual native3/helper2 TypeScript: ${ds.length} diagnostics; ${map.size} external files; main unmodified.`);process.exitCode=ds.length?1:0;

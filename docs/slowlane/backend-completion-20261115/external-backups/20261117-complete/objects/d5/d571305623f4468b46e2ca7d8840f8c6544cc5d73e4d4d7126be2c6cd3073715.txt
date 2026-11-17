@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import postgres from '/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/postgres/src/index.js';
+const base='/home/micha/.cache/slowlane-backend-acceptance-20261116',web='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+const allocation=JSON.parse(readFileSync(`${base}/evidence/recovered22-allocation.json`,'utf8')).allocations[0];
+const seed=JSON.parse(readFileSync(`${base}/evidence/legacy-performance-candidate30-preservation.json`,'utf8')).result.seed;
+const additions={performance_sources:['metrics_configuration_version','current_metrics_configuration_revision'],performance_sync_runs:['configuration_revision','upstream_binding_revision'],performance_metric_revisions:['configuration_revision','sync_run_id'],performance_coverage_segments:['configuration_revision','sync_run_id'],performance_sync_coverage_staging:['configuration_revision']};
+const url='postgresql://micha@127.0.0.1:55493/test_backend_recovered22_20261116',db=postgres(url,{max:1,prepare:false});
+const capture=async(table,after)=>{assert(/^[a-z0-9_]+$/.test(table));const added=after?(additions[table]??[]):[];const expr='to_jsonb(t)'+(added.length?' - ARRAY['+added.map(x=>"'"+x+"'").join(',')+']::text[]':'');const [r]=await db.unsafe(`SELECT coalesce(jsonb_agg((${expr}) ORDER BY (${expr})::text),'[]'::jsonb)::text AS rows FROM public."${table}" t`);return r.rows;};
+try{
+ const [identity]=await db`SELECT current_database() AS database,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid,current_setting('data_directory') AS directory,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,current_setting('server_version_num') AS version`;assert.deepEqual({...identity},allocation);
+ const ledger=Array.from(await db`SELECT id,hash,created_at::text FROM drizzle.__drizzle_migrations ORDER BY id`);assert.equal(ledger.length,22);
+ const tables=(await db`SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename`).map(x=>x.tablename);assert.equal(tables.length,210);
+ await db.begin(async tx=>{
+  await tx`INSERT INTO users(id,clerk_user_id) VALUES(${seed.actorId},${'migration-preservation-'+seed.actorId})`;
+  await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${seed.workspaceId},'Illustrative legacy migration preservation',${seed.actorId})`;
+  await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${seed.workspaceId},${seed.actorId})`;
+  for(const [table,data] of Object.entries(seed.before)){
+   assert(/^performance_[a-z_]+$/.test(table));assert.equal(typeof data.rawRowsJson,'string');
+   await tx.unsafe(`INSERT INTO public."${table}" SELECT * FROM jsonb_populate_recordset(NULL::public."${table}",$1::text::jsonb)`,[data.rawRowsJson]);
+  }
+ });
+ const before={};for(const t of tables)before[t]=await capture(t,false);
+ writeFileSync(`${base}/evidence/metrics23-populated-before.json`,JSON.stringify({scope:'Illustrative raw legacy migration values only; no provider/configuration acceptance',allocation,ledger,tables:before},null,2)+'\n');
+ for(const label of ['populated22-to23','populated23-rerun']){
+  const log=execFileSync(process.execPath,['--import','tsx','src/lib/db/schema-parity-migration-ledger.ts'],{cwd:web,env:{...process.env,DATABASE_URL:url,DATABASE_URL_UNPOOLED:url},encoding:'utf8',timeout:120000,maxBuffer:8*1024*1024});writeFileSync(`${base}/evidence/metrics23-${label}.log`,log);assert(log.includes('postflight verified'));
+  for(const t of tables)assert.equal(await capture(t,true),before[t],t);
+  const after=Array.from(await db`SELECT id,hash,created_at::text FROM drizzle.__drizzle_migrations ORDER BY id`);assert.equal(after.length,23);assert.deepEqual(after.slice(0,22),ledger);assert.equal(after[22].hash,createHash('sha256').update(readFileSync(`${web}/drizzle/0030_configured_metrics.sql`)).digest('hex'));
+  for(const [t,fields] of Object.entries(additions)){
+   const invalid=fields.map(f=>f==='metrics_configuration_version'?`"${f}" IS DISTINCT FROM 0`:`"${f}" IS NOT NULL`).join(' OR ');const [r]=await db.unsafe(`SELECT count(*)::int AS count FROM public."${t}" WHERE ${invalid}`);assert.equal(r.count,0,t);
+  }
+ }
+ for(const t of ['advertising_metrics_metadata_evidence','performance_metrics_configurations','performance_metrics_configuration_receipts']){const [r]=await db.unsafe(`SELECT count(*)::int AS count FROM public."${t}"`);assert.equal(r.count,0);}
+ const [n]=await db`SELECT count(*)::int AS count FROM pg_tables WHERE schemaname='public'`;assert.equal(n.count,213);
+ const result={status:'pass',allocation,actualGuardedCliPopulated22To23:true,actualGuardedCliRerun:true,originalLedgerRowsPreserved:22,oldTablesCompared:210,legacyPerformanceRows:8,legacyPerformanceTables:7,originalBigintAndMicrosecondJsonPreserved:true,exactNewFields:9,newFieldsNullExceptSourceVersionZero:true,newMetadataAndConfigurationRows:0,publicTables:213,beforeSHA256:createHash('sha256').update(readFileSync(`${base}/evidence/metrics23-populated-before.json`)).digest('hex'),qualification:'Illustrative legacy migration preservation only; raw source fields never supply provider/configuration authority. New Identity fixture rows are direct valid native migration support, not authentication/provider acceptance. No guard disabled.'};
+ writeFileSync(`${base}/evidence/metrics23-populated-result.json`,JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));
+}finally{await db.end({timeout:5});}

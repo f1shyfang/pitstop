@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {fixtureMeta} from './controlled-meta.mjs';
+
+/** DRAFT, unexecuted: actual owner HTTP routes through a real browser context.
+ * External Meta HTTP must already be controlled in the manifest-owned server.
+ * No Actor, provider account, grant, approval or private capability is supplied. */
+export async function connectOwnedBrowserInstagram({state,context,workspaceId}){
+  assert(state?.producer_fixtures===true&&!state.cleaned);
+  assert(state.controlled_meta_transport?.enabled===true);
+  assert(state.controlled_meta_transport?.forbids_publication===true);
+  assert(state.publishing_factory_scope?.worker_started===false);
+  const origin=new URL(state.url);
+  assert(origin.protocol==='http:'&&origin.hostname==='127.0.0.1'&&Number(origin.port)===state.port);
+  assert(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(workspaceId));
+  assert(typeof context?.request?.fetch==='function');
+  const base=`/api/publishing/workspaces/${workspaceId}`;
+  const request=(path,body)=>{
+    assert(path.startsWith('/api/publishing/'));
+    return context.request.fetch(origin.origin+path,{method:body===undefined?'GET':'POST',headers:{origin:origin.origin,'sec-fetch-site':'same-origin','content-type':'application/json'},maxRedirects:0,...(body===undefined?{}:{data:body})});
+  };
+  const data=async response=>{
+    const body=await response.json();
+    if(!response.ok())throw new Error(`owned_browser_oauth_${response.status()}:${typeof body?.error?.code==='string'?body.error.code:'unavailable'}`);
+    assert(body&&typeof body==='object'&&'data' in body);return body.data;
+  };
+  const opening=await data(await request(base+'/connection-capacity'));
+  let capacityRecoveryPerformed=false;
+  if(opening.state==='unavailable'){
+    assert(typeof opening.snapshotSequence==='string');
+    await data(await request(base+'/connection-capacity',{operationId:randomUUID(),expectedSnapshotSequence:opening.snapshotSequence,disclosureVersion:'current-publishing-connections-v1'}));
+    capacityRecoveryPerformed=true;
+  }
+  const started=await data(await request(base+'/connections/instagram',{mode:'connect',requestKey:randomUUID()}));
+  assert(typeof started.flowId==='string'&&typeof started.authorizationUrl==='string');
+  const authorization=new URL(started.authorizationUrl);
+  assert.equal(authorization.origin,'https://www.facebook.com');
+  assert.equal(authorization.pathname,`/${fixtureMeta.version}/dialog/oauth`);
+  const requested=(authorization.searchParams.get('scope')??'').split(',').sort();
+  assert.deepEqual(requested,['instagram_basic','instagram_content_publish','pages_read_engagement','pages_show_list'].sort());
+  const signedState=authorization.searchParams.get('state');assert(signedState);
+  // Never navigate to the external authorization URL. The controlled code
+  // exercises the actual callback under this browser's existing Clerk cookie.
+  const callback=await request('/api/publishing/connections/instagram/callback?'+new URLSearchParams({state:signedState,code:fixtureMeta.code}));
+  assert.equal(callback.status(),303);
+  const candidates=await data(await request(`/api/publishing/oauth/${workspaceId}/${started.flowId}`));
+  assert(typeof candidates.revision==='string');
+  const selected=await data(await request(`/api/publishing/oauth/${workspaceId}/${started.flowId}/select`,{providerSubject:fixtureMeta.professionalId,expectedFlowRevision:candidates.revision}));
+  assert(typeof selected.accountId==='string');
+  return {accountId:selected.accountId,flowId:started.flowId,capacityRecoveryPerformed,qualification:'Actual mounted owner routes with real Clerk browser context and controlled external Meta HTTP. No real Meta login, App Review or production grant is established; no worker/publication started.'};
+}

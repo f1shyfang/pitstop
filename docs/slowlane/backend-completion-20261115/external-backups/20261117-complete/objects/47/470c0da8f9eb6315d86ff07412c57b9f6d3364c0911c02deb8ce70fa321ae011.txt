@@ -1,0 +1,30 @@
+✖ real SDK multipart/presign/HTTP roundtrip commits actual bytes, then exact immutable reads and owned abort (48.901013ms)
+✖ dynamic CDP guard serves only actual completed owned manifest objects and keeps DNS/proxy deny (11.246231ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 183.27608
+
+✖ failing tests:
+
+test at ../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/storage.test.mjs:23:1
+✖ real SDK multipart/presign/HTTP roundtrip commits actual bytes, then exact immutable reads and owned abort (48.901013ms)
+  Error: Unexpected SDK CompleteMultipartUpload XML.
+      at completeParts (file:///home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-transport.mjs:21:18)
+      at Object.handle (file:///home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-transport.mjs:74:22)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    '$metadata': { attempts: 1, totalRetryDelay: 0 }
+  }
+
+test at ../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/storage.test.mjs:47:1
+✖ dynamic CDP guard serves only actual completed owned manifest objects and keeps DNS/proxy deny (11.246231ms)
+  Error: Unexpected SDK CompleteMultipartUpload XML.
+      at completeParts (file:///home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-transport.mjs:21:18)
+      at Object.handle (file:///home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-browser-harness/storage/fixture-r2-transport.mjs:74:22)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+    '$metadata': { attempts: 1, totalRetryDelay: 0 }
+  }

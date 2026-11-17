@@ -1,0 +1,30 @@
+{
+  "head": "fb1a9b276a3ccc14f1ba8d2fcd46543e13633ab6",
+  "status": [
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/features/README.md"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/features/performance-consent.md"
+    },
+    {
+      "status": "M ",
+      "path": ".cursor/skills/verify-slowlane/scripts/authenticated.mjs"
+    },
+    {
+      "status": "A ",
+      "path": ".cursor/skills/verify-slowlane/scripts/performance-consent.mjs"
+    },
+    {
+      "status": "??",
+      "path": ".cursor/skills/verify-slowlane/scripts/__pycache__/listener_owners.cpython-312.pyc"
+    },
+    {
+      "status": "??",
+      "path": ".cursor/skills/verify-slowlane/scripts/__pycache__/process_stamp.cpython-312.pyc"
+    }
+  ],
+  "deletedPaths": []
+}

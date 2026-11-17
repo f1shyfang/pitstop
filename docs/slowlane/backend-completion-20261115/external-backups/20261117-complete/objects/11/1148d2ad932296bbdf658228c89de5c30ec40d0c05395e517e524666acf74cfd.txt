@@ -1,0 +1,41 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is loading 89ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is signed_out 14ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is error 6ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > does not request Publishing while scope is ready 16ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > keeps the notification callback stable across same-scope parent rerenders 46ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > keeps member account reads available without owner-only recovery or connection commands 16ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > deduplicates account and OAuth candidate reads when notify changes in the same flow scope 24ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > fences pending old-scope OAuth failure notifications against authoritative current() before rerender 8ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > fences a pending old-scope OAuth success notification before React rerenders 24ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > ignores old account and candidate successes after remount and keeps the new scope loading 15ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > shows failed account reads and retries through the Publishing boundary 14ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > remounts the Publishing client when actor changes 10ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > remounts the Publishing client when workspace changes 11ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > remounts the Publishing client when generation changes 10ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > unmounts the Publishing client when the current actor signs out 8ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > uses actual Publishing reads, provider start, returned readiness and disconnect routes 33ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > loads OAuth choices and posts the selected subject with its current flow revision 35ms
+ ✓ src/modules/provisioning/client/existing-account-setup.test.tsx > existing-account setup and real ConnectionsClient boundary > drops old account rows and fences delayed old-scope errors 25ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > exposes real raw execute rows through both application and transaction ports 3ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > preserves duplicate legacy emails without linking Clerk identities 3ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > enforces deferred owner membership and tenant preference relationships 6ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > rolls audit and business writes back together on mutation failure 5ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > enforces invitation state, pending-email, attempt-tenant and lease uniqueness 10ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > runs the application workspace operation idempotently on a real SQL adapter 115ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > records and verifies explicit owner enrollment intent in one SQL transaction 81ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > preserves a selected membership beyond the first hundred during bootstrap 17ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > paginates tied workspace timestamps and returns an authorized empty member page 9ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > paginates member tuples without truncating PostgreSQL microseconds 57ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > recovers expired leases while disabled and labels queued delivery unavailable 15ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > honors the runner batch limit while cancelling removed-requester jobs 61ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > dispatches one owner-authorized attempt and records provider evidence 15ms
+ ✓ src/modules/identity/infrastructure/pglite-migrations.test.ts > identity migrations on PGlite > records and verifies the exact permanent competitor recovery intent 12ms
+
+ Test Files  2 passed (2)
+      Tests  32 passed (32)
+   Start at  15:42:46
+   Duration  4.62s (transform 719ms, setup 0ms, import 1.48s, tests 3.59s, environment 465ms)
+

@@ -1,0 +1,53 @@
+
+    it("INDEPENDENT stop budget terminates while actual workspace lock stays held", async () => {
+      const f = await fixture("error"), stop = await confirm(f, await review(f));
+      const runtime = createRemoteAdvertisingStopRuntime({ db:h.db,keyring:keys,provider:f.provider });
+      let unlock!:()=>void, acquired!:()=>void;
+      const held = new Promise<void>(r=>{acquired=r;});
+      const release = new Promise<void>(r=>{unlock=r;});
+      const blocker = other.begin(async tx=>{
+        await tx`SELECT id FROM identity_workspaces WHERE id=${f.workspaceId} FOR UPDATE`;
+        acquired(); await release;
+      });
+      await held;
+      const before=f.calls.length, started=performance.now();
+      let settled=false;
+      const attempt=runtime.run(cap(),stop.id,{budgetMs:80}).then(value=>({value,error:null}),error=>({value:null,error})).finally(()=>{settled=true;});
+      let finishedWhileLocked=false;
+      try { await new Promise(r=>setTimeout(r,350)); finishedWhileLocked=settled; }
+      finally { unlock(); await blocker; }
+      const result=await attempt;
+      const reservations=await h.client`SELECT id FROM advertising_dispatch_reservations WHERE stop_id=${stop.id}`;
+      console.log(JSON.stringify({probe:'locked-budget',budgetMs:80,heldMs:350,finishedWhileLocked,elapsedMs:performance.now()-started,httpDelta:f.calls.length-before,reservations:reservations.length,error:String(result.error)}));
+      expect(f.calls).toHaveLength(before);
+      expect(reservations).toHaveLength(0);
+      expect(finishedWhileLocked).toBe(true);
+      expect(result.error).toBeTruthy();
+    });
+    it("INDEPENDENT original PAUSED receipt survives actual owner loss without postloss GET or finality", async () => {
+      const f=await fixture("error"), replacement=await h.ownerFixture(), stop=await confirm(f,await review(f));
+      let gets=0,posts=0;
+      const provider=createMetaStopProvider({appId:'controlled-app',appSecret:'controlled-secret',effectsEnabled:true},async (url,options)=>{
+        const method=options?.method??'GET';
+        if(method==='GET'){gets++; return Response.json({id:f.remoteCampaign,account_id:f.remoteAccount,status:'PAUSED',configured_status:'PAUSED'});}
+        if(method!=='POST'||new URL(String(url)).pathname!==`/v26.0/${f.remoteCampaign}`)throw new Error('unconfigured_controlled_transport');
+        expect(new URLSearchParams(String(options?.body)).get('status')).toBe('PAUSED'); posts++;
+        await ownerTx(f,tx=>references().revoke({tx,actor:f.owner.actor,workspaceId:f.workspaceId,credentialRef:f.credentialRef}));
+        await h.client.begin(async tx=>{
+          await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${f.workspaceId},${replacement.owner.actor.userId})`;
+          await tx`UPDATE identity_workspaces SET owner_user_id=${replacement.owner.actor.userId} WHERE id=${f.workspaceId}`;
+          await tx`DELETE FROM identity_memberships WHERE workspace_id=${f.workspaceId} AND user_id=${f.owner.actor.userId}`;
+        });
+        return Response.json({success:true});
+      });
+      const runtime=createRemoteAdvertisingStopRuntime({db:h.db,keyring:keys,provider});
+      await expect(runtime.run(cap(),stop.id)).rejects.toBeTruthy();
+      const receipts=await h.client`SELECT r.outcome,a.actor_kind,a.actor_user_id,a.action FROM advertising_dispatch_reservations d JOIN advertising_dispatch_terminal_receipts r ON r.reservation_id=d.id JOIN identity_audit_events a ON a.id=r.audit_id WHERE d.stop_id=${stop.id}`;
+      const observations=await h.client`SELECT id FROM advertising_stop_observations WHERE stop_id=${stop.id}`;
+      console.log(JSON.stringify({probe:'post-pause-owner-loss',gets,posts,receipts,observations:observations.length}));
+      expect(gets).toBe(1);expect(posts).toBe(1);expect(observations).toHaveLength(0);
+      expect(receipts).toEqual([{outcome:'confirmed_response',actor_kind:'system',actor_user_id:null,action:'advertising.dispatch.original_response'}]);
+      const status=await withWorkspaceMutationInDb(h.db,replacement.owner.actor,f.workspaceId,'owner',(tx,current)=>getRemoteAdvertisingStopForOwnerInTransaction(tx,current,f.campaign));
+      expect(status.remotePauseConfirmed).toBe(false);
+      expect(status.deliveryOrSpendStopped).toBe(false);
+    });

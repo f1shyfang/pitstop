@@ -1,0 +1,11 @@
+import config from './worker-state-diagnostic.config.mjs';
+const entry='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/review-native.test.ts';
+export default {...config,plugins:[...config.plugins,{name:'native-selection-state-only',enforce:'pre',transform(code,id){
+ if(id===entry){const firstKey='const first=await run();';if(!code.includes(firstKey))throw new Error('first_run_seam_missing');code=code.replace(firstKey,`console.log('CONTROLLED_BEFORE_FIRST',JSON.stringify(await h.client.unsafe('SELECT status,reason,not_before::text,clock_timestamp()::text AS now,not_before<=clock_timestamp() AS due FROM publishing_jobs WHERE workspace_id=$1',[owner.workspaceId]))); const first=await run(); console.log('CONTROLLED_FIRST_RESPONSE',JSON.stringify(await first.clone().json())); console.log('CONTROLLED_AFTER_FIRST',JSON.stringify(await h.client.unsafe('SELECT status,reason,not_before::text,clock_timestamp()::text AS now,not_before<=clock_timestamp() AS due FROM publishing_jobs WHERE workspace_id=$1',[owner.workspaceId])));`);const key='const second=await run();';if(!code.includes(key))throw new Error('second_run_seam_missing');return{code:code.replace(key,`console.log('CONTROLLED_BEFORE_SECOND',JSON.stringify(await h.client.unsafe('SELECT status,reason,not_before::text,clock_timestamp()::text AS now,not_before<=clock_timestamp() AS due FROM publishing_jobs WHERE workspace_id=$1',[owner.workspaceId]))); const second=await run(); console.log('CONTROLLED_SECOND_RESPONSE',JSON.stringify(await second.clone().json()));`),map:null};}
+ if(!id.endsWith('/publishing/infrastructure/instagram-publication-candidate.ts'))return;
+ const job='const base = await loadPostOperation(';if(!code.includes(job))throw new Error('candidate_job_seam_missing');
+ code=code.replace(job,`console.log('CONTROLLED_CANDIDATE_JOB',JSON.stringify({due:job?.due,status:job?.status,live:job?.live,remaining:assertPublicationBudget(budget),slots:phaseSlotsRemaining})); `+job);
+ const prior='const readOnly =';if(!code.includes(prior))throw new Error('candidate_prior_seam_missing');
+ code=code.replace(prior,`console.log('CONTROLLED_CANDIDATE_PRIOR',JSON.stringify(prior)); `+prior);
+ return{code,map:null};
+}}]};

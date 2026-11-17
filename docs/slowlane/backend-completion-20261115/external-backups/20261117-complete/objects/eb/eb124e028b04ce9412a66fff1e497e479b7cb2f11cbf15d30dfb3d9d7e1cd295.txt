@@ -1,0 +1,27 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts (3 tests | 1 failed) 185ms
+   × retains one batch deadline across operations, stops later dispatch and cleans original signal 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts > retains one batch deadline across operations, stops later dispatch and cleans original signal
+IdentityError: Service runner is not configured.
+ ❯ serviceCapabilityForCli src/lib/jobs/service.ts:73:11
+     71|     !enabled(purpose)
+     72|   )
+     73|     throw new IdentityError(
+       |           ^
+     74|       "PROVIDER_UNAVAILABLE",
+     75|       "Service runner is not configured.",
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts:14:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 4 passed (5)
+      Tests  1 failed | 41 passed (42)
+   Start at  18:36:32
+   Duration  1.56s (transform 294ms, setup 0ms, import 880ms, tests 229ms, environment 0ms)
+

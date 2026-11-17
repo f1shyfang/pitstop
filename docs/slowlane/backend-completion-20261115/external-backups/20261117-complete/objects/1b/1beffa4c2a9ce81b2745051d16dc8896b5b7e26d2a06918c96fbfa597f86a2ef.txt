@@ -1,0 +1,6 @@
+{
+  "scope": "Retained setup history, no hidden product regression",
+  "initialPortable": "First v2 transform test run had35passes/3failures from an invalid escaped quote in a Unicode regex; corrected before final38passes. Terminal transcript retains output; no native authority assertion was reached.",
+  "initialBiome": "First command referenced a nonexistent apps/web Biome binary; raw log retained. Root-level binary then formatted normally, with warning-free final check.",
+  "mistargetedNative": "Copied runner retained constructed v1 path; actual printed v1 command caught, raw result moved under explicitly qualified duplicate folder; every original sealed v1 member verified unchanged. Actual v2 native command rerun separately."
+}

@@ -1,0 +1,24 @@
+{
+  "beforeRefresh": {
+    "status": "leased",
+    "reason": "read_only_recheck",
+    "live": true,
+    "observed_account_revision": "1",
+    "observed_credential_revision": "1",
+    "read_allowed": true,
+    "content_allowed": false
+  },
+  "afterRefresh": {
+    "actual_account_revision": "2",
+    "actual_credential_revision": "1",
+    "same_credential_id": false,
+    "status": "leased",
+    "reason": "read_only_recheck",
+    "live": true,
+    "original_read_allowed": false,
+    "original_content_allowed": false,
+    "substituted_read_allowed": false,
+    "substituted_content_allowed": false
+  },
+  "scope": "Actual mounted original-member manual recheck minted this live readonly phase. Actual mounted OAuth refreshed the same account and replaced its credential ID; the old original credential must remain denied. Only composite function argument observed tuple changes; no phase/lease/Actor/evidence row fabricated or persisted."
+}

@@ -1,0 +1,39 @@
+import path from "node:path";
+
+const web = "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web",
+  folder =
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v2";
+const original = web + "/src/lib/db/schema-parity-routine-prerequisites.ts";
+export default {
+  root: web,
+  resolve: {
+    alias: {
+      "@": web + "/src",
+      "server-only": web + "/src/test/server-only.ts",
+    },
+  },
+  plugins: [
+    {
+      name: "external-closed-prereq-successor",
+      enforce: "pre",
+      resolveId(source, importer) {
+        if (!importer) return;
+        const resolved = source.startsWith(".")
+          ? path.resolve(path.dirname(importer), source)
+          : source;
+        if (resolved === original || resolved === original.slice(0, -3))
+          return folder + "/schema-parity-routine-prerequisites.ts";
+      },
+    },
+  ],
+  test: {
+    environment: "node",
+    maxWorkers: 1,
+    passWithNoTests: false,
+    include: [
+      folder + "/prerequisites.postgres.integration.test.ts",
+      web +
+        "/src/lib/db/schema-parity-routine-prerequisites.postgres.integration.test.ts",
+    ],
+  },
+};

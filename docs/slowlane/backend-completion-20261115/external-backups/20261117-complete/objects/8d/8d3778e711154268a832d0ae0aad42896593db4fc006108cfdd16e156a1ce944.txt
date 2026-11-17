@@ -1,0 +1,350 @@
+2026-11-16 21:12:28.146 AEDT [60049] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-16 21:12:28.146 AEDT [60049] LOG:  listening on IPv4 address "127.0.0.1", port 55493
+2026-11-16 21:12:28.149 AEDT [60049] LOG:  listening on Unix socket "/home/micha/.cache/slowlane-backend-acceptance-20261116/.s.PGSQL.55493"
+2026-11-16 21:12:28.260 AEDT [60052] LOG:  database system was shut down at 2026-11-16 19:48:44 AEDT
+2026-11-16 21:12:28.273 AEDT [60049] LOG:  database system is ready to accept connections
+2026-11-16 21:17:28.273 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 21:21:08.776 AEDT [83512] ERROR:  cannot cast type record to text[] at character 1080
+2026-11-16 21:21:08.776 AEDT [83512] STATEMENT:  WITH observed AS (SELECT clock_timestamp() AS at) INSERT INTO publishing_instagram_review_receipts(id,workspace_id,request_id,protocol,actor_user_id,actor_session_hash,session_key_id,account_id,account_revision,account_source_version,credential_id,credential_revision,credential_fingerprint,app_id,graph_version,facebook_user_id,page_id,professional_subject,page_tasks,granted_scopes,user_expires_at,campaign_id,campaign_version,campaign_brief_id,material_digest,approved_hashtag,hashtag_id,required_disclosures,tag_attempt_id,resolution_id,access_probe_hash,use_manifest_hash,contract_revision,observed_at,expires_at,audit_id,result_hash,quota_usage,quota_total,quota_duration,quota_observed_at,technical_receipt_id,technical_digest,derived_approval_id)
+	 SELECT $1::uuid,r.workspace_id,r.id,'instagram_reels_review_v1',r.actor_user_id,r.actor_session_hash,r.session_key_id,r.account_id,r.account_revision,r.account_source_version,r.credential_id,r.credential_revision,r.credential_fingerprint,r.app_id,r.graph_version,r.facebook_user_id,r.page_id,r.professional_subject,($2, $3)::text[],($4, $5, $6, $7, $8)::text[],$9::timestamptz,r.campaign_id,r.campaign_version,r.campaign_brief_id,r.material_digest,r.approved_hashtag,$10,r.required_disclosures,$11::uuid,$12::uuid,encode(digest(convert_to(jsonb_build_object('protocol','instagram_tag_access_v1','hashtagId',$13,'originalSubject',r.professional_subject,'appId',r.app_id,'version',r.graph_version)::text,'UTF8'),'sha256'),'hex'),r.use_manifest_hash,r.contract_revision,observed.at,observed.at+interval '5 minutes',$14::uuid,$15,$16,$17,86400,$18::timestamptz,r.technical_receipt_id,r.technical_digest,r.derived_approval_id
+	 FROM publishing_instagram_review_requests r CROSS JOIN observed WHERE r.workspace_id=$19::uuid AND r.id=$20::uuid RETURNING id,result_hash,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at
+2026-11-16 21:21:26.915 AEDT [60050] LOG:  checkpoint complete: wrote 1474 buffers (9.0%); 0 WAL file(s) added, 0 removed, 4 recycled; write=237.075 s, sync=1.485 s, total=238.643 s; sync files=8583, longest=0.009 s, average=0.001 s; distance=67730 kB, estimate=67730 kB; lsn=0/8E85BE60, redo lsn=0/8CAFC448
+2026-11-16 21:22:28.138 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 21:24:00.468 AEDT [60050] LOG:  checkpoint complete: wrote 955 buffers (5.8%); 0 WAL file(s) added, 0 removed, 2 recycled; write=91.655 s, sync=0.022 s, total=92.330 s; sync files=86, longest=0.003 s, average=0.001 s; distance=30606 kB, estimate=64018 kB; lsn=0/8E8DFFD8, redo lsn=0/8E8DFF48
+2026-11-16 21:25:45.794 AEDT [96605] ERROR:  could not determine data type of parameter $13
+2026-11-16 21:25:45.794 AEDT [96605] STATEMENT:  WITH observed AS (SELECT clock_timestamp() AS at) INSERT INTO publishing_instagram_review_receipts(id,workspace_id,request_id,protocol,actor_user_id,actor_session_hash,session_key_id,account_id,account_revision,account_source_version,credential_id,credential_revision,credential_fingerprint,app_id,graph_version,facebook_user_id,page_id,professional_subject,page_tasks,granted_scopes,user_expires_at,campaign_id,campaign_version,campaign_brief_id,material_digest,approved_hashtag,hashtag_id,required_disclosures,tag_attempt_id,resolution_id,access_probe_hash,use_manifest_hash,contract_revision,observed_at,expires_at,audit_id,result_hash,quota_usage,quota_total,quota_duration,quota_observed_at,technical_receipt_id,technical_digest,derived_approval_id)
+	 SELECT $1::uuid,r.workspace_id,r.id,'instagram_reels_review_v1',r.actor_user_id,r.actor_session_hash,r.session_key_id,r.account_id,r.account_revision,r.account_source_version,r.credential_id,r.credential_revision,r.credential_fingerprint,r.app_id,r.graph_version,r.facebook_user_id,r.page_id,r.professional_subject,ARRAY[$2, $3]::text[],ARRAY[$4, $5, $6, $7, $8]::text[],$9::timestamptz,r.campaign_id,r.campaign_version,r.campaign_brief_id,r.material_digest,r.approved_hashtag,$10,r.required_disclosures,$11::uuid,$12::uuid,encode(digest(convert_to(jsonb_build_object('protocol','instagram_tag_access_v1','hashtagId',$13,'originalSubject',r.professional_subject,'appId',r.app_id,'version',r.graph_version)::text,'UTF8'),'sha256'),'hex'),r.use_manifest_hash,r.contract_revision,observed.at,observed.at+interval '5 minutes',$14::uuid,$15,$16,$17,86400,$18::timestamptz,r.technical_receipt_id,r.technical_digest,r.derived_approval_id
+	 FROM publishing_instagram_review_requests r CROSS JOIN observed WHERE r.workspace_id=$19::uuid AND r.id=$20::uuid RETURNING id,result_hash,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at
+2026-11-16 21:26:23.791 AEDT [97970] ERROR:  Instagram derived approval is immutable
+2026-11-16 21:26:23.791 AEDT [97970] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 21:26:23.791 AEDT [97970] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-16 21:26:23.901 AEDT [97970] ERROR:  Instagram derived approval is immutable
+2026-11-16 21:26:23.901 AEDT [97970] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 21:26:23.901 AEDT [97970] STATEMENT:  UPDATE creative_instagram_copy_approvals SET created_at=created_at+interval '1 microsecond' WHERE id=$1
+2026-11-16 21:26:46.596 AEDT [98821] ERROR:  canceling statement due to statement timeout
+2026-11-16 21:26:46.596 AEDT [98821] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-16 21:26:46.596 AEDT [98821] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 21:27:11.884 AEDT [99915] ERROR:  canceling statement due to statement timeout
+2026-11-16 21:27:11.884 AEDT [99915] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-16 21:27:11.884 AEDT [99915] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 21:27:28.902 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 21:30:46.339 AEDT [112911] ERROR:  could not determine data type of parameter $13
+2026-11-16 21:30:46.339 AEDT [112911] STATEMENT:  WITH observed AS (SELECT clock_timestamp() AS at) INSERT INTO publishing_instagram_review_receipts(id,workspace_id,request_id,protocol,actor_user_id,actor_session_hash,session_key_id,account_id,account_revision,account_source_version,credential_id,credential_revision,credential_fingerprint,app_id,graph_version,facebook_user_id,page_id,professional_subject,page_tasks,granted_scopes,user_expires_at,campaign_id,campaign_version,campaign_brief_id,material_digest,approved_hashtag,hashtag_id,required_disclosures,tag_attempt_id,resolution_id,access_probe_hash,use_manifest_hash,contract_revision,observed_at,expires_at,audit_id,result_hash,quota_usage,quota_total,quota_duration,quota_observed_at,technical_receipt_id,technical_digest,derived_approval_id)
+	 SELECT $1::uuid,r.workspace_id,r.id,'instagram_reels_review_v1',r.actor_user_id,r.actor_session_hash,r.session_key_id,r.account_id,r.account_revision,r.account_source_version,r.credential_id,r.credential_revision,r.credential_fingerprint,r.app_id,r.graph_version,r.facebook_user_id,r.page_id,r.professional_subject,ARRAY[$2, $3]::text[],ARRAY[$4, $5, $6, $7, $8]::text[],$9::timestamptz,r.campaign_id,r.campaign_version,r.campaign_brief_id,r.material_digest,r.approved_hashtag,$10,r.required_disclosures,$11::uuid,$12::uuid,encode(digest(convert_to(jsonb_build_object('protocol','instagram_tag_access_v1','hashtagId',$13,'originalSubject',r.professional_subject,'appId',r.app_id,'version',r.graph_version)::text,'UTF8'),'sha256'),'hex'),r.use_manifest_hash,r.contract_revision,observed.at,observed.at+interval '5 minutes',$14::uuid,$15,$16,$17,86400,$18::timestamptz,r.technical_receipt_id,r.technical_digest,r.derived_approval_id
+	 FROM publishing_instagram_review_requests r CROSS JOIN observed WHERE r.workspace_id=$19::uuid AND r.id=$20::uuid RETURNING id,result_hash,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at
+2026-11-16 21:31:32.033 AEDT [60050] LOG:  checkpoint complete: wrote 1665 buffers (10.2%); 0 WAL file(s) added, 0 removed, 3 recycled; write=241.774 s, sync=1.196 s, total=243.131 s; sync files=7142, longest=0.007 s, average=0.001 s; distance=51206 kB, estimate=62736 kB; lsn=0/9399C020, redo lsn=0/91AE18D8
+2026-11-16 21:32:28.106 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 21:35:10.107 AEDT [60050] LOG:  checkpoint complete: wrote 1217 buffers (7.4%); 0 WAL file(s) added, 0 removed, 3 recycled; write=161.612 s, sync=0.301 s, total=161.999 s; sync files=1308, longest=0.006 s, average=0.001 s; distance=44771 kB, estimate=60940 kB; lsn=0/94A54918, redo lsn=0/9469A588
+2026-11-16 21:42:28.131 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 21:44:44.533 AEDT [60050] LOG:  checkpoint complete: wrote 933 buffers (5.7%); 0 WAL file(s) added, 0 removed, 1 recycled; write=134.785 s, sync=1.548 s, total=136.414 s; sync files=1299, longest=0.020 s, average=0.002 s; distance=16875 kB, estimate=56533 kB; lsn=0/95ACEC30, redo lsn=0/957152A8
+2026-11-16 21:48:05.763 AEDT [139988] ERROR:  Instagram derived approval is immutable
+2026-11-16 21:48:05.763 AEDT [139988] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 21:48:05.763 AEDT [139988] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-16 21:48:05.823 AEDT [139988] ERROR:  Instagram derived approval is immutable
+2026-11-16 21:48:05.823 AEDT [139988] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 21:48:05.823 AEDT [139988] STATEMENT:  UPDATE creative_instagram_copy_approvals SET created_at=created_at+interval '1 microsecond' WHERE id=$1
+2026-11-16 21:48:11.118 AEDT [140101] ERROR:  Instagram technical receipt is immutable
+2026-11-16 21:48:11.118 AEDT [140101] CONTEXT:  PL/pgSQL function creative_instagram_receipt_guard() line 4 at RAISE
+2026-11-16 21:48:11.118 AEDT [140101] STATEMENT:  UPDATE creative_instagram_technical_receipts SET technical_digest=$1 WHERE id=$2
+2026-11-16 21:48:13.114 AEDT [140190] ERROR:  canceling statement due to statement timeout
+2026-11-16 21:48:13.114 AEDT [140190] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-16 21:48:13.114 AEDT [140190] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 21:49:40.947 AEDT [141749] ERROR:  Instagram derived approval is immutable
+2026-11-16 21:49:40.947 AEDT [141749] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 21:49:40.947 AEDT [141749] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-16 21:49:41.017 AEDT [141749] ERROR:  Instagram derived approval is immutable
+2026-11-16 21:49:41.017 AEDT [141749] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 21:49:41.017 AEDT [141749] STATEMENT:  UPDATE creative_instagram_copy_approvals SET created_at=created_at+interval '1 microsecond' WHERE id=$1
+2026-11-16 21:52:28.634 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 21:55:02.113 AEDT [60050] LOG:  checkpoint complete: wrote 1594 buffers (9.7%); 0 WAL file(s) added, 0 removed, 3 recycled; write=152.476 s, sync=0.938 s, total=153.481 s; sync files=5934, longest=0.004 s, average=0.001 s; distance=53327 kB, estimate=56213 kB; lsn=0/99A7F8C0, redo lsn=0/98B29048
+2026-11-16 21:55:50.388 AEDT [148811] ERROR:  pilot usage identity or compare-and-swap version changed
+2026-11-16 21:55:50.388 AEDT [148811] CONTEXT:  PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE
+2026-11-16 21:55:50.388 AEDT [148811] STATEMENT:  WITH actual AS (
+	      SELECT coalesce(sum(g.quantity) FILTER(WHERE g.state='used'),0)::bigint AS used,coalesce(sum(g.quantity) FILTER(WHERE g.state='held'),0)::bigint AS held
+	      FROM billing_pilot_resource_allocations a JOIN billing_pilot_allocation_generations g ON g.allocation_id=a.id AND g.generation=a.current_generation
+	      WHERE a.workspace_id=$1::uuid AND a.grant_id=$2::uuid AND a.meter='publishing.connections'
+	    ), opening AS (
+	      SELECT coalesce(sum(e.quantity) FILTER(WHERE e.classification='used'),0)::bigint AS used,coalesce(sum(e.quantity) FILTER(WHERE e.classification='held'),0)::bigint AS held
+	      FROM billing_pilot_opening_entries e JOIN billing_pilot_allocation_generations birth ON birth.opening_header_id=e.header_id AND birth.opening_entry_ordinal=e.entry_ordinal AND birth.meter=e.meter AND birth.workspace_id=e.workspace_id AND birth.grant_id=e.grant_id AND birth.generation=1 AND birth.backing='opening_capacity'
+	      JOIN billing_pilot_usage u ON u.opening_header_id=e.header_id AND u.workspace_id=e.workspace_id AND u.grant_id=e.grant_id AND u.meter=e.meter
+	      WHERE u.workspace_id=$3::uuid AND u.grant_id=$4::uuid AND u.meter='publishing.connections'
+	    ) UPDATE billing_pilot_usage u SET
+	      used=CASE WHEN u.totals_state='verified' THEN actual.used ELSE NULL END,
+	      held=CASE WHEN u.totals_state='verified' THEN actual.held ELSE NULL END,
+	      known_used_lower_bound=CASE WHEN u.totals_state='verified' THEN actual.used ELSE s.known_used_lower_bound-opening.used+actual.used END,
+	      known_held_lower_bound=CASE WHEN u.totals_state='verified' THEN actual.held ELSE s.known_held_lower_bound-opening.held+actual.held END,
+	      version=u.version+1,updated_at=clock_timestamp()
+	      FROM actual,opening,billing_pilot_opening_meter_snapshots s
+	      WHERE u.workspace_id=$5::uuid AND u.grant_id=$6::uuid AND u.meter='publishing.connections'
+	        AND s.header_id=u.opening_header_id AND s.meter=u.meter
+2026-11-16 21:57:28.216 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 21:59:24.772 AEDT [60050] LOG:  checkpoint complete: wrote 1206 buffers (7.4%); 0 WAL file(s) added, 0 removed, 2 recycled; write=116.294 s, sync=0.226 s, total=116.556 s; sync files=1314, longest=0.012 s, average=0.001 s; distance=28937 kB, estimate=53485 kB; lsn=0/9A76B838, redo lsn=0/9A76B7A8
+2026-11-16 22:00:28.442 AEDT [153996] ERROR:  pilot usage identity or compare-and-swap version changed
+2026-11-16 22:00:28.442 AEDT [153996] CONTEXT:  PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE
+2026-11-16 22:00:28.442 AEDT [153996] STATEMENT:  update billing_pilot_usage set used=$1,held=$2,known_used_lower_bound=$3,known_held_lower_bound=$4,version=version+1,updated_at=clock_timestamp() where grant_id=$5 and meter='storage.bytes'
+2026-11-16 22:02:28.103 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 22:04:00.659 AEDT [60050] LOG:  checkpoint complete: wrote 964 buffers (5.9%); 0 WAL file(s) added, 1 removed, 0 recycled; write=92.363 s, sync=0.171 s, total=92.557 s; sync files=1317, longest=0.002 s, average=0.001 s; distance=15946 kB, estimate=49731 kB; lsn=0/9B6FE2E0, redo lsn=0/9B6FE250
+2026-11-16 22:07:28.205 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 22:08:18.419 AEDT [163909] ERROR:  Instagram derived approval is immutable
+2026-11-16 22:08:18.419 AEDT [163909] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 22:08:18.419 AEDT [163909] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-16 22:08:18.536 AEDT [163909] ERROR:  Instagram derived approval is immutable
+2026-11-16 22:08:18.536 AEDT [163909] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 22:08:18.536 AEDT [163909] STATEMENT:  UPDATE creative_instagram_copy_approvals SET created_at=created_at+interval '1 microsecond' WHERE id=$1
+2026-11-16 22:09:01.434 AEDT [60050] LOG:  checkpoint complete: wrote 973 buffers (5.9%); 0 WAL file(s) added, 0 removed, 1 recycled; write=92.864 s, sync=0.346 s, total=93.230 s; sync files=2480, longest=0.012 s, average=0.001 s; distance=15897 kB, estimate=46348 kB; lsn=0/9D556D78, redo lsn=0/9C684670
+2026-11-16 22:12:28.005 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 22:13:51.769 AEDT [60050] LOG:  checkpoint complete: wrote 855 buffers (5.2%); 0 WAL file(s) added, 1 removed, 0 recycled; write=83.702 s, sync=0.015 s, total=83.767 s; sync files=67, longest=0.002 s, average=0.001 s; distance=15181 kB, estimate=43231 kB; lsn=0/9D557C80, redo lsn=0/9D557BF0
+2026-11-16 22:22:29.037 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 22:27:21.560 AEDT [60050] LOG:  checkpoint complete: wrote 1675 buffers (10.2%); 0 WAL file(s) added, 0 removed, 1 recycled; write=269.361 s, sync=22.383 s, total=293.115 s; sync files=2529, longest=2.810 s, average=0.009 s; distance=26468 kB, estimate=41555 kB; lsn=0/9F8976D0, redo lsn=0/9EF30C90
+2026-11-16 22:27:28.889 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 22:28:09.565 AEDT [180675] FATAL:  database "micha" does not exist
+2026-11-16 22:29:01.730 AEDT [60050] LOG:  checkpoint complete: wrote 970 buffers (5.9%); 0 WAL file(s) added, 0 removed, 1 recycled; write=92.663 s, sync=0.121 s, total=92.850 s; sync files=87, longest=0.017 s, average=0.002 s; distance=10292 kB, estimate=38428 kB; lsn=0/9F93DDA8, redo lsn=0/9F93DD18
+2026-11-16 22:32:28.597 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 22:32:43.965 AEDT [183867] ERROR:  Instagram derived approval is immutable
+2026-11-16 22:32:43.965 AEDT [183867] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 22:32:43.965 AEDT [183867] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-16 22:32:44.060 AEDT [183867] ERROR:  Instagram derived approval is immutable
+2026-11-16 22:32:44.060 AEDT [183867] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 22:32:44.060 AEDT [183867] STATEMENT:  UPDATE creative_instagram_copy_approvals SET created_at=created_at+interval '1 microsecond' WHERE id=$1
+2026-11-16 22:35:39.421 AEDT [60050] LOG:  checkpoint complete: wrote 1401 buffers (8.6%); 0 WAL file(s) added, 1 removed, 1 recycled; write=188.475 s, sync=2.319 s, total=190.825 s; sync files=4925, longest=0.010 s, average=0.001 s; distance=26662 kB, estimate=37252 kB; lsn=0/A346E5E0, redo lsn=0/A1347570
+2026-11-16 22:37:28.646 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 22:38:43.753 AEDT [190835] ERROR:  Instagram resolution original committed intent differs
+2026-11-16 22:38:43.753 AEDT [190835] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_resolution_guard() line 6 at RAISE
+2026-11-16 22:38:43.753 AEDT [190835] STATEMENT:  INSERT INTO publishing_instagram_hashtag_resolutions(id,workspace_id,attempt_id,protocol,approved_hashtag,hashtag_id,app_id,professional_subject,graph_version,observed_at,audit_id,result_hash)
+	 VALUES($1::uuid,$2::uuid,$3::uuid,'instagram_hashtag_resolution_v1',$4,$5,$6,$7,'v27.0',clock_timestamp(),$8::uuid,$9)
+2026-11-16 22:39:24.006 AEDT [60050] LOG:  checkpoint complete: wrote 1209 buffers (7.4%); 0 WAL file(s) added, 0 removed, 2 recycled; write=114.522 s, sync=0.739 s, total=115.363 s; sync files=1318, longest=0.020 s, average=0.001 s; distance=36943 kB, estimate=37221 kB; lsn=0/A4760598, redo lsn=0/A375B560
+2026-11-16 22:42:29.458 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 22:43:52.641 AEDT [60050] LOG:  checkpoint complete: wrote 881 buffers (5.4%); 0 WAL file(s) added, 0 removed, 1 recycled; write=83.101 s, sync=0.014 s, total=84.065 s; sync files=75, longest=0.002 s, average=0.001 s; distance=16421 kB, estimate=35141 kB; lsn=0/A4764DD0, redo lsn=0/A4764D40
+2026-11-16 22:47:57.005 AEDT [202482] ERROR:  pilot usage identity or compare-and-swap version changed
+2026-11-16 22:47:57.005 AEDT [202482] CONTEXT:  PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE
+2026-11-16 22:47:57.005 AEDT [202482] STATEMENT:  WITH actual AS (
+	      SELECT coalesce(sum(g.quantity) FILTER(WHERE g.state='used'),0)::bigint AS used,coalesce(sum(g.quantity) FILTER(WHERE g.state='held'),0)::bigint AS held
+	      FROM billing_pilot_resource_allocations a JOIN billing_pilot_allocation_generations g ON g.allocation_id=a.id AND g.generation=a.current_generation
+	      WHERE a.workspace_id=$1::uuid AND a.grant_id=$2::uuid AND a.meter='publishing.connections'
+	    ), opening AS (
+	      SELECT coalesce(sum(e.quantity) FILTER(WHERE e.classification='used'),0)::bigint AS used,coalesce(sum(e.quantity) FILTER(WHERE e.classification='held'),0)::bigint AS held
+	      FROM billing_pilot_opening_entries e JOIN billing_pilot_allocation_generations birth ON birth.opening_header_id=e.header_id AND birth.opening_entry_ordinal=e.entry_ordinal AND birth.meter=e.meter AND birth.workspace_id=e.workspace_id AND birth.grant_id=e.grant_id AND birth.generation=1 AND birth.backing='opening_capacity'
+	      JOIN billing_pilot_usage u ON u.opening_header_id=e.header_id AND u.workspace_id=e.workspace_id AND u.grant_id=e.grant_id AND u.meter=e.meter
+	      WHERE u.workspace_id=$3::uuid AND u.grant_id=$4::uuid AND u.meter='publishing.connections'
+	    ) UPDATE billing_pilot_usage u SET
+	      used=CASE WHEN u.totals_state='verified' THEN actual.used ELSE NULL END,
+	      held=CASE WHEN u.totals_state='verified' THEN actual.held ELSE NULL END,
+	      known_used_lower_bound=CASE WHEN u.totals_state='verified' THEN actual.used ELSE s.known_used_lower_bound-opening.used+actual.used END,
+	      known_held_lower_bound=CASE WHEN u.totals_state='verified' THEN actual.held ELSE s.known_held_lower_bound-opening.held+actual.held END,
+	      version=u.version+1,updated_at=clock_timestamp()
+	      FROM actual,opening,billing_pilot_opening_meter_snapshots s
+	      WHERE u.workspace_id=$5::uuid AND u.grant_id=$6::uuid AND u.meter='publishing.connections'
+	        AND s.header_id=u.opening_header_id AND s.meter=u.meter
+2026-11-16 22:52:28.308 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 22:54:22.358 AEDT [60050] LOG:  checkpoint complete: wrote 1193 buffers (7.3%); 0 WAL file(s) added, 0 removed, 2 recycled; write=113.464 s, sync=0.529 s, total=114.050 s; sync files=3758, longest=0.004 s, average=0.001 s; distance=29175 kB, estimate=34544 kB; lsn=0/A732DA38, redo lsn=0/A63E2C40
+2026-11-16 22:57:28.645 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 23:00:53.490 AEDT [60050] LOG:  checkpoint complete: wrote 1234 buffers (7.5%); 0 WAL file(s) added, 0 removed, 1 recycled; write=204.604 s, sync=0.208 s, total=204.846 s; sync files=1318, longest=0.012 s, average=0.001 s; distance=26673 kB, estimate=33757 kB; lsn=0/A87E8908, redo lsn=0/A7DEF3F8
+2026-11-16 23:02:49.179 AEDT [209650] ERROR:  Instagram global distinct-tag window unavailable
+2026-11-16 23:02:49.179 AEDT [209650] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_attempt_guard() line 38 at RAISE
+2026-11-16 23:02:49.179 AEDT [209650] STATEMENT:  INSERT INTO publishing_instagram_hashtag_attempts(id,bucket_id,workspace_id,origin_kind,review_request_id,approved_hashtag,unresolved_query_hash,request_digest,credential_fingerprint,use_manifest_hash,prepared_at,original_deadline_at,count_until,audit_id,intent_hash)
+	 VALUES($1::uuid,$2::uuid,$3::uuid,'review',$4::uuid,$5,encode(digest(convert_to($6,'UTF8'),'sha256'),'hex'),$7,$8,$9,clock_timestamp(),$10::timestamptz,$11::timestamptz+interval '168 hours',$12::uuid,$13) RETURNING id
+2026-11-16 23:07:20.618 AEDT [211924] ERROR:  Instagram global distinct-tag window unavailable
+2026-11-16 23:07:20.618 AEDT [211924] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_attempt_guard() line 38 at RAISE
+2026-11-16 23:07:20.618 AEDT [211924] STATEMENT:  INSERT INTO publishing_instagram_hashtag_attempts(id,bucket_id,workspace_id,origin_kind,review_request_id,approved_hashtag,unresolved_query_hash,request_digest,credential_fingerprint,use_manifest_hash,prepared_at,original_deadline_at,count_until,audit_id,intent_hash)
+	 VALUES($1::uuid,$2::uuid,$3::uuid,'review',$4::uuid,$5,encode(digest(convert_to($6,'UTF8'),'sha256'),'hex'),$7,$8,$9,clock_timestamp(),$10::timestamptz,$11::timestamptz+interval '168 hours',$12::uuid,$13) RETURNING id
+2026-11-16 23:07:28.472 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 23:07:34.651 AEDT [212116] ERROR:  Instagram global distinct-tag window unavailable
+2026-11-16 23:07:34.651 AEDT [212116] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_attempt_guard() line 38 at RAISE
+2026-11-16 23:07:34.651 AEDT [212116] STATEMENT:  INSERT INTO publishing_instagram_hashtag_attempts(id,bucket_id,workspace_id,origin_kind,review_request_id,approved_hashtag,unresolved_query_hash,request_digest,credential_fingerprint,use_manifest_hash,prepared_at,original_deadline_at,count_until,audit_id,intent_hash)
+	 VALUES($1::uuid,$2::uuid,$3::uuid,'review',$4::uuid,$5,encode(digest(convert_to($6,'UTF8'),'sha256'),'hex'),$7,$8,$9,clock_timestamp(),$10::timestamptz,$11::timestamptz+interval '168 hours',$12::uuid,$13) RETURNING id
+2026-11-16 23:11:58.998 AEDT [60050] LOG:  checkpoint complete: wrote 1627 buffers (9.9%); 0 WAL file(s) added, 0 removed, 3 recycled; write=269.527 s, sync=0.941 s, total=270.527 s; sync files=6205, longest=0.005 s, average=0.001 s; distance=50145 kB, estimate=50145 kB; lsn=0/AD543818, redo lsn=0/AAEE79C0
+2026-11-16 23:12:28.166 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 23:14:20.892 AEDT [60050] LOG:  checkpoint complete: wrote 1184 buffers (7.2%); 0 WAL file(s) added, 0 removed, 3 recycled; write=112.495 s, sync=0.171 s, total=112.727 s; sync files=1318, longest=0.002 s, average=0.001 s; distance=39709 kB, estimate=49101 kB; lsn=0/AE58C7B8, redo lsn=0/AD5AEFB0
+2026-11-16 23:15:25.811 AEDT [220691] ERROR:  Invalid Instagram review transition
+2026-11-16 23:15:25.811 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_review_request_guard() line 6 at RAISE
+2026-11-16 23:15:25.811 AEDT [220691] STATEMENT:  UPDATE publishing_instagram_review_requests SET request_hash=repeat('0',64)
+2026-11-16 23:15:25.812 AEDT [220691] ERROR:  Permanent Instagram review identity
+2026-11-16 23:15:25.812 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_review_request_guard() line 4 at RAISE
+2026-11-16 23:15:25.812 AEDT [220691] STATEMENT:  DELETE FROM publishing_instagram_review_requests
+2026-11-16 23:15:25.813 AEDT [220691] ERROR:  cannot truncate a table referenced in a foreign key constraint
+2026-11-16 23:15:25.813 AEDT [220691] DETAIL:  Table "publishing_instagram_review_receipts" references "publishing_instagram_review_requests".
+2026-11-16 23:15:25.813 AEDT [220691] HINT:  Truncate table "publishing_instagram_review_receipts" at the same time, or use TRUNCATE ... CASCADE.
+2026-11-16 23:15:25.813 AEDT [220691] STATEMENT:  TRUNCATE publishing_instagram_review_requests
+2026-11-16 23:15:25.814 AEDT [220691] ERROR:  Immutable original Instagram review receipt
+2026-11-16 23:15:25.814 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_review_receipt_guard() line 4 at RAISE
+2026-11-16 23:15:25.814 AEDT [220691] STATEMENT:  UPDATE publishing_instagram_review_receipts SET result_hash=repeat('0',64)
+2026-11-16 23:15:25.814 AEDT [220691] ERROR:  Immutable original Instagram review receipt
+2026-11-16 23:15:25.814 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_review_receipt_guard() line 4 at RAISE
+2026-11-16 23:15:25.814 AEDT [220691] STATEMENT:  DELETE FROM publishing_instagram_review_receipts
+2026-11-16 23:15:25.815 AEDT [220691] ERROR:  cannot truncate a table referenced in a foreign key constraint
+2026-11-16 23:15:25.815 AEDT [220691] DETAIL:  Table "publishing_placement_snapshots" references "publishing_instagram_review_receipts".
+2026-11-16 23:15:25.815 AEDT [220691] HINT:  Truncate table "publishing_placement_snapshots" at the same time, or use TRUNCATE ... CASCADE.
+2026-11-16 23:15:25.815 AEDT [220691] STATEMENT:  TRUNCATE publishing_instagram_review_receipts
+2026-11-16 23:15:25.815 AEDT [220691] ERROR:  Only original bucket operational version may advance
+2026-11-16 23:15:25.815 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_bucket_version_guard() line 4 at RAISE
+2026-11-16 23:15:25.815 AEDT [220691] STATEMENT:  UPDATE publishing_instagram_hashtag_buckets SET professional_subject='999999'
+2026-11-16 23:15:25.816 AEDT [220691] ERROR:  Permanent global Instagram bucket identity
+2026-11-16 23:15:25.816 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_bucket_version_guard() line 3 at RAISE
+2026-11-16 23:15:25.816 AEDT [220691] STATEMENT:  DELETE FROM publishing_instagram_hashtag_buckets
+2026-11-16 23:15:25.816 AEDT [220691] ERROR:  cannot truncate a table referenced in a foreign key constraint
+2026-11-16 23:15:25.816 AEDT [220691] DETAIL:  Table "publishing_instagram_hashtag_attempts" references "publishing_instagram_hashtag_buckets".
+2026-11-16 23:15:25.816 AEDT [220691] HINT:  Truncate table "publishing_instagram_hashtag_attempts" at the same time, or use TRUNCATE ... CASCADE.
+2026-11-16 23:15:25.816 AEDT [220691] STATEMENT:  TRUNCATE publishing_instagram_hashtag_buckets
+2026-11-16 23:15:25.817 AEDT [220691] ERROR:  Immutable original Instagram tag intent
+2026-11-16 23:15:25.817 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_attempt_guard() line 4 at RAISE
+2026-11-16 23:15:25.817 AEDT [220691] STATEMENT:  UPDATE publishing_instagram_hashtag_attempts SET intent_hash=repeat('0',64)
+2026-11-16 23:15:25.817 AEDT [220691] ERROR:  Immutable original Instagram tag intent
+2026-11-16 23:15:25.817 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_attempt_guard() line 4 at RAISE
+2026-11-16 23:15:25.817 AEDT [220691] STATEMENT:  DELETE FROM publishing_instagram_hashtag_attempts
+2026-11-16 23:15:25.818 AEDT [220691] ERROR:  cannot truncate a table referenced in a foreign key constraint
+2026-11-16 23:15:25.818 AEDT [220691] DETAIL:  Table "publishing_instagram_review_receipts" references "publishing_instagram_hashtag_attempts".
+2026-11-16 23:15:25.818 AEDT [220691] HINT:  Truncate table "publishing_instagram_review_receipts" at the same time, or use TRUNCATE ... CASCADE.
+2026-11-16 23:15:25.818 AEDT [220691] STATEMENT:  TRUNCATE publishing_instagram_hashtag_attempts
+2026-11-16 23:15:25.818 AEDT [220691] ERROR:  Immutable original Instagram tag resolution
+2026-11-16 23:15:25.818 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_resolution_guard() line 4 at RAISE
+2026-11-16 23:15:25.818 AEDT [220691] STATEMENT:  UPDATE publishing_instagram_hashtag_resolutions SET result_hash=repeat('0',64)
+2026-11-16 23:15:25.819 AEDT [220691] ERROR:  Immutable original Instagram tag resolution
+2026-11-16 23:15:25.819 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_resolution_guard() line 4 at RAISE
+2026-11-16 23:15:25.819 AEDT [220691] STATEMENT:  DELETE FROM publishing_instagram_hashtag_resolutions
+2026-11-16 23:15:25.819 AEDT [220691] ERROR:  cannot truncate a table referenced in a foreign key constraint
+2026-11-16 23:15:25.819 AEDT [220691] DETAIL:  Table "publishing_instagram_review_receipts" references "publishing_instagram_hashtag_resolutions".
+2026-11-16 23:15:25.819 AEDT [220691] HINT:  Truncate table "publishing_instagram_review_receipts" at the same time, or use TRUNCATE ... CASCADE.
+2026-11-16 23:15:25.819 AEDT [220691] STATEMENT:  TRUNCATE publishing_instagram_hashtag_resolutions
+2026-11-16 23:15:25.820 AEDT [220691] ERROR:  Immutable original Instagram tag window
+2026-11-16 23:15:25.820 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_window_guard() line 4 at RAISE
+2026-11-16 23:15:25.820 AEDT [220691] STATEMENT:  UPDATE publishing_instagram_hashtag_windows SET count_until=count_until+interval '1 second'
+2026-11-16 23:15:25.820 AEDT [220691] ERROR:  Immutable original Instagram tag window
+2026-11-16 23:15:25.820 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_window_guard() line 4 at RAISE
+2026-11-16 23:15:25.820 AEDT [220691] STATEMENT:  DELETE FROM publishing_instagram_hashtag_windows
+2026-11-16 23:15:25.820 AEDT [220691] ERROR:  cannot truncate a table referenced in a foreign key constraint
+2026-11-16 23:15:25.820 AEDT [220691] DETAIL:  Table "publishing_instagram_hashtag_attempts" references "publishing_instagram_hashtag_windows".
+2026-11-16 23:15:25.820 AEDT [220691] HINT:  Truncate table "publishing_instagram_hashtag_attempts" at the same time, or use TRUNCATE ... CASCADE.
+2026-11-16 23:15:25.820 AEDT [220691] STATEMENT:  TRUNCATE publishing_instagram_hashtag_windows
+2026-11-16 23:15:25.821 AEDT [220691] ERROR:  Immutable Instagram deployment identity
+2026-11-16 23:15:25.821 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_deployment_pin_guard() line 3 at RAISE
+2026-11-16 23:15:25.821 AEDT [220691] STATEMENT:  UPDATE publishing_instagram_deployment_pins SET app_id='999999'
+2026-11-16 23:15:25.821 AEDT [220691] ERROR:  Immutable Instagram deployment identity
+2026-11-16 23:15:25.821 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_deployment_pin_guard() line 3 at RAISE
+2026-11-16 23:15:25.821 AEDT [220691] STATEMENT:  DELETE FROM publishing_instagram_deployment_pins
+2026-11-16 23:15:25.822 AEDT [220691] ERROR:  Immutable original Instagram proof
+2026-11-16 23:15:25.822 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_reject_mutation() line 3 at RAISE
+2026-11-16 23:15:25.822 AEDT [220691] STATEMENT:  TRUNCATE publishing_instagram_deployment_pins
+2026-11-16 23:15:25.822 AEDT [220691] ERROR:  cannot truncate a table referenced in a foreign key constraint
+2026-11-16 23:15:25.822 AEDT [220691] DETAIL:  Table "publishing_pilot_post_outcomes" references "publishing_instagram_public_receipts".
+2026-11-16 23:15:25.822 AEDT [220691] HINT:  Truncate table "publishing_pilot_post_outcomes" at the same time, or use TRUNCATE ... CASCADE.
+2026-11-16 23:15:25.822 AEDT [220691] STATEMENT:  TRUNCATE publishing_instagram_public_receipts
+2026-11-16 23:15:25.823 AEDT [220691] ERROR:  Instagram resolution original committed intent differs
+2026-11-16 23:15:25.823 AEDT [220691] DETAIL:  {"tag_matches": false, "attempt_found": false, "birth_matches": true, "intent_hash_matches": false, "observed_not_future": true, "different_transaction": true, "observed_after_prepare": null, "observed_before_deadline": null}
+2026-11-16 23:15:25.823 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_resolution_guard() line 6 at RAISE
+2026-11-16 23:15:25.823 AEDT [220691] STATEMENT:  INSERT INTO publishing_instagram_hashtag_resolutions(id,workspace_id,attempt_id,protocol,approved_hashtag,hashtag_id,app_id,professional_subject,graph_version,observed_at,audit_id,result_hash) SELECT gen_random_uuid(),$1::uuid,attempt_id,protocol,approved_hashtag,hashtag_id,app_id,professional_subject,graph_version,clock_timestamp(),audit_id,repeat('0',64) FROM publishing_instagram_hashtag_resolutions LIMIT 1
+2026-11-16 23:15:25.824 AEDT [220691] ERROR:  Instagram resolution original committed intent differs
+2026-11-16 23:15:25.824 AEDT [220691] DETAIL:  {"tag_matches": false, "attempt_found": false, "birth_matches": true, "intent_hash_matches": false, "observed_not_future": true, "different_transaction": true, "observed_after_prepare": null, "observed_before_deadline": null}
+2026-11-16 23:15:25.824 AEDT [220691] CONTEXT:  PL/pgSQL function publishing_instagram_hashtag_resolution_guard() line 6 at RAISE
+2026-11-16 23:15:25.824 AEDT [220691] STATEMENT:  INSERT INTO publishing_instagram_hashtag_resolutions(id,workspace_id,attempt_id,protocol,approved_hashtag,hashtag_id,app_id,professional_subject,graph_version,observed_at,audit_id,result_hash) SELECT gen_random_uuid(),workspace_id,NULL,protocol,approved_hashtag,hashtag_id,app_id,professional_subject,graph_version,clock_timestamp(),audit_id,repeat('0',64) FROM publishing_instagram_hashtag_resolutions LIMIT 1
+2026-11-16 23:17:28.185 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 23:17:36.238 AEDT [221960] ERROR:  Instagram derived approval is immutable
+2026-11-16 23:17:36.238 AEDT [221960] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 23:17:36.238 AEDT [221960] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-16 23:21:18.614 AEDT [60050] LOG:  checkpoint complete: wrote 1427 buffers (8.7%); 0 WAL file(s) added, 0 removed, 2 recycled; write=230.087 s, sync=0.312 s, total=230.429 s; sync files=2539, longest=0.001 s, average=0.001 s; distance=40878 kB, estimate=48279 kB; lsn=0/B07B3E20, redo lsn=0/AFD9AA58
+2026-11-16 23:31:35.136 AEDT [235123] ERROR:  canceling statement due to statement timeout
+2026-11-16 23:31:35.136 AEDT [235123] CONTEXT:  SQL function "creative_instagram_copy_material" during startup
+2026-11-16 23:31:35.136 AEDT [235123] STATEMENT:  SELECT a.*,p.parent_provenance,p.source_media_id,p.source_media_version,p.parent_creative_version_id,m.object_key,m.storage_version,m.checksum_sha256,m.byte_size::text,m.duration_ms,t.object_version_digest,creative_instagram_copy_material(a.workspace_id,a.media_id,a.creative_version_id) AS current_material FROM creative_instagram_copy_approvals a JOIN identity_memberships am ON am.workspace_id=a.workspace_id AND am.user_id=a.actor_user_id JOIN creative_instagram_copy_preparations p ON p.workspace_id=a.workspace_id AND p.id=a.preparation_id JOIN creative_media m ON m.workspace_id=a.workspace_id AND m.id=a.media_id AND m.version=a.media_version JOIN creative_instagram_technical_receipts t ON t.workspace_id=a.workspace_id AND t.id=a.technical_receipt_id WHERE a.workspace_id=$1::uuid AND a.id=$2::uuid AND a.creative_version_id=$3::uuid AND a.media_id=$4::uuid AND a.media_version::text=$5 AND a.protocol='creative_instagram_derived_approval_v1' AND a.approval_digest=creative_instagram_derived_approval_digest(a) AND a.source_version=encode(digest(creative_instagram_copy_material(a.workspace_id,a.media_id,a.creative_version_id)::text,'sha256'),'hex') AND a.technical_digest=t.technical_digest AND a.parent_provenance_digest=p.parent_provenance_digest FOR SHARE OF a,p,m,t,am
+2026-11-16 23:32:28.226 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 23:34:53.093 AEDT [60050] LOG:  checkpoint complete: wrote 1506 buffers (9.2%); 0 WAL file(s) added, 0 removed, 4 recycled; write=144.154 s, sync=0.625 s, total=144.867 s; sync files=3764, longest=0.006 s, average=0.001 s; distance=52130 kB, estimate=52130 kB; lsn=0/B30834F0, redo lsn=0/B3083460
+2026-11-16 23:42:28.254 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-16 23:47:59.121 AEDT [60054] WARNING:  autovacuum worker took too long to start; canceled
+2026-11-16 23:49:57.704 AEDT [276384] WARNING:  autovacuum worker started without a worker entry
+2026-11-17 00:02:00.566 AEDT [60054] WARNING:  autovacuum worker took too long to start; canceled
+2026-11-17 00:09:09.199 AEDT [60054] WARNING:  autovacuum worker took too long to start; canceled
+2026-11-17 00:12:15.911 AEDT [276648] WARNING:  autovacuum worker started without a worker entry
+2026-11-17 00:19:19.895 AEDT [60054] WARNING:  autovacuum worker took too long to start; canceled
+2026-11-17 00:21:13.133 AEDT [276836] WARNING:  autovacuum worker started without a worker entry
+2026-11-17 00:22:36.728 AEDT [276863] WARNING:  autovacuum worker started without a worker entry
+2026-11-17 00:23:17.852 AEDT [60050] LOG:  checkpoint complete: wrote 1510 buffers (9.2%); 0 WAL file(s) added, 0 removed, 1 recycled; write=274.523 s, sync=2174.781 s, total=2449.596 s; sync files=6205, longest=57.265 s, average=0.335 s; distance=26537 kB, estimate=49571 kB; lsn=0/B7D54CF8, redo lsn=0/B4A6DA20
+2026-11-17 00:28:20.258 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 00:32:24.988 AEDT [60054] WARNING:  autovacuum worker took too long to start; canceled
+2026-11-17 00:38:11.460 AEDT [278042] WARNING:  autovacuum worker started without a worker entry
+2026-11-17 01:00:24.005 AEDT [60054] WARNING:  autovacuum worker took too long to start; canceled
+2026-11-17 01:00:35.310 AEDT [278344] WARNING:  autovacuum worker started without a worker entry
+2026-11-17 01:00:41.301 AEDT [60050] LOG:  checkpoint complete: wrote 1411 buffers (8.6%); 0 WAL file(s) added, 0 removed, 3 recycled; write=1928.840 s, sync=0.530 s, total=1943.577 s; sync files=90, longest=0.071 s, average=0.006 s; distance=52603 kB, estimate=52603 kB; lsn=0/B7DCC9A8, redo lsn=0/B7DCC918
+2026-11-17 01:05:42.512 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 01:05:47.074 AEDT [288234] ERROR:  pilot usage identity or compare-and-swap version changed
+2026-11-17 01:05:47.074 AEDT [288234] CONTEXT:  PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE
+2026-11-17 01:05:47.074 AEDT [288234] STATEMENT:  UPDATE billing_pilot_usage SET used=$1,held=$2,known_used_lower_bound=$3,known_held_lower_bound=$4,version=version+1,updated_at=clock_timestamp() WHERE grant_id=$5 AND workspace_id=$6 AND meter='storage.bytes' AND totals_state='verified' AND used=$7 AND held=$8 RETURNING grant_id
+2026-11-17 01:08:21.969 AEDT [60050] LOG:  checkpoint complete: wrote 912 buffers (5.6%); 0 WAL file(s) added, 0 removed, 1 recycled; write=158.826 s, sync=0.609 s, total=159.458 s; sync files=4974, longest=0.002 s, average=0.001 s; distance=12765 kB, estimate=48619 kB; lsn=0/BBB7E968, redo lsn=0/B8A43D28
+2026-11-17 01:10:38.002 AEDT [294960] ERROR:  Instagram derived approval is immutable
+2026-11-17 01:10:38.002 AEDT [294960] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 01:10:38.002 AEDT [294960] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-17 01:10:38.053 AEDT [294960] ERROR:  Instagram derived approval is immutable
+2026-11-17 01:10:38.053 AEDT [294960] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 01:10:38.053 AEDT [294960] STATEMENT:  UPDATE creative_instagram_copy_approvals SET created_at=created_at+interval '1 microsecond' WHERE id=$1
+2026-11-17 01:10:42.408 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 01:10:45.477 AEDT [295116] ERROR:  Instagram technical receipt is immutable
+2026-11-17 01:10:45.477 AEDT [295116] CONTEXT:  PL/pgSQL function creative_instagram_receipt_guard() line 4 at RAISE
+2026-11-17 01:10:45.477 AEDT [295116] STATEMENT:  UPDATE creative_instagram_technical_receipts SET technical_digest=$1 WHERE id=$2
+2026-11-17 01:10:47.046 AEDT [295207] ERROR:  canceling statement due to statement timeout
+2026-11-17 01:10:47.046 AEDT [295207] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 01:10:47.046 AEDT [295207] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-17 01:11:28.389 AEDT [295363] ERROR:  Instagram derived approval is immutable
+2026-11-17 01:11:28.389 AEDT [295363] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 01:11:28.389 AEDT [295363] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-17 01:11:28.442 AEDT [295363] ERROR:  Instagram derived approval is immutable
+2026-11-17 01:11:28.442 AEDT [295363] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 01:11:28.442 AEDT [295363] STATEMENT:  UPDATE creative_instagram_copy_approvals SET created_at=created_at+interval '1 microsecond' WHERE id=$1
+2026-11-17 01:12:30.691 AEDT [296038] ERROR:  Instagram derived approval is immutable
+2026-11-17 01:12:30.691 AEDT [296038] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 01:12:30.691 AEDT [296038] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-17 01:12:30.762 AEDT [296038] ERROR:  Instagram derived approval is immutable
+2026-11-17 01:12:30.762 AEDT [296038] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 01:12:30.762 AEDT [296038] STATEMENT:  UPDATE creative_instagram_copy_approvals SET created_at=created_at+interval '1 microsecond' WHERE id=$1
+2026-11-17 01:13:28.593 AEDT [296736] ERROR:  Instagram preparation lease exceeds bounded invocation
+2026-11-17 01:13:28.593 AEDT [296736] CONTEXT:  PL/pgSQL function creative_instagram_preparation_guard() line 5 at RAISE
+2026-11-17 01:13:28.593 AEDT [296736] STATEMENT:  UPDATE creative_instagram_copy_preparations SET state='uploading',normalized_checksum_sha256=$1,normalized_bytes=$2,technical_facts=$3::jsonb,updated_at=clock_timestamp() WHERE workspace_id=$4 AND id=$5 AND lease_token=$6 AND fence=$7
+2026-11-17 01:15:12.538 AEDT [60050] LOG:  checkpoint complete: wrote 1953 buffers (11.9%); 0 WAL file(s) added, 0 removed, 5 recycled; write=268.909 s, sync=1.128 s, total=270.130 s; sync files=8321, longest=0.012 s, average=0.001 s; distance=85708 kB, estimate=85708 kB; lsn=0/C1A4D580, redo lsn=0/BDDF7010
+2026-11-17 01:20:42.853 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 01:24:48.096 AEDT [60050] LOG:  checkpoint complete: wrote 1863 buffers (11.4%); 0 WAL file(s) added, 0 removed, 6 recycled; write=244.686 s, sync=0.456 s, total=245.244 s; sync files=3767, longest=0.012 s, average=0.001 s; distance=99148 kB, estimate=99148 kB; lsn=0/C49005F0, redo lsn=0/C3ECA318
+2026-11-17 01:30:42.108 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 01:35:10.831 AEDT [60050] LOG:  checkpoint complete: wrote 2096 buffers (12.8%); 0 WAL file(s) added, 0 removed, 3 recycled; write=268.260 s, sync=0.412 s, total=268.724 s; sync files=3854, longest=0.001 s, average=0.001 s; distance=48348 kB, estimate=94068 kB; lsn=0/C7824CB0, redo lsn=0/C6E01660
+2026-11-17 01:45:42.489 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 01:47:19.043 AEDT [60050] LOG:  checkpoint complete: wrote 986 buffers (6.0%); 0 WAL file(s) added, 0 removed, 2 recycled; write=96.213 s, sync=0.305 s, total=96.554 s; sync files=2539, longest=0.005 s, average=0.001 s; distance=26061 kB, estimate=87268 kB; lsn=0/C9624E70, redo lsn=0/C8774D90
+2026-11-17 01:50:42.034 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 01:52:14.305 AEDT [60050] LOG:  checkpoint complete: wrote 975 buffers (6.0%); 0 WAL file(s) added, 0 removed, 1 recycled; write=92.214 s, sync=0.036 s, total=92.272 s; sync files=84, longest=0.022 s, average=0.001 s; distance=15888 kB, estimate=80130 kB; lsn=0/C96F8F10, redo lsn=0/C96F8E80
+2026-11-17 01:53:24.402 AEDT [306983] ERROR:  Publishing recovery capture or transaction provenance is invalid
+2026-11-17 01:53:24.402 AEDT [306983] CONTEXT:  PL/pgSQL function billing_pilot_validate_publishing_opening_header() line 5 at RAISE
+2026-11-17 01:53:24.402 AEDT [306983] STATEMENT:  INSERT INTO billing_pilot_opening_headers(id,workspace_id,grant_id,policy_version,policy_hash,sequence,predecessor_id,cutover_at,captured_at,issuer_actor_id,source_kind,collector_version,collector_source_hash,inventory_hash,provenance,audit_id) VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::bigint,$7::uuid,$8::timestamptz,clock_timestamp(),$9::uuid,'reconciliation',$10,$11,$12,$13::jsonb,$14::uuid)
+2026-11-17 01:54:03.364 AEDT [307881] ERROR:  new row for relation "publishing_pilot_post_outcomes" violates check constraint "publishing_post_outcome_matrix_ck"
+2026-11-17 01:54:03.364 AEDT [307881] DETAIL:  Failing row contains (6d3547e0-1eb4-4e4a-96ac-9ef92f5a854d, d607b517-c632-4a44-8561-b57eca7bda76, 58fdda0b-4c10-48fd-a4a7-fba18ad2cf62, 6e25e845-e862-4788-9e5e-8b7570c1fc6c, 3, 1, session, null, null, null, \x0000000000000000000000000000000000000000000000000000000000, null, null, null, 1ae9b8e8-140a-49c6-9122-e2c7cbae1c93, d603cb334c8c0215e97b53647510feed59ec8553abf3a764c0749cf636dc4254, 2026-11-17 01:54:03.26206+11, pilot_publishing_post_v1, null, null).
+2026-11-17 01:54:03.364 AEDT [307881] STATEMENT:  INSERT INTO publishing_pilot_post_outcomes(id,workspace_id,operation_id,phase_id,producer_version,job_fence,kind,reason,sealed_session,session_key_id,audit_id,result_hash) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::bigint,$7,$8,$9,$10,$11::uuid,$12)
+2026-11-17 01:54:03.464 AEDT [307881] ERROR:  new row for relation "publishing_pilot_post_outcomes" violates check constraint "publishing_post_outcome_matrix_ck"
+2026-11-17 01:54:03.464 AEDT [307881] DETAIL:  Failing row contains (d2a18f97-2314-4455-aec0-28a12d6c2dee, d607b517-c632-4a44-8561-b57eca7bda76, 58fdda0b-4c10-48fd-a4a7-fba18ad2cf62, 6e25e845-e862-4788-9e5e-8b7570c1fc6c, 3, 1, unknown, deadline_before_dispatch, null, null, null, null, null, null, 708e89b6-424e-464c-8025-3c995c188737, 088bf830a9a305a3f25d9df7c982a1c3e3afec1bceacd6d737a51c02b65a6562, 2026-11-17 01:54:03.365561+11, pilot_publishing_post_v1, null, null).
+2026-11-17 01:54:03.464 AEDT [307881] STATEMENT:  INSERT INTO publishing_pilot_post_outcomes(id,workspace_id,operation_id,phase_id,producer_version,job_fence,kind,reason,sealed_session,session_key_id,audit_id,result_hash) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::bigint,$7,$8,$9,$10,$11::uuid,$12)
+2026-11-17 01:54:07.132 AEDT [307890] ERROR:  canceling statement due to statement timeout
+2026-11-17 01:54:07.132 AEDT [307890] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 01:54:07.132 AEDT [307890] STATEMENT:  SELECT id FROM identity_workspaces WHERE id=$1::uuid FOR UPDATE
+2026-11-17 01:54:25.476 AEDT [307951] ERROR:  pilot usage identity or compare-and-swap version changed
+2026-11-17 01:54:25.476 AEDT [307951] CONTEXT:  PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE
+2026-11-17 01:54:25.476 AEDT [307951] STATEMENT:  update "billing_pilot_usage" set "held" = "billing_pilot_usage"."held" + $1, "version" = "billing_pilot_usage"."version" + 1, "updated_at" = $2, "known_held_lower_bound" = "billing_pilot_usage"."known_held_lower_bound" + $3 where ("billing_pilot_usage"."grant_id" = $4 and "billing_pilot_usage"."meter" = $5)
+2026-11-17 01:55:42.279 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 02:00:15.051 AEDT [60050] LOG:  checkpoint complete: wrote 4370 buffers (26.7%); 0 WAL file(s) added, 0 removed, 14 recycled; write=269.700 s, sync=2.792 s, total=272.772 s; sync files=22098, longest=0.007 s, average=0.001 s; distance=227431 kB, estimate=227431 kB; lsn=0/D84ADFE8, redo lsn=0/D7512DA8
+2026-11-17 02:05:43.176 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 02:10:15.001 AEDT [60050] LOG:  checkpoint complete: wrote 4435 buffers (27.1%); 0 WAL file(s) added, 0 removed, 14 recycled; write=268.602 s, sync=2.932 s, total=271.825 s; sync files=20876, longest=0.007 s, average=0.001 s; distance=227978 kB, estimate=227978 kB; lsn=0/E63A7488, redo lsn=0/E53B55B0
+2026-11-17 02:15:43.533 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 02:17:59.544 AEDT [60050] LOG:  checkpoint complete: wrote 1424 buffers (8.7%); 0 WAL file(s) added, 0 removed, 2 recycled; write=135.360 s, sync=0.590 s, total=136.012 s; sync files=3762, longest=0.007 s, average=0.001 s; distance=43503 kB, estimate=209530 kB; lsn=0/E8DB7828, redo lsn=0/E7E311E8
+2026-11-17 02:20:43.975 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 02:21:57.307 AEDT [327448] ERROR:  canceling statement due to statement timeout
+2026-11-17 02:21:57.307 AEDT [327448] CONTEXT:  while locking tuple (0,23) in relation "billing_pilot_usage"
+2026-11-17 02:21:57.307 AEDT [327448] STATEMENT:  select "meter_kind", "meter_limit", "used", "held" from "billing_pilot_usage" where ("billing_pilot_usage"."grant_id" = $1 and "billing_pilot_usage"."meter" = $2) for update
+2026-11-17 02:22:55.874 AEDT [327448] ERROR:  Instagram derived approval is immutable
+2026-11-17 02:22:55.874 AEDT [327448] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 02:22:55.874 AEDT [327448] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-17 02:24:21.096 AEDT [329382] ERROR:  Unfenced original TikTok phase
+2026-11-17 02:24:21.096 AEDT [329382] CONTEXT:  PL/pgSQL function publishing_post_v2_check_phase(publishing_pilot_post_phases) line 7 at RAISE
+	PL/pgSQL function publishing_post_phase_guard() line 6 at RETURN
+2026-11-17 02:24:21.096 AEDT [329382] STATEMENT:  INSERT INTO publishing_pilot_post_phases(id,workspace_id,protocol,operation_id,ordinal,operation_version,job_fence,kind,request_digest,start_offset,actor_user_id,recovery_evidence_id,fetch_token_hash,fetch_expires_at,created_at) VALUES($1::uuid,$2::uuid,'pilot_publishing_post_v2',$3::uuid,$4,$5::bigint,$6,$7,$8,0,$9::uuid,$10::uuid,$11,$12::timestamptz,coalesce($13::timestamptz,clock_timestamp()))
+2026-11-17 02:24:21.668 AEDT [60050] LOG:  checkpoint complete: wrote 1683 buffers (10.3%); 0 WAL file(s) added, 0 removed, 2 recycled; write=217.702 s, sync=0.000 s, total=217.694 s; sync files=3664, longest=0.011 s, average=0.001 s; distance=26638 kB, estimate=191241 kB; lsn=0/EBBCB920, redo lsn=0/E9834C50
+2026-11-17 02:25:43.564 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 02:28:05.199 AEDT [60050] LOG:  checkpoint complete: wrote 1511 buffers (9.2%); 0 WAL file(s) added, 0 removed, 2 recycled; write=141.536 s, sync=0.036 s, total=141.636 s; sync files=199, longest=0.003 s, average=0.001 s; distance=37254 kB, estimate=175842 kB; lsn=0/EBCC5688, redo lsn=0/EBC96520
+2026-11-17 02:30:43.087 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 02:32:18.665 AEDT [60050] LOG:  checkpoint complete: wrote 999 buffers (6.1%); 0 WAL file(s) added, 0 removed, 1 recycled; write=95.329 s, sync=0.208 s, total=95.579 s; sync files=1322, longest=0.012 s, average=0.001 s; distance=15906 kB, estimate=159849 kB; lsn=0/ECC4BAC0, redo lsn=0/ECC1EF60
+2026-11-17 02:35:43.236 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 02:35:52.890 AEDT [60050] LOG:  checkpoint complete: wrote 93 buffers (0.6%); 0 WAL file(s) added, 0 removed, 0 recycled; write=9.597 s, sync=0.031 s, total=9.655 s; sync files=57, longest=0.012 s, average=0.001 s; distance=578 kB, estimate=143922 kB; lsn=0/ECCAFBC8, redo lsn=0/ECCAFB38
+2026-11-17 02:40:43.366 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 02:42:21.496 AEDT [60050] LOG:  checkpoint complete: wrote 1014 buffers (6.2%); 0 WAL file(s) added, 0 removed, 1 recycled; write=97.782 s, sync=0.328 s, total=98.130 s; sync files=2540, longest=0.002 s, average=0.001 s; distance=16246 kB, estimate=131154 kB; lsn=0/EE9CA128, redo lsn=0/EDC8D450
+2026-11-17 02:45:43.283 AEDT [60050] LOG:  checkpoint starting: time
+2026-11-17 02:47:42.323 AEDT [60050] LOG:  checkpoint complete: wrote 1251 buffers (7.6%); 0 WAL file(s) added, 0 removed, 2 recycled; write=118.616 s, sync=0.388 s, total=119.041 s; sync files=2537, longest=0.002 s, average=0.001 s; distance=30057 kB, estimate=121044 kB; lsn=0/F0683F60, redo lsn=0/EF9E7BF8
+                                                                           

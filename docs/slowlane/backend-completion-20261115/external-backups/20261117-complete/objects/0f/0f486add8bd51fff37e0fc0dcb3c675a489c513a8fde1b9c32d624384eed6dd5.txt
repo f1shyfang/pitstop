@@ -1,0 +1,84 @@
+from pathlib import Path
+import json,hashlib,subprocess,datetime,shutil
+r=Path('/home/micha/dev/fastlane-backend-acceptance-20261115')
+c=Path('/home/micha/.cache/slowlane-review-20261116/oauth-metrics-flow')
+d=r/'docs/slowlane/backend-completion-20261115/verification/oauth-metrics-default-flow'
+d.mkdir(parents=True,exist_ok=True)
+frozen=json.loads((c/'test-source-manifest.json').read_text())
+for f in frozen['files']:
+ assert hashlib.sha256((r/f['path']).read_bytes()).hexdigest()==f['sha256'],f['path']
+journal=r/'apps/web/drizzle/meta/_journal.json'
+entries=json.loads(journal.read_text())['entries']
+assert len(entries)==24
+sql=r/'apps/web/drizzle'/f"{entries[-1]['tag']}.sql"
+sqlhash=hashlib.sha256(sql.read_bytes()).hexdigest()
+assert sqlhash=='9ab183940fbbe4c97f88a69c2c7bd9222fa4b51496a1c25d5f85cec2fa3da728'
+manifest=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/advertising24-allocation.json')
+dependencies=['apps/web/src/lib/auth/actor.ts','apps/web/src/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture.ts','apps/web/src/modules/publishing/infrastructure/pilot-oauth-runtime.ts','apps/web/src/modules/publishing/application/pilot-oauth-connections.ts','apps/web/src/modules/publishing/infrastructure/metrics-owner.ts','apps/web/src/modules/advertising/infrastructure/metrics-owner.ts','apps/web/src/modules/advertising/infrastructure/meta-oauth.ts','apps/web/src/modules/advertising/infrastructure/meta-oauth-store.ts','apps/web/src/modules/advertising/infrastructure/metrics-metadata.ts','apps/web/src/modules/performance/infrastructure/metrics-runtime.ts','apps/web/src/modules/performance/infrastructure/metrics-configuration-store.ts','apps/web/src/modules/performance/infrastructure/worker.ts','apps/web/src/modules/performance/infrastructure/provider-adapter.ts']
+receipt={
+ 'scope':'Fresh durable genuine OAuth to actual default Metrics configuration/sync/jobs/member Analytics read; controlled provider HTTP',
+ 'timestampUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+ 'headAtEvidenceCapture':subprocess.check_output(['git','rev-parse','HEAD'],cwd=r,text=True).strip(),
+ 'productionEditedByThisUnit':False,
+ 'sourceFiles':frozen['files'],
+ 'allTestSourceHashesUnchangedSincePreNativeFreeze':True,
+ 'testedProductionDependencyPins':[{'path':f,'sha256':hashlib.sha256((r/f).read_bytes()).hexdigest()} for f in dependencies],
+ 'database':{
+   'manifest':str(manifest),'manifestSha256':hashlib.sha256(manifest.read_bytes()).hexdigest(),
+   'database':'test_backend_advertising24_20261116','role':'micha','oid':'357520','serverVersion':'170012','port':55493,
+   'fixture':'Complete registered24 migrations freshly replayed inside each random owned namespace; fixtures do not mutate public',
+   'registeredMigrationCount':24,'lastTag':entries[-1]['tag'],'lastSqlSha256':sqlhash,'journalSha256':hashlib.sha256(journal.read_bytes()).hexdigest(),
+   'candidateSqlUsed':False,'cleanup':'Both ResearchFixture afterAll close calls completed; close verifies each random namespace absent'
+ },
+ 'checks':{
+   'native':{'passed':19,'skipped':0,'files':2,'durationSeconds':8.69,'testSeconds':6.29,'log':'native24.log'},
+   'typecheck':{'command':'pnpm --filter web exec tsc --noEmit','exitCode':0,'log':'typecheck.log'},
+   'biome':{'command':'pnpm --filter web exec biome check src/test/metrics-oauth-native-flow.ts src/modules/publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts src/modules/publishing/infrastructure/pilot-oauth-routes.postgres.integration.test.ts','exitCode':0,'log':'biome.log'}
+ },
+ 'journeys':{
+   'meta':[
+    'Actual Meta OAuth service/store performs permission check, identity, discovery and selection; declined ads_read creates neither credential nor connection',
+    'Selected account remains error at revision1 and Metrics setup unavailable',
+    'Mounted metadata POST rejects extra fields and cross-site origin before HTTP; strict body real readonly GET produces proof/revision2 while state remains error',
+    'Mounted default source POST derives configuration1 from exact current owner facts; no client asserted binding facts',
+    'Mounted default sync POST and jobs POST produce succeeded pinned run, two current heads and complete configuration1 coverage',
+    'Default member Analytics read returns AUD123 minor units from controlled spend1.23; account remains error/revision2',
+    'No new Billing reservation or publishing.posts line; posting usage preserved exactly'
+   ],
+   'youtube':[
+    'Initial genuine mounted OAuth returns actual upload+readonly scopes and Metrics unavailable despite requested Analytics scope',
+    'Explicit genuine OAuth refresh returns all three scopes, preserving account UUID and one used connection slot',
+    'Mounted default source POST/sync POST/jobs POST produce succeeded configuration1 run with exact upstream binding',
+    'Three current heads and complete coverage link exact run/configuration; default Analytics returns views5',
+    'No publishing.posts line or new Billing reservation; posting usage preserved exactly'
+   ]
+ },
+ 'controls':[
+   'HTTP hoisted deny-by-default before default adapter imports; only explicit known controlled Google/Meta endpoints allowed',
+   'Only real DB locator and Clerk transport mocked; actual Identity/AppTx/vault/pilot entitlement/worker/upstream owner ports run',
+   'No manually inserted upstream account/credential/connection authority in these two journeys; actual OAuth producers create rows',
+   'All existing assertions and full18 pilot OAuth cases retained; existing Meta journey extended'
+ ],
+ 'limitations':[
+   'Controlled provider HTTP is not live Google/Meta acceptance',
+   'Two extended end-to-end journeys plus17 retained cases; no whole MVP/browser/external-provider acceptance claim',
+   'Root owns public24/catalog/history proofs; namespace tests use that registered chain and do not replace those proofs',
+   'Historical /tmp overlays were lost; none are evidence for this run'
+ ]
+}
+(d/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+shutil.copyfile(d/'receipt.json',c/'final-receipt.json')
+(d/'README.md').write_text('''# Genuine OAuth to default Metrics routes
+
+Fresh native evidence from the persistent PostgreSQL 17 allocation on 2026-11-16: **19/19 cases passed, no skips**, across both complete native files on actual registered 24 migrations. These are new proofs; the lost `/tmp` overlays are not evidence for this run.
+
+The Meta journey retains permission rejection, real OAuth discovery/selection and the mounted metadata POST. It continues through the default source, sync, jobs and Analytics routes, proving exact configuration/run provenance, complete current coverage and AUD 123 minor units. The genuine OAuth account stays in `error` at revision 2; Analytics does not promote Advertising launch readiness.
+
+The YouTube journey retains its initial two-scope denial and explicit OAuth refresh returning the Analytics scope. It runs the same default Metrics flow while preserving the account UUID and one used connection slot. Both journeys assert no posting reservation and exactly unchanged posting usage and existing Billing reservations.
+
+All provider HTTP is controlled through a hoisted deny-by-default dispatcher. Identity, AppTx, vault, pilot entitlement, owner producer ports, configuration store and worker are real. This is bounded native acceptance, not live provider or browser acceptance.
+
+`receipt.json` pins the three test inputs, relevant production inputs, registered 24 SQL and actual allocation. `run-native.sh` records the exact mutex-protected invocation; the logs preserve its result plus TypeScript and scoped Biome checks. Root separately owns canonical migration/catalog/history acceptance.
+''')
+print('receipt SHA256',hashlib.sha256((d/'receipt.json').read_bytes()).hexdigest())
+print('repo evidence',d)

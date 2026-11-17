@@ -1,0 +1,5 @@
+{
+  "path": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-v1",
+  "quoteCheckpointArtifactSha256": "fe788e28deb9fa17decff26198a38d1c9220e3cba55a146dfb47eea56035c94c",
+  "qualification": "Continue implementation here; predecessor quote-preflight packet stays unchanged for archive."
+}

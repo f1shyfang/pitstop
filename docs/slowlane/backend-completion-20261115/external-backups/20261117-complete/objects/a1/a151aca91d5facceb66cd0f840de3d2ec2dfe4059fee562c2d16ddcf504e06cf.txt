@@ -1,0 +1,808 @@
+{
+  "scope": "Static frozen SQL-to-typed builder verification; not a new native model materialization",
+  "verifiedNewColumns": 97,
+  "verifiedAddedExistingColumns": 3,
+  "verifiedNativeCheckExpressions": 40,
+  "columns": [
+    {
+      "table": "advertising_stop_reviews",
+      "column": "id",
+      "property": "id",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "workspace_id",
+      "property": "workspaceId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "campaign_id",
+      "property": "campaignId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "actor_id",
+      "property": "actorId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "campaign_revision",
+      "property": "campaignRevision",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "intent_generation",
+      "property": "intentGeneration",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "connection_id",
+      "property": "connectionId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "connection_revision",
+      "property": "connectionRevision",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "account_id",
+      "property": "accountId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "account_revision",
+      "property": "accountRevision",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "remote_account_id",
+      "property": "remoteAccountId",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "remote_campaign_id",
+      "property": "remoteCampaignId",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "review_hash",
+      "property": "reviewHash",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "configured_status",
+      "property": "configuredStatus",
+      "sqlType": "varchar(24)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "dispatch_snapshot_hash",
+      "property": "dispatchSnapshotHash",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "originals_quiescent_at_review",
+      "property": "originalsQuiescentAtReview",
+      "sqlType": "boolean",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "read_boundary_at",
+      "property": "readBoundaryAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "observed_at",
+      "property": "observedAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "expires_at",
+      "property": "expiresAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "consumed_stop_id",
+      "property": "consumedStopId",
+      "sqlType": "uuid",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "consumed_at",
+      "property": "consumedAt",
+      "sqlType": "timestamptz",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "audit_id",
+      "property": "auditId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_reviews",
+      "column": "created_at",
+      "property": "createdAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "id",
+      "property": "id",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "workspace_id",
+      "property": "workspaceId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "campaign_id",
+      "property": "campaignId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "actor_id",
+      "property": "actorId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "review_id",
+      "property": "reviewId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "supersedes_id",
+      "property": "supersedesId",
+      "sqlType": "uuid",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "expected_revision",
+      "property": "expectedRevision",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "expected_intent_generation",
+      "property": "expectedIntentGeneration",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "revision",
+      "property": "revision",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "intent_generation",
+      "property": "intentGeneration",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "connection_id",
+      "property": "connectionId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "connection_revision",
+      "property": "connectionRevision",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "account_id",
+      "property": "accountId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "account_revision",
+      "property": "accountRevision",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "remote_account_id",
+      "property": "remoteAccountId",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "remote_campaign_id",
+      "property": "remoteCampaignId",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "state",
+      "property": "state",
+      "sqlType": "varchar(40)",
+      "notNull": true,
+      "default": "'requested'"
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "fence",
+      "property": "fence",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": "0"
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "lease_owner",
+      "property": "leaseOwner",
+      "sqlType": "varchar(128)",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "lease_expires_at",
+      "property": "leaseExpiresAt",
+      "sqlType": "timestamptz",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "audit_id",
+      "property": "auditId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "created_at",
+      "property": "createdAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "advertising_stop_intents",
+      "column": "updated_at",
+      "property": "updatedAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "advertising_stop_requests",
+      "column": "id",
+      "property": "id",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "advertising_stop_requests",
+      "column": "workspace_id",
+      "property": "workspaceId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_requests",
+      "column": "campaign_id",
+      "property": "campaignId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_requests",
+      "column": "actor_id",
+      "property": "actorId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_requests",
+      "column": "request_key",
+      "property": "requestKey",
+      "sqlType": "varchar(128)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_requests",
+      "column": "request_hash",
+      "property": "requestHash",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_requests",
+      "column": "stop_id",
+      "property": "stopId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_requests",
+      "column": "audit_id",
+      "property": "auditId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_requests",
+      "column": "created_at",
+      "property": "createdAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "id",
+      "property": "id",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "workspace_id",
+      "property": "workspaceId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "campaign_id",
+      "property": "campaignId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "source_kind",
+      "property": "sourceKind",
+      "sqlType": "varchar(16)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "operation_id",
+      "property": "operationId",
+      "sqlType": "uuid",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "step_ordinal",
+      "property": "stepOrdinal",
+      "sqlType": "integer",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "stop_id",
+      "property": "stopId",
+      "sqlType": "uuid",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "intent_generation",
+      "property": "intentGeneration",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "fence",
+      "property": "fence",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "request_hash",
+      "property": "requestHash",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "worker_id",
+      "property": "workerId",
+      "sqlType": "varchar(128)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "token_hash",
+      "property": "tokenHash",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_reservations",
+      "column": "created_at",
+      "property": "createdAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "id",
+      "property": "id",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "workspace_id",
+      "property": "workspaceId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "campaign_id",
+      "property": "campaignId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "reservation_id",
+      "property": "reservationId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "outcome",
+      "property": "outcome",
+      "sqlType": "varchar(32)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "result_hash",
+      "property": "resultHash",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "provider_id",
+      "property": "providerId",
+      "sqlType": "varchar(255)",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "parent_provider_id",
+      "property": "parentProviderId",
+      "sqlType": "varchar(255)",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "provider_status",
+      "property": "providerStatus",
+      "sqlType": "varchar(40)",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "safe_error",
+      "property": "safeError",
+      "sqlType": "varchar(300)",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "audit_id",
+      "property": "auditId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_dispatch_terminal_receipts",
+      "column": "recorded_at",
+      "property": "recordedAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "id",
+      "property": "id",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": "gen_random_uuid()"
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "workspace_id",
+      "property": "workspaceId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "campaign_id",
+      "property": "campaignId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "stop_id",
+      "property": "stopId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "remote_account_id",
+      "property": "remoteAccountId",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "remote_campaign_id",
+      "property": "remoteCampaignId",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "configured_status",
+      "property": "configuredStatus",
+      "sqlType": "varchar(24)",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "provider_observed_at",
+      "property": "providerObservedAt",
+      "sqlType": "timestamptz",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "fence",
+      "property": "fence",
+      "sqlType": "bigint",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "read_started_at",
+      "property": "readStartedAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "authoritative",
+      "property": "authoritative",
+      "sqlType": "boolean",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "dispatch_snapshot_hash",
+      "property": "dispatchSnapshotHash",
+      "sqlType": "varchar(64)",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "audit_id",
+      "property": "auditId",
+      "sqlType": "uuid",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "original_dispatches_quiescent",
+      "property": "originalDispatchesQuiescent",
+      "sqlType": "boolean",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "quiescence_checked_at",
+      "property": "quiescenceCheckedAt",
+      "sqlType": "timestamptz",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "observed_at",
+      "property": "observedAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": null
+    },
+    {
+      "table": "advertising_stop_observations",
+      "column": "recorded_at",
+      "property": "recordedAt",
+      "sqlType": "timestamptz",
+      "notNull": true,
+      "default": "clock_timestamp()"
+    },
+    {
+      "table": "advertising_campaigns",
+      "column": "stop_state",
+      "property": "stopState",
+      "sqlType": "varchar(40)",
+      "notNull": true,
+      "default": "'none'"
+    },
+    {
+      "table": "advertising_campaigns",
+      "column": "current_stop_id",
+      "property": "currentStopId",
+      "sqlType": "uuid",
+      "notNull": false,
+      "default": null
+    },
+    {
+      "table": "advertising_operation_steps",
+      "column": "dispatch_reservation_id",
+      "property": "dispatchReservationId",
+      "sqlType": "uuid",
+      "notNull": false,
+      "default": null
+    }
+  ]
+}

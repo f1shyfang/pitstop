@@ -1,0 +1,6 @@
+{
+  "scope": "TypeScript in-memory replacement of only actual Advertising schema with full candidate31 draft; no source writes or native acceptance",
+  "totalDiagnostics": 0,
+  "advertisingSchemaDiagnostics": 0,
+  "diagnostics": []
+}

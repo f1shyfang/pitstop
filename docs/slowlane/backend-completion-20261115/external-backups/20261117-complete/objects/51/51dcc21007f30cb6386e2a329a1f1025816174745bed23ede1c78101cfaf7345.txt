@@ -1,0 +1,54 @@
+apps/web/src/modules/publishing/application/tiktok-publication-outcome.ts:79:12 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    77 │       if (
+    78 │         (v.reason === "public_cardinality_unavailable" &&
+  > 79 │           (!v.providerReceipt ||
+       │            ^^^^^^^^^^^^^^^^^^^^^
+  > 80 │             v.providerReceipt.status !== "PUBLISH_COMPLETE" ||
+       │             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    81 │             v.providerReceipt.publicIds.length < 1)) ||
+    82 │         (v.reason !== "public_cardinality_unavailable" &&
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     77  77 │         if (
+     78  78 │           (v.reason === "public_cardinality_unavailable" &&
+     79     │ - ··········(!v.providerReceipt·||
+     80     │ - ············v.providerReceipt.status·!==·"PUBLISH_COMPLETE"·||
+         79 │ + ··········(v.providerReceipt?.status·!==·"PUBLISH_COMPLETE"·||
+     81  80 │               v.providerReceipt.publicIds.length < 1)) ||
+     82  81 │           (v.reason !== "public_cardinality_unavailable" &&
+  
+
+apps/web/src/modules/publishing/infrastructure/tiktok-publication-outcome.ts:88:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    86 │   );
+    87 │   if (
+  > 88 │     !current ||
+       │     ^^^^^^^^^^^
+  > 89 │     current.protocol !== "pilot_publishing_post_v2" ||
+       │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    90 │     current.version !== operation.version ||
+    91 │     (phase && current.current_phase_id !== phase.id) ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+     86  86 │     );
+     87  87 │     if (
+     88     │ - ····!current·||
+     89     │ - ····current.protocol·!==·"pilot_publishing_post_v2"·||
+         88 │ + ····current?.protocol·!==·"pilot_publishing_post_v2"·||
+     90  89 │       current.version !== operation.version ||
+     91  90 │       (phase && current.current_phase_id !== phase.id) ||
+  
+
+Checked 9 files in 20ms. No fixes applied.
+Found 2 warnings.

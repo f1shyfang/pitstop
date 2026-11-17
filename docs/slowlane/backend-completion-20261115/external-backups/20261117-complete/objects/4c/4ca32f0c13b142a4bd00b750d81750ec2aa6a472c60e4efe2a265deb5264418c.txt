@@ -1,0 +1,24 @@
+{
+  "scope": "AUTHOR FILTERED diagnostic original legacy callback on fresh actual25 plus candidateSQL; NOT fullsuite acceptance",
+  "safeRouteCauseDiagnostics": true,
+  "diagnosticPattern": "reviews without holds then publishes|serializes the actual fiftieth",
+  "mode": "v1",
+  "expectedOriginalCallbacks": 17,
+  "exitCode": 0,
+  "seconds": 26.96,
+  "pinnedInputs": 1230,
+  "changed": [],
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/sql-tests/legacy-full-candidate.config.mjs"
+  ],
+  "qualification": "Existing native legacy fixtures include controlled legacyCreative/Identity enrollment prerequisites; no realClerk/provider integration claim. All callback bodies unchanged; any diagnosticPattern is explicit and not fullsuite acceptance; native skips reported by Vitest honestly. Fresh owned namespace lifecycle per case prevents prior-case queue contamination."
+}

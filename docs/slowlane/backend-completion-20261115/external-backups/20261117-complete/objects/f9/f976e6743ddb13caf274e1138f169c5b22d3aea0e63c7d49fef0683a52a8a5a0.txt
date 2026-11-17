@@ -1,0 +1,109 @@
+CREATE TABLE creative_instagram_copy_preparations (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,actor_id uuid NOT NULL,request_key uuid NOT NULL,
+ source_media_id uuid NOT NULL,source_media_version integer NOT NULL CHECK(source_media_version>0),
+ source_object_version text NOT NULL,source_checksum_sha256 text NOT NULL CHECK(source_checksum_sha256~'^[0-9a-f]{64}$'),
+ source_bytes bigint NOT NULL CHECK(source_bytes BETWEEN 1 AND 52428800),output_media_id uuid NOT NULL,
+ state text NOT NULL CHECK(state IN('encoding','uploading','ready','unknown','failed','capacity_denied')),
+ lease_token uuid NOT NULL,fence bigint NOT NULL CHECK(fence>0),lease_until timestamptz NOT NULL,
+ normalized_checksum_sha256 text,normalized_bytes bigint,technical_facts jsonb,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ creation_transaction_id bigint NOT NULL DEFAULT txid_current(),
+ UNIQUE(workspace_id,id),UNIQUE(workspace_id,actor_id,request_key),UNIQUE(workspace_id,output_media_id),
+ FOREIGN KEY(workspace_id) REFERENCES identity_workspaces(id),
+ FOREIGN KEY(actor_id) REFERENCES users(id),
+ FOREIGN KEY(workspace_id,source_media_id) REFERENCES creative_media(workspace_id,id),
+ CHECK(source_media_id<>output_media_id),
+ CHECK(((state IN('encoding','failed') AND normalized_checksum_sha256 IS NULL AND normalized_bytes IS NULL AND technical_facts IS NULL)
+ OR(state IN('uploading','ready','unknown','capacity_denied') AND normalized_checksum_sha256~'^[0-9a-f]{64}$' AND normalized_bytes BETWEEN 1 AND 52428800 AND jsonb_typeof(technical_facts)='object')) IS TRUE)
+);
+CREATE TABLE creative_instagram_technical_receipts (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),workspace_id uuid NOT NULL,preparation_id uuid NOT NULL UNIQUE,
+ media_id uuid NOT NULL,media_version integer NOT NULL CHECK(media_version>0),
+ object_version_digest text NOT NULL CHECK(object_version_digest~'^[0-9a-f]{64}$'),
+ checksum_sha256 text NOT NULL CHECK(checksum_sha256~'^[0-9a-f]{64}$'),byte_size bigint NOT NULL CHECK(byte_size BETWEEN 1 AND 52428800),
+ source_media_id uuid NOT NULL,source_media_version integer NOT NULL CHECK(source_media_version>0),
+ source_checksum_sha256 text NOT NULL CHECK(source_checksum_sha256~'^[0-9a-f]{64}$'),
+ encoder_policy text NOT NULL CHECK(encoder_policy='creative-instagram-h264-copy-v1'),technical_facts jsonb NOT NULL,
+ technical_digest text NOT NULL CHECK(technical_digest~'^[0-9a-f]{64}$'),audit_event_id uuid NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),creation_transaction_id bigint NOT NULL DEFAULT txid_current(),
+ UNIQUE(workspace_id,id),UNIQUE(workspace_id,media_id,media_version),
+ FOREIGN KEY(workspace_id,preparation_id) REFERENCES creative_instagram_copy_preparations(workspace_id,id),
+ FOREIGN KEY(workspace_id,media_id) REFERENCES creative_media(workspace_id,id),
+ FOREIGN KEY(workspace_id,source_media_id) REFERENCES creative_media(workspace_id,id),
+ FOREIGN KEY(audit_event_id) REFERENCES identity_audit_events(id),
+ CHECK(media_id<>source_media_id)
+);
+CREATE FUNCTION creative_instagram_facts_valid(f jsonb,source_hash text,output_hash text,output_bytes bigint) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+ SELECT (jsonb_typeof(f)='object' AND (SELECT count(*) FROM jsonb_object_keys(f))=25
+ AND f->>'protocol'='creative_instagram_technical_v1' AND f->>'policy'='creative-instagram-h264-copy-v1'
+ AND f->>'sourceSha256'=source_hash AND f->>'outputSha256'=output_hash AND f->'byteSize'=to_jsonb(output_bytes)
+ AND f->'width'='720'::jsonb AND f->'height'='1280'::jsonb AND CASE WHEN f->>'durationMs'~'^[0-9]{4,6}$' THEN (f->>'durationMs')::numeric BETWEEN 3000 AND 180100 ELSE false END
+ AND f->'frameRateNumerator'='30'::jsonb AND f->'frameRateDenominator'='1'::jsonb
+ AND f->>'videoCodec'='h264' AND f->>'pixelFormat'='yuv420p' AND f->'progressive'='true'::jsonb AND f->'closedGop'='true'::jsonb
+ AND f->>'bitrateMode'='trusted_encoder_crf_vbr' AND f->'videoMaxBitrate'='8000000'::jsonb
+ AND f->>'audioCodec'='aac' AND f->'audioSampleRate'='48000'::jsonb AND f->'audioChannels'='2'::jsonb AND f->'audioTargetBitrate'='128000'::jsonb
+ AND f->'frontMoov'='true'::jsonb AND f->'noEditLists'='true'::jsonb
+ AND f->>'encoderBinarySha256'~'^[0-9a-f]{64}$' AND length(f->>'encoderVersion') BETWEEN 1 AND 300
+ AND f->>'commandDigest'~'^[0-9a-f]{64}$') IS TRUE
+$$;
+CREATE FUNCTION creative_instagram_preparation_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE m creative_media%ROWTYPE;
+BEGIN
+ IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Instagram preparation is retained' USING ERRCODE='23514'; END IF;
+ IF NEW.lease_until>clock_timestamp()+interval '50 seconds' OR NEW.updated_at>clock_timestamp() THEN RAISE EXCEPTION 'Instagram preparation lease exceeds bounded invocation' USING ERRCODE='23514'; END IF;
+ IF TG_OP='UPDATE' THEN
+  IF (NEW.lease_token,NEW.fence,NEW.lease_until) IS DISTINCT FROM (OLD.lease_token,OLD.fence,OLD.lease_until) AND (OLD.lease_until>clock_timestamp() OR NEW.fence<>OLD.fence+1 OR NEW.lease_token=OLD.lease_token OR NEW.state<>OLD.state) THEN RAISE EXCEPTION 'Instagram preparation reclaim lacks expired original lease' USING ERRCODE='23514'; END IF;
+  IF (NEW.id,NEW.workspace_id,NEW.actor_id,NEW.request_key,NEW.source_media_id,NEW.source_media_version,NEW.source_object_version,NEW.source_checksum_sha256,NEW.source_bytes,NEW.output_media_id,NEW.created_at,NEW.creation_transaction_id)
+   IS DISTINCT FROM(OLD.id,OLD.workspace_id,OLD.actor_id,OLD.request_key,OLD.source_media_id,OLD.source_media_version,OLD.source_object_version,OLD.source_checksum_sha256,OLD.source_bytes,OLD.output_media_id,OLD.created_at,OLD.creation_transaction_id)
+   OR OLD.state IN('ready','failed','capacity_denied') OR NEW.fence<OLD.fence OR NEW.fence>OLD.fence+1 OR NEW.lease_until<=clock_timestamp()
+   OR (OLD.technical_facts IS NOT NULL AND (NEW.technical_facts,NEW.normalized_checksum_sha256,NEW.normalized_bytes) IS DISTINCT FROM(OLD.technical_facts,OLD.normalized_checksum_sha256,OLD.normalized_bytes))
+   THEN RAISE EXCEPTION 'Instagram preparation binding is immutable' USING ERRCODE='23514'; END IF;
+  IF NOT ((OLD.state='encoding' AND NEW.state IN('encoding','uploading','failed')) OR (OLD.state='uploading' AND NEW.state IN('ready','unknown','capacity_denied')) OR (OLD.state='unknown' AND NEW.state='ready') OR (OLD.state IN('uploading','unknown') AND NEW.state=OLD.state AND OLD.lease_until<=clock_timestamp() AND NEW.fence=OLD.fence+1))
+   THEN RAISE EXCEPTION 'Invalid Instagram preparation transition' USING ERRCODE='23514'; END IF;
+ ELSE
+  NEW.creation_transaction_id:=txid_current();
+  IF NEW.state<>'encoding' OR NEW.fence<>1 OR NEW.lease_until<=clock_timestamp() OR NEW.created_at>clock_timestamp() THEN RAISE EXCEPTION 'Invalid Instagram preparation birth' USING ERRCODE='23514'; END IF;
+ END IF;
+ IF NEW.state='capacity_denied' THEN
+  IF TG_OP<>'UPDATE' OR OLD.state<>'uploading' OR NEW.fence<>OLD.fence OR NEW.lease_token<>OLD.lease_token
+   OR EXISTS(SELECT 1 FROM creative_media WHERE workspace_id=NEW.workspace_id AND id=NEW.output_media_id)
+   OR EXISTS(SELECT 1 FROM billing_pilot_reservations WHERE workspace_id=NEW.workspace_id AND producer='creative' AND job_or_resource_id=NEW.output_media_id::text)
+   OR NOT EXISTS(SELECT 1 FROM billing_pilot_grants g JOIN billing_pilot_policies policy ON policy.policy_version=g.policy_version AND policy.policy_hash=g.policy_hash JOIN billing_pilot_usage u ON u.grant_id=g.id AND u.workspace_id=g.workspace_id WHERE g.workspace_id=NEW.workspace_id AND g.policy_version='mvp-free-pilot-v1' AND g.state='active' AND g.revoked_at IS NULL AND u.meter='storage.bytes' AND u.totals_state='verified' AND u.meter_limit::text=policy.policy_document->'meters'->'storage.bytes'->>'limit' AND u.used+u.held+NEW.normalized_bytes>u.meter_limit)
+   THEN RAISE EXCEPTION 'Instagram capacity denial requires original definite nonadmission proof' USING ERRCODE='23514'; END IF;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=NEW.workspace_id AND user_id=NEW.actor_id) THEN RAISE EXCEPTION 'Instagram preparation current member missing' USING ERRCODE='23514'; END IF;
+ SELECT * INTO m FROM creative_media WHERE workspace_id=NEW.workspace_id AND id=NEW.source_media_id;
+ IF m.id IS NULL OR m.version<>NEW.source_media_version OR m.storage_version IS DISTINCT FROM NEW.source_object_version OR m.checksum_sha256 IS DISTINCT FROM NEW.source_checksum_sha256 OR m.byte_size IS DISTINCT FROM NEW.source_bytes OR m.status<>'ready' OR m.upload_state<>'complete' OR m.quota_state<>'committed' OR m.mime IS NULL OR m.mime NOT IN('video/mp4','video/quicktime') OR m.context NOT IN('library','composer','custom') OR m.source_job_id IS NOT NULL THEN RAISE EXCEPTION 'Instagram preparation source changed' USING ERRCODE='23514'; END IF;
+ IF NEW.technical_facts IS NOT NULL AND NOT creative_instagram_facts_valid(NEW.technical_facts,NEW.source_checksum_sha256,NEW.normalized_checksum_sha256,NEW.normalized_bytes) THEN RAISE EXCEPTION 'Instagram technical facts are invalid' USING ERRCODE='23514'; END IF;
+ IF NEW.state='ready' AND NOT EXISTS(SELECT 1 FROM creative_instagram_technical_receipts WHERE workspace_id=NEW.workspace_id AND preparation_id=NEW.id) THEN RAISE EXCEPTION 'Instagram ready preparation requires receipt' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER creative_instagram_preparation_guard BEFORE INSERT OR UPDATE OR DELETE ON creative_instagram_copy_preparations FOR EACH ROW EXECUTE FUNCTION creative_instagram_preparation_guard();
+CREATE FUNCTION creative_instagram_receipt_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE p creative_instagram_copy_preparations%ROWTYPE; m creative_media%ROWTYPE;
+BEGIN
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Instagram technical receipt is immutable' USING ERRCODE='23514'; END IF;
+ SELECT * INTO p FROM creative_instagram_copy_preparations WHERE workspace_id=NEW.workspace_id AND id=NEW.preparation_id;
+ SELECT * INTO m FROM creative_media WHERE workspace_id=NEW.workspace_id AND id=NEW.media_id;
+ IF p.id IS NULL OR p.state NOT IN('uploading','unknown') OR p.lease_until<=clock_timestamp() OR m.id IS NULL
+ OR (NEW.media_id,NEW.source_media_id,NEW.source_media_version,NEW.source_checksum_sha256,NEW.checksum_sha256,NEW.byte_size,NEW.technical_facts)
+ IS DISTINCT FROM(p.output_media_id,p.source_media_id,p.source_media_version,p.source_checksum_sha256,p.normalized_checksum_sha256,p.normalized_bytes,p.technical_facts)
+ OR m.created_by<>p.actor_id OR m.version<>NEW.media_version OR m.status<>'ready' OR m.upload_state<>'complete' OR m.quota_state<>'committed' OR m.mime<>'video/mp4'
+ OR m.byte_size IS DISTINCT FROM NEW.byte_size OR m.checksum_sha256 IS DISTINCT FROM NEW.checksum_sha256
+ OR NEW.object_version_digest IS DISTINCT FROM encode(digest(m.storage_version,'sha256'),'hex')
+ OR NOT creative_instagram_facts_valid(NEW.technical_facts,NEW.source_checksum_sha256,NEW.checksum_sha256,NEW.byte_size)
+ OR NEW.technical_digest IS DISTINCT FROM encode(digest(NEW.technical_facts::text,'sha256'),'hex')
+ OR NOT EXISTS(SELECT 1 FROM identity_audit_events a WHERE a.id=NEW.audit_event_id AND a.workspace_id=NEW.workspace_id AND a.actor_user_id=p.actor_id AND a.actor_kind='user' AND a.action='creative.media.instagram_copy.ready' AND a.target_type='media' AND a.target_id=NEW.media_id::text)
+ THEN RAISE EXCEPTION 'Instagram receipt lacks exact producer completion' USING ERRCODE='23514'; END IF;
+ NEW.creation_transaction_id:=txid_current();
+ IF NEW.created_at>clock_timestamp() THEN RAISE EXCEPTION 'Instagram receipt future capture' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER creative_instagram_receipt_guard BEFORE INSERT OR UPDATE OR DELETE ON creative_instagram_technical_receipts FOR EACH ROW EXECUTE FUNCTION creative_instagram_receipt_guard();
+CREATE TRIGGER creative_instagram_receipt_truncate_guard BEFORE TRUNCATE ON creative_instagram_technical_receipts FOR EACH STATEMENT EXECUTE FUNCTION creative_instagram_receipt_guard();
+CREATE TRIGGER creative_instagram_preparation_truncate_guard BEFORE TRUNCATE ON creative_instagram_copy_preparations FOR EACH STATEMENT EXECUTE FUNCTION creative_instagram_receipt_guard();
+
+CREATE INDEX creative_instagram_preparation_source_idx ON creative_instagram_copy_preparations(workspace_id,source_media_id);
+CREATE INDEX creative_instagram_preparation_actor_idx ON creative_instagram_copy_preparations(actor_id);
+CREATE INDEX creative_instagram_receipt_source_idx ON creative_instagram_technical_receipts(workspace_id,source_media_id);
+CREATE INDEX creative_instagram_receipt_audit_idx ON creative_instagram_technical_receipts(audit_event_id);

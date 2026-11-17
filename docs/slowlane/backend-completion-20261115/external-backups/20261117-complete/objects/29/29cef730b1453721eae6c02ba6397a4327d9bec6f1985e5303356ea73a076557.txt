@@ -1,0 +1,19 @@
+import {expect,it,vi} from 'vitest';
+import {createInstagramEvidenceReader} from '../../proposals/instagram-phase1-fixed/instagram-public-evidence';
+it('one original150ms physical budget survives a1000ms backward wall-clock step between requests',async()=>{
+ const mediaId='17900000000000001',ownerId='17840000000000001',hashtagId='17870000000000001';
+ const realNow=Date.now.bind(Date);let rollback=0,calls=0;
+ const clock=vi.spyOn(Date,'now').mockImplementation(()=>realNow()-rollback);
+ const originalDeadline=Date.now()+150,started=performance.now();
+ const reader=createInstagramEvidenceReader(async(input)=>{
+  calls++;const url=new URL(String(input));expect(url.origin).toBe('https://graph.facebook.com');
+  if(!url.pathname.endsWith('/top_media')){rollback=1000;return Response.json({id:mediaId,owner:{id:ownerId},media_type:'VIDEO',media_product_type:'REELS',is_ai_generated:true});}
+  await new Promise(r=>setTimeout(r,220));return Response.json({data:[{id:mediaId}]});
+ });
+ try{
+  const result=await reader.readPublic({version:'v27.0',token:'controlled-clock-user-token',originalMediaId:mediaId,expectedOwnerId:ownerId,approvedHashtagId:hashtagId,requiredDisclosures:['synthetic_media'],budget:{deadlineAtMs:originalDeadline}});
+  const elapsed=performance.now()-started;
+  console.info('INDEPENDENT_PHYSICAL_CLOCK',JSON.stringify({originalBudgetMs:150,wallRollbackMs:1000,realElapsedMs:elapsed,calls,result}));
+  expect(result).toMatchObject({kind:'unknown',public:false});expect(elapsed).toBeLessThan(210);
+ }finally{clock.mockRestore();}
+});

@@ -1,0 +1,19 @@
+{
+  "scope": "External successor helper native tests: unchanged original native case plus synthetic six-function/C-expression surfaces, not app authority or full232catalog acceptance",
+  "exitCode": 0,
+  "seconds": 0.95,
+  "pinnedInputs": 1221,
+  "changed": [],
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "env",
+    "node",
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-parity-routines-v1/vitest.native.config.mjs"
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "head": "a7393d6551afea0a81ac4e2d0fc6310c7c865d40",
+  "status": [
+    {
+      "status": " M",
+      "path": "apps/web/drizzle/meta/_journal.json"
+    },
+    {
+      "status": " M",
+      "path": "apps/web/next-env.d.ts"
+    },
+    {
+      "status": " M",
+      "path": "apps/web/src/lib/db/schema-parity-routine-prerequisites.ts"
+    },
+    {
+      "status": " M",
+      "path": "apps/web/src/modules/creative/infrastructure/schema.ts"
+    },
+    {
+      "status": " M",
+      "path": "apps/web/src/modules/publishing/infrastructure/schema.ts"
+    },
+    {
+      "status": "??",
+      "path": "apps/web/drizzle/0033_instagram_publication_v3.sql"
+    },
+    {
+      "status": "??",
+      "path": "apps/web/drizzle/meta/0025_snapshot.json"
+    },
+    {
+      "status": "??",
+      "path": "apps/web/src/lib/db/routine-prerequisites.fixture.json"
+    },
+    {
+      "status": "??",
+      "path": "apps/web/src/lib/db/schema-parity-routine-prerequisites-instagram.postgres.integration.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "apps/web/src/lib/db/schema-parity-routine-prerequisites-instagram.test.ts"
+    },
+    {
+      "status": "??",
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-schema.ts"
+    },
+    {
+      "status": "??",
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-schema.ts"
+    }
+  ],
+  "deletedPaths": []
+}

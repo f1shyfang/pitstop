@@ -1,0 +1,82 @@
+from pathlib import Path
+p=Path('/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/publishing/infrastructure/tiktok-publication.postgres.integration.test.ts');s=p.read_text();s=s.replace('import { randomBytes, randomUUID } from "node:crypto";','import { createHash, randomBytes, randomUUID } from "node:crypto";')
+old='''const databaseUrl = process.env.PILOT_CONNECTION_TEST_DATABASE_URL,
+  draft = process.env.PILOT_PUBLISHING_V2_DRAFT_SQL,
+  native = databaseUrl && draft ? describe : describe.skip,
+  origin = "https://controlled-owned.example";'''
+new='''const databaseUrl = process.env.PILOT_CONNECTION_TEST_DATABASE_URL,
+  draft = process.env.PILOT_PUBLISHING_V2_DRAFT_SQL,
+  journal = JSON.parse(
+    readFileSync(new URL("../../../../drizzle/meta/_journal.json", import.meta.url), "utf8"),
+  ) as { entries: Array<{ tag: string }> },
+  protocolEntries = journal.entries.filter((entry) => entry.tag.startsWith("0032_")),
+  native = databaseUrl && (protocolEntries.length > 0 || draft) ? describe : describe.skip,
+  reviewedDraftHash = "7db8a8c07a9b632f6263e03addfe12eeccdc40e372f1bff15ed5fdf088d0e6a6",
+  origin = "https://controlled-owned.example";
+// Only leading migration comments may differ when the reviewed draft is registered.
+function migrationBody(source: string) {
+  return source.replace(/^(?:\\s|--[^\\n]*(?:\\n|$))*/u, "");
+}'''
+assert old in s;s=s.replace(old,new)
+s=s.replace('"TikTok direct PULL original pilot route (controlled prerequisites; candidate32)",','`TikTok direct PULL original pilot route (controlled prerequisites; ${protocolEntries.length > 0 ? "registered protocol" : "explicit candidate32"})`,')
+old='''      if (!databaseUrl || !draft)
+        throw new Error("explicit_owned_draft_required");
+      h = await openResearchFixture(databaseUrl, 22);
+      for (const statement of readFileSync(draft, "utf8")
+        .split("--> statement-breakpoint")
+        .map((value) => value.trim())
+        .filter(Boolean))
+        await h.client.unsafe(statement);'''
+new='''      if (!databaseUrl) throw new Error("explicit_owned_database_required");
+      expect(protocolEntries.length).toBeLessThanOrEqual(1);
+      const reviewed = readFileSync(
+        new URL("./staging/0032_provider_aware_publication_v2.sql", import.meta.url),
+        "utf8",
+      );
+      expect(createHash("sha256").update(reviewed).digest("hex")).toBe(reviewedDraftHash);
+      const registered = protocolEntries[0];
+      if (registered) {
+        expect(registered.tag).toMatch(/^0032_[a-z0-9_]+$/u);
+        const canonical = readFileSync(
+          new URL(`../../../../drizzle/${registered.tag}.sql`, import.meta.url),
+          "utf8",
+        );
+        expect(migrationBody(canonical)).toBe(migrationBody(reviewed));
+        // The fixture replays the actual complete journal; never reapply the draft.
+        h = await openResearchFixture(databaseUrl);
+      } else {
+        if (!draft) throw new Error("explicit_owned_draft_required");
+        const candidate = readFileSync(draft, "utf8");
+        expect(createHash("sha256").update(candidate).digest("hex")).toBe(reviewedDraftHash);
+        h = await openResearchFixture(databaseUrl, 22);
+        await h.client.begin(async (tx) => {
+          for (const statement of candidate
+            .split("--> statement-breakpoint")
+            .map((value) => value.trim())
+            .filter(Boolean))
+            await tx.unsafe(statement);
+        });
+      }
+      const [creatorTable] = await h.client`
+        SELECT to_regclass(${`${h.namespace}.publishing_tiktok_creator_reviews`}) IS NOT NULL AS present`;
+      expect(creatorTable?.present).toBe(true);
+      const protocolColumns = await h.client`
+        SELECT table_name,column_name FROM information_schema.columns
+        WHERE table_schema=${h.namespace}
+          AND (table_name,column_name) IN (
+            ('publishing_pilot_post_operations','provider'),
+            ('publishing_pilot_post_operations','provider_operation_id'),
+            ('publishing_pilot_post_operations','creator_receipt_id'),
+            ('publishing_pilot_post_phases','protocol'),
+            ('publishing_pilot_post_phases','fetch_token_hash'),
+            ('publishing_pilot_post_phases','fetch_expires_at'),
+            ('publishing_pilot_post_outcomes','protocol'),
+            ('publishing_pilot_post_outcomes','provider_receipt'))`;
+      expect(protocolColumns).toHaveLength(8);
+      console.info("TIKTOK_NATIVE_BOOTSTRAP", JSON.stringify({
+        mode: registered ? "registered full journal" : "explicit prefix22 plus candidate32",
+        selectedPrefixLength: registered ? journal.entries.length : 22,
+        reviewedDraftHash,
+        manualDraftApplied: !registered,
+      }));'''
+assert old in s;s=s.replace(old,new);p.write_text(s)

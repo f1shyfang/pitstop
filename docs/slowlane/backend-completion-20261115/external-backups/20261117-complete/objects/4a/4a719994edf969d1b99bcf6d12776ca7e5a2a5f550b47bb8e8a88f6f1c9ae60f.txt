@@ -1,0 +1,82 @@
+diff --git a/apps/web/src/components/fastlane/signout-recovery.integration.test.tsx b/apps/web/src/components/fastlane/signout-recovery.integration.test.tsx
+index 98d558f9..19c2a6a1 100644
+--- a/apps/web/src/components/fastlane/signout-recovery.integration.test.tsx
++++ b/apps/web/src/components/fastlane/signout-recovery.integration.test.tsx
+@@ -103,13 +103,16 @@ function deferred<T>() {
+   return { promise, resolve, reject };
+ }
+ 
++// Identity bootstrap count is separate from the read-only sidebar Pilot request.
+ let fetchCount: number;
++let pilotReadCount: number;
+ let lateBootstrap: ReturnType<typeof deferred<Response>>;
+ 
+ beforeEach(() => {
+   fixture.path = "/settings/account";
+   fixture.signOut.mockReset();
+   fetchCount = 0;
++  pilotReadCount = 0;
+   lateBootstrap = deferred<Response>();
+   Object.defineProperty(Element.prototype, "scrollTo", {
+     configurable: true,
+@@ -117,7 +120,28 @@ beforeEach(() => {
+   });
+   vi.stubGlobal(
+     "fetch",
+-    vi.fn(() => {
++    vi.fn((path: string, init?: RequestInit) => {
++      if (
++        path === "/api/billing/workspaces/workspace-a/pilot" &&
++        !init?.method
++      ) {
++        pilotReadCount += 1;
++        return Promise.resolve(
++          new Response(
++            JSON.stringify({
++              data: {
++                state: "unconfigured",
++                policyVersion: "mvp-free-pilot-v1",
++                policyHash: null,
++                meters: null,
++              },
++            }),
++            { status: 200, headers: { "content-type": "application/json" } },
++          ),
++        );
++      }
++      if (path !== "/api/identity/bootstrap" || init?.method !== "POST")
++        throw Error("Unexpected route in mounted signout fixture.");
+       fetchCount += 1;
+       return fetchCount === 1
+         ? Promise.resolve(bootstrapResponse())
+@@ -171,6 +195,7 @@ describe("mounted identity shell signout recovery", () => {
+     ).toBe("/sign-in");
+     await act(async () => window.dispatchEvent(new Event("focus")));
+     expect(fetchCount).toBe(1);
++    expect(pilotReadCount).toBe(1);
+     expect(screen.queryByText("Ari Account")).toBeNull();
+     expect(screen.queryByText("Old tenant")).toBeNull();
+ 
+@@ -181,6 +206,7 @@ describe("mounted identity shell signout recovery", () => {
+       screen.getByRole("heading", { name: "Sign in to continue" }),
+     ).toBeTruthy();
+     expect(fetchCount).toBe(1);
++    expect(pilotReadCount).toBe(1);
+   });
+ 
+   it("discards a tenant bootstrap response that completes after signout failure", async () => {
+@@ -208,6 +234,7 @@ describe("mounted identity shell signout recovery", () => {
+       }),
+     ).toBeTruthy();
+     expect(fetchCount).toBe(2);
++    expect(pilotReadCount).toBe(1);
+     await act(async () => lateBootstrap.resolve(bootstrapResponse()));
+     expect(
+       screen.getByRole("heading", { name: "Sign out could not be completed." }),
+@@ -215,5 +242,6 @@ describe("mounted identity shell signout recovery", () => {
+     expect(screen.queryByText("Ari Account")).toBeNull();
+     expect(screen.queryByText("Old tenant")).toBeNull();
+     expect(fetchCount).toBe(2);
++    expect(pilotReadCount).toBe(1);
+   });
+ });

@@ -1,0 +1,482 @@
+2026-11-16 12:39:52.492 AEDT [6957] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-16 12:39:52.492 AEDT [6957] LOG:  listening on IPv4 address "127.0.0.1", port 55493
+2026-11-16 12:39:52.495 AEDT [6957] LOG:  listening on Unix socket "/home/micha/.cache/slowlane-backend-acceptance-20261116/.s.PGSQL.55493"
+2026-11-16 12:39:52.500 AEDT [6960] LOG:  database system was shut down at 2026-11-16 12:39:40 AEDT
+2026-11-16 12:39:52.507 AEDT [6957] LOG:  database system is ready to accept connections
+2026-11-16 12:41:15.658 AEDT [6957] LOG:  received fast shutdown request
+2026-11-16 12:41:15.660 AEDT [6957] LOG:  aborting any active transactions
+2026-11-16 12:41:15.664 AEDT [6957] LOG:  background worker "logical replication launcher" (PID 6963) exited with exit code 1
+2026-11-16 12:41:15.665 AEDT [6958] LOG:  shutting down
+2026-11-16 12:41:15.667 AEDT [6958] LOG:  checkpoint starting: shutdown immediate
+2026-11-16 12:41:15.682 AEDT [6958] LOG:  checkpoint complete: wrote 42 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.004 s, sync=0.005 s, total=0.018 s; sync files=11, longest=0.003 s, average=0.001 s; distance=255 kB, estimate=255 kB; lsn=0/153E198, redo lsn=0/153E198
+2026-11-16 12:41:15.693 AEDT [6957] LOG:  database system is shut down
+2026-11-16 12:41:15.808 AEDT [7258] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-16 12:41:15.809 AEDT [7258] LOG:  listening on IPv4 address "127.0.0.1", port 55493
+2026-11-16 12:41:15.812 AEDT [7258] LOG:  listening on Unix socket "/home/micha/.cache/slowlane-backend-acceptance-20261116/.s.PGSQL.55493"
+2026-11-16 12:41:15.818 AEDT [7262] LOG:  database system was shut down at 2026-11-16 12:41:15 AEDT
+2026-11-16 12:41:15.824 AEDT [7258] LOG:  database system is ready to accept connections
+2026-11-16 12:42:12.171 AEDT [7807] ERROR:  Permanent readonly Metrics metadata evidence
+2026-11-16 12:42:12.171 AEDT [7807] CONTEXT:  PL/pgSQL function ads_metrics_metadata_immutable_guard() line 2 at RAISE
+2026-11-16 12:42:12.171 AEDT [7807] STATEMENT:  UPDATE advertising_metrics_metadata_evidence SET response_hash=repeat('0',64)
+2026-11-16 12:42:12.173 AEDT [7807] ERROR:  Permanent readonly Metrics metadata evidence
+2026-11-16 12:42:12.173 AEDT [7807] CONTEXT:  PL/pgSQL function ads_metrics_metadata_immutable_guard() line 2 at RAISE
+2026-11-16 12:42:12.173 AEDT [7807] STATEMENT:  DELETE FROM advertising_metrics_metadata_evidence
+2026-11-16 12:42:12.175 AEDT [7807] ERROR:  Permanent readonly Metrics metadata evidence
+2026-11-16 12:42:12.175 AEDT [7807] CONTEXT:  PL/pgSQL function ads_metrics_metadata_immutable_guard() line 2 at RAISE
+2026-11-16 12:42:12.175 AEDT [7807] STATEMENT:  TRUNCATE advertising_metrics_metadata_evidence CASCADE
+2026-11-16 12:42:12.595 AEDT [7807] ERROR:  Invalid readonly Metrics metadata admission
+2026-11-16 12:42:12.595 AEDT [7807] CONTEXT:  PL/pgSQL function ads_metrics_metadata_admission_guard() line 19 at RAISE
+2026-11-16 12:42:12.595 AEDT [7807] STATEMENT:  insert into "advertising_metrics_metadata_evidence" ("id", "workspace_id", "account_id", "account_revision", "connection_id", "connection_revision", "connection_subject_hash", "initiator_user_id", "credential_fingerprint", "external_account_id", "api_version", "availability", "reason", "http_status", "provider_status", "reporting_time_zone", "currency", "response_hash", "audit_id", "verified_at", "creation_transaction_id") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, default)
+2026-11-16 12:42:12.602 AEDT [7807] ERROR:  new row for relation "advertising_metrics_metadata_evidence" violates check constraint "ads_metrics_metadata_state_ck"
+2026-11-16 12:42:12.602 AEDT [7807] DETAIL:  Failing row contains (25ca0d85-8dce-49c4-a839-37d0856351c5, 6e0aca9a-eb1e-4aa1-8447-401aa7fc91e3, 925f3352-3dba-4320-94c6-86e89c09068e, 2, ee5fbd55-8ea6-4cca-ba64-4c333b36fa43, 1, b2269edc4ef926872064a2a76e110c2b81bc7c5c248e8c4f2fbc1803918d93b7, b29706e2-3af7-4832-aeda-22f7089a01ac, c1f6bf0ec1493feb0eba373aee53d2b35805253480e6bd5f08c2881fec1bd04b, act_2232326899, v26.0, available, null, 200, null, Australia/Sydney, AUD, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, 82dc374d-d6f8-4a09-9bd8-20e7642acfac, 2026-11-16 12:42:12.599+11, 809).
+2026-11-16 12:42:12.602 AEDT [7807] STATEMENT:  insert into "advertising_metrics_metadata_evidence" ("id", "workspace_id", "account_id", "account_revision", "connection_id", "connection_revision", "connection_subject_hash", "initiator_user_id", "credential_fingerprint", "external_account_id", "api_version", "availability", "reason", "http_status", "provider_status", "reporting_time_zone", "currency", "response_hash", "audit_id", "verified_at", "creation_transaction_id") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, default)
+2026-11-16 12:42:12.614 AEDT [7807] ERROR:  Readonly Metrics metadata account revision mismatch
+2026-11-16 12:42:12.614 AEDT [7807] CONTEXT:  PL/pgSQL function ads_metrics_metadata_completion_guard() line 3 at RAISE
+2026-11-16 12:42:12.614 AEDT [7807] STATEMENT:  commit
+2026-11-16 12:42:13.910 AEDT [7807] ERROR:  canceling statement due to statement timeout
+2026-11-16 12:42:13.910 AEDT [7807] CONTEXT:  while locking tuple (0,16) in relation "identity_workspaces"
+2026-11-16 12:42:13.910 AEDT [7807] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 12:44:17.952 AEDT [8757] ERROR:  Current actual creator/vault/audit binding unavailable
+2026-11-16 12:44:17.952 AEDT [8757] CONTEXT:  PL/pgSQL function publishing_tiktok_creator_guard() line 7 at RAISE
+2026-11-16 12:44:17.952 AEDT [8757] STATEMENT:  INSERT INTO publishing_tiktok_creator_reviews(id,workspace_id,actor_user_id,account_id,account_revision,credential_id,credential_revision,credential_fingerprint,actor_session_hash,session_key_id,provider_subject,creator,observed_at,expires_at,audit_id,result_hash) SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::uuid,$7::bigint,$8,$9,$10,$11,$12::jsonb,t.observed,t.observed+interval '5 minutes',$13::uuid,$14 FROM (SELECT clock_timestamp() AS observed) t RETURNING *,account_revision::text,to_char(observed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS observed_at_text,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at_text
+2026-11-16 12:44:18.109 AEDT [8757] ERROR:  Current actual creator/vault/audit binding unavailable
+2026-11-16 12:44:18.109 AEDT [8757] CONTEXT:  PL/pgSQL function publishing_tiktok_creator_guard() line 7 at RAISE
+2026-11-16 12:44:18.109 AEDT [8757] STATEMENT:  INSERT INTO publishing_tiktok_creator_reviews(id,workspace_id,actor_user_id,account_id,account_revision,credential_id,credential_revision,credential_fingerprint,actor_session_hash,session_key_id,provider_subject,creator,observed_at,expires_at,audit_id,result_hash) SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::uuid,$7::bigint,$8,$9,$10,$11,$12::jsonb,t.observed,t.observed+interval '5 minutes',$13::uuid,$14 FROM (SELECT clock_timestamp() AS observed) t RETURNING *,account_revision::text,to_char(observed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS observed_at_text,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at_text
+2026-11-16 12:44:18.255 AEDT [8757] ERROR:  Current actual creator/vault/audit binding unavailable
+2026-11-16 12:44:18.255 AEDT [8757] CONTEXT:  PL/pgSQL function publishing_tiktok_creator_guard() line 7 at RAISE
+2026-11-16 12:44:18.255 AEDT [8757] STATEMENT:  INSERT INTO publishing_tiktok_creator_reviews(id,workspace_id,actor_user_id,account_id,account_revision,credential_id,credential_revision,credential_fingerprint,actor_session_hash,session_key_id,provider_subject,creator,observed_at,expires_at,audit_id,result_hash) SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::uuid,$7::bigint,$8,$9,$10,$11,$12::jsonb,t.observed,t.observed+interval '5 minutes',$13::uuid,$14 FROM (SELECT clock_timestamp() AS observed) t RETURNING *,account_revision::text,to_char(observed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS observed_at_text,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at_text
+2026-11-16 12:44:18.413 AEDT [8757] ERROR:  Current actual creator/vault/audit binding unavailable
+2026-11-16 12:44:18.413 AEDT [8757] CONTEXT:  PL/pgSQL function publishing_tiktok_creator_guard() line 7 at RAISE
+2026-11-16 12:44:18.413 AEDT [8757] STATEMENT:  INSERT INTO publishing_tiktok_creator_reviews(id,workspace_id,actor_user_id,account_id,account_revision,credential_id,credential_revision,credential_fingerprint,actor_session_hash,session_key_id,provider_subject,creator,observed_at,expires_at,audit_id,result_hash) SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::uuid,$7::bigint,$8,$9,$10,$11,$12::jsonb,t.observed,t.observed+interval '5 minutes',$13::uuid,$14 FROM (SELECT clock_timestamp() AS observed) t RETURNING *,account_revision::text,to_char(observed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS observed_at_text,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at_text
+2026-11-16 12:44:18.557 AEDT [8757] ERROR:  Current actual creator/vault/audit binding unavailable
+2026-11-16 12:44:18.557 AEDT [8757] CONTEXT:  PL/pgSQL function publishing_tiktok_creator_guard() line 7 at RAISE
+2026-11-16 12:44:18.557 AEDT [8757] STATEMENT:  INSERT INTO publishing_tiktok_creator_reviews(id,workspace_id,actor_user_id,account_id,account_revision,credential_id,credential_revision,credential_fingerprint,actor_session_hash,session_key_id,provider_subject,creator,observed_at,expires_at,audit_id,result_hash) SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::uuid,$7::bigint,$8,$9,$10,$11,$12::jsonb,t.observed,t.observed+interval '5 minutes',$13::uuid,$14 FROM (SELECT clock_timestamp() AS observed) t RETURNING *,account_revision::text,to_char(observed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS observed_at_text,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at_text
+2026-11-16 12:44:58.819 AEDT [9053] ERROR:  Current actual creator/vault/audit binding unavailable
+2026-11-16 12:44:58.819 AEDT [9053] CONTEXT:  PL/pgSQL function publishing_tiktok_creator_guard() line 7 at RAISE
+2026-11-16 12:44:58.819 AEDT [9053] STATEMENT:  INSERT INTO publishing_tiktok_creator_reviews(id,workspace_id,actor_user_id,account_id,account_revision,credential_id,credential_revision,credential_fingerprint,actor_session_hash,session_key_id,provider_subject,creator,observed_at,expires_at,audit_id,result_hash) SELECT $1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::uuid,$7::bigint,$8,$9,$10,$11,$12::jsonb,t.observed,t.observed+interval '5 minutes',$13::uuid,$14 FROM (SELECT clock_timestamp() AS observed) t RETURNING *,account_revision::text,to_char(observed_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS observed_at_text,to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS expires_at_text
+2026-11-16 12:45:44.173 AEDT [9910] ERROR:  pilot usage identity or compare-and-swap version changed
+2026-11-16 12:45:44.173 AEDT [9910] CONTEXT:  PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE
+2026-11-16 12:45:44.173 AEDT [9910] STATEMENT:  UPDATE billing_pilot_usage SET updated_at=updated_at-interval '1 microsecond',version=version+1 WHERE grant_id=$1 AND meter=$2
+2026-11-16 12:46:16.448 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 12:50:49.598 AEDT [7260] LOG:  checkpoint complete: wrote 5424 buffers (33.1%); 0 WAL file(s) added, 0 removed, 11 recycled; write=269.573 s, sync=3.263 s, total=273.150 s; sync files=23537, longest=0.006 s, average=0.001 s; distance=188555 kB, estimate=188555 kB; lsn=0/10B0C808, redo lsn=0/CD60E60
+2026-11-16 12:51:17.111 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 12:51:33.414 AEDT [12950] ERROR:  new row for relation "publishing_pilot_post_outcomes" violates check constraint "publishing_post_outcome_matrix_ck"
+2026-11-16 12:51:33.414 AEDT [12950] DETAIL:  Failing row contains (6a19b364-c98d-4672-993e-13b76a7d09ed, db0f4458-a934-459f-9da7-4276cdf412f8, 2ede08bf-96d1-4c1d-ab77-15bbd256264d, 602b93dd-2c7a-4a10-9861-fe0fdfdf4a04, 3, 1, session, null, null, null, \x0000000000000000000000000000000000000000000000000000000000, null, null, null, b08a49ec-90ac-41ab-98c8-b02ecd25e1b2, d683c19edbe6ca25722150079a9c4a3e382860dacd09cad54967b779e1e3d746, 2026-11-16 12:51:33.302859+11).
+2026-11-16 12:51:33.414 AEDT [12950] STATEMENT:  INSERT INTO publishing_pilot_post_outcomes(id,workspace_id,operation_id,phase_id,producer_version,job_fence,kind,reason,sealed_session,session_key_id,audit_id,result_hash) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::bigint,$7,$8,$9,$10,$11::uuid,$12)
+2026-11-16 12:51:33.539 AEDT [12950] ERROR:  new row for relation "publishing_pilot_post_outcomes" violates check constraint "publishing_post_outcome_matrix_ck"
+2026-11-16 12:51:33.539 AEDT [12950] DETAIL:  Failing row contains (1087002c-a598-4ff1-8a72-11e633829aab, db0f4458-a934-459f-9da7-4276cdf412f8, 2ede08bf-96d1-4c1d-ab77-15bbd256264d, 602b93dd-2c7a-4a10-9861-fe0fdfdf4a04, 3, 1, unknown, deadline_before_dispatch, null, null, null, null, null, null, 166d18bd-ff3e-45ae-938a-28eab2cdcbfd, b1b89550ec858ee0408ce2e4cc884750ef3ac2bdb20bf9a32993a8af0c148996, 2026-11-16 12:51:33.422306+11).
+2026-11-16 12:51:33.539 AEDT [12950] STATEMENT:  INSERT INTO publishing_pilot_post_outcomes(id,workspace_id,operation_id,phase_id,producer_version,job_fence,kind,reason,sealed_session,session_key_id,audit_id,result_hash) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::bigint,$7,$8,$9,$10,$11::uuid,$12)
+2026-11-16 12:51:36.112 AEDT [13291] ERROR:  canceling statement due to statement timeout
+2026-11-16 12:51:36.112 AEDT [13291] CONTEXT:  while locking tuple (0,14) in relation "identity_workspaces"
+2026-11-16 12:51:36.112 AEDT [13291] STATEMENT:  SELECT id FROM identity_workspaces WHERE id=$1::uuid FOR UPDATE
+2026-11-16 12:55:20.050 AEDT [7260] LOG:  checkpoint complete: wrote 2024 buffers (12.4%); 0 WAL file(s) added, 0 removed, 5 recycled; write=241.320 s, sync=1.488 s, total=242.939 s; sync files=6759, longest=0.009 s, average=0.001 s; distance=72936 kB, estimate=176993 kB; lsn=0/157623E8, redo lsn=0/1149AF40
+2026-11-16 12:56:18.230 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 12:57:49.370 AEDT [17338] ERROR:  cannot call jsonb_populate_recordset on a non-array
+2026-11-16 12:57:49.370 AEDT [17338] STATEMENT:  INSERT INTO public."performance_sources" SELECT * FROM jsonb_populate_recordset(NULL::public."performance_sources",$1::jsonb)
+2026-11-16 12:59:08.136 AEDT [17774] ERROR:  metrics configuration is immutable
+2026-11-16 12:59:08.136 AEDT [17774] CONTEXT:  PL/pgSQL function performance_metrics_configuration_guard() line 8 at RAISE
+2026-11-16 12:59:08.136 AEDT [17774] STATEMENT:  UPDATE performance_metrics_configurations SET external_account_id='changed' WHERE workspace_id=$1
+2026-11-16 12:59:08.153 AEDT [17774] ERROR:  Metrics coverage configuration pin mismatch
+2026-11-16 12:59:08.153 AEDT [17774] CONTEXT:  PL/pgSQL function performance_metrics_coverage_pin_guard() line 3 at RAISE
+2026-11-16 12:59:08.153 AEDT [17774] STATEMENT:  INSERT INTO performance_coverage_segments(workspace_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,revision_epoch,verified_at,complete,configuration_revision,sync_run_id) VALUES($1,$2,'views','v1',$3,now(),now()+interval '1 day',1,now(),true,2,$4)
+2026-11-16 12:59:14.488 AEDT [17785] ERROR:  canceling statement due to statement timeout
+2026-11-16 12:59:14.488 AEDT [17785] CONTEXT:  while locking tuple (0,10) in relation "identity_workspaces"
+2026-11-16 12:59:14.488 AEDT [17785] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 12:59:16.232 AEDT [17785] ERROR:  metrics configuration receipt is immutable
+2026-11-16 12:59:16.232 AEDT [17785] CONTEXT:  PL/pgSQL function performance_metrics_receipt_guard() line 8 at RAISE
+2026-11-16 12:59:16.232 AEDT [17785] STATEMENT:  UPDATE performance_metrics_configuration_receipts SET result=result || '{"secret":"forbidden"}'::jsonb WHERE workspace_id=$1
+2026-11-16 12:59:16.232 AEDT [17774] ERROR:  metrics run pin is immutable
+2026-11-16 12:59:16.232 AEDT [17774] CONTEXT:  PL/pgSQL function performance_metrics_run_pin_guard() line 3 at RAISE
+2026-11-16 12:59:16.232 AEDT [17774] STATEMENT:  UPDATE performance_sync_runs SET upstream_binding_revision='forged' WHERE id=$1
+2026-11-16 12:59:16.233 AEDT [17785] ERROR:  Metrics staging run pin mismatch
+2026-11-16 12:59:16.233 AEDT [17785] CONTEXT:  PL/pgSQL function performance_metrics_staging_pin_guard() line 3 at RAISE
+2026-11-16 12:59:16.233 AEDT [17785] STATEMENT:  INSERT INTO performance_sync_coverage_staging(workspace_id,run_id,source_id,metric,definition_version,dimensions_hash,interval_start,interval_end,complete,baseline_available) VALUES($1,$2,$3,'views','youtube-analytics-v2-channel-day-v1',$4,$5,$6,true,true)
+2026-11-16 12:59:16.234 AEDT [17774] ERROR:  insert or update on table "performance_metric_revisions" violates foreign key constraint "performance_metric_revisions_configuration_run_fkey"
+2026-11-16 12:59:16.234 AEDT [17774] DETAIL:  Key (workspace_id, source_id, configuration_revision, sync_run_id)=(ea80ceba-6f34-40e8-a503-831413faf8e4, 54bf97e0-4fc9-4e41-99b6-9966919b8d95, 2, 50c7d9c6-298a-44c6-bad9-fe09f9a8fee9) is not present in table "performance_sync_runs".
+2026-11-16 12:59:16.234 AEDT [17774] STATEMENT:  INSERT INTO performance_metric_revisions(workspace_id,source_id,logical_key,revision_key,revision_order,payload_hash,metric,definition_version,interval_start,interval_end,observation_kind,value,dimensions,provider_as_of,configuration_revision,sync_run_id) VALUES($1,$2,'negative','fetch-2',2,$3,'views','youtube-analytics-v2-channel-day-v1',$4,$5,'interval',1,'{}',now(),2,$6)
+2026-11-16 12:59:16.236 AEDT [17785] ERROR:  Metrics head configuration pin mismatch
+2026-11-16 12:59:16.236 AEDT [17785] CONTEXT:  PL/pgSQL function performance_metrics_head_pin_guard() line 3 at RAISE
+2026-11-16 12:59:16.236 AEDT [17785] STATEMENT:  INSERT INTO performance_metric_heads(workspace_id,source_id,logical_key,revision_id,revision_order) VALUES($1,$2,'negative',$3,2)
+2026-11-16 12:59:16.303 AEDT [17774] ERROR:  metrics configuration is immutable
+2026-11-16 12:59:16.303 AEDT [17774] CONTEXT:  PL/pgSQL function performance_metrics_configuration_guard() line 5 at RAISE
+2026-11-16 12:59:16.303 AEDT [17774] STATEMENT:  DELETE FROM performance_metrics_configurations WHERE workspace_id=$1 AND source_id=$2 AND revision=1
+2026-11-16 12:59:16.304 AEDT [17785] ERROR:  metrics configuration receipt must be retained
+2026-11-16 12:59:16.304 AEDT [17785] CONTEXT:  PL/pgSQL function performance_metrics_receipt_guard() line 5 at RAISE
+2026-11-16 12:59:16.304 AEDT [17785] STATEMENT:  DELETE FROM performance_metrics_configuration_receipts WHERE workspace_id=$1
+2026-11-16 12:59:16.699 AEDT [17785] ERROR:  metrics history cannot be truncated
+2026-11-16 12:59:16.699 AEDT [17785] CONTEXT:  PL/pgSQL function performance_metrics_receipt_guard() line 3 at RAISE
+2026-11-16 12:59:16.699 AEDT [17785] STATEMENT:  TRUNCATE performance_metrics_configuration_receipts
+2026-11-16 12:59:16.701 AEDT [17774] ERROR:  metrics history cannot be truncated
+2026-11-16 12:59:16.701 AEDT [17774] CONTEXT:  PL/pgSQL function performance_metrics_configuration_guard() line 3 at RAISE
+2026-11-16 12:59:16.701 AEDT [17774] STATEMENT:  TRUNCATE performance_metrics_configurations CASCADE
+2026-11-16 12:59:16.970 AEDT [17785] ERROR:  canceling statement due to statement timeout
+2026-11-16 12:59:16.970 AEDT [17785] CONTEXT:  while locking tuple (0,19) in relation "publishing_accounts"
+2026-11-16 12:59:16.970 AEDT [17785] STATEMENT:  select "id", "provider", "provider_subject", "status", "credential_id", "granted_scopes", "revision" from "publishing_accounts" where ("publishing_accounts"."workspace_id" = $1 and "publishing_accounts"."id" = $2) limit $3 for share
+2026-11-16 13:00:24.273 AEDT [7260] LOG:  checkpoint complete: wrote 2416 buffers (14.7%); 0 WAL file(s) added, 0 removed, 4 recycled; write=245.760 s, sync=0.186 s, total=246.044 s; sync files=1375, longest=0.002 s, average=0.001 s; distance=69000 kB, estimate=166194 kB; lsn=0/167FBDA0, redo lsn=0/157FD198
+2026-11-16 13:06:21.777 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 13:09:36.973 AEDT [20442] ERROR:  pilot Publishing result lacks its actual authorized tenant audit
+2026-11-16 13:09:36.973 AEDT [20442] CONTEXT:  PL/pgSQL function publishing_pilot_validate_result() line 70 at RAISE
+2026-11-16 13:09:36.973 AEDT [20442] STATEMENT:  commit
+2026-11-16 13:09:37.182 AEDT [20442] ERROR:  pilot Publishing result lacks its actual authorized tenant audit
+2026-11-16 13:09:37.182 AEDT [20442] CONTEXT:  PL/pgSQL function publishing_pilot_validate_result() line 70 at RAISE
+2026-11-16 13:09:37.182 AEDT [20442] STATEMENT:  commit
+2026-11-16 13:09:37.365 AEDT [20442] ERROR:  pilot Publishing result lacks its actual authorized tenant audit
+2026-11-16 13:09:37.365 AEDT [20442] CONTEXT:  PL/pgSQL function publishing_pilot_validate_result() line 70 at RAISE
+2026-11-16 13:09:37.365 AEDT [20442] STATEMENT:  commit
+2026-11-16 13:09:50.850 AEDT [20546] ERROR:  Permanent readonly Metrics metadata evidence
+2026-11-16 13:09:50.850 AEDT [20546] CONTEXT:  PL/pgSQL function ads_metrics_metadata_immutable_guard() line 2 at RAISE
+2026-11-16 13:09:50.850 AEDT [20546] STATEMENT:  UPDATE advertising_metrics_metadata_evidence SET response_hash=repeat('0',64)
+2026-11-16 13:09:50.852 AEDT [20546] ERROR:  Permanent readonly Metrics metadata evidence
+2026-11-16 13:09:50.852 AEDT [20546] CONTEXT:  PL/pgSQL function ads_metrics_metadata_immutable_guard() line 2 at RAISE
+2026-11-16 13:09:50.852 AEDT [20546] STATEMENT:  DELETE FROM advertising_metrics_metadata_evidence
+2026-11-16 13:09:50.854 AEDT [20546] ERROR:  Permanent readonly Metrics metadata evidence
+2026-11-16 13:09:50.854 AEDT [20546] CONTEXT:  PL/pgSQL function ads_metrics_metadata_immutable_guard() line 2 at RAISE
+2026-11-16 13:09:50.854 AEDT [20546] STATEMENT:  TRUNCATE advertising_metrics_metadata_evidence CASCADE
+2026-11-16 13:09:51.131 AEDT [20546] ERROR:  Invalid readonly Metrics metadata admission
+2026-11-16 13:09:51.131 AEDT [20546] CONTEXT:  PL/pgSQL function ads_metrics_metadata_admission_guard() line 19 at RAISE
+2026-11-16 13:09:51.131 AEDT [20546] STATEMENT:  insert into "advertising_metrics_metadata_evidence" ("id", "workspace_id", "account_id", "account_revision", "connection_id", "connection_revision", "connection_subject_hash", "initiator_user_id", "credential_fingerprint", "external_account_id", "api_version", "availability", "reason", "http_status", "provider_status", "reporting_time_zone", "currency", "response_hash", "audit_id", "verified_at", "creation_transaction_id") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, default)
+2026-11-16 13:09:51.135 AEDT [20546] ERROR:  new row for relation "advertising_metrics_metadata_evidence" violates check constraint "ads_metrics_metadata_state_ck"
+2026-11-16 13:09:51.135 AEDT [20546] DETAIL:  Failing row contains (a6744854-8d01-4f60-84e3-bf7c2861ee8e, 7ebe5319-8b2b-4e5b-940c-ec2bd6538836, 88152bc2-5777-4cd9-ac94-3eb02fb996f4, 2, 6a7cf07d-e76c-4542-82bb-bd78c3997080, 1, 624b5c0d3394f88e5951be1587e3f4de105ebc996d6586101c5a223ba05ce3f3, 3df72e8b-3f48-4ce7-9c03-d1e16c9a10ca, ef96700c036d7a3158afbed85841019f994168f466e3a49638cca127f00e65b7, act_1427888802, v26.0, available, null, 200, null, Australia/Sydney, AUD, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, 25e7fb59-5102-41af-838d-7b038b060d03, 2026-11-16 13:09:51.133+11, 21155).
+2026-11-16 13:09:51.135 AEDT [20546] STATEMENT:  insert into "advertising_metrics_metadata_evidence" ("id", "workspace_id", "account_id", "account_revision", "connection_id", "connection_revision", "connection_subject_hash", "initiator_user_id", "credential_fingerprint", "external_account_id", "api_version", "availability", "reason", "http_status", "provider_status", "reporting_time_zone", "currency", "response_hash", "audit_id", "verified_at", "creation_transaction_id") values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, default)
+2026-11-16 13:09:51.140 AEDT [20546] ERROR:  Readonly Metrics metadata account revision mismatch
+2026-11-16 13:09:51.140 AEDT [20546] CONTEXT:  PL/pgSQL function ads_metrics_metadata_completion_guard() line 3 at RAISE
+2026-11-16 13:09:51.140 AEDT [20546] STATEMENT:  commit
+2026-11-16 13:09:51.983 AEDT [20546] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:09:51.983 AEDT [20546] CONTEXT:  while locking tuple (0,16) in relation "identity_workspaces"
+2026-11-16 13:09:51.983 AEDT [20546] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 13:10:55.174 AEDT [7260] LOG:  checkpoint complete: wrote 4496 buffers (27.4%); 0 WAL file(s) added, 0 removed, 12 recycled; write=269.256 s, sync=3.811 s, total=273.397 s; sync files=27505, longest=0.006 s, average=0.001 s; distance=203737 kB, estimate=203737 kB; lsn=0/27B36BA0, redo lsn=0/21EF38C8
+2026-11-16 13:16:24.293 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 13:16:53.042 AEDT [22149] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:16:53.042 AEDT [22149] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-16 13:16:53.042 AEDT [22149] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 13:17:26.844 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.844 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.844 AEDT [22523] STATEMENT:  UPDATE advertising_stop_requests SET id=id
+2026-11-16 13:17:26.845 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.845 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.845 AEDT [22523] STATEMENT:  DELETE FROM advertising_stop_requests
+2026-11-16 13:17:26.846 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.846 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.846 AEDT [22523] STATEMENT:  TRUNCATE advertising_stop_requests CASCADE
+2026-11-16 13:17:26.846 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.846 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.846 AEDT [22523] STATEMENT:  UPDATE advertising_dispatch_reservations SET id=id
+2026-11-16 13:17:26.847 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.847 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.847 AEDT [22523] STATEMENT:  DELETE FROM advertising_dispatch_reservations
+2026-11-16 13:17:26.848 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.848 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.848 AEDT [22523] STATEMENT:  TRUNCATE advertising_dispatch_reservations CASCADE
+2026-11-16 13:17:26.848 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.848 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.848 AEDT [22523] STATEMENT:  UPDATE advertising_dispatch_terminal_receipts SET id=id
+2026-11-16 13:17:26.848 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.848 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.848 AEDT [22523] STATEMENT:  DELETE FROM advertising_dispatch_terminal_receipts
+2026-11-16 13:17:26.849 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.849 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.849 AEDT [22523] STATEMENT:  TRUNCATE advertising_dispatch_terminal_receipts CASCADE
+2026-11-16 13:17:26.849 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.849 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.849 AEDT [22523] STATEMENT:  UPDATE advertising_stop_observations SET id=id
+2026-11-16 13:17:26.849 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.849 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.849 AEDT [22523] STATEMENT:  DELETE FROM advertising_stop_observations
+2026-11-16 13:17:26.850 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.850 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.850 AEDT [22523] STATEMENT:  TRUNCATE advertising_stop_observations CASCADE
+2026-11-16 13:17:26.850 AEDT [22523] ERROR:  Advertising stop review binding is immutable and consumed once
+2026-11-16 13:17:26.850 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_guard_stop_review() line 9 at RAISE
+2026-11-16 13:17:26.850 AEDT [22523] STATEMENT:  UPDATE advertising_stop_reviews SET actor_id=gen_random_uuid()
+2026-11-16 13:17:26.850 AEDT [22523] ERROR:  Advertising stop reviews cannot be deleted
+2026-11-16 13:17:26.850 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_guard_stop_review() line 4 at RAISE
+2026-11-16 13:17:26.850 AEDT [22523] STATEMENT:  DELETE FROM advertising_stop_reviews
+2026-11-16 13:17:26.851 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.851 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.851 AEDT [22523] STATEMENT:  TRUNCATE advertising_stop_reviews CASCADE
+2026-11-16 13:17:26.852 AEDT [22523] ERROR:  Advertising stop intent binding is immutable
+2026-11-16 13:17:26.852 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_guard_stop_intent() line 8 at RAISE
+2026-11-16 13:17:26.852 AEDT [22523] STATEMENT:  UPDATE advertising_stop_intents SET remote_campaign_id=remote_campaign_id||'1'
+2026-11-16 13:17:26.852 AEDT [22523] ERROR:  Advertising stop intents cannot be deleted
+2026-11-16 13:17:26.852 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_guard_stop_intent() line 4 at RAISE
+2026-11-16 13:17:26.852 AEDT [22523] STATEMENT:  DELETE FROM advertising_stop_intents
+2026-11-16 13:17:26.853 AEDT [22523] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:17:26.853 AEDT [22523] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:17:26.853 AEDT [22523] STATEMENT:  TRUNCATE advertising_stop_intents CASCADE
+2026-11-16 13:17:27.342 AEDT [22523] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:17:27.342 AEDT [22523] CONTEXT:  while locking tuple (0,21) in relation "identity_workspaces"
+2026-11-16 13:17:27.342 AEDT [22523] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 13:17:27.818 AEDT [22523] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:17:27.818 AEDT [22523] CONTEXT:  while locking tuple (0,42) in relation "advertising_accounts"
+2026-11-16 13:17:27.818 AEDT [22523] STATEMENT:  SELECT id FROM advertising_accounts WHERE workspace_id=$1::uuid AND id=$2::uuid FOR UPDATE
+2026-11-16 13:20:54.988 AEDT [7260] LOG:  checkpoint complete: wrote 3297 buffers (20.1%); 0 WAL file(s) added, 0 removed, 8 recycled; write=269.715 s, sync=0.780 s, total=270.695 s; sync files=5706, longest=0.003 s, average=0.001 s; distance=119909 kB, estimate=195355 kB; lsn=0/2B9330B0, redo lsn=0/2940D080
+2026-11-16 13:27:58.422 AEDT [23789] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:27:58.422 AEDT [23789] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-16 13:27:58.422 AEDT [23789] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 13:28:01.115 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.115 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.115 AEDT [23789] STATEMENT:  UPDATE advertising_stop_requests SET id=id
+2026-11-16 13:28:01.116 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.116 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.116 AEDT [23789] STATEMENT:  DELETE FROM advertising_stop_requests
+2026-11-16 13:28:01.117 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.117 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.117 AEDT [23789] STATEMENT:  TRUNCATE advertising_stop_requests CASCADE
+2026-11-16 13:28:01.118 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.118 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.118 AEDT [23789] STATEMENT:  UPDATE advertising_dispatch_reservations SET id=id
+2026-11-16 13:28:01.118 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.118 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.118 AEDT [23789] STATEMENT:  DELETE FROM advertising_dispatch_reservations
+2026-11-16 13:28:01.118 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.118 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.118 AEDT [23789] STATEMENT:  TRUNCATE advertising_dispatch_reservations CASCADE
+2026-11-16 13:28:01.119 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.119 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.119 AEDT [23789] STATEMENT:  UPDATE advertising_dispatch_terminal_receipts SET id=id
+2026-11-16 13:28:01.119 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.119 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.119 AEDT [23789] STATEMENT:  DELETE FROM advertising_dispatch_terminal_receipts
+2026-11-16 13:28:01.120 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.120 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.120 AEDT [23789] STATEMENT:  TRUNCATE advertising_dispatch_terminal_receipts CASCADE
+2026-11-16 13:28:01.120 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.120 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.120 AEDT [23789] STATEMENT:  UPDATE advertising_stop_observations SET id=id
+2026-11-16 13:28:01.120 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.120 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.120 AEDT [23789] STATEMENT:  DELETE FROM advertising_stop_observations
+2026-11-16 13:28:01.121 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.121 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.121 AEDT [23789] STATEMENT:  TRUNCATE advertising_stop_observations CASCADE
+2026-11-16 13:28:01.121 AEDT [23789] ERROR:  Advertising stop review binding is immutable and consumed once
+2026-11-16 13:28:01.121 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_guard_stop_review() line 9 at RAISE
+2026-11-16 13:28:01.121 AEDT [23789] STATEMENT:  UPDATE advertising_stop_reviews SET actor_id=gen_random_uuid()
+2026-11-16 13:28:01.122 AEDT [23789] ERROR:  Advertising stop reviews cannot be deleted
+2026-11-16 13:28:01.122 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_guard_stop_review() line 4 at RAISE
+2026-11-16 13:28:01.122 AEDT [23789] STATEMENT:  DELETE FROM advertising_stop_reviews
+2026-11-16 13:28:01.123 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.123 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.123 AEDT [23789] STATEMENT:  TRUNCATE advertising_stop_reviews CASCADE
+2026-11-16 13:28:01.123 AEDT [23789] ERROR:  Advertising stop intent binding is immutable
+2026-11-16 13:28:01.123 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_guard_stop_intent() line 8 at RAISE
+2026-11-16 13:28:01.123 AEDT [23789] STATEMENT:  UPDATE advertising_stop_intents SET remote_campaign_id=remote_campaign_id||'1'
+2026-11-16 13:28:01.124 AEDT [23789] ERROR:  Advertising stop intents cannot be deleted
+2026-11-16 13:28:01.124 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_guard_stop_intent() line 4 at RAISE
+2026-11-16 13:28:01.124 AEDT [23789] STATEMENT:  DELETE FROM advertising_stop_intents
+2026-11-16 13:28:01.125 AEDT [23789] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:28:01.125 AEDT [23789] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:28:01.125 AEDT [23789] STATEMENT:  TRUNCATE advertising_stop_intents CASCADE
+2026-11-16 13:28:01.630 AEDT [23789] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:28:01.630 AEDT [23789] CONTEXT:  while locking tuple (0,25) in relation "identity_workspaces"
+2026-11-16 13:28:01.630 AEDT [23789] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 13:28:02.102 AEDT [23789] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:28:02.102 AEDT [23789] CONTEXT:  while locking tuple (0,46) in relation "advertising_accounts"
+2026-11-16 13:28:02.102 AEDT [23789] STATEMENT:  SELECT id FROM advertising_accounts WHERE workspace_id=$1::uuid AND id=$2::uuid FOR UPDATE
+2026-11-16 13:30:20.884 AEDT [24136] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:30:20.884 AEDT [24136] CONTEXT:  while locking tuple (0,10) in relation "identity_workspaces"
+2026-11-16 13:30:20.884 AEDT [24136] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 13:31:31.269 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 13:34:19.414 AEDT [24997] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:34:19.414 AEDT [24997] CONTEXT:  while locking tuple (0,10) in relation "identity_workspaces"
+2026-11-16 13:34:19.414 AEDT [24997] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 13:34:48.469 AEDT [7260] LOG:  checkpoint complete: wrote 1932 buffers (11.8%); 0 WAL file(s) added, 0 removed, 4 recycled; write=196.203 s, sync=0.864 s, total=197.200 s; sync files=5621, longest=0.003 s, average=0.001 s; distance=76521 kB, estimate=183471 kB; lsn=0/2F69D058, redo lsn=0/2DEC77C8
+2026-11-16 13:36:32.983 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 13:38:14.916 AEDT [7260] LOG:  checkpoint complete: wrote 997 buffers (6.1%); 0 WAL file(s) added, 0 removed, 2 recycled; write=100.883 s, sync=1.004 s, total=101.934 s; sync files=1170, longest=0.003 s, average=0.001 s; distance=25167 kB, estimate=167641 kB; lsn=0/30239C48, redo lsn=0/2F75B488
+2026-11-16 13:38:30.181 AEDT [25767] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:38:30.181 AEDT [25767] CONTEXT:  while locking tuple (0,5) in relation "identity_workspaces"
+2026-11-16 13:38:30.181 AEDT [25767] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 13:41:35.852 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 13:42:54.134 AEDT [7260] LOG:  checkpoint complete: wrote 772 buffers (4.7%); 0 WAL file(s) added, 0 removed, 1 recycled; write=78.011 s, sync=0.229 s, total=78.283 s; sync files=1511, longest=0.011 s, average=0.001 s; distance=13640 kB, estimate=152241 kB; lsn=0/3129B4D0, redo lsn=0/304AD678
+2026-11-16 13:46:38.490 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 13:47:35.240 AEDT [29396] ERROR:  new row for relation "publishing_pilot_post_outcomes" violates check constraint "publishing_post_outcome_matrix_ck"
+2026-11-16 13:47:35.240 AEDT [29396] DETAIL:  Failing row contains (acae1724-e991-4f75-8f82-423b7069ad93, bd7fe9fc-a2f6-4ac3-a06d-fae44d850aec, 6fd5995f-ad37-4252-b4ef-0c4c0af98800, 1b89ecbc-263f-4685-8377-693290b6aca0, 3, 1, session, null, null, null, \x0000000000000000000000000000000000000000000000000000000000, null, null, null, 170b75aa-bd1e-4ead-865f-df5b987fa99b, 84bbc434d62b873ee8ca29f73a8c259a7d53dad70e701b3ce1e3026fc2841aad, 2026-11-16 13:47:35.170042+11, pilot_publishing_post_v1, null).
+2026-11-16 13:47:35.240 AEDT [29396] STATEMENT:  INSERT INTO publishing_pilot_post_outcomes(id,workspace_id,operation_id,phase_id,producer_version,job_fence,kind,reason,sealed_session,session_key_id,audit_id,result_hash) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::bigint,$7,$8,$9,$10,$11::uuid,$12)
+2026-11-16 13:47:35.311 AEDT [29396] ERROR:  new row for relation "publishing_pilot_post_outcomes" violates check constraint "publishing_post_outcome_matrix_ck"
+2026-11-16 13:47:35.311 AEDT [29396] DETAIL:  Failing row contains (c32fa264-6f20-4238-9ba5-f4bc759100a8, bd7fe9fc-a2f6-4ac3-a06d-fae44d850aec, 6fd5995f-ad37-4252-b4ef-0c4c0af98800, 1b89ecbc-263f-4685-8377-693290b6aca0, 3, 1, unknown, deadline_before_dispatch, null, null, null, null, null, null, 599879b9-99e3-4328-bb54-49c4fc228597, 06757183fbc9b2e3296f4362580b8a9d2d3b89cbaf05238471bf477dc310a330, 2026-11-16 13:47:35.242265+11, pilot_publishing_post_v1, null).
+2026-11-16 13:47:35.311 AEDT [29396] STATEMENT:  INSERT INTO publishing_pilot_post_outcomes(id,workspace_id,operation_id,phase_id,producer_version,job_fence,kind,reason,sealed_session,session_key_id,audit_id,result_hash) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::bigint,$7,$8,$9,$10,$11::uuid,$12)
+2026-11-16 13:47:38.114 AEDT [29483] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:47:38.114 AEDT [29483] CONTEXT:  while locking tuple (0,14) in relation "identity_workspaces"
+2026-11-16 13:47:38.114 AEDT [29483] STATEMENT:  SELECT id FROM identity_workspaces WHERE id=$1::uuid FOR UPDATE
+2026-11-16 13:49:27.668 AEDT [30998] ERROR:  pilot Publishing result lacks its actual authorized tenant audit
+2026-11-16 13:49:27.668 AEDT [30998] CONTEXT:  PL/pgSQL function publishing_pilot_validate_result() line 70 at RAISE
+2026-11-16 13:49:27.668 AEDT [30998] STATEMENT:  commit
+2026-11-16 13:49:27.892 AEDT [30998] ERROR:  pilot Publishing result lacks its actual authorized tenant audit
+2026-11-16 13:49:27.892 AEDT [30998] CONTEXT:  PL/pgSQL function publishing_pilot_validate_result() line 70 at RAISE
+2026-11-16 13:49:27.892 AEDT [30998] STATEMENT:  commit
+2026-11-16 13:49:28.084 AEDT [30998] ERROR:  pilot Publishing result lacks its actual authorized tenant audit
+2026-11-16 13:49:28.084 AEDT [30998] CONTEXT:  PL/pgSQL function publishing_pilot_validate_result() line 70 at RAISE
+2026-11-16 13:49:28.084 AEDT [30998] STATEMENT:  commit
+2026-11-16 13:50:23.671 AEDT [7260] LOG:  checkpoint complete: wrote 2212 buffers (13.5%); 0 WAL file(s) added, 0 removed, 2 recycled; write=224.308 s, sync=0.844 s, total=225.182 s; sync files=5930, longest=0.003 s, average=0.001 s; distance=28569 kB, estimate=139874 kB; lsn=0/354BFA98, redo lsn=0/32093E40
+2026-11-16 13:51:28.417 AEDT [34450] ERROR:  relation "public.advertising_remote_stop_observations" does not exist at character 36
+2026-11-16 13:51:28.417 AEDT [34450] STATEMENT:  SELECT count(*)::int AS count FROM public."advertising_remote_stop_observations"
+2026-11-16 13:51:39.673 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 13:55:10.007 AEDT [7260] LOG:  checkpoint complete: wrote 2074 buffers (12.7%); 0 WAL file(s) added, 0 removed, 3 recycled; write=210.204 s, sync=0.049 s, total=210.335 s; sync files=210, longest=0.011 s, average=0.001 s; distance=53867 kB, estimate=131273 kB; lsn=0/35530A78, redo lsn=0/3552EA40
+2026-11-16 13:56:40.774 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 13:58:38.723 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.723 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.723 AEDT [36695] STATEMENT:  UPDATE advertising_stop_requests SET id=id
+2026-11-16 13:58:38.725 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.725 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.725 AEDT [36695] STATEMENT:  DELETE FROM advertising_stop_requests
+2026-11-16 13:58:38.726 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.726 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.726 AEDT [36695] STATEMENT:  TRUNCATE advertising_stop_requests CASCADE
+2026-11-16 13:58:38.727 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.727 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.727 AEDT [36695] STATEMENT:  UPDATE advertising_dispatch_reservations SET id=id
+2026-11-16 13:58:38.727 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.727 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.727 AEDT [36695] STATEMENT:  DELETE FROM advertising_dispatch_reservations
+2026-11-16 13:58:38.728 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.728 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.728 AEDT [36695] STATEMENT:  TRUNCATE advertising_dispatch_reservations CASCADE
+2026-11-16 13:58:38.728 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.728 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.728 AEDT [36695] STATEMENT:  UPDATE advertising_dispatch_terminal_receipts SET id=id
+2026-11-16 13:58:38.729 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.729 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.729 AEDT [36695] STATEMENT:  DELETE FROM advertising_dispatch_terminal_receipts
+2026-11-16 13:58:38.729 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.729 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.729 AEDT [36695] STATEMENT:  TRUNCATE advertising_dispatch_terminal_receipts CASCADE
+2026-11-16 13:58:38.729 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.729 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.729 AEDT [36695] STATEMENT:  UPDATE advertising_stop_observations SET id=id
+2026-11-16 13:58:38.730 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.730 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.730 AEDT [36695] STATEMENT:  DELETE FROM advertising_stop_observations
+2026-11-16 13:58:38.730 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.730 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.730 AEDT [36695] STATEMENT:  TRUNCATE advertising_stop_observations CASCADE
+2026-11-16 13:58:38.731 AEDT [36695] ERROR:  Advertising stop review binding is immutable and consumed once
+2026-11-16 13:58:38.731 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_guard_stop_review() line 9 at RAISE
+2026-11-16 13:58:38.731 AEDT [36695] STATEMENT:  UPDATE advertising_stop_reviews SET actor_id=gen_random_uuid()
+2026-11-16 13:58:38.731 AEDT [36695] ERROR:  Advertising stop reviews cannot be deleted
+2026-11-16 13:58:38.731 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_guard_stop_review() line 4 at RAISE
+2026-11-16 13:58:38.731 AEDT [36695] STATEMENT:  DELETE FROM advertising_stop_reviews
+2026-11-16 13:58:38.732 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.732 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.732 AEDT [36695] STATEMENT:  TRUNCATE advertising_stop_reviews CASCADE
+2026-11-16 13:58:38.733 AEDT [36695] ERROR:  Advertising stop intent binding is immutable
+2026-11-16 13:58:38.733 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_guard_stop_intent() line 8 at RAISE
+2026-11-16 13:58:38.733 AEDT [36695] STATEMENT:  UPDATE advertising_stop_intents SET remote_campaign_id=remote_campaign_id||'1'
+2026-11-16 13:58:38.733 AEDT [36695] ERROR:  Advertising stop intents cannot be deleted
+2026-11-16 13:58:38.733 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_guard_stop_intent() line 4 at RAISE
+2026-11-16 13:58:38.733 AEDT [36695] STATEMENT:  DELETE FROM advertising_stop_intents
+2026-11-16 13:58:38.734 AEDT [36695] ERROR:  Advertising original dispatch and stop facts are immutable
+2026-11-16 13:58:38.734 AEDT [36695] CONTEXT:  PL/pgSQL function advertising_preserve_stop_fact() line 3 at RAISE
+2026-11-16 13:58:38.734 AEDT [36695] STATEMENT:  TRUNCATE advertising_stop_intents CASCADE
+2026-11-16 13:58:39.242 AEDT [36695] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:58:39.242 AEDT [36695] CONTEXT:  while locking tuple (0,21) in relation "identity_workspaces"
+2026-11-16 13:58:39.242 AEDT [36695] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 13:58:39.729 AEDT [36695] ERROR:  canceling statement due to statement timeout
+2026-11-16 13:58:39.729 AEDT [36695] CONTEXT:  while locking tuple (0,42) in relation "advertising_accounts"
+2026-11-16 13:58:39.729 AEDT [36695] STATEMENT:  SELECT id FROM advertising_accounts WHERE workspace_id=$1::uuid AND id=$2::uuid FOR UPDATE
+2026-11-16 14:01:13.478 AEDT [7260] LOG:  checkpoint complete: wrote 3136 buffers (19.1%); 0 WAL file(s) added, 0 removed, 12 recycled; write=269.230 s, sync=3.149 s, total=272.704 s; sync files=20957, longest=0.023 s, average=0.001 s; distance=197105 kB, estimate=197105 kB; lsn=0/431715A8, redo lsn=0/415AAFC8
+2026-11-16 14:21:42.062 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 14:24:30.517 AEDT [7260] LOG:  checkpoint complete: wrote 1676 buffers (10.2%); 0 WAL file(s) added, 0 removed, 2 recycled; write=168.216 s, sync=0.192 s, total=168.456 s; sync files=1338, longest=0.011 s, average=0.001 s; distance=42296 kB, estimate=181624 kB; lsn=0/43EF9298, redo lsn=0/43EF9208
+2026-11-16 14:31:42.702 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 14:33:15.637 AEDT [7260] LOG:  checkpoint complete: wrote 925 buffers (5.6%); 0 WAL file(s) added, 0 removed, 2 recycled; write=92.569 s, sync=0.322 s, total=92.935 s; sync files=2249, longest=0.003 s, average=0.001 s; distance=24461 kB, estimate=165908 kB; lsn=0/45711078, redo lsn=0/456DC738
+2026-11-16 14:46:42.942 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 14:48:00.281 AEDT [7260] LOG:  checkpoint complete: wrote 770 buffers (4.7%); 0 WAL file(s) added, 0 removed, 1 recycled; write=76.977 s, sync=0.335 s, total=77.340 s; sync files=2324, longest=0.004 s, average=0.001 s; distance=14348 kB, estimate=150752 kB; lsn=0/471D8198, redo lsn=0/464DFAA8
+2026-11-16 14:51:42.158 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 14:53:45.553 AEDT [7260] LOG:  checkpoint complete: wrote 1223 buffers (7.5%); 0 WAL file(s) added, 0 removed, 3 recycled; write=122.646 s, sync=0.664 s, total=123.395 s; sync files=3440, longest=0.021 s, average=0.001 s; distance=49161 kB, estimate=140593 kB; lsn=0/494E20D0, redo lsn=0/494E2040
+2026-11-16 15:06:42.341 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 15:08:56.037 AEDT [7260] LOG:  checkpoint complete: wrote 1327 buffers (8.1%); 0 WAL file(s) added, 0 removed, 1 recycled; write=133.203 s, sync=0.444 s, total=133.697 s; sync files=3327, longest=0.002 s, average=0.001 s; distance=23721 kB, estimate=128906 kB; lsn=0/4BA94CE8, redo lsn=0/4AC0C660
+2026-11-16 15:11:42.135 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 15:12:34.081 AEDT [7260] LOG:  checkpoint complete: wrote 520 buffers (3.2%); 0 WAL file(s) added, 1 removed, 0 recycled; write=51.910 s, sync=0.008 s, total=51.946 s; sync files=64, longest=0.001 s, average=0.001 s; distance=14887 kB, estimate=117504 kB; lsn=0/4BA96590, redo lsn=0/4BA96500
+2026-11-16 15:16:42.804 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 15:19:57.835 AEDT [7260] LOG:  checkpoint complete: wrote 1880 buffers (11.5%); 0 WAL file(s) added, 2 removed, 0 recycled; write=194.099 s, sync=0.866 s, total=195.033 s; sync files=5786, longest=0.022 s, average=0.001 s; distance=29071 kB, estimate=108660 kB; lsn=0/4F9221A8, redo lsn=0/4D6FA468
+2026-11-16 15:21:42.619 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 15:25:45.722 AEDT [7260] LOG:  checkpoint complete: wrote 1739 buffers (10.6%); 0 WAL file(s) added, 1 removed, 3 recycled; write=239.282 s, sync=3.673 s, total=243.104 s; sync files=14612, longest=0.013 s, average=0.001 s; distance=67894 kB, estimate=104584 kB; lsn=0/59998ED0, redo lsn=0/51947EA0
+2026-11-16 15:26:07.502 AEDT [80917] ERROR:  canceling statement due to statement timeout
+2026-11-16 15:26:07.502 AEDT [80917] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-16 15:26:07.502 AEDT [80917] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-16 15:26:42.091 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 15:28:38.254 AEDT [82523] ERROR:  new row for relation "publishing_pilot_post_outcomes" violates check constraint "publishing_post_outcome_matrix_ck"
+2026-11-16 15:28:38.254 AEDT [82523] DETAIL:  Failing row contains (28831a9d-40d2-4512-a610-90a2b53d524b, 59890058-52e5-4ab3-b61a-8c2bbcfbfca6, 0c7a1412-1c26-4ca5-9fbd-f969a4e43fb6, c8d18163-b4d3-400c-91e5-b3f77ca78419, 3, 1, session, null, null, null, \x0000000000000000000000000000000000000000000000000000000000, null, null, null, 32c02f75-b934-43da-8fb2-f6b436ac6cfe, 0d16ac2db65cec5c5e59d40824df3ed9cb1bf762344e5cf8756b18800e6a653f, 2026-11-16 15:28:38.176906+11, pilot_publishing_post_v1, null).
+2026-11-16 15:28:38.254 AEDT [82523] STATEMENT:  INSERT INTO publishing_pilot_post_outcomes(id,workspace_id,operation_id,phase_id,producer_version,job_fence,kind,reason,sealed_session,session_key_id,audit_id,result_hash) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::bigint,$7,$8,$9,$10,$11::uuid,$12)
+2026-11-16 15:28:38.329 AEDT [82523] ERROR:  new row for relation "publishing_pilot_post_outcomes" violates check constraint "publishing_post_outcome_matrix_ck"
+2026-11-16 15:28:38.329 AEDT [82523] DETAIL:  Failing row contains (b947e4bd-6c34-4a63-b9bb-ba24be7a0ab2, 59890058-52e5-4ab3-b61a-8c2bbcfbfca6, 0c7a1412-1c26-4ca5-9fbd-f969a4e43fb6, c8d18163-b4d3-400c-91e5-b3f77ca78419, 3, 1, unknown, deadline_before_dispatch, null, null, null, null, null, null, 032f0889-6e6e-4a67-8485-63483d28aab1, e65f92f7630588c1347109b24d5d67a573a018d09f00524f248a123d3d446676, 2026-11-16 15:28:38.256608+11, pilot_publishing_post_v1, null).
+2026-11-16 15:28:38.329 AEDT [82523] STATEMENT:  INSERT INTO publishing_pilot_post_outcomes(id,workspace_id,operation_id,phase_id,producer_version,job_fence,kind,reason,sealed_session,session_key_id,audit_id,result_hash) VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::bigint,$6::bigint,$7,$8,$9,$10,$11::uuid,$12)
+2026-11-16 15:28:41.114 AEDT [83846] ERROR:  canceling statement due to statement timeout
+2026-11-16 15:28:41.114 AEDT [83846] CONTEXT:  while locking tuple (0,14) in relation "identity_workspaces"
+2026-11-16 15:28:41.114 AEDT [83846] STATEMENT:  SELECT id FROM identity_workspaces WHERE id=$1::uuid FOR UPDATE
+2026-11-16 15:31:14.299 AEDT [7260] LOG:  checkpoint complete: wrote 6762 buffers (41.3%); 0 WAL file(s) added, 0 removed, 13 recycled; write=269.973 s, sync=1.903 s, total=272.209 s; sync files=12667, longest=0.006 s, average=0.001 s; distance=216306 kB, estimate=216306 kB; lsn=0/6270DC58, redo lsn=0/5EC84950
+2026-11-16 15:31:42.720 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 15:36:16.076 AEDT [7260] LOG:  checkpoint complete: wrote 4323 buffers (26.4%); 0 WAL file(s) added, 0 removed, 14 recycled; write=269.285 s, sync=3.634 s, total=273.357 s; sync files=21043, longest=0.030 s, average=0.001 s; distance=226438 kB, estimate=226438 kB; lsn=0/70D92580, redo lsn=0/6C9A6378
+2026-11-16 16:16:42.904 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 16:20:29.556 AEDT [7260] LOG:  checkpoint complete: wrote 2258 buffers (13.8%); 0 WAL file(s) added, 0 removed, 6 recycled; write=226.007 s, sync=0.476 s, total=226.652 s; sync files=3527, longest=0.012 s, average=0.001 s; distance=95877 kB, estimate=213382 kB; lsn=0/73548B20, redo lsn=0/727479A8
+2026-11-16 16:21:42.619 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 16:23:03.425 AEDT [7260] LOG:  checkpoint complete: wrote 806 buffers (4.9%); 0 WAL file(s) added, 0 removed, 1 recycled; write=80.577 s, sync=0.189 s, total=80.807 s; sync files=1191, longest=0.011 s, average=0.001 s; distance=14354 kB, estimate=193479 kB; lsn=0/7434B5B0, redo lsn=0/7354C4C8
+2026-11-16 16:26:42.526 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 16:28:13.275 AEDT [7260] LOG:  checkpoint complete: wrote 907 buffers (5.5%); 0 WAL file(s) added, 0 removed, 1 recycled; write=90.674 s, sync=0.032 s, total=90.750 s; sync files=88, longest=0.011 s, average=0.001 s; distance=14336 kB, estimate=175565 kB; lsn=0/7434C748, redo lsn=0/7434C6B8
+2026-11-16 16:36:42.475 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 16:38:14.825 AEDT [7260] LOG:  checkpoint complete: wrote 921 buffers (5.6%); 0 WAL file(s) added, 0 removed, 1 recycled; write=92.123 s, sync=0.155 s, total=92.350 s; sync files=1216, longest=0.002 s, average=0.001 s; distance=14476 kB, estimate=159456 kB; lsn=0/7516F748, redo lsn=0/7516F6B8
+2026-11-16 16:41:42.925 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 16:43:51.962 AEDT [7260] LOG:  checkpoint complete: wrote 881 buffers (5.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=128.820 s, sync=0.173 s, total=129.037 s; sync files=1208, longest=0.001 s, average=0.001 s; distance=13690 kB, estimate=144879 kB; lsn=0/762548A8, redo lsn=0/75ECDF38
+2026-11-16 16:56:43.262 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 16:58:18.772 AEDT [7260] LOG:  checkpoint complete: wrote 952 buffers (5.8%); 0 WAL file(s) added, 0 removed, 1 recycled; write=95.303 s, sync=0.159 s, total=95.511 s; sync files=1216, longest=0.002 s, average=0.001 s; distance=15807 kB, estimate=131972 kB; lsn=0/76E3DE40, redo lsn=0/76E3DDB0
+2026-11-16 17:17:11.480 AEDT [116076] ERROR:  pilot Publishing result lacks its actual authorized tenant audit
+2026-11-16 17:17:11.480 AEDT [116076] CONTEXT:  PL/pgSQL function publishing_pilot_validate_result() line 70 at RAISE
+2026-11-16 17:17:11.480 AEDT [116076] STATEMENT:  commit
+2026-11-16 17:17:11.655 AEDT [116076] ERROR:  pilot Publishing result lacks its actual authorized tenant audit
+2026-11-16 17:17:11.655 AEDT [116076] CONTEXT:  PL/pgSQL function publishing_pilot_validate_result() line 70 at RAISE
+2026-11-16 17:17:11.655 AEDT [116076] STATEMENT:  commit
+2026-11-16 17:17:11.813 AEDT [116076] ERROR:  pilot Publishing result lacks its actual authorized tenant audit
+2026-11-16 17:17:11.813 AEDT [116076] CONTEXT:  PL/pgSQL function publishing_pilot_validate_result() line 70 at RAISE
+2026-11-16 17:17:11.813 AEDT [116076] STATEMENT:  commit
+2026-11-16 17:21:45.034 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 17:24:23.409 AEDT [7260] LOG:  checkpoint complete: wrote 1574 buffers (9.6%); 0 WAL file(s) added, 2 removed, 2 recycled; write=157.605 s, sync=0.680 s, total=158.375 s; sync files=4586, longest=0.011 s, average=0.001 s; distance=51145 kB, estimate=123889 kB; lsn=0/7A0303D8, redo lsn=0/7A030348
+2026-11-16 17:36:45.689 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 17:38:22.001 AEDT [7260] LOG:  checkpoint complete: wrote 962 buffers (5.9%); 0 WAL file(s) added, 0 removed, 0 recycled; write=96.116 s, sync=0.174 s, total=96.313 s; sync files=1218, longest=0.002 s, average=0.001 s; distance=14396 kB, estimate=112940 kB; lsn=0/7AE3F648, redo lsn=0/7AE3F5B8
+2026-11-16 17:51:46.306 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 17:53:24.470 AEDT [7260] LOG:  checkpoint complete: wrote 978 buffers (6.0%); 0 WAL file(s) added, 1 removed, 0 recycled; write=97.941 s, sync=0.190 s, total=98.165 s; sync files=1259, longest=0.002 s, average=0.001 s; distance=14917 kB, estimate=103138 kB; lsn=0/7BCD0B40, redo lsn=0/7BCD0AB0
+2026-11-16 18:03:15.440 AEDT [152241] ERROR:  relation "billing_pilot_meter_usage" does not exist at character 41
+2026-11-16 18:03:15.440 AEDT [152241] STATEMENT:  SELECT meter,used::text,held::text FROM billing_pilot_meter_usage WHERE workspace_id=$1 ORDER BY meter
+2026-11-16 18:03:40.457 AEDT [152425] ERROR:  Instagram technical receipt is immutable
+2026-11-16 18:03:40.457 AEDT [152425] CONTEXT:  PL/pgSQL function creative_instagram_receipt_guard() line 4 at RAISE
+2026-11-16 18:03:40.457 AEDT [152425] STATEMENT:  UPDATE creative_instagram_technical_receipts SET technical_digest=$1 WHERE id=$2
+2026-11-16 18:06:47.026 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 18:09:07.471 AEDT [7260] LOG:  checkpoint complete: wrote 1392 buffers (8.5%); 0 WAL file(s) added, 2 removed, 1 recycled; write=139.786 s, sync=0.583 s, total=140.446 s; sync files=3518, longest=0.012 s, average=0.001 s; distance=38365 kB, estimate=96660 kB; lsn=0/7E248238, redo lsn=0/7E2481A8
+2026-11-16 18:10:15.660 AEDT [157190] ERROR:  Instagram technical receipt is immutable
+2026-11-16 18:10:15.660 AEDT [157190] CONTEXT:  PL/pgSQL function creative_instagram_receipt_guard() line 4 at RAISE
+2026-11-16 18:10:15.660 AEDT [157190] STATEMENT:  UPDATE creative_instagram_technical_receipts SET technical_digest=$1 WHERE id=$2
+2026-11-16 18:11:47.859 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 18:14:29.547 AEDT [7260] LOG:  checkpoint complete: wrote 1165 buffers (7.1%); 0 WAL file(s) added, 0 removed, 1 recycled; write=161.297 s, sync=0.345 s, total=161.688 s; sync files=2419, longest=0.011 s, average=0.001 s; distance=26716 kB, estimate=89666 kB; lsn=0/80017C70, redo lsn=0/7FC5F4D0
+2026-11-16 18:15:00.790 AEDT [158326] ERROR:  Instagram technical receipt is immutable
+2026-11-16 18:15:00.790 AEDT [158326] CONTEXT:  PL/pgSQL function creative_instagram_receipt_guard() line 4 at RAISE
+2026-11-16 18:15:00.790 AEDT [158326] STATEMENT:  UPDATE creative_instagram_technical_receipts SET technical_digest=$1 WHERE id=$2
+2026-11-16 18:16:47.648 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 18:18:23.612 AEDT [7260] LOG:  checkpoint complete: wrote 949 buffers (5.8%); 0 WAL file(s) added, 1 removed, 0 recycled; write=95.572 s, sync=0.343 s, total=95.965 s; sync files=2416, longest=0.002 s, average=0.001 s; distance=15980 kB, estimate=82297 kB; lsn=0/81AD28F0, redo lsn=0/80BFA648
+2026-11-16 18:21:47.644 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 18:23:08.740 AEDT [7260] LOG:  checkpoint complete: wrote 809 buffers (4.9%); 0 WAL file(s) added, 1 removed, 0 recycled; write=81.024 s, sync=0.020 s, total=81.096 s; sync files=67, longest=0.011 s, average=0.001 s; distance=15217 kB, estimate=75589 kB; lsn=0/81AD6BD8, redo lsn=0/81AD6B48
+2026-11-16 18:58:58.920 AEDT [179687] ERROR:  Instagram technical receipt is immutable
+2026-11-16 18:58:58.920 AEDT [179687] CONTEXT:  PL/pgSQL function creative_instagram_receipt_guard() line 4 at RAISE
+2026-11-16 18:58:58.920 AEDT [179687] STATEMENT:  UPDATE creative_instagram_technical_receipts SET technical_digest=$1 WHERE id=$2
+2026-11-16 19:01:48.264 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 19:03:25.057 AEDT [7260] LOG:  checkpoint complete: wrote 962 buffers (5.9%); 0 WAL file(s) added, 1 removed, 0 recycled; write=96.578 s, sync=0.186 s, total=96.794 s; sync files=1257, longest=0.003 s, average=0.001 s; distance=14747 kB, estimate=69505 kB; lsn=0/8293DA78, redo lsn=0/8293D9E8
+2026-11-16 19:10:01.125 AEDT [191724] ERROR:  value too long for type character varying(32)
+2026-11-16 19:10:01.125 AEDT [191724] STATEMENT:  INSERT INTO billing_subscriptions(account_id,provider,status,catalog_version,plan_key,paid_period_start,paid_period_end,cancel_at_end) VALUES($1,'controlled_existing_generation_fixture','active',$2,'controlled_existing_generation_fixture',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 day',false)
+2026-11-16 19:11:48.621 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 19:13:44.178 AEDT [7260] LOG:  checkpoint complete: wrote 1141 buffers (7.0%); 0 WAL file(s) added, 1 removed, 1 recycled; write=114.804 s, sync=0.694 s, total=115.557 s; sync files=3585, longest=0.009 s, average=0.001 s; distance=27128 kB, estimate=65267 kB; lsn=0/8523B5C8, redo lsn=0/843BBDB0
+2026-11-16 19:15:19.711 AEDT [206193] ERROR:  Instagram derived approval is immutable
+2026-11-16 19:15:19.711 AEDT [206193] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 19:15:19.711 AEDT [206193] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-16 19:16:48.317 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 19:18:20.603 AEDT [209048] ERROR:  Instagram derived approval is immutable
+2026-11-16 19:18:20.603 AEDT [209048] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-16 19:18:20.603 AEDT [209048] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-16 19:18:32.473 AEDT [7260] LOG:  checkpoint complete: wrote 1049 buffers (6.4%); 0 WAL file(s) added, 0 removed, 1 recycled; write=103.581 s, sync=0.527 s, total=104.157 s; sync files=2421, longest=0.013 s, average=0.001 s; distance=27220 kB, estimate=61463 kB; lsn=0/86C12EE8, redo lsn=0/85E50DD8
+2026-11-16 19:21:48.491 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 19:23:23.655 AEDT [7260] LOG:  checkpoint complete: wrote 952 buffers (5.8%); 0 WAL file(s) added, 0 removed, 1 recycled; write=95.123 s, sync=0.015 s, total=95.165 s; sync files=88, longest=0.002 s, average=0.001 s; distance=14866 kB, estimate=56803 kB; lsn=0/86CD56B8, redo lsn=0/86CD5628
+2026-11-16 19:41:48.244 AEDT [7260] LOG:  checkpoint starting: time
+2026-11-16 19:43:48.813 AEDT [7260] LOG:  checkpoint complete: wrote 1191 buffers (7.3%); 0 WAL file(s) added, 1 removed, 1 recycled; write=119.850 s, sync=0.629 s, total=120.572 s; sync files=2513, longest=0.006 s, average=0.001 s; distance=28680 kB, estimate=53991 kB; lsn=0/888D7968, redo lsn=0/888D78D8
+2026-11-16 19:48:44.495 AEDT [7258] LOG:  received smart shutdown request
+2026-11-16 19:48:44.791 AEDT [7258] LOG:  background worker "logical replication launcher" (PID 7265) exited with exit code 1
+2026-11-16 19:48:44.798 AEDT [262316] FATAL:  terminating autovacuum process due to administrator command
+2026-11-16 19:48:44.821 AEDT [7260] LOG:  shutting down
+2026-11-16 19:48:44.824 AEDT [7260] LOG:  checkpoint starting: shutdown immediate
+2026-11-16 19:48:44.893 AEDT [7260] LOG:  checkpoint complete: wrote 0 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.028 s, sync=0.005 s, total=0.072 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=48592 kB; lsn=0/888D7A18, redo lsn=0/888D7A18
+2026-11-16 19:48:45.174 AEDT [7258] LOG:  database system is shut down

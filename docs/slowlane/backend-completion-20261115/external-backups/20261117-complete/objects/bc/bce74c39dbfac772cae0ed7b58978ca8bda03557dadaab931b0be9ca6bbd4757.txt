@@ -1,0 +1,13 @@
+from pathlib import Path
+import subprocess,os,json,hashlib,time
+root=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');base=Path('/home/micha/.cache/slowlane-backend-acceptance-20261116');out=base/'evidence/pilot-status-whole-quality'
+before=json.loads((out/'source-before.json').read_text())
+for name,sha in before.items():assert hashlib.sha256((root/name).read_bytes()).hexdigest()==sha,name
+env=dict(os.environ);env['PATH']=str(base/'node_modules/node/bin')+':'+str(base/'node_modules/.bin')+':'+env['PATH'];env['DATABASE_URL']='postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116'
+result={'sourceHead':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),'checks':{},'sourceCount':len(before),'priorFailedRun':'run.json','timeoutsChanged':False}
+for label,cmd in [('test-two-workers',['pnpm','--recursive','--if-present','test','--maxWorkers=2']),('build',['pnpm','build'])]:
+ started=time.time()
+ with (out/(label+'.log')).open('w') as log:p=subprocess.run(cmd,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT)
+ result['checks'][label]={'command':cmd,'exitCode':p.returncode,'seconds':round(time.time()-started,2)};(out/'continuation.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({label:result['checks'][label]}),flush=True)
+ if p.returncode:break
+result['sourceInputsUnchanged']=all(hashlib.sha256((root/n).read_bytes()).hexdigest()==sha for n,sha in before.items());(out/'continuation.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result),flush=True)

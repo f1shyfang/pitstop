@@ -1,0 +1,10 @@
+[96msrc/modules/publishing/infrastructure/providers/instagram-response.test.ts[0m:[93m8[0m:[93m91[0m - [91merror[0m[90m TS2322: [0mType '{ "x-app-usage": string; "x-business-use-case-usage"?: undefined; } | { "x-business-use-case-usage": string; "x-app-usage"?: undefined; }' is not assignable to type 'HeadersInit | undefined'.
+  Type '{ "x-app-usage": string; "x-business-use-case-usage"?: undefined; }' is not assignable to type 'HeadersInit | undefined'.
+    Type '{ "x-app-usage": string; "x-business-use-case-usage"?: undefined; }' is not assignable to type 'Record<string, string>'.
+      Property '"x-business-use-case-usage"' is incompatible with index signature.
+        Type 'undefined' is not assignable to type 'string'.
+
+[7m8[0m  let cancelled=0;const response=new Response(new ReadableStream({cancel(){cancelled++}}),{headers});
+[7m [0m [91m                                                                                          ~~~~~~~[0m
+
+Composite V3+Creative overlay TypeScript: 1 diagnostics; 58 external files; main unmodified.

@@ -1,0 +1,37 @@
+import hashlib,json,subprocess
+from pathlib import Path
+root=Path('/home/micha/dev/fastlane-backend-acceptance-20261115')
+expected={
+'publishing/infrastructure/credential-vault.ts':'51bba754553cb976b3d5bc771d839a841c582ffe12066de08c25003ef711e46b',
+'publishing/infrastructure/advertising-credential-reference.ts':'fa3ac7c58044658a061de5bb36626a13478b43bd54a2f7324afe51c9381335a3',
+'publishing/infrastructure/read-only-service-vault.postgres.integration.test.ts':'470d315a8abbaa49df6322dbabc6fc75ba1889fcefa7a33c9fa4d19baff57048',
+'publishing/infrastructure/advertising-credential-reference.postgres.integration.test.ts':'14e3a2e5d200b884461f6eb56da4d8032058fd5576d62ae68db3a085d633f1ab',
+'publishing/infrastructure/credential-metadata-reference.ts':'ebb9fcb1bab6620e5563574dd514257039e12c8085d9ff9938d4f91cdf74a542',
+'publishing/infrastructure/credential-metadata-reference.postgres.integration.test.ts':'d6b7b0b61fd1dbf2f00f584cd3f31816e36e5ad8e696e1257775e6818ff16b27',
+'publishing/infrastructure/metrics-owner.ts':'1a1fd387c52c010d316d5e307748433ddd97ee7ed6a70716745923f68c83c5f7',
+'publishing/infrastructure/metrics-owner.postgres.integration.test.ts':'b826054741c9123a8094d9369dff252bbbb6b3aa0c470de7a2d6ea8cd94a7638',
+'publishing/infrastructure/metrics-owner-meta-oauth.postgres.integration.test.ts':'55fdb15d7d91484dfa126673cd7f74c61cfe83a1253829069b45743fc16ec628',
+'advertising/infrastructure/metrics-owner.ts':'deb565012859032f4aa574918a16488b51860857d90edf186e4af1d06ef8b58d',
+'advertising/infrastructure/metrics-metadata.ts':'4ffcdd369ac49ed87200ea1a21fe967bf4047fc508b9ee02acc4c3d696de964d',
+'advertising/infrastructure/metrics-metadata-budget.ts':'2d0b09b54d7c4010aab465ab4ee8d1ece0288575034363710f95301b303eb22b',
+'advertising/infrastructure/metrics-metadata.postgres.integration.test.ts':'8d9eb5a852407246c03c4cb5623b10dcb0153b91ca2bb56d567c3a3a07e2d4f0',
+'advertising/infrastructure/staging/0030a_metrics_metadata.sql':'e2f2b42e87764755dfc89737e02c4ad8f659d45ee7e3123da58fa3790e75124b',
+'advertising/infrastructure/schema.ts':'74283354f2d30a0b0093afb68840dcb36ed6eac9793c0b7a75ad860dca5a97d0',
+'advertising/infrastructure/meta-oauth-store.ts':'f94d830638e4ff792502fd9160090429c15e69f3681ab215e9ab5d22d0c987e0',
+'advertising/presentation/metrics-metadata-route.ts':'6704bd3bf8c056087380248cfd255aca7c3475473fae1b5e5f31db2c2ffc907f',
+'billing/infrastructure/pilot-repository.ts':'550f1fd33f0f4bb65594d2795fb6f60509e2d6bae541efb0f53c45d27f555932',
+'billing/infrastructure/pilot-enrollment-clock.postgres.integration.test.ts':'bc2d037323ec510dabbb413fd7646f7160407d99f2eb07adee5880cccd982c7c',
+}
+files={'apps/web/src/modules/'+k:v for k,v in expected.items()}
+files['apps/web/src/app/api/advertising/[workspaceId]/accounts/[accountId]/metrics-metadata/route.ts']='048818d40aed9d3307c78e547f5970e85c8988db62365642de912322f07ed536'
+files['apps/web/src/test/advertising-metrics-native-candidate.ts']='506f193b98123d81d03086ed5cabc1e28ebd62ddc431a320580a2a1a8e1390d8'
+sha=lambda b:hashlib.sha256(b).hexdigest()
+head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+out=[]
+cache=Path('/home/micha/.cache/slowlane-review-20261116/root-metrics')
+for f,expected_hash in files.items():
+ body=(root/f).read_bytes();committed=subprocess.check_output(['git','show',f'HEAD:{f}'],cwd=root)
+ target=cache/'source'/f;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(body)
+ out.append({'path':str(root/f),'relativePath':f,'sha256':sha(body),'expectedPriorFreezeSha256':expected_hash,'matchesPriorFreeze':sha(body)==expected_hash,'headSha256':sha(committed),'matchesHead':body==committed,'bytes':len(body)})
+report={'scope':'NEW post-interruption Root Metrics source manifest reconstructed from parent-supplied 21 file hashes and surviving Git/current source; not a recreation of lost raw evidence','head':head,'priorManifestSha256SuppliedByParent':'037dd2ae95a22cb123d3b506af328bccd18509af482cde7ce3993c59f90a59af','files':out,'priorSourceDrift':[r['relativePath'] for r in out if not r['matchesPriorFreeze']],'headDrift':[r['relativePath'] for r in out if not r['matchesHead']],'nativeStatus':'NOT RERUN: previous /tmp runtime, allocation manifests, PG17 data and logs lost; awaiting newly verified root allocation. Prior 33 PASS is parent historical report only.'}
+p=cache/'source-manifest-reconstructed.json';p.write_text(json.dumps(report,indent=2)+'\n');print(json.dumps({'manifest':str(p),'sha256':sha(p.read_bytes()),'files':len(out),'priorSourceDrift':report['priorSourceDrift'],'headDrift':report['headDrift']}))
