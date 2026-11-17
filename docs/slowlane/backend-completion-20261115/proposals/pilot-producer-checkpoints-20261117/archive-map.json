@@ -1,0 +1,32 @@
+{
+  "status": "IMMUTABLE_UNADOPTED_PARTIAL_PROTOTYPES_ONLY",
+  "packets": [
+    {
+      "packet": "creative-admission01",
+      "source": "proposals/free-pilot-creative-implementation/revisions/admission-01",
+      "originalManifestSha256": "b960b0ec62492f028cee68130f5ec17e53a3e7acdf49b58ca22d233293cd5bf9",
+      "archiveSha256": "fcb15f85f041575854b7166a652bc79d8875e72b08c5f85b7826ecdb5c9642c9",
+      "members": 306,
+      "bytes": 870522,
+      "roundTripVerified": true
+    },
+    {
+      "packet": "creative-terminal-source01",
+      "source": "proposals/free-pilot-creative-implementation/revisions/terminal-source-01",
+      "originalManifestSha256": "23235118f9f40b43cc1ab30298f21c75163f5ea4cf60deca98c0be318c9b3bbe",
+      "archiveSha256": "cede453274ede651384685773eed583c88571a63d009a05e8a8f97be3eec73a4",
+      "members": 331,
+      "bytes": 965274,
+      "roundTripVerified": true
+    },
+    {
+      "packet": "planning-first-admission-v1",
+      "source": "proposals/planning-pilot-implementation/revisions/first-admission-v1",
+      "originalManifestSha256": "128511ce5506694c04e90670fbb2742b5223b7e6004f8f9915baa1dfef514bac",
+      "archiveSha256": "69439e17215d5bf7e32c958f347597408083d1722c8edddd2544bb327d2e64de",
+      "members": 46,
+      "bytes": 195923,
+      "roundTripVerified": true
+    }
+  ]
+}
