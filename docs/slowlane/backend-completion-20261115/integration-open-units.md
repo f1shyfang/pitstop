@@ -8,6 +8,13 @@ The default Creative runtime composes `createGenerationTerminalRuntime`, whose B
 
 The immutable existing policy already provides50 `creative.static` units and10 `creative.video` units. The populated browser producer intentionally supplies a synthetic paid catalog and credit lot. Its passing generation/storage/scheduling flow therefore does not certify free Pilot action admission or action settlement. A complete unit must use genuine Actor/AppTx authorization, original Pilot grant/meter reservations and verified original terminal output; preserve previously submitted legacy credit/storage obligations; and fail closed at exhaustion without another allowance or paid fallback. Do not fabricate quote/job/grant identifiers or relabel credit operations as Pilot operations. No production change for this unit has yet been adopted.
 
+On17November the user explicitly chose to keep persona training gated until its
+accounting rule is defined. Training produces a reusable model and has separate
+approval from base generation; no static/video mapping or new allowance is
+authorized. Technical training lifecycle work remains included. Existing base
+generation,50static/10video limits and already-submitted obligations retain
+their own rules. This decision does not defer other Creative families.
+
 ## Pilot status, remaining allowance and exhaustion UI
 
 The real Pilot summary API exists at `/api/billing/workspaces/:workspaceId/pilot`. Brand already mounts `PilotStoragePanel`, which reads that API and displays storage and competitor status/remaining/recovery/enrollment. The adopted account menu and Settings Pilot page now read persisted status and ten feature rows, replacing the old sidebar placeholder. Broad Pilot-G02 coverage still requires reconciliation across actual mutation bindings, resource lifecycles and exhaustion. Existing owners and unpublished Planning/Brand work must be preserved.

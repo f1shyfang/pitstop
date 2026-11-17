@@ -20,7 +20,27 @@ the archive was independently decoded and checked byte for byte.
   not prove execution, funded retry, full context, terminal settlement, visible
   Guido, campaign capacity or default readiness. Initial failures are retained.
 
-The archives contain306,331 and46 members respectively, including their original
-manifests. Counts describe archive membership, not unique behavioral coverage.
+- `creative-terminal01`: successor admission/actual generated-output native
+  slice passes the same three cases after retained failures and an exact
+  existing-family-hash repair. Actual decoder/SDK/verifier paths produce one
+  ready video with one original action and exact storage capture, without
+  credit rows. Default/UI drafts are explicitly untested. Required negative,
+  finite-capacity, compatibility and family coverage remain open. Public
+  catalog comparison covers three named guards, not the whole catalog.
+- `planning-retry-uuid-green-v1`: the same two native cases pass after the
+  retained UUID-query failure. Genuine saved-unavailable admission holds zero;
+  explicit retry funds its first original unit at ordinal2, and original keys
+  replay after mutable-cache loss. All1,312 inputs and the whole protected
+  public catalog/ledger remain unchanged, with owned namespaces absent. No
+  worker, terminal, default, visible Guido or100-unit-boundary pass is claimed.
+- `advertising-a1-protocol-source01`:27 pure command cases plus an unexecuted
+  schema/producer design. Actual producer, collector, default and native proofs
+  are unfinished. Root verified byte-exact existing Billing function bodies
+  after removing the new leading dispatch, and identified archive-history and
+  revoked-grant release concerns for the successor. This is not source approval
+  of the complete factory or permission to activate it.
+
+The archives contain306,331,46,768,41 and14 members respectively, including their
+original manifests. Counts describe archive membership, not unique coverage.
 Current successor work may differ; no lost unpublished PR bytes are represented
 as recovered. Commercial and other agreed deferrals are unchanged.
