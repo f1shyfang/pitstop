@@ -1,0 +1,719 @@
+{
+  "capabilities": {
+    "data": {
+      "capabilities": [
+        {
+          "formatKey": "slideshow",
+          "modeKey": "slideshow",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "wall-of-text",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "cutting-fruit",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "on-a-walk",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "netflix-documentary",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "talking-head-ugc",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "ugc-reaction",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "product-spokesperson",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "unboxing",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "street-interview",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "notes-green-screen",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "speaking-hook",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "talking-head-green-screen",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "green-screen-mobile-app",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "news-anchor",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "ted-talk",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "podcast",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "baby-podcast",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "comment-reply",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "ask-me-a-question",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "casual-car-ride",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "yapper",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "three-takes",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "two-people-car",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "whiteboard-explainer",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "claymation",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "lego",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "barbie",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "felt",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "talking-objects",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "talking-animals",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "talking-puppet",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "skeleton",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "studio-ghibli",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "zack-d",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "comic",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "paper-cutout",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "chalkboard",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "singing-ad",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "pixar",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "pixar-green-screen",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "video-hook-and-demo",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "character-swap",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "custom",
+          "modeKey": "video",
+          "available": false,
+          "reason": "This generation format is unavailable.",
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "ai",
+          "modeKey": "ai:image",
+          "available": true,
+          "models": [
+            {
+              "id": "openai-brand-image",
+              "label": "Brand reference image",
+              "operation": "image"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "ai",
+          "modeKey": "ai:video",
+          "available": true,
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "ai",
+          "modeKey": "ai:image",
+          "available": true,
+          "models": [
+            {
+              "id": "openai-brand-image",
+              "label": "Brand reference image",
+              "operation": "image"
+            }
+          ],
+          "options": []
+        },
+        {
+          "formatKey": "ai",
+          "modeKey": "ai:video",
+          "available": true,
+          "models": [
+            {
+              "id": "replicate-video",
+              "label": "Configured video",
+              "operation": "video"
+            }
+          ],
+          "options": []
+        }
+      ]
+    },
+    "meta": {
+      "requestId": "5577c2ad-b8c3-4d93-b5e4-2245e7bcd46b"
+    }
+  },
+  "results": [
+    {
+      "operation": "image",
+      "status": 201,
+      "body": {
+        "data": {
+          "quoteId": "daf4a094-acc9-46f6-b2bc-eebc1a773fbf",
+          "price": {
+            "kind": "included",
+            "action": "creative.static",
+            "units": "1"
+          },
+          "expiresAt": "2026-11-17T06:56:59.687Z",
+          "inputHash": "28edc89c57b4310b755857feb865258e23ff79c379e0efc67bbaa815188dfe8d"
+        },
+        "meta": {
+          "requestId": "d9562621-585a-4a89-8f65-ac125697ccd7"
+        }
+      }
+    },
+    {
+      "operation": "video",
+      "status": 201,
+      "body": {
+        "data": {
+          "quoteId": "0ef0b861-a130-4996-b053-530d21852508",
+          "price": {
+            "kind": "included",
+            "action": "creative.video",
+            "units": "1"
+          },
+          "expiresAt": "2026-11-17T06:57:03.285Z",
+          "inputHash": "2cbe287f97c30448282361f85655d2345ea0ed99944c114fe741e83fe27d9153"
+        },
+        "meta": {
+          "requestId": "d6f3989c-fc19-4147-8fff-f2e75357a95b"
+        }
+      }
+    }
+  ]
+}

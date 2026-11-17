@@ -1,0 +1,276 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import { POST as attachMedia } from "@/app/api/brand/[workspaceId]/media/route";
+import {
+  GET as profileGet,
+  PATCH as profilePatch,
+} from "@/app/api/brand/[workspaceId]/profile/route";
+import type { AppDb } from "@/lib/db";
+import { createBillingConsumerRuntime } from "@/modules/billing/infrastructure/consumer-runtime";
+import { createAppCreativeSql } from "@/modules/creative/infrastructure/app-creative-sql";
+import {
+  createCreativeMediaQuotaEvidencePort,
+  verifyCreativeMediaRecoveryScope,
+} from "@/modules/creative/infrastructure/media/media-quota-evidence";
+import { createCreativeMediaRuntime } from "@/modules/creative/infrastructure/media/media-runtime";
+import { createCreativeMediaQuotaTerminalReconciler } from "@/modules/creative/infrastructure/media/media-storage-quota-facade";
+import { createRequestMediaQuota } from "@/modules/creative/infrastructure/media/request-media-quota";
+import { sharedCreativeIdentity } from "@/modules/creative/infrastructure/shared-identity";
+import { createControlledInputR2 } from "./controlled-input-r2";
+
+const execute = promisify(execFile);
+
+/** Actual upload/finalize/Brand commands; only physical provider transport/decoder are controlled. */
+export async function prepareGenuineBrandImage(input: {
+  database: AppDb;
+  workspaceId: string;
+  origin: string;
+  directory: string;
+  sessionSecret: string;
+  allowHandler: (handler: object) => void;
+  observeSignedPart: (
+    observer: ReturnType<
+      typeof createControlledInputR2
+    >["observeActualSignedPart"],
+  ) => void;
+}) {
+  const backend = createControlledInputR2({
+    allowHandler: input.allowHandler,
+    sessionSecret: input.sessionSecret,
+  });
+  input.observeSignedPart(backend.observeActualSignedPart);
+  const filepath = input.directory + "/actual-brand-source.png";
+  await execute(
+    "/usr/bin/ffmpeg",
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=blue:s=16x16",
+      "-frames:v",
+      "1",
+      "-threads",
+      "1",
+      filepath,
+    ],
+    { timeout: 10000, maxBuffer: 1048576 },
+  );
+  const bytes = Uint8Array.from(await readFile(filepath));
+  const billing = createBillingConsumerRuntime({
+    ...createCreativeMediaQuotaEvidencePort(),
+    verifyMediaRecoveryScope: verifyCreativeMediaRecoveryScope,
+    identityServices: { database: () => input.database },
+  });
+  const media = createCreativeMediaRuntime(
+    sharedCreativeIdentity,
+    createAppCreativeSql(),
+    {
+      billing,
+      storage: backend.storage(),
+      quotaForRequest: (request) =>
+        createRequestMediaQuota({
+          request,
+          identity: sharedCreativeIdentity,
+          billing,
+        }),
+      terminalQuotaReconcile:
+        createCreativeMediaQuotaTerminalReconciler(billing),
+      probe: {
+        async inspect(actual, mime) {
+          assert.equal(mime, "image/png");
+          const owned = Uint8Array.from(actual),
+            file = input.directory + "/probe-" + randomUUID() + ".png";
+          await writeFile(file, owned);
+          const result = await execute(
+            "/usr/bin/ffprobe",
+            [
+              "-v",
+              "error",
+              "-protocol_whitelist",
+              "file,pipe",
+              "-show_streams",
+              "-of",
+              "json",
+              file,
+            ],
+            { timeout: 10000, maxBuffer: 1048576 },
+          );
+          const streams = JSON.parse(result.stdout).streams;
+          assert.equal(streams.length, 1);
+          assert.equal(streams[0].codec_name, "png");
+          await execute(
+            "/usr/bin/ffmpeg",
+            [
+              "-nostdin",
+              "-v",
+              "error",
+              "-protocol_whitelist",
+              "file,pipe",
+              "-i",
+              file,
+              "-f",
+              "null",
+              "-",
+            ],
+            { timeout: 10000, maxBuffer: 1048576 },
+          );
+          return {
+            kind: "image" as const,
+            mime: "image/png" as const,
+            width: streams[0].width,
+            height: streams[0].height,
+          };
+        },
+      },
+    },
+  );
+  function request(
+    path: string,
+    body?: unknown,
+    method = body === undefined ? "GET" : "POST",
+  ) {
+    return new Request(input.origin + path, {
+      method,
+      headers: {
+        origin: input.origin,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+        "idempotency-key": randomUUID(),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  }
+  async function data(response: Response, expected: number, step: string) {
+    const body = await response.json();
+    assert.equal(
+      response.status,
+      expected,
+      `${step}: ${response.status} ${body.error?.code ?? ""} ${body.error?.message ?? ""}`,
+    );
+    return body.data;
+  }
+  const base = `/api/workspaces/${input.workspaceId}/creative`;
+  const session = await data(
+    await media.uploads.POST(
+      request(base + "/uploads", {
+        context: "library",
+        declaredBytes: bytes.byteLength,
+      }),
+    ),
+    201,
+    "actual media upload begin",
+  );
+  assert.equal(session.parts.length, 1);
+  const part = session.parts[0],
+    uploaded = await backend.transport(part.url, {
+      method: "PUT",
+      body: new Blob([Uint8Array.from(bytes).buffer]),
+    });
+  assert.equal(uploaded.status, 200);
+  const etag = uploaded.headers.get("etag");
+  assert(etag);
+  await data(
+    await media.finalize.POST(
+      request(base + `/media/${session.uploadId}/finalize`, {
+        uploadToken: session.uploadToken,
+        parts: [{ partNumber: part.partNumber, etag }],
+      }),
+      { params: Promise.resolve({ mediaId: session.uploadId }) },
+    ),
+    200,
+    "actual media finalize",
+  );
+  const listed = await data(
+    await media.mediaCollection.GET(
+      request(base + "/media?context=library&limit=100"),
+    ),
+    200,
+    "actual ready media list",
+  );
+  const ready = listed.media.find(
+    (row: { id: string }) => row.id === session.uploadId,
+  );
+  assert(ready);
+  assert.equal(ready.status, "ready");
+  assert.equal(ready.mimeType, "image/png");
+  assert.equal(ready.bytes, bytes.byteLength);
+  assert.equal(ready.width, 16);
+  assert.equal(ready.height, 16);
+  const params = {
+      params: Promise.resolve({ workspaceId: input.workspaceId }),
+    },
+    brandPath = `/api/brand/${input.workspaceId}`;
+  const before = await data(
+    await profileGet(request(brandPath + "/profile"), params),
+    200,
+    "actual initial Brand profile",
+  );
+  await data(
+    await profilePatch(
+      request(
+        brandPath + "/profile",
+        {
+          expectedRevision: before.revision,
+          patch: { name: "Included generation native Brand" },
+        },
+        "PATCH",
+      ),
+      params,
+    ),
+    200,
+    "actual Brand profile patch",
+  );
+  const current = await data(
+    await profileGet(request(brandPath + "/profile"), params),
+    200,
+    "actual current Brand profile",
+  );
+  const attached = await data(
+    await attachMedia(
+      request(brandPath + "/media", {
+        expectedRevision: current.revision,
+        usage: "general_photo",
+        assets: [
+          { assetId: ready.id, expectedAssetVersion: String(ready.version) },
+        ],
+      }),
+      params,
+    ),
+    200,
+    "actual Brand ready image association",
+  );
+  assert(Number.isSafeInteger(attached.revision));
+  await writeFile(
+    input.directory + "/brand-prerequisite.json",
+    JSON.stringify(
+      {
+        protocol: "genuine_native_brand_upload_reference_v1",
+        mediaId: ready.id,
+        mediaVersion: ready.version,
+        mime: ready.mimeType,
+        bytes: bytes.byteLength,
+        width: ready.width,
+        height: ready.height,
+        brandRevision: attached.revision,
+        transport: backend.calls,
+        qualification:
+          "Actual sharedIdentity/currentActor media upload/finalize/quota+SDK MPU/part/list/seal/HEAD/GET and actual full ffprobe+ffmpeg decode; actual mounted Brand profile/association. No Ready/reference rows seeded; decoder transport is controlled local execution, not paidSandbox readiness.",
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  return {
+    brandRef: { id: input.workspaceId, version: String(attached.revision) },
+    mediaId: ready.id,
+    mediaVersion: ready.version,
+    inputBytes: bytes.byteLength,
+    transportCalls: () => backend.calls.length,
+  };
+}

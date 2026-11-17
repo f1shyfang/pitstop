@@ -1,0 +1,705 @@
+{
+  "createdAtUtc": "2026-11-17T06:50:57.934828+00:00",
+  "scope": "AUTHOR_SCOPED_READONLY_APP_USER_BINDING; no promotion/default/Page/funding/launch/AppReview inference",
+  "nativeSelected": 1,
+  "nativeFiltered": 5,
+  "nativeSeconds": 2.68,
+  "protectedInputs": 1319,
+  "inputsAndPublicCatalogAnd26LedgerUnchanged": true,
+  "ownedNamespaceAbsent": true,
+  "portable": {
+    "passed": 120,
+    "files": 9,
+    "seconds": 5.02,
+    "log": "a2-app-binding-portable-final.log"
+  },
+  "wholeWebOverlayTypecheck": {
+    "diagnostics": 0,
+    "files": 30
+  },
+  "wholeWebPlusNativeTypecheck": {
+    "diagnostics": 0,
+    "files": 31
+  },
+  "observerSha256": "48975e7f0e3f50feb93d18995acca874c2133412e025d0cc523d19138ded5d42",
+  "userBindingContractSha256": "85cdb81bb7a4584b5f6d33d34c47cc427d2640a37b4e0d66e7d082298418f18b",
+  "predecessor05": "046d189cb18fed65e56706e609013f84f6c4573e9e94dbb55542e78885accbdd",
+  "nativeNegatives": [
+    "foreign app",
+    "foreign User",
+    "PAGE type",
+    "invalid token",
+    "missing ads_management",
+    "expired token",
+    "expired data access",
+    "missing ADVERTISE",
+    "postCOMMIT query config removal zero bothGET"
+  ],
+  "remaining": [
+    "Root proof/source review before observation persistence/promotion",
+    "Native immutable observation/audit/pointer and semantic current-reference producer",
+    "Paid Planning/central report integration",
+    "A1 historical proof/native catalog/model parity",
+    "A3/A4 Page/media/provider/funding/dispatch/activation"
+  ],
+  "mainWrites": false,
+  "statePromotions": 0,
+  "providerContentMutations": 0,
+  "files": [
+    {
+      "path": "overlay/apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/route.ts",
+      "sha256": "c2b0fcffdb20e4bf56fd13e8ea08a5df0455afe26d1826cc109c66b0d6136af6",
+      "bytes": 375
+    },
+    {
+      "path": "overlay/apps/web/src/app/api/advertising/[workspaceId]/campaigns/route.ts",
+      "sha256": "822751ac9b7eb29502d5b093aa4712a3ee53da98e291a580550cdc0b1f160aa6",
+      "bytes": 309
+    },
+    {
+      "path": "overlay/apps/web/src/lib/pilot-storage-composition.ts",
+      "sha256": "56a7c6a6a1318ae3ceb7fe3deb0f84ec21615bab1cf460845ca280d3dd824e77",
+      "bytes": 2455
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.test.ts",
+      "sha256": "ac0a24444cae71ccd618bbad656c953a77ac2f498882d54d77f2b87734f7f662",
+      "bytes": 4228
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.ts",
+      "sha256": "6fd501875b7e4e27daf1faf4187eb529d5f197a82bbd5e3fe0c5412e3a574d91",
+      "bytes": 3479
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/application/campaign-capacity-contract.test.ts",
+      "sha256": "ff4cf47d1a684aa24d8b40a06f3df3d955d364f68f75e4a77f7f3f38f5758dfe",
+      "bytes": 6780
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/application/campaign-capacity-contract.ts",
+      "sha256": "c2e0532315e46153efb81eeb886b471da18434511d7562bea78e3b60ce4c39f6",
+      "bytes": 5359
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/application/campaign-public-view.test.ts",
+      "sha256": "3b54b31cdbd3e00dd8f8fbe23b38c03e21129767ede18d55a821f2bfebc76f4a",
+      "bytes": 1182
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/application/campaign-public-view.ts",
+      "sha256": "4894d3934bd1a99429a21a2a061f46a8b812e894743b069617b18f085948ab31",
+      "bytes": 1134
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/application/user-token-binding-contract.test.ts",
+      "sha256": "b24d65b15b7d5ecf1a4a376123888605c75251d36a07afbfcb449bcbb9ca4660",
+      "bytes": 3587
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/application/user-token-binding-contract.ts",
+      "sha256": "85cdb81bb7a4584b5f6d33d34c47cc427d2640a37b4e0d66e7d082298418f18b",
+      "bytes": 2202
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/pilot-campaign-actions.ts",
+      "sha256": "8cabaf889318506e7c9302c3d0c9bccbefd0f902fb1f3b9ab6ddb559eb7b46f8",
+      "bytes": 4452
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/pilot-campaign-lifecycle.ts",
+      "sha256": "5a39e568fba2b278ff239d5cc13401aa16752f6059ed921600469f913849e132",
+      "bytes": 5061
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-composition.test.ts",
+      "sha256": "89cf01d860de75ecbb44ca6b4b9dfe85ff657714ca49d7f0212cfc2922de0b49",
+      "bytes": 1758
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-composition.ts",
+      "sha256": "8cb8705a8ee36b342bb9386e407b61f20ebf2650b7d2c278b801da6e890e400d",
+      "bytes": 1520
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-evidence.ts",
+      "sha256": "019b2f55945514a1928d2a1aac6b5833ab09d14c0a6f72fa731f13a26e55ccc4",
+      "bytes": 3142
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-source.json",
+      "sha256": "8f721d0ba00c196935a3e298a137e4fb4d187cb5457560a3cd6c896fc25710ca",
+      "bytes": 309
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/planning-account-observation.test.ts",
+      "sha256": "c1ad21334eab83ae784aa2430d1cbb0f0ffdd354d59f11ad0536f298ddbb230f",
+      "bytes": 2618
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/planning-account-observation.ts",
+      "sha256": "48975e7f0e3f50feb93d18995acca874c2133412e025d0cc523d19138ded5d42",
+      "bytes": 19285
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/planning-account-reference.ts",
+      "sha256": "ca452fca87688d95da32234b9aa8de9f8233ad12c40742fffae32c68240a95ce",
+      "bytes": 5657
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/infrastructure/repository.ts",
+      "sha256": "992bcbd0347d3fa51f1224e710813849302a2206bc10eb0cc45059d893e56fe8",
+      "bytes": 26231
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-archive.test.tsx",
+      "sha256": "eadcaa283cefaddc964178c52008fe9d018c499053771cc86bc956438811c383",
+      "bytes": 6622
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-archive.tsx",
+      "sha256": "cebe316778cb5ba8c56ea67609bc58816501642fa4071ba9e6d89b7aa6e68f6c",
+      "bytes": 6526
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts",
+      "sha256": "45e47d137d2a5811e9ae7d12338cfae2bc5b12d0103a8c4840dec01feb068c46",
+      "bytes": 3936
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.ts",
+      "sha256": "69271fc52321c73530bf7945ae0423658c6518029afd98871f8545f14b2ced28",
+      "bytes": 4666
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/presentation/campaign-draft-create.test.tsx",
+      "sha256": "9ed255829e3dae170114afb5346de07e415586929f18ea0168c5a040c042f0ab",
+      "bytes": 7082
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/presentation/campaign-draft-create.tsx",
+      "sha256": "e28822576c3efcd1361f9acfd8764e52b666025fc3db58c709a904547cef4296",
+      "bytes": 5874
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx",
+      "sha256": "481dcfe996536fe1318034c9e8d7e161cf61347f598687a6b10354ceec8dc7fa",
+      "bytes": 48335
+    },
+    {
+      "path": "overlay/apps/web/src/modules/advertising/presentation/routes.ts",
+      "sha256": "77571d57bde833ade0f81b51cb859b99516c9bffe751f1650e81a62c81d385d2",
+      "bytes": 12169
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-advertising-capacity.ts",
+      "sha256": "fa33a606ca25547c28b130f28c4e93f5c41f718fa316bcf328df79d100f00747",
+      "bytes": 26578
+    },
+    {
+      "path": "sql/01-advertising-capacity-protocol.sql",
+      "sha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+      "bytes": 7969
+    },
+    {
+      "path": "sql/02-advertising-capacity-producers.sql",
+      "sha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
+      "bytes": 23513
+    },
+    {
+      "path": "sql/03-advertising-capacity-billing.sql",
+      "sha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+      "bytes": 28146
+    },
+    {
+      "path": "sql/04-advertising-capacity-opening.sql",
+      "sha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+      "bytes": 14785
+    },
+    {
+      "path": "contracts/A1-creation-path-inventory.md",
+      "sha256": "917191a23b0c41a845296ed84010c06702b423dbf53136fbbd26a53d43d317f6",
+      "bytes": 4402
+    },
+    {
+      "path": "contracts/A2-current-account-v1.md",
+      "sha256": "d18b4f18850e117a5386f1460320371a7cf37e257e07577cc7b4ea075ece9368",
+      "bytes": 5072
+    },
+    {
+      "path": "contracts/A2-debug-token-addendum-v2.md",
+      "sha256": "2212f57dc2762c2f8ec2a1020ccda35084ad29bb2c9f0095f39333f2f402adda",
+      "bytes": 3742
+    },
+    {
+      "path": "contracts/A2-observation-persistence-review.md",
+      "sha256": "e8e3e54a6d1545667224b5ad76f2c0cb6ebbb5ce00def9d671f4307dedb8d03f",
+      "bytes": 6866
+    },
+    {
+      "path": "contracts/creation-path-search.txt",
+      "sha256": "be4eef6228d838bb18b9ac2bd22df86bc93ab4fb8b1a1d4e06b46a04d99eaad1",
+      "bytes": 29456
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/catalog-after.json",
+      "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "bytes": 2137667
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/catalog-after.log",
+      "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "bytes": 1865311
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/catalog-before.json",
+      "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "bytes": 2137667
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/catalog-before.log",
+      "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "bytes": 1865311
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/native.log",
+      "sha256": "7c1426deb51601466b3097764134f4f6e4a76cc6584078032ed279b8ba9d2886",
+      "bytes": 258
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/result.json",
+      "sha256": "3feeab0d3f326796ee3859d39ecd8c86a9c54adb2c0923c2814d9a6e7ec359d8",
+      "bytes": 1135
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/source-after.json",
+      "sha256": "1aa93ed371fd0e1d97dc22ec0ce6ee5fc831880bf818b5a7ff56a4bdc17b1972",
+      "bytes": 257217
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/source-before.json",
+      "sha256": "1aa93ed371fd0e1d97dc22ec0ce6ee5fc831880bf818b5a7ff56a4bdc17b1972",
+      "bytes": 257217
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/native/audit-allocation.cjs",
+      "sha256": "7f00964e22f4b0a16b36553254eebbef27888a1744ba72719b5502436eb4ba58",
+      "bytes": 3855
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/native/campaign-capacity.native.ts",
+      "sha256": "df41f274364d63453eacbce7f44fb7a4275d248e422b55f5198060491d3bf6c6",
+      "bytes": 32272
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/native/original-callback-equivalence.json",
+      "sha256": "d71aa99a009cae96a2382882b973af4c39578df8444a0c21fa41ebf9fd5fc984",
+      "bytes": 976
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/native/original5-callback-equivalence.json",
+      "sha256": "4cef70704a08715d21dd34c1951b6d78264206f9ed13083c18ab770a6fb8cb90",
+      "bytes": 1513
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/native/run-capacity.py",
+      "sha256": "5ecd2c541c9c66c3aed38295017eff6b7acebbc16f9b953698b1eb619606dc75",
+      "bytes": 3601
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/native/verify-all5-callbacks.cjs",
+      "sha256": "f6fb12f9474da97a48fc6a84713c85612a1c521be1d26458c22c51004ff1350d",
+      "bytes": 1545
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/native/verify-original-callbacks.cjs",
+      "sha256": "30900a134edba4f6800bd5cf96fa035e4b5a553612e2a502f5b8bcd3a9d1e13e",
+      "bytes": 1530
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/native/vitest.config.mjs",
+      "sha256": "e812a4ec5f39752cfb05e061c2e4a668d34a61a74f0de8b07602291fc76e802f",
+      "bytes": 267
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/route.ts",
+      "sha256": "c2b0fcffdb20e4bf56fd13e8ea08a5df0455afe26d1826cc109c66b0d6136af6",
+      "bytes": 375
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/app/api/advertising/[workspaceId]/campaigns/route.ts",
+      "sha256": "822751ac9b7eb29502d5b093aa4712a3ee53da98e291a580550cdc0b1f160aa6",
+      "bytes": 309
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/lib/pilot-storage-composition.ts",
+      "sha256": "56a7c6a6a1318ae3ceb7fe3deb0f84ec21615bab1cf460845ca280d3dd824e77",
+      "bytes": 2455
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.test.ts",
+      "sha256": "ac0a24444cae71ccd618bbad656c953a77ac2f498882d54d77f2b87734f7f662",
+      "bytes": 4228
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/account-eligibility-contract.ts",
+      "sha256": "6fd501875b7e4e27daf1faf4187eb529d5f197a82bbd5e3fe0c5412e3a574d91",
+      "bytes": 3479
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/campaign-capacity-contract.test.ts",
+      "sha256": "ff4cf47d1a684aa24d8b40a06f3df3d955d364f68f75e4a77f7f3f38f5758dfe",
+      "bytes": 6780
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/campaign-capacity-contract.ts",
+      "sha256": "c2e0532315e46153efb81eeb886b471da18434511d7562bea78e3b60ce4c39f6",
+      "bytes": 5359
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/campaign-public-view.test.ts",
+      "sha256": "3b54b31cdbd3e00dd8f8fbe23b38c03e21129767ede18d55a821f2bfebc76f4a",
+      "bytes": 1182
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/campaign-public-view.ts",
+      "sha256": "4894d3934bd1a99429a21a2a061f46a8b812e894743b069617b18f085948ab31",
+      "bytes": 1134
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/user-token-binding-contract.test.ts",
+      "sha256": "b24d65b15b7d5ecf1a4a376123888605c75251d36a07afbfcb449bcbb9ca4660",
+      "bytes": 3587
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/user-token-binding-contract.ts",
+      "sha256": "85cdb81bb7a4584b5f6d33d34c47cc427d2640a37b4e0d66e7d082298418f18b",
+      "bytes": 2202
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-campaign-actions.ts",
+      "sha256": "8cabaf889318506e7c9302c3d0c9bccbefd0f902fb1f3b9ab6ddb559eb7b46f8",
+      "bytes": 4452
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-campaign-lifecycle.ts",
+      "sha256": "5a39e568fba2b278ff239d5cc13401aa16752f6059ed921600469f913849e132",
+      "bytes": 5061
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-composition.test.ts",
+      "sha256": "89cf01d860de75ecbb44ca6b4b9dfe85ff657714ca49d7f0212cfc2922de0b49",
+      "bytes": 1758
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-composition.ts",
+      "sha256": "8cb8705a8ee36b342bb9386e407b61f20ebf2650b7d2c278b801da6e890e400d",
+      "bytes": 1520
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-evidence.ts",
+      "sha256": "019b2f55945514a1928d2a1aac6b5833ab09d14c0a6f72fa731f13a26e55ccc4",
+      "bytes": 3142
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-source.json",
+      "sha256": "8f721d0ba00c196935a3e298a137e4fb4d187cb5457560a3cd6c896fc25710ca",
+      "bytes": 309
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/planning-account-observation.test.ts",
+      "sha256": "c1ad21334eab83ae784aa2430d1cbb0f0ffdd354d59f11ad0536f298ddbb230f",
+      "bytes": 2618
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/planning-account-observation.ts",
+      "sha256": "48975e7f0e3f50feb93d18995acca874c2133412e025d0cc523d19138ded5d42",
+      "bytes": 19285
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/planning-account-reference.ts",
+      "sha256": "ca452fca87688d95da32234b9aa8de9f8233ad12c40742fffae32c68240a95ce",
+      "bytes": 5657
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/repository.ts",
+      "sha256": "992bcbd0347d3fa51f1224e710813849302a2206bc10eb0cc45059d893e56fe8",
+      "bytes": 26231
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-archive.test.tsx",
+      "sha256": "eadcaa283cefaddc964178c52008fe9d018c499053771cc86bc956438811c383",
+      "bytes": 6622
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-archive.tsx",
+      "sha256": "cebe316778cb5ba8c56ea67609bc58816501642fa4071ba9e6d89b7aa6e68f6c",
+      "bytes": 6526
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts",
+      "sha256": "45e47d137d2a5811e9ae7d12338cfae2bc5b12d0103a8c4840dec01feb068c46",
+      "bytes": 3936
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.ts",
+      "sha256": "69271fc52321c73530bf7945ae0423658c6518029afd98871f8545f14b2ced28",
+      "bytes": 4666
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-draft-create.test.tsx",
+      "sha256": "9ed255829e3dae170114afb5346de07e415586929f18ea0168c5a040c042f0ab",
+      "bytes": 7082
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-draft-create.tsx",
+      "sha256": "e28822576c3efcd1361f9acfd8764e52b666025fc3db58c709a904547cef4296",
+      "bytes": 5874
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx",
+      "sha256": "481dcfe996536fe1318034c9e8d7e161cf61347f598687a6b10354ceec8dc7fa",
+      "bytes": 48335
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/routes.ts",
+      "sha256": "77571d57bde833ade0f81b51cb859b99516c9bffe751f1650e81a62c81d385d2",
+      "bytes": 12169
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/overlay/apps/web/src/modules/billing/infrastructure/pilot-advertising-capacity.ts",
+      "sha256": "fa33a606ca25547c28b130f28c4e93f5c41f718fa316bcf328df79d100f00747",
+      "bytes": 26578
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/sql/01-advertising-capacity-protocol.sql",
+      "sha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+      "bytes": 7969
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/sql/02-advertising-capacity-producers.sql",
+      "sha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
+      "bytes": 23513
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/sql/03-advertising-capacity-billing.sql",
+      "sha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+      "bytes": 28146
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/sql/04-advertising-capacity-opening.sql",
+      "sha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+      "bytes": 14785
+    },
+    {
+      "path": "native/runs/original-capacity-20261117T064424105992Z/tested-inputs/vitest.config.mjs",
+      "sha256": "1a9c1667ce1873b5638b53b48fa1ac1a72bef53e339008971b6039eda55045e9",
+      "bytes": 2189
+    },
+    {
+      "path": "native/typecheck-app-binding-v2.log",
+      "sha256": "d627ed22d61c7ad46777be1e8f44b192f11955036e6a44c389e9634c6bd1a18d",
+      "bytes": 92
+    },
+    {
+      "path": "native/run-capacity.py",
+      "sha256": "5ecd2c541c9c66c3aed38295017eff6b7acebbc16f9b953698b1eb619606dc75",
+      "bytes": 3601
+    },
+    {
+      "path": "native/typecheck-app-binding-v2-final.log",
+      "sha256": "d627ed22d61c7ad46777be1e8f44b192f11955036e6a44c389e9634c6bd1a18d",
+      "bytes": 92
+    },
+    {
+      "path": "native/verify-all5-callbacks.cjs",
+      "sha256": "f6fb12f9474da97a48fc6a84713c85612a1c521be1d26458c22c51004ff1350d",
+      "bytes": 1545
+    },
+    {
+      "path": "native/diagnostic-command.log",
+      "sha256": "5b4350f38094c70176960b27acbe6af5319c8b505f2ddae63e6c7d086d6643a0",
+      "bytes": 1209
+    },
+    {
+      "path": "native/audit-allocation.cjs",
+      "sha256": "7f00964e22f4b0a16b36553254eebbef27888a1744ba72719b5502436eb4ba58",
+      "bytes": 3855
+    },
+    {
+      "path": "native/verify-original-callbacks.cjs",
+      "sha256": "30900a134edba4f6800bd5cf96fa035e4b5a553612e2a502f5b8bcd3a9d1e13e",
+      "bytes": 1530
+    },
+    {
+      "path": "native/boundary-revocation-command.log",
+      "sha256": "452aa76c74d4bedbbfacb38151ad96b8df7596ed1218533736d9c658c43dd2b2",
+      "bytes": 1231
+    },
+    {
+      "path": "native/typecheck-negatives.log",
+      "sha256": "1d84c9ccc84947e6a046f8f8ce3b374977ae32cabba6e45ac9f558aa6b2a82de",
+      "bytes": 877
+    },
+    {
+      "path": "native/typecheck-first.log",
+      "sha256": "e4a6a92a061963cc2a0e7a4a154358746fed55cf601cfa4984d944e8a2270b35",
+      "bytes": 1320
+    },
+    {
+      "path": "native/negatives-command.log",
+      "sha256": "f94de2044126dbfe63a2e60004d2ec6ad4144d7b2216ae6b22583856440d41cf",
+      "bytes": 1223
+    },
+    {
+      "path": "native/typecheck-negatives-green.log",
+      "sha256": "f9cdc8790abe950967d8ce32632f7bc0dec53f060ea7bd645f22770064a2f299",
+      "bytes": 92
+    },
+    {
+      "path": "native/sql-case-command.log",
+      "sha256": "5aefc58e5c92c1ecbc0493205804c1fbeeab8da5cbb53a0040fedf777575be53",
+      "bytes": 1209
+    },
+    {
+      "path": "native/typecheck-second.log",
+      "sha256": "f9cdc8790abe950967d8ce32632f7bc0dec53f060ea7bd645f22770064a2f299",
+      "bytes": 92
+    },
+    {
+      "path": "native/vitest.config.mjs",
+      "sha256": "e812a4ec5f39752cfb05e061c2e4a668d34a61a74f0de8b07602291fc76e802f",
+      "bytes": 267
+    },
+    {
+      "path": "native/original-callback-equivalence.json",
+      "sha256": "d71aa99a009cae96a2382882b973af4c39578df8444a0c21fa41ebf9fd5fc984",
+      "bytes": 976
+    },
+    {
+      "path": "native/original5-callback-equivalence.json",
+      "sha256": "4cef70704a08715d21dd34c1951b6d78264206f9ed13083c18ab770a6fb8cb90",
+      "bytes": 1513
+    },
+    {
+      "path": "native/campaign-capacity.native.ts",
+      "sha256": "df41f274364d63453eacbce7f44fb7a4275d248e422b55f5198060491d3bf6c6",
+      "bytes": 32272
+    },
+    {
+      "path": "native/typecheck-account-observation.log",
+      "sha256": "59e5a4f1c91ce769ab94185f5c1e6577e8deb44b2f6aaafc753d99e553a06469",
+      "bytes": 92
+    },
+    {
+      "path": "native/account-observation-command.log",
+      "sha256": "6ec69a034b276d922f64c10fb0d714c392354dbb6c47b1a831a71b8d3d83aff1",
+      "bytes": 1241
+    },
+    {
+      "path": "native/sql-second-case-command.log",
+      "sha256": "faa0de543d513dac859919c39448aa3ea6d6c310f0650baf26aaf393944d079c",
+      "bytes": 1209
+    },
+    {
+      "path": "native/first-command.log",
+      "sha256": "cbb7d5d19456f7f42aa8a7c098f1b8f05b3d25b95d18e500d49e622d722329f1",
+      "bytes": 1209
+    },
+    {
+      "path": "native/account-app-binding-v2-command.log",
+      "sha256": "caa81247cf5ac528a4b8ab067b135956dc9dc315949ff8a533784c6705df4b86",
+      "bytes": 1231
+    },
+    {
+      "path": "A2-APP-BINDING-RESULT.md",
+      "sha256": "f2ac1385c89c3e19de53a0b9d301d8ce0a8ff01efc087cfbb4ce3e2d70490165",
+      "bytes": 3615
+    },
+    {
+      "path": "typecheck.cjs",
+      "sha256": "66de5a707245346cd2907dd9d31e1bded30a25315165356017ae0e85cad2fb0b",
+      "bytes": 1538
+    },
+    {
+      "path": "typecheck-with-native.cjs",
+      "sha256": "c184513de53581287056a10b495a51c23e91b78dfe3c154474a0d215acfb21b0",
+      "bytes": 1652
+    },
+    {
+      "path": "vitest.config.mjs",
+      "sha256": "1a9c1667ce1873b5638b53b48fa1ac1a72bef53e339008971b6039eda55045e9",
+      "bytes": 2189
+    },
+    {
+      "path": "a2-account-and-alias-typecheck-green.log",
+      "sha256": "741e3e73314cda1e77ee226b9c0e281a604181a2281e7340508de87b25751250",
+      "bytes": 92
+    },
+    {
+      "path": "a2-account-and-controller-alias.log",
+      "sha256": "cc724a1a5cc993e95077c762f2f0efc4f8c9e268016e904892ee0f374ae43570",
+      "bytes": 250
+    },
+    {
+      "path": "a2-account-contract-first.log",
+      "sha256": "f35bae00827cea230afe9c6ac64b1dd618a23b6f818e7eade31f2628c046d3a1",
+      "bytes": 3157
+    },
+    {
+      "path": "a2-account-contract-green.log",
+      "sha256": "c3232c6b4154dc229a65d8a839a153009ed362c098a55efdeebfb8c191cc2cf6",
+      "bytes": 250
+    },
+    {
+      "path": "a2-account-contract-typecheck.log",
+      "sha256": "99f020182cffbae952c3a8e495c37d3a83d678a935c3a7d585dabce79c179b55",
+      "bytes": 776
+    },
+    {
+      "path": "a2-app-binding-portable-final.log",
+      "sha256": "85e8a6ebfa8c2e03b09879b165b615c0b8ecbe48d18c2a36768143c8384fede5",
+      "bytes": 252
+    },
+    {
+      "path": "a2-app-binding-portable.log",
+      "sha256": "031ef558b54a0c8bd32e061672db88c9ce0bc183c9cd721edccd62811d623fa0",
+      "bytes": 252
+    },
+    {
+      "path": "a2-app-binding-typecheck.log",
+      "sha256": "a84b36ae95275b74283cdc013d3a7c6b724422822240ea3d3ac97d14386d781b",
+      "bytes": 92
+    },
+    {
+      "path": "a2-observation-portable-current.log",
+      "sha256": "304d10830889a51e440c36241c6711bb29f084df20bbf30906ae6908e3e39dca",
+      "bytes": 252
+    },
+    {
+      "path": "a2-observation-portable-second.log",
+      "sha256": "8d9bb6b76bec2c15db439a596246b422cbca385b663f1b3f04129f7a738f368a",
+      "bytes": 252
+    },
+    {
+      "path": "a2-observation-portable.log",
+      "sha256": "a973b5b3f0f1dc8cbeeab260a8435abf847e9731b852e75ae87591ff019a729d",
+      "bytes": 1474
+    },
+    {
+      "path": "a2-observation-typecheck-second.log",
+      "sha256": "40b4502972eba74fc039995a08a706bc001458afc0c23d396b5a3a96a07a728e",
+      "bytes": 92
+    },
+    {
+      "path": "a2-observation-typecheck.log",
+      "sha256": "d654a6fa8a1f58227eac0437bf942cff8ffbf3dc8824f4dd0604b9e985101d32",
+      "bytes": 3886
+    },
+    {
+      "path": "adoption-map.json",
+      "sha256": "c23667a3883fa75e374464f4deb9a94d5ab2f38dd3daebe5648509118f739430",
+      "bytes": 11369
+    }
+  ]
+}
