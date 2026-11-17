@@ -1,0 +1,249 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-producer-baseline",
+      "status": "failed",
+      "error": "Command failed: /home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node --import /home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/server-runtime.mjs --import tsx /home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs /home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/instagram-browser-main-04/run.json 333140c0-a569-44ba-a214-c157c12a3502\nProducer setup requires the isolated Clerk test session.\n"
+    },
+    {
+      "id": "instagram-owner-connection",
+      "status": "blocked",
+      "error": "Requires the explicit isolated controlled Instagram producer profile."
+    },
+    {
+      "id": "pilot-usage",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "passed"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "passed"
+    },
+    {
+      "id": "studio-private-video-preview",
+      "status": "failed",
+      "error": "A real controlled producer baseline is required."
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "passed"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "passed"
+    },
+    {
+      "id": "planning-brand-reference",
+      "status": "passed"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "failed",
+      "error": "Brief review failed: HTTP 422 {\"code\":\"VALIDATION_ERROR\",\"message\":\"Choose a connected organic account.\",\"requestId\":\"a25cd929-d4a2-4e6c-aa2c-9b9b26c21e75\"}"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "blocked",
+      "error": "Approval cannot be driven because this run did not create an immutable brief. Inspect the preceding review failure; do not inject a review state or brief ID."
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "failed",
+      "error": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'Brief approved', exact: true })\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('heading', { name: 'Brief approved', exact: true }) with timeout 5000ms\n  - waiting for getByRole('heading', { name: 'Brief approved', exact: true })\n"
+    },
+    {
+      "id": "instagram-compatible-copy-schedule",
+      "status": "failed",
+      "error": "The expression evaluated to a falsy value:\n\n  assert(producer?.accountId && producer.mediaId && producer.generationJobId)\n"
+    },
+    {
+      "id": "publishing-review-confirm-calendar",
+      "status": "not-run",
+      "reason": "Controlled Instagram profile drives the distinct actual Instagram UI journey; no synthetic YouTube account is supplied."
+    },
+    {
+      "id": "relay-home-send-reopen",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "relay-new-chat-stop",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    }
+  ],
+  "actions": [
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "before",
+      "path": "/home"
+    },
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "after",
+      "path": "/home"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save draft",
+      "phase": "before",
+      "path": "/studio/create/ai"
+    },
+    {
+      "label": "Save draft",
+      "phase": "after",
+      "path": "/studio/create/ai"
+    },
+    {
+      "label": "Add audience",
+      "phase": "before",
+      "path": "/strategy/new"
+    },
+    {
+      "label": "Add audience",
+      "phase": "after",
+      "path": "/strategy/new"
+    },
+    {
+      "label": "Add angle 1",
+      "phase": "before",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Add angle 1",
+      "phase": "after",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Add angle 2",
+      "phase": "before",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Add angle 2",
+      "phase": "after",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Add angle 3",
+      "phase": "before",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Add angle 3",
+      "phase": "after",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Add angle 4",
+      "phase": "before",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Add angle 4",
+      "phase": "after",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Add angle 5",
+      "phase": "before",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Add angle 5",
+      "phase": "after",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Save and continue",
+      "phase": "before",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Save and continue",
+      "phase": "after",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Submit brief for review",
+      "phase": "before",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Submit brief for review",
+      "phase": "after",
+      "path": "/strategy/campaign/a4f5aa38-2924-4bfe-bc7a-633c254e91a0"
+    },
+    {
+      "label": "Open planner",
+      "phase": "before",
+      "path": "/strategy/d81008c9-ff02-4455-8233-c55c7ef5344a/plan"
+    },
+    {
+      "label": "Open planner",
+      "phase": "after",
+      "path": "/strategy/d81008c9-ff02-4455-8233-c55c7ef5344a/plan"
+    }
+  ],
+  "externalBoundaries": {
+    "clerk": "real development instance; disposable fixture user; organization only when enabled",
+    "openai": "omitted",
+    "producers": "omitted",
+    "storage": "omitted",
+    "publishing": "durable future job only; no worker or live social dispatch"
+  },
+  "focus": "studio,planning,instagram",
+  "notRun": [
+    "external media generation/publication"
+  ]
+}

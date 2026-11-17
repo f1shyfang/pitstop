@@ -1,0 +1,33 @@
+{
+  "identity": {
+    "directory": "/tmp/slowlane-verify-povtlfc3/pg",
+    "version": "170012",
+    "name": "slowlane_verify",
+    "role": "micha",
+    "address": "127.0.0.1",
+    "port": 33289,
+    "oid": "16384"
+  },
+  "preparations": [
+    {
+      "id": "f49055f5-1f52-42ad-b6e1-0e44fd92ec38",
+      "state": "encoding",
+      "source_kind": "generated",
+      "normalized_bytes": null,
+      "has_technical_facts": false,
+      "output_media_id": "cae45191-20f6-8aea-ae5f-88de3bf4c7b0"
+    }
+  ],
+  "media": [
+    {
+      "id": "bfe8f6da-3068-5e5d-81eb-ebbab44d4958",
+      "status": "ready",
+      "upload_state": "complete",
+      "quota_state": "committed",
+      "mime": "video/mp4",
+      "byte_size": "2546",
+      "width": 320,
+      "height": 568
+    }
+  ]
+}

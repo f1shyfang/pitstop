@@ -1,0 +1,74 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed cc055265"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification cc055265 slowlane-verify-cc055265+clerk_test@example.com Renamed cc055265 Free Pilot · active":
+    - text: VE
+    - strong: Verification cc055265
+    - text: slowlane-verify-cc055265+clerk_test@example.com Renamed cc055265 Free Pilot · active
+- main:
+  - link "‹ Settings":
+    - /url: /settings
+  - heading "Integrations" [level=1]
+  - heading "Connect accounts you already own" [level=2]
+  - paragraph: Supplier purchasing is deferred during the pilot.
+  - heading "Where Guido posts" [level=2]
+  - region "Unfinished connection authorizations":
+    - heading "Unfinished authorizations" [level=3]
+    - paragraph: No unfinished authorizations.
+  - paragraph: "Pilot connections: 0 connected, 0 awaiting completion, out of five slots."
+  - paragraph: No social accounts connected to this workspace yet.
+  - strong: TikTok
+  - paragraph: No connected accounts
+  - button "Connect"
+  - strong: Instagram
+  - paragraph: No connected accounts
+  - button "Connect"
+  - strong: YouTube
+  - paragraph: YouTube connection asks Google for posting and read-only channel Analytics access. Use Refresh connection to review permissions for an existing channel.
+  - paragraph: No connected accounts
+  - button "Connect"
+  - strong: LinkedIn
+  - paragraph: No connected accounts
+  - button "Connect"
+  - paragraph: Provider connections become available when administrator credentials and required permissions are configured.
+  - button "Request a platform"
+  - heading "Your website" [level=2]
+  - paragraph: Website visits and consent settings are managed by Performance.
+  - paragraph: Website tracking is unavailable until the Performance settings component is integrated. No tracking snippet is active.
+  - heading "Ads" [level=2]
+  - strong: Meta ad account
+  - paragraph: Guido runs paid posts from it
+  - link "Open ad account settings ›":
+    - /url: /settings/integrations/ad-account
+- status: instagram connection is not available. Check provider setup and workspace access.
+- alert

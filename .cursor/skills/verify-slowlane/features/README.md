@@ -11,6 +11,7 @@ Use real Clerk sign-in and UI workspace creation for private journeys. Never inj
 - [Studio and Library](studio-library.md): format discovery, saved drafts and search.
 - [Campaign planning](campaign-planning.md): campaign entry points, audience/angle planning, immutable brief review and approval.
 - [Publishing scheduling](publishing-scheduling.md): ready-media placement review, explicit approval, durable future job and Calendar.
+- [Controlled Instagram scheduling](instagram-scheduling.md): owner connection and professional-account selection, genuine compatible copy, separate copy approval, placement confirmation and reloaded Calendar with controlled external Meta/storage boundaries.
 - [Pilot connections](publishing-connections.md): empty five-slot inventory, missing-provider admission and workspace isolation.
 - [Pilot usage](pilot-usage.md): persisted status, verified allowance/holds, remaining, refresh and workspace isolation.
 - [Performance consent](performance-consent.md): actual pilot enable/withdrawal, reload persistence, and workspace message/state isolation.

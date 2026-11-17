@@ -5,9 +5,11 @@ The integration is preserved on `MichaelF/backend-acceptance-20261115` and
 schema checkpoint34368640 and the conditional Instagram runtime/native proof
 are preserved incrementally. Current source passes lint, typecheck and2,807tests;
 the normal build passes on retry after a retained Next.js security reminder.
-Upgrading installed Next.js16.4.2 remains recommended. The first Instagram
-browser run failed at its synthetic paid-generation prerequisite before
-connection, with fixtures cleaned. See [the qualified current proof](verification/instagram-runtime-main/README.md).
+Upgrading installed Next.js16.4.2 remains recommended. The clean realClerk controlled Instagram browser passes14 driven cases plus a
+nested assertion, including actual new-copy approval/scheduling/reloaded Calendar,
+with1,417 unchanged inputs and exact-owned cleanup. Earlier failures remain
+retained; see [browser bounds](verification/instagram-browser-main26/README.md)
+and [runtime proof](verification/instagram-runtime-main/README.md).
 No merge or deployment is authorized by this record. Counts below retain their
 historical source scope.
 
@@ -38,7 +40,7 @@ Exact current run/job identities and annotations are in
 checkpoint remains in `verification/github119-hosted-ci.json`.
 
 This remains partial acceptance of the 112-obligation inventory. Inbox is gated
-under the user's decision. Instagram integration acceptance remains included unfinished work. The conditional provider reader
+under the user's decision. Broader integration acceptance remains included unfinished work. The conditional provider reader
 is now separately adopted without a default binding, after 88 focused and eleven
 independent actual-source cases passed. Its defective predecessor bytes and RED
 evidence remain archived. Facebook User credential retention is now adopted with Page-only generic reads and
@@ -46,7 +48,9 @@ private exchange snapshot binding:38 focused cases,31 author native compatibilit
 cases and an independent34portable/five-native actual-main replay pass. Counts
 overlap and are not summed. Those credential-only proofs did not establish default readiness. The V3 publication
 factory is now integrated conditionally with15 actual-main native cases; its
-realClerk browser and current26 legacy acceptance continue. No live provider readiness
+controlled realClerk browser now passes as scoped above. Current26 legacy proof
+is qualified in `verification/instagram-v3-legacy-main26`; no single green
+YouTube batch is claimed. No live provider readiness
 is inferred. See `instagram-credential-retention.md`. Commercial, supplier, advanced Identity and
 separate Brand/LinkedIn outbound deferrals remain unchanged.
 

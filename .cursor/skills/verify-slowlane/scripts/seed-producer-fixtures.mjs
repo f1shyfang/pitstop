@@ -157,7 +157,7 @@ async function attestRun(manifestPath) {
   return { manifest, manifestPath: manifestReal, scratch, pgData, client };
 }
 
-async function makeSyntheticMp4(outputPath) {
+async function makeSyntheticMp4(outputPath, durationSeconds = 1.2) {
   await mkdir(path.dirname(outputPath), { recursive: true });
   const result = run("ffmpeg", [
     "-hide_banner",
@@ -168,7 +168,7 @@ async function makeSyntheticMp4(outputPath) {
     "-f",
     "lavfi",
     "-i",
-    "color=c=0x274C77:s=320x568:r=24:d=1.2",
+    `color=c=0x274C77:s=320x568:r=24:d=${durationSeconds}`,
     "-an",
     "-c:v",
     "libx264",
@@ -240,7 +240,11 @@ async function loadProductionHelpers() {
   };
 }
 
-function assertSyntheticRuntimeConfig(keyring, appOrigin) {
+function assertSyntheticRuntimeConfig(
+  keyring,
+  appOrigin,
+  controlledInstagram = false,
+) {
   const activeId = process.env.PUBLISHING_KEYRING_ACTIVE_ID;
   let configuredKeys;
   try {
@@ -257,8 +261,10 @@ function assertSyntheticRuntimeConfig(keyring, appOrigin) {
     Array.isArray(configuredKeys) ||
     Object.keys(configuredKeys).length !== 1 ||
     configuredKeys[FIXTURE_KEY_ID] !== FIXTURE_KEY_BASE64 ||
-    process.env.GOOGLE_CLIENT_ID !== "slowlane-fixture-client-id" ||
-    process.env.GOOGLE_CLIENT_SECRET !== "slowlane-fixture-client-secret" ||
+    (!controlledInstagram &&
+      (process.env.GOOGLE_CLIENT_ID !== "slowlane-fixture-client-id" ||
+        process.env.GOOGLE_CLIENT_SECRET !==
+          "slowlane-fixture-client-secret")) ||
     process.env.APP_ORIGIN !== appOrigin ||
     process.env.CREATIVE_MEDIA_STORAGE_PROVIDER !== "r2" ||
     process.env.CREATIVE_MEDIA_R2_BUCKET !== "slowlane-verify-fixture" ||
@@ -276,6 +282,16 @@ function assertSyntheticRuntimeConfig(keyring, appOrigin) {
 
 async function seedFixtures(run, workspaceId) {
   const { manifest, manifestPath, scratch, client } = run;
+  const controlledInstagram =
+    manifest.controlled_meta_transport?.enabled === true;
+  if (
+    controlledInstagram &&
+    (manifest.controlled_meta_transport.forbids_publication !== true ||
+      manifest.publishing_factory_scope?.worker_started !== false)
+  )
+    fail(
+      "Controlled Instagram setup requires an attested no-publication instance.",
+    );
   const {
     hashCreativeInput,
     createDurableCredentialVault,
@@ -285,7 +301,7 @@ async function seedFixtures(run, workspaceId) {
     createBillingConsumerRuntime,
   } = await loadProductionHelpers();
   const keyring = publishingKeyringFromEnvironment();
-  assertSyntheticRuntimeConfig(keyring, manifest.url);
+  assertSyntheticRuntimeConfig(keyring, manifest.url, controlledInstagram);
 
   const workspaceRows = await client.unsafe(
     `
@@ -333,7 +349,10 @@ async function seedFixtures(run, workspaceId) {
     workspaceId,
     `${mediaId}.mp4`,
   );
-  const bytes = await makeSyntheticMp4(mediaPath);
+  const bytes = await makeSyntheticMp4(
+    mediaPath,
+    controlledInstagram ? 3.2 : 1.2,
+  );
   const checksum = createHash("sha256").update(bytes).digest("hex");
   const input = {
     creativeId,
@@ -342,7 +361,12 @@ async function seedFixtures(run, workspaceId) {
     operation: "video",
     prompt:
       "Synthetic external producer fixture; no provider generated this asset.",
-    output: { width: 320, height: 568, durationMs: 1200, mime: "video/mp4" },
+    output: {
+      width: 320,
+      height: 568,
+      durationMs: controlledInstagram ? 3200 : 1200,
+      mime: "video/mp4",
+    },
   };
   const inputHash = hashCreativeInput(input);
   const db = drizzle(client);
@@ -391,61 +415,63 @@ async function seedFixtures(run, workspaceId) {
   const refreshToken = `synthetic-youtube-refresh-${randomUUID()}`;
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
-  let credentialId;
+  let credentialId = null;
   let billingAccountId;
   await db.transaction(async (tx) => {
-    const stored = await vault.store(
-      tx,
-      {
-        workspaceId,
-        provider: "youtube",
-        purpose: "publishing",
-        subjectRef,
-      },
-      {
-        accessToken,
-        refreshToken,
-        scopes: youtubeScopes,
-        expiresAt,
-      },
-      { actorUserId: actorId, actorKind: "user" },
-    );
-    credentialId = stored.credentialRef;
-    const verifiedCredential = await vault.load(
-      tx,
-      {
-        workspaceId,
-        provider: "youtube",
-        purpose: "publishing",
-        subjectRef,
-      },
-      credentialId,
-      { actorUserId: actorId, actorKind: "user" },
-    );
-    if (
-      !verifiedCredential ||
-      verifiedCredential.keyId !== process.env.PUBLISHING_KEYRING_ACTIVE_ID ||
-      verifiedCredential.payload.accessToken !== accessToken ||
-      verifiedCredential.payload.refreshToken !== refreshToken ||
-      verifiedCredential.payload.scopes.length !== youtubeScopes.length ||
-      !youtubeScopes.every(
-        (scope, index) => verifiedCredential.payload.scopes[index] === scope,
-      ) ||
-      Date.parse(verifiedCredential.payload.expiresAt ?? "") <= Date.now()
-    )
-      fail(
-        "The encrypted fixture credential did not round-trip through the production vault.",
+    if (!controlledInstagram) {
+      const stored = await vault.store(
+        tx,
+        {
+          workspaceId,
+          provider: "youtube",
+          purpose: "publishing",
+          subjectRef,
+        },
+        {
+          accessToken,
+          refreshToken,
+          scopes: youtubeScopes,
+          expiresAt,
+        },
+        { actorUserId: actorId, actorKind: "user" },
       );
+      credentialId = stored.credentialRef;
+      const verifiedCredential = await vault.load(
+        tx,
+        {
+          workspaceId,
+          provider: "youtube",
+          purpose: "publishing",
+          subjectRef,
+        },
+        credentialId,
+        { actorUserId: actorId, actorKind: "user" },
+      );
+      if (
+        !verifiedCredential ||
+        verifiedCredential.keyId !== process.env.PUBLISHING_KEYRING_ACTIVE_ID ||
+        verifiedCredential.payload.accessToken !== accessToken ||
+        verifiedCredential.payload.refreshToken !== refreshToken ||
+        verifiedCredential.payload.scopes.length !== youtubeScopes.length ||
+        !youtubeScopes.every(
+          (scope, index) => verifiedCredential.payload.scopes[index] === scope,
+        ) ||
+        Date.parse(verifiedCredential.payload.expiresAt ?? "") <= Date.now()
+      )
+        fail(
+          "The encrypted fixture credential did not round-trip through the production vault.",
+        );
 
-    await tx.execute(sql`
-      insert into publishing_accounts
-        (workspace_id,id,provider,provider_subject,display_name,handle,status,
-         granted_scopes,mode_capabilities,credential_id)
-      values (${workspaceId}::uuid,${accountId}::uuid,'youtube',${providerSubject},
-        'Synthetic YouTube channel','@slowlane-fixture','connected',
-        ARRAY[${YOUTUBE_SCOPE},${YOUTUBE_READ_SCOPE}]::text[],${JSON.stringify({ youtube_shorts: true })}::jsonb,
-        ${credentialId}::uuid)
-    `);
+      await tx.execute(sql`
+        insert into publishing_accounts
+          (workspace_id,id,provider,provider_subject,display_name,handle,status,
+           granted_scopes,mode_capabilities,credential_id)
+        values (${workspaceId}::uuid,${accountId}::uuid,'youtube',${providerSubject},
+          'Synthetic YouTube channel','@slowlane-fixture','connected',
+          ARRAY[${YOUTUBE_SCOPE},${YOUTUBE_READ_SCOPE}]::text[],${JSON.stringify({ youtube_shorts: true })}::jsonb,
+          ${credentialId}::uuid)
+      `);
+    }
 
     const accountRows = await tx.execute(sql`
       insert into billing_accounts(owner_actor_id,state,financial_hold)
@@ -509,7 +535,7 @@ async function seedFixtures(run, workspaceId) {
     await tx.execute(sql`
       insert into creative_annotation_revisions(workspace_id,id,variant_id,revision,caption,edited_by)
       values (${workspaceId}::uuid,${annotationRevisionId}::uuid,${variantId}::uuid,1,
-        'Synthetic producer fixture for scheduling verification.',${actorId}::uuid)
+        ${controlledInstagram ? "Synthetic producer fixture for scheduling verification. #existing" : "Synthetic producer fixture for scheduling verification."},${actorId}::uuid)
     `);
     await tx.execute(sql`
       insert into creative_annotation_heads(workspace_id,variant_id,revision_id,version)
@@ -520,28 +546,30 @@ async function seedFixtures(run, workspaceId) {
       values (${billingAccountId},'synthetic_fixture',${`fixture:${billingAccountId}`},'isolated-fixture',100,100,0,0,0,0)
     `);
 
-    const { listPlanningOrganicAccountsInTransaction } = await import(
-      pathToFileURL(
-        path.join(ROOT, "apps/web/src/modules/publishing/composition.ts"),
-      )
-    );
-    const connected = await listPlanningOrganicAccountsInTransaction(
-      tx,
-      actor,
-      workspaceId,
-    );
-    if (
-      !connected.items.some(
-        (item) =>
-          item.id === accountId &&
-          item.connected &&
-          item.usable &&
-          item.version,
-      )
-    )
-      fail(
-        "Production Publishing rejected the fixture account capability or credential binding.",
+    if (!controlledInstagram) {
+      const { listPlanningOrganicAccountsInTransaction } = await import(
+        pathToFileURL(
+          path.join(ROOT, "apps/web/src/modules/publishing/composition.ts"),
+        )
       );
+      const connected = await listPlanningOrganicAccountsInTransaction(
+        tx,
+        actor,
+        workspaceId,
+      );
+      if (
+        !connected.items.some(
+          (item) =>
+            item.id === accountId &&
+            item.connected &&
+            item.usable &&
+            item.version,
+        )
+      )
+        fail(
+          "Production Publishing rejected the fixture account capability or credential binding.",
+        );
+    }
 
     const entitlement = await billingRuntime.publishing.requireEntitlement(tx, {
       kind: "identity",
@@ -564,6 +592,17 @@ async function seedFixtures(run, workspaceId) {
     bytes,
     filepath: mediaPath,
     objectManifestPath: path.join(scratch, "producer-r2-objects.json"),
+    ...(controlledInstagram
+      ? {
+          subscriptionDiagnostic: {
+            manifestPath,
+            outputPath: path.join(
+              path.dirname(manifestPath),
+              "producer-paid-quote-diagnostic.json",
+            ),
+          },
+        }
+      : {}),
   });
   const { object } = production;
   const generationJobId = production.jobId;
@@ -571,7 +610,7 @@ async function seedFixtures(run, workspaceId) {
   const objectKey = object.objectKey;
   const storageVersion = object.objectVersion;
   const [persisted] = await client.unsafe(
-    `SELECT version,source_job_id,status,quota_state,checksum_sha256,byte_size::text
+    `SELECT version,source_job_id,status,quota_state,checksum_sha256,byte_size::text,duration_ms,width,height
     FROM creative_media WHERE workspace_id=$1::uuid AND id=$2::uuid`,
     [workspaceId, readyMediaId],
   );
@@ -586,6 +625,13 @@ async function seedFixtures(run, workspaceId) {
     fail(
       "The genuine producer did not persist its original allocated immutable output.",
     );
+  if (
+    controlledInstagram &&
+    !(persisted.duration_ms >= 3000 && persisted.duration_ms <= 180000)
+  )
+    fail(
+      "The controlled Instagram parent must have an actual decoded duration from3 to180seconds.",
+    );
 
   return {
     status: "seeded",
@@ -599,7 +645,7 @@ async function seedFixtures(run, workspaceId) {
       productionRequireActorMinted: true,
       noSessionTokenRetained: true,
     },
-    accountId,
+    accountId: controlledInstagram ? null : accountId,
     credentialId,
     creativeId,
     variantId,
@@ -626,7 +672,9 @@ async function seedFixtures(run, workspaceId) {
     producerBoundary: {
       identity: production.identity,
       setupSteps: [
-        "Created a disposable, correctly encrypted YouTube credential bound to this workspace, account subject, current fixture keyring, synthetic YouTube upload and read grants, and future expiry.",
+        controlledInstagram
+          ? "No social account or credential was seeded. Instagram connection must be created through the real owner UI with controlled external Meta consent/HTTP. The source caption contains #existing before generation."
+          : "Created a disposable, correctly encrypted YouTube credential bound to this workspace, account subject, current fixture keyring, synthetic YouTube upload and read grants, and future expiry.",
         "Seeded a disclosed synthetic paid Billing/catalog/100-credit-lot baseline for standalone external-producer setup; this does not prove free-pilot generation admission or production pricing.",
         "Ran actual Creative quote/approve/runner, original credit settlement, real Pilot storage.bytes hold/capture and immutable output receipts with controlled Replicate/R2 transports and locally decoded MP4; no ready/output/job/allocation rows are fabricated.",
       ],

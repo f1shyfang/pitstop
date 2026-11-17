@@ -25,7 +25,7 @@ export async function auth() {
   const origin = new URL(process.env.APP_ORIGIN);
   const token = process.env.VERIFY_PRODUCER_SESSION_TOKEN;
   if (
-    origin.hostname !== "127.0.0.1" ||
+    !["127.0.0.1", "localhost"].includes(origin.hostname) ||
     !process.env.CLERK_SECRET_KEY?.startsWith("sk_test_") ||
     !token
   )

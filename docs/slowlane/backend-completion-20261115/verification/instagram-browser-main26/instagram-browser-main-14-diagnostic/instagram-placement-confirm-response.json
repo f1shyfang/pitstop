@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "placementId": "d7688f81-386a-4227-b945-bf971671ca67",
+      "revision": 1,
+      "state": "scheduled",
+      "scheduledAt": "2026-11-17T06:11:00.000Z",
+      "jobId": "afcd4bff-cbac-4632-9976-448d5949e7b4"
+    },
+    "meta": {
+      "requestId": "323cc678-a17d-4fa2-b2f0-97908f17ee0d"
+    }
+  }
+}

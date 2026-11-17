@@ -1,6 +1,6 @@
 # Remaining integration units identified on 16 November
 
-These are source-audit findings, not completed acceptance. They remain in the original112-obligation scope. Instagram V3's registered26 schema and conditional runtime are now integrated, with15 actual-main native passes; browser and current26 legacy acceptance continue. See [the qualified runtime record](verification/instagram-runtime-main/README.md). Inbox remains gated under the explicit user decision; that decision does not defer Instagram.
+These are source-audit findings, not completed acceptance. They remain in the original112-obligation scope. Instagram V3's registered26 schema and conditional runtime are now integrated, with15 actual-main native passes; the controlled realClerk browser now passes14 driven cases plus one nested assertion, and current26 legacy proof is separately qualified. See [browser bounds](verification/instagram-browser-main26/README.md) and [legacy qualifications](verification/instagram-v3-legacy-main26/README.md). See [the qualified runtime record](verification/instagram-runtime-main/README.md). Inbox remains gated under the explicit user decision; that decision does not defer Instagram.
 
 ## Free Pilot Creative action admission and settlement
 

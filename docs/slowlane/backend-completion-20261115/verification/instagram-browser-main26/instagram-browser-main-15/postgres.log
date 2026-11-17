@@ -1,0 +1,12 @@
+2026-11-17 16:12:52.270 AEDT [114407] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-17 16:12:52.270 AEDT [114407] LOG:  listening on IPv4 address "127.0.0.1", port 34619
+2026-11-17 16:12:52.272 AEDT [114407] LOG:  listening on Unix socket "/tmp/slowlane-verify-ggh6nf_u/.s.PGSQL.34619"
+2026-11-17 16:12:52.277 AEDT [114410] LOG:  database system was shut down at 2026-11-17 16:12:52 AEDT
+2026-11-17 16:12:52.282 AEDT [114407] LOG:  database system is ready to accept connections
+2026-11-17 16:15:27.525 AEDT [114407] LOG:  received fast shutdown request
+2026-11-17 16:15:27.527 AEDT [114407] LOG:  aborting any active transactions
+2026-11-17 16:15:27.530 AEDT [114407] LOG:  background worker "logical replication launcher" (PID 114413) exited with exit code 1
+2026-11-17 16:15:27.531 AEDT [114408] LOG:  shutting down
+2026-11-17 16:15:27.534 AEDT [114408] LOG:  checkpoint starting: shutdown immediate
+2026-11-17 16:15:27.806 AEDT [114408] LOG:  checkpoint complete: wrote 2445 buffers (14.9%); 0 WAL file(s) added, 0 removed, 1 recycled; write=0.039 s, sync=0.226 s, total=0.276 s; sync files=1538, longest=0.003 s, average=0.001 s; distance=16193 kB, estimate=16193 kB; lsn=0/24CE998, redo lsn=0/24CE998
+2026-11-17 16:15:27.815 AEDT [114407] LOG:  database system is shut down

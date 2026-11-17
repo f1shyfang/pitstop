@@ -1,0 +1,17 @@
+[dotenv@17.2.2] injecting env (0) from .env.local,.env -- tip: 📡 version env with Radar: https://dotenvx.com/radar
+PASS auth-bootstrap
+PASS workspace-create-rename
+PASS workspace-selection-both-entries
+PASS workspace-producer-baseline
+PASS instagram-owner-connection
+PASS studio-discovery
+PASS studio-draft-library
+PASS studio-private-video-preview
+PASS planning-create-audience-campaign
+PASS planning-five-angles-persist
+PASS planning-review-completion
+PASS planning-approval-availability
+PASS planning-audience-entry-incomplete-calendar
+FAIL instagram-compatible-copy-schedule: locator.selectOption: Timeout 45000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog', { name: 'Schedule post', exact: true }).getByRole('combobox', { name: 'Existing approved caption hashtag', exact: true })

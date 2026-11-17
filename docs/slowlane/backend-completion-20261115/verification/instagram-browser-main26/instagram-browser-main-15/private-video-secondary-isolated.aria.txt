@@ -1,0 +1,73 @@
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Second 8e8432eb"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification 8e8432eb slowlane-verify-8e8432eb+clerk_test@example.com Second 8e8432eb Free Pilot · active":
+    - text: VE
+    - strong: Verification 8e8432eb
+    - text: slowlane-verify-8e8432eb+clerk_test@example.com Second 8e8432eb Free Pilot · active
+- main:
+  - heading "Studio" [level=1]
+  - navigation "Page tabs":
+    - link "Overview":
+      - /url: /studio
+    - link "Create":
+      - /url: /studio/create
+    - link "Library":
+      - /url: /studio/library
+    - link "Influencers":
+      - /url: /studio/influencers
+  - button "All formats" [pressed]
+  - button "Video"
+  - button "Slideshow"
+  - button "Image"
+  - searchbox "Search the Library"
+  - heading "No saved drafts" [level=2]
+  - paragraph: Saved Creative drafts will appear here. No demo posts are copied into this workspace.
+  - heading "Media" [level=2]
+  - paragraph: Only verified workspace files can be selected for a draft.
+  - button "Refresh"
+  - group "Upload files":
+    - heading "Drop photos and videos here" [level=3]
+    - paragraph: "Photos: JPG, PNG or WebP up to 10 MB. Videos: MP4 or MOV up to 50 MB."
+    - text: Upload
+  - heading "No verified media" [level=2]
+  - paragraph: Uploaded files appear after server-side verification.
+  - heading "Sets" [level=2]
+  - paragraph: Ordered groups of verified media for supported formats.
+  - button "New set" [disabled]
+  - heading "No media sets" [level=2]
+  - paragraph: Create a set from verified files to select it in a supported builder.
+  - heading "Inspiration" [level=2]
+  - heading "Inspiration is unavailable" [level=2]
+  - paragraph: No authorized Intelligence sources are connected to this workspace.
+- alert

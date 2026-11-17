@@ -1,0 +1,111 @@
+{
+  "scope": "OptionalcontrolledIG browserverificationonly; no appActor/approval/provider readiness authority. Actualbrowserrunpending.",
+  "launcherManifestSha256": "34cd30c0d884f5ec91a2f3e68eb99b32286b9d049115406800e75afae1c157bd",
+  "files": [
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/control.py",
+      "before": "bc4a4389cc74ae0a1d172d42ffeaa0ae3bc188de201a856cd3f93385c232b403",
+      "after": "ab9ab368760c606b550aa225b7fc5bed1d42df0e60a814c3a28165ae4cba7c7f"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/controlled_instagram.py",
+      "before": null,
+      "after": "84571b87ae42eb9cd0a5003b605ac45e582049f1905803970b9de29053f0deaa"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/control-default-before.py.txt",
+      "before": null,
+      "after": "bc4a4389cc74ae0a1d172d42ffeaa0ae3bc188de201a856cd3f93385c232b403"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs",
+      "before": null,
+      "after": "52cb82aaeffff86fba32239224f156ab89b45ed8b52903cfb21e14180269ea46"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-browser-args.mjs",
+      "before": null,
+      "after": "b6ed5e2e939e9462769bcdffc00df21dd52ebe01b4579df8df622263b7ec248f"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs",
+      "before": null,
+      "after": "b78fa47dac9551b1cc678b69087fe18217e52ed5c27eeaa1da1c1f5217e84459"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs",
+      "before": null,
+      "after": "e5fb565aeebca1a155c72258b19f5b6a74e27cb658fc8891259516ac310e93e7"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs",
+      "before": null,
+      "after": "d505d56505ffa2bdd4930453e60a1223c40b6a28159329e39db402406014d11d"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs",
+      "before": null,
+      "after": "fbbc55e6bc030738c4a8cf58d90a6123a73bb28cb1276e2ce8195da51713144f"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs",
+      "before": null,
+      "after": "9ff51f6dca5eddec971c2f6182a330da988aa784a1cba767e5b70812e5dbb989"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs",
+      "before": null,
+      "after": "8e84aa752437d71835eafb4e5d516012d1f8f0bfb44d27fe254af4bef3115d27"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-presigner.mjs",
+      "before": null,
+      "after": "10cfc82e94a3a19e3a28e2513d2d04d25ba4147fac4cc985bfee754fb863f051"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-state.mjs",
+      "before": null,
+      "after": "e32b2429496a5cf54438f33580c61c5474ed8ef77104a92a349c9783294984d2"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-transport.mjs",
+      "before": null,
+      "after": "7ec995fd4ba73a70a1038ee52948290c007ce616c080532545c27e78fd36daf8"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs",
+      "before": null,
+      "after": "67d21eb6be1b22ee3c08115754bc93981e2e8ba68a3709a210f838cb88e083d7"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs",
+      "before": null,
+      "after": "9002ed48cd87ac6130778848f1fa85b5c0460a4365ed0acb001e00675d26fa95"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/test_controlled_instagram.py",
+      "before": null,
+      "after": "13cb6bc76e799b2b650c5173b983c72c711e7979864ef7024e7bca91985181df"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/authenticated.mjs",
+      "before": "b30872fcb21294a96b35b8aedc54d3325e967a0d4c94f910a26669fafc8bf976",
+      "after": "823ff96dc03333a688bada56a5b19445dafb9adb12c27cf732d6d240fc25f89f"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs",
+      "before": "0c2f97f4a7bd90c8490dd78e9d98bd5fffcd82f03d0e2ab3a9290125f9dc2656",
+      "after": "05dbd2ca04fd223739d5db5e7fc30a2ee273ccf965a37c38c870be5cd0437813"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/scheduling.mjs",
+      "before": null,
+      "after": "e1cda1192a1656547ad14746a4f0e89882a6f84b3c5f0f029489a482cb5c6809"
+    },
+    {
+      "path": ".cursor/skills/verify-slowlane/scripts/instagram/connect-through-ui.mjs",
+      "before": null,
+      "after": "b12fb2b46ab035d1ae2967854b89f72a3c4c7943bf06eefd1c0e3acdb5a60cd8"
+    }
+  ]
+}

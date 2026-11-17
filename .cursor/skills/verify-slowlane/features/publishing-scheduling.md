@@ -2,6 +2,10 @@
 
 A member reviews a ready video's destination, caption, disclosures and time, then explicitly approves a frozen placement and sees durable scheduled work in Calendar.
 
+For the distinct controlled Instagram owner-connection/new-copy journey, use
+[the Instagram recipe](instagram-scheduling.md). The steps below describe the
+existing YouTube populated profile.
+
 ## Sub-features
 
 - `placement-options`: load eligible ready media, current accounts/modes and approved campaigns.

@@ -1,0 +1,32 @@
+{
+  "id": "79274821-9d64-4c4a-be95-8519b1c7a991",
+  "version": 9,
+  "state": "approved",
+  "audienceId": "72eff4f3-ffb5-4967-ad8b-6d833b797746",
+  "objectiveText": "Reach first-time marketers with useful launch advice",
+  "objectiveVersion": 1,
+  "audienceSnapshot": {
+    "label": "Audience 8e8432eb",
+    "version": 1
+  },
+  "channel": "organic",
+  "format": "mix",
+  "pace": "three_weekly",
+  "spokenCaptions": true,
+  "currentStep": 5,
+  "reviewBriefId": "3d9a0003-0b61-41c7-b189-a011fb165733",
+  "angleIds": [
+    "ef25a993-13fc-4ed7-9ecf-1bf30595be3c",
+    "fb134b3a-371c-4422-8f83-b917e363eed3",
+    "85533f14-16a7-4c6d-9384-d9401bf83460",
+    "4236d6f1-5c5a-4f1a-9843-2fb3984a5de0",
+    "3b1e34fb-571c-4156-b21a-04718e77b73f"
+  ],
+  "accountRefs": [
+    {
+      "kind": "organic",
+      "id": "f5fb6657-a212-4ac8-96e5-e8d62156fa06",
+      "sourceVersion": "758ca99b4b9260651cda878a78a860d008b249a43c80bb39432ed78f7624aa1d"
+    }
+  ]
+}

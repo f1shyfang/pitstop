@@ -85,6 +85,38 @@ The producer helper runs outside Next's compiler with `server-runtime.mjs`, a No
 
 For a focused rerun use `VERIFY_FOCUS=planning` (or `studio`, `publishing`, `relay`, or a comma-separated list); authentication and workspace setup still run, and the result explicitly names its focus. Do not treat omitted features as verified. For additional journeys reuse the same Playwright locators. API diagnostics are read-only: `/api/identity/workspaces` is GET, `/api/identity/bootstrap` is POST and must be observed from normal app traffic rather than called as a read-only probe. Planning GETs need `?workspaceId=<selected workspace UUID>`. Relay's legacy chat API takes the selected workspace **name** as its `workspace` query, not the identity UUID. UI mutations must remain UI-driven.
 
+## Controlled Instagram connection and scheduling
+
+The optional [Instagram recipe](features/instagram-scheduling.md) uses the real
+Clerk development sign-in, owner connection UI, signed OAuth state/callback,
+professional-account selection, Planning approval and Studio copy/scheduling
+controls. Enable it only in a new disposable instance:
+
+```sh
+VERIFY_POPULATED_PRODUCERS=1 VERIFY_CONTROLLED_INSTAGRAM=1 python3 .cursor/skills/verify-slowlane/scripts/control.py launch "$RUN_DIR/run.json"
+VERIFY_FOCUS=studio,planning,instagram "$VERIFY_NODE" .cursor/skills/verify-slowlane/scripts/authenticated.mjs "$RUN_DIR/run.json"
+```
+
+This profile rejects live Relay and Brand worker opt-ins. It supplies only dummy
+Meta/keyring/storage configuration and a controlled external consent/Graph
+boundary; production app APIs and authorization remain real. It requires the
+exact registered26 migration chain and owned database attestation before its
+preload can run. The app URL uses literal `localhost`, which the production OAuth
+validator permits for HTTP, after requiring loopback-only DNS; the owned listener
+and database still bind127.0.0.1. The default profile keeps its original origin
+and behavior. Both browser DNS and server HTTP guards deny live Meta/R2 access.
+
+No synthetic YouTube account is supplied. The generation baseline still uses the
+explicit synthetic paid catalog/credits and actual generation contracts; it does
+not prove free Pilot generation. Its locally encoded source is3.2seconds so the
+actual Instagram normalizer can produce a new compatible copy. The browser plays
+that new copy, approves it separately (HTTP201), selects the actual existing
+`#existing` tag and creates/reloads one future placement. No Publishing worker
+runs. Controlled consent is not Meta login, App Review, business verification or
+operator approval. This local HTTP origin does not prove public HTTPS media
+fetch; the production fetch policy is unchanged. Normal exact-owned Clerk and
+instance cleanup applies after failures too.
+
 ## Evidence
 
 Keep `run.json`, `doctor.json`, migration/server logs, screenshots, ARIA snapshots, action/result records and browser/network errors in `RUN_DIR`. The authenticated helper writes `authenticated-result.json`, `authenticated-network.json`, `authenticated-browser-errors.json`, per-journey screenshots/ARIA snapshots, read-only persisted-state JSON, and `auth-cleanup.json`. Its result lists each journey independently and exits nonzero for any failure or blocker. The landing helper writes `result.json`, `network.json`, `browser-errors.json`, `landing-before.png`, and one screenshot/snapshot per entry point. Network evidence contains methods, origins, paths and statuses, not bodies or authorization headers.

@@ -4,12 +4,15 @@ import { randomUUID } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createFixtureOrganization } from "./clerk-fixture-organization.mjs";
 import {
   fixtureR2BrowserArgs,
   installFixtureR2Browser,
 } from "./fixture-r2-browser.mjs";
+import { connectInstagramThroughUI } from "./instagram/connect-through-ui.mjs";
+import { combinedControlledInstagramBrowserArgs } from "./instagram/controlled-instagram-browser-args.mjs";
+import { verifyInstagramCompatibleScheduling } from "./instagram/scheduling.mjs";
 import { verifyPerformanceConsent } from "./performance-consent.mjs";
 import { verifyPilotUsage } from "./pilot-usage.mjs";
 import {
@@ -45,6 +48,7 @@ process.env.CLERK_PUBLISHABLE_KEY =
 const manifestPath = path.resolve(process.argv[2]);
 const state = JSON.parse(await readFile(manifestPath, "utf8"));
 if (state.cleaned) throw Error("Instance already cleaned");
+const controlledInstagram = state.controlled_meta_transport?.enabled === true;
 const out = path.dirname(manifestPath),
   ownedPath = path.join(state.scratch, "clerk-fixtures.json");
 const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
@@ -224,7 +228,11 @@ try {
   }
   browser = await chromium.launch({
     headless: true,
-    args: state.producer_fixtures ? fixtureR2BrowserArgs : [],
+    args: controlledInstagram
+      ? combinedControlledInstagramBrowserArgs(fixtureR2BrowserArgs)
+      : state.producer_fixtures
+        ? fixtureR2BrowserArgs
+        : [],
     executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
   });
   context = await browser.newContext({
@@ -392,15 +400,53 @@ try {
         { cwd: path.join(root, "apps/web"), env: fixtureEnv, encoding: "utf8" },
       );
       producer = JSON.parse(stdout.trim().split("\n").at(-1));
-      producerBrowserTransport = await installFixtureR2Browser({
+      let installTransport = installFixtureR2Browser;
+      if (controlledInstagram) {
+        const expected = path.join(
+          state.scratch,
+          "repo/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs",
+        );
+        if (state.controlled_r2_transport?.browser_module !== expected)
+          throw Error(
+            "Owned controlled Instagram browser transport is missing.",
+          );
+        installTransport = (await import(pathToFileURL(expected).href))
+          .installFixtureR2Browser;
+      }
+      producerBrowserTransport = await installTransport({
         context,
         page,
         producer,
         origin: state.url,
+        ...(controlledInstagram
+          ? {
+              objectManifestPath: state.controlled_r2_transport.object_manifest,
+            }
+          : {}),
       });
       await saveRead("producer-boundary-disclosure", producer.producerBoundary);
     });
   }
+  await test("instagram-owner-connection", async () => {
+    if (!controlledInstagram || !producer) {
+      const error = Error(
+        "Requires the explicit isolated controlled Instagram producer profile.",
+      );
+      error.blocked = true;
+      throw error;
+    }
+    const connected = await connectInstagramThroughUI({
+      page,
+      expect,
+      state,
+      workspaceId,
+      action,
+      capture,
+      saveRead,
+    });
+    producer = { ...producer, accountId: connected.accountId };
+    await saveRead("instagram-owner-ui-connection", connected);
+  });
   await test("pilot-usage", async () => {
     if (!producer)
       throw Error("Controlled actual producer storage baseline required.");
@@ -712,7 +758,11 @@ try {
     ).toBeVisible();
     if (producer) {
       await page
-        .getByRole("checkbox", { name: /Synthetic YouTube channel/ })
+        .getByRole("checkbox", {
+          name: controlledInstagram
+            ? /Controlled browser Page/
+            : /Synthetic YouTube channel/,
+        })
         .check();
       await capture("planning-connected-account-selected");
     } else await capture("planning-no-connected-accounts");
@@ -836,203 +886,247 @@ try {
     await page.waitForURL("**/strategy/calendar");
     await saveRead("campaign-final-list", await api("/api/planning/campaigns"));
   });
-  await test("publishing-review-confirm-calendar", async () => {
-    if (!producer)
-      throw Error(
-        "Relaunch with VERIFY_POPULATED_PRODUCERS=1 for the full scheduling journey",
+  await test("instagram-compatible-copy-schedule", async () => {
+    if (!controlledInstagram) {
+      const error = Error(
+        "Requires the explicit isolated controlled Instagram profile.",
       );
-    const campaignId = new URL(campaignURL).pathname.split("/").pop();
-    const approved = await api(`/api/planning/campaigns/${campaignId}`);
-    expect(approved.state).toBe("approved");
-    await page.goto(`${state.url}/studio/library`);
-    await page
-      .getByRole("button", { name: new RegExp(producer.title) })
-      .click();
-    await action("Open Schedule post", () => button("Schedule post").click());
-    const modal = page.getByRole("dialog", {
-      name: "Schedule post",
-      exact: true,
-    });
-    await expect(
-      modal.getByRole("combobox", { name: "Ready video", exact: true }),
-    ).toBeVisible();
-    await modal
-      .getByRole("combobox", { name: "Publishing account", exact: true })
-      .selectOption(producer.accountId);
-    await modal
-      .getByRole("combobox", { name: "Publishing mode", exact: true })
-      .selectOption("youtube_shorts");
-    await modal
-      .getByRole("combobox", {
-        name: "Approved campaign (optional)",
-        exact: true,
-      })
-      .selectOption(campaignId);
-    await modal
-      .getByRole("textbox", { name: "Caption", exact: true })
-      .fill("A carefully reviewed launch announcement");
-    await modal
-      .getByRole("checkbox", {
-        name: "I understand this post will be public.",
-        exact: true,
-      })
-      .check();
-    await modal
-      .getByRole("checkbox", { name: "AI-generated media", exact: true })
-      .check();
-    const local = new Date(Date.now() + 60 * 60 * 1000)
-      .toISOString()
-      .slice(0, 16);
-    await modal.getByLabel("Local date and time", { exact: true }).fill(local);
-    await modal
-      .getByRole("textbox", { name: "IANA time zone", exact: true })
-      .fill("UTC");
-    await capture("schedule-inputs-before-review");
-    await action("Review schedule", () =>
-      modal
-        .getByRole("button", { name: "Review schedule", exact: true })
-        .click(),
-    );
-    await expect(modal.getByRole("alert")).toHaveText(
-      "Choose whether this video is made for kids.",
-    );
-    await modal
-      .getByRole("combobox", { name: "Made for kids", exact: true })
-      .selectOption("no");
-    await modal
-      .getByRole("checkbox", { name: "Notify subscribers", exact: true })
-      .uncheck();
-    await action("Review explicit YouTube audience", () =>
-      modal
-        .getByRole("button", { name: "Review schedule", exact: true })
-        .click(),
-    );
-    await expect(
-      modal.getByRole("button", { name: "Approve and schedule", exact: true }),
-    ).toBeVisible();
-    await capture("schedule-first-review");
-    await modal
-      .getByRole("textbox", { name: "Caption", exact: true })
-      .fill("Edited launch announcement — approved for the selected channel");
-    await expect(
-      modal.getByRole("button", { name: "Approve and schedule", exact: true }),
-    ).toHaveCount(0);
-    const reviewReply = page.waitForResponse(
-      (r) =>
-        r.request().method() === "POST" &&
-        new URL(r.url()).pathname.endsWith("/placements/review"),
-    );
-    await action("Review edited schedule", () =>
-      modal
-        .getByRole("button", { name: "Review schedule", exact: true })
-        .click(),
-    );
-    const reviewed = await (await reviewReply).json();
-    expect(reviewed.data.snapshot.campaignId).toBe(campaignId);
-    expect(reviewed.data.snapshot.caption).toBe(
-      "Edited launch announcement — approved for the selected channel",
-    );
-    await saveRead("placement-reviewed", reviewed.data);
-    await expect(
-      modal.getByRole("button", { name: "Approve and schedule", exact: true }),
-    ).toBeVisible();
-    await capture("schedule-edited-review");
-    const confirmedReply = page.waitForResponse(
-      (r) =>
-        r.request().method() === "POST" &&
-        new URL(r.url()).pathname.endsWith("/placements/confirm"),
-    );
-    await action("Approve and schedule", () =>
-      modal
-        .getByRole("button", { name: "Approve and schedule", exact: true })
-        .click(),
-    );
-    const confirmResponse = await confirmedReply,
-      confirmBody = await confirmResponse.json();
-    expect(confirmResponse.status()).toBe(200);
-    scheduledPlacement = confirmBody.data;
-    await saveRead("placement-confirmed", scheduledPlacement);
-    await expect(modal.getByText(/Scheduled for /)).toBeVisible();
-    await capture("scheduled-result");
-    await modal
-      .getByRole("link", { name: "Open Calendar", exact: true })
-      .click();
-    await page.waitForURL("**/strategy/calendar");
-    await page
-      .getByRole("combobox", { name: "Display timezone" })
-      .selectOption("UTC");
-    await page.reload();
-    await page
-      .getByRole("combobox", { name: "Display timezone" })
-      .selectOption("UTC");
-    const date = scheduledPlacement.scheduledAt.slice(0, 10);
-    const day = page.getByRole("button", {
-      name: new RegExp(`^${date}(, Today)?$`),
-    });
-    await expect(day).toContainText(/placement/);
-    await day.click();
-    await expect(page.getByText(/· scheduled/)).toBeVisible();
-    await capture("scheduled-calendar-reloaded");
-    await saveRead(
-      "publishing-drafts-after",
-      await api(`/api/publishing/workspaces/${workspaceId}/drafts`),
-    );
-    const appRequire = createRequire(path.join(root, "apps/web/package.json"));
-    const postgres = appRequire("postgres");
-    const db = postgres(state.database, { max: 1, prepare: false });
-    try {
-      const rows = await db.unsafe(
-        `SELECT p.id,p.state,p.current_revision,p.approved_digest,s.snapshot_digest,s.caption,s.campaign_id,s.creative_version_id,s.asset_version,s.immutable_object_version,j.id AS job_id,j.status AS job_status,j.not_before,j.placement_revision,j.snapshot_digest AS job_digest,j.execution_deadline,j.required_role,(SELECT count(*)::int FROM publishing_jobs k WHERE k.workspace_id=p.workspace_id AND k.placement_id=p.id) AS job_count,(SELECT count(*)::int FROM publishing_reviews r WHERE r.workspace_id=p.workspace_id AND r.placement_id=p.id) AS approval_count,(SELECT count(*)::int FROM creative_distribution_retentions r WHERE r.workspace_id=p.workspace_id AND r.placement_id=p.id AND r.released_at IS NULL) AS retention_count FROM publishing_placements p JOIN publishing_placement_snapshots s ON s.workspace_id=p.workspace_id AND s.placement_id=p.id AND s.revision=p.current_revision JOIN publishing_jobs j ON j.workspace_id=p.workspace_id AND j.placement_id=p.id WHERE p.workspace_id=$1::uuid AND p.id=$2::uuid`,
-        [workspaceId, scheduledPlacement.placementId],
-      );
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({
-        state: "scheduled",
-        job_status: "ready",
-        job_count: 1,
-        approval_count: 1,
-        retention_count: 1,
-        campaign_id: campaignId,
-        creative_version_id: producer.variantId,
-        required_role: "member",
-      });
-      expect(rows[0].approved_digest).toBe(rows[0].snapshot_digest);
-      expect(rows[0].job_digest).toBe(rows[0].snapshot_digest);
-      expect(rows[0].placement_revision).toBe(rows[0].current_revision);
-      expect(new Date(rows[0].not_before).getTime()).toBeGreaterThan(
-        Date.now(),
-      );
-      await saveRead("scheduled-database-proof", rows);
-      const original = await db.unsafe(
-        `SELECT o.protocol,o.state AS operation_state,o.job_id,r.state AS reservation_state,
-          l.requested::text,l.committed::text,l.held::text,l.released::text,
-          u.meter_limit::text,u.used::text,u.held::text AS total_held
-         FROM publishing_pilot_post_operations o
-         JOIN billing_pilot_reservations r ON r.id=o.reservation_id AND r.workspace_id=o.workspace_id
-         JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id AND l.meter='publishing.posts'
-         JOIN billing_pilot_usage u ON u.grant_id=o.grant_id AND u.meter=l.meter
-         WHERE o.workspace_id=$1::uuid AND o.placement_id=$2::uuid`,
-        [workspaceId, scheduledPlacement.placementId],
-      );
-      expect(original).toHaveLength(1);
-      expect(original[0]).toMatchObject({
-        protocol: "pilot_publishing_post_v1",
-        operation_state: "ready",
-        job_id: rows[0].job_id,
-        reservation_state: "held",
-        requested: "1",
-        committed: "0",
-        held: "1",
-        released: "0",
-        meter_limit: "50",
-        used: "0",
-        total_held: "1",
-      });
-      await saveRead("scheduled-original-pilot-reservation", original);
-    } finally {
-      await db.end();
+      error.blocked = true;
+      throw error;
     }
+    scheduledPlacement = await verifyInstagramCompatibleScheduling({
+      page,
+      expect,
+      state,
+      producer,
+      workspaceId,
+      campaignURL,
+      api,
+      action,
+      capture,
+      saveRead,
+      root,
+    });
   });
+  if (!controlledInstagram) {
+    await test("publishing-review-confirm-calendar", async () => {
+      if (!producer)
+        throw Error(
+          "Relaunch with VERIFY_POPULATED_PRODUCERS=1 for the full scheduling journey",
+        );
+      const campaignId = new URL(campaignURL).pathname.split("/").pop();
+      const approved = await api(`/api/planning/campaigns/${campaignId}`);
+      expect(approved.state).toBe("approved");
+      await page.goto(`${state.url}/studio/library`);
+      await page
+        .getByRole("button", { name: new RegExp(producer.title) })
+        .click();
+      await action("Open Schedule post", () => button("Schedule post").click());
+      const modal = page.getByRole("dialog", {
+        name: "Schedule post",
+        exact: true,
+      });
+      await expect(
+        modal.getByRole("combobox", { name: "Ready video", exact: true }),
+      ).toBeVisible();
+      await modal
+        .getByRole("combobox", { name: "Publishing account", exact: true })
+        .selectOption(producer.accountId);
+      await modal
+        .getByRole("combobox", { name: "Publishing mode", exact: true })
+        .selectOption("youtube_shorts");
+      await modal
+        .getByRole("combobox", {
+          name: "Approved campaign (optional)",
+          exact: true,
+        })
+        .selectOption(campaignId);
+      await modal
+        .getByRole("textbox", { name: "Caption", exact: true })
+        .fill("A carefully reviewed launch announcement");
+      await modal
+        .getByRole("checkbox", {
+          name: "I understand this post will be public.",
+          exact: true,
+        })
+        .check();
+      await modal
+        .getByRole("checkbox", { name: "AI-generated media", exact: true })
+        .check();
+      const local = new Date(Date.now() + 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 16);
+      await modal
+        .getByLabel("Local date and time", { exact: true })
+        .fill(local);
+      await modal
+        .getByRole("textbox", { name: "IANA time zone", exact: true })
+        .fill("UTC");
+      await capture("schedule-inputs-before-review");
+      await action("Review schedule", () =>
+        modal
+          .getByRole("button", { name: "Review schedule", exact: true })
+          .click(),
+      );
+      await expect(modal.getByRole("alert")).toHaveText(
+        "Choose whether this video is made for kids.",
+      );
+      await modal
+        .getByRole("combobox", { name: "Made for kids", exact: true })
+        .selectOption("no");
+      await modal
+        .getByRole("checkbox", { name: "Notify subscribers", exact: true })
+        .uncheck();
+      await action("Review explicit YouTube audience", () =>
+        modal
+          .getByRole("button", { name: "Review schedule", exact: true })
+          .click(),
+      );
+      await expect(
+        modal.getByRole("button", {
+          name: "Approve and schedule",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await capture("schedule-first-review");
+      await modal
+        .getByRole("textbox", { name: "Caption", exact: true })
+        .fill("Edited launch announcement — approved for the selected channel");
+      await expect(
+        modal.getByRole("button", {
+          name: "Approve and schedule",
+          exact: true,
+        }),
+      ).toHaveCount(0);
+      const reviewReply = page.waitForResponse(
+        (r) =>
+          r.request().method() === "POST" &&
+          new URL(r.url()).pathname.endsWith("/placements/review"),
+      );
+      await action("Review edited schedule", () =>
+        modal
+          .getByRole("button", { name: "Review schedule", exact: true })
+          .click(),
+      );
+      const reviewed = await (await reviewReply).json();
+      expect(reviewed.data.snapshot.campaignId).toBe(campaignId);
+      expect(reviewed.data.snapshot.caption).toBe(
+        "Edited launch announcement — approved for the selected channel",
+      );
+      await saveRead("placement-reviewed", reviewed.data);
+      await expect(
+        modal.getByRole("button", {
+          name: "Approve and schedule",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await capture("schedule-edited-review");
+      const confirmedReply = page.waitForResponse(
+        (r) =>
+          r.request().method() === "POST" &&
+          new URL(r.url()).pathname.endsWith("/placements/confirm"),
+      );
+      await action("Approve and schedule", () =>
+        modal
+          .getByRole("button", { name: "Approve and schedule", exact: true })
+          .click(),
+      );
+      const confirmResponse = await confirmedReply,
+        confirmBody = await confirmResponse.json();
+      expect(confirmResponse.status()).toBe(200);
+      scheduledPlacement = confirmBody.data;
+      await saveRead("placement-confirmed", scheduledPlacement);
+      await expect(modal.getByText(/Scheduled for /)).toBeVisible();
+      await capture("scheduled-result");
+      await modal
+        .getByRole("link", { name: "Open Calendar", exact: true })
+        .click();
+      await page.waitForURL("**/strategy/calendar");
+      await page
+        .getByRole("combobox", { name: "Display timezone" })
+        .selectOption("UTC");
+      await page.reload();
+      await page
+        .getByRole("combobox", { name: "Display timezone" })
+        .selectOption("UTC");
+      const date = scheduledPlacement.scheduledAt.slice(0, 10);
+      const day = page.getByRole("button", {
+        name: new RegExp(`^${date}(, Today)?$`),
+      });
+      await expect(day).toContainText(/placement/);
+      await day.click();
+      await expect(page.getByText(/· scheduled/)).toBeVisible();
+      await capture("scheduled-calendar-reloaded");
+      await saveRead(
+        "publishing-drafts-after",
+        await api(`/api/publishing/workspaces/${workspaceId}/drafts`),
+      );
+      const appRequire = createRequire(
+        path.join(root, "apps/web/package.json"),
+      );
+      const postgres = appRequire("postgres");
+      const db = postgres(state.database, { max: 1, prepare: false });
+      try {
+        const rows = await db.unsafe(
+          `SELECT p.id,p.state,p.current_revision,p.approved_digest,s.snapshot_digest,s.caption,s.campaign_id,s.creative_version_id,s.asset_version,s.immutable_object_version,j.id AS job_id,j.status AS job_status,j.not_before,j.placement_revision,j.snapshot_digest AS job_digest,j.execution_deadline,j.required_role,(SELECT count(*)::int FROM publishing_jobs k WHERE k.workspace_id=p.workspace_id AND k.placement_id=p.id) AS job_count,(SELECT count(*)::int FROM publishing_reviews r WHERE r.workspace_id=p.workspace_id AND r.placement_id=p.id) AS approval_count,(SELECT count(*)::int FROM creative_distribution_retentions r WHERE r.workspace_id=p.workspace_id AND r.placement_id=p.id AND r.released_at IS NULL) AS retention_count FROM publishing_placements p JOIN publishing_placement_snapshots s ON s.workspace_id=p.workspace_id AND s.placement_id=p.id AND s.revision=p.current_revision JOIN publishing_jobs j ON j.workspace_id=p.workspace_id AND j.placement_id=p.id WHERE p.workspace_id=$1::uuid AND p.id=$2::uuid`,
+          [workspaceId, scheduledPlacement.placementId],
+        );
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+          state: "scheduled",
+          job_status: "ready",
+          job_count: 1,
+          approval_count: 1,
+          retention_count: 1,
+          campaign_id: campaignId,
+          creative_version_id: producer.variantId,
+          required_role: "member",
+        });
+        expect(rows[0].approved_digest).toBe(rows[0].snapshot_digest);
+        expect(rows[0].job_digest).toBe(rows[0].snapshot_digest);
+        expect(rows[0].placement_revision).toBe(rows[0].current_revision);
+        expect(new Date(rows[0].not_before).getTime()).toBeGreaterThan(
+          Date.now(),
+        );
+        await saveRead("scheduled-database-proof", rows);
+        const original = await db.unsafe(
+          `SELECT o.protocol,o.state AS operation_state,o.job_id,r.state AS reservation_state,
+            l.requested::text,l.committed::text,l.held::text,l.released::text,
+            u.meter_limit::text,u.used::text,u.held::text AS total_held
+           FROM publishing_pilot_post_operations o
+           JOIN billing_pilot_reservations r ON r.id=o.reservation_id AND r.workspace_id=o.workspace_id
+           JOIN billing_pilot_reservation_lines l ON l.reservation_id=r.id AND l.meter='publishing.posts'
+           JOIN billing_pilot_usage u ON u.grant_id=o.grant_id AND u.meter=l.meter
+           WHERE o.workspace_id=$1::uuid AND o.placement_id=$2::uuid`,
+          [workspaceId, scheduledPlacement.placementId],
+        );
+        expect(original).toHaveLength(1);
+        expect(original[0]).toMatchObject({
+          protocol: "pilot_publishing_post_v1",
+          operation_state: "ready",
+          job_id: rows[0].job_id,
+          reservation_state: "held",
+          requested: "1",
+          committed: "0",
+          held: "1",
+          released: "0",
+          meter_limit: "50",
+          used: "0",
+          total_held: "1",
+        });
+        await saveRead("scheduled-original-pilot-reservation", original);
+      } finally {
+        await db.end();
+      }
+    });
+  } else {
+    results.push({
+      id: "publishing-review-confirm-calendar",
+      status: "not-run",
+      reason:
+        "Controlled Instagram profile drives the distinct actual Instagram UI journey; no synthetic YouTube account is supplied.",
+    });
+  }
   await test("relay-home-send-reopen", async () => {
     if (!state.live_relay)
       throw Error(
@@ -1159,7 +1253,9 @@ try {
         "real development instance; disposable fixture user; organization only when enabled",
       openai: state.live_relay ? "existing authorized key" : "omitted",
       producers: producer
-        ? "synthetic external account/Billing/ready-video baseline; see producer-fixtures.json"
+        ? controlledInstagram
+          ? "actual owner UI Instagram connection with controlled Meta consent/HTTP; synthetic paid Billing and genuine controlled generated parent, no free-Pilot generation claim"
+          : "synthetic external account/Billing/ready-video baseline; see producer-fixtures.json"
         : "omitted",
       storage: producer
         ? "production R2 SDK serialization and private object claims with controlled PUT/HEAD/GET; isolated server and browser serve only owned fixture bytes; direct R2 network blocked"

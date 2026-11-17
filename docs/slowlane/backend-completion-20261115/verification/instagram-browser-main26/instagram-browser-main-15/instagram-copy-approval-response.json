@@ -1,0 +1,17 @@
+{
+  "status": 201,
+  "body": {
+    "data": {
+      "approvalId": "2b7bb54a-4939-4c23-80ab-f4a739bd2de5",
+      "distributionProtocol": "creative_instagram_derived_v1",
+      "mediaId": "e5bdf23e-1f46-8734-a18d-b50d2bdf16a8",
+      "assetVersion": "3",
+      "creativeVersionId": "e239c6d8-ae26-4b41-9411-b9e6ebcff5f6",
+      "sourceVersion": "beeef4dd0449ff2823be237e69085e4943e173deb1b602db5ad8c961f63e9ace",
+      "annotationRevisionId": "febd74d1-a6c7-4fa2-ae75-2f97606ccec1",
+      "mandatoryDisclosures": [
+        "synthetic_media"
+      ]
+    }
+  }
+}
