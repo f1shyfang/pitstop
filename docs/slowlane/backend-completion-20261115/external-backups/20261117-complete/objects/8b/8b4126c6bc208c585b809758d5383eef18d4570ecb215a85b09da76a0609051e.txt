@@ -1,0 +1,181 @@
+{
+  "status": "SCOPED_EXTERNAL_VIDEO10_BOUNDARY_AND_IMMUTABLE_REPLAY_GREEN_STATIC_DEFAULT_NOT_ACCEPTED",
+  "scope": "Actual26 +own additive actionfoundation/terminalSQL in operator-owned namespace, genuine configured provider metadata but0provider/storage/SandboxHTTP. Native Actor is production requireActor with controlledClerk/nativeDB; enrollment prerequisites actual existingfixture. Grantrevocation explicitly administrative lifecycle input under intact nativeguards. No fabricated Actor/lease/evidence/credit/counters.",
+  "sourceFiles": [
+    {
+      "path": "overlay/apps/web/src/modules/billing/application/generated-output-terminal.ts",
+      "sha256": "8881dbd1c90aeeaf763cee7780135a358023227bbc2e07a6b5a78ac5885acf37",
+      "nativeLoaded": false,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/application/pilot-creative-action-contract.ts",
+      "sha256": "04b892dbbd3a95d8abb74e46cc4a99d1e0087529d223456a56e2372093a6b6c0",
+      "nativeLoaded": false,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-repository.ts",
+      "sha256": "dfcfa08d9437ad07b8ee9293c909454f4a950bb8142eeed487274346f978d06b",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-runtime.ts",
+      "sha256": "b2432e4e6d8d67687b53617469b8e0db48f82ba5f2533165c2b16fb544806a69",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-terminal.ts",
+      "sha256": "af5b2fe5b3e550a2739546258c5632ac51376be0fcdbf027378395d019ed159e",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-funding-selection.ts",
+      "sha256": "02879a07a08c06351a9c3e1061e779627b2d6f3c14fbace2413f26fd3e57332e",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts",
+      "sha256": "684001c6b35e94968455d1614f20e1d076fe265a86d817935da00e066c12361b",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/existing-effect-policy.ts",
+      "sha256": "d9cbdee2b92613b5ebc76020ebedaf67b23edcedc876e1dbaca2e0a4f153ff7e",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/generation-jobs.ts",
+      "sha256": "dbb419152d766f709a677cf6e6e7ff7987303f345e158b46e6f9cad637b4ef44",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/persona-service.ts",
+      "sha256": "16020640893e2433c7287b8c2d06404393e87ab959e55a7f97f6fadd681fab5f",
+      "nativeLoaded": false,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/pilot-existing-effect-policy.ts",
+      "sha256": "a9907c727fbc09846a6ee07944d9eef58ac9625eab46c83f78ac6ee79e1a1485",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/app-creative-sql.ts",
+      "sha256": "5022a539727039e2d0fa66ccd6efae924e72dffedeb37e380fe1619084e994e2",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generated-output-terminal-evidence.ts",
+      "sha256": "787d698f7f171f97c8c367d2bad950ff92252b8eee1f6721cf01b6e288a2cdb4",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generation-funding-quote.ts",
+      "sha256": "948a3ff38fddd6303e790e364742375936e2d2fc8f73c14b27a68de3ccf588e8",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generation-terminal-runtime.ts",
+      "sha256": "604ed0d437f4975b0608f75893f3b51072bb9180cc9a15d40ad50e290662c81a",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+      "sha256": "a7f5e0bcd3a1f080c1e4d2b2fc49b7393b2f163764829a3dcf29018e8dfcef04",
+      "nativeLoaded": false,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/postgres-generation-repository.ts",
+      "sha256": "d270282d705e76891d778824424a33f8521e1262c24895689da2486a1b851392",
+      "nativeLoaded": true,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/runtime.ts",
+      "sha256": "f664be041bf65dd0915db8231bd7e4326ae58b1fa4d8bce5c318c50ee82bf209",
+      "nativeLoaded": false,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/presentation/generation-quote-price.ts",
+      "sha256": "0a251f0847eef7fa788d81b45f6803cff8dde504a40aef598c7bb79c11ea547d",
+      "nativeLoaded": false,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/presentation/media-handlers.ts",
+      "sha256": "07facc472e5c68e962877055e9a2059c1281601c7bbb725a5689d1ec691b2c43",
+      "nativeLoaded": false,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/presentation/studio-builder.tsx",
+      "sha256": "1f02038cd01b5b2e12dcbb9d476b0b5ba44524e5501d2316c1af75782f1fad29",
+      "nativeLoaded": false,
+      "qualification": "Source-only/typechecked where nativeLoaded=false; default/UI not accepted."
+    }
+  ],
+  "green": {
+    "command": "python3 run-boundary.py boundary-video-original-replay-fixed creative.video",
+    "selected": 1,
+    "passed": 1,
+    "filtered": 1,
+    "seconds": 31.81,
+    "caseSeconds": 30.304,
+    "loadedAndSQLInputs": 129,
+    "changed": [],
+    "namespaceVerifiedAbsent": [
+      "research_foundation_d568e1aaf39e48eb85aa762dba07dce8"
+    ],
+    "businessCallbackSHA256": "588d27c585dd92edffb84437c246f234038b456e7f2b334dd2494774804cd352",
+    "wholeCurrentTestSHA256": "bed3a1a353513c0636170f5bd2a5fc32bdd2c60d4f3effba6c1112d5d00f059c",
+    "results": [
+      "9genuine quotes/approvals/jobs/action+storageholds;2actual handlers race for finalslot\u2192202+429 RATE_LIMITED",
+      "Exactly10jobs/immutableactionoperations/byteallocations;creative.video held10+used0;storageheld524288000bytes",
+      "Winning original request/body/key replays202 samejob with0extraquota normally and after actualgrantrevocation+optionalproviderenvabsence",
+      "No paidquotes/operations/creditlots, no mediaready/terminalreceipts/providerorstorageHTTP"
+    ],
+    "caseArtifacts": "runs/boundary-dca556b3-685b-4b88-bb7d-345b932228cb"
+  },
+  "productionDriver": {
+    "source": "test-support/production-app-db.ts",
+    "settings": "Actual production max5,lock_timeout5s,statement_timeout10s, same namespace. Operator7fields/OID +current_schema+actualtimeoutsettings reattested. No AppTx proxy or identity substitution.",
+    "sharedFixture": "Canonicalbootstrap remains original research fixture3s/15s; only actual application business AppDb matchesproduction5s/10s.",
+    "initialImportFailure": "boundary-video-production-driver failed before tests/DB due bare external helper package resolution; resolver then points test-support barepackages to installedmain workspace. No dependencies installed."
+  },
+  "sourceRepairs": {
+    "exhaustion": "Only actual PilotAccountingError admission_denied fromactionreserve mapsIdentityError RATE_LIMITED. All othererrors including40001 rethrow. Actual429 nowobserved after faithful driver permittedserialized capread.",
+    "replay": "Genuine same-AppTx/currentcontext/live private-scope read reloads actual Pilot quote/job/actor/key/bodyhash+immutable action/reservation/bytes/audit through assert_bound+assert_projection. Returns storedstatus only; no growth/claim/activation. All fresh/paid requests retain original storagepreflight\u2192quote/job order. RawPilot DTO fallback rejects absent verifiedbinding."
+  },
+  "priorFailuresAndCorrections": {
+    "boundary-first": "Static120s aggregatetimeout with no stage acceptance; VIDEO finiteinvariants passed but202+500. Initial sourceCause admission_denied attribution was an unverified inference and has explicit erratum.json; rawimmutablepacket preserved.",
+    "boundary-video-after-mapping": "Actual post-mapping observer proved PostgresError55P03 fixture3s locktimeout. Not an Identity1s bound; production is5s. Video9commands2704\u20133147ms, no extrapolated staticcause. No production55P03mapper/assertionweakening applied.",
+    "boundary-video-production-driver-resolved": "Actual faithful5s/10s race202+429+normal replay passed; revokedgrant replay409 RECONCILIATION_PENDING before originalkeylookup. Samecallback becameGREEN onlyafter actualimmutable private replay read."
+  },
+  "static": "Still NOT ACCEPTED. Original120s RED unchanged. Next separate physical timing diagnostic must measure actual49distinct commands before any disclosed aggregate-only fixturebound successor; original command/lock/controllerbudgets/guards unchanged.",
+  "checks": "CompositeTSC0/105; replay3sourcepins exactbeforeafter; Biome changedsources noerrors. Training strings onlyexisting available:false reason changes; technical lifecycle remainsincluded butaccounting usergate explicit.",
+  "databaseProtection": "All caseafterEach wholepublic relation/column/constraint/routine/trigger/index metadata +ledger+7field/OID equality and ownnamespaceabsence. No publicDDL/canonicalchanges.",
+  "open": [
+    "Static50 boundary",
+    "Actual default route admission and full image/video output/worker/UI",
+    "Deadline/COMMIT ACK proof and bounded correction",
+    "Paidquoted/submitted originalcompatibility",
+    "Capturedoutput real delete/retention producer",
+    "New lookup forged/crossscope denial",
+    "All9families/46slugs; training rule explicitlyundefined sofundedtraining staysgated"
+  ]
+}

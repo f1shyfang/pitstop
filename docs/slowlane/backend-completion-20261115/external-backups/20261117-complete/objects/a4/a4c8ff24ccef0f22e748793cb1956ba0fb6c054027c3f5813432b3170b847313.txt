@@ -1,0 +1,8 @@
+[
+  [
+    "creative-video-boundary01",
+    "proposals/free-pilot-creative-implementation/revisions/video-boundary-01",
+    "artifact-manifest.json",
+    "2f32408681fa100b984a85a163d7877f6d0e304abdffaa257969169fa40c5335"
+  ]
+]

@@ -1,0 +1,18 @@
+{
+  "scope": "ATTEMPT target only; actual results in raw/exitCode. Genuine registered26+unregistered01\u201306 original completion under real usage-row lock: immutable predecessor target should lose pending source fact; successor should preserve durable fact then apply native accounting once with zero HTTP after config/key loss. First happy callback is deliberately filtered for predecessor and retested for successor. No default/fullcontext/visibleUI/live model acceptance",
+  "exitCode": 1,
+  "publicCatalogAndLedgerUnchanged": true,
+  "catalogAuditExitCode": 0,
+  "nativeCases": 1,
+  "inputsUnchanged": true,
+  "inputCount": 1381,
+  "command": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/vitest.terminal-predecessor-native.config.mjs"
+  ],
+  "allocation": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json",
+  "cleanup": "Actual h.close succeeded; separate seven-field/OID before-after catalog audit confirms zero owned research namespaces."
+}

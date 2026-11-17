@@ -1,0 +1,204 @@
+apps/web/src/modules/advertising/infrastructure/dispatch-terminal-repository.ts:89:    JOIN advertising_campaigns c ON c.workspace_id=o.workspace_id AND c.id=o.campaign_id
+apps/web/src/modules/advertising/infrastructure/dispatch-terminal-repository.ts:148:    JOIN advertising_campaigns c ON c.workspace_id=p.workspace_id AND c.id=p.campaign_id
+apps/web/src/modules/advertising/presentation/routes.ts:19:  createCampaign,
+apps/web/src/modules/advertising/presentation/routes.ts:121:      const row = await createCampaign(tx, ctx.workspaceId, input);
+apps/web/src/modules/advertising/presentation/routes.ts:125:        action: "campaign.created",
+apps/web/src/modules/planning/infrastructure/audit-actions.ts:13:    "campaign.created": { targetType: "campaign", metadata: {} },
+apps/web/src/modules/advertising/infrastructure/repository.ts:19:  advertisingCampaigns,
+apps/web/src/modules/advertising/infrastructure/repository.ts:184:    sql`select id from advertising_campaigns where workspace_id = ${workspaceId} and id = ${campaignId} for update`,
+apps/web/src/modules/advertising/infrastructure/repository.ts:188:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/repository.ts:191:        eq(advertisingCampaigns.workspaceId, workspaceId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:192:        eq(advertisingCampaigns.id, campaignId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:260:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/repository.ts:261:    .where(eq(advertisingCampaigns.workspaceId, workspaceId))
+apps/web/src/modules/advertising/infrastructure/repository.ts:262:    .orderBy(asc(advertisingCampaigns.updatedAt), asc(advertisingCampaigns.id));
+apps/web/src/modules/advertising/infrastructure/repository.ts:272:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/repository.ts:275:        eq(advertisingCampaigns.workspaceId, workspaceId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:276:        eq(advertisingCampaigns.id, campaignId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:333:export async function createCampaign(
+apps/web/src/modules/advertising/infrastructure/repository.ts:344:    .insert(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/repository.ts:368:    .select({ accountId: advertisingCampaigns.accountId })
+apps/web/src/modules/advertising/infrastructure/repository.ts:369:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/repository.ts:372:        eq(advertisingCampaigns.workspaceId, workspaceId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:373:        eq(advertisingCampaigns.id, campaignId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:466:    .update(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/repository.ts:490:        eq(advertisingCampaigns.workspaceId, workspaceId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:491:        eq(advertisingCampaigns.id, campaignId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:492:        eq(advertisingCampaigns.revision, expectedRevision),
+apps/web/src/modules/advertising/infrastructure/repository.ts:519:    .update(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/repository.ts:528:        eq(advertisingCampaigns.workspaceId, workspaceId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:529:        eq(advertisingCampaigns.id, campaignId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:530:        eq(advertisingCampaigns.revision, expectedRevision),
+apps/web/src/modules/advertising/infrastructure/repository.ts:849:    .update(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/repository.ts:851:      revision: sql`${advertisingCampaigns.revision} + 1`,
+apps/web/src/modules/advertising/infrastructure/repository.ts:856:        eq(advertisingCampaigns.workspaceId, workspaceId),
+apps/web/src/modules/advertising/infrastructure/repository.ts:857:        eq(advertisingCampaigns.id, campaignId),
+apps/web/src/modules/advertising/infrastructure/staging/0028_advertising_local_cancellation.sql:3:ALTER TABLE advertising_campaigns
+apps/web/src/modules/advertising/infrastructure/staging/0028_advertising_local_cancellation.sql:8:  ADD CONSTRAINT advertising_campaigns_intent_generation_ck CHECK (intent_generation BETWEEN 1 AND 9000000000000000),
+apps/web/src/modules/advertising/infrastructure/staging/0028_advertising_local_cancellation.sql:9:  ADD CONSTRAINT advertising_campaigns_cancellation_ck CHECK (
+apps/web/src/modules/advertising/infrastructure/staging/0028_advertising_local_cancellation.sql:39:  CONSTRAINT advertising_local_cancellations_campaign_fk FOREIGN KEY(workspace_id,campaign_id) REFERENCES advertising_campaigns(workspace_id,id) ON DELETE RESTRICT,
+apps/web/src/modules/advertising/infrastructure/remote-stop-repository.ts:83:    FROM advertising_campaigns c LEFT JOIN advertising_accounts a ON a.workspace_id=c.workspace_id AND a.id=c.account_id
+apps/web/src/modules/advertising/infrastructure/remote-stop-repository.ts:98:    sql`SELECT id FROM advertising_campaigns WHERE workspace_id=${workspaceId}::uuid AND id=${campaignId}::uuid FOR UPDATE`,
+apps/web/src/modules/advertising/infrastructure/remote-stop-repository.ts:104:    FROM advertising_campaigns c JOIN advertising_accounts a ON a.workspace_id=c.workspace_id AND a.id=c.account_id
+apps/web/src/modules/advertising/infrastructure/remote-stop-repository.ts:438:    sql`SELECT id FROM advertising_campaigns WHERE workspace_id=${current.workspaceId}::uuid AND id=${campaignId}::uuid`,
+apps/web/src/modules/advertising/infrastructure/remote-stop-repository.ts:465:      sql`SELECT p.* FROM advertising_stop_intents p JOIN advertising_campaigns c ON c.workspace_id=p.workspace_id AND c.id=p.campaign_id WHERE p.workspace_id=${current.workspaceId}::uuid AND p.campaign_id=${campaignId}::uuid AND p.id=${review.consumed_stop_id}::uuid AND c.current_stop_id=p.id AND c.intent_generation=p.intent_generation AND p.actor_id=${current.actor.userId}::uuid FOR UPDATE OF p`,
+apps/web/src/modules/advertising/infrastructure/remote-stop-repository.ts:595:        sql`UPDATE advertising_campaigns SET revision=revision+1,intent_generation=intent_generation+1,current_stop_id=${created.id}::uuid,stop_state='requested',updated_at=clock_timestamp() WHERE workspace_id=${facts.workspaceId}::uuid AND id=${campaignId}::uuid AND revision=${facts.campaignRevision}::bigint AND intent_generation=${facts.intentGeneration}::bigint RETURNING id`,
+apps/web/src/modules/advertising/infrastructure/stopping-repository.ts:100:    sql`SELECT c.account_id,a.connection_id FROM advertising_campaigns c LEFT JOIN advertising_accounts a ON a.workspace_id=c.workspace_id AND a.id=c.account_id WHERE c.workspace_id=${current.workspaceId}::uuid AND c.id=${campaignId}::uuid`,
+apps/web/src/modules/advertising/infrastructure/stopping-repository.ts:112:    sql`SELECT id,revision::text,intent_generation::text,cancellation_state,cancelled_at,remote_stop_required,archived_at FROM advertising_campaigns WHERE workspace_id=${current.workspaceId}::uuid AND id=${campaignId}::uuid FOR UPDATE`,
+apps/web/src/modules/advertising/infrastructure/stopping-repository.ts:182:      sql`UPDATE advertising_campaigns SET revision=revision+1,intent_generation=intent_generation+1,cancellation_state='local_cancelled',cancelled_at=(SELECT created_at FROM advertising_local_cancellations WHERE id=${cancellation.id}::uuid),remote_stop_required=${remoteStopRequired},updated_at=clock_timestamp() WHERE workspace_id=${current.workspaceId}::uuid AND id=${campaignId}::uuid AND revision=${command.expectedRevision}::bigint AND intent_generation=${command.expectedIntentGeneration}::bigint AND cancellation_state='none' RETURNING id`,
+apps/web/src/modules/advertising/application/server-composition.ts:49:  advertisingCampaigns,
+apps/web/src/modules/advertising/application/server-composition.ts:500:          .from(advertisingCampaigns)
+apps/web/src/modules/advertising/application/server-composition.ts:503:              eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/application/server-composition.ts:504:              eq(advertisingCampaigns.id, input.campaignId),
+apps/web/src/modules/planning/application/accept-recommendation.ts:220:    action: "planning.campaign.created",
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:38:  advertisingCampaigns,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:81:      accountId: advertisingCampaigns.accountId,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:88:      advertisingCampaigns,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:90:        eq(advertisingCampaigns.workspaceId, advertisingOperations.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:91:        eq(advertisingCampaigns.id, advertisingOperations.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:97:        eq(advertisingAccounts.workspaceId, advertisingCampaigns.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:98:        eq(advertisingAccounts.id, advertisingCampaigns.accountId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:116:    sql`select id from advertising_campaigns where workspace_id = ${workspace} and id = ${ref.campaignId} for update`,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:126:      intentGeneration: advertisingCampaigns.intentGeneration,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:127:      cancellationState: advertisingCampaigns.cancellationState,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:129:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:132:        eq(advertisingCampaigns.workspaceId, workspace),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:133:        eq(advertisingCampaigns.id, ref.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:162:    .select({ accountId: advertisingCampaigns.accountId })
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:163:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:166:        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:167:        eq(advertisingCampaigns.id, input.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:195:    sql`select id from advertising_campaigns where workspace_id = ${input.workspaceId} and id = ${input.campaignId} for update`,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:199:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:202:        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:203:        eq(advertisingCampaigns.id, input.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:527:    .select({ accountId: advertisingCampaigns.accountId })
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:528:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:531:        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:532:        eq(advertisingCampaigns.id, input.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:555:    sql`select id from advertising_campaigns where workspace_id = ${input.workspaceId} and id = ${input.campaignId} for update`,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:559:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:562:        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:563:        eq(advertisingCampaigns.id, input.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:949:    .select({ accountId: advertisingCampaigns.accountId })
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:950:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:953:        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:954:        eq(advertisingCampaigns.id, reviewRef.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:978:    sql`select id from advertising_campaigns where workspace_id = ${input.workspaceId} and id = ${reviewRef.campaignId} for update`,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:995:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:998:        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:999:        eq(advertisingCampaigns.id, reviewRef.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1284:      .update(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1292:          eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1293:          eq(advertisingCampaigns.id, campaign.id),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1294:          eq(advertisingCampaigns.lifecycle, "accepted"),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1299:      .update(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1303:          eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1304:          eq(advertisingCampaigns.id, campaign.id),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1305:          eq(advertisingCampaigns.lifecycle, "draft"),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1372:      campaignIntentGeneration: advertisingCampaigns.intentGeneration,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1373:      cancellationState: advertisingCampaigns.cancellationState,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1374:      cancelledAt: advertisingCampaigns.cancelledAt,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1375:      remoteStopRequired: advertisingCampaigns.remoteStopRequired,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1384:      advertisingCampaigns,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1386:        eq(advertisingCampaigns.workspaceId, advertisingOperations.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1387:        eq(advertisingCampaigns.id, advertisingOperations.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1482:      accountId: advertisingCampaigns.accountId,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1487:      advertisingCampaigns,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1489:        eq(advertisingCampaigns.workspaceId, advertisingOperations.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1490:        eq(advertisingCampaigns.id, advertisingOperations.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1496:        eq(advertisingAccounts.workspaceId, advertisingCampaigns.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1497:        eq(advertisingAccounts.id, advertisingCampaigns.accountId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1504:        eq(advertisingCampaigns.cancellationState, "none"),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1507:          advertisingCampaigns.intentGeneration,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1527:    sql`select id from advertising_campaigns where workspace_id = ${input.workspaceId} and id = ${row.campaignId} for update`,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1562:      generation: advertisingCampaigns.intentGeneration,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1563:      state: advertisingCampaigns.cancellationState,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1565:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1568:        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1569:        eq(advertisingCampaigns.id, row.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1646:      accountId: advertisingCampaigns.accountId,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1651:      advertisingCampaigns,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1653:        eq(advertisingCampaigns.workspaceId, advertisingOperations.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1654:        eq(advertisingCampaigns.id, advertisingOperations.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1660:        eq(advertisingAccounts.workspaceId, advertisingCampaigns.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1661:        eq(advertisingAccounts.id, advertisingCampaigns.accountId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1668:        eq(advertisingCampaigns.cancellationState, "none"),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1671:          advertisingCampaigns.intentGeneration,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1692:    sql`select id from advertising_campaigns where workspace_id = ${input.workspaceId} and id = ${row.campaignId} for update`,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1728:      generation: advertisingCampaigns.intentGeneration,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1729:      state: advertisingCampaigns.cancellationState,
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1731:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1734:        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1735:        eq(advertisingCampaigns.id, row.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1871:    .from(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1874:        eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:1875:        eq(advertisingCampaigns.id, operation?.campaignId ?? ""),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2225:      .update(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2234:          eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2235:          eq(advertisingCampaigns.id, parentRef.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2240:      .update(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2248:          eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2249:          eq(advertisingCampaigns.id, parentRef.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2325:        .update(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2332:            eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2333:            eq(advertisingCampaigns.id, parentRef.campaignId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2338:        .update(advertisingCampaigns)
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2342:            eq(advertisingCampaigns.workspaceId, input.workspaceId),
+apps/web/src/modules/advertising/infrastructure/operations-repository.ts:2343:            eq(advertisingCampaigns.id, parentRef.campaignId),
+apps/web/src/modules/planning/application/campaign-review.ts:71:export function createCampaignReviewService<Tx>(
+apps/web/src/modules/advertising/infrastructure/remote-stop-observations.ts:205:    await tx.execute(sql`SELECT p.* FROM advertising_stop_intents p JOIN advertising_campaigns c ON c.workspace_id=p.workspace_id AND c.id=p.campaign_id
+apps/web/src/modules/advertising/infrastructure/remote-stop-observations.ts:303:    FROM advertising_stop_intents p JOIN advertising_campaigns c ON c.workspace_id=p.workspace_id AND c.id=p.campaign_id
+apps/web/src/modules/advertising/infrastructure/remote-stop-observations.ts:355:      sql`UPDATE advertising_campaigns SET stop_state=${state},updated_at=clock_timestamp() WHERE workspace_id=${boundary.workspaceId}::uuid AND id=${boundary.campaignId}::uuid AND current_stop_id=${boundary.stopId}::uuid AND intent_generation=${boundary.intentGeneration}::bigint`,
+apps/web/src/modules/advertising/infrastructure/remote-stop-observations.ts:391:    sql`SELECT p.*,c.id AS local_campaign_id,c.current_stop_id,c.intent_generation::text AS current_generation FROM advertising_campaigns c LEFT JOIN advertising_stop_intents p ON p.workspace_id=c.workspace_id AND p.campaign_id=c.id AND p.id=c.current_stop_id WHERE c.workspace_id=${current.workspaceId}::uuid AND c.id=${campaignId}::uuid`,
+apps/web/src/modules/planning/infrastructure/identity-runtime.ts:20:import { createCampaignReviewService } from "../application/campaign-review";
+apps/web/src/modules/planning/infrastructure/identity-runtime.ts:92:      const campaignReviewService = createCampaignReviewService(
+apps/web/src/modules/planning/infrastructure/identity-runtime.ts:749:            const operation = "campaign.create";
+apps/web/src/modules/planning/infrastructure/identity-runtime.ts:813:              "campaign.created",
+apps/web/src/modules/planning/infrastructure/identity-runtime.ts:829:          const result = await repo.createCampaign({
+apps/web/src/modules/planning/infrastructure/identity-runtime.ts:838:            "campaign.created",
+apps/web/src/modules/advertising/infrastructure/staging/0031_advertising_remote_pause.sql:3:ALTER TABLE advertising_campaigns ADD COLUMN stop_state varchar(40) NOT NULL DEFAULT 'none', ADD COLUMN current_stop_id uuid, ADD CONSTRAINT advertising_campaigns_stop_state_ck CHECK ((stop_state='none' AND current_stop_id IS NULL) OR (stop_state IN ('requested','reserved','reconciling','configured_paused_observed','manual_resolution_required') AND current_stop_id IS NOT NULL));
+apps/web/src/modules/advertising/infrastructure/staging/0031_advertising_remote_pause.sql:32:  CONSTRAINT advertising_stop_reviews_campaign_fk FOREIGN KEY(workspace_id,campaign_id) REFERENCES advertising_campaigns(workspace_id,id) ON DELETE RESTRICT,
+apps/web/src/modules/advertising/infrastructure/staging/0031_advertising_remote_pause.sql:70:  CONSTRAINT advertising_stop_intents_campaign_fk FOREIGN KEY(workspace_id,campaign_id) REFERENCES advertising_campaigns(workspace_id,id) ON DELETE RESTRICT,
+apps/web/src/modules/advertising/infrastructure/staging/0031_advertising_remote_pause.sql:82:ALTER TABLE advertising_campaigns ADD CONSTRAINT advertising_campaigns_current_stop_fk FOREIGN KEY(workspace_id,id,current_stop_id) REFERENCES advertising_stop_intents(workspace_id,campaign_id,id) ON DELETE RESTRICT;
+apps/web/src/modules/advertising/infrastructure/staging/0031_advertising_remote_pause.sql:120:  CONSTRAINT advertising_dispatch_reservations_campaign_fk FOREIGN KEY(workspace_id,campaign_id) REFERENCES advertising_campaigns(workspace_id,id) ON DELETE RESTRICT,
+apps/web/src/modules/advertising/application/audit.ts:8:  "campaign.created": {
+apps/web/src/modules/planning/infrastructure/postgres-repository.ts:170:  async createCampaign(input: {
+apps/web/src/modules/planning/infrastructure/postgres-repository.ts:175:    const operation = "campaign.create";
+apps/web/src/modules/advertising/infrastructure/schema.ts:162:export const advertisingCampaigns = pgTable(
+apps/web/src/modules/advertising/infrastructure/schema.ts:163:  "advertising_campaigns",
+apps/web/src/modules/advertising/infrastructure/schema.ts:226:      "advertising_campaigns_activation_state_check",
+apps/web/src/modules/advertising/infrastructure/schema.ts:232:      "advertising_campaigns_amount_minor_check",
+apps/web/src/modules/advertising/infrastructure/schema.ts:238:      "advertising_campaigns_budget_mode_check",
+apps/web/src/modules/advertising/infrastructure/schema.ts:244:      "advertising_campaigns_cancellation_ck",
+apps/web/src/modules/advertising/infrastructure/schema.ts:250:      "advertising_campaigns_check",
+apps/web/src/modules/advertising/infrastructure/schema.ts:256:      "advertising_campaigns_check1",
+apps/web/src/modules/advertising/infrastructure/schema.ts:262:      "advertising_campaigns_check2",
+apps/web/src/modules/advertising/infrastructure/schema.ts:268:      "advertising_campaigns_check3",
+apps/web/src/modules/advertising/infrastructure/schema.ts:274:      name: "advertising_campaigns_current_stop_fk",
+apps/web/src/modules/advertising/infrastructure/schema.ts:285:      "advertising_campaigns_intent_generation_ck",
+apps/web/src/modules/advertising/infrastructure/schema.ts:291:      "advertising_campaigns_lifecycle_check",
+apps/web/src/modules/advertising/infrastructure/schema.ts:297:      "advertising_campaigns_name_check",
+apps/web/src/modules/advertising/infrastructure/schema.ts:300:    parityPrimaryKey({ name: "advertising_campaigns_pkey", columns: [t.id] }),
+apps/web/src/modules/advertising/infrastructure/schema.ts:302:      "advertising_campaigns_revision_check",
+apps/web/src/modules/advertising/infrastructure/schema.ts:306:      "advertising_campaigns_stop_state_ck",
+apps/web/src/modules/advertising/infrastructure/schema.ts:312:      name: "advertising_campaigns_workspace_id_account_id_fkey",
+apps/web/src/modules/advertising/infrastructure/schema.ts:318:    parityUnique("advertising_campaigns_workspace_id_id_key").on(
+apps/web/src/modules/advertising/infrastructure/schema.ts:322:    parityUniqueIndex("advertising_campaigns_one_activation_operation_uq")
+apps/web/src/modules/advertising/infrastructure/schema.ts:329:    parityIndex("advertising_campaigns_workspace_lifecycle_idx").using(
+apps/web/src/modules/advertising/infrastructure/schema.ts:382:        advertisingCampaigns.workspaceId,
+apps/web/src/modules/advertising/infrastructure/schema.ts:383:        advertisingCampaigns.id,
+apps/web/src/modules/advertising/infrastructure/schema.ts:532:        advertisingCampaigns.workspaceId,
+apps/web/src/modules/advertising/infrastructure/schema.ts:533:        advertisingCampaigns.id,
+apps/web/src/modules/advertising/infrastructure/schema.ts:647:        advertisingCampaigns.workspaceId,
+apps/web/src/modules/advertising/infrastructure/schema.ts:648:        advertisingCampaigns.id,
+apps/web/src/modules/advertising/infrastructure/schema.ts:991:        advertisingCampaigns.workspaceId,
+apps/web/src/modules/advertising/infrastructure/schema.ts:992:        advertisingCampaigns.id,
+apps/web/src/modules/advertising/infrastructure/schema.ts:1065:        advertisingCampaigns.workspaceId,
+apps/web/src/modules/advertising/infrastructure/schema.ts:1066:        advertisingCampaigns.id,
+apps/web/src/modules/advertising/infrastructure/schema.ts:1294:        advertisingCampaigns.workspaceId,
+apps/web/src/modules/advertising/infrastructure/schema.ts:1295:        advertisingCampaigns.id,
+apps/web/src/modules/advertising/infrastructure/schema.ts:1430:        advertisingCampaigns.workspaceId,
+apps/web/src/modules/advertising/infrastructure/schema.ts:1431:        advertisingCampaigns.id,
+apps/web/src/modules/advertising/infrastructure/schema.ts:1613:        advertisingCampaigns.workspaceId,
+apps/web/src/modules/advertising/infrastructure/schema.ts:1614:        advertisingCampaigns.id,

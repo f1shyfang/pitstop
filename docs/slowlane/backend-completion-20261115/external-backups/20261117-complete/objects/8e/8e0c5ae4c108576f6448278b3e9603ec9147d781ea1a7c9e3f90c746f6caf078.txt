@@ -1,0 +1,20 @@
+diff --git a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+index decfb9cb..c577f76a 100644
+--- a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
++++ b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+@@ -135,6 +135,15 @@
+       "members": 46,
+       "bytes": 212166,
+       "roundTripVerified": true
++    },
++    {
++      "packet": "creative-video-boundary01",
++      "source": "proposals/free-pilot-creative-implementation/revisions/video-boundary-01",
++      "originalManifestSha256": "2f32408681fa100b984a85a163d7877f6d0e304abdffaa257969169fa40c5335",
++      "archiveSha256": "16a69b9a760be521bbc72d4beddb7b29d2866d6ecaf58150f63f2f1aff5d466f",
++      "members": 748,
++      "bytes": 2073564,
++      "roundTripVerified": true
+     }
+   ]
+ }
