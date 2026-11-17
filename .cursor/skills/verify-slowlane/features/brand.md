@@ -16,6 +16,10 @@ The script records each UI action and its path, waits for Brand write responses 
 
 The second workspace must retain revision `0` and empty Brand fields/products. After switching back, the primary workspace must still show its saved service text. Text products are archived through the UI and must disappear from the active list after reload. Evidence includes hydrated screenshots and ARIA snapshots for pronunciation save, confirmation, invalidation, and the second session; `brand-network.json` records the corresponding UI write/read methods and statuses; `brand-persisted-read.json` and `brand-second-session-read.json` contain read-only profile state. Clerk fixtures are removed by the runner's `finally` cleanup.
 
+The pronunciation section's current accessible heading is `How Guido says your
+names`. Keep the verifier aligned with the actual rendered heading; a stale
+selector can also prevent its hydrated failure capture.
+
 ### Distinct-member access and revocation
 
 Run this focused journey in a new isolated instance after enabling the disposable invitation signing key:

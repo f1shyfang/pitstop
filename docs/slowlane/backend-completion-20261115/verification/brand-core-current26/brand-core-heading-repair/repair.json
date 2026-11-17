@@ -1,0 +1,9 @@
+{
+  "scope": "Two exact browser heading selectors updated to actual production Guido branding; no business assertion/flow/app change. Initial failed capture also depended on this stale heading.",
+  "path": ".cursor/skills/verify-slowlane/scripts/brand.mjs",
+  "beforeSha256": "d4d8c1e944e6d353725f2639a0ef1ebe3b3d85dd341d1af5c62fe3a3746a32b2",
+  "afterSha256": "f6624d8be2c9d67389591e7642e8880406034c9a372ef760fe3e7c9c22bb5997",
+  "productionPath": "apps/web/src/modules/brand/client/brand-client.tsx",
+  "productionLine": 1237,
+  "replacements": 2
+}
