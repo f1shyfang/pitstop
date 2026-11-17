@@ -1,0 +1,8 @@
+{
+  "width": 720,
+  "height": 1280,
+  "duration": 3.221354,
+  "currentTime": 0.075723,
+  "paused": false,
+  "readyState": 4
+}

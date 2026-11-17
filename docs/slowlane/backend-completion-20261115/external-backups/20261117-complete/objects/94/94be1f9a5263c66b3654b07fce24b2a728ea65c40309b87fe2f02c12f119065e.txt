@@ -1,0 +1,288 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts (11 tests | 9 failed) 6094ms
+   × GET/prepare/status/seal perform zero completions; a delayed execute cannot pass a permanent original seal 453ms
+   × a second process-style HTTP client reads the original after lost prepare ACK without preparing or renewing it 609ms
+   × execute winning the race is consumed before completion; seal and same-key concurrent POST cannot refund or invoke twice 909ms
+   × lost completion ACK is reconciled by original GET, which never turns completion into a no-execution seal 734ms
+   × a backward wall-clock step does not renew the remote original's physical execution window 1431ms
+   × actual full-prompt tokenization permanently seals an over8192 original with its real count, retaining the same UUID and deadline 373ms
+   × an absent original GET remains unknown; an explicit same-intent seal creates a permanent original tombstone before any prepare 4ms
+   × an exact-intent seal wins against a prepare still awaiting actual tokenization and cannot be overwritten by its late response 363ms
+   × cannot seal a different original, renew a sealed original identity, or mistake malformed/absent metadata for a terminal proof 493ms
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts (9 tests | 7 failed) 26ms
+   × does not turn prepared/zero or uncertain completion metadata into a release proof 4ms
+   × does not turn running/zero or uncertain completion metadata into a release proof 2ms
+   × does not turn unknown/zero or uncertain completion metadata into a release proof 2ms
+   × accepts only permanent sealed0 as release-format data and rejects an allegedly sealed original that was invoked 1ms
+   × preserves one genuinely completed invocation even if the answer is invalid; malformed token bounds never mean a free retry 2ms
+   × keeps genuine original completion-format data reconcilable after expiry; remote dates do not authorize fresh execution or refund 1ms
+   × rejects forged source/profile/hash/parent tuples and owns nested result data 1ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 16 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts > does not turn prepared/zero or uncertain completion metadata into a release proof
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts > does not turn running/zero or uncertain completion metadata into a release proof
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts > does not turn unknown/zero or uncertain completion metadata into a release proof
+ReferenceError: pilotRelayOriginalPlanSchema is not defined
+ ❯ assertPilotRelayOriginalStatus ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts:216:7
+    214| ) {
+    215|  const s = pilotRelayOriginalStatusSchema.parse(raw),
+    216|   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+       |       ^
+    217|   { statusHash, ...body } = s,
+    218|   { preparationHash, ...preparationBody } = p;
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts:188:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts > accepts only permanent sealed0 as release-format data and rejects an allegedly sealed original that was invoked
+ReferenceError: pilotRelayOriginalPlanSchema is not defined
+ ❯ assertPilotRelayOriginalStatus ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts:216:7
+    214| ) {
+    215|  const s = pilotRelayOriginalStatusSchema.parse(raw),
+    216|   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+       |       ^
+    217|   { statusHash, ...body } = s,
+    218|   { preparationHash, ...preparationBody } = p;
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts:208:4
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts > preserves one genuinely completed invocation even if the answer is invalid; malformed token bounds never mean a free retry
+ReferenceError: pilotRelayOriginalPlanSchema is not defined
+ ❯ assertPilotRelayOriginalStatus ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts:216:7
+    214| ) {
+    215|  const s = pilotRelayOriginalStatusSchema.parse(raw),
+    216|   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+       |       ^
+    217|   { statusHash, ...body } = s,
+    218|   { preparationHash, ...preparationBody } = p;
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts:240:4
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts > keeps genuine original completion-format data reconcilable after expiry; remote dates do not authorize fresh execution or refund
+ReferenceError: pilotRelayOriginalPlanSchema is not defined
+ ❯ assertPilotRelayOriginalStatus ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts:216:7
+    214| ) {
+    215|  const s = pilotRelayOriginalStatusSchema.parse(raw),
+    216|   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+       |       ^
+    217|   { statusHash, ...body } = s,
+    218|   { preparationHash, ...preparationBody } = p;
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts:286:4
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts > rejects forged source/profile/hash/parent tuples and owns nested result data
+ReferenceError: pilotRelayOriginalPlanSchema is not defined
+ ❯ assertPilotRelayOriginalStatus ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts:216:7
+    214| ) {
+    215|  const s = pilotRelayOriginalStatusSchema.parse(raw),
+    216|   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+       |       ^
+    217|   { statusHash, ...body } = s,
+    218|   { preparationHash, ...preparationBody } = p;
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-execution-contract.test.ts:313:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts > GET/prepare/status/seal perform zero completions; a delayed execute cannot pass a permanent original seal
+ReferenceError: pilotRelayOriginalPlanSchema is not defined
+ ❯ assertPilotRelayOriginalStatus ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts:216:7
+    214| ) {
+    215|  const s = pilotRelayOriginalStatusSchema.parse(raw),
+    216|   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+       |       ^
+    217|   { statusHash, ...body } = s,
+    218|   { preparationHash, ...preparationBody } = p;
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts:91:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts > a second process-style HTTP client reads the original after lost prepare ACK without preparing or renewing it
+ReferenceError: pilotRelayOriginalPlanSchema is not defined
+ ❯ assertPilotRelayOriginalStatus ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts:216:7
+    214| ) {
+    215|  const s = pilotRelayOriginalStatusSchema.parse(raw),
+    216|   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+       |       ^
+    217|   { statusHash, ...body } = s,
+    218|   { preparationHash, ...preparationBody } = p;
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts:155:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts > execute winning the race is consumed before completion; seal and same-key concurrent POST cannot refund or invoke twice
+ReferenceError: pilotRelayOriginalPlanSchema is not defined
+ ❯ assertPilotRelayOriginalStatus ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts:216:7
+    214| ) {
+    215|  const s = pilotRelayOriginalStatusSchema.parse(raw),
+    216|   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+       |       ^
+    217|   { statusHash, ...body } = s,
+    218|   { preparationHash, ...preparationBody } = p;
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts:183:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts > lost completion ACK is reconciled by original GET, which never turns completion into a no-execution seal
+ReferenceError: pilotRelayOriginalPlanSchema is not defined
+ ❯ assertPilotRelayOriginalStatus ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts:216:7
+    214| ) {
+    215|  const s = pilotRelayOriginalStatusSchema.parse(raw),
+    216|   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+       |       ^
+    217|   { statusHash, ...body } = s,
+    218|   { preparationHash, ...preparationBody } = p;
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts:222:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts > a backward wall-clock step does not renew the remote original's physical execution window
+ReferenceError: pilotRelayOriginalPlanSchema is not defined
+ ❯ assertPilotRelayOriginalStatus ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts:216:7
+    214| ) {
+    215|  const s = pilotRelayOriginalStatusSchema.parse(raw),
+    216|   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+       |       ^
+    217|   { statusHash, ...body } = s,
+    218|   { preparationHash, ...preparationBody } = p;
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts:250:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts > actual full-prompt tokenization permanently seals an over8192 original with its real count, retaining the same UUID and deadline
+AssertionError: expected 422 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 422
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts:269:26
+    267|   };
+    268|  const response = await f.call("/v1/relay/preparations", body);
+    269|  expect(response.status).toBe(200);
+       |                          ^
+    270|  const data = await response.json(),
+    271|   plan = assertPilotRelayOriginalPlan(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts > an absent original GET remains unknown; an explicit same-intent seal creates a permanent original tombstone before any prepare
+AssertionError: expected 422 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 422
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts:353:26
+    351|  const sealBody = { original: f.original, preparationIntent: f.prepare…
+    352|  const response = await f.call(f.statusPath + "/seal", sealBody);
+    353|  expect(response.status).toBe(200);
+       |                          ^
+    354|  const data = await response.json(),
+    355|   plan = assertPilotRelayOriginalPlan(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts > an exact-intent seal wins against a prepare still awaiting actual tokenization and cannot be overwritten by its late response
+AssertionError: expected { …(15) } to deeply equal { Object (error) }
+
+- Expected
++ Received
+
+  {
+-   "error": "controlled_closed_request_rejected",
++   "capabilityVersion": "4e21168a36090d2ac2aa5a82451e3332cf978efe6aaff52dcefb1ed4ee6ca8da",
++   "createdAt": "2026-11-17T04:58:18.595Z",
++   "expiresAt": "2026-11-17T04:58:28.594Z",
++   "inputTokens": 21,
++   "maximumCompletions": 1,
++   "maximumOutputTokens": 2048,
++   "model": "explicit-controlled-profile-model",
++   "modelVersion": "controlled-fixture-v1",
++   "original": {
++     "attemptId": "351be832-c23c-41d0-baf9-fc4c1ba6a082",
++     "attemptOrdinal": 1,
++     "operationId": "454d0c91-7ac2-431c-b391-15ce7b25e208",
++     "preparationId": "14758621-2b35-4a2a-be0d-7f3d73dfef4c",
++     "requestId": "c61e64b7-1a90-479b-9afa-12cea19fe791",
++     "requestInputHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++     "workspaceId": "32b1ba49-23a8-4521-aed5-957a81538889",
++   },
++   "preparationHash": "e7047e54ecda67b56cd2333ecadcc2b77f5d02185f4c673707d5cbf8b5d19c7a",
++   "preparationId": "14758621-2b35-4a2a-be0d-7f3d73dfef4c",
++   "promptFormat": "slowlane-guido-full-prompt-v1",
++   "promptSha256": "5b23262efb2c6e7f8b346deb9ce5955527c5f36c9c1e832ed2a596d82cb35c9e",
++   "protocol": "planning_relay_preparation_v1",
++   "tokenizer": {
++     "encoding": "o200k_base",
++     "implementation": "tiktoken",
++     "version": "0.12.0",
++   },
+  }
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts:405:40
+    403|   ).json();
+    404|   release();
+    405|   expect(await (await pending).json()).toEqual(sealed);
+       |                                        ^
+    406|   expect(await (await f.call(f.statusPath)).json()).toEqual(sealed);
+    407|   expect(f.gateway.counts.providerInvocations).toBe(0);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/16]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts > cannot seal a different original, renew a sealed original identity, or mistake malformed/absent metadata for a terminal proof
+AssertionError: expected 200 to be 409 // Object.is equality
+
+- Expected
++ Received
+
+- 409
++ 200
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts:436:67
+    434|    original: { ...f.original, preparationId: replacement },
+    435|   };
+    436|  expect((await f.call("/v1/relay/preparations", newBody)).status).toBe…
+       |                                                                   ^
+    437|  expect(
+    438|   (
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/16]⎯
+
+⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
+Vitest caught 1 unhandled error during the test run.
+This might cause false positive tests. Resolve unhandled errors to make sure your tests are not affected.
+
+⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯
+TypeError: fetch failed
+This error originated in "../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/pilot-relay-prepared-gateway.test.ts" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+The latest test that might've caused the error is "execute winning the race is consumed before completion; seal and same-key concurrent POST cannot refund or invoke twice". It might mean one of the following:
+- The error was thrown, while Vitest was running this test.
+- If the error occurred after the test had been completed, this was the last documented test before it was thrown.
+Caused by: SocketError: other side closed
+ ❯ Socket.onHttpSocketEnd ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/node:internal/deps/undici/undici:7878:26
+ ❯ Socket.emit ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/node:events:526:24
+ ❯ endReadableNT ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/node:internal/streams/readable:1783:12
+ ❯ process.processTicksAndRejections ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/node:internal/process/task_queues:90:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'UND_ERR_SOCKET', socket: { localAddress: '127.0.0.1', localPort: 53434, remoteAddress: '127.0.0.1', remotePort: 45689, remoteFamily: 'IPv4', timeout: undefined, bytesWritten: 1243, bytesRead: 995 } }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  2 failed | 4 passed (6)
+      Tests  16 failed | 56 passed (72)
+     Errors  1 error
+   Start at  15:58:13
+   Duration  11.89s (transform 861ms, setup 0ms, import 2.68s, tests 8.34s, environment 0ms)
+

@@ -1,0 +1,43 @@
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts[0m:[93m62[0m:[93m14[0m - [91merror[0m[90m TS2552: [0mCannot find name 'PilotRelayOriginalPlan'. Did you mean 'PilotRelayOriginalStatus'?
+
+[7m62[0m  value: Omit<PilotRelayOriginalPlan, "preparationHash">,
+[7m  [0m [91m             ~~~~~~~~~~~~~~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts[0m:[93m75[0m:[93m12[0m - [91merror[0m[90m TS2552: [0mCannot find name 'pilotRelayOriginalPlanSchema'. Did you mean 'pilotRelayOriginalSchema'?
+
+[7m75[0m  const p = pilotRelayOriginalPlanSchema.parse(raw),
+[7m  [0m [91m           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts[0m:[93m213[0m:[93m20[0m - [91merror[0m[90m TS2552: [0mCannot find name 'PilotRelayOriginalPlan'. Did you mean 'PilotRelayOriginalStatus'?
+
+[7m213[0m  preparationInput: PilotRelayOriginalPlan,
+[7m   [0m [91m                   ~~~~~~~~~~~~~~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts[0m:[93m216[0m:[93m7[0m - [91merror[0m[90m TS2552: [0mCannot find name 'pilotRelayOriginalPlanSchema'. Did you mean 'pilotRelayOriginalSchema'?
+
+[7m216[0m   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+[7m   [0m [91m      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/test-support/controlled-prepared-gateway.ts[0m:[93m16[0m:[93m7[0m - [91merror[0m[90m TS2724: [0m'"../overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract"' has no exported member named 'PilotRelayOriginalPlan'. Did you mean 'assertPilotRelayOriginalPlan'?
+
+[7m16[0m  type PilotRelayOriginalPlan,
+[7m  [0m [91m      ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+  [96m../../../../.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts[0m:[93m68[0m:[93m17[0m
+    [7m68[0m export function assertPilotRelayOriginalPlan(
+    [7m  [0m [96m                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+    'assertPilotRelayOriginalPlan' is declared here.
+[96msrc/modules/planning/application/pilot-relay-execution-contract.ts[0m:[93m62[0m:[93m14[0m - [91merror[0m[90m TS2552: [0mCannot find name 'PilotRelayOriginalPlan'. Did you mean 'PilotRelayOriginalStatus'?
+
+[7m62[0m  value: Omit<PilotRelayOriginalPlan, "preparationHash">,
+[7m  [0m [91m             ~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/planning/application/pilot-relay-execution-contract.ts[0m:[93m75[0m:[93m12[0m - [91merror[0m[90m TS2552: [0mCannot find name 'pilotRelayOriginalPlanSchema'. Did you mean 'pilotRelayOriginalSchema'?
+
+[7m75[0m  const p = pilotRelayOriginalPlanSchema.parse(raw),
+[7m  [0m [91m           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/planning/application/pilot-relay-execution-contract.ts[0m:[93m213[0m:[93m20[0m - [91merror[0m[90m TS2552: [0mCannot find name 'PilotRelayOriginalPlan'. Did you mean 'PilotRelayOriginalStatus'?
+
+[7m213[0m  preparationInput: PilotRelayOriginalPlan,
+[7m   [0m [91m                   ~~~~~~~~~~~~~~~~~~~~~~[0m
+[96msrc/modules/planning/application/pilot-relay-execution-contract.ts[0m:[93m216[0m:[93m7[0m - [91merror[0m[90m TS2552: [0mCannot find name 'pilotRelayOriginalPlanSchema'. Did you mean 'pilotRelayOriginalSchema'?
+
+[7m216[0m   p = pilotRelayOriginalPlanSchema.parse(preparationInput),
+[7m   [0m [91m      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m
+
+Planning Pilot overlay TypeScript: 9 diagnostics; 14 external files; main unmodified.

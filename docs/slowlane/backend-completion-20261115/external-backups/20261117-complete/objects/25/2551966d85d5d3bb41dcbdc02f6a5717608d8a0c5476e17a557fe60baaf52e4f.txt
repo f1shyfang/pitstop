@@ -1,0 +1,10 @@
+{
+  "scope": "External query-only legacy NULL-family eligibility before LIMIT. No Pilot claim/default/settlement authority; historical NULL never promoted.",
+  "main": "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/planning/infrastructure/relay-runtime.ts",
+  "mainSha": "4dc9b77032026604863511e4b6d462087cbea4019336901962d162ec418a5c19",
+  "external": "overlay/apps/web/src/modules/planning/infrastructure/relay-runtime.ts",
+  "externalSha": "9c99fa4526661660a8dffd932639d9bcd637e96487a6b2bab472bb36965817af",
+  "replacements": 2,
+  "verification": "Removing exactly the two added r.pilot_protocol IS NULL AND fragments yields byte-identical rooted main file.",
+  "wholeMainPreserved": true
+}

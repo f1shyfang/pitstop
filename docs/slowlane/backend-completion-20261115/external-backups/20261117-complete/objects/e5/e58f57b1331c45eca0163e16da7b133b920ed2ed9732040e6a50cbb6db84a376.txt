@@ -1,0 +1,18 @@
+{
+  "scope": "EXTERNAL wire contract/component only; no DB, live model, application dispatch/terminal authority or default readiness",
+  "portable": {
+    "passed": 72,
+    "files": 6,
+    "log": "source/contracts/permanent-rejection-portable-second.log",
+    "counts": "52 predecessor +9 contract +11 real loopback; replaces prior69, not additional72unique"
+  },
+  "type": {
+    "diagnostics": 0,
+    "externalModules": 14,
+    "log": "source/contracts/permanent-rejection-typecheck-second.log",
+    "qualification": "Before separately authorized query-only runtime copy; that new15th module is excluded from this component snapshot."
+  },
+  "predecessor": "prepared-execution-component-v1 remains byte-exact",
+  "failures": "First successor run missing new schema declaration due mechanical insertion mismatch;16failures/1unhandled socket during failed test cleanup preserved. Corrected source and same unchanged affected assertions green, except deliberately revised predecessor over-limit callback now requires genuine permanent original seal under authorized protocol extension. No assertion weakening.",
+  "durability": "Private fixture in-memory maps: no process-restart persistence proof; second-client GET is separate HTTP client, not gateway restart. Actual application durable effects/native verifier still outstanding."
+}
