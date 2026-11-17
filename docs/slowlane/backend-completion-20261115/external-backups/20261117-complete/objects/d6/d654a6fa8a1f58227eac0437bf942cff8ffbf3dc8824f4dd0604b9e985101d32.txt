@@ -1,0 +1,52 @@
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m280[0m:[93m58[0m - [91merror[0m[90m TS2345: [0mArgument of type '{ signal: AbortSignal; remaining(): number; assert(): void; }' is not assignable to parameter of type '{ signal: AbortSignal; remaining: () => number; assert: () => undefined; }'.
+  The types returned by 'assert()' are incompatible between these types.
+    Type 'void' is not assignable to type 'undefined'.
+
+[7m280[0m   const first = await withRemoteStopTransaction(getDb(), clock, async (tx) => {
+[7m   [0m [91m                                                         ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m323[0m:[93m14[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m323[0m     actorId: first.actorId,
+[7m   [0m [91m             ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m324[0m:[93m16[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m324[0m     sessionId: first.sessionId,
+[7m   [0m [91m               ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m325[0m:[93m12[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m325[0m     frame: first.frame,
+[7m   [0m [91m           ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m328[0m:[93m23[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m328[0m     credentialCutoff: first.credentialCutoff,
+[7m   [0m [91m                      ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m341[0m:[93m30[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m341[0m       Math.max(1, Math.floor(first.credentialCutoff - performance.now())),
+[7m   [0m [91m                             ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m345[0m:[93m56[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m345[0m     `https://graph.facebook.com/${config.apiVersion}/${first.frame.external_account_id}`,
+[7m   [0m [91m                                                       ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m350[0m:[93m51[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m350[0m     createHmac("sha256", config.appSecret).update(first.token).digest("hex"),
+[7m   [0m [91m                                                  ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m359[0m:[93m34[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m359[0m         authorization: `Bearer ${first.token}`,
+[7m   [0m [91m                                 ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m376[0m:[93m26[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m376[0m       externalAccountId: first.frame.external_account_id,
+[7m   [0m [91m                         ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m377[0m:[93m17[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m377[0m       currency: first.frame.currency,
+[7m   [0m [91m                ~~~~~[0m
+[96msrc/modules/advertising/infrastructure/planning-account-observation.ts[0m:[93m378[0m:[93m17[0m - [91merror[0m[90m TS18046: [0m'first' is of type 'unknown'.
+
+[7m378[0m       timezone: first.frame.timezone,
+[7m   [0m [91m                ~~~~~[0m
+
+External Advertising overlay TypeScript: 12 diagnostics; 28 external files; main unmodified.

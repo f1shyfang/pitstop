@@ -1,0 +1,25 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/infrastructure/planning-account-observation.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/infrastructure/planning-account-observation.test.ts [ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/infrastructure/planning-account-observation.test.ts ]
+Error: Cannot find package '@clerk/backend' imported from /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/@clerk/nextjs/dist/esm/server/index.js
+ ❯ node_modules/@clerk/nextjs/src/server/index.ts:6:1
+ ❯ src/lib/auth/actor.ts:2:1
+      1| import "server-only";
+      2| import { auth, currentUser } from "@clerk/nextjs/server";
+       | ^
+      3| import { eq } from "drizzle-orm";
+      4| import { IdentityError } from "@/lib/api/errors";
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 7 passed (8)
+      Tests  89 passed (89)
+   Start at  17:05:20
+   Duration  4.39s (transform 697ms, setup 0ms, import 1.25s, tests 1.25s, environment 872ms)
+

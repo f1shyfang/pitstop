@@ -1,0 +1,8 @@
+[
+  [
+    "planning-durable-terminal-native-v1",
+    "proposals/planning-pilot-implementation/revisions/durable-terminal-native-v1",
+    "manifest.json",
+    "bcce3fb340f126e8c2f988ecbeda45042705b0b731ff14ea6b4376f3b678aafe"
+  ]
+]
