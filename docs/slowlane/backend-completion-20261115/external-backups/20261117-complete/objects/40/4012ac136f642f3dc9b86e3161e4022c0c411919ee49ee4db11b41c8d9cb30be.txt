@@ -1,0 +1,1 @@
+{"errors":[{"name":"Error","code":null,"message":"driver_query_wrapper"},{"name":"PostgresError","code":"55P03","message":"canceling statement due to lock timeout"}],"physicalNow":31834.52762,"qualification":"Pass-through actual handler error observer; no authority/outcome substitution or retry."}

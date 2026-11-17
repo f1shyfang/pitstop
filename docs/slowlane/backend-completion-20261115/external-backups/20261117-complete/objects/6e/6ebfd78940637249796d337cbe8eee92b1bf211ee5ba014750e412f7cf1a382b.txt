@@ -1,0 +1,11 @@
+const fs=require('node:fs'),path=require('node:path'),{createRequire}=require('node:module');
+const root='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+const overlays=['/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web'];
+const ts=createRequire(root+'/package.json')('typescript'),map=new Map();
+for(const overlay of overlays){function visit(p){if(!fs.existsSync(p))return;for(const f of fs.readdirSync(p,{withFileTypes:true})){const v=path.join(p,f.name);if(f.isDirectory())visit(v);else if(/\.(tsx?|json)$/.test(v))map.set(root+v.slice(overlay.length),v)}}visit(overlay)}
+const raw=ts.readConfigFile(root+'/tsconfig.json',ts.sys.readFile);if(raw.error)throw raw.error;
+const parsed=ts.parseJsonConfigFileContent(raw.config,ts.sys,root),host=ts.createCompilerHost(parsed.options);
+const read=host.readFile.bind(host),exists=host.fileExists.bind(host);host.readFile=p=>read(map.get(p)||p);host.fileExists=p=>map.has(p)||exists(p);
+const program=ts.createProgram([...new Set([...parsed.fileNames,...process.argv.slice(2),...[...map.keys()].filter(p=>/\.tsx?$/.test(p))])],{...parsed.options,noEmit:true,incremental:false},host);
+const ds=ts.getPreEmitDiagnostics(program);if(ds.length)console.log(ts.formatDiagnosticsWithColorAndContext(ds,{getCurrentDirectory:()=>root,getCanonicalFileName:p=>p,getNewLine:()=> '\n'}));
+console.log(`External Advertising overlay TypeScript: ${ds.length} diagnostics; ${map.size} external files; main unmodified.`);process.exitCode=ds.length?1:0;

@@ -1,0 +1,33 @@
+{
+  "scope": "Author pre-native freeze for preparation2 only; unregistered01\u201305, actual registered26 owned namespace, zero completion POST. Full model/default/visible/fullcontext notaccepted.",
+  "members": {
+    "audit-admission.cjs": "c988ccb8728841ad1ab8329ce91ab7adf7a050332659bfc14eec72dd3ebf79b6",
+    "contracts/sql/01-original-admission.sql": "a5e7fb00b29cc198a78d3dd377f38adf8b21981409d83343210a8240bf497da6",
+    "contracts/sql/02-original-effects.sql": "9f3bcdc8f57b0d8d348d20c40c3638400d4a7eb74b419d6ef550994af0f80d69",
+    "contracts/sql/03-original-observations.sql": "479fc4f46f6f196350d7e8d0d1e396c8b5e4e24dda32527e215e39e3254b28f8",
+    "contracts/sql/04-original-progress.sql": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+    "contracts/sql/05-original-settlement.sql": "01faeb799fffda4c164c4eae62c98ae02e9acd601f86d03e2bf18ece5965fba7",
+    "overlay/apps/web/src/modules/billing/application/pilot-producer-bindings.ts": "203dcafc8e46831025b711d33845156036278deb40b8c9e17f61f9a37b035583",
+    "overlay/apps/web/src/modules/billing/infrastructure/pilot-planning-relay-runtime.ts": "975433d2e4008c5719b44451958a01ad38648e0def011a8987957823ea3fe713",
+    "overlay/apps/web/src/modules/billing/infrastructure/pilot-producer-bindings.ts": "334104bd70083722e5cf6c6f87a85bf6527cb83efc9920eaa5b18dc5439ba5f3",
+    "overlay/apps/web/src/modules/planning/application/pilot-relay-contract.ts": "12c7f426ef01091897037d2871e5eabf99b613b5e4b0f106f4627b3107614cac",
+    "overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts": "b755da7106ee5761d8cfa8dc2fe6a755959e324e58e5040d452b0378b3cdf35d",
+    "overlay/apps/web/src/modules/planning/infrastructure/identity-runtime.ts": "32f4b60661c00a50d81ccf31105efe083b33f14c8382e57d24f5296f60a57ed2",
+    "overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-admission.ts": "ffe868bf03802fb5fcca9c577bd762296a04ab1b8440cbc3b84fba57ca4d209b",
+    "overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-availability.ts": "9d3bb8e0e74de4f71daa1291f6c6b8e1dd84974c8ac12658ba5096696578a177",
+    "overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-budget.ts": "fc92db1505d345dd2f911240df25837385972b187b96203dc9ec3ae906d3d0c1",
+    "overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-command.ts": "449993d14a912654fee3e83739f9d28961b8dfa09681395a1183258c78c2547d",
+    "overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-configuration.ts": "c2fd596a8dcb3064d8479137d661a6fb1fef16b008eb501a9601230b9b55ea54",
+    "overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-executor.ts": "b091795443376e2ae2dad5b8f7fa933397d17405baaf219865da538e34ee5f46",
+    "overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway.ts": "7a530eb262423a0ce44f2cb405955ac7afed9c28d3f0e2af4f84bf515c1a269c",
+    "overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-retry-command.ts": "b2b221d6c0f864b19ba45c7d375eb36c9b75575b43690f2ed8ebc6e513af1cd5",
+    "overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-transaction.ts": "b94155394c6724b444ea40213e19d6f1bf08df669a0dd1c86d818119dff5bf5d",
+    "overlay/apps/web/src/modules/planning/infrastructure/postgres-repository.ts": "ab9e55530d4cbf5fddcc97fa2347ac1f97baafdd4a90d49cbbc05a3b69177ed6",
+    "overlay/apps/web/src/modules/planning/infrastructure/relay-runtime.ts": "9c99fa4526661660a8dffd932639d9bcd637e96487a6b2bab472bb36965817af",
+    "preparation.native.test.ts": "25645a4668c924375873b72bb241b59cdef744cebcb4fd6b44e0e387c8baf64e",
+    "run-preparation.py": "f8390b27cd02ed96e56f848e5dbe52608ab4d7340bc807ebf6c8303aa07b2e6d",
+    "test-support/controlled-prepared-gateway.ts": "0873f32e3b16a1ce7d2d18ebf84e1cc67fa7c7e2ddf4259acd7cae00de7ca7b6",
+    "test-support/tokenize-full-prompt.py": "5204e9930914be81ae9ad6802a060d82d4be3ae8b9fec66dfc432b9249966bb8",
+    "vitest.preparation-native.config.mjs": "9bb9af7f35478796487590ac7237521d0a7251de573e42151b23865c8dd03388"
+  }
+}

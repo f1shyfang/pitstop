@@ -1,0 +1,1 @@
+{"ordinal":1,"stage":"quote:video","startPhysicalMs":2761.88653,"endPhysicalMs":2777.091998,"durationMs":15.207970999999816,"wallStartMs":1794892926483,"wallEndMs":1794892926499,"success":true,"qualification":"Single original actual command; physical observation only, no pre-command DBquery/time change/retry."}

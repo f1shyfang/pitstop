@@ -1,0 +1,7 @@
+{
+  "beforeSHA": "588d27c585dd92edffb84437c246f234038b456e7f2b334dd2494774804cd352",
+  "afterSHA": "588d27c585dd92edffb84437c246f234038b456e7f2b334dd2494774804cd352",
+  "byteExactBusinessCallback": true,
+  "wholeCurrentFileSHA": "7285bde9d137a64b99cc7508c7c142d31f09cb6371e9695942d8330555c315ac",
+  "qualification": "Added outer physical stage/actual error observations and per-owned-case lifetime/database capture. Diagnostic I/O cannot replace original success/error.49/9 setup and final race/replay120s assertions unchanged."
+}

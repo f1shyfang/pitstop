@@ -1,0 +1,39 @@
+# A1 external implementation checkpoint 02
+
+This is runnable source staging, not canonical schema, main source adoption, provider readiness or native acceptance. The first protocol checkpoint remains immutable. Four SQL drafts are still unexecuted against PostgreSQL. No provider, database, browser, migration or main-source writes occurred in this unit.
+
+The original advertising.campaigns capacity remains ten unarchived local campaign identities. Draft creation owns one actual original allocation. Submit, activation and child hierarchy rows do not own another slot. Cancel and pause leave the slot used. Only safe original archive releases it. Unknown, historical missing-prefix and status-only cases fail closed. No restore, grants, funding, App Review or new allowance is introduced.
+
+## Concrete default path
+
+Mounted campaign POST/DELETE now select the actual default Ads bundle. The same bundle supplies the real collector to the existing Pilot enrollment composition. The default builder has no injected callbacks or caller readiness data. Its bound report means the LOCAL producer is composed; current owner, original grant, verified baseline and exact dependencies are checked by the actual mutation.
+
+The route retains one original wall/monotonic thirty-second budget, using the unchanged existing bounded AppTx engine through actual requireActor({tx}), current owner lock, all domain/Billing query builders, native receipts and COMMIT acknowledgement. It carries the original request abort signal and never creates a per-hop budget. No Actor/session facts can be supplied in the command.
+
+Raw normalized user-command bytes/digest are distinct from the server-resolved account/budget/timezone material and intent digest. Permanent same-key replay is checked before current grant/material/config. A private same-AppTx preparation owns actual request/resource/allocation parents; arbitrary callback return values are ignored. The actual domain producer performs the mutation and registered audit. SQL must verify that receipt, original Billing effect and permanent mapping commit together. Escaped/incomplete work cannot become a committed hold.
+
+The explicit public DTO retains the existing campaign shape and excludes the new proof references and any future unrelated columns. The actual detail read provides only a current archive availability hint/CAS fields. That hint is not authority: every write repeats the genuine owner, CAS, original ledger and whole-prefix checks.
+
+The create and archive controls are mounted into existing Paid Advertising settings. Unknown replies keep the exact original body/key. Workspace/account generation, request-function replacement, ABA transitions and unmount invalidate old callbacks. A fresh key/review requires an explicit action following only the exact definitely-not-admitted marker. Malformed replies use plain retry-original guidance. Archive has a separate explicit safe-release action; it never promotes pause/cancel to capacity release.
+
+## Root review corrections carried forward
+
+* New creation requires the original fixed-policy active grant. Safe archive can release its exact original occupied allocation after revocation; it cannot regrant or dispatch.
+* Zero-reserve unused archive requires a new A1 birth pointer and NO historical operation/remote-object/stop prefix. Historical succeeded/rejected/cancelled rows without exact reserve proof remain unavailable. Operation/step deletion or truncation cannot erase a post-cutover prefix.
+* Native command shape checks bind raw create/archive identity to the private server material; raw digest and material digest are separate. Source fingerprints use explicit native field whitelists, not a whole-row blacklist.
+* Three inherited Billing trigger bodies are byte-exact after removing only their explicit Ads dispatch additions; see legacy-body-equivalence.json. No old migration is edited.
+* Opening collection uses the actual permit and complete finite cursor scan; no seed totals, grants or raw-count verifier. The native Ads post-validator follows the inherited common B1 validator.
+
+## Current checks
+
+External whole-web CompilerHost typecheck: 0 diagnostics over 24 staged TS/TSX/JSON paths against the actual main web project. Focused external Vitest: 52 passed across six files, including 27 contract cases, 12 actual mounted-handler invalid-input cases, cold actual-bundle/source-pin and safe DTO tests, six create and five archive rendered interaction cases. The negative handler tests prove rejected assertions never reach auth/DB/producer; they do not prove positive owner/Billing authority. Rendered mocked replies are UI contract tests only.
+
+Biome checked 24 source files: zero errors, four warnings (inherited date non-null assertions and optional-chain suggestions). Formatting/import organization changed four staging files before final hashes/tests. The collector source manifest was refreshed to the actual final source bytes.
+
+A first whole-web typecheck found one parent integration return mismatch (existing reloadDetail returns boolean). The archive control now treats false as an unverified refresh and quarantines late failure callbacks; the successor typecheck is clean. Earlier HTTP invalid-input setup lacked real Origin guard headers and failed before command processing; corrected fixture setup and historical logs are retained. No business assertion/guard was weakened.
+
+## Required gates before adoption/default activation
+
+Native compile/application of these four drafts in an owned canonical26 namespace; genuine requireActor plus actual Pilot enrollment/collector; actual POST/edit/cancel/archive/replay and readonly DTO/ledger proof; concurrent tenth/eleventh admission; revoked-grant new-create denial with safe original release; stale/foreign/rollback/private-scope controls; native historical prefix and inherited function/hash preservation; schema/model parity. Native tests are being prepared separately and must run only under the shared allocation/mutex after Root releases it.
+
+A2 paid Planning linkage is not yet active. The staged owner-only same-AppTx account facade returns safe opaque source versions and no token, but its native credential authority is untested. Migration owns paid Planning branches/central registry integration. A3/A4 provider dispatch/activation remain behind actual credential, scope, owner review, Creative execution approval/retention, operator config and provider contract gates. Existing default server unavailable adapters are not replaced in this checkpoint. Supplier purchasing/funding is still deferred; no fake prerequisites are added.

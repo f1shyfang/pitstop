@@ -1,0 +1,32 @@
+{
+  "scope": "source-only exact body comparison; no native execution",
+  "functions": [
+    {
+      "name": "billing_pilot_validate_capacity_effect",
+      "canonical": "0022_pilot_competitor_recovery.sql",
+      "candidate": "03-advertising-capacity-billing.sql",
+      "legacyBodyByteExact": true,
+      "legacyBodySha256": "5af1f580e962df3d7ba864973ee15b7307d84fe5134e0bf6567c8c6dbc7d36de",
+      "newBodySha256": "251da8c75e04b5f9758ba0e81cbbe372123fc5f426637f0d0eadd4875a6ebb7e",
+      "explicitDispatch": "  IF NEW.producer='advertising' OR NEW.meter='advertising.campaigns' OR NEW.domain_operation LIKE 'advertising.%' THEN\n    RETURN public.billing_pilot_validate_advertising_capacity_effect(NEW::billing_pilot_capacity_effects);\n  END IF;\n"
+    },
+    {
+      "name": "billing_pilot_validate_request_binding",
+      "canonical": "0014_billing_pilot_storage_enrollment.sql",
+      "candidate": "03-advertising-capacity-billing.sql",
+      "legacyBodyByteExact": true,
+      "legacyBodySha256": "1d3adc079422b163647171d147aff8aaaa7f18e5167a50938a2b53fe0f422ba4",
+      "newBodySha256": "11d5e5d699b8a1fe7ecaf11fe445ea6493576eebc3e76606322cbd9a5c6a9c64",
+      "explicitDispatch": "  IF TG_OP='INSERT' AND NEW.domain_operation IN ('advertising.campaign.create','advertising.campaign.archive') THEN\n    RETURN public.billing_pilot_validate_advertising_capacity_binding(NEW::billing_pilot_capacity_request_bindings);\n  ELSIF TG_OP IN ('UPDATE','DELETE') AND OLD.domain_operation LIKE 'advertising.%' THEN\n    RAISE EXCEPTION 'Advertising capacity request bindings are permanent' USING ERRCODE='55000';\n  END IF;\n"
+    },
+    {
+      "name": "billing_pilot_validate_opening_entry",
+      "canonical": "0022_pilot_competitor_recovery.sql",
+      "candidate": "04-advertising-capacity-opening.sql",
+      "legacyBodyByteExact": true,
+      "legacyBodySha256": "bed509818a706fd3acb0e791fb449df9868e608721f75c0e0799f52194a15189",
+      "newBodySha256": "2b2da1ed62e1a23edec443e1e4f78b8d4c730f656dbb351fbc092312753cac96",
+      "explicitDispatch": "  IF NEW.source_kind='advertising_campaign' OR NEW.meter='advertising.campaigns' THEN\n    RETURN public.billing_pilot_validate_advertising_opening_entry(NEW::billing_pilot_opening_entries);\n  END IF;\n"
+    }
+  ]
+}

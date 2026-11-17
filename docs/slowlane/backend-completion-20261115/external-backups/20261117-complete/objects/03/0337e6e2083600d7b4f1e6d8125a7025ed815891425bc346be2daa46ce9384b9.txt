@@ -1,0 +1,24 @@
+{
+  "command": [
+    "flock",
+    "-w",
+    "60",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/native.lock",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary-native.config.mjs",
+    "--reporter=verbose",
+    "--testNamePattern",
+    "creative.video"
+  ],
+  "allocationManifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json",
+  "url": "postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116",
+  "prefix": 26,
+  "manualCandidateSQL": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/contracts/pilot-creative-action-foundation.sql": "6e140a7718a105cbc13a8473ac044dcefd512fbdcda478b2bcaf443baf22bd72",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/contracts/pilot-creative-action-terminal.sql": "3ebc8ce2dd954b20d22fcc38fe3e5cbe300e11f46bb3a108968be7fe243746f9"
+  },
+  "scope": "External genuine service/producer admission plus terminal prototype; no default runtime/browser/live provider acceptance"
+}
