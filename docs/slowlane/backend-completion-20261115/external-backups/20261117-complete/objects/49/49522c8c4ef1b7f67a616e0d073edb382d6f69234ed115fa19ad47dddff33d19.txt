@@ -1,0 +1,115 @@
+import "server-only";
+import { z } from "zod";
+import { IdentityError } from "@/lib/api/errors";
+import { guardMutation, identityRoute } from "@/lib/api/route";
+import { readJson } from "@/lib/api/validation";
+import { requireActor } from "@/lib/auth/actor";
+import { withWorkspaceMutation } from "@/lib/auth/workspace";
+import { PilotPersistenceError } from "@/modules/billing/infrastructure/pilot-repository";
+import {
+  advertisingCapacityRequestKey,
+  advertisingCapacityUserCommand,
+} from "../application/campaign-capacity-contract";
+import {
+  advertisingHttpError,
+  pathId,
+  workspaceIdFrom,
+} from "../application/http";
+import {
+  archiveAdvertisingCampaignWithPilotInTransaction,
+  createAdvertisingCampaignWithPilotInTransaction,
+} from "../infrastructure/pilot-campaign-lifecycle";
+
+function requestKey(request: Request) {
+  const parsed = advertisingCapacityRequestKey.safeParse(
+    request.headers.get("Idempotency-Key"),
+  );
+  if (!parsed.success)
+    throw new IdentityError(
+      "VALIDATION_ERROR",
+      "Retain an Idempotency-Key for this Advertising command.",
+    );
+  return parsed.data;
+}
+function commandError(error: unknown): never {
+  if (error instanceof PilotPersistenceError)
+    throw new IdentityError(
+      "PROVIDER_UNAVAILABLE",
+      "The original Advertising capacity could not be verified. Keep this request identity and retry after the dependency is restored.",
+    );
+  return advertisingHttpError(error);
+}
+
+/** Actual mounted creation path after migration/default-composition adoption;
+ * neither handler accepts a grant, allocation, approval, Actor or success DTO. */
+export const postAdvertisingCampaignWithPilot = identityRoute(
+  async (request) => {
+    guardMutation(request);
+    const key = requestKey(request);
+    const input = await readJson(
+      request,
+      advertisingCapacityUserCommand.options[0].shape.input,
+    );
+    const actor = await requireActor();
+    const workspaceId = workspaceIdFrom(request);
+    return withWorkspaceMutation(
+      actor,
+      workspaceId,
+      "owner",
+      async (tx, current) => {
+        try {
+          return await createAdvertisingCampaignWithPilotInTransaction(
+            tx,
+            current,
+            key,
+            input,
+          );
+        } catch (error) {
+          return commandError(error);
+        }
+      },
+    );
+  },
+);
+
+export const archiveAdvertisingCampaignWithPilot = identityRoute(
+  async (request) => {
+    guardMutation(request);
+    const key = requestKey(request);
+    const input = await readJson(
+      request,
+      z.strictObject({
+        expectedRevision: z
+          .number()
+          .int()
+          .positive()
+          .max(8_999_999_999_999_999),
+        expectedIntentGeneration: z
+          .number()
+          .int()
+          .positive()
+          .max(8_999_999_999_999_999),
+      }),
+    );
+    const actor = await requireActor();
+    const workspaceId = workspaceIdFrom(request);
+    const campaignId = pathId(request, "campaigns");
+    return withWorkspaceMutation(
+      actor,
+      workspaceId,
+      "owner",
+      async (tx, current) => {
+        try {
+          return await archiveAdvertisingCampaignWithPilotInTransaction(
+            tx,
+            current,
+            key,
+            { operation: "advertising.campaign.archive", campaignId, ...input },
+          );
+        } catch (error) {
+          return commandError(error);
+        }
+      },
+    );
+  },
+);

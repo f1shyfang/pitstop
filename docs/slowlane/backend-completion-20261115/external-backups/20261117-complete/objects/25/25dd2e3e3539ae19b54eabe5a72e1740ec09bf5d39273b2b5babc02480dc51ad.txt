@@ -1,0 +1,554 @@
+commit 5f153e0593009fb36d489b57f728592ae44e72eb
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Tue Nov 17 15:27:28 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Tue Nov 17 15:27:28 2026 +1100
+
+    Back up producer progress and preserve training accounting gate
+
+ .../integration-open-units.md                      |    7 +
+ .../pilot-producer-checkpoints-20261117/README.md  |   24 +-
+ .../advertising-a1-protocol-source01-manifest.json |   79 +
+ .../advertising-a1-protocol-source01.tar.gz        |  Bin 0 -> 21518 bytes
+ .../advertising-a1-root-legacy-comparison.json     |   16 +
+ .../archive-map.json                               |   27 +
+ .../creative-terminal01-manifest.json              | 3070 ++++++++++++++++++++
+ .../creative-terminal01.tar.gz                     |  Bin 0 -> 2215854 bytes
+ .../planning-retry-uuid-green-v1-manifest.json     |   44 +
+ .../planning-retry-uuid-green-v1.tar.gz            |  Bin 0 -> 193880 bytes
+ 10 files changed, 3265 insertions(+), 2 deletions(-)
+
+commit 4326176074363d344099855265bc8ea972e90929
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Tue Nov 17 14:57:29 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Tue Nov 17 14:57:29 2026 +1100
+
+    Preserve partial Creative and Planning producer checkpoints
+
+ .../pilot-producer-checkpoints-20261117/README.md  |   26 +
+ .../archive-map.json                               |   32 +
+ .../creative-admission01-manifest.json             |  310 +++++
+ .../creative-admission01.tar.gz                    |  Bin 0 -> 870522 bytes
+ .../creative-terminal-source01-manifest.json       | 1322 ++++++++++++++++++++
+ .../creative-terminal-source01.tar.gz              |  Bin 0 -> 965274 bytes
+ .../planning-first-admission-v1-manifest.json      |   49 +
+ .../planning-first-admission-v1.tar.gz             |  Bin 0 -> 195923 bytes
+ 8 files changed, 1739 insertions(+)
+
+commit e2c9678d908095c8709d6b481eaae1f57bcb27e7
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Tue Nov 17 14:53:50 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Tue Nov 17 14:53:50 2026 +1100
+
+    Integrate conditional Instagram V3 runtime with native acceptance evidence
+
+ apps/web/scripts/run-instagram-v3-native.mjs       |   52 +
+ .../[placementId]/instagram-evidence/route.ts      |   21 +
+ .../[mediaId]/instagram-copy/approval/route.ts     |    5 +
+ .../media/[mediaId]/instagram-copy/route.ts        |    4 +
+ .../application/pilot-publishing-post-contract.ts  |    5 +-
+ .../pilot-publishing-post-runtime.ts               |   22 +-
+ .../instagram-provider-fetch-contract.ts           |   53 +
+ .../infrastructure/instagram-copy-approval.ts      |  309 ++++
+ .../infrastructure/instagram-copy-budget.ts        |  113 ++
+ .../infrastructure/instagram-copy-identity.ts      |   76 +
+ .../infrastructure/instagram-copy-parent.ts        |   61 +
+ .../infrastructure/instagram-copy-upload.ts        |  174 ++
+ .../creative/infrastructure/instagram-copy.ts      |  647 +++++++
+ .../instagram-derived-distribution.ts              |  400 +++++
+ .../infrastructure/instagram-distribution-media.ts |   62 +
+ .../instagram-provider-fetch-authorization.ts      |  127 ++
+ .../instagram-provider-fetch-configuration.ts      |   47 +
+ .../instagram-provider-fetch-media.ts              |  152 ++
+ .../instagram-provider-fetch-runtime.ts            |  176 ++
+ .../instagram-provider-fetch-token.ts              |  260 +++
+ .../media/app-media-recovery-sql.test.ts           |  104 +-
+ .../infrastructure/media/app-media-recovery-sql.ts |   39 +-
+ .../infrastructure/media/instagram-normalizer.ts   |  505 ++++++
+ .../infrastructure/media/r2-private-storage.ts     |   13 +-
+ .../infrastructure/media/s3-private-storage.ts     |   47 +-
+ .../infrastructure/postgres-creative-repository.ts |   14 +-
+ .../infrastructure/provider-fetch-runtime.ts       |   15 +-
+ .../application/instagram-evidence-view.ts         |   31 +
+ .../instagram-publication-contract.test.ts         |  141 ++
+ .../application/instagram-publication-contract.ts  |  167 ++
+ .../application/instagram-review-contract.ts       |   84 +
+ .../application/instagram-worker-budget.test.ts    |   59 +
+ .../application/pilot-publication-contract.ts      |   21 +-
+ .../application/pilot-publication-worker.ts        |   34 +-
+ .../application/placement-editor-contract.ts       |    6 +
+ .../publishing/application/scheduling.test.ts      |    6 +-
+ .../modules/publishing/application/scheduling.ts   |  533 +++---
+ .../client/instagram-copy-review.test.tsx          |  761 ++++++++
+ .../publishing/client/instagram-copy-review.tsx    |  433 +++++
+ .../client/instagram-original-evidence.tsx         |  109 ++
+ .../publishing/client/instagram-schedule.test.tsx  |  321 ++++
+ .../modules/publishing/client/placement-editor.tsx |   45 +-
+ .../publishing/client/publication-delivery.tsx     |   22 +
+ .../publishing/client/schedule-placement.tsx       |  146 +-
+ apps/web/src/modules/publishing/composition.ts     |   72 +-
+ .../component-publication-tables.test-fixture.ts   |   20 +
+ .../draft-detail-routes.integration.test.ts        |    2 +
+ .../draft-edit-routes.integration.test.ts          |    2 +
+ .../infrastructure/instagram-evidence-read.ts      |  110 ++
+ .../instagram-publication-authority.ts             | 1359 +++++++++++++++
+ .../instagram-publication-candidate.ts             |  278 +++
+ .../instagram-publication-configuration.ts         |   34 +
+ .../instagram-publication-outcome.test.ts          |  179 ++
+ .../instagram-publication-outcome.ts               |  382 ++++
+ .../infrastructure/instagram-publication-types.ts  |   46 +
+ .../infrastructure/instagram-review-budget.ts      |  126 ++
+ .../infrastructure/instagram-review-factory.ts     |  826 +++++++++
+ .../infrastructure/instagram-review-material.ts    |  109 ++
+ .../infrastructure/instagram-review-repository.ts  |  271 +++
+ .../infrastructure/instagram-review-session.ts     |   38 +
+ .../infrastructure/instagram-worker-transaction.ts |   86 +
+ .../infrastructure/pilot-publication-admission.ts  |   29 +-
+ .../pilot-publication-cancellation.ts              |   30 +-
+ .../infrastructure/pilot-publication-outcome.ts    |   38 +-
+ .../infrastructure/pilot-publication-recovery.ts   |   24 +-
+ .../infrastructure/pilot-publication-repository.ts |    5 +-
+ .../infrastructure/pilot-publication-runtime.ts    |   19 +-
+ .../infrastructure/placement-editor-read.ts        |   17 +-
+ .../providers/instagram-response.test.ts           |   55 +
+ .../infrastructure/providers/instagram-response.ts |   57 +
+ .../providers/instagram-review.test.ts             |  206 +++
+ .../infrastructure/providers/instagram-review.ts   |  227 +++
+ .../infrastructure/publication-cardinality.ts      |   18 +-
+ .../presentation/instagram-review-response.test.ts |   52 +
+ .../presentation/instagram-review-response.ts      |   42 +
+ .../publishing/presentation/scheduling-handlers.ts |   55 +-
+ .../scheduling-reschedule-route.test.ts            |   20 +-
+ .../modules/publishing/scheduling-composition.ts   |  209 ++-
+ .../src/modules/publishing/scheduling-contracts.ts |    4 +
+ .../test/instagram-v3/connect-owned-instagram.ts   |  168 ++
+ apps/web/src/test/instagram-v3/controlled-r2.ts    |  234 +++
+ .../create-approved-instagram-campaign.ts          |  229 +++
+ .../create-genuine-instagram-review.ts             |  361 ++++
+ .../src/test/instagram-v3/native-environment.ts    |   73 +
+ .../test/instagram-v3/produce-generated-parent.mjs |  414 +++++
+ .../publishing-v3/fifty-boundary.native.ts         |  328 ++++
+ .../test-harness/publishing-v3/full-read.native.ts |  851 +++++++++
+ .../publishing-v3/late-original.native.ts          |  562 ++++++
+ .../publishing-v3/observation-hooks.mjs            |   35 +
+ .../publishing-v3/review-negatives.native.ts       |  572 ++++++
+ .../publishing-v3/terminal-fairness.native.ts      |  384 ++++
+ .../publishing-v3/terminal-original.native.ts      |  916 ++++++++++
+ .../publishing-v3/unknown-and-cancel.native.ts     |  459 +++++
+ .../publishing-v3/worker-ack.native.ts             |  414 +++++
+ apps/web/vitest.instagram-v3-native.config.mts     |   72 +
+ .../backend-completion-20261115/checkpoint.md      |    4 +-
+ .../github-backup-status.md                        |   19 +-
+ .../integration-open-units.md                      |    2 +-
+ .../verification/instagram-runtime-main/README.md  |   59 +
+ .../instagram-runtime-main/archive-map.json        | 1838 ++++++++++++++++++++
+ .../after/app-media-recovery-sql.test.ts           |  262 +++
+ .../after/app-media-recovery-sql.ts                |  697 ++++++++
+ .../after/media-effects-persistence.test.ts        |  327 ++++
+ .../after/media-quota-runtime.integration.test.ts  | 1794 +++++++++++++++++++
+ .../after/media-recovery.test.ts                   | 1632 +++++++++++++++++
+ .../artifact-manifest.json                         |  126 ++
+ .../baseline-new-controls-red.log                  |   82 +
+ .../baseline-unit-command.json                     |    8 +
+ .../baseline-unit.config.mjs                       |    3 +
+ .../before/app-media-recovery-sql.test.ts          |  176 ++
+ .../before/app-media-recovery-sql.ts               |  693 ++++++++
+ .../before/media-effects-persistence.test.ts       |  327 ++++
+ .../before/media-quota-runtime.integration.test.ts | 1794 +++++++++++++++++++
+ .../before/media-recovery.test.ts                  | 1632 +++++++++++++++++
+ .../biome-command.json                             |    6 +
+ .../biome-readonly.log                             |   50 +
+ .../compatibility.diff                             |  157 ++
+ .../first-repair-command.json                      |   11 +
+ .../first-repair.log                               |   65 +
+ .../creative-v3-recovery-compatibility/format.log  |   53 +
+ .../green-command.json                             |   11 +
+ .../green-result.json                              |    3 +
+ .../creative-v3-recovery-compatibility/green.log   |   72 +
+ .../receipt.json                                   |   24 +
+ .../red-command.json                               |   11 +
+ .../red-result.json                                |    3 +
+ .../creative-v3-recovery-compatibility/red.log     |  189 ++
+ .../source-after.json                              |    7 +
+ .../source-before.json                             |    7 +
+ .../typecheck-command.json                         |    7 +
+ .../typecheck-result.json                          |    3 +
+ .../typecheck.log                                  |    0
+ .../launcher-first-node.log                        |   35 +
+ .../launcher-first-python.log                      |   29 +
+ .../launcher-node.log                              |   19 +
+ .../launcher-python.log                            |    5 +
+ .../portable-first-result.json                     |    7 +
+ .../portable-result.json                           |    7 +
+ .../source-adoption.json                           |  111 ++
+ .../storage-portable/actual-complete.xml           |    1 +
+ .../storage-portable/roundtrip-result.json         |    1 +
+ .../tracked-browser-inputs.json                    |  121 ++
+ .../ui-biome.log                                   |   94 +
+ .../ui-format.log                                  |    1 +
+ .../ui-imports.log                                 |    1 +
+ .../approval-precondition.json                     |   26 +
+ .../auth-bootstrap.aria.txt                        |   45 +
+ .../instagram-browser-main-01/auth-bootstrap.png   |  Bin 0 -> 131021 bytes
+ .../instagram-browser-main-01/auth-cleanup.json    |    5 +
+ .../authenticated-browser-errors.json              |    1 +
+ .../authenticated-empty-home.aria.txt              |   45 +
+ .../authenticated-empty-home.png                   |  Bin 0 -> 131021 bytes
+ .../authenticated-network.json                     | 1137 ++++++++++++
+ .../authenticated-result.json                      |  249 +++
+ .../bootstrap-selected.json                        |   17 +
+ .../brand-profile-before-review.json               |   19 +
+ .../campaign-created.json                          |   23 +
+ .../campaign-five-angles.json                      |   26 +
+ .../instagram-browser-main-01/cleanup.log          |    1 +
+ .../controlled-r2-client.mjs.txt                   |    4 +
+ .../controlled-r2-clients.jsonl                    |    8 +
+ .../instagram-browser-main-01/creative-list.json   |   33 +
+ .../creative-variants.json                         |   33 +
+ .../instagram-browser-main-01/database.log         |   23 +
+ .../instagram-browser-main-01/doctor.json          |   14 +
+ .../draft-reopened.aria.txt                        |   78 +
+ .../instagram-browser-main-01/draft-reopened.png   |  Bin 0 -> 188810 bytes
+ .../instagram-browser-main-01/drive.log            |   27 +
+ .../failed-producer-readonly-billing.json          |   22 +
+ .../five-angles-before-save.aria.txt               |  109 ++
+ .../five-angles-before-save.png                    |  Bin 0 -> 218030 bytes
+ .../incomplete-draft-reloaded.aria.txt             |   93 +
+ .../incomplete-draft-reloaded.png                  |  Bin 0 -> 216268 bytes
+ ...agram-compatible-copy-schedule-failure.aria.txt |   89 +
+ .../instagram-compatible-copy-schedule-failure.png |  Bin 0 -> 233178 bytes
+ .../instagram-owner-connection-failure.aria.txt    |   56 +
+ .../instagram-owner-connection-failure.png         |  Bin 0 -> 166487 bytes
+ .../instagram-browser-main-01/launch.log           |    1 +
+ .../library-found.aria.txt                         |   72 +
+ .../instagram-browser-main-01/library-found.png    |  Bin 0 -> 174803 bytes
+ .../instagram-browser-main-01/migrate.log          |  171 ++
+ .../instagram-browser-main-01/next.log             |  611 +++++++
+ ...planning-approval-availability-failure.aria.txt |   40 +
+ .../planning-approval-availability-failure.png     |  Bin 0 -> 99503 bytes
+ ...ence-entry-incomplete-calendar-failure.aria.txt |   89 +
+ ...-audience-entry-incomplete-calendar-failure.png |  Bin 0 -> 233178 bytes
+ .../planning-create-audience-campaign.aria.txt     |   68 +
+ .../planning-create-audience-campaign.png          |  Bin 0 -> 191787 bytes
+ .../planning-five-angles-persist.aria.txt          |   58 +
+ .../planning-five-angles-persist.png               |  Bin 0 -> 155718 bytes
+ .../planning-no-connected-accounts.aria.txt        |   58 +
+ .../planning-no-connected-accounts.png             |  Bin 0 -> 162477 bytes
+ .../planning-review-completion-failure.aria.txt    |   90 +
+ .../planning-review-completion-failure.png         |  Bin 0 -> 238887 bytes
+ .../planning-review-response.json                  |   17 +
+ .../planning-review-state.json                     |   26 +
+ .../instagram-browser-main-01/postgres.log         |   12 +
+ .../instagram-browser-main-01/run.json             |   92 +
+ .../instagram-browser-main-01/runner-result.json   |   11 +
+ .../runtime-source-after.json.gz                   |  Bin 0 -> 76086 bytes
+ .../runtime-source-before.json.gz                  |  Bin 0 -> 68434 bytes
+ .../runtime-source-copy.json.gz                    |  Bin 0 -> 76086 bytes
+ .../studio-catalog.aria.txt                        |  288 +++
+ .../instagram-browser-main-01/studio-catalog.png   |  Bin 0 -> 926214 bytes
+ .../studio-discovery.aria.txt                      |   65 +
+ .../instagram-browser-main-01/studio-discovery.png |  Bin 0 -> 174256 bytes
+ .../studio-draft-before.aria.txt                   |   68 +
+ .../studio-draft-before.png                        |  Bin 0 -> 173495 bytes
+ .../studio-draft-library.aria.txt                  |   73 +
+ .../studio-draft-library.png                       |  Bin 0 -> 181707 bytes
+ .../studio-private-video-preview-failure.aria.txt  |   73 +
+ .../studio-private-video-preview-failure.png       |  Bin 0 -> 181707 bytes
+ .../workspace-create-before.aria.txt               |   51 +
+ .../workspace-create-before.png                    |  Bin 0 -> 155282 bytes
+ .../workspace-create-rename.aria.txt               |   53 +
+ .../workspace-create-rename.png                    |  Bin 0 -> 156871 bytes
+ .../workspace-producer-baseline-failure.aria.txt   |   56 +
+ .../workspace-producer-baseline-failure.png        |  Bin 0 -> 166487 bytes
+ .../workspace-rename-before.aria.txt               |   58 +
+ .../workspace-rename-before.png                    |  Bin 0 -> 175760 bytes
+ .../workspace-selection-both-entries.aria.txt      |   56 +
+ .../workspace-selection-both-entries.png           |  Bin 0 -> 166487 bytes
+ .../workspaces-empty.json                          |    4 +
+ .../workspaces-renamed.json                        |   11 +
+ .../instagram-runtime-build-retry-01/build.log     |  231 +++
+ .../instagram-runtime-build-retry-01/result.json   |    8 +
+ .../source-after.json.gz                           |  Bin 0 -> 75837 bytes
+ .../source-before.json.gz                          |  Bin 0 -> 75837 bytes
+ .../biome-diagnostics.json                         |    1 +
+ .../biome-json-stderr.log                          |    6 +
+ .../biome-result.json                              |   81 +
+ .../instagram-runtime-main-adoption-01/biome.log   |  358 ++++
+ .../checks-first/biome-result.json                 |   81 +
+ .../checks-first/biome.log                         |  485 ++++++
+ .../checks-first/checks-result.json                |    9 +
+ .../checks-first/focused-portable-result.json      |   18 +
+ .../checks-first/focused-portable.log              |    9 +
+ .../checks-first/source-after-checks.json          |   74 +
+ .../checks-first/source-before-checks.json         |   74 +
+ .../checks-first/typecheck-result.json             |    7 +
+ .../checks-first/typecheck.log                     |   11 +
+ .../checks-result.json                             |    9 +
+ .../compare-runtime-ast.cjs                        |   29 +
+ .../[placementId]/instagram-evidence/route.ts      |   21 +
+ .../[mediaId]/instagram-copy/approval/route.ts     |    5 +
+ .../media/[mediaId]/instagram-copy/route.ts        |    4 +
+ .../application/pilot-publishing-post-contract.ts  |   56 +
+ .../pilot-publishing-post-runtime.ts               |  269 +++
+ .../instagram-provider-fetch-contract.ts           |   53 +
+ .../infrastructure/instagram-copy-approval.ts      |  309 ++++
+ .../infrastructure/instagram-copy-budget.ts        |  113 ++
+ .../infrastructure/instagram-copy-identity.ts      |   76 +
+ .../infrastructure/instagram-copy-parent.ts        |   61 +
+ .../infrastructure/instagram-copy-upload.ts        |  174 ++
+ .../creative/infrastructure/instagram-copy.ts      |  646 +++++++
+ .../instagram-derived-distribution.ts              |  400 +++++
+ .../infrastructure/instagram-distribution-media.ts |   62 +
+ .../instagram-provider-fetch-authorization.ts      |  127 ++
+ .../instagram-provider-fetch-configuration.ts      |   47 +
+ .../instagram-provider-fetch-media.ts              |  152 ++
+ .../instagram-provider-fetch-runtime.ts            |  176 ++
+ .../instagram-provider-fetch-token.ts              |  260 +++
+ .../infrastructure/media/app-media-recovery-sql.ts |  693 ++++++++
+ .../infrastructure/media/instagram-normalizer.ts   |  505 ++++++
+ .../infrastructure/media/r2-private-storage.ts     |   18 +
+ .../infrastructure/media/s3-private-storage.ts     | 1454 ++++++++++++++++
+ .../infrastructure/postgres-creative-repository.ts |  450 +++++
+ .../infrastructure/provider-fetch-runtime.ts       |  197 +++
+ .../application/instagram-evidence-view.ts         |   31 +
+ .../instagram-publication-contract.test.ts         |  140 ++
+ .../application/instagram-publication-contract.ts  |  166 ++
+ .../application/instagram-review-contract.ts       |   84 +
+ .../application/instagram-worker-budget.test.ts    |   58 +
+ .../application/pilot-publication-contract.ts      |  112 ++
+ .../application/pilot-publication-worker.ts        |   80 +
+ .../application/placement-editor-contract.ts       |   48 +
+ .../modules/publishing/application/scheduling.ts   | 1532 ++++++++++++++++
+ .../client/instagram-copy-review.test.tsx          |  760 ++++++++
+ .../publishing/client/instagram-copy-review.tsx    |  432 +++++
+ .../client/instagram-original-evidence.tsx         |  109 ++
+ .../publishing/client/instagram-schedule.test.tsx  |  320 ++++
+ .../modules/publishing/client/placement-editor.tsx |  509 ++++++
+ .../publishing/client/publication-delivery.tsx     |  277 +++
+ .../publishing/client/schedule-placement.tsx       | 1065 ++++++++++++
+ .../apps/web/src/modules/publishing/composition.ts |  736 ++++++++
+ .../infrastructure/instagram-evidence-read.ts      |  109 ++
+ .../instagram-publication-authority.ts             | 1356 +++++++++++++++
+ .../instagram-publication-candidate.ts             |  275 +++
+ .../instagram-publication-configuration.ts         |   34 +
+ .../instagram-publication-outcome.test.ts          |  179 ++
+ .../instagram-publication-outcome.ts               |  382 ++++
+ .../infrastructure/instagram-publication-types.ts  |   46 +
+ .../infrastructure/instagram-review-budget.ts      |  126 ++
+ .../infrastructure/instagram-review-factory.ts     |  826 +++++++++
+ .../infrastructure/instagram-review-material.ts    |  109 ++
+ .../infrastructure/instagram-review-repository.ts  |  271 +++
+ .../infrastructure/instagram-review-session.ts     |   38 +
+ .../infrastructure/instagram-worker-transaction.ts |   86 +
+ .../infrastructure/pilot-publication-admission.ts  |  117 ++
+ .../pilot-publication-cancellation.ts              |  142 ++
+ .../infrastructure/pilot-publication-outcome.ts    |  186 ++
+ .../infrastructure/pilot-publication-recovery.ts   |  311 ++++
+ .../infrastructure/pilot-publication-repository.ts |  122 ++
+ .../infrastructure/pilot-publication-runtime.ts    |  578 ++++++
+ .../infrastructure/placement-editor-read.ts        |  256 +++
+ .../providers/instagram-response.test.ts           |   54 +
+ .../infrastructure/providers/instagram-response.ts |   56 +
+ .../providers/instagram-review.test.ts             |  205 +++
+ .../infrastructure/providers/instagram-review.ts   |  227 +++
+ .../infrastructure/publication-cardinality.ts      |   57 +
+ .../presentation/instagram-review-response.test.ts |   51 +
+ .../presentation/instagram-review-response.ts      |   41 +
+ .../publishing/presentation/scheduling-handlers.ts |  139 ++
+ .../modules/publishing/scheduling-composition.ts   |  592 +++++++
+ .../src/modules/publishing/scheduling-contracts.ts |   97 ++
+ .../focused-portable-result.json                   |   18 +
+ .../focused-portable.log                           |    9 +
+ .../format-runtime-ast-comparison.json             |  438 +++++
+ .../instagram-runtime-main-adoption-01/format.log  |    1 +
+ .../native-test-adoption.json                      |  177 ++
+ .../organize-imports.log                           |    1 +
+ .../source-adoption.json                           |  516 ++++++
+ .../source-after-checks.json                       |   74 +
+ .../source-before-checks.json                      |   74 +
+ .../typecheck-result.json                          |    7 +
+ .../typecheck.log                                  |   11 +
+ .../instagram-runtime-main-native-01/command.json  |    4 +
+ .../instagram-runtime-main-native-01/native.log    |  873 ++++++++++
+ .../instagram-runtime-main-native-01/result.json   |    6 +
+ .../source-after.json.gz                           |  Bin 0 -> 58546 bytes
+ .../source-before.json.gz                          |  Bin 0 -> 58546 bytes
+ .../TxA-original-deadline.json                     |   16 +
+ .../provider-rate-limit.json                       |   17 +
+ .../admission-limits.json                          |   22 +
+ .../TxB-original-deadline.json                     |   17 +
+ .../terminal-witness.json                          |   17 +
+ .../same-key-replay.json                           |   18 +
+ .../unused-cancel.json                             |   28 +
+ .../unknown-publish.json                           |   61 +
+ .../late-initialize.json                           |   54 +
+ .../late-publish.json                              |   87 +
+ .../unknown-initialize.json                        |   41 +
+ .../annotation-changed.json                        |   17 +
+ .../instagram-runtime-whole-quality-01/lint.log    |  422 +++++
+ .../publishing-fixture-focused-first.log           |    1 +
+ .../publishing-fixture-focused-green.log           |    9 +
+ .../publishing-fixture-focused-second.log          |   23 +
+ .../publishing-fixture-partial.json                |   43 +
+ .../publishing-fixture-production-biome.log        |    1 +
+ .../publishing-fixture-result.json                 |   71 +
+ .../instagram-runtime-whole-quality-01/run.json    |   35 +
+ .../source-after.json.gz                           |  Bin 0 -> 75828 bytes
+ .../source-before.json.gz                          |  Bin 0 -> 75828 bytes
+ .../instagram-runtime-whole-quality-01/test.log.gz |  Bin 0 -> 11524 bytes
+ .../typecheck.log                                  |   11 +
+ .../instagram-runtime-whole-quality-02/build.log   |  256 +++
+ .../instagram-runtime-whole-quality-02/lint.log    |  422 +++++
+ .../instagram-runtime-whole-quality-02/run.json    |   43 +
+ .../source-after.json.gz                           |  Bin 0 -> 75837 bytes
+ .../source-before.json.gz                          |  Bin 0 -> 75837 bytes
+ .../instagram-runtime-whole-quality-02/test.log    |   48 +
+ .../typecheck.log                                  |   11 +
+ 362 files changed, 59585 insertions(+), 343 deletions(-)
+
+commit 343686403e70b9a8a3ea37bbec90357cac4f154a
+Author:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+AuthorDate: Tue Nov 17 12:57:29 2026 +1100
+Commit:     Michael Feng <148020167+f1shyfang@users.noreply.github.com>
+CommitDate: Tue Nov 17 12:57:29 2026 +1100
+
+    Register Instagram V3 schema and verified native model baseline
+
+ apps/web/drizzle-native-baseline.json              |    83 +-
+ apps/web/drizzle/0033_instagram_publication_v3.sql |  1693 +
+ apps/web/drizzle/meta/0025_snapshot.json           | 38767 +++++++++++++++++++
+ apps/web/drizzle/meta/_journal.json                |     7 +
+ apps/web/next-env.d.ts                             |     4 +-
+ .../src/lib/db/routine-prerequisites.fixture.json  |   119 +
+ ...quisites-instagram.postgres.integration.test.ts |   157 +
+ ...-parity-routine-prerequisites-instagram.test.ts |   219 +
+ .../lib/db/schema-parity-routine-prerequisites.ts  |   343 +-
+ .../creative/infrastructure/instagram-schema.ts    |   625 +
+ .../src/modules/creative/infrastructure/schema.ts  |     1 +
+ .../publishing/infrastructure/instagram-schema.ts  |   914 +
+ .../modules/publishing/infrastructure/schema.ts    |   107 +-
+ .../instagram-registered26-schema/README.md        |     9 +
+ .../instagram-registered26-schema/allocations.json |    32 +
+ .../instagram-registered26-schema/archive-map.json |   956 +
+ .../baseline-after.json                            |   491 +
+ .../baseline-before.json                           |   474 +
+ .../baseline-noop-result.json                      |     9 +
+ ...aseline-record-first-missing-summary-status.log |    24 +
+ .../baseline-record.log                            |     1 +
+ .../embedded-migrations.log                        |     9 +
+ .../embedded-result.json                           |    13 +
+ .../fresh-result.json                              |    21 +
+ .../fresh26-rerun.log                              |    25 +
+ .../instagram-registered26-schema/fresh26.log      |   196 +
+ .../guarded-generation-noop.log                    |   239 +
+ .../history-admission-summary.json                 |   358 +
+ .../history-command.json                           |    14 +
+ .../history-current.log                            |    26 +
+ .../history-current/0000-catalog-report.json       |   231 +
+ .../history-current/0000-metadata-model.sql        |     7 +
+ .../history-current/0000-stored-snapshot.json      |    65 +
+ .../history-current/0001-catalog-report.json       |   235 +
+ .../history-current/0001-metadata-model.sql        |     7 +
+ .../history-current/0001-stored-snapshot.json      |    65 +
+ .../history-current/0002-catalog-report.json.gz    |   Bin 0 -> 6451 bytes
+ .../history-current/0002-metadata-model.sql        |   230 +
+ .../history-current/0002-stored-snapshot.json      |  1325 +
+ .../history-current/0003-catalog-report.json.gz    |   Bin 0 -> 11785 bytes
+ .../history-current/0003-metadata-model.sql        |   436 +
+ .../history-current/0003-stored-snapshot.json      |  2492 ++
+ .../history-current/0004-catalog-report.json.gz    |   Bin 0 -> 12230 bytes
+ .../history-current/0004-metadata-model.sql        |   457 +
+ .../history-current/0004-stored-snapshot.json      |  2606 ++
+ .../history-current/0005-catalog-report.json.gz    |   Bin 0 -> 12674 bytes
+ .../history-current/0005-metadata-model.sql        |   474 +
+ .../history-current/0005-stored-snapshot.json      |  2721 ++
+ .../history-current/0006-catalog-report.json.gz    |   Bin 0 -> 110980 bytes
+ .../history-current/0006-metadata-model.sql.gz     |   Bin 0 -> 25401 bytes
+ .../history-current/0006-stored-snapshot.json.gz   |   Bin 0 -> 40752 bytes
+ .../history-current/0007-catalog-report.json.gz    |   Bin 0 -> 112999 bytes
+ .../history-current/0007-metadata-model.sql.gz     |   Bin 0 -> 25768 bytes
+ .../history-current/0007-stored-snapshot.json.gz   |   Bin 0 -> 41445 bytes
+ .../history-current/0008-catalog-report.json.gz    |   Bin 0 -> 146295 bytes
+ .../history-current/0008-metadata-model.sql.gz     |   Bin 0 -> 30367 bytes
+ .../history-current/0008-stored-snapshot.json.gz   |   Bin 0 -> 48596 bytes
+ .../history-current/0009-catalog-report.json.gz    |   Bin 0 -> 147147 bytes
+ .../history-current/0009-metadata-model.sql.gz     |   Bin 0 -> 30584 bytes
+ .../history-current/0009-stored-snapshot.json.gz   |   Bin 0 -> 49035 bytes
+ .../history-current/0010-catalog-report.json.gz    |   Bin 0 -> 147255 bytes
+ .../history-current/0010-metadata-model.sql.gz     |   Bin 0 -> 30610 bytes
+ .../history-current/0010-stored-snapshot.json.gz   |   Bin 0 -> 49099 bytes
+ .../history-current/0011-catalog-report.json.gz    |   Bin 0 -> 147870 bytes
+ .../history-current/0011-metadata-model.sql.gz     |   Bin 0 -> 30757 bytes
+ .../history-current/0011-stored-snapshot.json.gz   |   Bin 0 -> 49333 bytes
+ .../history-current/0012-catalog-report.json.gz    |   Bin 0 -> 148405 bytes
+ .../history-current/0012-metadata-model.sql.gz     |   Bin 0 -> 30845 bytes
+ .../history-current/0012-stored-snapshot.json.gz   |   Bin 0 -> 49506 bytes
+ .../history-current/0013-catalog-report.json.gz    |   Bin 0 -> 153338 bytes
+ .../history-current/0013-metadata-model.sql.gz     |   Bin 0 -> 31445 bytes
+ .../history-current/0013-stored-snapshot.json.gz   |   Bin 0 -> 50549 bytes
+ .../history-current/0014-catalog-report.json.gz    |   Bin 0 -> 165695 bytes
+ .../history-current/0014-metadata-model.sql.gz     |   Bin 0 -> 32154 bytes
+ .../history-current/0014-stored-snapshot.json.gz   |   Bin 0 -> 51649 bytes
+ .../history-current/0015-catalog-report.json.gz    |   Bin 0 -> 166099 bytes
+ .../history-current/0015-metadata-model.sql.gz     |   Bin 0 -> 32154 bytes
+ .../history-current/0015-stored-snapshot.json.gz   |   Bin 0 -> 51609 bytes
+ .../history-current/0016-catalog-report.json.gz    |   Bin 0 -> 169100 bytes
+ .../history-current/0016-metadata-model.sql.gz     |   Bin 0 -> 32249 bytes
+ .../history-current/0016-stored-snapshot.json.gz   |   Bin 0 -> 51827 bytes
+ .../history-current/0017-catalog-report.json.gz    |   Bin 0 -> 195765 bytes
+ .../history-current/0017-metadata-model.sql.gz     |   Bin 0 -> 34008 bytes
+ .../history-current/0017-stored-snapshot.json.gz   |   Bin 0 -> 54361 bytes
+ .../history-current/0018-catalog-report.json.gz    |   Bin 0 -> 213092 bytes
+ .../history-current/0018-metadata-model.sql.gz     |   Bin 0 -> 35587 bytes
+ .../history-current/0018-stored-snapshot.json.gz   |   Bin 0 -> 56685 bytes
+ .../history-current/0019-catalog-report.json.gz    |   Bin 0 -> 214052 bytes
+ .../history-current/0019-metadata-model.sql.gz     |   Bin 0 -> 35939 bytes
+ .../history-current/0019-stored-snapshot.json.gz   |   Bin 0 -> 57586 bytes
+ .../history-current/0020-catalog-report.json.gz    |   Bin 0 -> 218071 bytes
+ .../history-current/0020-metadata-model.sql.gz     |   Bin 0 -> 36350 bytes
+ .../history-current/0020-stored-snapshot.json.gz   |   Bin 0 -> 58358 bytes
+ .../history-current/0021-catalog-report.json.gz    |   Bin 0 -> 225855 bytes
+ .../history-current/0021-metadata-model.sql.gz     |   Bin 0 -> 37495 bytes
+ .../history-current/0021-stored-snapshot.json.gz   |   Bin 0 -> 59605 bytes
+ .../history-current/0022-catalog-report.json.gz    |   Bin 0 -> 235733 bytes
+ .../history-current/0022-metadata-model.sql.gz     |   Bin 0 -> 38655 bytes
+ .../history-current/0022-stored-snapshot.json.gz   |   Bin 0 -> 62015 bytes
+ .../history-current/0023-catalog-report.json.gz    |   Bin 0 -> 242497 bytes
+ .../history-current/0023-metadata-model.sql.gz     |   Bin 0 -> 40094 bytes
+ .../history-current/0023-stored-snapshot.json.gz   |   Bin 0 -> 64501 bytes
+ .../history-current/0024-catalog-report.json.gz    |   Bin 0 -> 251140 bytes
+ .../history-current/0024-metadata-model.sql.gz     |   Bin 0 -> 40987 bytes
+ .../history-current/0024-stored-snapshot.json.gz   |   Bin 0 -> 65647 bytes
+ .../history-current/0025-catalog-report.json.gz    |   Bin 0 -> 300367 bytes
+ .../history-current/0025-metadata-model.sql.gz     |   Bin 0 -> 46026 bytes
+ .../history-current/0025-stored-snapshot.json.gz   |   Bin 0 -> 73825 bytes
+ .../history-current/prefix-summary.json            |   353 +
+ .../history-first-setup-command.json               |    11 +
+ .../history-first-setup-current.log                |    19 +
+ .../history-first-setup-result.json                |     4 +
+ .../history-result.json                            |     6 +
+ .../main-adoption-receipt.json                     |    71 +
+ .../native-restoration-corrected.json              |    29 +
+ .../native-restoration-first.json                  |    26 +
+ .../parity-current/command.json                    |    12 +
+ .../parity-current/native.log                      |   269 +
+ .../parity-current/parity-catalog-report.json.gz   |   Bin 0 -> 320650 bytes
+ .../parity-generated-snapshot.json.gz              |   Bin 0 -> 73797 bytes
+ .../parity-current/parity-generated.sql.gz         |   Bin 0 -> 45997 bytes
+ .../parity-current/result.json                     |     4 +
+ .../instagram-registered26-schema/result.json      |    52 +
+ .../source-after.json                              |    13 +
+ .../source-before.json                             |    13 +
+ .../typecheck-first-missing-env-result.json        |     4 +
+ .../typecheck-first-missing-env.log                |    29 +
+ .../typecheck-result.json                          |     4 +
+ .../instagram-registered26-schema/typecheck.log    |    11 +
+ .../upgrade-after.json                             |  1102 +
+ .../upgrade-before.json                            |  1102 +
+ .../upgrade-original-column-projection.json        |  3685 ++
+ .../upgrade-result.json                            |    15 +
+ .../upgrade25to26.log                              |    25 +
+ .../upgrade26-rerun.log                            |    25 +
+ 135 files changed, 64063 insertions(+), 108 deletions(-)

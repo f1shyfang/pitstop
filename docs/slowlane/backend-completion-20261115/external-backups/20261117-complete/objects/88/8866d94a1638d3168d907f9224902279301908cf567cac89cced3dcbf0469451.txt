@@ -1,0 +1,56 @@
+diff --git a/docs/slowlane/backend-completion-20261115/integration-open-units.md b/docs/slowlane/backend-completion-20261115/integration-open-units.md
+index ad54d8b9..960555ef 100644
+--- a/docs/slowlane/backend-completion-20261115/integration-open-units.md
++++ b/docs/slowlane/backend-completion-20261115/integration-open-units.md
+@@ -8,6 +8,13 @@ The default Creative runtime composes `createGenerationTerminalRuntime`, whose B
+ 
+ The immutable existing policy already provides50 `creative.static` units and10 `creative.video` units. The populated browser producer intentionally supplies a synthetic paid catalog and credit lot. Its passing generation/storage/scheduling flow therefore does not certify free Pilot action admission or action settlement. A complete unit must use genuine Actor/AppTx authorization, original Pilot grant/meter reservations and verified original terminal output; preserve previously submitted legacy credit/storage obligations; and fail closed at exhaustion without another allowance or paid fallback. Do not fabricate quote/job/grant identifiers or relabel credit operations as Pilot operations. No production change for this unit has yet been adopted.
+ 
++On17November the user explicitly chose to keep persona training gated until its
++accounting rule is defined. Training produces a reusable model and has separate
++approval from base generation; no static/video mapping or new allowance is
++authorized. Technical training lifecycle work remains included. Existing base
++generation,50static/10video limits and already-submitted obligations retain
++their own rules. This decision does not defer other Creative families.
++
+ ## Pilot status, remaining allowance and exhaustion UI
+ 
+ The real Pilot summary API exists at `/api/billing/workspaces/:workspaceId/pilot`. Brand already mounts `PilotStoragePanel`, which reads that API and displays storage and competitor status/remaining/recovery/enrollment. The adopted account menu and Settings Pilot page now read persisted status and ten feature rows, replacing the old sidebar placeholder. Broad Pilot-G02 coverage still requires reconciliation across actual mutation bindings, resource lifecycles and exhaustion. Existing owners and unpublished Planning/Brand work must be preserved.
+diff --git a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+index e04276a1..57edf2bb 100644
+--- a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
++++ b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+@@ -27,6 +27,33 @@
+       "members": 46,
+       "bytes": 195923,
+       "roundTripVerified": true
++    },
++    {
++      "packet": "creative-terminal01",
++      "source": "proposals/free-pilot-creative-implementation/revisions/terminal-01",
++      "originalManifestSha256": "faf533414b6d5b8389efc4f333e13bb4d4be41bf62b7244650cb56f589554178",
++      "archiveSha256": "7468999ef97e31560fcb1c9726d0d4558a2a66b29c0afe436baef5e0138394d5",
++      "members": 768,
++      "bytes": 2215854,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "planning-retry-uuid-green-v1",
++      "source": "proposals/planning-pilot-implementation/revisions/retry-uuid-green-v1",
++      "originalManifestSha256": "573fb112cc48e9e55872a3d8abc7912ec4bc413d1a351d4a92b2532eae8cfd41",
++      "archiveSha256": "3f4ab1add17f41ab76ee06499b13bf9663709f79f8ee09b26ce3ae475e5cc99e",
++      "members": 41,
++      "bytes": 193880,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "advertising-a1-protocol-source01",
++      "source": "proposals/advertising-pilot-implementation/checkpoints/a1-protocol-source-01",
++      "originalManifestSha256": "01e498c729b0a1b555ac3dd058f7992dc10ae509450ab5e2e5868be1877d4152",
++      "archiveSha256": "6a357ad9f9c1a254aa9c253c134ffabf131a77d05faad88e5f02d179bb0ad238",
++      "members": 14,
++      "bytes": 21518,
++      "roundTripVerified": true
+     }
+   ]
+ }

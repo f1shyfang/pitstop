@@ -1,0 +1,288 @@
+- alert: create · Pitstop
+- link "Skip to content":
+  - /url: "#v2-main"
+- complementary "Sidebar":
+  - link "Pitstop":
+    - /url: /home
+    - img "Pitstop"
+  - button "Renamed ffcc377c"
+  - navigation "Sections":
+    - link "Home • 1":
+      - /url: /home
+    - link "Strategy":
+      - /url: /strategy
+    - link "Studio":
+      - /url: /studio
+    - link "Radar":
+      - /url: /radar
+    - link "Analytics":
+      - /url: /analytics
+    - link "Datasets":
+      - /url: /datasets
+  - link "Start a chat with Guido":
+    - /url: /home/new
+  - text: Recent chats
+  - link "Welcome to the n... 10:11p Hi Michael, I'm Guido. Wel...":
+    - /url: /home/welcome
+    - text: Welcome to the n...
+    - time: 10:11p
+    - paragraph: Hi Michael, I'm Guido. Wel...
+  - button "More for Welcome to the new Pitstop": ···
+  - link "Brand":
+    - /url: /brand
+  - link "Support":
+    - /url: /support
+  - button "VE Verification ffcc377c slowlane-verify-ffcc377c+clerk_test@example.com Renamed ffcc377c Checking Pilot status…":
+    - text: VE
+    - strong: Verification ffcc377c
+    - text: slowlane-verify-ffcc377c+clerk_test@example.com Renamed ffcc377c Checking Pilot status…
+- main:
+  - heading "Studio" [level=1]
+  - navigation "Page tabs":
+    - link "Overview":
+      - /url: /studio
+    - link "Create":
+      - /url: /studio/create
+    - link "Library":
+      - /url: /studio/library
+    - link "Influencers":
+      - /url: /studio/influencers
+  - button "All formats" [pressed]
+  - button "Needs something"
+  - searchbox "Search formats"
+  - status: Checking configured format availability…
+  - heading "Your words over a clip 5" [level=2]
+  - link "Slideshow Multi-image carousel with captions Checking availability…":
+    - /url: /studio/create/slideshow
+    - heading "Slideshow" [level=3]
+    - paragraph: Multi-image carousel with captions
+    - text: Checking availability…
+  - link "Wall of Text Bold text on a plain background Checking availability…":
+    - /url: /studio/create/wall-of-text
+    - heading "Wall of Text" [level=3]
+    - paragraph: Bold text on a plain background
+    - text: Checking availability…
+  - link "Cutting Fruit Your text over a generated kitchen clip Checking availability…":
+    - /url: /studio/create/cutting-fruit
+    - heading "Cutting Fruit" [level=3]
+    - paragraph: Your text over a generated kitchen clip
+    - text: Checking availability…
+  - link "On a Walk Your text over a generated walking selfie Checking availability…":
+    - /url: /studio/create/on-a-walk
+    - heading "On a Walk" [level=3]
+    - paragraph: Your text over a generated walking selfie
+    - text: Checking availability…
+  - link "Netflix Documentary Your text over a generated interview clip Checking availability…":
+    - /url: /studio/create/netflix-documentary
+    - heading "Netflix Documentary" [level=3]
+    - paragraph: Your text over a generated interview clip
+    - text: Checking availability…
+  - heading "A person on camera 20" [level=2]
+  - link "Talking Head UGC AI avatar speaks a script to camera Checking availability…":
+    - /url: /studio/create/talking-head-ugc
+    - heading "Talking Head UGC" [level=3]
+    - paragraph: AI avatar speaks a script to camera
+    - text: Checking availability…
+  - link "UGC + Reaction Someone watches a clip making a claim, then looks up and answers it Checking availability…":
+    - /url: /studio/create/ugc-reaction
+    - heading "UGC + Reaction" [level=3]
+    - paragraph: Someone watches a clip making a claim, then looks up and answers it
+    - text: Checking availability…
+  - link "Product Spokesperson A character holds your product and talks about it Checking availability… Needs a product image":
+    - /url: /studio/create/product-spokesperson
+    - heading "Product Spokesperson" [level=3]
+    - paragraph: A character holds your product and talks about it
+    - text: Checking availability… Needs a product image
+  - link "Unboxing A creator opens the box and talks through the reveal Checking availability… Needs a product image":
+    - /url: /studio/create/unboxing
+    - heading "Unboxing" [level=3]
+    - paragraph: A creator opens the box and talks through the reveal
+    - text: Checking availability… Needs a product image
+  - link "Street Interview Impromptu street vox-pop that looks like unedited iPhone footage Checking availability…":
+    - /url: /studio/create/street-interview
+    - heading "Street Interview" [level=3]
+    - paragraph: Impromptu street vox-pop that looks like unedited iPhone footage
+    - text: Checking availability…
+  - link "Notes Green Screen A presenter with a mic talks over an iOS Notes list Checking availability…":
+    - /url: /studio/create/notes-green-screen
+    - heading "Notes Green Screen" [level=3]
+    - paragraph: A presenter with a mic talks over an iOS Notes list
+    - text: Checking availability…
+  - link "Speaking Hook & Demo Someone says the hook out loud, then your demo Checking availability… Needs a demo video":
+    - /url: /studio/create/speaking-hook
+    - heading "Speaking Hook & Demo" [level=3]
+    - paragraph: Someone says the hook out loud, then your demo
+    - text: Checking availability… Needs a demo video
+  - link "Talking Head Green Screen AI avatar composited into the corner of a demo video Checking availability… Needs a demo video":
+    - /url: /studio/create/talking-head-green-screen
+    - heading "Talking Head Green Screen" [level=3]
+    - paragraph: AI avatar composited into the corner of a demo video
+    - text: Checking availability… Needs a demo video
+  - link "Green Screen Mobile with App A presenter holding a phone with your app on screen Checking availability… Needs an app":
+    - /url: /studio/create/green-screen-mobile-app
+    - heading "Green Screen Mobile with App" [level=3]
+    - paragraph: A presenter holding a phone with your app on screen
+    - text: Checking availability… Needs an app
+  - link "AI News Anchor A news anchor breaks your customer's problem as tonight's top story Checking availability…":
+    - /url: /studio/create/news-anchor
+    - heading "AI News Anchor" [level=3]
+    - paragraph: A news anchor breaks your customer's problem as tonight's top story
+    - text: Checking availability…
+  - link "Ted Talk An expert on a conference stage delivering one idea to a room Checking availability…":
+    - /url: /studio/create/ted-talk
+    - heading "Ted Talk" [level=3]
+    - paragraph: An expert on a conference stage delivering one idea to a room
+    - text: Checking availability…
+  - link "Podcast Two-host podcast video with dialogue and captions Checking availability…":
+    - /url: /studio/create/podcast
+    - heading "Podcast" [level=3]
+    - paragraph: Two-host podcast video with dialogue and captions
+    - text: Checking availability…
+  - link "Baby Podcast Two babies hosting a podcast, deadpan, about your product Checking availability…":
+    - /url: /studio/create/baby-podcast
+    - heading "Baby Podcast" [level=3]
+    - paragraph: Two babies hosting a podcast, deadpan, about your product
+    - text: Checking availability…
+  - link "Replying to Comment A creator answers a viewer's comment selfie-style, with the TikTok or Instagram reply sticker on screen Checking availability…":
+    - /url: /studio/create/comment-reply
+    - heading "Replying to Comment" [level=3]
+    - paragraph: A creator answers a viewer's comment selfie-style, with the TikTok or Instagram reply sticker on screen
+    - text: Checking availability…
+  - link "Ask Me a Question A creator answers a follower's question selfie-style, with Instagram's question sticker on screen Checking availability…":
+    - /url: /studio/create/ask-me-a-question
+    - heading "Ask Me a Question" [level=3]
+    - paragraph: A creator answers a follower's question selfie-style, with Instagram's question sticker on screen
+    - text: Checking availability…
+  - link "Casual Car Ride Two friends on a phone call, each filmed driving her own car Checking availability…":
+    - /url: /studio/create/casual-car-ride
+    - heading "Casual Car Ride" [level=3]
+    - paragraph: Two friends on a phone call, each filmed driving her own car
+    - text: Checking availability…
+  - link "Yapper Someone chatting to their front camera like a call with a friend about the problem your product fixed Checking availability…":
+    - /url: /studio/create/yapper
+    - heading "Yapper" [level=3]
+    - paragraph: Someone chatting to their front camera like a call with a friend about the problem your product fixed
+    - text: Checking availability…
+  - link "Beginner, Intermediate, Expert Three people on a couch pass a mic, each with a sharper take Checking availability…":
+    - /url: /studio/create/three-takes
+    - heading "Beginner, Intermediate, Expert" [level=3]
+    - paragraph: Three people on a couch pass a mic, each with a sharper take
+    - text: Checking availability…
+  - link "Two People in the Car Two friends on a drive in split screen, the driver with the problem and the passenger with your product Checking availability…":
+    - /url: /studio/create/two-people-car
+    - heading "Two People in the Car" [level=3]
+    - paragraph: Two friends on a drive in split screen, the driver with the problem and the passenger with your product
+    - text: Checking availability…
+  - link "Whiteboard Presenter A person at a hand-drawn whiteboard explains your idea to camera Checking availability…":
+    - /url: /studio/create/whiteboard-explainer
+    - heading "Whiteboard Presenter" [level=3]
+    - paragraph: A person at a hand-drawn whiteboard explains your idea to camera
+    - text: Checking availability…
+  - heading "Animated stories 16" [level=2]
+  - link "Claymation Stop-motion clay ad with narration and captions Checking availability…":
+    - /url: /studio/create/claymation
+    - heading "Claymation" [level=3]
+    - paragraph: Stop-motion clay ad with narration and captions
+    - text: Checking availability…
+  - link "Lego Stop-motion Lego brick ad with narration and captions Checking availability…":
+    - /url: /studio/create/lego
+    - heading "Lego" [level=3]
+    - paragraph: Stop-motion Lego brick ad with narration and captions
+    - text: Checking availability…
+  - link "Barbie Stop-motion fashion-doll ad with narration and captions Checking availability…":
+    - /url: /studio/create/barbie
+    - heading "Barbie" [level=3]
+    - paragraph: Stop-motion fashion-doll ad with narration and captions
+    - text: Checking availability…
+  - link "Felt Stop-motion felt ad with narration and captions Checking availability…":
+    - /url: /studio/create/felt
+    - heading "Felt" [level=3]
+    - paragraph: Stop-motion felt ad with narration and captions
+    - text: Checking availability…
+  - link "Talking Objects A niche object talks straight at the viewer to drive the point home Checking availability…":
+    - /url: /studio/create/talking-objects
+    - heading "Talking Objects" [level=3]
+    - paragraph: A niche object talks straight at the viewer to drive the point home
+    - text: Checking availability…
+  - link "Talking Animals An animal living an ordinary human day talks straight to camera Checking availability…":
+    - /url: /studio/create/talking-animals
+    - heading "Talking Animals" [level=3]
+    - paragraph: An animal living an ordinary human day talks straight to camera
+    - text: Checking availability…
+  - link "Talking Puppet A marionette puppet talks to camera while it gets on with its day Checking availability…":
+    - /url: /studio/create/talking-puppet
+    - heading "Talking Puppet" [level=3]
+    - paragraph: A marionette puppet talks to camera while it gets on with its day
+    - text: Checking availability…
+  - link "Skeleton Educational skeleton video with narration and captions Checking availability…":
+    - /url: /studio/create/skeleton
+    - heading "Skeleton" [level=3]
+    - paragraph: Educational skeleton video with narration and captions
+    - text: Checking availability…
+  - link "Studio Ghibli Hand-painted anime short with a storyteller narrating Checking availability…":
+    - /url: /studio/create/studio-ghibli
+    - heading "Studio Ghibli" [level=3]
+    - paragraph: Hand-painted anime short with a storyteller narrating
+    - text: Checking availability…
+  - link "Zack D Films Multi-cut Zack D Films-style 3D animation that explains an idea through a metaphor or story Checking availability…":
+    - /url: /studio/create/zack-d
+    - heading "Zack D Films" [level=3]
+    - paragraph: Multi-cut Zack D Films-style 3D animation that explains an idea through a metaphor or story
+    - text: Checking availability…
+  - link "Comic Comic-book style video with narration and captions Checking availability…":
+    - /url: /studio/create/comic
+    - heading "Comic" [level=3]
+    - paragraph: Comic-book style video with narration and captions
+    - text: Checking availability…
+  - link "Paper Cutout Stop-motion paper cutout ad with narration and captions Checking availability…":
+    - /url: /studio/create/paper-cutout
+    - heading "Paper Cutout" [level=3]
+    - paragraph: Stop-motion paper cutout ad with narration and captions
+    - text: Checking availability…
+  - link "Chalkboard A hand draws a chalk explainer in sync with a human voiceover Checking availability…":
+    - /url: /studio/create/chalkboard
+    - heading "Chalkboard" [level=3]
+    - paragraph: A hand draws a chalk explainer in sync with a human voiceover
+    - text: Checking availability…
+  - link "Singing Ad Animated character sings an original song about your product Checking availability…":
+    - /url: /studio/create/singing-ad
+    - heading "Singing Ad" [level=3]
+    - paragraph: Animated character sings an original song about your product
+    - text: Checking availability…
+  - link "Pixar 3D animated feature-style ad with narration and captions Checking availability…":
+    - /url: /studio/create/pixar
+    - heading "Pixar" [level=3]
+    - paragraph: 3D animated feature-style ad with narration and captions
+    - text: Checking availability…
+  - link "Pixar Green Screen An animated expert in the corner explains while scenes change behind them Checking availability…":
+    - /url: /studio/create/pixar-green-screen
+    - heading "Pixar Green Screen" [level=3]
+    - paragraph: An animated expert in the corner explains while scenes change behind them
+    - text: Checking availability…
+  - heading "Built from your footage 3" [level=2]
+  - link "Video Hook & Demo Hook clip + app demo stitched together Checking availability… Needs a demo video":
+    - /url: /studio/create/video-hook-and-demo
+    - heading "Video Hook & Demo" [level=3]
+    - paragraph: Hook clip + app demo stitched together
+    - text: Checking availability… Needs a demo video
+  - link "Character Swap Swap the character in a video using AI Checking availability… Needs a source video":
+    - /url: /studio/create/character-swap
+    - heading "Character Swap" [level=3]
+    - paragraph: Swap the character in a video using AI
+    - text: Checking availability… Needs a source video
+  - link "Custom Upload your own video or image Checking availability…":
+    - /url: /studio/create/custom
+    - heading "Custom" [level=3]
+    - paragraph: Upload your own video or image
+    - text: Checking availability…
+  - heading "AI studio 2" [level=2]
+  - link "Images Generate a still from a prompt or a reference Checking availability…":
+    - /url: /studio/create/ai?tab=images
+    - heading "Images" [level=3]
+    - paragraph: Generate a still from a prompt or a reference
+    - text: Checking availability…
+  - link "Videos Animate a still into a short clip Checking availability…":
+    - /url: /studio/create/ai?tab=videos
+    - heading "Videos" [level=3]
+    - paragraph: Animate a still into a short clip
+    - text: Checking availability…

@@ -1,0 +1,2 @@
+{"method":"HEAD","path":"/slowlane-verify-fixture/creative/private/96965875-0ef2-44d0-b7d5-2ad9f2d0d957/generated-output/cc17582fbc354d83c243aecf1fb98a686841726d245110ce1428c9f6ec89611a","statusCode":200}
+{"method":"GET","path":"/slowlane-verify-fixture/creative/private/96965875-0ef2-44d0-b7d5-2ad9f2d0d957/generated-output/cc17582fbc354d83c243aecf1fb98a686841726d245110ce1428c9f6ec89611a","statusCode":200}

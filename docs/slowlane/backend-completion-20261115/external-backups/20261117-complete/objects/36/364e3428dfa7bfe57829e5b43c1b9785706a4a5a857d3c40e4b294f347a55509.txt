@@ -1,0 +1,55 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-advertising-capacity.ts:496:258 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    494 │   if (p.reservationId) {
+    495 │     await scope.tx.execute(
+  > 496 │ ...sourceId},evidence_revision=${"advertising-capacity-v1:" + p.requestId},result_hash=${receipt.result...
+        │                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    497 │     );
+    498 │     live(scope);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    494 494 │     if (p.reservationId) {
+    495 495 │       await scope.tx.execute(
+    496     │ - ...evidence_id=${p.resourceId},evidence_revision=${"advertising-capacity-v1:"·+·p.requestId},result_has...
+        496 │ + ...evidence_id=${p.resourceId},evidence_revision=${`advertising-capacity-v1:${p.requestId}`},result_has...
+    497 497 │       );
+    498 498 │       live(scope);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-advertising-capacity.ts:337:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    335 │   live(scope);
+    336 │   if (
+  > 337 │     !usage ||
+        │     ^^^^^^^^^
+  > 338 │     usage.totals_state !== "verified" ||
+        │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    339 │     usage.used === null ||
+    340 │     usage.held === null ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    335 335 │     live(scope);
+    336 336 │     if (
+    337     │ - ····!usage·||
+    338     │ - ····usage.totals_state·!==·"verified"·||
+        337 │ + ····usage?.totals_state·!==·"verified"·||
+    339 338 │       usage.used === null ||
+    340 339 │       usage.held === null ||
+  
+
+Skipped 2 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 5 files in 10ms. Fixed 3 files.
+Found 1 warning.
+Found 1 info.
