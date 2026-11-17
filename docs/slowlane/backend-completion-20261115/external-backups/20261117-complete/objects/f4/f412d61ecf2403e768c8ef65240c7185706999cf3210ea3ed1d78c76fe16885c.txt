@@ -1,0 +1,147 @@
+{
+  "fields": [
+    {
+      "label": "Name",
+      "key": "name",
+      "beforeRevision": 18,
+      "afterRevision": 19,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled name 6eee8e2f"
+    },
+    {
+      "label": "What you do",
+      "key": "whatYouDo",
+      "beforeRevision": 19,
+      "afterRevision": 20,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled whatYouDo 6eee8e2f"
+    },
+    {
+      "label": "Country",
+      "key": "country",
+      "beforeRevision": 20,
+      "afterRevision": 21,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled country 6eee8e2f"
+    },
+    {
+      "label": "What you sell",
+      "key": "whatYouSell",
+      "beforeRevision": 21,
+      "afterRevision": 22,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled whatYouSell 6eee8e2f"
+    },
+    {
+      "label": "Price point",
+      "key": "pricePoint",
+      "beforeRevision": 22,
+      "afterRevision": 23,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled pricePoint 6eee8e2f"
+    },
+    {
+      "label": "Why they choose you",
+      "key": "whyChooseYou",
+      "beforeRevision": 23,
+      "afterRevision": 24,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled whyChooseYou 6eee8e2f"
+    },
+    {
+      "label": "Who buys",
+      "key": "whoBuys",
+      "beforeRevision": 24,
+      "afterRevision": 25,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled whoBuys 6eee8e2f"
+    },
+    {
+      "label": "Niche",
+      "key": "niche",
+      "beforeRevision": 25,
+      "afterRevision": 26,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled niche 6eee8e2f"
+    },
+    {
+      "label": "Reviews",
+      "key": "reviews",
+      "beforeRevision": 26,
+      "afterRevision": 27,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled reviews 6eee8e2f"
+    },
+    {
+      "label": "Figures",
+      "key": "figures",
+      "beforeRevision": 27,
+      "afterRevision": 28,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled figures 6eee8e2f"
+    },
+    {
+      "label": "Stock and dates",
+      "key": "stockAndDates",
+      "beforeRevision": 28,
+      "afterRevision": 29,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled stockAndDates 6eee8e2f"
+    },
+    {
+      "label": "Logo",
+      "key": "logo",
+      "beforeRevision": 29,
+      "afterRevision": 30,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled logo 6eee8e2f"
+    },
+    {
+      "label": "Colours",
+      "key": "colours",
+      "beforeRevision": 30,
+      "afterRevision": 31,
+      "cancelledWithoutWrite": true,
+      "saveStatus": 200,
+      "rejectedStatus": 400,
+      "oversizedDraftPreserved": true,
+      "value": "Controlled colours 6eee8e2f"
+    }
+  ]
+}

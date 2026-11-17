@@ -1,0 +1,178 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:62:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    60 │         body: Uint8Array | string = "",
+    61 │         headers: Record<string, string> = {
+  > 62 │           "cf-ray": "owned-input-" + ++sequence,
+       │                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    63 │         };
+    64 │       if (r.method === "POST" && r.query && "uploads" in r.query) {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     60  60 │           body: Uint8Array | string = "",
+     61  61 │           headers: Record<string, string> = {
+     62     │ - ··········"cf-ray":·"owned-input-"·+·++sequence,
+         62 │ + ··········"cf-ray":·`owned-input-${++sequence}`,
+     63  63 │           };
+     64  64 │         if (r.method === "POST" && r.query && "uploads" in r.query) {
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:77:20 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    75 │         )
+    76 │           throw Error("controlled_input_unbound_metadata");
+  > 77 │         const id = "owned-input-multipart-" + sequence;
+       │                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    78 │         uploads.set(id, {
+    79 │           key,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     75  75 │           )
+     76  76 │             throw Error("controlled_input_unbound_metadata");
+     77     │ - ········const·id·=·"owned-input-multipart-"·+·sequence;
+         77 │ + ········const·id·=·`owned-input-multipart-${sequence}`;
+     78  78 │           uploads.set(id, {
+     79  79 │             key,
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:96:11 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    94 │         const bytes = Uint8Array.from(u.parts.get(1)!);
+    95 │         const etag =
+  > 96 │           '"' + createHash("sha256").update(bytes).digest("hex") + '"';
+       │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    97 │         objects.set(key, { bytes, meta: { ...u.meta }, etag, mime: u.mime });
+    98 │         uploads.delete(r.query.uploadId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     94  94 │           const bytes = Uint8Array.from(u.parts.get(1)!);
+     95  95 │           const etag =
+     96     │ - ··········'"'·+·createHash("sha256").update(bytes).digest("hex")·+·'"';
+         96 │ + ··········`"${createHash("sha256").update(bytes).digest("hex")}"`;
+     97  97 │           objects.set(key, { bytes, meta: { ...u.meta }, etag, mime: u.mime });
+     98  98 │           uploads.delete(r.query.uploadId);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:115:21 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    113 │           };
+    114 │           for (const [k, v] of Object.entries(object.meta))
+  > 115 │             headers["x-amz-meta-" + k] = v;
+        │                     ^^^^^^^^^^^^^^^^^
+    116 │           if (r.method === "GET") body = Uint8Array.from(object.bytes);
+    117 │         }
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    113 113 │             };
+    114 114 │             for (const [k, v] of Object.entries(object.meta))
+    115     │ - ············headers["x-amz-meta-"·+·k]·=·v;
+        115 │ + ············headers[`x-amz-meta-${k}`]·=·v;
+    116 116 │             if (r.method === "GET") body = Uint8Array.from(object.bytes);
+    117 117 │           }
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:94:39 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    92 │         if (!u || u.key !== key || u.parts.size !== 1 || !u.parts.has(1))
+    93 │           throw Error("controlled_input_incomplete_multipart");
+  > 94 │         const bytes = Uint8Array.from(u.parts.get(1)!);
+       │                                       ^^^^^^^^^^^^^^^
+    95 │         const etag =
+    96 │           '"' + createHash("sha256").update(bytes).digest("hex") + '"';
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:171:9 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    169 │         command.PartNumber !== 1 ||
+    170 │         !Number.isSafeInteger(command.ContentLength) ||
+  > 171 │         command.ContentLength! < 1 ||
+        │         ^^^^^^^^^^^^^^^^^^^^^^
+    172 │         command.ContentLength! > 8388608 ||
+    173 │         u.origin !== endpoint ||
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:172:9 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    170 │         !Number.isSafeInteger(command.ContentLength) ||
+    171 │         command.ContentLength! < 1 ||
+  > 172 │         command.ContentLength! > 8388608 ||
+        │         ^^^^^^^^^^^^^^^^^^^^^^
+    173 │         u.origin !== endpoint ||
+    174 │         decodeURIComponent(u.pathname) !== `/${bucket}/${upload.key}` ||
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:181:19 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    179 │         throw Error("controlled_input_unbound_sdk_presign");
+    180 │       signed.set(url, {
+  > 181 │         uploadId: command.UploadId!,
+        │                   ^^^^^^^^^^^^^^^^^
+    182 │         partNumber: 1,
+    183 │         bytes: command.ContentLength!,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/controlled-input-r2.ts:183:16 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    181 │         uploadId: command.UploadId!,
+    182 │         partNumber: 1,
+  > 183 │         bytes: command.ContentLength!,
+        │                ^^^^^^^^^^^^^^^^^^^^^^
+    184 │       });
+    185 │     },
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+Skipped 4 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 8ms. Fixed 1 file.
+Found 5 warnings.
+Found 4 infos.

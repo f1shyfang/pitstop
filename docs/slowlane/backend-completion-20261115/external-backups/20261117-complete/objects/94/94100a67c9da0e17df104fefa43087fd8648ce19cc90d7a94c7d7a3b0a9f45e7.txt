@@ -1,0 +1,12 @@
+{
+  "scope": "Read-only authoritative Intelligence lineage inventory, no consumer registration or ACK/cancellation changes.",
+  "finding": "No actual current Creative Intelligence evidence/insight consumer found. Generation access rejects briefRef and any inspiration; actual snapshot revalidation reconstructs inspiration empty. Brand/media source references are separate real provenance. Generic origin JSON does not establish Intelligence source authority.",
+  "requiredFutureContract": "Only if a new genuine family producer consumes evidence/insights: persist exact tenant/source IDs+generation+artifact binding; same-AppTx corrected/redacted application produces durable receiptId/appliedGeneration before dispatcherACK. Do not cancel unrelated jobs or invent no-op consumer.",
+  "sourcePins": {
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/generation-access.ts": "d385aacac99eb96102e7a7d58aa6ed74aefa07d0133862b72a3f4ca878eb8195",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/schema.ts": "6ed63ad75f67234cc84725d1bb2175a3b0ad97c3ee6f50b1e834b93d86360aa6",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/infrastructure/postgres-creative-repository.ts": "971d0efd2bc930aadfcd7bf9ecfc80a9a987f959342b7bfe05bf8975e1ce92dd",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/src/modules/creative/application/generation-jobs.ts": "b9c6e952df9f179fba971391033db7ba2f5dbb816005a62733c27bf1fabdd87f",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts": "dbb419152d766f709a677cf6e6e7ff7987303f345e158b46e6f9cad637b4ef44"
+  }
+}

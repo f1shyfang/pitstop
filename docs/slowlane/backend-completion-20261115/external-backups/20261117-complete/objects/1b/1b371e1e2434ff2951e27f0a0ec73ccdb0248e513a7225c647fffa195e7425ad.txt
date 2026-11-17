@@ -1,0 +1,160 @@
+{
+  "reloadStatus": 200,
+  "loadedRevision": 34,
+  "retryExpectedRevision": 34,
+  "retryStatus": 200,
+  "response": {
+    "data": {
+      "profile": {
+        "workspaceId": "2c4ab6f3-9afb-4349-806d-0c28b87fd53b",
+        "revision": 35,
+        "website": null,
+        "fields": {
+          "logo": {
+            "value": "Controlled logo 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "name": {
+            "value": "Controlled name 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "niche": {
+            "value": "Controlled niche 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "assets": {
+            "value": "Controlled assets 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "colours": {
+            "value": "Controlled colours 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "country": {
+            "value": "Concurrent country 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "figures": {
+            "value": "Controlled figures 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "reviews": {
+            "value": "Controlled reviews 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "whoBuys": {
+            "value": "Controlled whoBuys 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "whatYouDo": {
+            "value": "Held real tab edit 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "otherLinks": {
+            "value": "Controlled otherLinks 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "pricePoint": {
+            "value": "Controlled pricePoint 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "whatYouSell": {
+            "value": "Controlled whatYouSell 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "whyChooseYou": {
+            "value": "Controlled whyChooseYou 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "stockAndDates": {
+            "value": "Controlled stockAndDates 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          }
+        },
+        "sellingMode": "service",
+        "serviceDescription": {
+          "value": "Service text 6eee8e2f",
+          "provenance": {
+            "source": "user",
+            "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+          }
+        },
+        "pronunciation": {
+          "text": {
+            "value": "zee-yah 6eee8e2f",
+            "provenance": {
+              "source": "user",
+              "actorId": "a729b62c-60f9-46d1-a0d0-ccdf739c4ea6"
+            }
+          },
+          "confirmedAt": null,
+          "confirmedBy": null,
+          "confirmedFingerprint": null
+        },
+        "rules": [
+          {
+            "id": "e26d446d-ad73-4b5a-aa77-6d9d974e8ee2",
+            "kind": "do",
+            "text": "Use short sentences 6eee8e2f",
+            "normalizedText": "use short sentences 6eee8e2f",
+            "ordinal": 0
+          }
+        ],
+        "promotion": null,
+        "products": [],
+        "updatedAt": "2026-11-17T06:33:01.480Z"
+      },
+      "result": null,
+      "committedRevision": 35,
+      "replayed": false
+    },
+    "meta": {
+      "requestId": "f5f15831-7623-4533-aa1b-aad8ed26c763"
+    }
+  }
+}

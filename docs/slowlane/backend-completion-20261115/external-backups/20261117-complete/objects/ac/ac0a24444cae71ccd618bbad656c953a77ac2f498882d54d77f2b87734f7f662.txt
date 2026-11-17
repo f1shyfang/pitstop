@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { inspectAdvertisingAccountEligibility } from "./account-eligibility-contract";
+
+const original = {
+  externalAccountId: "act_123456",
+  currency: "AUD",
+  timezone: "Australia/Sydney",
+  apiVersion: "v26.0",
+};
+const current = {
+  id: "act_123456",
+  account_status: 1,
+  currency: "AUD",
+  timezone_name: "Australia/Sydney",
+  user_tasks: ["ANALYZE", "ADVERTISE"],
+};
+describe("Ads-owned account eligibility parsed fact, not launch authority", () => {
+  it("owns immutable exact-original positive task facts and drops unrelated remote fields", () => {
+    const tasks = ["ANALYZE", "ADVERTISE", "ADVERTISE"],
+      raw = {
+        ...current,
+        user_tasks: tasks,
+        access_token: "must-not-return",
+        funding_source: "not-a-funding-proof",
+      };
+    const result = inspectAdvertisingAccountEligibility(original, raw);
+    expect(result.state).toBe("observed_eligible");
+    if (result.state !== "observed_eligible")
+      throw new Error("positive_required");
+    expect(result.fact).toEqual({
+      policy: "meta-account-planning-v26-v2",
+      apiVersion: "v26.0",
+      externalAccountId: "act_123456",
+      accountStatus: 1,
+      currency: "AUD",
+      timezone: "Australia/Sydney",
+      userTasks: ["ADVERTISE", "ANALYZE"],
+    });
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.fact)).toBe(true);
+    expect(Object.isFrozen(result.fact.userTasks)).toBe(true);
+    tasks.length = 0;
+    raw.currency = "USD";
+    expect(result.fact.currency).toBe("AUD");
+    expect(result.fact.userTasks).toEqual(["ADVERTISE", "ANALYZE"]);
+    expect(Object.isFrozen(raw)).toBe(false);
+    expect(Object.isFrozen(tasks)).toBe(false);
+    expect(JSON.stringify(result)).not.toContain("must-not-return");
+    expect(result.fact).not.toHaveProperty("fundingSource");
+  });
+  it.each([
+    undefined,
+    null,
+    {},
+    "response",
+    { ...current, id: "123456" },
+    { ...current, id: "act_0" },
+    { ...current, account_status: "1" },
+    { ...current, account_status: null },
+    { ...current, currency: "aud" },
+    { ...current, timezone_name: "not/real" },
+    { ...current, user_tasks: undefined },
+    { ...current, user_tasks: "ADVERTISE" },
+    { ...current, user_tasks: ["ADVERTISE", null] },
+    { ...current, user_tasks: Array(101).fill("ADVERTISE") },
+  ])(
+    "fails closed on missing or malformed actual response fields %j",
+    (raw) => {
+      expect(inspectAdvertisingAccountEligibility(original, raw)).toEqual({
+        state: "unavailable",
+        reason: "unverified_response",
+      });
+    },
+  );
+  it.each([2, 3, 7, 8, 9, 100, 101, 201, 202])(
+    "does not promote remote account status %s",
+    (status) => {
+      expect(
+        inspectAdvertisingAccountEligibility(original, {
+          ...current,
+          account_status: status,
+        }),
+      ).toEqual({ state: "unavailable", reason: "account_not_active" });
+    },
+  );
+  it.each(
+    [[], ["ANALYZE"], ["MANAGE"], ["DRAFT"], ["MANAGE", "ANALYZE"]].map(
+      (user_tasks) => ({ user_tasks }),
+    ),
+  )("requires explicit returned ADVERTISE task %j", ({ user_tasks }) => {
+    expect(
+      inspectAdvertisingAccountEligibility(original, {
+        ...current,
+        user_tasks,
+      }),
+    ).toEqual({ state: "unavailable", reason: "advertise_task_missing" });
+  });
+  it.each([
+    { id: "act_654321" },
+    { currency: "USD" },
+    { timezone_name: "UTC" },
+  ])(
+    "does not silently replace original account/currency/timezone %j",
+    (change) => {
+      expect(
+        inspectAdvertisingAccountEligibility(original, {
+          ...current,
+          ...change,
+        }),
+      ).toEqual({ state: "unavailable", reason: "different_original" });
+    },
+  );
+  it.each([
+    { ...original, apiVersion: "v27.0" },
+    { ...original, apiVersion: undefined },
+    { ...original, appReviewApproved: true },
+    { ...original, externalAccountId: "act_0" },
+  ])(
+    "keeps unsupported/asserted original contracts unavailable %j",
+    (input) => {
+      expect(inspectAdvertisingAccountEligibility(input, current)).toEqual({
+        state: "unavailable",
+        reason: "unsupported_original",
+      });
+    },
+  );
+});

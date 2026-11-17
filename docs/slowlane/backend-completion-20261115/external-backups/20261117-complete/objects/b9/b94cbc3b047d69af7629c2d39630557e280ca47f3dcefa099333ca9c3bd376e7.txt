@@ -1,0 +1,217 @@
+import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
+import { S3Client } from "@aws-sdk/client-s3";
+import { createS3PrivateMediaStorage } from "@/modules/creative/infrastructure/media/s3-private-storage";
+
+/** Controlled transport only. It never inserts Media/Billing/Identity facts. */
+export function createControlledInputR2(input: {
+  allowHandler: (handler: object) => void;
+  sessionSecret: string;
+}) {
+  const endpoint = `https://${"0".repeat(32)}.r2.cloudflarestorage.com`,
+    bucket = "slowlane-verify-fixture";
+  const uploads = new Map<
+    string,
+    {
+      key: string;
+      meta: Record<string, string>;
+      parts: Map<number, Uint8Array>;
+      mime: string;
+    }
+  >();
+  const objects = new Map<
+    string,
+    {
+      bytes: Uint8Array;
+      meta: Record<string, string>;
+      etag: string;
+      mime: string;
+    }
+  >();
+  const signed = new Map<
+    string,
+    { uploadId: string; partNumber: number; bytes: number }
+  >();
+  const calls: Array<{ method: string; path: string }> = [];
+  let sequence = 0;
+  const handler = {
+    async handle(r: {
+      method: string;
+      protocol: string;
+      hostname: string;
+      path: string;
+      headers: Record<string, string>;
+      query?: Record<string, string>;
+      body?: unknown;
+    }) {
+      if (
+        r.protocol !== "https:" ||
+        r.hostname !== new URL(endpoint).hostname ||
+        !r.path.startsWith(`/${bucket}/`)
+      )
+        throw Error("controlled_input_unknown_origin");
+      const key = decodeURIComponent(r.path.slice(bucket.length + 2));
+      if (
+        !/^creative\/private\/[a-f0-9-]{36}\/uploads\/[a-f0-9-]{36}$/.test(key)
+      )
+        throw Error("controlled_input_unknown_object_path");
+      calls.push({ method: r.method, path: r.path });
+      let status = 200,
+        body: Uint8Array | string = "",
+        headers: Record<string, string> = {
+          "cf-ray": "owned-input-" + ++sequence,
+        };
+      if (r.method === "POST" && r.query && "uploads" in r.query) {
+        const meta = Object.fromEntries(
+          Object.entries(r.headers)
+            .filter(([k]) => k.startsWith("x-amz-meta-"))
+            .map(([k, v]) => [k.slice(11), v]),
+        );
+        const parts = key.split("/");
+        if (
+          meta.workspace !== parts[2] ||
+          meta.upload !== parts[4] ||
+          !["library", "product_image", "brand_photo"].includes(meta.context)
+        )
+          throw Error("controlled_input_unbound_metadata");
+        const id = "owned-input-multipart-" + sequence;
+        uploads.set(id, {
+          key,
+          meta,
+          parts: new Map(),
+          mime: r.headers["content-type"] ?? "application/octet-stream",
+        });
+        body = `<InitiateMultipartUploadResult><Bucket>${bucket}</Bucket><Key>${key}</Key><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`;
+      } else if (r.method === "GET" && r.query?.uploadId) {
+        const u = uploads.get(r.query.uploadId);
+        if (!u || u.key !== key)
+          throw Error("controlled_input_unknown_multipart");
+        body = `<ListPartsResult><IsTruncated>false</IsTruncated>${[...u.parts].map(([n, b]) => `<Part><PartNumber>${n}</PartNumber><ETag>owned-input-etag-${n}</ETag><Size>${b.byteLength}</Size></Part>`).join("")}</ListPartsResult>`;
+      } else if (r.method === "POST" && r.query?.uploadId) {
+        const u = uploads.get(r.query.uploadId);
+        if (!u || u.key !== key || u.parts.size !== 1 || !u.parts.has(1))
+          throw Error("controlled_input_incomplete_multipart");
+        const bytes = Uint8Array.from(u.parts.get(1)!);
+        const etag =
+          '"' + createHash("sha256").update(bytes).digest("hex") + '"';
+        objects.set(key, { bytes, meta: { ...u.meta }, etag, mime: u.mime });
+        uploads.delete(r.query.uploadId);
+        body = `<CompleteMultipartUploadResult><ETag>${etag.replaceAll('"', "&quot;")}</ETag></CompleteMultipartUploadResult>`;
+      } else if (r.method === "HEAD" || r.method === "GET") {
+        const object = objects.get(key);
+        if (!object) {
+          status = 404;
+          body = "<Error><Code>NoSuchKey</Code></Error>";
+        } else {
+          if (r.headers["if-match"] && r.headers["if-match"] !== object.etag)
+            throw Error("controlled_input_wrong_validator");
+          headers = {
+            ...headers,
+            "content-length": String(object.bytes.byteLength),
+            "content-type": object.mime,
+            etag: object.etag,
+          };
+          for (const [k, v] of Object.entries(object.meta))
+            headers["x-amz-meta-" + k] = v;
+          if (r.method === "GET") body = Uint8Array.from(object.bytes);
+        }
+      } else if (r.method === "DELETE" && r.query?.uploadId) {
+        const u = uploads.get(r.query.uploadId);
+        if (!u || u.key !== key) {
+          status = 404;
+          body = "<Error><Code>NoSuchUpload</Code></Error>";
+        } else {
+          uploads.delete(r.query.uploadId);
+          status = 204;
+        }
+      } else throw Error("controlled_input_unknown_sdk_operation");
+      return {
+        response: {
+          statusCode: status,
+          headers,
+          body: Readable.from([Buffer.from(body)]),
+        },
+      };
+    },
+  };
+  input.allowHandler(handler);
+  const client = new S3Client({
+    region: "auto",
+    endpoint,
+    forcePathStyle: true,
+    maxAttempts: 1,
+    credentials: {
+      accessKeyId: "controlled-input-access",
+      secretAccessKey: "controlled-input-secret",
+    },
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+    requestHandler: handler,
+  });
+  return {
+    calls,
+    observeActualSignedPart(
+      url: string,
+      command: {
+        Bucket?: string;
+        Key?: string;
+        UploadId?: string;
+        PartNumber?: number;
+        ContentLength?: number;
+      },
+    ) {
+      const u = new URL(url),
+        upload = uploads.get(command.UploadId ?? "");
+      if (
+        !upload ||
+        command.Bucket !== bucket ||
+        command.Key !== upload.key ||
+        command.PartNumber !== 1 ||
+        !Number.isSafeInteger(command.ContentLength) ||
+        command.ContentLength! < 1 ||
+        command.ContentLength! > 8388608 ||
+        u.origin !== endpoint ||
+        decodeURIComponent(u.pathname) !== `/${bucket}/${upload.key}` ||
+        u.searchParams.get("uploadId") !== command.UploadId ||
+        u.searchParams.get("partNumber") !== "1" ||
+        !u.searchParams.get("X-Amz-Signature")
+      )
+        throw Error("controlled_input_unbound_sdk_presign");
+      signed.set(url, {
+        uploadId: command.UploadId!,
+        partNumber: 1,
+        bytes: command.ContentLength!,
+      });
+    },
+    async transport(url: string, init: { method: string; body: Blob }) {
+      const original = signed.get(url),
+        u = new URL(url),
+        upload = original && uploads.get(original.uploadId);
+      if (
+        !original ||
+        !upload ||
+        init.method !== "PUT" ||
+        !(init.body instanceof Blob) ||
+        init.body.size !== original.bytes ||
+        u.origin !== endpoint ||
+        decodeURIComponent(u.pathname) !== `/${bucket}/${upload.key}`
+      )
+        throw Error("controlled_input_unknown_http");
+      upload.parts.set(1, new Uint8Array(await init.body.arrayBuffer()));
+      calls.push({ method: "PUT", path: u.pathname });
+      return new Response(null, {
+        status: 200,
+        headers: { etag: "owned-input-etag-1" },
+      });
+    },
+    storage: () =>
+      createS3PrivateMediaStorage({
+        provider: "r2",
+        bucket,
+        region: "auto",
+        endpoint,
+        sessionSecret: input.sessionSecret,
+        client,
+      }),
+  };
+}

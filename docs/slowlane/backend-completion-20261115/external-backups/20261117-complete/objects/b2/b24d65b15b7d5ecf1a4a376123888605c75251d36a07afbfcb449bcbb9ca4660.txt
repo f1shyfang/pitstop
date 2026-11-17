@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { inspectAdvertisingUserTokenBinding } from "./user-token-binding-contract";
+
+const expected = {
+  appId: "123456789",
+  providerSubject: "923450001",
+  apiVersion: "v26.0",
+};
+const data = {
+  app_id: "123456789",
+  user_id: "923450001",
+  type: "USER",
+  is_valid: true,
+  expires_at: 2000000000,
+  data_access_expires_at: 2000000001,
+  scopes: ["ads_read", "ads_management"],
+};
+describe("actual provider app/User token metadata parsed binding", () => {
+  it("owns the precise immutable app/User/scope/expiry whitelist without token/application/error fields", () => {
+    const scopes = ["ads_management", "ads_read", "ads_read"],
+      input = {
+        data: {
+          ...data,
+          scopes,
+          application: "not-authority",
+          access_token: "must-not-return",
+        },
+      };
+    const result = inspectAdvertisingUserTokenBinding(expected, input);
+    expect(result.state).toBe("observed_valid");
+    if (result.state !== "observed_valid") throw new Error("valid_required");
+    expect(result.fact).toEqual({
+      appId: expected.appId,
+      providerSubject: expected.providerSubject,
+      type: "USER",
+      apiVersion: "v26.0",
+      expiresAtSeconds: 2000000000,
+      dataAccessExpiresAtSeconds: 2000000001,
+      scopes: ["ads_management", "ads_read"],
+    });
+    expect(Object.isFrozen(result.fact)).toBe(true);
+    expect(Object.isFrozen(result.fact.scopes)).toBe(true);
+    scopes.length = 0;
+    expect(result.fact.scopes).toHaveLength(2);
+    expect(Object.isFrozen(scopes)).toBe(false);
+    expect(JSON.stringify(result)).not.toContain("must-not-return");
+  });
+  it("retains explicit provider non-expiring markers without interpreting missing expiry as non-expiring", () => {
+    expect(
+      inspectAdvertisingUserTokenBinding(expected, {
+        data: { ...data, expires_at: 0, data_access_expires_at: 0 },
+      }),
+    ).toMatchObject({
+      state: "observed_valid",
+      fact: { expiresAtSeconds: 0, dataAccessExpiresAtSeconds: 0 },
+    });
+    expect(
+      inspectAdvertisingUserTokenBinding(expected, {
+        data: { ...data, expires_at: undefined },
+      }),
+    ).toEqual({ state: "unavailable" });
+  });
+  it.each([
+    undefined,
+    null,
+    {},
+    { data: null },
+    { data: { ...data, app_id: "9" } },
+    { data: { ...data, user_id: "9" } },
+    { data: { ...data, type: "PAGE" } },
+    { data: { ...data, type: "APP" } },
+    { data: { ...data, is_valid: false } },
+    { data: { ...data, is_valid: "true" } },
+    { data: { ...data, scopes: ["ads_read"] } },
+    { data: { ...data, scopes: ["ads_management"] } },
+    { data: { ...data, scopes: "ads_read,ads_management" } },
+    { data: { ...data, expires_at: -1 } },
+    { data: { ...data, expires_at: "2000000000" } },
+    { data: { ...data, data_access_expires_at: undefined } },
+    { data: { ...data, expires_at: 9e15 } },
+  ])(
+    "does not substitute a malformed/foreign/nonUser/ungranted token %j",
+    (response) => {
+      expect(inspectAdvertisingUserTokenBinding(expected, response)).toEqual({
+        state: "unavailable",
+      });
+    },
+  );
+  it("does not infer an issued-app binding for unsupported versions or caller approval assertions", () => {
+    expect(
+      inspectAdvertisingUserTokenBinding(
+        { ...expected, apiVersion: "v27.0" },
+        { data },
+      ),
+    ).toEqual({ state: "unavailable" });
+    expect(
+      inspectAdvertisingUserTokenBinding(
+        { ...expected, approved: true },
+        { data },
+      ),
+    ).toEqual({ state: "unavailable" });
+  });
+});

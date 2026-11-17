@@ -1,0 +1,201 @@
+{
+  "status": "PROPOSED; no adoption",
+  "paths": [
+    {
+      "relativePath": "apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/route.ts",
+      "externalSha256": "c2b0fcffdb20e4bf56fd13e8ea08a5df0455afe26d1826cc109c66b0d6136af6",
+      "originalMainSha256": "fdfa7a786323cc567ac05ceaf8185b6d4411238be506462c5bd9ebd571f9e6ca",
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/app/api/advertising/[workspaceId]/campaigns/route.ts",
+      "externalSha256": "822751ac9b7eb29502d5b093aa4712a3ee53da98e291a580550cdc0b1f160aa6",
+      "originalMainSha256": "3e755b3aa77f05cd37f63a1c40d7f4ac0ebdd42bc4a444541c3cd4ae927ccf56",
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/lib/pilot-storage-composition.ts",
+      "externalSha256": "56a7c6a6a1318ae3ceb7fe3deb0f84ec21615bab1cf460845ca280d3dd824e77",
+      "originalMainSha256": "5470890ace62e378720c1df12207df403a5c1baa8c1dd5ebdae99c3a1cd17b2e",
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/application/account-eligibility-contract.test.ts",
+      "externalSha256": "a2adae7faa6a07f481aab2ae818cc13d160a62274880d4e4e918cc42c9117368",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/application/account-eligibility-contract.ts",
+      "externalSha256": "1c4c7fed719b558f31dadec716d2d130f5644d34d3589557ae719409fd9af699",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/application/campaign-capacity-contract.test.ts",
+      "externalSha256": "ff4cf47d1a684aa24d8b40a06f3df3d955d364f68f75e4a77f7f3f38f5758dfe",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/application/campaign-capacity-contract.ts",
+      "externalSha256": "c2e0532315e46153efb81eeb886b471da18434511d7562bea78e3b60ce4c39f6",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/application/campaign-public-view.test.ts",
+      "externalSha256": "3b54b31cdbd3e00dd8f8fbe23b38c03e21129767ede18d55a821f2bfebc76f4a",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/application/campaign-public-view.ts",
+      "externalSha256": "4894d3934bd1a99429a21a2a061f46a8b812e894743b069617b18f085948ab31",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/pilot-campaign-actions.ts",
+      "externalSha256": "8cabaf889318506e7c9302c3d0c9bccbefd0f902fb1f3b9ab6ddb559eb7b46f8",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/pilot-campaign-lifecycle.ts",
+      "externalSha256": "5a39e568fba2b278ff239d5cc13401aa16752f6059ed921600469f913849e132",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/pilot-capacity-composition.test.ts",
+      "externalSha256": "89cf01d860de75ecbb44ca6b4b9dfe85ff657714ca49d7f0212cfc2922de0b49",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/pilot-capacity-composition.ts",
+      "externalSha256": "8cb8705a8ee36b342bb9386e407b61f20ebf2650b7d2c278b801da6e890e400d",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/pilot-capacity-evidence.ts",
+      "externalSha256": "019b2f55945514a1928d2a1aac6b5833ab09d14c0a6f72fa731f13a26e55ccc4",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/pilot-capacity-source.json",
+      "externalSha256": "8f721d0ba00c196935a3e298a137e4fb4d187cb5457560a3cd6c896fc25710ca",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/planning-account-observation.test.ts",
+      "externalSha256": "c1ad21334eab83ae784aa2430d1cbb0f0ffdd354d59f11ad0536f298ddbb230f",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/planning-account-observation.ts",
+      "externalSha256": "ed5ab06a1bb1620bd1d9900d3ea33021710379665fbb3cb20a950618c212b6de",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/planning-account-reference.ts",
+      "externalSha256": "ca452fca87688d95da32234b9aa8de9f8233ad12c40742fffae32c68240a95ce",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/infrastructure/repository.ts",
+      "externalSha256": "992bcbd0347d3fa51f1224e710813849302a2206bc10eb0cc45059d893e56fe8",
+      "originalMainSha256": "c0abf6ab8159b415f4f866dfac69ae0182fe21c5a80a1210b45890620fb19836",
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/presentation/campaign-capacity-archive.test.tsx",
+      "externalSha256": "eadcaa283cefaddc964178c52008fe9d018c499053771cc86bc956438811c383",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/presentation/campaign-capacity-archive.tsx",
+      "externalSha256": "cebe316778cb5ba8c56ea67609bc58816501642fa4071ba9e6d89b7aa6e68f6c",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts",
+      "externalSha256": "45e47d137d2a5811e9ae7d12338cfae2bc5b12d0103a8c4840dec01feb068c46",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.ts",
+      "externalSha256": "69271fc52321c73530bf7945ae0423658c6518029afd98871f8545f14b2ced28",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/presentation/campaign-draft-create.test.tsx",
+      "externalSha256": "9ed255829e3dae170114afb5346de07e415586929f18ea0168c5a040c042f0ab",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/presentation/campaign-draft-create.tsx",
+      "externalSha256": "e28822576c3efcd1361f9acfd8764e52b666025fc3db58c709a904547cef4296",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx",
+      "externalSha256": "481dcfe996536fe1318034c9e8d7e161cf61347f598687a6b10354ceec8dc7fa",
+      "originalMainSha256": "69560cd195ee90ba5098a2f5df626f858e883a3c2baaeb3c7e09152b38912485",
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/advertising/presentation/routes.ts",
+      "externalSha256": "77571d57bde833ade0f81b51cb859b99516c9bffe751f1650e81a62c81d385d2",
+      "originalMainSha256": "9263c1f668735be04c56d3c214f68acdb3352e1fa616c590e8908321bb500add",
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    },
+    {
+      "relativePath": "apps/web/src/modules/billing/infrastructure/pilot-advertising-capacity.ts",
+      "externalSha256": "fa33a606ca25547c28b130f28c4e93f5c41f718fa316bcf328df79d100f00747",
+      "originalMainSha256": null,
+      "owner": "domain_investigation",
+      "scope": "external-only; A1 history/schema and A2 promotion/default remain held"
+    }
+  ]
+}
