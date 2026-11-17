@@ -20,6 +20,16 @@ The pronunciation section's current accessible heading is `How Guido says your
 names`. Keep the verifier aligned with the actual rendered heading; a stale
 selector can also prevent its hydrated failure capture.
 
+### Optional complete text-field controls
+
+Set `VERIFY_BRAND_FIELDS=1` on the `brand.mjs` drive to add all15 text-field
+save/cancel/oversize-rejection checks and an actual concurrent-tab stale/rebase
+journey after CORE/second-session setup. The flag does not configure any provider
+or worker. The verifier waits for the real reload GET/new revision and rendered
+concurrent field before retrying its preserved draft; a visible old draft alone
+does not prove reload finished. Require readonly persisted proof and retain
+failed runs. Logo/Assets text does not establish media upload.
+
 ### Distinct-member access and revocation
 
 Run this focused journey in a new isolated instance after enabling the disposable invitation signing key:

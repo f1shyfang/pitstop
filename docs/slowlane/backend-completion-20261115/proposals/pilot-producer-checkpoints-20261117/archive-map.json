@@ -153,6 +153,24 @@
       "members": 57,
       "bytes": 351221,
       "roundTripVerified": true
+    },
+    {
+      "packet": "creative-static-boundary01",
+      "source": "proposals/free-pilot-creative-implementation/revisions/static-boundary-01",
+      "originalManifestSha256": "b6ecadb9664b55aacefd0d52a933e77459d9e83cd2b49a7fb8455d99bc56af38",
+      "archiveSha256": "e3052c4115a90b21a8a47e77c467946bbcb065c4db67cec234cf0022bac9ec7d",
+      "members": 314,
+      "bytes": 901392,
+      "roundTripVerified": true
+    },
+    {
+      "packet": "advertising-a2-readonly05",
+      "source": "proposals/advertising-pilot-implementation/checkpoints/a2-readonly-precursor-05",
+      "originalManifestSha256": "046d189cb18fed65e56706e609013f84f6c4573e9e94dbb55542e78885accbdd",
+      "archiveSha256": "32868264199f061fb2b0f8e9efc67b2e0c2382d581049b0b99d2dde8238e87c3",
+      "members": 119,
+      "bytes": 1034801,
+      "roundTripVerified": true
     }
   ]
 }

@@ -102,6 +102,24 @@ the archive was independently decoded and checked byte for byte.
   answer insertion. All1,381 inputs, protected catalog/ledger/allocation and owned
   cleanup match. This is bounded terminal recovery, not default/full-context or
   complete unknown-outcome acceptance. Both predecessor and successor are retained.
+- `creative-static-boundary01`: the original business callback and all assertions
+  pass one selected static case with the video case explicitly filtered. Only
+  its aggregate test timeout changes120→240seconds after the unchanged120second
+  diagnostic proved40 individually successful approvals. The successor measures49
+  successful approvals (150.874seconds combined;2.625–4.134seconds each) and
+  passes50th/51st admission202/429 plus original-key replay after grant/config
+  loss. Exactly50 action/storage holds and500MiB storage remain, with no provider
+  HTTP, paid rows or ready outputs. All129 source/SQL pins, protected catalogs/
+  ledger/allocation and cleanup match. Per-request/production5s/10s settings and
+  guards remain unchanged; this is admission/replay, not default/output acceptance.
+- `advertising-a2-readonly05`: genuine controlled OAuth selection and private
+  fixed account GET pass one native case, including ADVERTISE-missing rejection
+  and post-COMMIT configuration removal causing zero Graph GET. All1,315 inputs,
+  protected catalog/26ledger/allocation and cleanup match. The selected account
+  remains state-error/unusable; no promotion or source version is minted. Source
+  review identifies that the old retained token lacks issued-app/version binding;
+  post-ACK config stability alone does not establish that binding. This immutable
+  precursor does not certify the later token-verification/promotion producer.
 
 `CREATIVE-FAMILY-GAPS.md` and `creative-families.json` map all nine families and46
 slugs to their source gaps; they do not certify those families. Persona training

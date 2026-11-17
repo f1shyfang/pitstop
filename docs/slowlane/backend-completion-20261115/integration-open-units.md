@@ -32,3 +32,35 @@ The new usage page is a read model and must not be treated as proof of every con
 `advertising/application/server-composition.ts` creates its production composition with `unavailableCredentials`, `planning: unavailablePolicy` and `billing: unavailablePolicy`. New activation therefore lacks its concrete default dependencies. The separately verified original cancellation/configured-pause units do not certify this new-activation path. Existing Meta scope/app-review prerequisites remain real boundaries; no extra grant, OAuth scope, financial funding, provider capability or submission proof may be fabricated to satisfy it.
 
 These are included integration work, not new deferrals. Actual bounded consumer/native/browser proof must close each unit before overall acceptance.
+
+## Remaining Intelligence default research and invalidation
+
+Root's current source audit distinguishes the working conditional Pilot source
+composition from the older unavailable branches. `pilot-research-composition.ts`
+binds customer-source and trend-source discovery to the actual lifetime20 research
+policy. Its configured public-source policy/provider prerequisites remain real.
+The other default branches still report `analysisReady: false`, `billingReady:
+false` and `privacyReady: false` in `infrastructure/runtime.ts`;
+`worker-runtime.ts` returns null for its legacy Billing and invalidation-consumer
+factories. This leaves competitor-ad research/analysis/default recovery and
+delivery of Planning invalidation outbox events unfinished. Manual evidence
+correction/redaction does persist its own mutation/outbox; it is not described
+as wholly unavailable.
+
+The existing policy explicitly defines20 lifetime research operations, ten
+competitor capacity, up to ten distinct current competitors per ad operation,
+and analysis bounded by ten evidence IDs,8,192 actual input tokens, one completion,
+2,048 output tokens and ten insights. No new accounting rule or allowance is
+needed. The existing research plan supports bounded competitor children, while
+its retained command helper currently accepts a single competitor and the
+default execution service admits only the two source-search types. Do not count
+a ten-target operation as ten arbitrary new units or bypass original-prefix
+uncertainty with an unbound legacy adapter.
+
+Root owns the separate external Intelligence successor; canonical source/schema
+remain unchanged pending genuine proofs. Migration owns the actual same-AppTx
+Planning invalidation consumer and source-lineage revocation receipt, coordinated
+with Root's dispatcher. No fake ACK or implicit data sharing is authorized.
+Creative currently rejects brief/inspiration adapters and has no authoritative
+Intelligence lineage; it must not claim a consumer until an actual consuming
+producer and lineage exist. These retained journeys remain included work.

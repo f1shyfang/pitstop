@@ -1,0 +1,25 @@
+Checked 2 files in 22ms. No fixes applied.
+Found 1 info.
+.cursor/skills/verify-slowlane/scripts/brand.mjs:1251:26 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    1249 │         ).toBeVisible();
+    1250 │         await expect(
+  > 1251 │           page.getByText("zee-yah " + runId, { exact: true }),
+         │                          ^^^^^^^^^^^^^^^^^^
+    1252 │         ).toBeVisible();
+    1253 │         await expect(
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    1249 1249 │           ).toBeVisible();
+    1250 1250 │           await expect(
+    1251      │ - ··········page.getByText("zee-yah·"·+·runId,·{·exact:·true·}),
+         1251 │ + ··········page.getByText(`zee-yah·${runId}`,·{·exact:·true·}),
+    1252 1252 │           ).toBeVisible();
+    1253 1253 │           await expect(
+  
+

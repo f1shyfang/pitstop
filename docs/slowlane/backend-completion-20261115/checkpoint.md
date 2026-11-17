@@ -13,6 +13,8 @@ The fresh default Brand CORE browser separately passes two grouped cases, includ
 
 The separate realClerk Settings/Support browser passes seven selected cases with17explicit exclusions,1,420 unchanged inputs and exact-owned cleanup. Persisted language/notification intent, device theme/tour and local feedback workspace scope are verified; downstream content and delivery remain separate. See [scope and evidence](verification/settings-support-current26/README.md).
 
+The expanded realClerk Brand field run separately passes three grouped cases: all15text-field save/cancel/oversize400 checks and concurrent stale409→actual reload→rebased200, with1,421 unchanged inputs and cleanup0. The first immediate-retry failure remains retained; only verifier synchronization changed. See [field proof](verification/brand-fields-current26/README.md).
+
 Instagram review/copy/scheduling/worker/terminal bindings are integrated conditionally; real provider configuration and grants remain required, and broader integration acceptance continues. Current26 TikTok16 and YouTube16 plus a separate unchanged focused capacity pass are qualified in the legacy record; no single green YouTube batch is claimed. Inbox remains gated under the user’s accounting-rule decision. Broader default Creative/Planning/Advertising producer bindings remain included work in `integration-open-units.md`. HostedCI at3e5c0ba1 did not start any of its three jobs because of account payment/spending-limit checks; this historical CI result is not attributed to newer source. Earlier smaller-prefix/count notes below are historical and do not override this scoped checkpoint. No overall112-obligation acceptance is claimed.
 
 On 16 November, an interruption cleared the temporary runtime, native databases,

@@ -1063,6 +1063,24 @@ try {
     });
   }
 
+  if (process.env.VERIFY_BRAND_FIELDS === "1") {
+    await test("brand-field-controls", async () => {
+      if (!primaryId || !profilePath)
+        throw Error("Brand primary setup is missing");
+      await page.goto(`${state.url}/brand`);
+      const { verifyBrandFields } = await import("./brand-fields.mjs");
+      await verifyBrandFields({
+        page,
+        expect,
+        api,
+        action,
+        capture,
+        profilePath,
+        runId,
+        out,
+      });
+    });
+  }
   if (state.brand_refresh?.enabled) {
     await test("brand-website-refresh", async () => {
       await page.goto(`${state.url}/brand`);
