@@ -1,0 +1,257 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary.postgres.test.ts:82:11 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    80 │     bound.db = h.db;
+    81 │     bound.httpCalls = 0;
+  > 82 │     dir = work + "/runs/boundary-" + randomUUID();
+       │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    83 │     await mkdir(dir, { recursive: true });
+    84 │     before = await fullPublicState(h);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     80  80 │       bound.db = h.db;
+     81  81 │       bound.httpCalls = 0;
+     82     │ - ····dir·=·work·+·"/runs/boundary-"·+·randomUUID();
+         82 │ + ····dir·=·`${work}/runs/boundary-${randomUUID()}`;
+     83  83 │       await mkdir(dir, { recursive: true });
+     84  84 │       before = await fullPublicState(h);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary.postgres.test.ts:97:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    95 │       const after = await fullPublicState(h);
+    96 │       await writeFile(
+  > 97 │         dir + "/public-state.json",
+       │         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    98 │         JSON.stringify({ before, after }, null, 2) + "\n",
+    99 │       );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     95  95 │         const after = await fullPublicState(h);
+     96  96 │         await writeFile(
+     97     │ - ········dir·+·"/public-state.json",
+         97 │ + ········`${dir}/public-state.json`,
+     98  98 │           JSON.stringify({ before, after }, null, 2) + "\n",
+     99  99 │         );
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary.postgres.test.ts:98:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+     96 │       await writeFile(
+     97 │         dir + "/public-state.json",
+   > 98 │         JSON.stringify({ before, after }, null, 2) + "\n",
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     99 │       );
+    100 │       expect(after).toEqual(before);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     96  96 │         await writeFile(
+     97  97 │           dir + "/public-state.json",
+     98     │ - ········JSON.stringify({·before,·after·},·null,·2)·+·"\n",
+         98 │ + ········`${JSON.stringify({·before,·after·},·null,·2)}\n`,
+     99  99 │         );
+    100 100 │         expect(after).toEqual(before);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary.postgres.test.ts:299:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    297 │       );
+    298 │       await writeFile(
+  > 299 │         dir + "/boundary-wire.json",
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    300 │         JSON.stringify({ operation, limit, outcomes }, null, 2) + "\n",
+    301 │       );
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    297 297 │         );
+    298 298 │         await writeFile(
+    299     │ - ········dir·+·"/boundary-wire.json",
+        299 │ + ········`${dir}/boundary-wire.json`,
+    300 300 │           JSON.stringify({ operation, limit, outcomes }, null, 2) + "\n",
+    301 301 │         );
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary.postgres.test.ts:300:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    298 │       await writeFile(
+    299 │         dir + "/boundary-wire.json",
+  > 300 │         JSON.stringify({ operation, limit, outcomes }, null, 2) + "\n",
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    301 │       );
+    302 │       const beforeReplayUsage =
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    298 298 │         await writeFile(
+    299 299 │           dir + "/boundary-wire.json",
+    300     │ - ········JSON.stringify({·operation,·limit,·outcomes·},·null,·2)·+·"\n",
+        300 │ + ········`${JSON.stringify({·operation,·limit,·outcomes·},·null,·2)}\n`,
+    301 301 │         );
+    302 302 │         const beforeReplayUsage =
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary.postgres.test.ts:307:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    305 │         await h.client`SELECT (SELECT count(*)::int FROM creative_jobs WHERE workspace_id=${f.workspaceId}) AS jobs,(SELECT count(*)::int FROM billing_pilot_creative_operations WHERE workspace_id=${f.workspaceId}) AS operations,(SELECT count(*)::int FROM billing_pilot_generated_output_allocations WHERE workspace_id=${f.workspaceId} AND state='held') AS byte_holds`;
+    306 │       await writeFile(
+  > 307 │         dir + "/boundary-before-replay.json",
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    308 │         JSON.stringify(
+    309 │           {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    305 305 │           await h.client`SELECT (SELECT count(*)::int FROM creative_jobs WHERE workspace_id=${f.workspaceId}) AS jobs,(SELECT count(*)::int FROM billing_pilot_creative_operations WHERE workspace_id=${f.workspaceId}) AS operations,(SELECT count(*)::int FROM billing_pilot_generated_output_allocations WHERE workspace_id=${f.workspaceId} AND state='held') AS byte_holds`;
+    306 306 │         await writeFile(
+    307     │ - ········dir·+·"/boundary-before-replay.json",
+        307 │ + ········`${dir}/boundary-before-replay.json`,
+    308 308 │           JSON.stringify(
+    309 309 │             {
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary.postgres.test.ts:308:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    306 │       await writeFile(
+    307 │         dir + "/boundary-before-replay.json",
+  > 308 │         JSON.stringify(
+        │         ^^^^^^^^^^^^^^^
+  > 309 │           {
+         ...
+  > 315 │           2,
+  > 316 │         ) + "\n",
+        │         ^^^^^^^^
+    317 │       );
+    318 │       expect(beforeReplayUsage).toEqual([
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    306 306 │         await writeFile(
+    307 307 │           dir + "/boundary-before-replay.json",
+    308     │ - ········JSON.stringify(
+        308 │ + ········`${JSON.stringify(
+    309 309 │             {
+    310 310 │               usage: beforeReplayUsage,
+    ······· │ 
+    314 314 │             null,
+    315 315 │             2,
+    316     │ - ········)·+·"\n",
+        316 │ + ········)}\n`,
+    317 317 │         );
+    318 318 │         expect(beforeReplayUsage).toEqual([
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary.postgres.test.ts:349:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    347 │       const afterLossBody = await afterLoss.json();
+    348 │       await writeFile(
+  > 349 │         dir + "/replay-after-loss.json",
+        │         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    350 │         JSON.stringify(
+    351 │           { status: afterLoss.status, body: afterLossBody },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    347 347 │         const afterLossBody = await afterLoss.json();
+    348 348 │         await writeFile(
+    349     │ - ········dir·+·"/replay-after-loss.json",
+        349 │ + ········`${dir}/replay-after-loss.json`,
+    350 350 │           JSON.stringify(
+    351 351 │             { status: afterLoss.status, body: afterLossBody },
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary.postgres.test.ts:350:9 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    348 │       await writeFile(
+    349 │         dir + "/replay-after-loss.json",
+  > 350 │         JSON.stringify(
+        │         ^^^^^^^^^^^^^^^
+  > 351 │           { status: afterLoss.status, body: afterLossBody },
+  > 352 │           null,
+  > 353 │           2,
+  > 354 │         ) + "\n",
+        │         ^^^^^^^^
+    355 │       );
+    356 │       expect(afterLoss.status).toBe(202);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    348 348 │         await writeFile(
+    349 349 │           dir + "/replay-after-loss.json",
+    350     │ - ········JSON.stringify(
+        350 │ + ········`${JSON.stringify(
+    351 351 │             { status: afterLoss.status, body: afterLossBody },
+    352 352 │             null,
+    353 353 │             2,
+    354     │ - ········)·+·"\n",
+        354 │ + ········)}\n`,
+    355 355 │         );
+    356 356 │         expect(afterLoss.status).toBe(202);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/boundary.postgres.test.ts:42:3 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! Several of these imports are unused.
+  
+    40 │ import {
+    41 │   applyCreativePilotCandidate,
+  > 42 │   capturePublicCreativeGuards,
+       │   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    43 │ } from "./test-support/candidate";
+    44 │ import { fullPublicState } from "./test-support/full-public-catalog";
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+     40  40 │   import {
+     41  41 │     applyCreativePilotCandidate,
+     42     │ - ··capturePublicCreativeGuards,
+     43  42 │   } from "./test-support/candidate";
+     44  43 │   import { fullPublicState } from "./test-support/full-public-catalog";
+  
+
+Skipped 10 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 1 file in 10ms. Fixed 1 file.
+Found 1 warning.
+Found 9 infos.
