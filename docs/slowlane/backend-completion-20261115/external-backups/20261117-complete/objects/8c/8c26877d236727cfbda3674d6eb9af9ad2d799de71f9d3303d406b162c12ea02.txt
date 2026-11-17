@@ -1,0 +1,76 @@
+--- before/billing/application/pilot-creative-action-contract.ts
++++ after/billing/application/pilot-creative-action-contract.ts
+@@ -51,6 +51,12 @@
+ }>;
+ 
+ export interface PilotCreativeActionScope {
++  /** Original record read only; the factory reloads the actual immutable producer binding. */
++  lookupExistingReplayInTransaction(
++    tx: AppTx,
++    current: WorkspaceContext,
++    input: Readonly<{quoteId:string;idempotencyKey:string}>,
++  ): Promise<Readonly<{jobId:string;state:string;reused:true}> | null>;
+   prepareInTransaction(
+     tx: AppTx,
+     current: WorkspaceContext,
+--- before/billing/infrastructure/pilot-creative-action-runtime.ts
++++ after/billing/infrastructure/pilot-creative-action-runtime.ts
+@@ -1,9 +1,9 @@
+ import "server-only";
+-import { randomUUID } from "node:crypto";
++import { createHash, randomUUID } from "node:crypto";
+ import { sql } from "drizzle-orm";
+ import { z } from "zod";
+ import { IdentityError } from "@/lib/api/errors";
+-import type { WorkspaceContext } from "@/lib/auth/workspace";
++import { requireWorkspaceInTransaction,type WorkspaceContext } from "@/lib/auth/workspace";
+ import type { AppTx } from "@/lib/db";
+ import type {
+   PilotCreativeActionFactory,
+@@ -22,6 +22,7 @@
+ const locator = z
+   .object({ quoteId: z.uuid(), jobId: z.uuid(), auditId: z.uuid() })
+   .strict();
++const replayLocator=z.object({quoteId:z.uuid(),idempotencyKey:z.string().min(8).max(200)}).strict();
+ type AdmissionFactory = Pick<
+   PilotCreativeActionFactory,
+   "withAdmissionInTransaction"
+@@ -82,6 +83,25 @@
+       try {
+         result = await run(
+           Object.freeze({
++            lookupExistingReplayInTransaction(actualTx:AppTx,actual:WorkspaceContext,raw:Readonly<{quoteId:string;idempotencyKey:string}>) {
++              return call(actualTx,actual,async()=>{
++                const input=replayLocator.parse(raw);
++                await requireWorkspaceInTransaction(tx,current.actor,current.workspaceId,"member");
++                const expectedHash=createHash("sha256").update(canonicalJson({quoteId:input.quoteId,approved:true})).digest("hex");
++                const [original]=await tx.execute(sql`SELECT j.id,j.execution_state,j.request_hash,
++                  billing_pilot_creative_assert_bound(o.workspace_id,o.id) AS bound,
++                  billing_pilot_creative_assert_projection(o.workspace_id,o.id) AS projected
++                  FROM creative_jobs j JOIN creative_quotes q ON q.workspace_id=j.workspace_id AND q.id=j.quote_id
++                  JOIN billing_pilot_creative_operations o ON o.workspace_id=j.workspace_id AND o.id=j.pilot_action_operation_id AND o.job_id=j.id AND o.quote_id=q.id
++                  WHERE j.workspace_id=${current.workspaceId}::uuid AND j.actor_id=${current.actor.userId}::uuid
++                    AND j.quote_id=${input.quoteId}::uuid AND j.idempotency_key=${input.idempotencyKey}
++                    AND q.actor_id=j.actor_id AND q.generation_funding_protocol='pilot_creative_v1'
++                    AND q.billing_quote_id IS NULL AND j.reservation_id IS NULL FOR UPDATE OF j,q`);
++                if(!original)return null;
++                if(original.bound!==true||original.projected!==true||original.request_hash!==expectedHash||typeof original.id!=="string"||typeof original.execution_state!=="string")return invalidCreativeAction();
++                return Object.freeze({jobId:original.id,state:original.execution_state,reused:true as const});
++              });
++            },
+             prepareInTransaction(
+               actualTx: AppTx,
+               actual: WorkspaceContext,
+--- before/creative/application/generation-jobs.ts
++++ after/creative/application/generation-jobs.ts
+@@ -1285,6 +1285,10 @@
+           "Approval requires the current Identity workspace transaction.",
+         );
+       const runApproval = async (pilotScope?: PilotCreativeActionScope) => {
++        if (pilotScope) {
++          const original=await pilotScope.lookupExistingReplayInTransaction(input.tx.appTx!,context,{quoteId:input.quoteId,idempotencyKey:input.idempotencyKey});
++          if(original)return original;
++        }
+         await dependencies.outputAdmission?.prepareInTransaction({
+           tx: input.tx,
+           workspaceId: input.workspaceId,

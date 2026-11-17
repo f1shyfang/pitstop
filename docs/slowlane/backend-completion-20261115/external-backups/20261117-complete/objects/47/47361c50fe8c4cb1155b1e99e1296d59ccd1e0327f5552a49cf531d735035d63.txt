@@ -1,0 +1,391 @@
+{
+  "head": "3d98aa64e84d8a0d7d5e4a3d05578cc182608d20",
+  "status": [
+    {
+      "status": " M",
+      "path": ".cursor/skills/verify-slowlane/features/brand.md"
+    },
+    {
+      "status": " M",
+      "path": ".cursor/skills/verify-slowlane/scripts/brand.mjs"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/README.md"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/archive-map.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/auth-cleanup.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/brand-browser-errors.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/brand-network.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/brand-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/cleanup.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/database.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/doctor.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/drive.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/launch.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/migrate.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/next.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/postgres.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/run.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runner-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runtime-source-after.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runtime-source-before.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runtime-source-copy.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/auth-cleanup.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-browser-errors.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-cancel-no-write-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-cancel-no-write.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-cancel-no-write.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-core.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-core.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-empty-profile-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-empty-profile.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-empty-profile.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-expired-promotion-saved-reloaded-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-expired-promotion-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-expired-promotion-saved-reloaded.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-edit-invalidated-pronunciation-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-edit-invalidated-pronunciation.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-edit-invalidated-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-network.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-persisted-read.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-primary-workspace-restored.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-primary-workspace-restored.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-profile-saved-reloaded-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-profile-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-profile-saved-reloaded.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-promotion-cleared-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-promotion-cleared.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-promotion-cleared.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-confirmed-reloaded-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-confirmed-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-confirmed-reloaded.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-edit-invalidated-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-edit-invalidated.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-edit-invalidated.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-text-saved-reloaded-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-text-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-text-saved-reloaded.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-rules-saved-reordered-and-removed-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-rules-saved-reordered-and-removed.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-rules-saved-reordered-and-removed.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed-pronunciation.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-read.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-secondary-workspace-empty.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-secondary-workspace-empty.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-service-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-service-saved-reloaded.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-archived.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-archived.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-saved-reloaded.aria.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-saved-reloaded.png"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/cleanup.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/database.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/doctor.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/drive.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/launch.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/migrate.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/next.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/postgres.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/run.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runner-result.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runtime-source-after.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runtime-source-before.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runtime-source-copy.json.gz"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/biome.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/brand-before.mjs.txt"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/checks.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/repair.json"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/syntax.log"
+    },
+    {
+      "status": "??",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/runners/browser-brand-core-workflow.py"
+    }
+  ],
+  "deletedPaths": [],
+  "committedHistoryBundle": "git-state/backend-worktree/committed-history.bundle"
+}

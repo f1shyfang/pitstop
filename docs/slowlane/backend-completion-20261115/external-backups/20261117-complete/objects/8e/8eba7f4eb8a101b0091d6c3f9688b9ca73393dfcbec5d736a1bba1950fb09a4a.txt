@@ -1,0 +1,925 @@
+{
+  "scope": "Complete selected text/JSON/ARIA/screenshots for Brand CORE attempts01\u201302 and exact heading-only verifier repair/checks. Media/caches/owned pending state excluded. All raw retained externally; no long Clerk secrets/session JWTs/signed URL signatures matched scan.",
+  "entries": [
+    {
+      "source": "evidence/brand-core-current26-01/auth-cleanup.json",
+      "archive": "brand-core-current26-01/auth-cleanup.json",
+      "rawSha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+      "archiveSha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+      "rawBytes": 96,
+      "archiveBytes": 96,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/brand-browser-errors.json",
+      "archive": "brand-core-current26-01/brand-browser-errors.json",
+      "rawSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "archiveSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "rawBytes": 2,
+      "archiveBytes": 2,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/brand-network.json",
+      "archive": "brand-core-current26-01/brand-network.json",
+      "rawSha256": "e1a6ffeb6e54f3f9931b20a485fa4bd9aaedb9ad2b23c0bc255073c216a11ee4",
+      "archiveSha256": "e1a6ffeb6e54f3f9931b20a485fa4bd9aaedb9ad2b23c0bc255073c216a11ee4",
+      "rawBytes": 1788,
+      "archiveBytes": 1788,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/brand-result.json",
+      "archive": "brand-core-current26-01/brand-result.json",
+      "rawSha256": "d9bbca5699b2b0f61ec5c7c839cd1c58028fe0f676a1c7d5a07315b6b38f290e",
+      "archiveSha256": "d9bbca5699b2b0f61ec5c7c839cd1c58028fe0f676a1c7d5a07315b6b38f290e",
+      "rawBytes": 1340,
+      "archiveBytes": 1340,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/cleanup.log",
+      "archive": "brand-core-current26-01/cleanup.log",
+      "rawSha256": "78811d318dfe12a44fba953b22015cbe507a594c7c60561ae136ed196ebfb098",
+      "archiveSha256": "78811d318dfe12a44fba953b22015cbe507a594c7c60561ae136ed196ebfb098",
+      "rawBytes": 132,
+      "archiveBytes": 132,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/database.log",
+      "archive": "brand-core-current26-01/database.log",
+      "rawSha256": "931129f59d2c146fc5b9afaf46f125dc5e6f5c6e2e8ac7d1dbb7dfc155116eaf",
+      "archiveSha256": "931129f59d2c146fc5b9afaf46f125dc5e6f5c6e2e8ac7d1dbb7dfc155116eaf",
+      "rawBytes": 918,
+      "archiveBytes": 918,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/doctor.json",
+      "archive": "brand-core-current26-01/doctor.json",
+      "rawSha256": "969851888075439f19be4dcd77ee7968461510d283bace741459a0677a8eb18f",
+      "archiveSha256": "969851888075439f19be4dcd77ee7968461510d283bace741459a0677a8eb18f",
+      "rawBytes": 307,
+      "archiveBytes": 307,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/drive.log",
+      "archive": "brand-core-current26-01/drive.log",
+      "rawSha256": "2af8939a564e22a47ef4eb411c00d2f349f9a94c96c6b9c5b2ecfb2eee3cd7a1",
+      "archiveSha256": "2af8939a564e22a47ef4eb411c00d2f349f9a94c96c6b9c5b2ecfb2eee3cd7a1",
+      "rawBytes": 497,
+      "archiveBytes": 497,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/launch.log",
+      "archive": "brand-core-current26-01/launch.log",
+      "rawSha256": "51dc67655f3d6bb70e45951cda421f27556f9a33946327e0225f62447c4da2fd",
+      "archiveSha256": "51dc67655f3d6bb70e45951cda421f27556f9a33946327e0225f62447c4da2fd",
+      "rawBytes": 275,
+      "archiveBytes": 275,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/migrate.log",
+      "archive": "brand-core-current26-01/migrate.log",
+      "rawSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+      "archiveSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+      "rawBytes": 6113,
+      "archiveBytes": 6113,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/next.log",
+      "archive": "brand-core-current26-01/next.log",
+      "rawSha256": "85f5e0d6fc3d31b3daaebbf10043de5876382ea54395bc569f0f779ce4d362df",
+      "archiveSha256": "85f5e0d6fc3d31b3daaebbf10043de5876382ea54395bc569f0f779ce4d362df",
+      "rawBytes": 10792,
+      "archiveBytes": 10792,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/postgres.log",
+      "archive": "brand-core-current26-01/postgres.log",
+      "rawSha256": "08e88f65755c6038c6bf296f5219e347aa087775f95f504d1e73c8b032ad2c66",
+      "archiveSha256": "08e88f65755c6038c6bf296f5219e347aa087775f95f504d1e73c8b032ad2c66",
+      "rawBytes": 1391,
+      "archiveBytes": 1391,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/run.json",
+      "archive": "brand-core-current26-01/run.json",
+      "rawSha256": "c0dcf656b738ea18c004de674b5a8b87e111e3ca41dfbf9f50faab45fa31e3e3",
+      "archiveSha256": "c0dcf656b738ea18c004de674b5a8b87e111e3ca41dfbf9f50faab45fa31e3e3",
+      "rawBytes": 922,
+      "archiveBytes": 922,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/runner-result.json",
+      "archive": "brand-core-current26-01/runner-result.json",
+      "rawSha256": "4cfd6538a960536f48d898f4b96c6f28e5e334bfae4a6fc7ec71b111ac39210c",
+      "archiveSha256": "4cfd6538a960536f48d898f4b96c6f28e5e334bfae4a6fc7ec71b111ac39210c",
+      "rawBytes": 315,
+      "archiveBytes": 315,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/runtime-source-after.json",
+      "archive": "brand-core-current26-01/runtime-source-after.json.gz",
+      "rawSha256": "79fdfc9b1343466533ef025e25c28950e0b600275c7048c464cbd891ab9862a8",
+      "archiveSha256": "b00df1e98c524221653cea9e7ec9bda760a0ba444782af0d39b5778cf010f14b",
+      "rawBytes": 339556,
+      "archiveBytes": 76130,
+      "gzip": true,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/runtime-source-before.json",
+      "archive": "brand-core-current26-01/runtime-source-before.json.gz",
+      "rawSha256": "48f65b2fe2758b663f269b6a01d46715e8f736485654529d79ff3cc87b0727f3",
+      "archiveSha256": "27ae2007358161f8d7a726bed32f783de7fe7c8f219859e274e4d6c3f4cd9671",
+      "rawBytes": 197756,
+      "archiveBytes": 68477,
+      "gzip": true,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-01/runtime-source-copy.json",
+      "archive": "brand-core-current26-01/runtime-source-copy.json.gz",
+      "rawSha256": "79fdfc9b1343466533ef025e25c28950e0b600275c7048c464cbd891ab9862a8",
+      "archiveSha256": "b00df1e98c524221653cea9e7ec9bda760a0ba444782af0d39b5778cf010f14b",
+      "rawBytes": 339556,
+      "archiveBytes": 76130,
+      "gzip": true,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/auth-cleanup.json",
+      "archive": "brand-core-current26-02/auth-cleanup.json",
+      "rawSha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+      "archiveSha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+      "rawBytes": 96,
+      "archiveBytes": 96,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-browser-errors.json",
+      "archive": "brand-core-current26-02/brand-browser-errors.json",
+      "rawSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "archiveSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "rawBytes": 2,
+      "archiveBytes": 2,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-cancel-no-write-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-cancel-no-write-pronunciation.png",
+      "rawSha256": "3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873",
+      "archiveSha256": "3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873",
+      "rawBytes": 36914,
+      "archiveBytes": 36914,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-cancel-no-write.aria.txt",
+      "archive": "brand-core-current26-02/brand-cancel-no-write.aria.txt",
+      "rawSha256": "c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668",
+      "archiveSha256": "c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668",
+      "rawBytes": 4261,
+      "archiveBytes": 4261,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-cancel-no-write.png",
+      "archive": "brand-core-current26-02/brand-cancel-no-write.png",
+      "rawSha256": "eaad71ea3ab0803ab87037a7f334bf5b53f67321647295a4e2ef34336ddc9a3f",
+      "archiveSha256": "eaad71ea3ab0803ab87037a7f334bf5b53f67321647295a4e2ef34336ddc9a3f",
+      "rawBytes": 205911,
+      "archiveBytes": 205911,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-core.aria.txt",
+      "archive": "brand-core-current26-02/brand-core.aria.txt",
+      "rawSha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+      "archiveSha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+      "rawBytes": 2538,
+      "archiveBytes": 2538,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-core.png",
+      "archive": "brand-core-current26-02/brand-core.png",
+      "rawSha256": "c1f696c9c1500ba3e6fa31305bb9fc77a0effb850a9d2ebcae0ec465956355c1",
+      "archiveSha256": "c1f696c9c1500ba3e6fa31305bb9fc77a0effb850a9d2ebcae0ec465956355c1",
+      "rawBytes": 209874,
+      "archiveBytes": 209874,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-empty-profile-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-empty-profile-pronunciation.png",
+      "rawSha256": "3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873",
+      "archiveSha256": "3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873",
+      "rawBytes": 36914,
+      "archiveBytes": 36914,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-empty-profile.aria.txt",
+      "archive": "brand-core-current26-02/brand-empty-profile.aria.txt",
+      "rawSha256": "c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668",
+      "archiveSha256": "c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668",
+      "rawBytes": 4261,
+      "archiveBytes": 4261,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-empty-profile.png",
+      "archive": "brand-core-current26-02/brand-empty-profile.png",
+      "rawSha256": "00a0f2d1ea3925207fbb7543b80cdee9ee77bcafb53078b69d249e658df4d15e",
+      "archiveSha256": "00a0f2d1ea3925207fbb7543b80cdee9ee77bcafb53078b69d249e658df4d15e",
+      "rawBytes": 205911,
+      "archiveBytes": 205911,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-expired-promotion-saved-reloaded-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-expired-promotion-saved-reloaded-pronunciation.png",
+      "rawSha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+      "archiveSha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+      "rawBytes": 37846,
+      "archiveBytes": 37846,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-expired-promotion-saved-reloaded.aria.txt",
+      "archive": "brand-core-current26-02/brand-expired-promotion-saved-reloaded.aria.txt",
+      "rawSha256": "52b401296573e6c89da7529f02a0c207c54572c1944c604bf2f99786dc09022c",
+      "archiveSha256": "52b401296573e6c89da7529f02a0c207c54572c1944c604bf2f99786dc09022c",
+      "rawBytes": 4426,
+      "archiveBytes": 4426,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-expired-promotion-saved-reloaded.png",
+      "archive": "brand-core-current26-02/brand-expired-promotion-saved-reloaded.png",
+      "rawSha256": "66a9c55c75f65e191594c3aeb9c97878de5afec2181259e5b81cb5dd7c578fde",
+      "archiveSha256": "66a9c55c75f65e191594c3aeb9c97878de5afec2181259e5b81cb5dd7c578fde",
+      "rawBytes": 218984,
+      "archiveBytes": 218984,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-name-edit-invalidated-pronunciation-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-name-edit-invalidated-pronunciation-pronunciation.png",
+      "rawSha256": "9d1dddd29ac4adca07a7affc4f5ce976c3ca17cc40c3f137d65bae3bae043d02",
+      "archiveSha256": "9d1dddd29ac4adca07a7affc4f5ce976c3ca17cc40c3f137d65bae3bae043d02",
+      "rawBytes": 38014,
+      "archiveBytes": 38014,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-name-edit-invalidated-pronunciation.aria.txt",
+      "archive": "brand-core-current26-02/brand-name-edit-invalidated-pronunciation.aria.txt",
+      "rawSha256": "bdad020eef4ec1518f337920dafad5d7f90bb0f34fb73c20811e01533198b884",
+      "archiveSha256": "bdad020eef4ec1518f337920dafad5d7f90bb0f34fb73c20811e01533198b884",
+      "rawBytes": 4261,
+      "archiveBytes": 4261,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-name-edit-invalidated-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-name-edit-invalidated-pronunciation.png",
+      "rawSha256": "3a042bb561b87f0a1b03ab26214a30c18c4868c0e6045ad0437111d22a185188",
+      "archiveSha256": "3a042bb561b87f0a1b03ab26214a30c18c4868c0e6045ad0437111d22a185188",
+      "rawBytes": 207043,
+      "archiveBytes": 207043,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed-pronunciation.png",
+      "rawSha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+      "archiveSha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+      "rawBytes": 37846,
+      "archiveBytes": 37846,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed.aria.txt",
+      "archive": "brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed.aria.txt",
+      "rawSha256": "40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0",
+      "archiveSha256": "40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0",
+      "rawBytes": 4257,
+      "archiveBytes": 4257,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed.png",
+      "archive": "brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed.png",
+      "rawSha256": "b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d",
+      "archiveSha256": "b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d",
+      "rawBytes": 206898,
+      "archiveBytes": 206898,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-network.json",
+      "archive": "brand-core-current26-02/brand-network.json",
+      "rawSha256": "a8f50dba83577b6e5208ecb3fd981c045ec2d79f87d0d68218cdbbade754927d",
+      "archiveSha256": "a8f50dba83577b6e5208ecb3fd981c045ec2d79f87d0d68218cdbbade754927d",
+      "rawBytes": 13002,
+      "archiveBytes": 13002,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-persisted-read.json",
+      "archive": "brand-core-current26-02/brand-persisted-read.json",
+      "rawSha256": "6741b52a8052c0ca02ae2f8ad40b113de6051fdf325a170e149ffdd92d5dcf84",
+      "archiveSha256": "6741b52a8052c0ca02ae2f8ad40b113de6051fdf325a170e149ffdd92d5dcf84",
+      "rawBytes": 1770,
+      "archiveBytes": 1770,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-primary-workspace-restored.aria.txt",
+      "archive": "brand-core-current26-02/brand-primary-workspace-restored.aria.txt",
+      "rawSha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+      "archiveSha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+      "rawBytes": 2538,
+      "archiveBytes": 2538,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-primary-workspace-restored.png",
+      "archive": "brand-core-current26-02/brand-primary-workspace-restored.png",
+      "rawSha256": "f102bc83c7d67a081201cd4f0573d5407e8fe1425a31457c00119346573ce474",
+      "archiveSha256": "f102bc83c7d67a081201cd4f0573d5407e8fe1425a31457c00119346573ce474",
+      "rawBytes": 207566,
+      "archiveBytes": 207566,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-profile-saved-reloaded-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-profile-saved-reloaded-pronunciation.png",
+      "rawSha256": "4e8d98842af4b5d230681429bcf0d1fe46395671b423395375e95d275c37d2d6",
+      "archiveSha256": "4e8d98842af4b5d230681429bcf0d1fe46395671b423395375e95d275c37d2d6",
+      "rawBytes": 38298,
+      "archiveBytes": 38298,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-profile-saved-reloaded.aria.txt",
+      "archive": "brand-core-current26-02/brand-profile-saved-reloaded.aria.txt",
+      "rawSha256": "d259eb8f412f52296310e1da8e92e53f135600fbe3ab21ef08957fa681de05d6",
+      "archiveSha256": "d259eb8f412f52296310e1da8e92e53f135600fbe3ab21ef08957fa681de05d6",
+      "rawBytes": 4275,
+      "archiveBytes": 4275,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-profile-saved-reloaded.png",
+      "archive": "brand-core-current26-02/brand-profile-saved-reloaded.png",
+      "rawSha256": "603d2393c8b32e5834871b1acfb9a763451fdf2f4c4773909a09abedae1cdb21",
+      "archiveSha256": "603d2393c8b32e5834871b1acfb9a763451fdf2f4c4773909a09abedae1cdb21",
+      "rawBytes": 207310,
+      "archiveBytes": 207310,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-promotion-cleared-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-promotion-cleared-pronunciation.png",
+      "rawSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "archiveSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "rawBytes": 37880,
+      "archiveBytes": 37880,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-promotion-cleared.aria.txt",
+      "archive": "brand-core-current26-02/brand-promotion-cleared.aria.txt",
+      "rawSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "archiveSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "rawBytes": 4317,
+      "archiveBytes": 4317,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-promotion-cleared.png",
+      "archive": "brand-core-current26-02/brand-promotion-cleared.png",
+      "rawSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "archiveSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "rawBytes": 207984,
+      "archiveBytes": 207984,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-pronunciation-confirmed-reloaded-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-pronunciation-confirmed-reloaded-pronunciation.png",
+      "rawSha256": "6f9081f5df278a82d056b6042cf2276428daaa04c6d7f6be79f98b3b1ba758dd",
+      "archiveSha256": "6f9081f5df278a82d056b6042cf2276428daaa04c6d7f6be79f98b3b1ba758dd",
+      "rawBytes": 42231,
+      "archiveBytes": 42231,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-pronunciation-confirmed-reloaded.aria.txt",
+      "archive": "brand-core-current26-02/brand-pronunciation-confirmed-reloaded.aria.txt",
+      "rawSha256": "aa0fc1ceb36ebb2e09cf2573891061c9ce0e1095631dbfed30e9292120ff5a7f",
+      "archiveSha256": "aa0fc1ceb36ebb2e09cf2573891061c9ce0e1095631dbfed30e9292120ff5a7f",
+      "rawBytes": 4321,
+      "archiveBytes": 4321,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-pronunciation-confirmed-reloaded.png",
+      "archive": "brand-core-current26-02/brand-pronunciation-confirmed-reloaded.png",
+      "rawSha256": "74f76fa7965607c1e64b9976a9a56cb31cf144c75433cc4c6c6b94d732c830e0",
+      "archiveSha256": "74f76fa7965607c1e64b9976a9a56cb31cf144c75433cc4c6c6b94d732c830e0",
+      "rawBytes": 211306,
+      "archiveBytes": 211306,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-pronunciation-edit-invalidated-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-pronunciation-edit-invalidated-pronunciation.png",
+      "rawSha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+      "archiveSha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+      "rawBytes": 37846,
+      "archiveBytes": 37846,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-pronunciation-edit-invalidated.aria.txt",
+      "archive": "brand-core-current26-02/brand-pronunciation-edit-invalidated.aria.txt",
+      "rawSha256": "40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0",
+      "archiveSha256": "40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0",
+      "rawBytes": 4257,
+      "archiveBytes": 4257,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-pronunciation-edit-invalidated.png",
+      "archive": "brand-core-current26-02/brand-pronunciation-edit-invalidated.png",
+      "rawSha256": "b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d",
+      "archiveSha256": "b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d",
+      "rawBytes": 206898,
+      "archiveBytes": 206898,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-pronunciation-text-saved-reloaded-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-pronunciation-text-saved-reloaded-pronunciation.png",
+      "rawSha256": "9b7f97ec8d5fd982f0dd854ecfd7859510056d4ff2fb735d13c909dd38f29021",
+      "archiveSha256": "9b7f97ec8d5fd982f0dd854ecfd7859510056d4ff2fb735d13c909dd38f29021",
+      "rawBytes": 37672,
+      "archiveBytes": 37672,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-pronunciation-text-saved-reloaded.aria.txt",
+      "archive": "brand-core-current26-02/brand-pronunciation-text-saved-reloaded.aria.txt",
+      "rawSha256": "e54ba89e178cad5256e0986e803e8e3c3c16676dd1911fc8cf91c36854098109",
+      "archiveSha256": "e54ba89e178cad5256e0986e803e8e3c3c16676dd1911fc8cf91c36854098109",
+      "rawBytes": 4256,
+      "archiveBytes": 4256,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-pronunciation-text-saved-reloaded.png",
+      "archive": "brand-core-current26-02/brand-pronunciation-text-saved-reloaded.png",
+      "rawSha256": "3cfd2e2b7ba562c93c7eb8f206858c00a1ad2ee303e91f03367e8d6d39c8370a",
+      "archiveSha256": "3cfd2e2b7ba562c93c7eb8f206858c00a1ad2ee303e91f03367e8d6d39c8370a",
+      "rawBytes": 206731,
+      "archiveBytes": 206731,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-result.json",
+      "archive": "brand-core-current26-02/brand-result.json",
+      "rawSha256": "c19460b9b8111e0b6240488f0a04eeca5795edff65dcf10bd7d5dd3d87a01a67",
+      "archiveSha256": "c19460b9b8111e0b6240488f0a04eeca5795edff65dcf10bd7d5dd3d87a01a67",
+      "rawBytes": 4996,
+      "archiveBytes": 4996,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-rules-saved-reordered-and-removed-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-rules-saved-reordered-and-removed-pronunciation.png",
+      "rawSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "archiveSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "rawBytes": 37880,
+      "archiveBytes": 37880,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-rules-saved-reordered-and-removed.aria.txt",
+      "archive": "brand-core-current26-02/brand-rules-saved-reordered-and-removed.aria.txt",
+      "rawSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "archiveSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "rawBytes": 4317,
+      "archiveBytes": 4317,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-rules-saved-reordered-and-removed.png",
+      "archive": "brand-core-current26-02/brand-rules-saved-reordered-and-removed.png",
+      "rawSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "archiveSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "rawBytes": 207984,
+      "archiveBytes": 207984,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed-pronunciation.png",
+      "archive": "brand-core-current26-02/brand-second-session-pronunciation-unconfirmed-pronunciation.png",
+      "rawSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "archiveSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "rawBytes": 37880,
+      "archiveBytes": 37880,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.aria.txt",
+      "archive": "brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.aria.txt",
+      "rawSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "archiveSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "rawBytes": 4317,
+      "archiveBytes": 4317,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.png",
+      "archive": "brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.png",
+      "rawSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "archiveSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "rawBytes": 207984,
+      "archiveBytes": 207984,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-second-session-read.json",
+      "archive": "brand-core-current26-02/brand-second-session-read.json",
+      "rawSha256": "77e1522aae65a5b354837508c2aa9eb588258f4c20af26ddf45f1ff4987c301c",
+      "archiveSha256": "77e1522aae65a5b354837508c2aa9eb588258f4c20af26ddf45f1ff4987c301c",
+      "rawBytes": 1319,
+      "archiveBytes": 1319,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-second-session.aria.txt",
+      "archive": "brand-core-current26-02/brand-second-session.aria.txt",
+      "rawSha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+      "archiveSha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+      "rawBytes": 2508,
+      "archiveBytes": 2508,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-second-session.png",
+      "archive": "brand-core-current26-02/brand-second-session.png",
+      "rawSha256": "134b8c1cf90dc55a6295afbd13a28ac1108d88680f6219abcb56072e61e9cf72",
+      "archiveSha256": "134b8c1cf90dc55a6295afbd13a28ac1108d88680f6219abcb56072e61e9cf72",
+      "rawBytes": 204503,
+      "archiveBytes": 204503,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-secondary-workspace-empty.aria.txt",
+      "archive": "brand-core-current26-02/brand-secondary-workspace-empty.aria.txt",
+      "rawSha256": "a236f658892115226caba68e1e889c1ba1f47d05bdcdf3210731005eb7a62c6c",
+      "archiveSha256": "a236f658892115226caba68e1e889c1ba1f47d05bdcdf3210731005eb7a62c6c",
+      "rawBytes": 2315,
+      "archiveBytes": 2315,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-secondary-workspace-empty.png",
+      "archive": "brand-core-current26-02/brand-secondary-workspace-empty.png",
+      "rawSha256": "303d2f9ba5ec5d8720a67521b750a038b8ab4c854c0895d4914d349c6e743628",
+      "archiveSha256": "303d2f9ba5ec5d8720a67521b750a038b8ab4c854c0895d4914d349c6e743628",
+      "rawBytes": 189903,
+      "archiveBytes": 189903,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-service-saved-reloaded.aria.txt",
+      "archive": "brand-core-current26-02/brand-service-saved-reloaded.aria.txt",
+      "rawSha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+      "archiveSha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+      "rawBytes": 2508,
+      "archiveBytes": 2508,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-service-saved-reloaded.png",
+      "archive": "brand-core-current26-02/brand-service-saved-reloaded.png",
+      "rawSha256": "f58c90cd6677eca9b8bb0299066b026142597d5e7d219cbfdf3665b43725942b",
+      "archiveSha256": "f58c90cd6677eca9b8bb0299066b026142597d5e7d219cbfdf3665b43725942b",
+      "rawBytes": 204342,
+      "archiveBytes": 204342,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-text-product-archived.aria.txt",
+      "archive": "brand-core-current26-02/brand-text-product-archived.aria.txt",
+      "rawSha256": "33efbeeb21c376b5a514bf88448a175c2b9fe2c07c188484287c97ca8c160acf",
+      "archiveSha256": "33efbeeb21c376b5a514bf88448a175c2b9fe2c07c188484287c97ca8c160acf",
+      "rawBytes": 2321,
+      "archiveBytes": 2321,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-text-product-archived.png",
+      "archive": "brand-core-current26-02/brand-text-product-archived.png",
+      "rawSha256": "a0c4737ce0a1082b97d70cb1d3a182ef67b4f592498ae0b3681883e8c73084a2",
+      "archiveSha256": "a0c4737ce0a1082b97d70cb1d3a182ef67b4f592498ae0b3681883e8c73084a2",
+      "rawBytes": 190146,
+      "archiveBytes": 190146,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-text-product-saved-reloaded.aria.txt",
+      "archive": "brand-core-current26-02/brand-text-product-saved-reloaded.aria.txt",
+      "rawSha256": "bf68d22610bd29871c9972b7a560eb62a079afa23d3b68c22dc3df3efbf47e1d",
+      "archiveSha256": "bf68d22610bd29871c9972b7a560eb62a079afa23d3b68c22dc3df3efbf47e1d",
+      "rawBytes": 2499,
+      "archiveBytes": 2499,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/brand-text-product-saved-reloaded.png",
+      "archive": "brand-core-current26-02/brand-text-product-saved-reloaded.png",
+      "rawSha256": "f3185d7ed956767e67f8c7d5b0d286cb0aafbcf640cdae648becc85ca6405dea",
+      "archiveSha256": "f3185d7ed956767e67f8c7d5b0d286cb0aafbcf640cdae648becc85ca6405dea",
+      "rawBytes": 208458,
+      "archiveBytes": 208458,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/cleanup.log",
+      "archive": "brand-core-current26-02/cleanup.log",
+      "rawSha256": "eebcfba829a7f8b0ef8d7588a910ab75ee6d6581ba48c60fe0b5ec226a8a52e4",
+      "archiveSha256": "eebcfba829a7f8b0ef8d7588a910ab75ee6d6581ba48c60fe0b5ec226a8a52e4",
+      "rawBytes": 132,
+      "archiveBytes": 132,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/database.log",
+      "archive": "brand-core-current26-02/database.log",
+      "rawSha256": "f81ec819d62c833aa2eab409792b7bbb2f4fda4c733a0ad896c704a0d59dde2b",
+      "archiveSha256": "f81ec819d62c833aa2eab409792b7bbb2f4fda4c733a0ad896c704a0d59dde2b",
+      "rawBytes": 918,
+      "archiveBytes": 918,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/doctor.json",
+      "archive": "brand-core-current26-02/doctor.json",
+      "rawSha256": "d3fe40547da7b50d32fb772ba69d795d34b4c14104159a45ea6f14cf7d296a53",
+      "archiveSha256": "d3fe40547da7b50d32fb772ba69d795d34b4c14104159a45ea6f14cf7d296a53",
+      "rawBytes": 307,
+      "archiveBytes": 307,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/drive.log",
+      "archive": "brand-core-current26-02/drive.log",
+      "rawSha256": "5456b0e750a61dca87191f5ea5e82e92157aa8b3e34863df3a99e875fbaaa56b",
+      "archiveSha256": "5456b0e750a61dca87191f5ea5e82e92157aa8b3e34863df3a99e875fbaaa56b",
+      "rawBytes": 178,
+      "archiveBytes": 178,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/launch.log",
+      "archive": "brand-core-current26-02/launch.log",
+      "rawSha256": "1a3ff4eba3e0b3faad5ea6a80dfeb2999e63ae03896b7ade0c6bf307ec31dbc7",
+      "archiveSha256": "1a3ff4eba3e0b3faad5ea6a80dfeb2999e63ae03896b7ade0c6bf307ec31dbc7",
+      "rawBytes": 275,
+      "archiveBytes": 275,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/migrate.log",
+      "archive": "brand-core-current26-02/migrate.log",
+      "rawSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+      "archiveSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+      "rawBytes": 6113,
+      "archiveBytes": 6113,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/next.log",
+      "archive": "brand-core-current26-02/next.log",
+      "rawSha256": "ae3023edccb0abb0efbaf5153c6e112a9bcbe3d9d0c48897a88d45319fdd9072",
+      "archiveSha256": "ae3023edccb0abb0efbaf5153c6e112a9bcbe3d9d0c48897a88d45319fdd9072",
+      "rawBytes": 41009,
+      "archiveBytes": 41009,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/postgres.log",
+      "archive": "brand-core-current26-02/postgres.log",
+      "rawSha256": "5e7dc5e70ca572e20857ae613646d4418d48c2a3a78c91b76a7533fee00aa3b5",
+      "archiveSha256": "5e7dc5e70ca572e20857ae613646d4418d48c2a3a78c91b76a7533fee00aa3b5",
+      "rawBytes": 1391,
+      "archiveBytes": 1391,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/run.json",
+      "archive": "brand-core-current26-02/run.json",
+      "rawSha256": "4adfc0003e96632971d91ac496e202d5afab2efb55dee83bb8f115b391f0b86e",
+      "archiveSha256": "4adfc0003e96632971d91ac496e202d5afab2efb55dee83bb8f115b391f0b86e",
+      "rawBytes": 922,
+      "archiveBytes": 922,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/runner-result.json",
+      "archive": "brand-core-current26-02/runner-result.json",
+      "rawSha256": "7884de39471d4f6e51af68433564c55a2daa50525f1c4528aeffd88b448e3e5e",
+      "archiveSha256": "7884de39471d4f6e51af68433564c55a2daa50525f1c4528aeffd88b448e3e5e",
+      "rawBytes": 315,
+      "archiveBytes": 315,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/runtime-source-after.json",
+      "archive": "brand-core-current26-02/runtime-source-after.json.gz",
+      "rawSha256": "ad3e608aae9b5d5aca8e99ced490284df84f7b7199e073832e01824461434860",
+      "archiveSha256": "00b3ff73c4341079bc9acfaf52f948b08beb4b801382cd002e1045c27297ddda",
+      "rawBytes": 339556,
+      "archiveBytes": 76132,
+      "gzip": true,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/runtime-source-before.json",
+      "archive": "brand-core-current26-02/runtime-source-before.json.gz",
+      "rawSha256": "f4aff134dbd52e9e361ec29cfc153739198e5a9f2022993da12f9ee431d21c65",
+      "archiveSha256": "7faacb6b8ea074243d1d63f9b47b93652263217d849ade396b32fa47163a0a5a",
+      "rawBytes": 197756,
+      "archiveBytes": 68481,
+      "gzip": true,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-current26-02/runtime-source-copy.json",
+      "archive": "brand-core-current26-02/runtime-source-copy.json.gz",
+      "rawSha256": "ad3e608aae9b5d5aca8e99ced490284df84f7b7199e073832e01824461434860",
+      "archiveSha256": "00b3ff73c4341079bc9acfaf52f948b08beb4b801382cd002e1045c27297ddda",
+      "rawBytes": 339556,
+      "archiveBytes": 76132,
+      "gzip": true,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-heading-repair/biome.log",
+      "archive": "brand-core-heading-repair/biome.log",
+      "rawSha256": "0ad41ecb9a7e170edccfd164b4d586b0fc91397412d9ad5511ee036956cba638",
+      "archiveSha256": "0ad41ecb9a7e170edccfd164b4d586b0fc91397412d9ad5511ee036956cba638",
+      "rawBytes": 1085,
+      "archiveBytes": 1085,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-heading-repair/brand-before.mjs.txt",
+      "archive": "brand-core-heading-repair/brand-before.mjs.txt",
+      "rawSha256": "d4d8c1e944e6d353725f2639a0ef1ebe3b3d85dd341d1af5c62fe3a3746a32b2",
+      "archiveSha256": "d4d8c1e944e6d353725f2639a0ef1ebe3b3d85dd341d1af5c62fe3a3746a32b2",
+      "rawBytes": 56698,
+      "archiveBytes": 56698,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-heading-repair/checks.json",
+      "archive": "brand-core-heading-repair/checks.json",
+      "rawSha256": "6ebb71d5d6ecbfdc192e797971a3ec2cab622c574b97e06dba56babee9e834bd",
+      "archiveSha256": "6ebb71d5d6ecbfdc192e797971a3ec2cab622c574b97e06dba56babee9e834bd",
+      "rawBytes": 501,
+      "archiveBytes": 501,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-heading-repair/repair.json",
+      "archive": "brand-core-heading-repair/repair.json",
+      "rawSha256": "9e75a84e13f64b69585c69ac21984b6dd34df1bde1e06c5410b31a0bc9ddc043",
+      "archiveSha256": "9e75a84e13f64b69585c69ac21984b6dd34df1bde1e06c5410b31a0bc9ddc043",
+      "rawBytes": 551,
+      "archiveBytes": 551,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-core-heading-repair/syntax.log",
+      "archive": "brand-core-heading-repair/syntax.log",
+      "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "archiveSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "rawBytes": 0,
+      "archiveBytes": 0,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "browser-brand-core-workflow.py",
+      "archive": "runners/browser-brand-core-workflow.py",
+      "rawSha256": "c7911aa7dc09b9b7e24ae650908ad05180863c91096a00c78f9af3fb5e6545fb",
+      "archiveSha256": "c7911aa7dc09b9b7e24ae650908ad05180863c91096a00c78f9af3fb5e6545fb",
+      "rawBytes": 4191,
+      "archiveBytes": 4191,
+      "gzip": false,
+      "roundTripVerified": true
+    }
+  ]
+}

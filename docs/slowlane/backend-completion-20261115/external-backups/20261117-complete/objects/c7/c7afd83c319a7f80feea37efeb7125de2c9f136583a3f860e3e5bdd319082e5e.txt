@@ -1,0 +1,244 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-runtime.ts:153:19 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    151 │                 WHERE j.workspace_id=${current.workspaceId}::uuid AND j.id=${input.jobId}::uuid AND q.id=${input.quoteId}::uuid FOR UPDATE OF j,q`);
+    152 │                 if (
+  > 153 │                   !job ||
+        │                   ^^^^^^^
+  > 154 │                   job.valid !== true ||
+        │                   ^^^^^^^^^^^^^^^^^^
+    155 │                   job.pilot_action_operation_id !== null ||
+    156 │                   job.actor_id !== current.actor.userId ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    151 151 │                   WHERE j.workspace_id=${current.workspaceId}::uuid AND j.id=${input.jobId}::uuid AND q.id=${input.quoteId}::uuid FOR UPDATE OF j,q`);
+    152 152 │                   if (
+    153     │ - ··················!job·||
+    154     │ - ··················job.valid·!==·true·||
+        153 │ + ··················job?.valid·!==·true·||
+    155 154 │                     job.pilot_action_operation_id !== null ||
+    156 155 │                     job.actor_id !== current.actor.userId ||
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:1163:28 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    1161 │             workspaceId: prepared.workspaceId,
+    1162 │             actorId: prepared.actorId,
+  > 1163 │             preparationId: prepared.preparationId!,
+         │                            ^^^^^^^^^^^^^^^^^^^^^^^
+    1164 │             errorCode: "quote_expired",
+    1165 │           });
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:1290:13 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    1288 │         if (pilotScope) {
+    1289 │           const original = await pilotScope.lookupExistingReplayInTransaction(
+  > 1290 │             input.tx.appTx!,
+         │             ^^^^^^^^^^^^^^^
+    1291 │             context,
+    1292 │             { quoteId: input.quoteId, idempotencyKey: input.idempotencyKey },
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:1381:19 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    1379 │         const reservation = quote.pilotFunding
+    1380 │           ? null
+  > 1381 │           : await dependencies.billing.reserveForApproval!({
+         │                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    1382 │               tx: input.tx,
+    1383 │               workspaceId: input.workspaceId,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    1379 1379 │           const reservation = quote.pilotFunding
+    1380 1380 │             ? null
+    1381      │ - ··········:·await·dependencies.billing.reserveForApproval!({
+         1381 │ + ··········:·await·dependencies.billing.reserveForApproval?.({
+    1382 1382 │                 tx: input.tx,
+    1383 1383 │                 workspaceId: input.workspaceId,
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:1388:31 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    1386 │               inputHash: quote.inputHash,
+    1387 │               capabilityVersion: quote.capabilityVersion,
+  > 1388 │               billingQuoteId: quote.billingQuoteId!,
+         │                               ^^^^^^^^^^^^^^^^^^^^^
+    1389 │               idempotencyKey: reservationKey,
+    1390 │             });
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:1422:13 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    1420 │             );
+    1421 │           action = await pilotScope.prepareInTransaction(
+  > 1422 │             input.tx.appTx!,
+         │             ^^^^^^^^^^^^^^^
+    1423 │             context,
+    1424 │             { quoteId: input.quoteId, jobId: queued.jobId, auditId },
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:1436:13 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    1434 │         if (action && pilotScope)
+    1435 │           await pilotScope.commitInTransaction(
+  > 1436 │             input.tx.appTx!,
+         │             ^^^^^^^^^^^^^^^
+    1437 │             context,
+    1438 │             action,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:2360:29 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    2358 │             payload: {
+    2359 │               providerObservationReceiptId,
+  > 2360 │               modelVersion: snapshot.verifiedObservation!.modelVersion,
+         │                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    2361 │               outputCount,
+    2362 │               reasonCode:
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    2358 2358 │               payload: {
+    2359 2359 │                 providerObservationReceiptId,
+    2360      │ - ··············modelVersion:·snapshot.verifiedObservation!.modelVersion,
+         2360 │ + ··············modelVersion:·snapshot.verifiedObservation?.modelVersion,
+    2361 2361 │                 outputCount,
+    2362 2362 │                 reasonCode:
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:2403:37 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    2401 │           provider,
+    2402 │           outputUrls: snapshot.outputUrls,
+  > 2403 │           outputQuotaReservationId: job.outputQuotaReservationId!,
+         │                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    2404 │           outputQuotaKey: job.outputQuotaKey!,
+    2405 │           maxOutputBytes: job.outputQuotaBytes ?? undefined,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:2404:27 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    2402 │           outputUrls: snapshot.outputUrls,
+    2403 │           outputQuotaReservationId: job.outputQuotaReservationId!,
+  > 2404 │           outputQuotaKey: job.outputQuotaKey!,
+         │                           ^^^^^^^^^^^^^^^^^^^
+    2405 │           maxOutputBytes: job.outputQuotaBytes ?? undefined,
+    2406 │           existingIntents: job.materializationIntents,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:2484:31 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    2482 │               payload: {
+    2483 │                 providerObservationReceiptId,
+  > 2484 │                 modelVersion: snapshot.verifiedObservation!.modelVersion,
+         │                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    2485 │                 outputCount: snapshot.outputCount ?? snapshot.outputUrls.length,
+    2486 │                 reasonCode: error.code,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    2482 2482 │                 payload: {
+    2483 2483 │                   providerObservationReceiptId,
+    2484      │ - ················modelVersion:·snapshot.verifiedObservation!.modelVersion,
+         2484 │ + ················modelVersion:·snapshot.verifiedObservation?.modelVersion,
+    2485 2485 │                   outputCount: snapshot.outputCount ?? snapshot.outputUrls.length,
+    2486 2486 │                   reasonCode: error.code,
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/overlay/apps/web/src/modules/creative/application/generation-jobs.ts:2256:11 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    2254 │         const verified = snapshot.verifiedObservation;
+    2255 │         if (
+  > 2256 │           !verified ||
+         │           ^^^^^^^^^^^^
+  > 2257 │           verified.authenticated !== true ||
+         │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    2258 │           verified.modelVersion !== job.capabilityVersion ||
+    2259 │           verified.responseId !== snapshot.providerJobId
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    2254 2254 │           const verified = snapshot.verifiedObservation;
+    2255 2255 │           if (
+    2256      │ - ··········!verified·||
+    2257      │ - ··········verified.authenticated·!==·true·||
+         2256 │ + ··········verified?.authenticated·!==·true·||
+    2258 2257 │             verified.modelVersion !== job.capabilityVersion ||
+    2259 2258 │             verified.responseId !== snapshot.providerJobId
+  
+
+Skipped 9 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 3 files in 40ms. Fixed 3 files.
+Found 12 warnings.

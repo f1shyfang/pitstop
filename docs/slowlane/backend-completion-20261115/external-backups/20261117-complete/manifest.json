@@ -3,8 +3,8 @@
   "status": "SOURCE_AND_EVIDENCE_BACKUP_NOT_IMPLEMENTATION_ACCEPTANCE",
   "baseCommit": "a7393d6551afea0a81ac4e2d0fc6310c7c865d40",
   "branch": "MichaelF/external-backup-20261117-c395c135",
-  "capturePass": 58,
-  "capturedAtUtc": "2026-11-17T05:45:56.910648+00:00",
+  "capturePass": 61,
+  "capturedAtUtc": "2026-11-17T05:48:20.177171+00:00",
   "sourceRoots": {
     "acceptance-cache": "/home/micha/.cache/slowlane-backend-acceptance-20261116",
     "review-cache": "/home/micha/.cache/slowlane-review-20261116",
@@ -25,14 +25,14 @@
     "harness-worktree": "/home/micha/dev/fastlane-verify-harness-20261115"
   },
   "summary": {
-    "currentFiles": 17570,
-    "sourceBytes": 1104825198,
-    "snapshot-blob": 7570,
-    "existing-tracked-blob": 10000,
+    "currentFiles": 17704,
+    "sourceBytes": 1112432906,
+    "snapshot-blob": 7694,
+    "existing-tracked-blob": 10010,
     "sanitizedFiles": 4
   },
-  "newUniqueBlobs": 4155,
-  "newUniqueBlobBytes": 699341277,
+  "newUniqueBlobs": 4195,
+  "newUniqueBlobBytes": 701356869,
   "records": [
     {
       "sourceRoot": "acceptance-cache",
@@ -144292,9 +144292,24 @@
           "redactions": [],
           "mode": 420,
           "kind": "file"
+        },
+        {
+          "sha256": "81373f0eb97ff7ef9f414f1745a1bdc7adb1c69dac277d40f43361b19262fe9f",
+          "bytes": 2294,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/81/81373f0eb97ff7ef9f414f1745a1bdc7adb1c69dac277d40f43361b19262fe9f.txt",
+            "gitBlob": "88665680d728618b8fba969f56650bb6fcde6ee5",
+            "sha256": "81373f0eb97ff7ef9f414f1745a1bdc7adb1c69dac277d40f43361b19262fe9f",
+            "bytes": 2294
+          },
+          "capturedAtUtc": "2026-11-17T05:48:19.056560+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file"
         }
       ],
-      "currentSha256": "07a37f96e5dd0e24fd553fc56eb18bb48295b39247759f120554a70d7368a8b2",
+      "currentSha256": "81373f0eb97ff7ef9f414f1745a1bdc7adb1c69dac277d40f43361b19262fe9f",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -144601,9 +144616,39 @@
           "redactions": [],
           "mode": 420,
           "kind": "file"
+        },
+        {
+          "sha256": "3df28dd81f40b0fc55d5c61cad8c979c763a66235a3a97645747908acd594359",
+          "bytes": 17154,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3d/3df28dd81f40b0fc55d5c61cad8c979c763a66235a3a97645747908acd594359.txt",
+            "gitBlob": "ce02d4c51594532cca333cefb6f94c2ecdc14d69",
+            "sha256": "3df28dd81f40b0fc55d5c61cad8c979c763a66235a3a97645747908acd594359",
+            "bytes": 17154
+          },
+          "capturedAtUtc": "2026-11-17T05:47:47.204576+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file"
+        },
+        {
+          "sha256": "47361c50fe8c4cb1155b1e99e1296d59ccd1e0327f5552a49cf531d735035d63",
+          "bytes": 17391,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/47/47361c50fe8c4cb1155b1e99e1296d59ccd1e0327f5552a49cf531d735035d63.txt",
+            "gitBlob": "cdc2c9e2f319e898523c63dd80aadaa6d5d64f83",
+            "sha256": "47361c50fe8c4cb1155b1e99e1296d59ccd1e0327f5552a49cf531d735035d63",
+            "bytes": 17391
+          },
+          "capturedAtUtc": "2026-11-17T05:48:19.060377+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file"
         }
       ],
-      "currentSha256": "a4a7cb9a1f6141414b2636ae32d7a86840b45384fe32150c8ac954b401f43098",
+      "currentSha256": "47361c50fe8c4cb1155b1e99e1296d59ccd1e0327f5552a49cf531d735035d63",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -169431,9 +169476,26 @@
           "kind": "file",
           "mtimeNs": 1794878435331138859,
           "stableRead": true
+        },
+        {
+          "sha256": "04b892dbbd3a95d8abb74e46cc4a99d1e0087529d223456a56e2372093a6b6c0",
+          "bytes": 2412,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/04/04b892dbbd3a95d8abb74e46cc4a99d1e0087529d223456a56e2372093a6b6c0.txt",
+            "gitBlob": "1441eda37409074b22dde18c60d4cba9dd7d5f58",
+            "sha256": "04b892dbbd3a95d8abb74e46cc4a99d1e0087529d223456a56e2372093a6b6c0",
+            "bytes": 2412
+          },
+          "capturedAtUtc": "2026-11-17T05:47:43.971843+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894440230392000,
+          "stableRead": true
         }
       ],
-      "currentSha256": "c246b04cd61c8a69081a22842789604a4e8d057d8e0cb55dc5b54e040bedc7be",
+      "currentSha256": "04b892dbbd3a95d8abb74e46cc4a99d1e0087529d223456a56e2372093a6b6c0",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -169594,9 +169656,26 @@
           "kind": "file",
           "mtimeNs": 1794892256794017539,
           "stableRead": true
+        },
+        {
+          "sha256": "b2432e4e6d8d67687b53617469b8e0db48f82ba5f2533165c2b16fb544806a69",
+          "bytes": 11443,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b2/b2432e4e6d8d67687b53617469b8e0db48f82ba5f2533165c2b16fb544806a69.txt",
+            "gitBlob": "63190cd40a21573acb02a01ae4cea2a53288eb4d",
+            "sha256": "b2432e4e6d8d67687b53617469b8e0db48f82ba5f2533165c2b16fb544806a69",
+            "bytes": 11443
+          },
+          "capturedAtUtc": "2026-11-17T05:47:43.977398+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894440233342867,
+          "stableRead": true
         }
       ],
-      "currentSha256": "2c20923e9ac9cce51e0d6ac12ecb63a5a3aaad7dbd01f73d0f03e38125111a67",
+      "currentSha256": "b2432e4e6d8d67687b53617469b8e0db48f82ba5f2533165c2b16fb544806a69",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -174177,9 +174256,26 @@
           "kind": "file",
           "mtimeNs": 1794885801644563353,
           "stableRead": true
+        },
+        {
+          "sha256": "88fe71cb9af49897906f53ae2c6997c365dff771193797c5fdf96d934191c2ba",
+          "bytes": 91068,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/88/88fe71cb9af49897906f53ae2c6997c365dff771193797c5fdf96d934191c2ba.txt",
+            "gitBlob": "16e0ffd75602152cd50dd0aadf14605b70dd907c",
+            "sha256": "88fe71cb9af49897906f53ae2c6997c365dff771193797c5fdf96d934191c2ba",
+            "bytes": 91068
+          },
+          "capturedAtUtc": "2026-11-17T05:47:43.986354+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894440264811905,
+          "stableRead": true
         }
       ],
-      "currentSha256": "adb2febcfca9af855d4b57afa990e7898cf3ac0067d6184278b0474e57f28b09",
+      "currentSha256": "88fe71cb9af49897906f53ae2c6997c365dff771193797c5fdf96d934191c2ba",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -461984,9 +462080,26 @@
           "kind": "file",
           "mtimeNs": 1794894282634725388,
           "stableRead": true
+        },
+        {
+          "sha256": "7884de39471d4f6e51af68433564c55a2daa50525f1c4528aeffd88b448e3e5e",
+          "bytes": 315,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/78/7884de39471d4f6e51af68433564c55a2daa50525f1c4528aeffd88b448e3e5e.txt",
+            "gitBlob": "d2840798630993c971ddfa1a8716361c99fba0fb",
+            "sha256": "7884de39471d4f6e51af68433564c55a2daa50525f1c4528aeffd88b448e3e5e",
+            "bytes": 315
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.454029+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894374946805233,
+          "stableRead": true
         }
       ],
-      "currentSha256": "57220aae9b921e379bfab5f7627f2e5c0f4dc42ade64784b7fe532ba50243bf3",
+      "currentSha256": "7884de39471d4f6e51af68433564c55a2daa50525f1c4528aeffd88b448e3e5e",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -462010,9 +462123,26 @@
           "kind": "file",
           "mtimeNs": 1794894274861554453,
           "stableRead": true
+        },
+        {
+          "sha256": "5e7dc5e70ca572e20857ae613646d4418d48c2a3a78c91b76a7533fee00aa3b5",
+          "bytes": 1391,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5e/5e7dc5e70ca572e20857ae613646d4418d48c2a3a78c91b76a7533fee00aa3b5.txt",
+            "gitBlob": "375df4ca973d21004e538a12972e1a1bdfcf13d9",
+            "sha256": "5e7dc5e70ca572e20857ae613646d4418d48c2a3a78c91b76a7533fee00aa3b5",
+            "bytes": 1391
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.473809+00:00",
+          "redactions": [],
+          "mode": 384,
+          "kind": "file",
+          "mtimeNs": 1794894374622263766,
+          "stableRead": true
         }
       ],
-      "currentSha256": "725a72499809353295a23bbc08e9fdc9faf5cdbd90a7fbc39e9f2848954b9e5b",
+      "currentSha256": "5e7dc5e70ca572e20857ae613646d4418d48c2a3a78c91b76a7533fee00aa3b5",
       "currentMode": 384,
       "presentInLatestCapture": true
     },
@@ -462079,9 +462209,26 @@
           "kind": "file",
           "mtimeNs": 1794894341562204716,
           "stableRead": true
+        },
+        {
+          "sha256": "ae3023edccb0abb0efbaf5153c6e112a9bcbe3d9d0c48897a88d45319fdd9072",
+          "bytes": 41009,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ae/ae3023edccb0abb0efbaf5153c6e112a9bcbe3d9d0c48897a88d45319fdd9072.txt",
+            "gitBlob": "df8c596415a125c96580f08a3779c509728e9e8a",
+            "sha256": "ae3023edccb0abb0efbaf5153c6e112a9bcbe3d9d0c48897a88d45319fdd9072",
+            "bytes": 41009
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.484424+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894374313816640,
+          "stableRead": true
         }
       ],
-      "currentSha256": "cc843f4dd0df18a821f294541e7126d623e43cca8dba00e626e2ea04d885e166",
+      "currentSha256": "ae3023edccb0abb0efbaf5153c6e112a9bcbe3d9d0c48897a88d45319fdd9072",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -462209,9 +462356,26 @@
           "kind": "file",
           "mtimeNs": 1794894276029961201,
           "stableRead": true
+        },
+        {
+          "sha256": "4adfc0003e96632971d91ac496e202d5afab2efb55dee83bb8f115b391f0b86e",
+          "bytes": 922,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/4a/4adfc0003e96632971d91ac496e202d5afab2efb55dee83bb8f115b391f0b86e.txt",
+            "gitBlob": "3554842ad72d9821bdc72cabb45ebbe759afd24a",
+            "sha256": "4adfc0003e96632971d91ac496e202d5afab2efb55dee83bb8f115b391f0b86e",
+            "bytes": 922
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.514174+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894374936202951,
+          "stableRead": true
         }
       ],
-      "currentSha256": "986aa0c3917b52b7c3790e756d5a1e1117347d888b6985efa33c39044b170c1a",
+      "currentSha256": "4adfc0003e96632971d91ac496e202d5afab2efb55dee83bb8f115b391f0b86e",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -462235,9 +462399,26 @@
           "kind": "file",
           "mtimeNs": 1794894283173815869,
           "stableRead": true
+        },
+        {
+          "sha256": "5456b0e750a61dca87191f5ea5e82e92157aa8b3e34863df3a99e875fbaaa56b",
+          "bytes": 178,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/54/5456b0e750a61dca87191f5ea5e82e92157aa8b3e34863df3a99e875fbaaa56b.txt",
+            "gitBlob": "a256a805ee951ff6c6df5a83d123c5e6bf40cbfa",
+            "sha256": "5456b0e750a61dca87191f5ea5e82e92157aa8b3e34863df3a99e875fbaaa56b",
+            "bytes": 178
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.521186+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373487178344,
+          "stableRead": true
         }
       ],
-      "currentSha256": "71e1ec8fd083f4681735648272f1fc38903b9979d8713262af86465288199fa2",
+      "currentSha256": "5456b0e750a61dca87191f5ea5e82e92157aa8b3e34863df3a99e875fbaaa56b",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -463041,9 +463222,26 @@
           "kind": "file",
           "mtimeNs": 1794894335899616136,
           "stableRead": true
+        },
+        {
+          "sha256": "3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c",
+          "bytes": 86,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3e/3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c.txt",
+            "gitBlob": "1b0f70bfdd4f6d1a96eeb8a4be4ac14bb940c19a",
+            "sha256": "3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c",
+            "bytes": 86
+          },
+          "capturedAtUtc": "2026-11-17T05:47:05.229143+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894371924379575,
+          "stableRead": true
         }
       ],
-      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentSha256": "3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -463096,6 +463294,3507 @@
         }
       ],
       "currentSha256": "1c4c7fed719b558f31dadec716d2d130f5644d34d3589557ae719409fd9af699",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+          "bytes": 37880,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/57/570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af.bin",
+            "gitBlob": "3eae5095421dd8c39bb3a5b5fae059821693daab",
+            "sha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+            "bytes": 37880
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.407953+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373277434300,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-primary-workspace-restored.aria.txt",
+      "versions": [
+        {
+          "sha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+          "bytes": 2538,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/15/15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c.txt",
+            "gitBlob": "e6e4289a3d4c58e83d0416c79aa4aa29aa23a3a3",
+            "sha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+            "bytes": 2538
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.411425+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894363612500025,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.aria.txt",
+      "versions": [
+        {
+          "sha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+          "bytes": 4317,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/23/232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4.txt",
+            "gitBlob": "94bf9c8989932a84ae63812ef36e3f759cf16541",
+            "sha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+            "bytes": 4317
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.411863+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373380250008,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-promotion-cleared.aria.txt",
+      "versions": [
+        {
+          "sha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+          "bytes": 4317,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/23/232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4.txt",
+            "gitBlob": "94bf9c8989932a84ae63812ef36e3f759cf16541",
+            "sha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+            "bytes": 4317
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.412188+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894344162591584,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-expired-promotion-saved-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "52b401296573e6c89da7529f02a0c207c54572c1944c604bf2f99786dc09022c",
+          "bytes": 4426,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/52/52b401296573e6c89da7529f02a0c207c54572c1944c604bf2f99786dc09022c.txt",
+            "gitBlob": "47c42ad78cff75b538fe8f432f6db9fc208684d8",
+            "sha256": "52b401296573e6c89da7529f02a0c207c54572c1944c604bf2f99786dc09022c",
+            "bytes": 4426
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.416116+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894342219968433,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "52b401296573e6c89da7529f02a0c207c54572c1944c604bf2f99786dc09022c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/runtime-source-after.json",
+      "versions": [
+        {
+          "sha256": "ad3e608aae9b5d5aca8e99ced490284df84f7b7199e073832e01824461434860",
+          "bytes": 339556,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ad/ad3e608aae9b5d5aca8e99ced490284df84f7b7199e073832e01824461434860.txt",
+            "gitBlob": "e4a4a29c9990be2b6ea545339107749e158ad305",
+            "sha256": "ad3e608aae9b5d5aca8e99ced490284df84f7b7199e073832e01824461434860",
+            "bytes": 339556
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.421942+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894374132965570,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ad3e608aae9b5d5aca8e99ced490284df84f7b7199e073832e01824461434860",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-secondary-workspace-empty.aria.txt",
+      "versions": [
+        {
+          "sha256": "a236f658892115226caba68e1e889c1ba1f47d05bdcdf3210731005eb7a62c6c",
+          "bytes": 2315,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a2/a236f658892115226caba68e1e889c1ba1f47d05bdcdf3210731005eb7a62c6c.txt",
+            "gitBlob": "17035d012150d32a0e959b12f739c55715575044",
+            "sha256": "a236f658892115226caba68e1e889c1ba1f47d05bdcdf3210731005eb7a62c6c",
+            "bytes": 2315
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.424608+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894360845601133,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a236f658892115226caba68e1e889c1ba1f47d05bdcdf3210731005eb7a62c6c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-second-session-read.json",
+      "versions": [
+        {
+          "sha256": "77e1522aae65a5b354837508c2aa9eb588258f4c20af26ddf45f1ff4987c301c",
+          "bytes": 1319,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/77/77e1522aae65a5b354837508c2aa9eb588258f4c20af26ddf45f1ff4987c301c.txt",
+            "gitBlob": "fd3b55e6b9b3974c35903010f2e7f8c36ebba71b",
+            "sha256": "77e1522aae65a5b354837508c2aa9eb588258f4c20af26ddf45f1ff4987c301c",
+            "bytes": 1319
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.433882+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373384362636,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "77e1522aae65a5b354837508c2aa9eb588258f4c20af26ddf45f1ff4987c301c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-primary-workspace-restored.png",
+      "versions": [
+        {
+          "sha256": "f102bc83c7d67a081201cd4f0573d5407e8fe1425a31457c00119346573ce474",
+          "bytes": 207566,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f1/f102bc83c7d67a081201cd4f0573d5407e8fe1425a31457c00119346573ce474.bin",
+            "gitBlob": "b9e18ae0df0aff7771e7d8779ad035fc706bf3e2",
+            "sha256": "f102bc83c7d67a081201cd4f0573d5407e8fe1425a31457c00119346573ce474",
+            "bytes": 207566
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.441478+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894363605425845,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f102bc83c7d67a081201cd4f0573d5407e8fe1425a31457c00119346573ce474",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-text-product-archived.png",
+      "versions": [
+        {
+          "sha256": "a0c4737ce0a1082b97d70cb1d3a182ef67b4f592498ae0b3681883e8c73084a2",
+          "bytes": 190146,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a0/a0c4737ce0a1082b97d70cb1d3a182ef67b4f592498ae0b3681883e8c73084a2.bin",
+            "gitBlob": "87a71b23602e716b24a278d9555df7c945abcfe9",
+            "sha256": "a0c4737ce0a1082b97d70cb1d3a182ef67b4f592498ae0b3681883e8c73084a2",
+            "bytes": 190146
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.450243+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894354775383091,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a0c4737ce0a1082b97d70cb1d3a182ef67b4f592498ae0b3681883e8c73084a2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-browser-errors.json",
+      "versions": [
+        {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "bytes": 2,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/authenticated-browser-errors.json",
+            "gitBlob": "0637a088a01e8ddab3bf3fa98dbe804cbde1a0dc",
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "bytes": 2
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.450427+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373487178344,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-promotion-cleared-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+          "bytes": 37880,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/57/570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af.bin",
+            "gitBlob": "3eae5095421dd8c39bb3a5b5fae059821693daab",
+            "sha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+            "bytes": 37880
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.450648+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894344076260072,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-text-product-saved-reloaded.png",
+      "versions": [
+        {
+          "sha256": "f3185d7ed956767e67f8c7d5b0d286cb0aafbcf640cdae648becc85ca6405dea",
+          "bytes": 208458,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f3/f3185d7ed956767e67f8c7d5b0d286cb0aafbcf640cdae648becc85ca6405dea.bin",
+            "gitBlob": "b0c04aae438b7e46781713d50ef2a94210579c4e",
+            "sha256": "f3185d7ed956767e67f8c7d5b0d286cb0aafbcf640cdae648becc85ca6405dea",
+            "bytes": 208458
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.463194+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894350922347886,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f3185d7ed956767e67f8c7d5b0d286cb0aafbcf640cdae648becc85ca6405dea",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.png",
+      "versions": [
+        {
+          "sha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+          "bytes": 207984,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/76/768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de.bin",
+            "gitBlob": "7c9763b77fc1f600445b8b7e239ce4d2db57d92b",
+            "sha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+            "bytes": 207984
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.463740+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373359686866,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-secondary-workspace-empty.png",
+      "versions": [
+        {
+          "sha256": "303d2f9ba5ec5d8720a67521b750a038b8ab4c854c0895d4914d349c6e743628",
+          "bytes": 189903,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/30/303d2f9ba5ec5d8720a67521b750a038b8ab4c854c0895d4914d349c6e743628.bin",
+            "gitBlob": "ee3572bf98a54e2e5b3725fd6f6d8b719a4285c7",
+            "sha256": "303d2f9ba5ec5d8720a67521b750a038b8ab4c854c0895d4914d349c6e743628",
+            "bytes": 189903
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.471248+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894360837397211,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "303d2f9ba5ec5d8720a67521b750a038b8ab4c854c0895d4914d349c6e743628",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-result.json",
+      "versions": [
+        {
+          "sha256": "c19460b9b8111e0b6240488f0a04eeca5795edff65dcf10bd7d5dd3d87a01a67",
+          "bytes": 4996,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c1/c19460b9b8111e0b6240488f0a04eeca5795edff65dcf10bd7d5dd3d87a01a67.txt",
+            "gitBlob": "12b8010ce39a9e5a913372be154cc2107c673bda",
+            "sha256": "c19460b9b8111e0b6240488f0a04eeca5795edff65dcf10bd7d5dd3d87a01a67",
+            "bytes": 4996
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.477016+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373487178344,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c19460b9b8111e0b6240488f0a04eeca5795edff65dcf10bd7d5dd3d87a01a67",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-persisted-read.json",
+      "versions": [
+        {
+          "sha256": "6741b52a8052c0ca02ae2f8ad40b113de6051fdf325a170e149ffdd92d5dcf84",
+          "bytes": 1770,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/67/6741b52a8052c0ca02ae2f8ad40b113de6051fdf325a170e149ffdd92d5dcf84.txt",
+            "gitBlob": "84edd7952394e10553a1a1564fdb42939ff0cda5",
+            "sha256": "6741b52a8052c0ca02ae2f8ad40b113de6051fdf325a170e149ffdd92d5dcf84",
+            "bytes": 1770
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.479737+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894363714018546,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6741b52a8052c0ca02ae2f8ad40b113de6051fdf325a170e149ffdd92d5dcf84",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-second-session.aria.txt",
+      "versions": [
+        {
+          "sha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+          "bytes": 2508,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3e/3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a.txt",
+            "gitBlob": "32e9260c47085a02ac406baa77259db64397068c",
+            "sha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+            "bytes": 2508
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.484637+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373487178344,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-expired-promotion-saved-reloaded-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+          "bytes": 37846,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e1/e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2.bin",
+            "gitBlob": "76b89a13dfbcadadbe51deec0b686c24a198120c",
+            "sha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+            "bytes": 37846
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.484810+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894342137747969,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-promotion-cleared.png",
+      "versions": [
+        {
+          "sha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+          "bytes": 207984,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/76/768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de.bin",
+            "gitBlob": "7c9763b77fc1f600445b8b7e239ce4d2db57d92b",
+            "sha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+            "bytes": 207984
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.488763+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894344154369533,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-text-product-archived.aria.txt",
+      "versions": [
+        {
+          "sha256": "33efbeeb21c376b5a514bf88448a175c2b9fe2c07c188484287c97ca8c160acf",
+          "bytes": 2321,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/33/33efbeeb21c376b5a514bf88448a175c2b9fe2c07c188484287c97ca8c160acf.txt",
+            "gitBlob": "c1f77579700c32a4ae37c4feb8d0bf106424b111",
+            "sha256": "33efbeeb21c376b5a514bf88448a175c2b9fe2c07c188484287c97ca8c160acf",
+            "bytes": 2321
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.492040+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894354783607748,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "33efbeeb21c376b5a514bf88448a175c2b9fe2c07c188484287c97ca8c160acf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-text-product-saved-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "bf68d22610bd29871c9972b7a560eb62a079afa23d3b68c22dc3df3efbf47e1d",
+          "bytes": 2499,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/bf/bf68d22610bd29871c9972b7a560eb62a079afa23d3b68c22dc3df3efbf47e1d.txt",
+            "gitBlob": "0b550955fd76f7250fe999fb81507bda76de58ea",
+            "sha256": "bf68d22610bd29871c9972b7a560eb62a079afa23d3b68c22dc3df3efbf47e1d",
+            "bytes": 2499
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.494908+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894350930571943,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "bf68d22610bd29871c9972b7a560eb62a079afa23d3b68c22dc3df3efbf47e1d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/auth-cleanup.json",
+      "versions": [
+        {
+          "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+          "bytes": 96,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/auth-cleanup.json",
+            "gitBlob": "eb02ef1ff4aacc7620ed29deb10bb665f2973a3f",
+            "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+            "bytes": 96
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.495055+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373996701599,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-core.aria.txt",
+      "versions": [
+        {
+          "sha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+          "bytes": 2538,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/15/15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c.txt",
+            "gitBlob": "e6e4289a3d4c58e83d0416c79aa4aa29aa23a3a3",
+            "sha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+            "bytes": 2538
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.495524+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894363792078386,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-expired-promotion-saved-reloaded.png",
+      "versions": [
+        {
+          "sha256": "66a9c55c75f65e191594c3aeb9c97878de5afec2181259e5b81cb5dd7c578fde",
+          "bytes": 218984,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/66/66a9c55c75f65e191594c3aeb9c97878de5afec2181259e5b81cb5dd7c578fde.bin",
+            "gitBlob": "b37ae42693118f356ef124ec6cb3ede98d1b34af",
+            "sha256": "66a9c55c75f65e191594c3aeb9c97878de5afec2181259e5b81cb5dd7c578fde",
+            "bytes": 218984
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.503912+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894342211746387,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "66a9c55c75f65e191594c3aeb9c97878de5afec2181259e5b81cb5dd7c578fde",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-second-session.png",
+      "versions": [
+        {
+          "sha256": "134b8c1cf90dc55a6295afbd13a28ac1108d88680f6219abcb56072e61e9cf72",
+          "bytes": 204503,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/13/134b8c1cf90dc55a6295afbd13a28ac1108d88680f6219abcb56072e61e9cf72.bin",
+            "gitBlob": "bf2285c2a655b542ddc1d20281513d599092803c",
+            "sha256": "134b8c1cf90dc55a6295afbd13a28ac1108d88680f6219abcb56072e61e9cf72",
+            "bytes": 204503
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.511644+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373474840458,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "134b8c1cf90dc55a6295afbd13a28ac1108d88680f6219abcb56072e61e9cf72",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/cleanup.log",
+      "versions": [
+        {
+          "sha256": "eebcfba829a7f8b0ef8d7588a910ab75ee6d6581ba48c60fe0b5ec226a8a52e4",
+          "bytes": 132,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ee/eebcfba829a7f8b0ef8d7588a910ab75ee6d6581ba48c60fe0b5ec226a8a52e4.txt",
+            "gitBlob": "fc51d5b5e16cdd3d3342d3321baa9d99377cbfa7",
+            "sha256": "eebcfba829a7f8b0ef8d7588a910ab75ee6d6581ba48c60fe0b5ec226a8a52e4",
+            "bytes": 132
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.517759+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894374936202951,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "eebcfba829a7f8b0ef8d7588a910ab75ee6d6581ba48c60fe0b5ec226a8a52e4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-network.json",
+      "versions": [
+        {
+          "sha256": "a8f50dba83577b6e5208ecb3fd981c045ec2d79f87d0d68218cdbbade754927d",
+          "bytes": 13002,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a8/a8f50dba83577b6e5208ecb3fd981c045ec2d79f87d0d68218cdbbade754927d.txt",
+            "gitBlob": "f9ac4ead4e4ec81e84dcdcab0db999b8e31cff96",
+            "sha256": "a8f50dba83577b6e5208ecb3fd981c045ec2d79f87d0d68218cdbbade754927d",
+            "bytes": 13002
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.524608+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894373487178344,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a8f50dba83577b6e5208ecb3fd981c045ec2d79f87d0d68218cdbbade754927d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-current26-02/brand-core.png",
+      "versions": [
+        {
+          "sha256": "c1f696c9c1500ba3e6fa31305bb9fc77a0effb850a9d2ebcae0ec465956355c1",
+          "bytes": 209874,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c1/c1f696c9c1500ba3e6fa31305bb9fc77a0effb850a9d2ebcae0ec465956355c1.bin",
+            "gitBlob": "dae57291a087fceda6e923816102e8f4372ce98d",
+            "sha256": "c1f696c9c1500ba3e6fa31305bb9fc77a0effb850a9d2ebcae0ec465956355c1",
+            "bytes": 209874
+          },
+          "capturedAtUtc": "2026-11-17T05:47:02.533124+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894363784649454,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c1f696c9c1500ba3e6fa31305bb9fc77a0effb850a9d2ebcae0ec465956355c1",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "archive-brand-core-proof.py",
+      "versions": [
+        {
+          "sha256": "fc027785fb7710d2ff92d9de94b888ed4fe4d52c09d5ff49a748742de59b85bd",
+          "bytes": 2685,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fc/fc027785fb7710d2ff92d9de94b888ed4fe4d52c09d5ff49a748742de59b85bd.txt",
+            "gitBlob": "ac2530dbfc762e57ca6ec0aab4fec70002dd9db0",
+            "sha256": "fc027785fb7710d2ff92d9de94b888ed4fe4d52c09d5ff49a748742de59b85bd",
+            "bytes": 2685
+          },
+          "capturedAtUtc": "2026-11-17T05:47:28.999376+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444566638259,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "fc027785fb7710d2ff92d9de94b888ed4fe4d52c09d5ff49a748742de59b85bd",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-heading-repair/biome.log",
+      "versions": [
+        {
+          "sha256": "0ad41ecb9a7e170edccfd164b4d586b0fc91397412d9ad5511ee036956cba638",
+          "bytes": 1085,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/0a/0ad41ecb9a7e170edccfd164b4d586b0fc91397412d9ad5511ee036956cba638.txt",
+            "gitBlob": "cd605a50da84ae13e1b714a1b13fc9621ab15b40",
+            "sha256": "0ad41ecb9a7e170edccfd164b4d586b0fc91397412d9ad5511ee036956cba638",
+            "bytes": 1085
+          },
+          "capturedAtUtc": "2026-11-17T05:47:35.229505+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444566385515,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0ad41ecb9a7e170edccfd164b4d586b0fc91397412d9ad5511ee036956cba638",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-heading-repair/syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:47:35.229644+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444495247491,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "evidence/brand-core-heading-repair/checks.json",
+      "versions": [
+        {
+          "sha256": "6ebb71d5d6ecbfdc192e797971a3ec2cab622c574b97e06dba56babee9e834bd",
+          "bytes": 501,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6e/6ebb71d5d6ecbfdc192e797971a3ec2cab622c574b97e06dba56babee9e834bd.txt",
+            "gitBlob": "f7eec631cf6dd1f035b180d62461b906451c037f",
+            "sha256": "6ebb71d5d6ecbfdc192e797971a3ec2cab622c574b97e06dba56babee9e834bd",
+            "bytes": 501
+          },
+          "capturedAtUtc": "2026-11-17T05:47:35.232468+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444566481476,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6ebb71d5d6ecbfdc192e797971a3ec2cab622c574b97e06dba56babee9e834bd",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/original-replay-repair/pilot-creative-action-contract.before.ts",
+      "versions": [
+        {
+          "sha256": "c246b04cd61c8a69081a22842789604a4e8d057d8e0cb55dc5b54e040bedc7be",
+          "bytes": 2089,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c2/c246b04cd61c8a69081a22842789604a4e8d057d8e0cb55dc5b54e040bedc7be.txt",
+            "gitBlob": "4ec590e44dabc39606bed525001ace86a6eb39e5",
+            "sha256": "c246b04cd61c8a69081a22842789604a4e8d057d8e0cb55dc5b54e040bedc7be",
+            "bytes": 2089
+          },
+          "capturedAtUtc": "2026-11-17T05:47:42.741207+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794878435331138859,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c246b04cd61c8a69081a22842789604a4e8d057d8e0cb55dc5b54e040bedc7be",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/original-replay-repair/pilot-creative-action-runtime.before.ts",
+      "versions": [
+        {
+          "sha256": "2c20923e9ac9cce51e0d6ac12ecb63a5a3aaad7dbd01f73d0f03e38125111a67",
+          "bytes": 8924,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/2c/2c20923e9ac9cce51e0d6ac12ecb63a5a3aaad7dbd01f73d0f03e38125111a67.txt",
+            "gitBlob": "39940300809c65eb2626ae72bb169c8e4353adaa",
+            "sha256": "2c20923e9ac9cce51e0d6ac12ecb63a5a3aaad7dbd01f73d0f03e38125111a67",
+            "bytes": 8924
+          },
+          "capturedAtUtc": "2026-11-17T05:47:42.741611+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794892256794017539,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "2c20923e9ac9cce51e0d6ac12ecb63a5a3aaad7dbd01f73d0f03e38125111a67",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/original-replay-repair/biome.log",
+      "versions": [
+        {
+          "sha256": "c7afd83c319a7f80feea37efeb7125de2c9f136583a3f860e3e5bdd319082e5e",
+          "bytes": 14405,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c7/c7afd83c319a7f80feea37efeb7125de2c9f136583a3f860e3e5bdd319082e5e.txt",
+            "gitBlob": "7b68154386d5487102cc9b7d4cd4647993fb95b9",
+            "sha256": "c7afd83c319a7f80feea37efeb7125de2c9f136583a3f860e3e5bdd319082e5e",
+            "bytes": 14405
+          },
+          "capturedAtUtc": "2026-11-17T05:47:42.745329+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894440278289155,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c7afd83c319a7f80feea37efeb7125de2c9f136583a3f860e3e5bdd319082e5e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/original-replay-repair/source.patch",
+      "versions": [
+        {
+          "sha256": "8c26877d236727cfbda3674d6eb9af9ad2d799de71f9d3303d406b162c12ea02",
+          "bytes": 4271,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/8c/8c26877d236727cfbda3674d6eb9af9ad2d799de71f9d3303d406b162c12ea02.txt",
+            "gitBlob": "78eb243c44656a5333719df4564ce36d0d66ec32",
+            "sha256": "8c26877d236727cfbda3674d6eb9af9ad2d799de71f9d3303d406b162c12ea02",
+            "bytes": 4271
+          },
+          "capturedAtUtc": "2026-11-17T05:47:42.748590+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894440180946370,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8c26877d236727cfbda3674d6eb9af9ad2d799de71f9d3303d406b162c12ea02",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/original-replay-repair/generation-jobs.before.ts",
+      "versions": [
+        {
+          "sha256": "adb2febcfca9af855d4b57afa990e7898cf3ac0067d6184278b0474e57f28b09",
+          "bytes": 90771,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ad/adb2febcfca9af855d4b57afa990e7898cf3ac0067d6184278b0474e57f28b09.txt",
+            "gitBlob": "7e4a81ffd628f6bb7fdb40dae2ac82ed733cc3e9",
+            "sha256": "adb2febcfca9af855d4b57afa990e7898cf3ac0067d6184278b0474e57f28b09",
+            "bytes": 90771
+          },
+          "capturedAtUtc": "2026-11-17T05:47:42.750267+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794885801644563353,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "adb2febcfca9af855d4b57afa990e7898cf3ac0067d6184278b0474e57f28b09",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/original-replay-repair/typecheck.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:47:42.750422+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894440281895930,
+          "stableRead": true
+        },
+        {
+          "sha256": "b19bb85294475d20953b3598a15ac9ca166f9a1d8cb9c4641dae58dda3a35085",
+          "bytes": 108,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b1/b19bb85294475d20953b3598a15ac9ca166f9a1d8cb9c4641dae58dda3a35085.txt",
+            "gitBlob": "d1efcdb55d1e9b47e5686ddff0862fbf50f1a7c7",
+            "sha256": "b19bb85294475d20953b3598a15ac9ca166f9a1d8cb9c4641dae58dda3a35085",
+            "bytes": 108
+          },
+          "capturedAtUtc": "2026-11-17T05:48:14.902318+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894467240053853,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b19bb85294475d20953b3598a15ac9ca166f9a1d8cb9c4641dae58dda3a35085",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/archive-map.json",
+      "versions": [
+        {
+          "sha256": "8eba7f4eb8a101b0091d6c3f9688b9ca73393dfcbec5d736a1bba1950fb09a4a",
+          "bytes": 42072,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/8e/8eba7f4eb8a101b0091d6c3f9688b9ca73393dfcbec5d736a1bba1950fb09a4a.txt",
+            "gitBlob": "a4234a0f3d3663021ce7b727c689d94efeae0c89",
+            "sha256": "8eba7f4eb8a101b0091d6c3f9688b9ca73393dfcbec5d736a1bba1950fb09a4a",
+            "bytes": 42072
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.615019+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444683763984,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8eba7f4eb8a101b0091d6c3f9688b9ca73393dfcbec5d736a1bba1950fb09a4a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/auth-cleanup.json",
+      "versions": [
+        {
+          "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+          "bytes": 96,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/auth-cleanup.json",
+            "gitBlob": "eb02ef1ff4aacc7620ed29deb10bb665f2973a3f",
+            "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+            "bytes": 96
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.615196+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444595008450,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/brand-browser-errors.json",
+      "versions": [
+        {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "bytes": 2,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/authenticated-browser-errors.json",
+            "gitBlob": "0637a088a01e8ddab3bf3fa98dbe804cbde1a0dc",
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "bytes": 2
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.615307+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444595339078,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/brand-network.json",
+      "versions": [
+        {
+          "sha256": "e1a6ffeb6e54f3f9931b20a485fa4bd9aaedb9ad2b23c0bc255073c216a11ee4",
+          "bytes": 1788,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e1/e1a6ffeb6e54f3f9931b20a485fa4bd9aaedb9ad2b23c0bc255073c216a11ee4.txt",
+            "gitBlob": "acca4af256dd3bd5a233242924c74de94d8551a2",
+            "sha256": "e1a6ffeb6e54f3f9931b20a485fa4bd9aaedb9ad2b23c0bc255073c216a11ee4",
+            "bytes": 1788
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.615419+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444595588994,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e1a6ffeb6e54f3f9931b20a485fa4bd9aaedb9ad2b23c0bc255073c216a11ee4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/brand-result.json",
+      "versions": [
+        {
+          "sha256": "d9bbca5699b2b0f61ec5c7c839cd1c58028fe0f676a1c7d5a07315b6b38f290e",
+          "bytes": 1340,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d9/d9bbca5699b2b0f61ec5c7c839cd1c58028fe0f676a1c7d5a07315b6b38f290e.txt",
+            "gitBlob": "764e18978aed46668b27d99db03a30e89483611a",
+            "sha256": "d9bbca5699b2b0f61ec5c7c839cd1c58028fe0f676a1c7d5a07315b6b38f290e",
+            "bytes": 1340
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.615524+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444595753654,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d9bbca5699b2b0f61ec5c7c839cd1c58028fe0f676a1c7d5a07315b6b38f290e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/cleanup.log",
+      "versions": [
+        {
+          "sha256": "78811d318dfe12a44fba953b22015cbe507a594c7c60561ae136ed196ebfb098",
+          "bytes": 132,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/78/78811d318dfe12a44fba953b22015cbe507a594c7c60561ae136ed196ebfb098.txt",
+            "gitBlob": "74401debccc8912aae2fa63c437d0025e31f2d2f",
+            "sha256": "78811d318dfe12a44fba953b22015cbe507a594c7c60561ae136ed196ebfb098",
+            "bytes": 132
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.615607+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444595901626,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "78811d318dfe12a44fba953b22015cbe507a594c7c60561ae136ed196ebfb098",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/database.log",
+      "versions": [
+        {
+          "sha256": "931129f59d2c146fc5b9afaf46f125dc5e6f5c6e2e8ac7d1dbb7dfc155116eaf",
+          "bytes": 918,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/93/931129f59d2c146fc5b9afaf46f125dc5e6f5c6e2e8ac7d1dbb7dfc155116eaf.txt",
+            "gitBlob": "8cf3573780a8d2b1d80520efb428f8275c9f91f9",
+            "sha256": "931129f59d2c146fc5b9afaf46f125dc5e6f5c6e2e8ac7d1dbb7dfc155116eaf",
+            "bytes": 918
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.615728+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444596168858,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "931129f59d2c146fc5b9afaf46f125dc5e6f5c6e2e8ac7d1dbb7dfc155116eaf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/doctor.json",
+      "versions": [
+        {
+          "sha256": "969851888075439f19be4dcd77ee7968461510d283bace741459a0677a8eb18f",
+          "bytes": 307,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/969851888075439f19be4dcd77ee7968461510d283bace741459a0677a8eb18f.txt",
+            "gitBlob": "35a2409b8139446e8c6e9ca45661d0ae9dc4c1c0",
+            "sha256": "969851888075439f19be4dcd77ee7968461510d283bace741459a0677a8eb18f",
+            "bytes": 307
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.615851+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444596341221,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "969851888075439f19be4dcd77ee7968461510d283bace741459a0677a8eb18f",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/drive.log",
+      "versions": [
+        {
+          "sha256": "2af8939a564e22a47ef4eb411c00d2f349f9a94c96c6b9c5b2ecfb2eee3cd7a1",
+          "bytes": 497,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/2a/2af8939a564e22a47ef4eb411c00d2f349f9a94c96c6b9c5b2ecfb2eee3cd7a1.txt",
+            "gitBlob": "36026770f27fee92353dfee7a8bd3d233c4190c1",
+            "sha256": "2af8939a564e22a47ef4eb411c00d2f349f9a94c96c6b9c5b2ecfb2eee3cd7a1",
+            "bytes": 497
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.615955+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444596540720,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "2af8939a564e22a47ef4eb411c00d2f349f9a94c96c6b9c5b2ecfb2eee3cd7a1",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/launch.log",
+      "versions": [
+        {
+          "sha256": "51dc67655f3d6bb70e45951cda421f27556f9a33946327e0225f62447c4da2fd",
+          "bytes": 275,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/51/51dc67655f3d6bb70e45951cda421f27556f9a33946327e0225f62447c4da2fd.txt",
+            "gitBlob": "ea51a767f159847dc3877ea3633ce32565427a34",
+            "sha256": "51dc67655f3d6bb70e45951cda421f27556f9a33946327e0225f62447c4da2fd",
+            "bytes": 275
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.616098+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444596769942,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "51dc67655f3d6bb70e45951cda421f27556f9a33946327e0225f62447c4da2fd",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/migrate.log",
+      "versions": [
+        {
+          "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+          "bytes": 6113,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/migrate.log",
+            "gitBlob": "d251114b2d0d2640af13d32731416e8ba22517d8",
+            "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+            "bytes": 6113
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.616297+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444596955128,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/next.log",
+      "versions": [
+        {
+          "sha256": "85f5e0d6fc3d31b3daaebbf10043de5876382ea54395bc569f0f779ce4d362df",
+          "bytes": 10792,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/85/85f5e0d6fc3d31b3daaebbf10043de5876382ea54395bc569f0f779ce4d362df.txt",
+            "gitBlob": "0536052ef5736988b5214bce4bee6b0c638b78cf",
+            "sha256": "85f5e0d6fc3d31b3daaebbf10043de5876382ea54395bc569f0f779ce4d362df",
+            "bytes": 10792
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.616564+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444597131644,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "85f5e0d6fc3d31b3daaebbf10043de5876382ea54395bc569f0f779ce4d362df",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/postgres.log",
+      "versions": [
+        {
+          "sha256": "08e88f65755c6038c6bf296f5219e347aa087775f95f504d1e73c8b032ad2c66",
+          "bytes": 1391,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/08/08e88f65755c6038c6bf296f5219e347aa087775f95f504d1e73c8b032ad2c66.txt",
+            "gitBlob": "0680aac657069ae9c15d4b277cf69ad82bb8078e",
+            "sha256": "08e88f65755c6038c6bf296f5219e347aa087775f95f504d1e73c8b032ad2c66",
+            "bytes": 1391
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.616678+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444597306022,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "08e88f65755c6038c6bf296f5219e347aa087775f95f504d1e73c8b032ad2c66",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/run.json",
+      "versions": [
+        {
+          "sha256": "c0dcf656b738ea18c004de674b5a8b87e111e3ca41dfbf9f50faab45fa31e3e3",
+          "bytes": 922,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c0/c0dcf656b738ea18c004de674b5a8b87e111e3ca41dfbf9f50faab45fa31e3e3.txt",
+            "gitBlob": "177095cb1c935649d3bb2fac3bd8e55108c37b33",
+            "sha256": "c0dcf656b738ea18c004de674b5a8b87e111e3ca41dfbf9f50faab45fa31e3e3",
+            "bytes": 922
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.616824+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444597456441,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c0dcf656b738ea18c004de674b5a8b87e111e3ca41dfbf9f50faab45fa31e3e3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runner-result.json",
+      "versions": [
+        {
+          "sha256": "4cfd6538a960536f48d898f4b96c6f28e5e334bfae4a6fc7ec71b111ac39210c",
+          "bytes": 315,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/4c/4cfd6538a960536f48d898f4b96c6f28e5e334bfae4a6fc7ec71b111ac39210c.txt",
+            "gitBlob": "eb3663cc93e979beaa67a872659d967d356e1ffd",
+            "sha256": "4cfd6538a960536f48d898f4b96c6f28e5e334bfae4a6fc7ec71b111ac39210c",
+            "bytes": 315
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.616960+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444597597975,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4cfd6538a960536f48d898f4b96c6f28e5e334bfae4a6fc7ec71b111ac39210c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runtime-source-after.json.gz",
+      "versions": [
+        {
+          "sha256": "b00df1e98c524221653cea9e7ec9bda760a0ba444782af0d39b5778cf010f14b",
+          "bytes": 76130,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b0/b00df1e98c524221653cea9e7ec9bda760a0ba444782af0d39b5778cf010f14b.bin",
+            "gitBlob": "36c5642ef8fed966e915bb028a672f00afe57a14",
+            "sha256": "b00df1e98c524221653cea9e7ec9bda760a0ba444782af0d39b5778cf010f14b",
+            "bytes": 76130
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.621392+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444607682431,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b00df1e98c524221653cea9e7ec9bda760a0ba444782af0d39b5778cf010f14b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runtime-source-before.json.gz",
+      "versions": [
+        {
+          "sha256": "27ae2007358161f8d7a726bed32f783de7fe7c8f219859e274e4d6c3f4cd9671",
+          "bytes": 68477,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/27/27ae2007358161f8d7a726bed32f783de7fe7c8f219859e274e4d6c3f4cd9671.bin",
+            "gitBlob": "ed21674f70117534a1d18f3eb4053687030b43fb",
+            "sha256": "27ae2007358161f8d7a726bed32f783de7fe7c8f219859e274e4d6c3f4cd9671",
+            "bytes": 68477
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.625805+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444615598394,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "27ae2007358161f8d7a726bed32f783de7fe7c8f219859e274e4d6c3f4cd9671",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runtime-source-copy.json.gz",
+      "versions": [
+        {
+          "sha256": "b00df1e98c524221653cea9e7ec9bda760a0ba444782af0d39b5778cf010f14b",
+          "bytes": 76130,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b0/b00df1e98c524221653cea9e7ec9bda760a0ba444782af0d39b5778cf010f14b.bin",
+            "gitBlob": "36c5642ef8fed966e915bb028a672f00afe57a14",
+            "sha256": "b00df1e98c524221653cea9e7ec9bda760a0ba444782af0d39b5778cf010f14b",
+            "bytes": 76130
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.626084+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444626081530,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b00df1e98c524221653cea9e7ec9bda760a0ba444782af0d39b5778cf010f14b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/auth-cleanup.json",
+      "versions": [
+        {
+          "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+          "bytes": 96,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/auth-cleanup.json",
+            "gitBlob": "eb02ef1ff4aacc7620ed29deb10bb665f2973a3f",
+            "sha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+            "bytes": 96
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.626198+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444628342776,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "77099b1e8fd45c1f60214bf29f520184c580bcf829b203ca33f91975fcb0afd0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-browser-errors.json",
+      "versions": [
+        {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "bytes": 2,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/authenticated-browser-errors.json",
+            "gitBlob": "0637a088a01e8ddab3bf3fa98dbe804cbde1a0dc",
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "bytes": 2
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.626286+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444628630472,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-cancel-no-write-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873",
+          "bytes": 36914,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3a/3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873.bin",
+            "gitBlob": "2970dbde49178998b9ddd254f84fc5aa46e3c54c",
+            "sha256": "3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873",
+            "bytes": 36914
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.626440+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444628879339,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-cancel-no-write.aria.txt",
+      "versions": [
+        {
+          "sha256": "c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668",
+          "bytes": 4261,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c2/c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668.txt",
+            "gitBlob": "6eee1fec696755512987415866a47c4b9ea0e85e",
+            "sha256": "c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668",
+            "bytes": 4261
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.626616+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444629196630,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-cancel-no-write.png",
+      "versions": [
+        {
+          "sha256": "eaad71ea3ab0803ab87037a7f334bf5b53f67321647295a4e2ef34336ddc9a3f",
+          "bytes": 205911,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ea/eaad71ea3ab0803ab87037a7f334bf5b53f67321647295a4e2ef34336ddc9a3f.bin",
+            "gitBlob": "40682b3ec71c20aef385c44c057acf79884cac3f",
+            "sha256": "eaad71ea3ab0803ab87037a7f334bf5b53f67321647295a4e2ef34336ddc9a3f",
+            "bytes": 205911
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.626988+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444629411594,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "eaad71ea3ab0803ab87037a7f334bf5b53f67321647295a4e2ef34336ddc9a3f",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-core.aria.txt",
+      "versions": [
+        {
+          "sha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+          "bytes": 2538,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/15/15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c.txt",
+            "gitBlob": "e6e4289a3d4c58e83d0416c79aa4aa29aa23a3a3",
+            "sha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+            "bytes": 2538
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.627126+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444629876239,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-core.png",
+      "versions": [
+        {
+          "sha256": "c1f696c9c1500ba3e6fa31305bb9fc77a0effb850a9d2ebcae0ec465956355c1",
+          "bytes": 209874,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c1/c1f696c9c1500ba3e6fa31305bb9fc77a0effb850a9d2ebcae0ec465956355c1.bin",
+            "gitBlob": "dae57291a087fceda6e923816102e8f4372ce98d",
+            "sha256": "c1f696c9c1500ba3e6fa31305bb9fc77a0effb850a9d2ebcae0ec465956355c1",
+            "bytes": 209874
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.627512+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444630180326,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c1f696c9c1500ba3e6fa31305bb9fc77a0effb850a9d2ebcae0ec465956355c1",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-empty-profile-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873",
+          "bytes": 36914,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3a/3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873.bin",
+            "gitBlob": "2970dbde49178998b9ddd254f84fc5aa46e3c54c",
+            "sha256": "3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873",
+            "bytes": 36914
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.627713+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444630690513,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3aefe5f5742ac41ec93b354b740bb32398565ed46723e81d1200fb2c61f94873",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-empty-profile.aria.txt",
+      "versions": [
+        {
+          "sha256": "c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668",
+          "bytes": 4261,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c2/c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668.txt",
+            "gitBlob": "6eee1fec696755512987415866a47c4b9ea0e85e",
+            "sha256": "c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668",
+            "bytes": 4261
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.627902+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444631076503,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c2fc7df535b9b80559453f0e70a8d89745b4bca978e2989341b634a65e9a6668",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-empty-profile.png",
+      "versions": [
+        {
+          "sha256": "00a0f2d1ea3925207fbb7543b80cdee9ee77bcafb53078b69d249e658df4d15e",
+          "bytes": 205911,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/00/00a0f2d1ea3925207fbb7543b80cdee9ee77bcafb53078b69d249e658df4d15e.bin",
+            "gitBlob": "450538855e2027ff4a47af8b94f1d0ae037437a4",
+            "sha256": "00a0f2d1ea3925207fbb7543b80cdee9ee77bcafb53078b69d249e658df4d15e",
+            "bytes": 205911
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.628290+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444631268290,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "00a0f2d1ea3925207fbb7543b80cdee9ee77bcafb53078b69d249e658df4d15e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-expired-promotion-saved-reloaded-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+          "bytes": 37846,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e1/e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2.bin",
+            "gitBlob": "76b89a13dfbcadadbe51deec0b686c24a198120c",
+            "sha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+            "bytes": 37846
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.628472+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444631713994,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-expired-promotion-saved-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "52b401296573e6c89da7529f02a0c207c54572c1944c604bf2f99786dc09022c",
+          "bytes": 4426,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/52/52b401296573e6c89da7529f02a0c207c54572c1944c604bf2f99786dc09022c.txt",
+            "gitBlob": "47c42ad78cff75b538fe8f432f6db9fc208684d8",
+            "sha256": "52b401296573e6c89da7529f02a0c207c54572c1944c604bf2f99786dc09022c",
+            "bytes": 4426
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.628649+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444631939611,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "52b401296573e6c89da7529f02a0c207c54572c1944c604bf2f99786dc09022c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-expired-promotion-saved-reloaded.png",
+      "versions": [
+        {
+          "sha256": "66a9c55c75f65e191594c3aeb9c97878de5afec2181259e5b81cb5dd7c578fde",
+          "bytes": 218984,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/66/66a9c55c75f65e191594c3aeb9c97878de5afec2181259e5b81cb5dd7c578fde.bin",
+            "gitBlob": "b37ae42693118f356ef124ec6cb3ede98d1b34af",
+            "sha256": "66a9c55c75f65e191594c3aeb9c97878de5afec2181259e5b81cb5dd7c578fde",
+            "bytes": 218984
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.629035+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444632272182,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "66a9c55c75f65e191594c3aeb9c97878de5afec2181259e5b81cb5dd7c578fde",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-edit-invalidated-pronunciation-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "9d1dddd29ac4adca07a7affc4f5ce976c3ca17cc40c3f137d65bae3bae043d02",
+          "bytes": 38014,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9d/9d1dddd29ac4adca07a7affc4f5ce976c3ca17cc40c3f137d65bae3bae043d02.bin",
+            "gitBlob": "09b6f5f70fa4623c536307a71bba0b3b95fb1da3",
+            "sha256": "9d1dddd29ac4adca07a7affc4f5ce976c3ca17cc40c3f137d65bae3bae043d02",
+            "bytes": 38014
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.629173+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444632859543,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9d1dddd29ac4adca07a7affc4f5ce976c3ca17cc40c3f137d65bae3bae043d02",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-edit-invalidated-pronunciation.aria.txt",
+      "versions": [
+        {
+          "sha256": "bdad020eef4ec1518f337920dafad5d7f90bb0f34fb73c20811e01533198b884",
+          "bytes": 4261,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/bd/bdad020eef4ec1518f337920dafad5d7f90bb0f34fb73c20811e01533198b884.txt",
+            "gitBlob": "fdeec4abb2d810c2090ec3b8df4443a344d8d82c",
+            "sha256": "bdad020eef4ec1518f337920dafad5d7f90bb0f34fb73c20811e01533198b884",
+            "bytes": 4261
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.629335+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444633105408,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "bdad020eef4ec1518f337920dafad5d7f90bb0f34fb73c20811e01533198b884",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-edit-invalidated-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "3a042bb561b87f0a1b03ab26214a30c18c4868c0e6045ad0437111d22a185188",
+          "bytes": 207043,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3a/3a042bb561b87f0a1b03ab26214a30c18c4868c0e6045ad0437111d22a185188.bin",
+            "gitBlob": "03f0f76a96bcc117d984ff6ed3e5760962334c2d",
+            "sha256": "3a042bb561b87f0a1b03ab26214a30c18c4868c0e6045ad0437111d22a185188",
+            "bytes": 207043
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.629706+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444633309904,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3a042bb561b87f0a1b03ab26214a30c18c4868c0e6045ad0437111d22a185188",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+          "bytes": 37846,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e1/e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2.bin",
+            "gitBlob": "76b89a13dfbcadadbe51deec0b686c24a198120c",
+            "sha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+            "bytes": 37846
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.629882+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444633825285,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed.aria.txt",
+      "versions": [
+        {
+          "sha256": "40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0",
+          "bytes": 4257,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/40/40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0.txt",
+            "gitBlob": "d0816fdb384c0932a1ee9a28fb4a033150098e57",
+            "sha256": "40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0",
+            "bytes": 4257
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.630056+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444634124394,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed.png",
+      "versions": [
+        {
+          "sha256": "b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d",
+          "bytes": 206898,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b7/b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d.bin",
+            "gitBlob": "e84f0d648584c364ec3a822cbe11d8ec422152aa",
+            "sha256": "b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d",
+            "bytes": 206898
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.630437+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444634340840,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-network.json",
+      "versions": [
+        {
+          "sha256": "a8f50dba83577b6e5208ecb3fd981c045ec2d79f87d0d68218cdbbade754927d",
+          "bytes": 13002,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a8/a8f50dba83577b6e5208ecb3fd981c045ec2d79f87d0d68218cdbbade754927d.txt",
+            "gitBlob": "f9ac4ead4e4ec81e84dcdcab0db999b8e31cff96",
+            "sha256": "a8f50dba83577b6e5208ecb3fd981c045ec2d79f87d0d68218cdbbade754927d",
+            "bytes": 13002
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.630746+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444634853464,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a8f50dba83577b6e5208ecb3fd981c045ec2d79f87d0d68218cdbbade754927d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-persisted-read.json",
+      "versions": [
+        {
+          "sha256": "6741b52a8052c0ca02ae2f8ad40b113de6051fdf325a170e149ffdd92d5dcf84",
+          "bytes": 1770,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/67/6741b52a8052c0ca02ae2f8ad40b113de6051fdf325a170e149ffdd92d5dcf84.txt",
+            "gitBlob": "84edd7952394e10553a1a1564fdb42939ff0cda5",
+            "sha256": "6741b52a8052c0ca02ae2f8ad40b113de6051fdf325a170e149ffdd92d5dcf84",
+            "bytes": 1770
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.630867+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444635067184,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6741b52a8052c0ca02ae2f8ad40b113de6051fdf325a170e149ffdd92d5dcf84",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-primary-workspace-restored.aria.txt",
+      "versions": [
+        {
+          "sha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+          "bytes": 2538,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/15/15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c.txt",
+            "gitBlob": "e6e4289a3d4c58e83d0416c79aa4aa29aa23a3a3",
+            "sha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+            "bytes": 2538
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.631009+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444635257449,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "15cebb32cacdfc3c1c272f522d0cd2054a5feb7ab34cc01a0476126e76393a6c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-primary-workspace-restored.png",
+      "versions": [
+        {
+          "sha256": "f102bc83c7d67a081201cd4f0573d5407e8fe1425a31457c00119346573ce474",
+          "bytes": 207566,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f1/f102bc83c7d67a081201cd4f0573d5407e8fe1425a31457c00119346573ce474.bin",
+            "gitBlob": "b9e18ae0df0aff7771e7d8779ad035fc706bf3e2",
+            "sha256": "f102bc83c7d67a081201cd4f0573d5407e8fe1425a31457c00119346573ce474",
+            "bytes": 207566
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.631361+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444635463499,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f102bc83c7d67a081201cd4f0573d5407e8fe1425a31457c00119346573ce474",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-profile-saved-reloaded-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "4e8d98842af4b5d230681429bcf0d1fe46395671b423395375e95d275c37d2d6",
+          "bytes": 38298,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/4e/4e8d98842af4b5d230681429bcf0d1fe46395671b423395375e95d275c37d2d6.bin",
+            "gitBlob": "5d12b253eeca45aa585fce4f3c13d1744b500e8a",
+            "sha256": "4e8d98842af4b5d230681429bcf0d1fe46395671b423395375e95d275c37d2d6",
+            "bytes": 38298
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.631497+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444636082572,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4e8d98842af4b5d230681429bcf0d1fe46395671b423395375e95d275c37d2d6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-profile-saved-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "d259eb8f412f52296310e1da8e92e53f135600fbe3ab21ef08957fa681de05d6",
+          "bytes": 4275,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d2/d259eb8f412f52296310e1da8e92e53f135600fbe3ab21ef08957fa681de05d6.txt",
+            "gitBlob": "16c5a7bdb923718587b284918b95131bf4a75778",
+            "sha256": "d259eb8f412f52296310e1da8e92e53f135600fbe3ab21ef08957fa681de05d6",
+            "bytes": 4275
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.631661+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444636428397,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d259eb8f412f52296310e1da8e92e53f135600fbe3ab21ef08957fa681de05d6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-profile-saved-reloaded.png",
+      "versions": [
+        {
+          "sha256": "603d2393c8b32e5834871b1acfb9a763451fdf2f4c4773909a09abedae1cdb21",
+          "bytes": 207310,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/60/603d2393c8b32e5834871b1acfb9a763451fdf2f4c4773909a09abedae1cdb21.bin",
+            "gitBlob": "2e570e43fce625dc8b410085e6a1b2fedadd3137",
+            "sha256": "603d2393c8b32e5834871b1acfb9a763451fdf2f4c4773909a09abedae1cdb21",
+            "bytes": 207310
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.632086+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444636665562,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "603d2393c8b32e5834871b1acfb9a763451fdf2f4c4773909a09abedae1cdb21",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-promotion-cleared-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+          "bytes": 37880,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/57/570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af.bin",
+            "gitBlob": "3eae5095421dd8c39bb3a5b5fae059821693daab",
+            "sha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+            "bytes": 37880
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.632260+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444637284338,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-promotion-cleared.aria.txt",
+      "versions": [
+        {
+          "sha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+          "bytes": 4317,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/23/232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4.txt",
+            "gitBlob": "94bf9c8989932a84ae63812ef36e3f759cf16541",
+            "sha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+            "bytes": 4317
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.632435+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444637578265,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-promotion-cleared.png",
+      "versions": [
+        {
+          "sha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+          "bytes": 207984,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/76/768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de.bin",
+            "gitBlob": "7c9763b77fc1f600445b8b7e239ce4d2db57d92b",
+            "sha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+            "bytes": 207984
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.632790+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444637821477,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-confirmed-reloaded-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "6f9081f5df278a82d056b6042cf2276428daaa04c6d7f6be79f98b3b1ba758dd",
+          "bytes": 42231,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6f/6f9081f5df278a82d056b6042cf2276428daaa04c6d7f6be79f98b3b1ba758dd.bin",
+            "gitBlob": "bb74e64fe59f8a3fc5f26f4b0a49c499afc9c9a2",
+            "sha256": "6f9081f5df278a82d056b6042cf2276428daaa04c6d7f6be79f98b3b1ba758dd",
+            "bytes": 42231
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.632931+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444638313093,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6f9081f5df278a82d056b6042cf2276428daaa04c6d7f6be79f98b3b1ba758dd",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-confirmed-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "aa0fc1ceb36ebb2e09cf2573891061c9ce0e1095631dbfed30e9292120ff5a7f",
+          "bytes": 4321,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/aa/aa0fc1ceb36ebb2e09cf2573891061c9ce0e1095631dbfed30e9292120ff5a7f.txt",
+            "gitBlob": "3902e73292cb506879c96868a6140686f5c4a000",
+            "sha256": "aa0fc1ceb36ebb2e09cf2573891061c9ce0e1095631dbfed30e9292120ff5a7f",
+            "bytes": 4321
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.633096+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444638527369,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "aa0fc1ceb36ebb2e09cf2573891061c9ce0e1095631dbfed30e9292120ff5a7f",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-confirmed-reloaded.png",
+      "versions": [
+        {
+          "sha256": "74f76fa7965607c1e64b9976a9a56cb31cf144c75433cc4c6c6b94d732c830e0",
+          "bytes": 211306,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/74/74f76fa7965607c1e64b9976a9a56cb31cf144c75433cc4c6c6b94d732c830e0.bin",
+            "gitBlob": "8f00c17c2bca5a715a3a2fde00bd1489d13410ed",
+            "sha256": "74f76fa7965607c1e64b9976a9a56cb31cf144c75433cc4c6c6b94d732c830e0",
+            "bytes": 211306
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.633452+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444638688636,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "74f76fa7965607c1e64b9976a9a56cb31cf144c75433cc4c6c6b94d732c830e0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-edit-invalidated-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+          "bytes": 37846,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e1/e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2.bin",
+            "gitBlob": "76b89a13dfbcadadbe51deec0b686c24a198120c",
+            "sha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+            "bytes": 37846
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.633586+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444639332249,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e12c5b4eb4685aa9f359821f406288a4acb6291cf1f978b7e79f8a20a91b46a2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-edit-invalidated.aria.txt",
+      "versions": [
+        {
+          "sha256": "40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0",
+          "bytes": 4257,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/40/40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0.txt",
+            "gitBlob": "d0816fdb384c0932a1ee9a28fb4a033150098e57",
+            "sha256": "40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0",
+            "bytes": 4257
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.633744+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444639655699,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "40e54a4fc41f5eb71a15a804b02185f70c42ae5634f686f7f00d989cced0a8e0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-edit-invalidated.png",
+      "versions": [
+        {
+          "sha256": "b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d",
+          "bytes": 206898,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b7/b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d.bin",
+            "gitBlob": "e84f0d648584c364ec3a822cbe11d8ec422152aa",
+            "sha256": "b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d",
+            "bytes": 206898
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.634143+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444639965309,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b7422e6b25e02648814e0e19e22bba828931188547ae88b7cf3525a5d6c25c3d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-text-saved-reloaded-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "9b7f97ec8d5fd982f0dd854ecfd7859510056d4ff2fb735d13c909dd38f29021",
+          "bytes": 37672,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9b/9b7f97ec8d5fd982f0dd854ecfd7859510056d4ff2fb735d13c909dd38f29021.bin",
+            "gitBlob": "1c3e92ee0a5061efaf6bfcd155f3fdda810b1894",
+            "sha256": "9b7f97ec8d5fd982f0dd854ecfd7859510056d4ff2fb735d13c909dd38f29021",
+            "bytes": 37672
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.634358+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444640557667,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9b7f97ec8d5fd982f0dd854ecfd7859510056d4ff2fb735d13c909dd38f29021",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-text-saved-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "e54ba89e178cad5256e0986e803e8e3c3c16676dd1911fc8cf91c36854098109",
+          "bytes": 4256,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e5/e54ba89e178cad5256e0986e803e8e3c3c16676dd1911fc8cf91c36854098109.txt",
+            "gitBlob": "976e94413a8ac86cf368c9608fa5f3350e9614ea",
+            "sha256": "e54ba89e178cad5256e0986e803e8e3c3c16676dd1911fc8cf91c36854098109",
+            "bytes": 4256
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.634561+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444640885065,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e54ba89e178cad5256e0986e803e8e3c3c16676dd1911fc8cf91c36854098109",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-text-saved-reloaded.png",
+      "versions": [
+        {
+          "sha256": "3cfd2e2b7ba562c93c7eb8f206858c00a1ad2ee303e91f03367e8d6d39c8370a",
+          "bytes": 206731,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3c/3cfd2e2b7ba562c93c7eb8f206858c00a1ad2ee303e91f03367e8d6d39c8370a.bin",
+            "gitBlob": "acddb4961df8794e49442ea4c910925bb935c8f6",
+            "sha256": "3cfd2e2b7ba562c93c7eb8f206858c00a1ad2ee303e91f03367e8d6d39c8370a",
+            "bytes": 206731
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.634925+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444641183250,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3cfd2e2b7ba562c93c7eb8f206858c00a1ad2ee303e91f03367e8d6d39c8370a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-result.json",
+      "versions": [
+        {
+          "sha256": "c19460b9b8111e0b6240488f0a04eeca5795edff65dcf10bd7d5dd3d87a01a67",
+          "bytes": 4996,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c1/c19460b9b8111e0b6240488f0a04eeca5795edff65dcf10bd7d5dd3d87a01a67.txt",
+            "gitBlob": "12b8010ce39a9e5a913372be154cc2107c673bda",
+            "sha256": "c19460b9b8111e0b6240488f0a04eeca5795edff65dcf10bd7d5dd3d87a01a67",
+            "bytes": 4996
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.635093+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444641650969,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c19460b9b8111e0b6240488f0a04eeca5795edff65dcf10bd7d5dd3d87a01a67",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-rules-saved-reordered-and-removed-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+          "bytes": 37880,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/57/570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af.bin",
+            "gitBlob": "3eae5095421dd8c39bb3a5b5fae059821693daab",
+            "sha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+            "bytes": 37880
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.635235+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444641880437,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-rules-saved-reordered-and-removed.aria.txt",
+      "versions": [
+        {
+          "sha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+          "bytes": 4317,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/23/232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4.txt",
+            "gitBlob": "94bf9c8989932a84ae63812ef36e3f759cf16541",
+            "sha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+            "bytes": 4317
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.635398+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444642200174,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-rules-saved-reordered-and-removed.png",
+      "versions": [
+        {
+          "sha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+          "bytes": 207984,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/76/768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de.bin",
+            "gitBlob": "7c9763b77fc1f600445b8b7e239ce4d2db57d92b",
+            "sha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+            "bytes": 207984
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.635754+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444642463551,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed-pronunciation.png",
+      "versions": [
+        {
+          "sha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+          "bytes": 37880,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/57/570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af.bin",
+            "gitBlob": "3eae5095421dd8c39bb3a5b5fae059821693daab",
+            "sha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+            "bytes": 37880
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.635901+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444643063687,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "570bcc651623cdc1da88f84c0a06a678009d27f4217b81d23c6abdb013f162af",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.aria.txt",
+      "versions": [
+        {
+          "sha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+          "bytes": 4317,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/23/232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4.txt",
+            "gitBlob": "94bf9c8989932a84ae63812ef36e3f759cf16541",
+            "sha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+            "bytes": 4317
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.636137+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444643417872,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "232d2678d671f69d4a2849cad0691c48684b8c66437a572ad1438b85f9b8d8c4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.png",
+      "versions": [
+        {
+          "sha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+          "bytes": 207984,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/76/768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de.bin",
+            "gitBlob": "7c9763b77fc1f600445b8b7e239ce4d2db57d92b",
+            "sha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+            "bytes": 207984
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.636554+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444643702555,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "768d682440dd01c2001bb8eff52997b75f5ee4cf21f6d523999b254b0861f9de",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-read.json",
+      "versions": [
+        {
+          "sha256": "77e1522aae65a5b354837508c2aa9eb588258f4c20af26ddf45f1ff4987c301c",
+          "bytes": 1319,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/77/77e1522aae65a5b354837508c2aa9eb588258f4c20af26ddf45f1ff4987c301c.txt",
+            "gitBlob": "fd3b55e6b9b3974c35903010f2e7f8c36ebba71b",
+            "sha256": "77e1522aae65a5b354837508c2aa9eb588258f4c20af26ddf45f1ff4987c301c",
+            "bytes": 1319
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.636694+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444644236537,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "77e1522aae65a5b354837508c2aa9eb588258f4c20af26ddf45f1ff4987c301c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session.aria.txt",
+      "versions": [
+        {
+          "sha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+          "bytes": 2508,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3e/3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a.txt",
+            "gitBlob": "32e9260c47085a02ac406baa77259db64397068c",
+            "sha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+            "bytes": 2508
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.636836+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444644587256,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session.png",
+      "versions": [
+        {
+          "sha256": "134b8c1cf90dc55a6295afbd13a28ac1108d88680f6219abcb56072e61e9cf72",
+          "bytes": 204503,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/13/134b8c1cf90dc55a6295afbd13a28ac1108d88680f6219abcb56072e61e9cf72.bin",
+            "gitBlob": "bf2285c2a655b542ddc1d20281513d599092803c",
+            "sha256": "134b8c1cf90dc55a6295afbd13a28ac1108d88680f6219abcb56072e61e9cf72",
+            "bytes": 204503
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.637186+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444644858788,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "134b8c1cf90dc55a6295afbd13a28ac1108d88680f6219abcb56072e61e9cf72",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-secondary-workspace-empty.aria.txt",
+      "versions": [
+        {
+          "sha256": "a236f658892115226caba68e1e889c1ba1f47d05bdcdf3210731005eb7a62c6c",
+          "bytes": 2315,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a2/a236f658892115226caba68e1e889c1ba1f47d05bdcdf3210731005eb7a62c6c.txt",
+            "gitBlob": "17035d012150d32a0e959b12f739c55715575044",
+            "sha256": "a236f658892115226caba68e1e889c1ba1f47d05bdcdf3210731005eb7a62c6c",
+            "bytes": 2315
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.637317+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444645527714,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a236f658892115226caba68e1e889c1ba1f47d05bdcdf3210731005eb7a62c6c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-secondary-workspace-empty.png",
+      "versions": [
+        {
+          "sha256": "303d2f9ba5ec5d8720a67521b750a038b8ab4c854c0895d4914d349c6e743628",
+          "bytes": 189903,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/30/303d2f9ba5ec5d8720a67521b750a038b8ab4c854c0895d4914d349c6e743628.bin",
+            "gitBlob": "ee3572bf98a54e2e5b3725fd6f6d8b719a4285c7",
+            "sha256": "303d2f9ba5ec5d8720a67521b750a038b8ab4c854c0895d4914d349c6e743628",
+            "bytes": 189903
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.637642+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444645893631,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "303d2f9ba5ec5d8720a67521b750a038b8ab4c854c0895d4914d349c6e743628",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-service-saved-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+          "bytes": 2508,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3e/3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a.txt",
+            "gitBlob": "32e9260c47085a02ac406baa77259db64397068c",
+            "sha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+            "bytes": 2508
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.637797+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444646353494,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3e855c527258cf82507e213c74b67ba5b251e65673c95a0e164d38b68828f44a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-service-saved-reloaded.png",
+      "versions": [
+        {
+          "sha256": "f58c90cd6677eca9b8bb0299066b026142597d5e7d219cbfdf3665b43725942b",
+          "bytes": 204342,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f5/f58c90cd6677eca9b8bb0299066b026142597d5e7d219cbfdf3665b43725942b.bin",
+            "gitBlob": "20d9ffcdd5a289beae34b140b840ddb041d1488f",
+            "sha256": "f58c90cd6677eca9b8bb0299066b026142597d5e7d219cbfdf3665b43725942b",
+            "bytes": 204342
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.638162+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444646522206,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f58c90cd6677eca9b8bb0299066b026142597d5e7d219cbfdf3665b43725942b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-archived.aria.txt",
+      "versions": [
+        {
+          "sha256": "33efbeeb21c376b5a514bf88448a175c2b9fe2c07c188484287c97ca8c160acf",
+          "bytes": 2321,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/33/33efbeeb21c376b5a514bf88448a175c2b9fe2c07c188484287c97ca8c160acf.txt",
+            "gitBlob": "c1f77579700c32a4ae37c4feb8d0bf106424b111",
+            "sha256": "33efbeeb21c376b5a514bf88448a175c2b9fe2c07c188484287c97ca8c160acf",
+            "bytes": 2321
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.638322+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444646969791,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "33efbeeb21c376b5a514bf88448a175c2b9fe2c07c188484287c97ca8c160acf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-archived.png",
+      "versions": [
+        {
+          "sha256": "a0c4737ce0a1082b97d70cb1d3a182ef67b4f592498ae0b3681883e8c73084a2",
+          "bytes": 190146,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a0/a0c4737ce0a1082b97d70cb1d3a182ef67b4f592498ae0b3681883e8c73084a2.bin",
+            "gitBlob": "87a71b23602e716b24a278d9555df7c945abcfe9",
+            "sha256": "a0c4737ce0a1082b97d70cb1d3a182ef67b4f592498ae0b3681883e8c73084a2",
+            "bytes": 190146
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.638663+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444647215878,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a0c4737ce0a1082b97d70cb1d3a182ef67b4f592498ae0b3681883e8c73084a2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-saved-reloaded.aria.txt",
+      "versions": [
+        {
+          "sha256": "bf68d22610bd29871c9972b7a560eb62a079afa23d3b68c22dc3df3efbf47e1d",
+          "bytes": 2499,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/bf/bf68d22610bd29871c9972b7a560eb62a079afa23d3b68c22dc3df3efbf47e1d.txt",
+            "gitBlob": "0b550955fd76f7250fe999fb81507bda76de58ea",
+            "sha256": "bf68d22610bd29871c9972b7a560eb62a079afa23d3b68c22dc3df3efbf47e1d",
+            "bytes": 2499
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.638825+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444647724708,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "bf68d22610bd29871c9972b7a560eb62a079afa23d3b68c22dc3df3efbf47e1d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-saved-reloaded.png",
+      "versions": [
+        {
+          "sha256": "f3185d7ed956767e67f8c7d5b0d286cb0aafbcf640cdae648becc85ca6405dea",
+          "bytes": 208458,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f3/f3185d7ed956767e67f8c7d5b0d286cb0aafbcf640cdae648becc85ca6405dea.bin",
+            "gitBlob": "b0c04aae438b7e46781713d50ef2a94210579c4e",
+            "sha256": "f3185d7ed956767e67f8c7d5b0d286cb0aafbcf640cdae648becc85ca6405dea",
+            "bytes": 208458
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.639209+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444647944187,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f3185d7ed956767e67f8c7d5b0d286cb0aafbcf640cdae648becc85ca6405dea",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/cleanup.log",
+      "versions": [
+        {
+          "sha256": "eebcfba829a7f8b0ef8d7588a910ab75ee6d6581ba48c60fe0b5ec226a8a52e4",
+          "bytes": 132,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ee/eebcfba829a7f8b0ef8d7588a910ab75ee6d6581ba48c60fe0b5ec226a8a52e4.txt",
+            "gitBlob": "fc51d5b5e16cdd3d3342d3321baa9d99377cbfa7",
+            "sha256": "eebcfba829a7f8b0ef8d7588a910ab75ee6d6581ba48c60fe0b5ec226a8a52e4",
+            "bytes": 132
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.639329+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444648537461,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "eebcfba829a7f8b0ef8d7588a910ab75ee6d6581ba48c60fe0b5ec226a8a52e4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/database.log",
+      "versions": [
+        {
+          "sha256": "f81ec819d62c833aa2eab409792b7bbb2f4fda4c733a0ad896c704a0d59dde2b",
+          "bytes": 918,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f8/f81ec819d62c833aa2eab409792b7bbb2f4fda4c733a0ad896c704a0d59dde2b.txt",
+            "gitBlob": "6f7e5efc755bce4f78a8a2210d64e9e7d6f43ec5",
+            "sha256": "f81ec819d62c833aa2eab409792b7bbb2f4fda4c733a0ad896c704a0d59dde2b",
+            "bytes": 918
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.639443+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444648713011,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f81ec819d62c833aa2eab409792b7bbb2f4fda4c733a0ad896c704a0d59dde2b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/doctor.json",
+      "versions": [
+        {
+          "sha256": "d3fe40547da7b50d32fb772ba69d795d34b4c14104159a45ea6f14cf7d296a53",
+          "bytes": 307,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d3/d3fe40547da7b50d32fb772ba69d795d34b4c14104159a45ea6f14cf7d296a53.txt",
+            "gitBlob": "fb5faa826c02985722f10b164fd1717410a1d9f1",
+            "sha256": "d3fe40547da7b50d32fb772ba69d795d34b4c14104159a45ea6f14cf7d296a53",
+            "bytes": 307
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.639538+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444648869064,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d3fe40547da7b50d32fb772ba69d795d34b4c14104159a45ea6f14cf7d296a53",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/drive.log",
+      "versions": [
+        {
+          "sha256": "5456b0e750a61dca87191f5ea5e82e92157aa8b3e34863df3a99e875fbaaa56b",
+          "bytes": 178,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/54/5456b0e750a61dca87191f5ea5e82e92157aa8b3e34863df3a99e875fbaaa56b.txt",
+            "gitBlob": "a256a805ee951ff6c6df5a83d123c5e6bf40cbfa",
+            "sha256": "5456b0e750a61dca87191f5ea5e82e92157aa8b3e34863df3a99e875fbaaa56b",
+            "bytes": 178
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.639630+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444649103258,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5456b0e750a61dca87191f5ea5e82e92157aa8b3e34863df3a99e875fbaaa56b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/launch.log",
+      "versions": [
+        {
+          "sha256": "1a3ff4eba3e0b3faad5ea6a80dfeb2999e63ae03896b7ade0c6bf307ec31dbc7",
+          "bytes": 275,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/1a/1a3ff4eba3e0b3faad5ea6a80dfeb2999e63ae03896b7ade0c6bf307ec31dbc7.txt",
+            "gitBlob": "2667e1e06c8de1bfc2e20e3245585b993a184e3a",
+            "sha256": "1a3ff4eba3e0b3faad5ea6a80dfeb2999e63ae03896b7ade0c6bf307ec31dbc7",
+            "bytes": 275
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.639740+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444649396064,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "1a3ff4eba3e0b3faad5ea6a80dfeb2999e63ae03896b7ade0c6bf307ec31dbc7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/migrate.log",
+      "versions": [
+        {
+          "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+          "bytes": 6113,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/verification/browser-redirect-boundary/failed-browser-redirect/migrate.log",
+            "gitBlob": "d251114b2d0d2640af13d32731416e8ba22517d8",
+            "sha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+            "bytes": 6113
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.639918+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444649656305,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/next.log",
+      "versions": [
+        {
+          "sha256": "ae3023edccb0abb0efbaf5153c6e112a9bcbe3d9d0c48897a88d45319fdd9072",
+          "bytes": 41009,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ae/ae3023edccb0abb0efbaf5153c6e112a9bcbe3d9d0c48897a88d45319fdd9072.txt",
+            "gitBlob": "df8c596415a125c96580f08a3779c509728e9e8a",
+            "sha256": "ae3023edccb0abb0efbaf5153c6e112a9bcbe3d9d0c48897a88d45319fdd9072",
+            "bytes": 41009
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.640765+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444649929923,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ae3023edccb0abb0efbaf5153c6e112a9bcbe3d9d0c48897a88d45319fdd9072",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/postgres.log",
+      "versions": [
+        {
+          "sha256": "5e7dc5e70ca572e20857ae613646d4418d48c2a3a78c91b76a7533fee00aa3b5",
+          "bytes": 1391,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5e/5e7dc5e70ca572e20857ae613646d4418d48c2a3a78c91b76a7533fee00aa3b5.txt",
+            "gitBlob": "375df4ca973d21004e538a12972e1a1bdfcf13d9",
+            "sha256": "5e7dc5e70ca572e20857ae613646d4418d48c2a3a78c91b76a7533fee00aa3b5",
+            "bytes": 1391
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.640935+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444650166173,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5e7dc5e70ca572e20857ae613646d4418d48c2a3a78c91b76a7533fee00aa3b5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/run.json",
+      "versions": [
+        {
+          "sha256": "4adfc0003e96632971d91ac496e202d5afab2efb55dee83bb8f115b391f0b86e",
+          "bytes": 922,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/4a/4adfc0003e96632971d91ac496e202d5afab2efb55dee83bb8f115b391f0b86e.txt",
+            "gitBlob": "3554842ad72d9821bdc72cabb45ebbe759afd24a",
+            "sha256": "4adfc0003e96632971d91ac496e202d5afab2efb55dee83bb8f115b391f0b86e",
+            "bytes": 922
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.641072+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444650347698,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4adfc0003e96632971d91ac496e202d5afab2efb55dee83bb8f115b391f0b86e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runner-result.json",
+      "versions": [
+        {
+          "sha256": "7884de39471d4f6e51af68433564c55a2daa50525f1c4528aeffd88b448e3e5e",
+          "bytes": 315,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/78/7884de39471d4f6e51af68433564c55a2daa50525f1c4528aeffd88b448e3e5e.txt",
+            "gitBlob": "d2840798630993c971ddfa1a8716361c99fba0fb",
+            "sha256": "7884de39471d4f6e51af68433564c55a2daa50525f1c4528aeffd88b448e3e5e",
+            "bytes": 315
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.641180+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444650522055,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "7884de39471d4f6e51af68433564c55a2daa50525f1c4528aeffd88b448e3e5e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runtime-source-after.json.gz",
+      "versions": [
+        {
+          "sha256": "00b3ff73c4341079bc9acfaf52f948b08beb4b801382cd002e1045c27297ddda",
+          "bytes": 76132,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/00/00b3ff73c4341079bc9acfaf52f948b08beb4b801382cd002e1045c27297ddda.bin",
+            "gitBlob": "de8d08364af7740e1f42f9ab4e5b65ff496edcbe",
+            "sha256": "00b3ff73c4341079bc9acfaf52f948b08beb4b801382cd002e1045c27297ddda",
+            "bytes": 76132
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.646685+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444661357017,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "00b3ff73c4341079bc9acfaf52f948b08beb4b801382cd002e1045c27297ddda",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runtime-source-before.json.gz",
+      "versions": [
+        {
+          "sha256": "7faacb6b8ea074243d1d63f9b47b93652263217d849ade396b32fa47163a0a5a",
+          "bytes": 68481,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/7f/7faacb6b8ea074243d1d63f9b47b93652263217d849ade396b32fa47163a0a5a.bin",
+            "gitBlob": "380f7edb865e47960b6679687cc6e762c5af4772",
+            "sha256": "7faacb6b8ea074243d1d63f9b47b93652263217d849ade396b32fa47163a0a5a",
+            "bytes": 68481
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.651172+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444668681479,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "7faacb6b8ea074243d1d63f9b47b93652263217d849ade396b32fa47163a0a5a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runtime-source-copy.json.gz",
+      "versions": [
+        {
+          "sha256": "00b3ff73c4341079bc9acfaf52f948b08beb4b801382cd002e1045c27297ddda",
+          "bytes": 76132,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/00/00b3ff73c4341079bc9acfaf52f948b08beb4b801382cd002e1045c27297ddda.bin",
+            "gitBlob": "de8d08364af7740e1f42f9ab4e5b65ff496edcbe",
+            "sha256": "00b3ff73c4341079bc9acfaf52f948b08beb4b801382cd002e1045c27297ddda",
+            "bytes": 76132
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.651531+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444680190930,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "00b3ff73c4341079bc9acfaf52f948b08beb4b801382cd002e1045c27297ddda",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/biome.log",
+      "versions": [
+        {
+          "sha256": "0ad41ecb9a7e170edccfd164b4d586b0fc91397412d9ad5511ee036956cba638",
+          "bytes": 1085,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/0a/0ad41ecb9a7e170edccfd164b4d586b0fc91397412d9ad5511ee036956cba638.txt",
+            "gitBlob": "cd605a50da84ae13e1b714a1b13fc9621ab15b40",
+            "sha256": "0ad41ecb9a7e170edccfd164b4d586b0fc91397412d9ad5511ee036956cba638",
+            "bytes": 1085
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.651694+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444681248595,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0ad41ecb9a7e170edccfd164b4d586b0fc91397412d9ad5511ee036956cba638",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/brand-before.mjs.txt",
+      "versions": [
+        {
+          "sha256": "d4d8c1e944e6d353725f2639a0ef1ebe3b3d85dd341d1af5c62fe3a3746a32b2",
+          "bytes": 56698,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": ".cursor/skills/verify-slowlane/scripts/brand.mjs",
+            "gitBlob": "210197fa06501c8cc9e24734b24f1e1023142357",
+            "sha256": "d4d8c1e944e6d353725f2639a0ef1ebe3b3d85dd341d1af5c62fe3a3746a32b2",
+            "bytes": 56698
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.652997+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444681582810,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d4d8c1e944e6d353725f2639a0ef1ebe3b3d85dd341d1af5c62fe3a3746a32b2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/checks.json",
+      "versions": [
+        {
+          "sha256": "6ebb71d5d6ecbfdc192e797971a3ec2cab622c574b97e06dba56babee9e834bd",
+          "bytes": 501,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6e/6ebb71d5d6ecbfdc192e797971a3ec2cab622c574b97e06dba56babee9e834bd.txt",
+            "gitBlob": "f7eec631cf6dd1f035b180d62461b906451c037f",
+            "sha256": "6ebb71d5d6ecbfdc192e797971a3ec2cab622c574b97e06dba56babee9e834bd",
+            "bytes": 501
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.653157+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444681868069,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6ebb71d5d6ecbfdc192e797971a3ec2cab622c574b97e06dba56babee9e834bd",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/repair.json",
+      "versions": [
+        {
+          "sha256": "9e75a84e13f64b69585c69ac21984b6dd34df1bde1e06c5410b31a0bc9ddc043",
+          "bytes": 551,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9e/9e75a84e13f64b69585c69ac21984b6dd34df1bde1e06c5410b31a0bc9ddc043.txt",
+            "gitBlob": "d4042c223433747666bff004acee8d06ac2aabc4",
+            "sha256": "9e75a84e13f64b69585c69ac21984b6dd34df1bde1e06c5410b31a0bc9ddc043",
+            "bytes": 551
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.653265+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444682041110,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9e75a84e13f64b69585c69ac21984b6dd34df1bde1e06c5410b31a0bc9ddc043",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/syntax.log",
+      "versions": [
+        {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261104/evidence/pr79/types.log",
+            "gitBlob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "bytes": 0
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.653353+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444682041110,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/runners/browser-brand-core-workflow.py",
+      "versions": [
+        {
+          "sha256": "c7911aa7dc09b9b7e24ae650908ad05180863c91096a00c78f9af3fb5e6545fb",
+          "bytes": 4191,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c7/c7911aa7dc09b9b7e24ae650908ad05180863c91096a00c78f9af3fb5e6545fb.txt",
+            "gitBlob": "95ce45ce80fb200b7358d68ab5a5566a6fded3e5",
+            "sha256": "c7911aa7dc09b9b7e24ae650908ad05180863c91096a00c78f9af3fb5e6545fb",
+            "bytes": 4191
+          },
+          "capturedAtUtc": "2026-11-17T05:47:46.653523+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894444682929514,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c7911aa7dc09b9b7e24ae650908ad05180863c91096a00c78f9af3fb5e6545fb",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": ".cursor/skills/verify-slowlane/features/brand.md",
+      "versions": [
+        {
+          "sha256": "a333e0aa2c7cd9a05ccb8089ff9f4278917efa0c1d4117d0e132db5d0f7b9395",
+          "bytes": 8269,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a3/a333e0aa2c7cd9a05ccb8089ff9f4278917efa0c1d4117d0e132db5d0f7b9395.txt",
+            "gitBlob": "a203bac8717d078b14cc7f0e0f7ef8b49f4e4a1a",
+            "sha256": "a333e0aa2c7cd9a05ccb8089ff9f4278917efa0c1d4117d0e132db5d0f7b9395",
+            "bytes": 8269
+          },
+          "capturedAtUtc": "2026-11-17T05:48:18.385461+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894486976454152,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a333e0aa2c7cd9a05ccb8089ff9f4278917efa0c1d4117d0e132db5d0f7b9395",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "backend-worktree",
+      "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/README.md",
+      "versions": [
+        {
+          "sha256": "2375f1f3a093089f6ff26f40c8813809cb08362fde9015fe11683968598f06db",
+          "bytes": 2755,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/23/2375f1f3a093089f6ff26f40c8813809cb08362fde9015fe11683968598f06db.txt",
+            "gitBlob": "79d95527076ebd8b8a217d0da1830a9d4fe31580",
+            "sha256": "2375f1f3a093089f6ff26f40c8813809cb08362fde9015fe11683968598f06db",
+            "bytes": 2755
+          },
+          "capturedAtUtc": "2026-11-17T05:48:18.496775+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794894486976454152,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "2375f1f3a093089f6ff26f40c8813809cb08362fde9015fe11683968598f06db",
       "currentMode": 420,
       "presentInLatestCapture": true
     }
@@ -468243,7 +471942,387 @@
       "status": [
         {
           "status": " M",
+          "path": ".cursor/skills/verify-slowlane/features/brand.md"
+        },
+        {
+          "status": " M",
           "path": ".cursor/skills/verify-slowlane/scripts/brand.mjs"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/README.md"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/archive-map.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/auth-cleanup.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/brand-browser-errors.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/brand-network.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/brand-result.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/cleanup.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/database.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/doctor.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/drive.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/launch.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/migrate.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/next.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/postgres.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/run.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runner-result.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runtime-source-after.json.gz"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runtime-source-before.json.gz"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-01/runtime-source-copy.json.gz"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/auth-cleanup.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-browser-errors.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-cancel-no-write-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-cancel-no-write.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-cancel-no-write.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-core.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-core.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-empty-profile-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-empty-profile.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-empty-profile.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-expired-promotion-saved-reloaded-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-expired-promotion-saved-reloaded.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-expired-promotion-saved-reloaded.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-edit-invalidated-pronunciation-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-edit-invalidated-pronunciation.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-edit-invalidated-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-name-restored-pronunciation-unconfirmed.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-network.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-persisted-read.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-primary-workspace-restored.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-primary-workspace-restored.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-profile-saved-reloaded-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-profile-saved-reloaded.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-profile-saved-reloaded.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-promotion-cleared-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-promotion-cleared.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-promotion-cleared.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-confirmed-reloaded-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-confirmed-reloaded.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-confirmed-reloaded.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-edit-invalidated-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-edit-invalidated.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-edit-invalidated.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-text-saved-reloaded-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-text-saved-reloaded.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-pronunciation-text-saved-reloaded.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-result.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-rules-saved-reordered-and-removed-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-rules-saved-reordered-and-removed.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-rules-saved-reordered-and-removed.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed-pronunciation.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-pronunciation-unconfirmed.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session-read.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-second-session.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-secondary-workspace-empty.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-secondary-workspace-empty.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-service-saved-reloaded.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-service-saved-reloaded.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-archived.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-archived.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-saved-reloaded.aria.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/brand-text-product-saved-reloaded.png"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/cleanup.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/database.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/doctor.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/drive.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/launch.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/migrate.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/next.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/postgres.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/run.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runner-result.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runtime-source-after.json.gz"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runtime-source-before.json.gz"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-current26-02/runtime-source-copy.json.gz"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/biome.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/brand-before.mjs.txt"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/checks.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/repair.json"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/brand-core-heading-repair/syntax.log"
+        },
+        {
+          "status": "??",
+          "path": "docs/slowlane/backend-completion-20261115/verification/brand-core-current26/runners/browser-brand-core-workflow.py"
         }
       ],
       "deletedPaths": [],
