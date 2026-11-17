@@ -1,0 +1,87 @@
+{
+  "status": "FINITE_VIDEO_INVARIANT_PASSED_NATIVE_FIXTURE_LOCK_TIMEOUT_BEFORE_EXHAUSTION_OR_REPLAY",
+  "run": {
+    "exit": 1,
+    "loadedAndSQLSourceCount": 128,
+    "changed": [],
+    "scope": "Production-minted Actor via controlled Clerk/nativeDB; actual existing enrollment prerequisites, real configured producer, controlled provider/storage HTTP, explicit candidate SQL in owned namespace only."
+  },
+  "seconds": 32.35,
+  "selected": 1,
+  "failed": 1,
+  "filtered": 1,
+  "businessCallbackSHA": "588d27c585dd92edffb84437c246f234038b456e7f2b334dd2494774804cd352",
+  "actualErrorObserver": [
+    {
+      "errors": [
+        {
+          "name": "Error",
+          "code": null,
+          "message": "driver_query_wrapper"
+        },
+        {
+          "name": "PostgresError",
+          "code": "55P03",
+          "message": "canceling statement due to lock timeout"
+        }
+      ],
+      "physicalNow": 31834.52762,
+      "qualification": "Pass-through actual handler error observer; no authority/outcome substitution or retry."
+    }
+  ],
+  "actualFiniteSnapshot": {
+    "usage": [
+      {
+        "meter": "creative.video",
+        "used": "0",
+        "held": "10"
+      },
+      {
+        "meter": "storage.bytes",
+        "used": "0",
+        "held": "524288000"
+      }
+    ],
+    "counts": {
+      "jobs": 10,
+      "operations": 10,
+      "byte_holds": 10
+    },
+    "httpCalls": 0
+  },
+  "actualTiming": {
+    "commands": 20,
+    "approvals": {
+      "count": 9,
+      "minMs": 2703.976616,
+      "maxMs": 3146.826099,
+      "sumMs": 25957.171467999997,
+      "medianMs": 2843.8930419999997
+    },
+    "quotes": {
+      "count": 11,
+      "minMs": 7.224640000000363,
+      "maxMs": 19.628820000001724,
+      "sumMs": 108.2715270000026
+    },
+    "qualification": "Observed VIDEO actual distinct commands only. Static120s aggregate timeout stage/cost remains uncharacterized; no extrapolated static acceptance or timeout adjustment."
+  },
+  "productionVsFixture": {
+    "sourceProduction": "apps/web/src/lib/db/index.ts35",
+    "production": {
+      "max": 5,
+      "statement_timeout": 10000,
+      "lock_timeout": 5000
+    },
+    "sourceFixture": "pilot-research-protocol.test-fixture.ts105",
+    "fixture": {
+      "max": 5,
+      "statement_timeout": 15000,
+      "lock_timeout": 3000
+    },
+    "correction": "Earlier message incorrectly called this Identity1s lockbound; primary source shows fixture3s. No production-default5s causal conclusion until faithful fixture/native."
+  },
+  "errorMappingQualification": "Actual narrow PilotAccountingError admission_denied translation was present, but this attempt never reached such a thrown error. Observed actual PostgresError55P03 is unrelated and rethrown by design. No500\u2192429 repair claim from this attempt.",
+  "followup": "Root ruling requested on faithful production5s/10s owned AppDb without changing race assertions, or separately explicit409CONFLICT contract. No production55P03 mapper or test assertion changes made. No hidden retry/clockmutation/SQLguard relaxation.",
+  "cleanup": "Namespace65744ef2b162439a84343bed364c33cb absent; fullpubliccatalog/ledger/7field+OID equality and0paidrows passed."
+}

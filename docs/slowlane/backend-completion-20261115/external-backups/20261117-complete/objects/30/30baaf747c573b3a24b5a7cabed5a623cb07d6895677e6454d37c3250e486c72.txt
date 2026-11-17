@@ -1,0 +1,4 @@
+{
+  "qualification": "Post-run reconstruction of exact parenthesization-only predecessor02; verified byte hash against immutable original source-before pins. Other SQL bytes unchanged.",
+  "fileSha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9"
+}

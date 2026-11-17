@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import * as schema from "@/lib/db/schema";
+import type { ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import {
+  assertNativeDatabaseIdentity,
+  nativeAllocationForUrl,
+} from "@/test/native-database-allocation";
+
+/** Test driver only: actual application getDb connection limits, same owned canonical namespace. */
+export async function openOwnedProductionAppDb(
+  h: ResearchFixture,
+  databaseUrl: string,
+) {
+  assert(/^research_foundation_[a-f0-9]{32}$/.test(h.namespace));
+  const allocation = nativeAllocationForUrl(databaseUrl);
+  assert(allocation, "explicit operator allocation required");
+  const client = postgres(databaseUrl, {
+    max: 5,
+    prepare: false,
+    connect_timeout: 10,
+    idle_timeout: 20,
+    connection: {
+      statement_timeout: 10_000,
+      lock_timeout: 5_000,
+      application_name: "owned_creative_production_connection_contract",
+      search_path: `"${h.namespace}",public`,
+    },
+  });
+  try {
+    const [actual] =
+      await client`SELECT current_setting('data_directory') AS directory,
+      current_setting('server_version_num') AS version,current_database() AS database,
+      current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,
+      (SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid`;
+    assertNativeDatabaseIdentity(allocation, actual);
+    const [bound] = await client`SELECT current_schema() AS namespace,
+      current_setting('statement_timeout') AS statement_timeout,
+      current_setting('lock_timeout') AS lock_timeout,
+      to_regnamespace(${h.namespace})::text AS exists`;
+    assert.equal(bound.namespace, h.namespace);
+    assert.equal(bound.exists, h.namespace);
+    assert.equal(bound.statement_timeout, "10s");
+    assert.equal(bound.lock_timeout, "5s");
+    return {
+      database: drizzle(client, { schema }),
+      settings: bound,
+      close: () => client.end({ timeout: 5 }),
+    };
+  } catch (error) {
+    await client.end({ timeout: 5 });
+    throw error;
+  }
+}

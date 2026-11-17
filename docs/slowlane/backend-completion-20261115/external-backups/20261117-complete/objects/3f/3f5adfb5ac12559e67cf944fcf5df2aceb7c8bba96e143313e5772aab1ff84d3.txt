@@ -1,0 +1,7 @@
+{
+  "scope": "Known one-edit inverse reconstruction, not an unrecovered/unknown artifact claim",
+  "bytesSha": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+  "matchesActualFailedNativeBeforeMap": true,
+  "referenceRun": "runs/original-preparation-20261117T052439847913Z",
+  "inverse": "Remove exactly the CASE operand parentheses that corrected PostgreSQL42601 atposition5031; no other SQL bytes changed."
+}

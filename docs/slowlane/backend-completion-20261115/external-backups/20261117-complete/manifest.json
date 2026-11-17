@@ -3,8 +3,8 @@
   "status": "SOURCE_AND_EVIDENCE_BACKUP_NOT_IMPLEMENTATION_ACCEPTANCE",
   "baseCommit": "a7393d6551afea0a81ac4e2d0fc6310c7c865d40",
   "branch": "MichaelF/external-backup-20261117-c395c135",
-  "capturePass": 48,
-  "capturedAtUtc": "2026-11-17T05:27:12.088327+00:00",
+  "capturePass": 49,
+  "capturedAtUtc": "2026-11-17T05:32:15.055981+00:00",
   "sourceRoots": {
     "acceptance-cache": "/home/micha/.cache/slowlane-backend-acceptance-20261116",
     "review-cache": "/home/micha/.cache/slowlane-review-20261116",
@@ -25,14 +25,14 @@
     "harness-worktree": "/home/micha/dev/fastlane-verify-harness-20261115"
   },
   "summary": {
-    "currentFiles": 15694,
-    "sourceBytes": 954476751,
-    "snapshot-blob": 6011,
-    "existing-tracked-blob": 9683,
+    "currentFiles": 15854,
+    "sourceBytes": 999622398,
+    "snapshot-blob": 6169,
+    "existing-tracked-blob": 9685,
     "sanitizedFiles": 4
   },
-  "newUniqueBlobs": 3914,
-  "newUniqueBlobBytes": 538134489,
+  "newUniqueBlobs": 3948,
+  "newUniqueBlobBytes": 543684650,
   "records": [
     {
       "sourceRoot": "acceptance-cache",
@@ -1130,9 +1130,26 @@
           "kind": "file",
           "mtimeNs": 1794893138858595778,
           "stableRead": true
+        },
+        {
+          "sha256": "831d1b6e65dd990f7c2d9ade3faee39758d43ee56bd0805ff7a6bc6ca05837fc",
+          "bytes": 136827,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/83/831d1b6e65dd990f7c2d9ade3faee39758d43ee56bd0805ff7a6bc6ca05837fc.txt",
+            "gitBlob": "77ffc053662bad08cf05c52321410095a92cf72b",
+            "sha256": "831d1b6e65dd990f7c2d9ade3faee39758d43ee56bd0805ff7a6bc6ca05837fc",
+            "bytes": 136827
+          },
+          "capturedAtUtc": "2026-11-17T05:31:58.737170+00:00",
+          "redactions": [],
+          "mode": 384,
+          "kind": "file",
+          "mtimeNs": 1794893470745118909,
+          "stableRead": true
         }
       ],
-      "currentSha256": "95208138b3789f442000ea6ec8abec67937a9996a006576ff1e71a666430b3c9",
+      "currentSha256": "831d1b6e65dd990f7c2d9ade3faee39758d43ee56bd0805ff7a6bc6ca05837fc",
       "currentMode": 384,
       "presentInLatestCapture": true
     },
@@ -258066,9 +258083,26 @@
           "kind": "file",
           "mtimeNs": 1794890347454218654,
           "stableRead": true
+        },
+        {
+          "sha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
+          "bytes": 23513,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a2/a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9.txt",
+            "gitBlob": "19dc304d66130a53dce00380d5c1b6c31e3bb6a9",
+            "sha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
+            "bytes": 23513
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.721982+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893357467299970,
+          "stableRead": true
         }
       ],
-      "currentSha256": "6b25c7584c7d6cbe99fc60ec36c4b15c911598870ed814e8a5dc742718211bc8",
+      "currentSha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -406057,9 +406091,26 @@
           "kind": "file",
           "mtimeNs": 1794892686882993931,
           "stableRead": true
+        },
+        {
+          "sha256": "563a476a5e88aeef8364c62872ea1768900087209839d2561dd5f4b1e9465f98",
+          "bytes": 26104,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/56/563a476a5e88aeef8364c62872ea1768900087209839d2561dd5f4b1e9465f98.txt",
+            "gitBlob": "3bf8d7da9d1cd81bb4566366fcb90e3a0f0625c3",
+            "sha256": "563a476a5e88aeef8364c62872ea1768900087209839d2561dd5f4b1e9465f98",
+            "bytes": 26104
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.536161+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893525006012478,
+          "stableRead": true
         }
       ],
-      "currentSha256": "b091795443376e2ae2dad5b8f7fa933397d17405baaf219865da538e34ee5f46",
+      "currentSha256": "563a476a5e88aeef8364c62872ea1768900087209839d2561dd5f4b1e9465f98",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -411489,9 +411540,26 @@
           "kind": "file",
           "mtimeNs": 1794893164871001813,
           "stableRead": true
+        },
+        {
+          "sha256": "fd8cc67617966a44b30a9eccbe8052a8a85e36ed10ad5bd5283e7901c71c5078",
+          "bytes": 13780,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fd/fd8cc67617966a44b30a9eccbe8052a8a85e36ed10ad5bd5283e7901c71c5078.txt",
+            "gitBlob": "b3c1b39e6d5fbffb0accccd321788338911360e4",
+            "sha256": "fd8cc67617966a44b30a9eccbe8052a8a85e36ed10ad5bd5283e7901c71c5078",
+            "bytes": 13780
+          },
+          "capturedAtUtc": "2026-11-17T05:32:08.902362+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893299581703422,
+          "stableRead": true
         }
       ],
-      "currentSha256": "644125ba1bbb36d61d2e98ff224f8cea95fb5d830c9cf12dcfceebc893353628",
+      "currentSha256": "fd8cc67617966a44b30a9eccbe8052a8a85e36ed10ad5bd5283e7901c71c5078",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -413135,9 +413203,26 @@
           "kind": "file",
           "mtimeNs": 1794893066257260057,
           "stableRead": true
+        },
+        {
+          "sha256": "5ecd2c541c9c66c3aed38295017eff6b7acebbc16f9b953698b1eb619606dc75",
+          "bytes": 3601,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5e/5ecd2c541c9c66c3aed38295017eff6b7acebbc16f9b953698b1eb619606dc75.txt",
+            "gitBlob": "f6ad5c9bbfe2af84ff1673a9fc647dc25d9a4d0e",
+            "sha256": "5ecd2c541c9c66c3aed38295017eff6b7acebbc16f9b953698b1eb619606dc75",
+            "bytes": 3601
+          },
+          "capturedAtUtc": "2026-11-17T05:32:08.890150+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394424261487,
+          "stableRead": true
         }
       ],
-      "currentSha256": "147ca94a219a89efaee31f410da9fc67ebd86b8451e553b0eeee5f477b224753",
+      "currentSha256": "5ecd2c541c9c66c3aed38295017eff6b7acebbc16f9b953698b1eb619606dc75",
       "currentMode": 420,
       "presentInLatestCapture": true
     },
@@ -413242,6 +413327,4166 @@
         }
       ],
       "currentSha256": "c3c692cc8b0a709b9202e4290a6d6d22a0a3b6ee1cd52c8f7e399ba7ded7ab3e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/contracts/revisions/sql04-before-parentheses.sql.txt",
+      "versions": [
+        {
+          "sha256": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+          "bytes": 11012,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/78/78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa.txt",
+            "gitBlob": "ac60c5214a6cf5d06dbc4f1c583e2d18cace2972",
+            "sha256": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+            "bytes": 11012
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.362349+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306911260870,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/contracts/revisions/sql04-before-parentheses-origin.json",
+      "versions": [
+        {
+          "sha256": "3f5adfb5ac12559e67cf944fcf5df2aceb7c8bba96e143313e5772aab1ff84d3",
+          "bytes": 431,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3f/3f5adfb5ac12559e67cf944fcf5df2aceb7c8bba96e143313e5772aab1ff84d3.txt",
+            "gitBlob": "72474bc82b84c7544b6a1bffaf30103e588c15b5",
+            "sha256": "3f5adfb5ac12559e67cf944fcf5df2aceb7c8bba96e143313e5772aab1ff84d3",
+            "bytes": 431
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.365276+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306911345046,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3f5adfb5ac12559e67cf944fcf5df2aceb7c8bba96e143313e5772aab1ff84d3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/receipt.json",
+      "versions": [
+        {
+          "sha256": "4980a57f22da358bd1a1e00bf250582857404f905a74f89a2b9052f49c2b3037",
+          "bytes": 2274,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/49/4980a57f22da358bd1a1e00bf250582857404f905a74f89a2b9052f49c2b3037.txt",
+            "gitBlob": "a620248fb5d99694ff660890abc6332e17563611",
+            "sha256": "4980a57f22da358bd1a1e00bf250582857404f905a74f89a2b9052f49c2b3037",
+            "bytes": 2274
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.425327+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306924374106,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4980a57f22da358bd1a1e00bf250582857404f905a74f89a2b9052f49c2b3037",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/manifest.json",
+      "versions": [
+        {
+          "sha256": "a6c9cc70c5c57c862bddf2ac00961225d5e99fcdc0be7f76707b08e58ebde0b0",
+          "bytes": 9128,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a6/a6c9cc70c5c57c862bddf2ac00961225d5e99fcdc0be7f76707b08e58ebde0b0.txt",
+            "gitBlob": "e4c7b294269d912e2383730650ed68d5dd7719a4",
+            "sha256": "a6c9cc70c5c57c862bddf2ac00961225d5e99fcdc0be7f76707b08e58ebde0b0",
+            "bytes": 9128
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.428418+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306929903984,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a6c9cc70c5c57c862bddf2ac00961225d5e99fcdc0be7f76707b08e58ebde0b0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/audit-admission.cjs",
+      "versions": [
+        {
+          "sha256": "c988ccb8728841ad1ab8329ce91ab7adf7a050332659bfc14eec72dd3ebf79b6",
+          "bytes": 3840,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c9/c988ccb8728841ad1ab8329ce91ab7adf7a050332659bfc14eec72dd3ebf79b6.txt",
+            "gitBlob": "3eea3fd45c4185614f88ee507a8fe6fd37728315",
+            "sha256": "c988ccb8728841ad1ab8329ce91ab7adf7a050332659bfc14eec72dd3ebf79b6",
+            "bytes": 3840
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.428846+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306918277248,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c988ccb8728841ad1ab8329ce91ab7adf7a050332659bfc14eec72dd3ebf79b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/preparation.native.test.ts",
+      "versions": [
+        {
+          "sha256": "00b152ccfeb09bfd1ed58c0f9b8a9d8f5e7db897e1a9f201865e879e63e23058",
+          "bytes": 11386,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/00/00b152ccfeb09bfd1ed58c0f9b8a9d8f5e7db897e1a9f201865e879e63e23058.txt",
+            "gitBlob": "7448daa82936f0229583e9f868cf4d181cad3199",
+            "sha256": "00b152ccfeb09bfd1ed58c0f9b8a9d8f5e7db897e1a9f201865e879e63e23058",
+            "bytes": 11386
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.429169+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306918059156,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "00b152ccfeb09bfd1ed58c0f9b8a9d8f5e7db897e1a9f201865e879e63e23058",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/vitest.preparation-native.config.mjs",
+      "versions": [
+        {
+          "sha256": "9bb9af7f35478796487590ac7237521d0a7251de573e42151b23865c8dd03388",
+          "bytes": 1911,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9b/9bb9af7f35478796487590ac7237521d0a7251de573e42151b23865c8dd03388.txt",
+            "gitBlob": "b9a96d3c0c164dc974e504876c26fd7e42cf4977",
+            "sha256": "9bb9af7f35478796487590ac7237521d0a7251de573e42151b23865c8dd03388",
+            "bytes": 1911
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.429293+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306918132302,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9bb9af7f35478796487590ac7237521d0a7251de573e42151b23865c8dd03388",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/run-preparation.py",
+      "versions": [
+        {
+          "sha256": "f6be74d855e4d4b482154a974c19cc89d9969cf5f049b1b9912aeed62e7729a7",
+          "bytes": 3784,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f6/f6be74d855e4d4b482154a974c19cc89d9969cf5f049b1b9912aeed62e7729a7.txt",
+            "gitBlob": "4ff8e6281b869d4bf33f0f27cb3f22567d0d632f",
+            "sha256": "f6be74d855e4d4b482154a974c19cc89d9969cf5f049b1b9912aeed62e7729a7",
+            "bytes": 3784
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.429447+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306918215380,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f6be74d855e4d4b482154a974c19cc89d9969cf5f049b1b9912aeed62e7729a7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/test-support/tokenize-full-prompt.py",
+      "versions": [
+        {
+          "sha256": "5204e9930914be81ae9ad6802a060d82d4be3ae8b9fec66dfc432b9249966bb8",
+          "bytes": 1073,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/52/5204e9930914be81ae9ad6802a060d82d4be3ae8b9fec66dfc432b9249966bb8.txt",
+            "gitBlob": "01d5e0e6a7713bb93942953bac5dbb27b2a86544",
+            "sha256": "5204e9930914be81ae9ad6802a060d82d4be3ae8b9fec66dfc432b9249966bb8",
+            "bytes": 1073
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.429578+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306918724812,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5204e9930914be81ae9ad6802a060d82d4be3ae8b9fec66dfc432b9249966bb8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/test-support/controlled-prepared-gateway.ts",
+      "versions": [
+        {
+          "sha256": "0873f32e3b16a1ce7d2d18ebf84e1cc67fa7c7e2ddf4259acd7cae00de7ca7b6",
+          "bytes": 16550,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/08/0873f32e3b16a1ce7d2d18ebf84e1cc67fa7c7e2ddf4259acd7cae00de7ca7b6.txt",
+            "gitBlob": "4635fd771e74e522e8c48fa5e28a004b669cef2d",
+            "sha256": "0873f32e3b16a1ce7d2d18ebf84e1cc67fa7c7e2ddf4259acd7cae00de7ca7b6",
+            "bytes": 16550
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.429954+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306918604094,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0873f32e3b16a1ce7d2d18ebf84e1cc67fa7c7e2ddf4259acd7cae00de7ca7b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/preparation-native-typecheck-first.log",
+      "versions": [
+        {
+          "sha256": "3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c",
+          "bytes": 86,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3e/3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c.txt",
+            "gitBlob": "1b0f70bfdd4f6d1a96eeb8a4be4ac14bb940c19a",
+            "sha256": "3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c",
+            "bytes": 86
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.430275+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306919047676,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/context-read-v1.md",
+      "versions": [
+        {
+          "sha256": "81f0c74d5135db0b07d965a0e1d9b9c1dcbdfe06b90981b710b19ecbc16e36b4",
+          "bytes": 3626,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/81/81f0c74d5135db0b07d965a0e1d9b9c1dcbdfe06b90981b710b19ecbc16e36b4.txt",
+            "gitBlob": "efa221dbd97a403349cd661d1be94d0c127a59b2",
+            "sha256": "81f0c74d5135db0b07d965a0e1d9b9c1dcbdfe06b90981b710b19ecbc16e36b4",
+            "bytes": 3626
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.430487+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306918857455,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "81f0c74d5135db0b07d965a0e1d9b9c1dcbdfe06b90981b710b19ecbc16e36b4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/gateway-execution-v1.md",
+      "versions": [
+        {
+          "sha256": "5181ca93d4f256b8b29f40dd0adbcf034df7ecab492a0f42418cad67515cff47",
+          "bytes": 7810,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/51/5181ca93d4f256b8b29f40dd0adbcf034df7ecab492a0f42418cad67515cff47.txt",
+            "gitBlob": "ee7ef3f1003d393c61892c209bfb4320ed935056",
+            "sha256": "5181ca93d4f256b8b29f40dd0adbcf034df7ecab492a0f42418cad67515cff47",
+            "bytes": 7810
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.430824+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306918793094,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5181ca93d4f256b8b29f40dd0adbcf034df7ecab492a0f42418cad67515cff47",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/preparation-native-format-first.log",
+      "versions": [
+        {
+          "sha256": "ccfebc79f7598bc69ce8a65c6d04b7de141f387ff15133e465919e3a807d10a4",
+          "bytes": 37,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "docs/slowlane/backend-completion-20261115/proposals/instagram-phase1-history/instagram-phase1-fixed-clock/evidence/format-clock.log",
+            "gitBlob": "4d62e7844980365812e5092a263ca2cb1a416d22",
+            "sha256": "ccfebc79f7598bc69ce8a65c6d04b7de141f387ff15133e465919e3a807d10a4",
+            "bytes": 37
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.430947+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306919253454,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ccfebc79f7598bc69ce8a65c6d04b7de141f387ff15133e465919e3a807d10a4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/executor-typecheck-first.log",
+      "versions": [
+        {
+          "sha256": "3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c",
+          "bytes": 86,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3e/3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c.txt",
+            "gitBlob": "1b0f70bfdd4f6d1a96eeb8a4be4ac14bb940c19a",
+            "sha256": "3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c",
+            "bytes": 86
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.431053+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306918974623,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3ec64d24aaacf4c4259c9ffed63dbc475059934847bd60419be6b410857e234c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/preparation-first-source-freeze.json",
+      "versions": [
+        {
+          "sha256": "5c7704c69cf1efe193f5a6800181eb96c5e9154022a159a22f4f5959df76c6a4",
+          "bytes": 4027,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5c/5c7704c69cf1efe193f5a6800181eb96c5e9154022a159a22f4f5959df76c6a4.txt",
+            "gitBlob": "c6cac7b15b41e1c7617e4328ac51862a11357f44",
+            "sha256": "5c7704c69cf1efe193f5a6800181eb96c5e9154022a159a22f4f5959df76c6a4",
+            "bytes": 4027
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.431293+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306918915536,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5c7704c69cf1efe193f5a6800181eb96c5e9154022a159a22f4f5959df76c6a4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/executor-format-first.log",
+      "versions": [
+        {
+          "sha256": "0af8213d7ea69addbe76d15934a3bd97b8dd6abbff556683bb4274e2c35da484",
+          "bytes": 39,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/0a/0af8213d7ea69addbe76d15934a3bd97b8dd6abbff556683bb4274e2c35da484.txt",
+            "gitBlob": "c3f5495cc01175acbdf4cb5da405142769df9de7",
+            "sha256": "0af8213d7ea69addbe76d15934a3bd97b8dd6abbff556683bb4274e2c35da484",
+            "bytes": 39
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.431408+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306919117928,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "0af8213d7ea69addbe76d15934a3bd97b8dd6abbff556683bb4274e2c35da484",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/executor-format-second.log",
+      "versions": [
+        {
+          "sha256": "a2545b23ec346169de35f9b5907fc51fa05eea3cce1c4016b7b37af4a3f9e763",
+          "bytes": 38,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a2/a2545b23ec346169de35f9b5907fc51fa05eea3cce1c4016b7b37af4a3f9e763.txt",
+            "gitBlob": "05323a0d870264e524c93900ae6055409961380f",
+            "sha256": "a2545b23ec346169de35f9b5907fc51fa05eea3cce1c4016b7b37af4a3f9e763",
+            "bytes": 38
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.431508+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306919189041,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a2545b23ec346169de35f9b5907fc51fa05eea3cce1c4016b7b37af4a3f9e763",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/legacy-runtime-origin/receipt.json",
+      "versions": [
+        {
+          "sha256": "2551966d85d5d3bb41dcbdc02f6a5717608d8a0c5476e17a557fe60baaf52e4f",
+          "bytes": 722,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/25/2551966d85d5d3bb41dcbdc02f6a5717608d8a0c5476e17a557fe60baaf52e4f.txt",
+            "gitBlob": "f9d0670fc11d045c72a4fd2dee6cb23ae715b696",
+            "sha256": "2551966d85d5d3bb41dcbdc02f6a5717608d8a0c5476e17a557fe60baaf52e4f",
+            "bytes": 722
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.431659+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306919594779,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "2551966d85d5d3bb41dcbdc02f6a5717608d8a0c5476e17a557fe60baaf52e4f",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/legacy-runtime-origin/relay-runtime.ts.txt",
+      "versions": [
+        {
+          "sha256": "4dc9b77032026604863511e4b6d462087cbea4019336901962d162ec418a5c19",
+          "bytes": 16110,
+          "backedUp": {
+            "kind": "existing-tracked-blob",
+            "path": "apps/web/src/modules/planning/infrastructure/relay-runtime.ts",
+            "gitBlob": "8bd0cd1dd5d1744d9b86bd19571a52a5c55675a9",
+            "sha256": "4dc9b77032026604863511e4b6d462087cbea4019336901962d162ec418a5c19",
+            "bytes": 16110
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.432129+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306919781891,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4dc9b77032026604863511e4b6d462087cbea4019336901962d162ec418a5c19",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/revisions/sql04-before-parentheses.sql.txt",
+      "versions": [
+        {
+          "sha256": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+          "bytes": 11012,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/78/78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa.txt",
+            "gitBlob": "ac60c5214a6cf5d06dbc4f1c583e2d18cace2972",
+            "sha256": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+            "bytes": 11012
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.432541+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306920146212,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "78ada48851368ba0d6f9b8c3ade45736d658ee31bd3b03ae1c06a439b84b2daa",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/revisions/sql04-before-parentheses-origin.json",
+      "versions": [
+        {
+          "sha256": "3f5adfb5ac12559e67cf944fcf5df2aceb7c8bba96e143313e5772aab1ff84d3",
+          "bytes": 431,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3f/3f5adfb5ac12559e67cf944fcf5df2aceb7c8bba96e143313e5772aab1ff84d3.txt",
+            "gitBlob": "72474bc82b84c7544b6a1bffaf30103e588c15b5",
+            "sha256": "3f5adfb5ac12559e67cf944fcf5df2aceb7c8bba96e143313e5772aab1ff84d3",
+            "bytes": 431
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.432647+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306920233785,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3f5adfb5ac12559e67cf944fcf5df2aceb7c8bba96e143313e5772aab1ff84d3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/sql/01-original-admission.sql",
+      "versions": [
+        {
+          "sha256": "a5e7fb00b29cc198a78d3dd377f38adf8b21981409d83343210a8240bf497da6",
+          "bytes": 20068,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a5/a5e7fb00b29cc198a78d3dd377f38adf8b21981409d83343210a8240bf497da6.txt",
+            "gitBlob": "d0bf853dbde83690cb0506e7d52ee5372958f32c",
+            "sha256": "a5e7fb00b29cc198a78d3dd377f38adf8b21981409d83343210a8240bf497da6",
+            "bytes": 20068
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.433120+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306917697144,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a5e7fb00b29cc198a78d3dd377f38adf8b21981409d83343210a8240bf497da6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/sql/02-original-effects.sql",
+      "versions": [
+        {
+          "sha256": "9f3bcdc8f57b0d8d348d20c40c3638400d4a7eb74b419d6ef550994af0f80d69",
+          "bytes": 17098,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9f/9f3bcdc8f57b0d8d348d20c40c3638400d4a7eb74b419d6ef550994af0f80d69.txt",
+            "gitBlob": "e90c7618400841d3f954a227d532b0bd3a24a951",
+            "sha256": "9f3bcdc8f57b0d8d348d20c40c3638400d4a7eb74b419d6ef550994af0f80d69",
+            "bytes": 17098
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.433540+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306917777852,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9f3bcdc8f57b0d8d348d20c40c3638400d4a7eb74b419d6ef550994af0f80d69",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/sql/03-original-observations.sql",
+      "versions": [
+        {
+          "sha256": "479fc4f46f6f196350d7e8d0d1e396c8b5e4e24dda32527e215e39e3254b28f8",
+          "bytes": 13614,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/47/479fc4f46f6f196350d7e8d0d1e396c8b5e4e24dda32527e215e39e3254b28f8.txt",
+            "gitBlob": "23b107bce9314e38cf9bd534475fb2a514fcacee",
+            "sha256": "479fc4f46f6f196350d7e8d0d1e396c8b5e4e24dda32527e215e39e3254b28f8",
+            "bytes": 13614
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.433882+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306917844091,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "479fc4f46f6f196350d7e8d0d1e396c8b5e4e24dda32527e215e39e3254b28f8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/sql/04-original-progress.sql",
+      "versions": [
+        {
+          "sha256": "f9ad15e99aab93077180a3aa717128bc73aff4bb73f73a8c0e393c6b2880613a",
+          "bytes": 11014,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f9/f9ad15e99aab93077180a3aa717128bc73aff4bb73f73a8c0e393c6b2880613a.txt",
+            "gitBlob": "bd03343d71164263bd977b56f0e610d18d99efc3",
+            "sha256": "f9ad15e99aab93077180a3aa717128bc73aff4bb73f73a8c0e393c6b2880613a",
+            "bytes": 11014
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.434206+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306917907540,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f9ad15e99aab93077180a3aa717128bc73aff4bb73f73a8c0e393c6b2880613a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/contracts/sql/05-original-settlement.sql",
+      "versions": [
+        {
+          "sha256": "01faeb799fffda4c164c4eae62c98ae02e9acd601f86d03e2bf18ece5965fba7",
+          "bytes": 4438,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/01/01faeb799fffda4c164c4eae62c98ae02e9acd601f86d03e2bf18ece5965fba7.txt",
+            "gitBlob": "54c38dad57defb2f93f15882039bb6364d885f90",
+            "sha256": "01faeb799fffda4c164c4eae62c98ae02e9acd601f86d03e2bf18ece5965fba7",
+            "bytes": 4438
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.434406+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306917968166,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "01faeb799fffda4c164c4eae62c98ae02e9acd601f86d03e2bf18ece5965fba7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/application/pilot-relay-execution-contract.ts",
+      "versions": [
+        {
+          "sha256": "b755da7106ee5761d8cfa8dc2fe6a755959e324e58e5040d452b0378b3cdf35d",
+          "bytes": 9518,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b7/b755da7106ee5761d8cfa8dc2fe6a755959e324e58e5040d452b0378b3cdf35d.txt",
+            "gitBlob": "2490ed655867b80ba07b8838d6e5a3731a8dcd62",
+            "sha256": "b755da7106ee5761d8cfa8dc2fe6a755959e324e58e5040d452b0378b3cdf35d",
+            "bytes": 9518
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.435382+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306914594395,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b755da7106ee5761d8cfa8dc2fe6a755959e324e58e5040d452b0378b3cdf35d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/application/pilot-relay-contract.ts",
+      "versions": [
+        {
+          "sha256": "12c7f426ef01091897037d2871e5eabf99b613b5e4b0f106f4627b3107614cac",
+          "bytes": 6494,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/12/12c7f426ef01091897037d2871e5eabf99b613b5e4b0f106f4627b3107614cac.txt",
+            "gitBlob": "769b36fac137a4bcf994499399aaea859cf7db3c",
+            "sha256": "12c7f426ef01091897037d2871e5eabf99b613b5e4b0f106f4627b3107614cac",
+            "bytes": 6494
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.435610+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306914684719,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "12c7f426ef01091897037d2871e5eabf99b613b5e4b0f106f4627b3107614cac",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-command.ts",
+      "versions": [
+        {
+          "sha256": "449993d14a912654fee3e83739f9d28961b8dfa09681395a1183258c78c2547d",
+          "bytes": 4518,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/44/449993d14a912654fee3e83739f9d28961b8dfa09681395a1183258c78c2547d.txt",
+            "gitBlob": "eeefa77683d38b1648131a8788b6fa9756b60c16",
+            "sha256": "449993d14a912654fee3e83739f9d28961b8dfa09681395a1183258c78c2547d",
+            "bytes": 4518
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.435811+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915038676,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "449993d14a912654fee3e83739f9d28961b8dfa09681395a1183258c78c2547d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-configuration.ts",
+      "versions": [
+        {
+          "sha256": "c2fd596a8dcb3064d8479137d661a6fb1fef16b008eb501a9601230b9b55ea54",
+          "bytes": 2446,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c2/c2fd596a8dcb3064d8479137d661a6fb1fef16b008eb501a9601230b9b55ea54.txt",
+            "gitBlob": "847a579369163029f5443fa992393ce2bb3daaa9",
+            "sha256": "c2fd596a8dcb3064d8479137d661a6fb1fef16b008eb501a9601230b9b55ea54",
+            "bytes": 2446
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.435951+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915136008,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c2fd596a8dcb3064d8479137d661a6fb1fef16b008eb501a9601230b9b55ea54",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-admission.ts",
+      "versions": [
+        {
+          "sha256": "ffe868bf03802fb5fcca9c577bd762296a04ab1b8440cbc3b84fba57ca4d209b",
+          "bytes": 9676,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ff/ffe868bf03802fb5fcca9c577bd762296a04ab1b8440cbc3b84fba57ca4d209b.txt",
+            "gitBlob": "ddaa8bf6b93e2a52f9ecb943a28b73962e49df28",
+            "sha256": "ffe868bf03802fb5fcca9c577bd762296a04ab1b8440cbc3b84fba57ca4d209b",
+            "bytes": 9676
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.436238+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915205172,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ffe868bf03802fb5fcca9c577bd762296a04ab1b8440cbc3b84fba57ca4d209b",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/identity-runtime.ts",
+      "versions": [
+        {
+          "sha256": "32f4b60661c00a50d81ccf31105efe083b33f14c8382e57d24f5296f60a57ed2",
+          "bytes": 67381,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/32/32f4b60661c00a50d81ccf31105efe083b33f14c8382e57d24f5296f60a57ed2.txt",
+            "gitBlob": "c2ffa517214a3394f38a5ba89d2207ccb4e4fffc",
+            "sha256": "32f4b60661c00a50d81ccf31105efe083b33f14c8382e57d24f5296f60a57ed2",
+            "bytes": 67381
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.437657+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915273853,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "32f4b60661c00a50d81ccf31105efe083b33f14c8382e57d24f5296f60a57ed2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/postgres-repository.ts",
+      "versions": [
+        {
+          "sha256": "ab9e55530d4cbf5fddcc97fa2347ac1f97baafdd4a90d49cbbc05a3b69177ed6",
+          "bytes": 84668,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ab/ab9e55530d4cbf5fddcc97fa2347ac1f97baafdd4a90d49cbbc05a3b69177ed6.txt",
+            "gitBlob": "40d8d0dd070e547636ff591a25f12a53824f20cc",
+            "sha256": "ab9e55530d4cbf5fddcc97fa2347ac1f97baafdd4a90d49cbbc05a3b69177ed6",
+            "bytes": 84668
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.439457+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915407656,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ab9e55530d4cbf5fddcc97fa2347ac1f97baafdd4a90d49cbbc05a3b69177ed6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-gateway.ts",
+      "versions": [
+        {
+          "sha256": "7a530eb262423a0ce44f2cb405955ac7afed9c28d3f0e2af4f84bf515c1a269c",
+          "bytes": 8419,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/7a/7a530eb262423a0ce44f2cb405955ac7afed9c28d3f0e2af4f84bf515c1a269c.txt",
+            "gitBlob": "56136dec7997c7d296879b1f8e8cce83e69c6a81",
+            "sha256": "7a530eb262423a0ce44f2cb405955ac7afed9c28d3f0e2af4f84bf515c1a269c",
+            "bytes": 8419
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.439780+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915500422,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "7a530eb262423a0ce44f2cb405955ac7afed9c28d3f0e2af4f84bf515c1a269c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-executor.ts",
+      "versions": [
+        {
+          "sha256": "b091795443376e2ae2dad5b8f7fa933397d17405baaf219865da538e34ee5f46",
+          "bytes": 19107,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b0/b091795443376e2ae2dad5b8f7fa933397d17405baaf219865da538e34ee5f46.txt",
+            "gitBlob": "41fc2339e0e870392151b506b38b55e84d045bcf",
+            "sha256": "b091795443376e2ae2dad5b8f7fa933397d17405baaf219865da538e34ee5f46",
+            "bytes": 19107
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.440266+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915567174,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b091795443376e2ae2dad5b8f7fa933397d17405baaf219865da538e34ee5f46",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-retry-command.ts",
+      "versions": [
+        {
+          "sha256": "b2b221d6c0f864b19ba45c7d375eb36c9b75575b43690f2ed8ebc6e513af1cd5",
+          "bytes": 6173,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b2/b2b221d6c0f864b19ba45c7d375eb36c9b75575b43690f2ed8ebc6e513af1cd5.txt",
+            "gitBlob": "d817e6903d00f77012a9fcf15c8490c72e6358b8",
+            "sha256": "b2b221d6c0f864b19ba45c7d375eb36c9b75575b43690f2ed8ebc6e513af1cd5",
+            "bytes": 6173
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.440502+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915676666,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b2b221d6c0f864b19ba45c7d375eb36c9b75575b43690f2ed8ebc6e513af1cd5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-availability.ts",
+      "versions": [
+        {
+          "sha256": "9d3bb8e0e74de4f71daa1291f6c6b8e1dd84974c8ac12658ba5096696578a177",
+          "bytes": 3590,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9d/9d3bb8e0e74de4f71daa1291f6c6b8e1dd84974c8ac12658ba5096696578a177.txt",
+            "gitBlob": "cb72cddcc94858fb0c9dc8782ffec864ea06742a",
+            "sha256": "9d3bb8e0e74de4f71daa1291f6c6b8e1dd84974c8ac12658ba5096696578a177",
+            "bytes": 3590
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.440668+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915761572,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9d3bb8e0e74de4f71daa1291f6c6b8e1dd84974c8ac12658ba5096696578a177",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-budget.ts",
+      "versions": [
+        {
+          "sha256": "fc92db1505d345dd2f911240df25837385972b187b96203dc9ec3ae906d3d0c1",
+          "bytes": 1606,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fc/fc92db1505d345dd2f911240df25837385972b187b96203dc9ec3ae906d3d0c1.txt",
+            "gitBlob": "dcaa58060fff4fb8e159d6603843d34db6d919a8",
+            "sha256": "fc92db1505d345dd2f911240df25837385972b187b96203dc9ec3ae906d3d0c1",
+            "bytes": 1606
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.440792+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915827729,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "fc92db1505d345dd2f911240df25837385972b187b96203dc9ec3ae906d3d0c1",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-transaction.ts",
+      "versions": [
+        {
+          "sha256": "b94155394c6724b444ea40213e19d6f1bf08df669a0dd1c86d818119dff5bf5d",
+          "bytes": 2553,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b9/b94155394c6724b444ea40213e19d6f1bf08df669a0dd1c86d818119dff5bf5d.txt",
+            "gitBlob": "ea06a2dab81c83f5e95bf5649f3ff6b9f8e5e571",
+            "sha256": "b94155394c6724b444ea40213e19d6f1bf08df669a0dd1c86d818119dff5bf5d",
+            "bytes": 2553
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.440928+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915890582,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b94155394c6724b444ea40213e19d6f1bf08df669a0dd1c86d818119dff5bf5d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/planning/infrastructure/relay-runtime.ts",
+      "versions": [
+        {
+          "sha256": "9c99fa4526661660a8dffd932639d9bcd637e96487a6b2bab472bb36965817af",
+          "bytes": 16168,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9c/9c99fa4526661660a8dffd932639d9bcd637e96487a6b2bab472bb36965817af.txt",
+            "gitBlob": "3646ecfd0b21fff10839ce97a104e176396b29f5",
+            "sha256": "9c99fa4526661660a8dffd932639d9bcd637e96487a6b2bab472bb36965817af",
+            "bytes": 16168
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.441330+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306915950797,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9c99fa4526661660a8dffd932639d9bcd637e96487a6b2bab472bb36965817af",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/billing/application/pilot-producer-bindings.ts",
+      "versions": [
+        {
+          "sha256": "203dcafc8e46831025b711d33845156036278deb40b8c9e17f61f9a37b035583",
+          "bytes": 1309,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/20/203dcafc8e46831025b711d33845156036278deb40b8c9e17f61f9a37b035583.txt",
+            "gitBlob": "004928dd2cb2fa4f45fbf90695b27350e0ceb2d5",
+            "sha256": "203dcafc8e46831025b711d33845156036278deb40b8c9e17f61f9a37b035583",
+            "bytes": 1309
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.441643+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306916593898,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "203dcafc8e46831025b711d33845156036278deb40b8c9e17f61f9a37b035583",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/billing/infrastructure/pilot-producer-bindings.ts",
+      "versions": [
+        {
+          "sha256": "334104bd70083722e5cf6c6f87a85bf6527cb83efc9920eaa5b18dc5439ba5f3",
+          "bytes": 3457,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/33/334104bd70083722e5cf6c6f87a85bf6527cb83efc9920eaa5b18dc5439ba5f3.txt",
+            "gitBlob": "b7ae0b745a29ecc7c13257a598819354ba453d60",
+            "sha256": "334104bd70083722e5cf6c6f87a85bf6527cb83efc9920eaa5b18dc5439ba5f3",
+            "bytes": 3457
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.441860+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306916930728,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "334104bd70083722e5cf6c6f87a85bf6527cb83efc9920eaa5b18dc5439ba5f3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/source/overlay/apps/web/src/modules/billing/infrastructure/pilot-planning-relay-runtime.ts",
+      "versions": [
+        {
+          "sha256": "975433d2e4008c5719b44451958a01ad38648e0def011a8987957823ea3fe713",
+          "bytes": 3678,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/97/975433d2e4008c5719b44451958a01ad38648e0def011a8987957823ea3fe713.txt",
+            "gitBlob": "a1b0bafabc32e1dec9647c51df72470700162f55",
+            "sha256": "975433d2e4008c5719b44451958a01ad38648e0def011a8987957823ea3fe713",
+            "bytes": 3678
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.442033+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893306917034515,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "975433d2e4008c5719b44451958a01ad38648e0def011a8987957823ea3fe713",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052535132065Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.442314+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893135487359901,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052535132065Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/80/805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2.txt",
+            "gitBlob": "a6c66ce24fe7a7b8cdd27d3d521ee073455b17a9",
+            "sha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.446173+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893139440355803,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052535132065Z/result.json",
+      "versions": [
+        {
+          "sha256": "340193406b0838c8f202b1d78d7555ccff8262c16d85fedaa63e7c0c08916e28",
+          "bytes": 1240,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/34/340193406b0838c8f202b1d78d7555ccff8262c16d85fedaa63e7c0c08916e28.txt",
+            "gitBlob": "176611123d4ff5fcb0eec80fb697892146eee7ce",
+            "sha256": "340193406b0838c8f202b1d78d7555ccff8262c16d85fedaa63e7c0c08916e28",
+            "bytes": 1240
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.446336+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893139440542498,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "340193406b0838c8f202b1d78d7555ccff8262c16d85fedaa63e7c0c08916e28",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052535132065Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.446478+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893139256619574,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052535132065Z/native.log",
+      "versions": [
+        {
+          "sha256": "562867dc04bb44b79c47e8f31a50b94df512e8688d4d384530fd3d16db114db8",
+          "bytes": 10717,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/56/562867dc04bb44b79c47e8f31a50b94df512e8688d4d384530fd3d16db114db8.txt",
+            "gitBlob": "4fd593f8ee8908c033b3ed1de5b2bb29b712ac16",
+            "sha256": "562867dc04bb44b79c47e8f31a50b94df512e8688d4d384530fd3d16db114db8",
+            "bytes": 10717
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.446808+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893139117106079,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "562867dc04bb44b79c47e8f31a50b94df512e8688d4d384530fd3d16db114db8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052535132065Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.446925+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893139271292910,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052535132065Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.447018+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893135473341836,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052535132065Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/80/805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2.txt",
+            "gitBlob": "a6c66ce24fe7a7b8cdd27d3d521ee073455b17a9",
+            "sha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.450883+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893135346873055,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "805824495f687a678f51d39bf53356e98418393cd592e1939a685bdfc7c120d2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052439847913Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.451055+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893080595603909,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052439847913Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/1b/1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850.txt",
+            "gitBlob": "8f223587545e094b9ac2ebe95bf5f84e52aae3e1",
+            "sha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.454966+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893084632705825,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052439847913Z/result.json",
+      "versions": [
+        {
+          "sha256": "d92ed1e16731a9619f85f755766a50a8d7ab2016560ab78d07e02a5e7bba0d98",
+          "bytes": 1181,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d9/d92ed1e16731a9619f85f755766a50a8d7ab2016560ab78d07e02a5e7bba0d98.txt",
+            "gitBlob": "9f4d99c2f92a954d08988615130bff7eab7b6302",
+            "sha256": "d92ed1e16731a9619f85f755766a50a8d7ab2016560ab78d07e02a5e7bba0d98",
+            "bytes": 1181
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.455154+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893084632903277,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d92ed1e16731a9619f85f755766a50a8d7ab2016560ab78d07e02a5e7bba0d98",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052439847913Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.455308+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893084441044027,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052439847913Z/native.log",
+      "versions": [
+        {
+          "sha256": "e349282631ad6ae9292ec25122f3af4ec08f894bbca872109c5f274b4bdd41c1",
+          "bytes": 9933,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e3/e349282631ad6ae9292ec25122f3af4ec08f894bbca872109c5f274b4bdd41c1.txt",
+            "gitBlob": "4884d7d18dab37d9a591923d080e7679f48da69c",
+            "sha256": "e349282631ad6ae9292ec25122f3af4ec08f894bbca872109c5f274b4bdd41c1",
+            "bytes": 9933
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.455657+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893084305573874,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e349282631ad6ae9292ec25122f3af4ec08f894bbca872109c5f274b4bdd41c1",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052439847913Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.455779+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893084458326916,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052439847913Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.455883+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893080578092135,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052439847913Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/1b/1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850.txt",
+            "gitBlob": "8f223587545e094b9ac2ebe95bf5f84e52aae3e1",
+            "sha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.459692+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893080450884817,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "1b50fc2a8cd2036c11528d097ec0d6a13446c45d5a71f4a6cc953a7078402850",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052610322469Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.459859+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893170671977348,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052610322469Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/19/19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763.txt",
+            "gitBlob": "726dcee21e4b9a1a87e3c15720cecf7adc17a76d",
+            "sha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.463692+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893174840480505,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052610322469Z/result.json",
+      "versions": [
+        {
+          "sha256": "fbbde5a512b3c058b6a72e84d3a5dad5d8b9af7de5ca1ac32843ca3839714cf0",
+          "bytes": 1240,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fb/fbbde5a512b3c058b6a72e84d3a5dad5d8b9af7de5ca1ac32843ca3839714cf0.txt",
+            "gitBlob": "67dbfc94bf1cee8156ec8031b78e264d3410d9bb",
+            "sha256": "fbbde5a512b3c058b6a72e84d3a5dad5d8b9af7de5ca1ac32843ca3839714cf0",
+            "bytes": 1240
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.463828+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893174840681654,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "fbbde5a512b3c058b6a72e84d3a5dad5d8b9af7de5ca1ac32843ca3839714cf0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052610322469Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.463926+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893174656637389,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052610322469Z/native.log",
+      "versions": [
+        {
+          "sha256": "14aa9770156a9e66297f88cf5d7806b0e323af7011d990e664ea21931a5a664e",
+          "bytes": 246,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/14/14aa9770156a9e66297f88cf5d7806b0e323af7011d990e664ea21931a5a664e.txt",
+            "gitBlob": "0aac629e2facafc277b2dfe24b729d046efbd620",
+            "sha256": "14aa9770156a9e66297f88cf5d7806b0e323af7011d990e664ea21931a5a664e",
+            "bytes": 246
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.464013+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893174518319689,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "14aa9770156a9e66297f88cf5d7806b0e323af7011d990e664ea21931a5a664e",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052610322469Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+          "bytes": 561,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/53/53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6.txt",
+            "gitBlob": "9ade07aa9c67ec267b6b2219b3a25fd604c3b179",
+            "sha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+            "bytes": 561
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.464098+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893174671510687,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "53bc007e49b98a957d7008590a083afa5f8b2ea4e193dae120fc35982d7ed8b6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052610322469Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+          "bytes": 635,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/06/068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf.txt",
+            "gitBlob": "a4a3ba5eb6365efb0f0dea714f5c27546f1a2aea",
+            "sha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+            "bytes": 635
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.464182+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893170653908134,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "068e700b32de7326d05f54ac5cae8731a901d6626343c707bdddc51184f1eccf",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1/runs/original-preparation-20261117T052610322469Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+          "bytes": 258113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/19/19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763.txt",
+            "gitBlob": "726dcee21e4b9a1a87e3c15720cecf7adc17a76d",
+            "sha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+            "bytes": 258113
+          },
+          "capturedAtUtc": "2026-11-17T05:32:06.468056+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893170541733694,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "19e9b0c00a8ff02495aebccab8774031ecb565ff0f1cb1cd47667f7c8c2bf763",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/diagnostic-command.log",
+      "versions": [
+        {
+          "sha256": "5b4350f38094c70176960b27acbe6af5319c8b505f2ddae63e6c7d086d6643a0",
+          "bytes": 1209,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5b/5b4350f38094c70176960b27acbe6af5319c8b505f2ddae63e6c7d086d6643a0.txt",
+            "gitBlob": "1ce67d5661a3b74918be08f02e91a8db9e58d1bf",
+            "sha256": "5b4350f38094c70176960b27acbe6af5319c8b505f2ddae63e6c7d086d6643a0",
+            "bytes": 1209
+          },
+          "capturedAtUtc": "2026-11-17T05:32:08.892896+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893301823235915,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5b4350f38094c70176960b27acbe6af5319c8b505f2ddae63e6c7d086d6643a0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/boundary-revocation-command.log",
+      "versions": [
+        {
+          "sha256": "452aa76c74d4bedbbfacb38151ad96b8df7596ed1218533736d9c658c43dd2b2",
+          "bytes": 1231,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/45/452aa76c74d4bedbbfacb38151ad96b8df7596ed1218533736d9c658c43dd2b2.txt",
+            "gitBlob": "a07d5b7ff2d602befc8b2921118b3279d6b03beb",
+            "sha256": "452aa76c74d4bedbbfacb38151ad96b8df7596ed1218533736d9c658c43dd2b2",
+            "bytes": 1231
+          },
+          "capturedAtUtc": "2026-11-17T05:32:08.896052+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893398222074565,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "452aa76c74d4bedbbfacb38151ad96b8df7596ed1218533736d9c658c43dd2b2",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/sql-case-command.log",
+      "versions": [
+        {
+          "sha256": "5aefc58e5c92c1ecbc0493205804c1fbeeab8da5cbb53a0040fedf777575be53",
+          "bytes": 1209,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5a/5aefc58e5c92c1ecbc0493205804c1fbeeab8da5cbb53a0040fedf777575be53.txt",
+            "gitBlob": "7cd009062e4044c242117cdd6dc9a09b5f0b2601",
+            "sha256": "5aefc58e5c92c1ecbc0493205804c1fbeeab8da5cbb53a0040fedf777575be53",
+            "bytes": 1209
+          },
+          "capturedAtUtc": "2026-11-17T05:32:08.899155+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893327739918633,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5aefc58e5c92c1ecbc0493205804c1fbeeab8da5cbb53a0040fedf777575be53",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/sql-second-case-command.log",
+      "versions": [
+        {
+          "sha256": "faa0de543d513dac859919c39448aa3ea6d6c310f0650baf26aaf393944d079c",
+          "bytes": 1209,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fa/faa0de543d513dac859919c39448aa3ea6d6c310f0650baf26aaf393944d079c.txt",
+            "gitBlob": "4cf20d7aaf410ef560499c18354a8ae50ee1c088",
+            "sha256": "faa0de543d513dac859919c39448aa3ea6d6c310f0650baf26aaf393944d079c",
+            "bytes": 1209
+          },
+          "capturedAtUtc": "2026-11-17T05:32:08.905209+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893360771847452,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "faa0de543d513dac859919c39448aa3ea6d6c310f0650baf26aaf393944d079c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/first-command.log",
+      "versions": [
+        {
+          "sha256": "cbb7d5d19456f7f42aa8a7c098f1b8f05b3d25b95d18e500d49e622d722329f1",
+          "bytes": 1209,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/cb/cbb7d5d19456f7f42aa8a7c098f1b8f05b3d25b95d18e500d49e622d722329f1.txt",
+            "gitBlob": "e92f9c51a26b18b9fc3f1c2d4106db3c4cc47d48",
+            "sha256": "cbb7d5d19456f7f42aa8a7c098f1b8f05b3d25b95d18e500d49e622d722329f1",
+            "bytes": 1209
+          },
+          "capturedAtUtc": "2026-11-17T05:32:08.907755+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893266484933371,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "cbb7d5d19456f7f42aa8a7c098f1b8f05b3d25b95d18e500d49e622d722329f1",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052819618201Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+          "bytes": 1865311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/26/26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473.txt",
+            "gitBlob": "20b76f5b115a8e77f9496ead09f40ac8246651a2",
+            "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+            "bytes": 1865311
+          },
+          "capturedAtUtc": "2026-11-17T05:32:08.954999+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893299953980438,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052819618201Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "ab2900a7cb9d587982b1e35cc36634f149e75ab35e5d11ff26768638aa45abc7",
+          "bytes": 254813,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ab/ab2900a7cb9d587982b1e35cc36634f149e75ab35e5d11ff26768638aa45abc7.txt",
+            "gitBlob": "76e927edc7a6a6d2744809e1620cf9a8b3a633a5",
+            "sha256": "ab2900a7cb9d587982b1e35cc36634f149e75ab35e5d11ff26768638aa45abc7",
+            "bytes": 254813
+          },
+          "capturedAtUtc": "2026-11-17T05:32:08.965326+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893301823006071,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ab2900a7cb9d587982b1e35cc36634f149e75ab35e5d11ff26768638aa45abc7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052819618201Z/result.json",
+      "versions": [
+        {
+          "sha256": "6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935",
+          "bytes": 1113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6e/6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935.txt",
+            "gitBlob": "69e441e2b2237d1942e3cf57aa175baadbcbf844",
+            "sha256": "6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935",
+            "bytes": 1113
+          },
+          "capturedAtUtc": "2026-11-17T05:32:08.968170+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893301823235915,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052819618201Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+          "bytes": 2137667,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7.txt",
+            "gitBlob": "5811f7f1c79827b6dabd79b6c8404026efe206ac",
+            "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+            "bytes": 2137667
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.019708+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893301615737637,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052819618201Z/native.log",
+      "versions": [
+        {
+          "sha256": "b733764e7f97901a649478b328713a6177028af854368f15c8567a5fcfca70ed",
+          "bytes": 6191,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b7/b733764e7f97901a649478b328713a6177028af854368f15c8567a5fcfca70ed.txt",
+            "gitBlob": "b7e3831477d9ba14e06a0885fadd767fbfddf27a",
+            "sha256": "b733764e7f97901a649478b328713a6177028af854368f15c8567a5fcfca70ed",
+            "bytes": 6191
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.023043+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893301459768214,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b733764e7f97901a649478b328713a6177028af854368f15c8567a5fcfca70ed",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052819618201Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+          "bytes": 1865311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/26/26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473.txt",
+            "gitBlob": "20b76f5b115a8e77f9496ead09f40ac8246651a2",
+            "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+            "bytes": 1865311
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.052370+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893301641093403,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052819618201Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+          "bytes": 2137667,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7.txt",
+            "gitBlob": "5811f7f1c79827b6dabd79b6c8404026efe206ac",
+            "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+            "bytes": 2137667
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.085824+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893299930582393,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052819618201Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "ab2900a7cb9d587982b1e35cc36634f149e75ab35e5d11ff26768638aa45abc7",
+          "bytes": 254813,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ab/ab2900a7cb9d587982b1e35cc36634f149e75ab35e5d11ff26768638aa45abc7.txt",
+            "gitBlob": "76e927edc7a6a6d2744809e1620cf9a8b3a633a5",
+            "sha256": "ab2900a7cb9d587982b1e35cc36634f149e75ab35e5d11ff26768638aa45abc7",
+            "bytes": 254813
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.089953+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893299814485156,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ab2900a7cb9d587982b1e35cc36634f149e75ab35e5d11ff26768638aa45abc7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+          "bytes": 1865311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/26/26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473.txt",
+            "gitBlob": "20b76f5b115a8e77f9496ead09f40ac8246651a2",
+            "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+            "bytes": 1865311
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.119800+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893325046779277,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "8180538e694df593a49233a3b05c6d1bd2a9c84474ef7ebc2cf25ecf3e1655fd",
+          "bytes": 254813,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/81/8180538e694df593a49233a3b05c6d1bd2a9c84474ef7ebc2cf25ecf3e1655fd.txt",
+            "gitBlob": "de047cc626d7efd1d7c56ee90f4faae70db36cff",
+            "sha256": "8180538e694df593a49233a3b05c6d1bd2a9c84474ef7ebc2cf25ecf3e1655fd",
+            "bytes": 254813
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.129579+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893327737808759,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8180538e694df593a49233a3b05c6d1bd2a9c84474ef7ebc2cf25ecf3e1655fd",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/result.json",
+      "versions": [
+        {
+          "sha256": "6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935",
+          "bytes": 1113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6e/6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935.txt",
+            "gitBlob": "69e441e2b2237d1942e3cf57aa175baadbcbf844",
+            "sha256": "6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935",
+            "bytes": 1113
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.129836+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893327739918633,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+          "bytes": 2137667,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7.txt",
+            "gitBlob": "5811f7f1c79827b6dabd79b6c8404026efe206ac",
+            "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+            "bytes": 2137667
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.163479+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893327528466726,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/native.log",
+      "versions": [
+        {
+          "sha256": "46e350793600228f0701b43fd2041789201f664f5c4bc51e80c25ae26643a3c3",
+          "bytes": 6192,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/46/46e350793600228f0701b43fd2041789201f664f5c4bc51e80c25ae26643a3c3.txt",
+            "gitBlob": "120891156c728479c2ff52d5f76082b636ddb942",
+            "sha256": "46e350793600228f0701b43fd2041789201f664f5c4bc51e80c25ae26643a3c3",
+            "bytes": 6192
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.166812+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893327401219537,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "46e350793600228f0701b43fd2041789201f664f5c4bc51e80c25ae26643a3c3",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+          "bytes": 1865311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/26/26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473.txt",
+            "gitBlob": "20b76f5b115a8e77f9496ead09f40ac8246651a2",
+            "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+            "bytes": 1865311
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.196571+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893327554652411,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+          "bytes": 2137667,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7.txt",
+            "gitBlob": "5811f7f1c79827b6dabd79b6c8404026efe206ac",
+            "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+            "bytes": 2137667
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.229193+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893325020465696,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "8180538e694df593a49233a3b05c6d1bd2a9c84474ef7ebc2cf25ecf3e1655fd",
+          "bytes": 254813,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/81/8180538e694df593a49233a3b05c6d1bd2a9c84474ef7ebc2cf25ecf3e1655fd.txt",
+            "gitBlob": "de047cc626d7efd1d7c56ee90f4faae70db36cff",
+            "sha256": "8180538e694df593a49233a3b05c6d1bd2a9c84474ef7ebc2cf25ecf3e1655fd",
+            "bytes": 254813
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.233054+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893324901989462,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8180538e694df593a49233a3b05c6d1bd2a9c84474ef7ebc2cf25ecf3e1655fd",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/sql-preservation.json",
+      "versions": [
+        {
+          "sha256": "8f4756d7ee5e020d0af699a1880c5b3472985c5386c28e52916faa6dd1834fc8",
+          "bytes": 272,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/8f/8f4756d7ee5e020d0af699a1880c5b3472985c5386c28e52916faa6dd1834fc8.txt",
+            "gitBlob": "15e0d5f90ed84ff5dcc8292e51547acd48342e0a",
+            "sha256": "8f4756d7ee5e020d0af699a1880c5b3472985c5386c28e52916faa6dd1834fc8",
+            "bytes": 272
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.236137+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394422839820,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8f4756d7ee5e020d0af699a1880c5b3472985c5386c28e52916faa6dd1834fc8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/tested-sql/04-advertising-capacity-opening.sql",
+      "versions": [
+        {
+          "sha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+          "bytes": 14785,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a6/a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5.txt",
+            "gitBlob": "c0de9e0c353c0fb6c7eb1cae5297ec3e22fda6f6",
+            "sha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+            "bytes": 14785
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.236733+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394422619641,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/tested-sql/03-advertising-capacity-billing.sql",
+      "versions": [
+        {
+          "sha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+          "bytes": 28146,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f2/f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7.txt",
+            "gitBlob": "789c9426346f59e38ccb2a96dc6e44b1d9211f55",
+            "sha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+            "bytes": 28146
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.237491+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394422689199,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/tested-sql/01-advertising-capacity-protocol.sql",
+      "versions": [
+        {
+          "sha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+          "bytes": 7969,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/79/79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518.txt",
+            "gitBlob": "46fbb20ac08852e5c1f63603e74b62145aa3b883",
+            "sha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+            "bytes": 7969
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.237777+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394422744606,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052844700610Z/tested-sql/02-advertising-capacity-producers.sql",
+      "versions": [
+        {
+          "sha256": "e1fbe783df1bace31f96115be76fcf8f02fe388fe0863ed40d66c51bfd24f23a",
+          "bytes": 23509,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e1/e1fbe783df1bace31f96115be76fcf8f02fe388fe0863ed40d66c51bfd24f23a.txt",
+            "gitBlob": "03a8a6401790507b5ced541e4d9d10ea650af537",
+            "sha256": "e1fbe783df1bace31f96115be76fcf8f02fe388fe0863ed40d66c51bfd24f23a",
+            "bytes": 23509
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.241327+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394422780678,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e1fbe783df1bace31f96115be76fcf8f02fe388fe0863ed40d66c51bfd24f23a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+          "bytes": 1865311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/26/26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473.txt",
+            "gitBlob": "20b76f5b115a8e77f9496ead09f40ac8246651a2",
+            "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+            "bytes": 1865311
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.271396+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394835158305,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "d52ce99e29ce6f183e29af8bbe6641edb6aed864285cc764ff8de8f2722b4710",
+          "bytes": 254813,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d5/d52ce99e29ce6f183e29af8bbe6641edb6aed864285cc764ff8de8f2722b4710.txt",
+            "gitBlob": "beea7a6f1b0141bbb4b8cc42587d423df2a781ac",
+            "sha256": "d52ce99e29ce6f183e29af8bbe6641edb6aed864285cc764ff8de8f2722b4710",
+            "bytes": 254813
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.281200+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893398221878934,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d52ce99e29ce6f183e29af8bbe6641edb6aed864285cc764ff8de8f2722b4710",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/result.json",
+      "versions": [
+        {
+          "sha256": "31082ad4e8c29028d86fbd577178a603e8b18c9d08b77f9ccb0e026995d2d105",
+          "bytes": 1135,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/31/31082ad4e8c29028d86fbd577178a603e8b18c9d08b77f9ccb0e026995d2d105.txt",
+            "gitBlob": "e4fc5789bba56238e3f6632226b74b4516fe5d74",
+            "sha256": "31082ad4e8c29028d86fbd577178a603e8b18c9d08b77f9ccb0e026995d2d105",
+            "bytes": 1135
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.283997+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893398222074565,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "31082ad4e8c29028d86fbd577178a603e8b18c9d08b77f9ccb0e026995d2d105",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+          "bytes": 2137667,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7.txt",
+            "gitBlob": "5811f7f1c79827b6dabd79b6c8404026efe206ac",
+            "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+            "bytes": 2137667
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.317860+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893398022101325,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/native.log",
+      "versions": [
+        {
+          "sha256": "3a0212065ea6e316bff6664a60eb55ad3e4b8052b95260a91d07741dec9bc5ae",
+          "bytes": 258,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3a/3a0212065ea6e316bff6664a60eb55ad3e4b8052b95260a91d07741dec9bc5ae.txt",
+            "gitBlob": "0f7e9209bad1ca159192c796bdabf6d7fcbde04e",
+            "sha256": "3a0212065ea6e316bff6664a60eb55ad3e4b8052b95260a91d07741dec9bc5ae",
+            "bytes": 258
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.320918+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893397890745614,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3a0212065ea6e316bff6664a60eb55ad3e4b8052b95260a91d07741dec9bc5ae",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+          "bytes": 1865311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/26/26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473.txt",
+            "gitBlob": "20b76f5b115a8e77f9496ead09f40ac8246651a2",
+            "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+            "bytes": 1865311
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.350809+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893398047522526,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+          "bytes": 2137667,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7.txt",
+            "gitBlob": "5811f7f1c79827b6dabd79b6c8404026efe206ac",
+            "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+            "bytes": 2137667
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.383619+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394809452187,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "d52ce99e29ce6f183e29af8bbe6641edb6aed864285cc764ff8de8f2722b4710",
+          "bytes": 254813,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d5/d52ce99e29ce6f183e29af8bbe6641edb6aed864285cc764ff8de8f2722b4710.txt",
+            "gitBlob": "beea7a6f1b0141bbb4b8cc42587d423df2a781ac",
+            "sha256": "d52ce99e29ce6f183e29af8bbe6641edb6aed864285cc764ff8de8f2722b4710",
+            "bytes": 254813
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.387562+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394651134280,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d52ce99e29ce6f183e29af8bbe6641edb6aed864285cc764ff8de8f2722b4710",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/vitest.config.mjs",
+      "versions": [
+        {
+          "sha256": "1a9c1667ce1873b5638b53b48fa1ac1a72bef53e339008971b6039eda55045e9",
+          "bytes": 2189,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/1a/1a9c1667ce1873b5638b53b48fa1ac1a72bef53e339008971b6039eda55045e9.txt",
+            "gitBlob": "565869d841a5fc772165d144cf838ee6f21ee13c",
+            "sha256": "1a9c1667ce1873b5638b53b48fa1ac1a72bef53e339008971b6039eda55045e9",
+            "bytes": 2189
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.387965+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394693349550,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "1a9c1667ce1873b5638b53b48fa1ac1a72bef53e339008971b6039eda55045e9",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/native/run-capacity.py",
+      "versions": [
+        {
+          "sha256": "5ecd2c541c9c66c3aed38295017eff6b7acebbc16f9b953698b1eb619606dc75",
+          "bytes": 3601,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5e/5ecd2c541c9c66c3aed38295017eff6b7acebbc16f9b953698b1eb619606dc75.txt",
+            "gitBlob": "f6ad5c9bbfe2af84ff1673a9fc647dc25d9a4d0e",
+            "sha256": "5ecd2c541c9c66c3aed38295017eff6b7acebbc16f9b953698b1eb619606dc75",
+            "bytes": 3601
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.388166+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394692816748,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5ecd2c541c9c66c3aed38295017eff6b7acebbc16f9b953698b1eb619606dc75",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/native/audit-allocation.cjs",
+      "versions": [
+        {
+          "sha256": "7f00964e22f4b0a16b36553254eebbef27888a1744ba72719b5502436eb4ba58",
+          "bytes": 3855,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/7f/7f00964e22f4b0a16b36553254eebbef27888a1744ba72719b5502436eb4ba58.txt",
+            "gitBlob": "1f99436552d175c46b095e1abec43b4c7458be42",
+            "sha256": "7f00964e22f4b0a16b36553254eebbef27888a1744ba72719b5502436eb4ba58",
+            "bytes": 3855
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.388329+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394692935310,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "7f00964e22f4b0a16b36553254eebbef27888a1744ba72719b5502436eb4ba58",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/native/vitest.config.mjs",
+      "versions": [
+        {
+          "sha256": "e812a4ec5f39752cfb05e061c2e4a668d34a61a74f0de8b07602291fc76e802f",
+          "bytes": 267,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e8/e812a4ec5f39752cfb05e061c2e4a668d34a61a74f0de8b07602291fc76e802f.txt",
+            "gitBlob": "897c2b09e6e773d5275efce4d48227c653fa7067",
+            "sha256": "e812a4ec5f39752cfb05e061c2e4a668d34a61a74f0de8b07602291fc76e802f",
+            "bytes": 267
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.388421+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394693098974,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e812a4ec5f39752cfb05e061c2e4a668d34a61a74f0de8b07602291fc76e802f",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/native/campaign-capacity.native.ts",
+      "versions": [
+        {
+          "sha256": "fd8cc67617966a44b30a9eccbe8052a8a85e36ed10ad5bd5283e7901c71c5078",
+          "bytes": 13780,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fd/fd8cc67617966a44b30a9eccbe8052a8a85e36ed10ad5bd5283e7901c71c5078.txt",
+            "gitBlob": "b3c1b39e6d5fbffb0accccd321788338911360e4",
+            "sha256": "fd8cc67617966a44b30a9eccbe8052a8a85e36ed10ad5bd5283e7901c71c5078",
+            "bytes": 13780
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.388781+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394693228567,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "fd8cc67617966a44b30a9eccbe8052a8a85e36ed10ad5bd5283e7901c71c5078",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/sql/04-advertising-capacity-opening.sql",
+      "versions": [
+        {
+          "sha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+          "bytes": 14785,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a6/a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5.txt",
+            "gitBlob": "c0de9e0c353c0fb6c7eb1cae5297ec3e22fda6f6",
+            "sha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+            "bytes": 14785
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.389181+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394691944662,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/sql/03-advertising-capacity-billing.sql",
+      "versions": [
+        {
+          "sha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+          "bytes": 28146,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f2/f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7.txt",
+            "gitBlob": "789c9426346f59e38ccb2a96dc6e44b1d9211f55",
+            "sha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+            "bytes": 28146
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.389807+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394692127486,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/sql/01-advertising-capacity-protocol.sql",
+      "versions": [
+        {
+          "sha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+          "bytes": 7969,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/79/79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518.txt",
+            "gitBlob": "46fbb20ac08852e5c1f63603e74b62145aa3b883",
+            "sha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+            "bytes": 7969
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.390068+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394692265957,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/sql/02-advertising-capacity-producers.sql",
+      "versions": [
+        {
+          "sha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
+          "bytes": 23513,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a2/a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9.txt",
+            "gitBlob": "19dc304d66130a53dce00380d5c1b6c31e3bb6a9",
+            "sha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
+            "bytes": 23513
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.393678+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394692387053,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/app/api/advertising/[workspaceId]/campaigns/route.ts",
+      "versions": [
+        {
+          "sha256": "822751ac9b7eb29502d5b093aa4712a3ee53da98e291a580550cdc0b1f160aa6",
+          "bytes": 309,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/82/822751ac9b7eb29502d5b093aa4712a3ee53da98e291a580550cdc0b1f160aa6.txt",
+            "gitBlob": "1edfb1fae7d5688acdebe578c08fc9faa524a491",
+            "sha256": "822751ac9b7eb29502d5b093aa4712a3ee53da98e291a580550cdc0b1f160aa6",
+            "bytes": 309
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.395020+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394685058817,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "822751ac9b7eb29502d5b093aa4712a3ee53da98e291a580550cdc0b1f160aa6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/app/api/advertising/[workspaceId]/campaigns/[campaignId]/route.ts",
+      "versions": [
+        {
+          "sha256": "c2b0fcffdb20e4bf56fd13e8ea08a5df0455afe26d1826cc109c66b0d6136af6",
+          "bytes": 375,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c2/c2b0fcffdb20e4bf56fd13e8ea08a5df0455afe26d1826cc109c66b0d6136af6.txt",
+            "gitBlob": "0fc9b40c489c76ff12405ee77369ffaf40a621ad",
+            "sha256": "c2b0fcffdb20e4bf56fd13e8ea08a5df0455afe26d1826cc109c66b0d6136af6",
+            "bytes": 375
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.395229+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394685488718,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c2b0fcffdb20e4bf56fd13e8ea08a5df0455afe26d1826cc109c66b0d6136af6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/lib/pilot-storage-composition.ts",
+      "versions": [
+        {
+          "sha256": "56a7c6a6a1318ae3ceb7fe3deb0f84ec21615bab1cf460845ca280d3dd824e77",
+          "bytes": 2455,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/56/56a7c6a6a1318ae3ceb7fe3deb0f84ec21615bab1cf460845ca280d3dd824e77.txt",
+            "gitBlob": "655ee941ea31eb6e4c7e0e621f98d813ef4a2758",
+            "sha256": "56a7c6a6a1318ae3ceb7fe3deb0f84ec21615bab1cf460845ca280d3dd824e77",
+            "bytes": 2455
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.395460+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394683502056,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "56a7c6a6a1318ae3ceb7fe3deb0f84ec21615bab1cf460845ca280d3dd824e77",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-archive.tsx",
+      "versions": [
+        {
+          "sha256": "cebe316778cb5ba8c56ea67609bc58816501642fa4071ba9e6d89b7aa6e68f6c",
+          "bytes": 6526,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ce/cebe316778cb5ba8c56ea67609bc58816501642fa4071ba9e6d89b7aa6e68f6c.txt",
+            "gitBlob": "dc181da28c013c0c17bfc5c682d5d4761d858578",
+            "sha256": "cebe316778cb5ba8c56ea67609bc58816501642fa4071ba9e6d89b7aa6e68f6c",
+            "bytes": 6526
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.396150+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394686473710,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "cebe316778cb5ba8c56ea67609bc58816501642fa4071ba9e6d89b7aa6e68f6c",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-draft-create.test.tsx",
+      "versions": [
+        {
+          "sha256": "9ed255829e3dae170114afb5346de07e415586929f18ea0168c5a040c042f0ab",
+          "bytes": 7082,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9e/9ed255829e3dae170114afb5346de07e415586929f18ea0168c5a040c042f0ab.txt",
+            "gitBlob": "e40f1284166dcebd0c95164c386c3b883f605a4e",
+            "sha256": "9ed255829e3dae170114afb5346de07e415586929f18ea0168c5a040c042f0ab",
+            "bytes": 7082
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.396428+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394686617640,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9ed255829e3dae170114afb5346de07e415586929f18ea0168c5a040c042f0ab",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.ts",
+      "versions": [
+        {
+          "sha256": "69271fc52321c73530bf7945ae0423658c6518029afd98871f8545f14b2ced28",
+          "bytes": 4666,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/69/69271fc52321c73530bf7945ae0423658c6518029afd98871f8545f14b2ced28.txt",
+            "gitBlob": "e488b059c7044ec9333ef9df615c3f116852cc77",
+            "sha256": "69271fc52321c73530bf7945ae0423658c6518029afd98871f8545f14b2ced28",
+            "bytes": 4666
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.396666+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394686808726,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "69271fc52321c73530bf7945ae0423658c6518029afd98871f8545f14b2ced28",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts",
+      "versions": [
+        {
+          "sha256": "69496e4be26d9eb2f4358c4150794a8d57fd62bb8307fe996189f860980c978f",
+          "bytes": 3693,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/69/69496e4be26d9eb2f4358c4150794a8d57fd62bb8307fe996189f860980c978f.txt",
+            "gitBlob": "d1785a5f2ffcdb494d74cbe00d6b009038fb2d8f",
+            "sha256": "69496e4be26d9eb2f4358c4150794a8d57fd62bb8307fe996189f860980c978f",
+            "bytes": 3693
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.396881+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394686976977,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "69496e4be26d9eb2f4358c4150794a8d57fd62bb8307fe996189f860980c978f",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/paid-advertising-settings.tsx",
+      "versions": [
+        {
+          "sha256": "481dcfe996536fe1318034c9e8d7e161cf61347f598687a6b10354ceec8dc7fa",
+          "bytes": 48335,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/48/481dcfe996536fe1318034c9e8d7e161cf61347f598687a6b10354ceec8dc7fa.txt",
+            "gitBlob": "2a0f019510ba3ece3bc172a0e0d4d3419c7d4fb0",
+            "sha256": "481dcfe996536fe1318034c9e8d7e161cf61347f598687a6b10354ceec8dc7fa",
+            "bytes": 48335
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.398016+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394687163906,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "481dcfe996536fe1318034c9e8d7e161cf61347f598687a6b10354ceec8dc7fa",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-draft-create.tsx",
+      "versions": [
+        {
+          "sha256": "e28822576c3efcd1361f9acfd8764e52b666025fc3db58c709a904547cef4296",
+          "bytes": 5874,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/e2/e28822576c3efcd1361f9acfd8764e52b666025fc3db58c709a904547cef4296.txt",
+            "gitBlob": "e933266ec5ae0cca433afda7e5b2c8813f4ea2c4",
+            "sha256": "e28822576c3efcd1361f9acfd8764e52b666025fc3db58c709a904547cef4296",
+            "bytes": 5874
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.398349+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394687346351,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "e28822576c3efcd1361f9acfd8764e52b666025fc3db58c709a904547cef4296",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/routes.ts",
+      "versions": [
+        {
+          "sha256": "6b69e0da6329025112883615986bdc3266d4dcd4beda9e4c61ce9dbafe18fb6a",
+          "bytes": 13770,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6b/6b69e0da6329025112883615986bdc3266d4dcd4beda9e4c61ce9dbafe18fb6a.txt",
+            "gitBlob": "e535e7508b611722b056469e6fff5a8067dd8ba8",
+            "sha256": "6b69e0da6329025112883615986bdc3266d4dcd4beda9e4c61ce9dbafe18fb6a",
+            "bytes": 13770
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.398881+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394687607651,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6b69e0da6329025112883615986bdc3266d4dcd4beda9e4c61ce9dbafe18fb6a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-archive.test.tsx",
+      "versions": [
+        {
+          "sha256": "eadcaa283cefaddc964178c52008fe9d018c499053771cc86bc956438811c383",
+          "bytes": 6622,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ea/eadcaa283cefaddc964178c52008fe9d018c499053771cc86bc956438811c383.txt",
+            "gitBlob": "51b5732297c15ae3c12323d08dfaf0703277a7d8",
+            "sha256": "eadcaa283cefaddc964178c52008fe9d018c499053771cc86bc956438811c383",
+            "bytes": 6622
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.399197+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394687894381,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "eadcaa283cefaddc964178c52008fe9d018c499053771cc86bc956438811c383",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/campaign-public-view.test.ts",
+      "versions": [
+        {
+          "sha256": "3b54b31cdbd3e00dd8f8fbe23b38c03e21129767ede18d55a821f2bfebc76f4a",
+          "bytes": 1182,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/3b/3b54b31cdbd3e00dd8f8fbe23b38c03e21129767ede18d55a821f2bfebc76f4a.txt",
+            "gitBlob": "a2abfff1e9a567fcdbfbc596eec4b30cf8736399",
+            "sha256": "3b54b31cdbd3e00dd8f8fbe23b38c03e21129767ede18d55a821f2bfebc76f4a",
+            "bytes": 1182
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.399398+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394688435639,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "3b54b31cdbd3e00dd8f8fbe23b38c03e21129767ede18d55a821f2bfebc76f4a",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/campaign-capacity-contract.ts",
+      "versions": [
+        {
+          "sha256": "c2e0532315e46153efb81eeb886b471da18434511d7562bea78e3b60ce4c39f6",
+          "bytes": 5359,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/c2/c2e0532315e46153efb81eeb886b471da18434511d7562bea78e3b60ce4c39f6.txt",
+            "gitBlob": "411d0a96a27ff3d2b6614c9ffe365b6bd8f2fea7",
+            "sha256": "c2e0532315e46153efb81eeb886b471da18434511d7562bea78e3b60ce4c39f6",
+            "bytes": 5359
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.399686+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394688619479,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "c2e0532315e46153efb81eeb886b471da18434511d7562bea78e3b60ce4c39f6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/campaign-public-view.ts",
+      "versions": [
+        {
+          "sha256": "4894d3934bd1a99429a21a2a061f46a8b812e894743b069617b18f085948ab31",
+          "bytes": 1134,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/48/4894d3934bd1a99429a21a2a061f46a8b812e894743b069617b18f085948ab31.txt",
+            "gitBlob": "3066107c9ec352d7a59ef81dc9301a30db84ba49",
+            "sha256": "4894d3934bd1a99429a21a2a061f46a8b812e894743b069617b18f085948ab31",
+            "bytes": 1134
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.399824+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394688785309,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4894d3934bd1a99429a21a2a061f46a8b812e894743b069617b18f085948ab31",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/application/campaign-capacity-contract.test.ts",
+      "versions": [
+        {
+          "sha256": "ff4cf47d1a684aa24d8b40a06f3df3d955d364f68f75e4a77f7f3f38f5758dfe",
+          "bytes": 6780,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ff/ff4cf47d1a684aa24d8b40a06f3df3d955d364f68f75e4a77f7f3f38f5758dfe.txt",
+            "gitBlob": "c9ad2646beacc9344985d1b5af02bf32a36cdca8",
+            "sha256": "ff4cf47d1a684aa24d8b40a06f3df3d955d364f68f75e4a77f7f3f38f5758dfe",
+            "bytes": 6780
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.400044+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394688985282,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ff4cf47d1a684aa24d8b40a06f3df3d955d364f68f75e4a77f7f3f38f5758dfe",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-composition.ts",
+      "versions": [
+        {
+          "sha256": "8cb8705a8ee36b342bb9386e407b61f20ebf2650b7d2c278b801da6e890e400d",
+          "bytes": 1520,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/8c/8cb8705a8ee36b342bb9386e407b61f20ebf2650b7d2c278b801da6e890e400d.txt",
+            "gitBlob": "382acaccaaa8a5e7cd09872ca5c1a5334f5fe853",
+            "sha256": "8cb8705a8ee36b342bb9386e407b61f20ebf2650b7d2c278b801da6e890e400d",
+            "bytes": 1520
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.400192+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394689473155,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8cb8705a8ee36b342bb9386e407b61f20ebf2650b7d2c278b801da6e890e400d",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-campaign-lifecycle.ts",
+      "versions": [
+        {
+          "sha256": "5a39e568fba2b278ff239d5cc13401aa16752f6059ed921600469f913849e132",
+          "bytes": 5061,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/5a/5a39e568fba2b278ff239d5cc13401aa16752f6059ed921600469f913849e132.txt",
+            "gitBlob": "b256e0e632abee611528e5954b92072f094745dc",
+            "sha256": "5a39e568fba2b278ff239d5cc13401aa16752f6059ed921600469f913849e132",
+            "bytes": 5061
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.400381+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394689635783,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "5a39e568fba2b278ff239d5cc13401aa16752f6059ed921600469f913849e132",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/planning-account-reference.ts",
+      "versions": [
+        {
+          "sha256": "ca452fca87688d95da32234b9aa8de9f8233ad12c40742fffae32c68240a95ce",
+          "bytes": 5657,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/ca/ca452fca87688d95da32234b9aa8de9f8233ad12c40742fffae32c68240a95ce.txt",
+            "gitBlob": "53f5aa8dafae6e9a0d2e1b56b526bdae112eb00f",
+            "sha256": "ca452fca87688d95da32234b9aa8de9f8233ad12c40742fffae32c68240a95ce",
+            "bytes": 5657
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.400618+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394689792356,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "ca452fca87688d95da32234b9aa8de9f8233ad12c40742fffae32c68240a95ce",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-composition.test.ts",
+      "versions": [
+        {
+          "sha256": "89cf01d860de75ecbb44ca6b4b9dfe85ff657714ca49d7f0212cfc2922de0b49",
+          "bytes": 1758,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/89/89cf01d860de75ecbb44ca6b4b9dfe85ff657714ca49d7f0212cfc2922de0b49.txt",
+            "gitBlob": "d6360ae983a1a57b2c1e0e6bb6f58a5c652c5a0b",
+            "sha256": "89cf01d860de75ecbb44ca6b4b9dfe85ff657714ca49d7f0212cfc2922de0b49",
+            "bytes": 1758
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.400768+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394689983646,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "89cf01d860de75ecbb44ca6b4b9dfe85ff657714ca49d7f0212cfc2922de0b49",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-source.json",
+      "versions": [
+        {
+          "sha256": "8f721d0ba00c196935a3e298a137e4fb4d187cb5457560a3cd6c896fc25710ca",
+          "bytes": 309,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/8f/8f721d0ba00c196935a3e298a137e4fb4d187cb5457560a3cd6c896fc25710ca.txt",
+            "gitBlob": "1bfa07bb0a12b03a25221d38dc0b4939e9e3f6fd",
+            "sha256": "8f721d0ba00c196935a3e298a137e4fb4d187cb5457560a3cd6c896fc25710ca",
+            "bytes": 309
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.400876+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394690162879,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8f721d0ba00c196935a3e298a137e4fb4d187cb5457560a3cd6c896fc25710ca",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-capacity-evidence.ts",
+      "versions": [
+        {
+          "sha256": "019b2f55945514a1928d2a1aac6b5833ab09d14c0a6f72fa731f13a26e55ccc4",
+          "bytes": 3142,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/01/019b2f55945514a1928d2a1aac6b5833ab09d14c0a6f72fa731f13a26e55ccc4.txt",
+            "gitBlob": "cb134059e8dd2fe5bb1efa3acde50d24c3de345b",
+            "sha256": "019b2f55945514a1928d2a1aac6b5833ab09d14c0a6f72fa731f13a26e55ccc4",
+            "bytes": 3142
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.401033+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394690322612,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "019b2f55945514a1928d2a1aac6b5833ab09d14c0a6f72fa731f13a26e55ccc4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/pilot-campaign-actions.ts",
+      "versions": [
+        {
+          "sha256": "8cabaf889318506e7c9302c3d0c9bccbefd0f902fb1f3b9ab6ddb559eb7b46f8",
+          "bytes": 4452,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/8c/8cabaf889318506e7c9302c3d0c9bccbefd0f902fb1f3b9ab6ddb559eb7b46f8.txt",
+            "gitBlob": "12bd9830aa4971d4d7e772573d1bb596c931ff16",
+            "sha256": "8cabaf889318506e7c9302c3d0c9bccbefd0f902fb1f3b9ab6ddb559eb7b46f8",
+            "bytes": 4452
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.401214+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394690476261,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "8cabaf889318506e7c9302c3d0c9bccbefd0f902fb1f3b9ab6ddb559eb7b46f8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/advertising/infrastructure/repository.ts",
+      "versions": [
+        {
+          "sha256": "992bcbd0347d3fa51f1224e710813849302a2206bc10eb0cc45059d893e56fe8",
+          "bytes": 26231,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/99/992bcbd0347d3fa51f1224e710813849302a2206bc10eb0cc45059d893e56fe8.txt",
+            "gitBlob": "283240cdf6b0bb50da9b98b02b93cbfbd0c80b6f",
+            "sha256": "992bcbd0347d3fa51f1224e710813849302a2206bc10eb0cc45059d893e56fe8",
+            "bytes": 26231
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.401825+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394690635779,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "992bcbd0347d3fa51f1224e710813849302a2206bc10eb0cc45059d893e56fe8",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052954454953Z/tested-inputs/overlay/apps/web/src/modules/billing/infrastructure/pilot-advertising-capacity.ts",
+      "versions": [
+        {
+          "sha256": "fa33a606ca25547c28b130f28c4e93f5c41f718fa316bcf328df79d100f00747",
+          "bytes": 26578,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/fa/fa33a606ca25547c28b130f28c4e93f5c41f718fa316bcf328df79d100f00747.txt",
+            "gitBlob": "c6830ff214b7813c41b880b7fb7eb3d244500259",
+            "sha256": "fa33a606ca25547c28b130f28c4e93f5c41f718fa316bcf328df79d100f00747",
+            "bytes": 26578
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.402569+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394691473599,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "fa33a606ca25547c28b130f28c4e93f5c41f718fa316bcf328df79d100f00747",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052743284034Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+          "bytes": 1865311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/26/26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473.txt",
+            "gitBlob": "20b76f5b115a8e77f9496ead09f40ac8246651a2",
+            "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+            "bytes": 1865311
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.433589+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893263721122811,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052743284034Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "98322efb3c819bbe33129e04cf8ddac87b24cbe9536de912fd12b41a12c4adc0",
+          "bytes": 254813,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/98/98322efb3c819bbe33129e04cf8ddac87b24cbe9536de912fd12b41a12c4adc0.txt",
+            "gitBlob": "6e06ab77fcd6738db04f205220942a5b5e7d0d2e",
+            "sha256": "98322efb3c819bbe33129e04cf8ddac87b24cbe9536de912fd12b41a12c4adc0",
+            "bytes": 254813
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.443096+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893266484730510,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "98322efb3c819bbe33129e04cf8ddac87b24cbe9536de912fd12b41a12c4adc0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052743284034Z/result.json",
+      "versions": [
+        {
+          "sha256": "6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935",
+          "bytes": 1113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/6e/6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935.txt",
+            "gitBlob": "69e441e2b2237d1942e3cf57aa175baadbcbf844",
+            "sha256": "6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935",
+            "bytes": 1113
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.443321+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893266484933371,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "6ea8743182e08208b262ee9f5e76a3282838d483cc763f456c2228f0b2dd3935",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052743284034Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+          "bytes": 2137667,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7.txt",
+            "gitBlob": "5811f7f1c79827b6dabd79b6c8404026efe206ac",
+            "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+            "bytes": 2137667
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.476898+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893266279953894,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052743284034Z/native.log",
+      "versions": [
+        {
+          "sha256": "1904f5dcccdbc35d2841b822d0638b492183d98fadd9c79090ee597c922e5e71",
+          "bytes": 5676,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/19/1904f5dcccdbc35d2841b822d0638b492183d98fadd9c79090ee597c922e5e71.txt",
+            "gitBlob": "2d330c35f38798e6a7d24bf704d2ed75a5d2a955",
+            "sha256": "1904f5dcccdbc35d2841b822d0638b492183d98fadd9c79090ee597c922e5e71",
+            "bytes": 5676
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.480213+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893266124452829,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "1904f5dcccdbc35d2841b822d0638b492183d98fadd9c79090ee597c922e5e71",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052743284034Z/native-source.ts.txt",
+      "versions": [
+        {
+          "sha256": "644125ba1bbb36d61d2e98ff224f8cea95fb5d830c9cf12dcfceebc893353628",
+          "bytes": 13267,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/64/644125ba1bbb36d61d2e98ff224f8cea95fb5d830c9cf12dcfceebc893353628.txt",
+            "gitBlob": "ca575a1e127efe9b8919ab24620130188d44d442",
+            "sha256": "644125ba1bbb36d61d2e98ff224f8cea95fb5d830c9cf12dcfceebc893353628",
+            "bytes": 13267
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.480711+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893299532403277,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "644125ba1bbb36d61d2e98ff224f8cea95fb5d830c9cf12dcfceebc893353628",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052743284034Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+          "bytes": 1865311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/26/26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473.txt",
+            "gitBlob": "20b76f5b115a8e77f9496ead09f40ac8246651a2",
+            "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+            "bytes": 1865311
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.511212+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893266303188108,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052743284034Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+          "bytes": 2137667,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7.txt",
+            "gitBlob": "5811f7f1c79827b6dabd79b6c8404026efe206ac",
+            "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+            "bytes": 2137667
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.544884+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893263697817792,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052743284034Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "98322efb3c819bbe33129e04cf8ddac87b24cbe9536de912fd12b41a12c4adc0",
+          "bytes": 254813,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/98/98322efb3c819bbe33129e04cf8ddac87b24cbe9536de912fd12b41a12c4adc0.txt",
+            "gitBlob": "6e06ab77fcd6738db04f205220942a5b5e7d0d2e",
+            "sha256": "98322efb3c819bbe33129e04cf8ddac87b24cbe9536de912fd12b41a12c4adc0",
+            "bytes": 254813
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.549252+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893263572185342,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "98322efb3c819bbe33129e04cf8ddac87b24cbe9536de912fd12b41a12c4adc0",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/catalog-before.log",
+      "versions": [
+        {
+          "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+          "bytes": 1865311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/26/26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473.txt",
+            "gitBlob": "20b76f5b115a8e77f9496ead09f40ac8246651a2",
+            "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+            "bytes": 1865311
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.579069+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893357833890009,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/source-after.json",
+      "versions": [
+        {
+          "sha256": "a38e12b237046e9920d68a0147aa61876729a97813ae5b982afafd6c29a80320",
+          "bytes": 254813,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a3/a38e12b237046e9920d68a0147aa61876729a97813ae5b982afafd6c29a80320.txt",
+            "gitBlob": "613d699d26699ba59d9d8b0ebd29f3e30e962127",
+            "sha256": "a38e12b237046e9920d68a0147aa61876729a97813ae5b982afafd6c29a80320",
+            "bytes": 254813
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.590317+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893360771639168,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a38e12b237046e9920d68a0147aa61876729a97813ae5b982afafd6c29a80320",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/result.json",
+      "versions": [
+        {
+          "sha256": "a928eb38570688c8f18952d1281725da49d066546460681dc1294afaf7752dc6",
+          "bytes": 1113,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a9/a928eb38570688c8f18952d1281725da49d066546460681dc1294afaf7752dc6.txt",
+            "gitBlob": "eb90884811bc72ad2942cbb7936cd24abadc161b",
+            "sha256": "a928eb38570688c8f18952d1281725da49d066546460681dc1294afaf7752dc6",
+            "bytes": 1113
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.593413+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893360771847452,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a928eb38570688c8f18952d1281725da49d066546460681dc1294afaf7752dc6",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/catalog-after.json",
+      "versions": [
+        {
+          "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+          "bytes": 2137667,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7.txt",
+            "gitBlob": "5811f7f1c79827b6dabd79b6c8404026efe206ac",
+            "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+            "bytes": 2137667
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.628421+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893360565334390,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/native.log",
+      "versions": [
+        {
+          "sha256": "9e37617f6270d768ea01fab73d4967529bd1d2327a4151dd03bee51eb20026e4",
+          "bytes": 258,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/9e/9e37617f6270d768ea01fab73d4967529bd1d2327a4151dd03bee51eb20026e4.txt",
+            "gitBlob": "022ae0ace2c3d46e01cd51e763079309319c7f64",
+            "sha256": "9e37617f6270d768ea01fab73d4967529bd1d2327a4151dd03bee51eb20026e4",
+            "bytes": 258
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.631486+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893360413455731,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9e37617f6270d768ea01fab73d4967529bd1d2327a4151dd03bee51eb20026e4",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/catalog-after.log",
+      "versions": [
+        {
+          "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+          "bytes": 1865311,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/26/26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473.txt",
+            "gitBlob": "20b76f5b115a8e77f9496ead09f40ac8246651a2",
+            "sha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+            "bytes": 1865311
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.661107+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893360588783546,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "26b75f18a5b9e724aec533ced89203b2d993a499d96d65db9c1e7592bb68a473",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/catalog-before.json",
+      "versions": [
+        {
+          "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+          "bytes": 2137667,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/96/9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7.txt",
+            "gitBlob": "5811f7f1c79827b6dabd79b6c8404026efe206ac",
+            "sha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+            "bytes": 2137667
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.694432+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893357806870920,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "9615690069f7ffcd4164eadab8734716e13834c37eba841df7cdb8cc469f90e7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/source-before.json",
+      "versions": [
+        {
+          "sha256": "a38e12b237046e9920d68a0147aa61876729a97813ae5b982afafd6c29a80320",
+          "bytes": 254813,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a3/a38e12b237046e9920d68a0147aa61876729a97813ae5b982afafd6c29a80320.txt",
+            "gitBlob": "613d699d26699ba59d9d8b0ebd29f3e30e962127",
+            "sha256": "a38e12b237046e9920d68a0147aa61876729a97813ae5b982afafd6c29a80320",
+            "bytes": 254813
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.698352+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893357690332441,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a38e12b237046e9920d68a0147aa61876729a97813ae5b982afafd6c29a80320",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/sql-preservation.json",
+      "versions": [
+        {
+          "sha256": "30baaf747c573b3a24b5a7cabed5a623cb07d6895677e6454d37c3250e486c72",
+          "bytes": 272,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/30/30baaf747c573b3a24b5a7cabed5a623cb07d6895677e6454d37c3250e486c72.txt",
+            "gitBlob": "8ab98a68a0a9d8701b24220aa791c654f26c3961",
+            "sha256": "30baaf747c573b3a24b5a7cabed5a623cb07d6895677e6454d37c3250e486c72",
+            "bytes": 272
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.701384+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394424143952,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "30baaf747c573b3a24b5a7cabed5a623cb07d6895677e6454d37c3250e486c72",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/tested-sql/04-advertising-capacity-opening.sql",
+      "versions": [
+        {
+          "sha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+          "bytes": 14785,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a6/a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5.txt",
+            "gitBlob": "c0de9e0c353c0fb6c7eb1cae5297ec3e22fda6f6",
+            "sha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+            "bytes": 14785
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.701978+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394423891364,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a66ffeddb1f5ab792bc20169bd99628debcafb32ef4bd11c38b71ee0d731aaa5",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/tested-sql/03-advertising-capacity-billing.sql",
+      "versions": [
+        {
+          "sha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+          "bytes": 28146,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/f2/f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7.txt",
+            "gitBlob": "789c9426346f59e38ccb2a96dc6e44b1d9211f55",
+            "sha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+            "bytes": 28146
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.702797+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394423951953,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "f28eadb78c1fc2ae7721117bacdc44f73162d41dfaf32cea9df93137bee085a7",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/tested-sql/01-advertising-capacity-protocol.sql",
+      "versions": [
+        {
+          "sha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+          "bytes": 7969,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/79/79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518.txt",
+            "gitBlob": "46fbb20ac08852e5c1f63603e74b62145aa3b883",
+            "sha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+            "bytes": 7969
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.703125+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394424021614,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "79c3487adaf93fee5ee07e476180e6fe98d155b1340d27f213405c13c216a518",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/advertising-pilot-implementation/native/runs/original-capacity-20261117T052917499424Z/tested-sql/02-advertising-capacity-producers.sql",
+      "versions": [
+        {
+          "sha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
+          "bytes": 23513,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/a2/a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9.txt",
+            "gitBlob": "19dc304d66130a53dce00380d5c1b6c31e3bb6a9",
+            "sha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
+            "bytes": 23513
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.703694+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893394424080500,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "a24ae7ae3f98f6c17e2cab34930124aa0b6ec0976d8e82f81f058ba942e2bfe9",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/boundary-app-db/biome.log",
+      "versions": [
+        {
+          "sha256": "d05b9f277d3ff42b1ddd87ef5533fae20382d575359f1201ccb54b0d8df25b1f",
+          "bytes": 37,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/d0/d05b9f277d3ff42b1ddd87ef5533fae20382d575359f1201ccb54b0d8df25b1f.txt",
+            "gitBlob": "9c84aa2617d59b23b8ca53128b9ce2160e4300a5",
+            "sha256": "d05b9f277d3ff42b1ddd87ef5533fae20382d575359f1201ccb54b0d8df25b1f",
+            "bytes": 37
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.862609+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893450416571098,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "d05b9f277d3ff42b1ddd87ef5533fae20382d575359f1201ccb54b0d8df25b1f",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/diagnostics/boundary-app-db/production-app-db.proposed.ts",
+      "versions": [
+        {
+          "sha256": "4b95f2ac4b8180565f79dbd6dcfbdf56bb970baa6aadef7a55714eb1562aa8cb",
+          "bytes": 2179,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/4b/4b95f2ac4b8180565f79dbd6dcfbdf56bb970baa6aadef7a55714eb1562aa8cb.txt",
+            "gitBlob": "ede2973c7c47549eb2e33144ef0c8887e27083f6",
+            "sha256": "4b95f2ac4b8180565f79dbd6dcfbdf56bb970baa6aadef7a55714eb1562aa8cb",
+            "bytes": 2179
+          },
+          "capturedAtUtc": "2026-11-17T05:32:09.865255+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893450416571098,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "4b95f2ac4b8180565f79dbd6dcfbdf56bb970baa6aadef7a55714eb1562aa8cb",
+      "currentMode": 420,
+      "presentInLatestCapture": true
+    },
+    {
+      "sourceRoot": "acceptance-cache",
+      "path": "proposals/free-pilot-creative-implementation/runs/boundary-video-after-mapping/characterization.json",
+      "versions": [
+        {
+          "sha256": "b3b73dc040629e2c94c4db2dc6c9286d80d829428e4cc4f4d0fabfcdae34b105",
+          "bytes": 3188,
+          "backedUp": {
+            "kind": "snapshot-blob",
+            "path": "docs/slowlane/backend-completion-20261115/external-backups/20261117-complete/objects/b3/b3b73dc040629e2c94c4db2dc6c9286d80d829428e4cc4f4d0fabfcdae34b105.txt",
+            "gitBlob": "3fd22e5bcfe854558a2aefb033173daebf957e00",
+            "sha256": "b3b73dc040629e2c94c4db2dc6c9286d80d829428e4cc4f4d0fabfcdae34b105",
+            "bytes": 3188
+          },
+          "capturedAtUtc": "2026-11-17T05:32:11.343033+00:00",
+          "redactions": [],
+          "mode": 420,
+          "kind": "file",
+          "mtimeNs": 1794893318818713830,
+          "stableRead": true
+        }
+      ],
+      "currentSha256": "b3b73dc040629e2c94c4db2dc6c9286d80d829428e4cc4f4d0fabfcdae34b105",
       "currentMode": 420,
       "presentInLatestCapture": true
     }

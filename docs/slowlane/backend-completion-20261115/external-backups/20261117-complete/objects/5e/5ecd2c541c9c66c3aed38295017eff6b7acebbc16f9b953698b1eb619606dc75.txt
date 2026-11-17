@@ -1,0 +1,24 @@
+from pathlib import Path
+import datetime,hashlib,json,os,subprocess,sys,shutil
+w=Path(__file__).resolve().parent;p=w.parent;base=p.parents[1];root=Path('/home/micha/dev/fastlane-backend-acceptance-20261115');node=base/'node_modules/node/bin/node'
+assert os.environ.get('ADVERTISING_NATIVE_LOCK_HELD')=='1','outer_native_mutex_required'
+run=w/'runs'/('original-capacity-'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ'));run.mkdir(parents=True)
+inputs=[q for q in (root/'apps/web/src').rglob('*') if q.is_file() and q.suffix in ['.ts','.tsx','.json']]
+inputs += [q for q in (root/'apps/web/drizzle').rglob('*') if q.is_file() and q.suffix in ['.sql','.json']]
+inputs += [q for folder in [p/'overlay',p/'sql',w] for q in folder.rglob('*') if q.is_file() and q.suffix in ['.ts','.tsx','.mjs','.py','.cjs','.sql','.json'] and not q.is_relative_to(w/'runs')]
+inputs += [p/'vitest.config.mjs',root/'pnpm-lock.yaml',root/'apps/web/package.json',base/'evidence/publishing25-allocation.json',node.resolve()]
+def pins():return {str(q):hashlib.sha256(q.read_bytes()).hexdigest() for q in sorted(set(inputs))}
+before=pins();(run/'source-before.json').write_text(json.dumps(before,indent=2)+'\n')
+for q in inputs:
+ if q.is_relative_to(p):
+  dest=run/'tested-inputs'/q.relative_to(p);dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(q,dest)
+
+env=dict(os.environ);env['PATH']=str(node.parent)+':'+str(base/'node_modules/.bin')+':'+env.get('PATH','');env['NODE_ENV']='test';env['ADVERTISING_CAPACITY_NATIVE_OPT_IN']='1';env['ADVERTISING_CAPACITY_TEST_DATABASE_URL']='postgresql://micha@127.0.0.1:55493/test_backend_publishing25_20261116';env['NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST']=str(base/'evidence/publishing25-allocation.json')
+pre=subprocess.run([str(node),str(w/'audit-allocation.cjs'),str(run/'catalog-before.json')],cwd=root,env=env,capture_output=True,text=True);(run/'catalog-before.log').write_text(pre.stdout+pre.stderr);assert pre.returncode==0,'preflight_catalog_or_allocation_failed'
+cmd=[str(node),str(root/'apps/web/node_modules/vitest/vitest.mjs'),'run','--config',str(w/'vitest.config.mjs'),*sys.argv[1:]]
+with (run/'native.log').open('w') as log:r=subprocess.run(cmd,cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT)
+post=subprocess.run([str(node),str(w/'audit-allocation.cjs'),str(run/'catalog-after.json')],cwd=root,env=env,capture_output=True,text=True);(run/'catalog-after.log').write_text(post.stdout+post.stderr)
+old=json.loads((run/'catalog-before.json').read_text());new=json.loads((run/'catalog-after.json').read_text()) if post.returncode==0 else {};catalog_unchanged=post.returncode==0 and old==new
+after=pins();(run/'source-after.json').write_text(json.dumps(after,indent=2)+'\n')
+result={'scope':'External actual registered26 baseline +unregistered Ads01–04 in owned isolated namespaces; real controlled Clerk/requireActor/owner enrollment/default collector/route and actual original capacity effects. No provider effects/main/canonical writes.','exitCode':r.returncode,'publicCatalogAndLedgerUnchanged':catalog_unchanged,'catalogAuditExitCode':post.returncode,'inputsUnchanged':before==after,'inputCount':len(before),'command':cmd,'allocation':str(base/'evidence/publishing25-allocation.json'),'cleanup':'Per-case actual h.close plus separate seven-field/OID catalog audit; audit requires zero research namespaces','filter':sys.argv[1:]}
+(run/'result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({'run':str(run),**result}));raise SystemExit(0 if r.returncode==0 and before==after and catalog_unchanged else 1)

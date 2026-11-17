@@ -1,0 +1,38 @@
+{
+  "scope": "EXTERNAL genuine native preparation and permanent over-limit original seal only. Main/default not adopted.",
+  "native": {
+    "passed": 2,
+    "files": 1,
+    "skips": 0,
+    "totalSeconds": 4.47,
+    "testSeconds": 3.23,
+    "run": "runs/original-preparation-20261117T052610322469Z",
+    "inputCount": 1328,
+    "allInputsUnchanged": true,
+    "publicCatalogLedgerAndSevenFieldAllocationUnchanged": true,
+    "ownedNamespacesAbsent": true
+  },
+  "business": [
+    "Actual controlled Clerk\u2192production requireActor\u2192genuine owner enrollment\u2192mounted Planning original100hold\u2192real original attempt and committed prepare effect\u2192actual loopback prepared observation: used0/held1, zero completion HTTP.",
+    "Actual >8192 complete prompt\u2192actual pinned tokenizer count\u2192same original UUID/profile/deadline permanent seal\u2192native original source verifier and existing Billing settle: used0/held0, exactly requested1/released1/committed0; zero completion HTTP.",
+    "Same operation re-run busy, zero second prepare/hold."
+  ],
+  "failures": [
+    "First two attempts failed before business at SQL04 PL/pgSQL CASE operand grammar, code42601/position5031. All raws/pins/catalog/cleanup retained. Parentheses only fixed syntax; original callback assertions unchanged."
+  ],
+  "typecheck": {
+    "diagnostics": 0,
+    "externalModules": 17,
+    "log": "source/contracts/preparation-native-typecheck-first.log",
+    "qualification": "After real native tests were written; before later test-only DDL filename/error-position diagnostic wrapper. No subsequent product TypeScript change."
+  },
+  "remaining": [
+    "Completion POST/original capture/unknown/late/status/seal worker protocol",
+    "Native guards adversarial matrix and genuine100th/101st boundary",
+    "Actual fullcontext/Dataset source receipts and whole-result/transitive read gates",
+    "Visible Guido/default builder/binding registry",
+    "Campaign10 all lifecycle paths/paid Planning account references",
+    "Typed complete declarations/catalog/canonical registration owned by root"
+  ],
+  "precedingComponent": "permanent-rejection-component-v1 SHA70b91ffe55ee93100aa8bf9e3ae81261e74e564ebd62ae97db47bca201bedac4;72component cases not merged into native count"
+}
