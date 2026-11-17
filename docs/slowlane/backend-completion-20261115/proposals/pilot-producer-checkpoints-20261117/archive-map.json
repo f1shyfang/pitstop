@@ -54,6 +54,69 @@
       "members": 14,
       "bytes": 21518,
       "roundTripVerified": true
+    },
+    {
+      "packet": "creative-terminal-negatives01",
+      "source": "proposals/free-pilot-creative-implementation/revisions/terminal-negatives-01",
+      "originalManifestSha256": "b8fd7775c5824b2d9891e75da79b334ba2c005e4e7bb18f7f7616256a28250c0",
+      "archiveSha256": "48eb59e1c5537afbde2aeaceb5a475c2c83b143abdbdbbd1923c5652d624966e",
+      "members": 338,
+      "bytes": 942000,
+      "roundTripVerified": true
+    },
+    {
+      "packet": "creative-terminal-proof01",
+      "source": "proposals/free-pilot-creative-implementation/revisions/terminal-proof-01",
+      "originalManifestSha256": "ff18442a5c0b55a4bd0ef5db701d474c0aa21bcf6637a3b8fcfe5a1fa7a508b5",
+      "archiveSha256": "b8fc9e030669364c44e0661d661564f3f9115a3387e87ebe5098554a058b0884",
+      "members": 321,
+      "bytes": 929601,
+      "roundTripVerified": true
+    },
+    {
+      "packet": "planning-prepared-execution-v1",
+      "source": "proposals/planning-pilot-implementation/revisions/prepared-execution-component-v1",
+      "originalManifestSha256": "6ccc167cfd3d836c6cdbb074867b414688476280422d96fe597201e820f61cd8",
+      "archiveSha256": "39ac2e575a016c0b1a816ebfe39f114c6bdb89eb552cda8f5bbb85bd18bf69f3",
+      "members": 34,
+      "bytes": 60399,
+      "roundTripVerified": true
+    },
+    {
+      "packet": "planning-permanent-rejection-v1",
+      "source": "proposals/planning-pilot-implementation/revisions/permanent-rejection-component-v1",
+      "originalManifestSha256": "70b91ffe55ee93100aa8bf9e3ae81261e74e564ebd62ae97db47bca201bedac4",
+      "archiveSha256": "4c5d7857e335e01e89ee829e5ebb8939b54b445e8a0129ac915e98e34d9d7db4",
+      "members": 34,
+      "bytes": 66428,
+      "roundTripVerified": true
+    },
+    {
+      "packet": "advertising-a1-source02",
+      "source": "proposals/advertising-pilot-implementation/checkpoints/a1-implementation-source-02",
+      "originalManifestSha256": "8cb7971ca5fd9197282bfc9bb29de66b0a9b6a795b71795ba21c0d730632dfe7",
+      "archiveSha256": "62b9367033d477698ae99aa19fdf499675d7ad6950b51380574dd77fb926dcfc",
+      "members": 59,
+      "bytes": 70609,
+      "roundTripVerified": true
+    },
+    {
+      "packet": "advertising-a1-native03",
+      "source": "proposals/advertising-pilot-implementation/checkpoints/a1-native-initial-03",
+      "originalManifestSha256": "37cb1f7e5fcdee9d7596d475127a13df2a6878dd3da421a680293f0caac9ff6f",
+      "archiveSha256": "ffabc42fd4247a41601bac1582cecd945c81eb32c0132f65c5bdaed93262fbc2",
+      "members": 134,
+      "bytes": 4510707,
+      "roundTripVerified": true
+    },
+    {
+      "packet": "planning-original-preparation-native-v1",
+      "source": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1",
+      "originalManifestSha256": "a6c9cc70c5c57c862bddf2ac00961225d5e99fcdc0be7f76707b08e58ebde0b0",
+      "archiveSha256": "7e36ec780620898170ba2c3a5a7f1c5059edcb65e4fd98c2ddc24a811fac5426",
+      "members": 66,
+      "bytes": 481414,
+      "roundTripVerified": true
     }
   ]
 }

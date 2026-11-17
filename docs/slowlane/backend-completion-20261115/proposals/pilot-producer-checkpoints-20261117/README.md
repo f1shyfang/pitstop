@@ -40,7 +40,41 @@ the archive was independently decoded and checked byte for byte.
   revoked-grant release concerns for the successor. This is not source approval
   of the complete factory or permission to activate it.
 
-The archives contain306,331,46,768,41 and14 members respectively, including their
-original manifests. Counts describe archive membership, not unique coverage.
+- `creative-terminal-negatives01`: four native cases cover invoked uncertainty,
+  original unsent release, known-output capture and authenticated no-output release
+  after actual authority/configuration loss. Initial failures remain included.
+  All136 source pins, the protected public catalog/ledger and owned cleanup were
+  checked. This does not establish default composition or finite limits.
+- `creative-terminal-proof01`: one native case rejects cloned, cross-transaction,
+  cross-job, escaped and forged private terminal proofs. A prior setup failure is
+  retained: its actual database clock was225.290ms behind the stored usage time,
+  so the existing timestamp guard correctly rejected the transaction. No timestamp,
+  guard, retry or shared-repository correction was made.
+- `planning-prepared-execution-v1` and `planning-permanent-rejection-v1`:
+  respectively69 and72 portable component cases, with overlap, cover the negotiated
+  gateway protocol, original execution/seal races, full-prompt token bounds and
+  irreversible rejection. These are component proofs, not default app acceptance.
+- `advertising-a1-source02`: coherent external source,52 portable cases and an
+  overlay typecheck; native SQL had not yet executed at this checkpoint.
+- `advertising-a1-native03`: three unique native cases pass across two filtered
+  batches (one plus two). Genuine owner creation/edit/cancel/archive/replay,
+  ten-campaign admission and original cleanup after grant revocation are covered.
+  All1,309 source pins, protected public catalog/26-entry ledger and owned cleanup
+  match. Three SQL-setup failures remain retained; the successor changes only two
+  SQL CASE parentheses. Advertising A2–A4 and broader negative coverage remain open.
+- `planning-original-preparation-native-v1`: two native cases pass actual original
+  request/attempt/preparation and original irreversible token-limit rejection.
+  The first holds one unit without execution; the second seals its original UUID
+  and releases exactly one unit through the native verifier. No completion POST
+  occurs. All1,328 source pins and protected catalog/ledger/allocation match, and
+  owned namespaces are absent. Two setup-only failures remain retained.
+
+`CREATIVE-FAMILY-GAPS.md` and `creative-families.json` map all nine families and46
+slugs to their source gaps; they do not certify those families. Persona training
+remains gated under the user's accounting-rule decision, while technical lifecycle
+work remains included.
+
+Exact archive member counts, hashes and round-trip checks are in `archive-map.json`.
+Counts describe archive membership, not unique coverage.
 Current successor work may differ; no lost unpublished PR bytes are represented
 as recovered. Commercial and other agreed deferrals are unchanged.
