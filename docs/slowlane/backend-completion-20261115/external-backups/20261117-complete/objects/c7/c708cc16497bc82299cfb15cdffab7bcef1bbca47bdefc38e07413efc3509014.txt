@@ -1,0 +1,79 @@
+import { z } from "zod";
+
+export const ADVERTISING_PAGE_REVIEW_POLICY =
+  "meta-advertising-page-tasks-v26-v1" as const;
+export const ADVERTISING_PAGE_REVIEW_FIELDS = "id,name,tasks" as const;
+export const ADVERTISING_PAGE_REVIEW_PAGE_SIZE = 25;
+const id = z.string().regex(/^[1-9][0-9]{0,63}$/u);
+const originalSchema = z.strictObject({
+  pageId: id,
+  apiVersion: z.literal("v26.0"),
+});
+const responseSchema = z.object({
+  data: z
+    .array(
+      z.object({
+        id,
+        tasks: z.array(z.string().regex(/^[A-Z_]{1,64}$/u)).max(100),
+      }),
+    )
+    .max(ADVERTISING_PAGE_REVIEW_PAGE_SIZE),
+});
+export type AdvertisingPageEligibilityResult =
+  | Readonly<{
+      state: "observed_eligible";
+      fact: Readonly<{
+        policy: typeof ADVERTISING_PAGE_REVIEW_POLICY;
+        apiVersion: "v26.0";
+        pageId: string;
+        userTasks: readonly string[];
+      }>;
+    }>
+  | Readonly<{
+      state: "unavailable";
+      reason:
+        | "unsupported_original"
+        | "unverified_response"
+        | "selected_page_not_observed"
+        | "ambiguous_selected_page"
+        | "advertise_task_missing";
+    }>;
+const unavailable = (
+  reason: Extract<
+    AdvertisingPageEligibilityResult,
+    { state: "unavailable" }
+  >["reason"],
+): AdvertisingPageEligibilityResult =>
+  Object.freeze({ state: "unavailable", reason });
+
+/** Facts from ONE already-bounded /me/accounts response page. This function
+ * never follows provider next URLs or completes discovery. A private reader
+ * must bind the actual app/User, grants, version/use and original deadline.
+ * No Actor, Page credential, media approval, funding or dispatch authority is
+ * minted. Missing selected identity means not observed on this response page. */
+export function inspectAdvertisingPageEligibility(
+  originalInput: unknown,
+  responseInput: unknown,
+): AdvertisingPageEligibilityResult {
+  const original = originalSchema.safeParse(originalInput);
+  if (!original.success) return unavailable("unsupported_original");
+  const response = responseSchema.safeParse(responseInput);
+  if (!response.success) return unavailable("unverified_response");
+  const selected = response.data.data.filter(
+    (item) => item.id === original.data.pageId,
+  );
+  if (selected.length === 0) return unavailable("selected_page_not_observed");
+  if (selected.length !== 1) return unavailable("ambiguous_selected_page");
+  const page = selected[0];
+  if (!page.tasks.includes("ADVERTISE"))
+    return unavailable("advertise_task_missing");
+  return Object.freeze({
+    state: "observed_eligible",
+    fact: Object.freeze({
+      policy: ADVERTISING_PAGE_REVIEW_POLICY,
+      apiVersion: original.data.apiVersion,
+      pageId: page.id,
+      userTasks: Object.freeze([...new Set(page.tasks)].sort()),
+    }),
+  });
+}

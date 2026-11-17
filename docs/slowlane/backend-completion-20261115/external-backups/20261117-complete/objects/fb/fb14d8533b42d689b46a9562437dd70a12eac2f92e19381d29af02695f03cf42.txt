@@ -1,0 +1,15 @@
+from pathlib import Path
+s=Path('default-admission.postgres.test.ts').read_text()
+s='import { execFile } from "node:child_process";\nimport { promisify } from "node:util";\n'+s.replace('import { mkdir, writeFile }','import { mkdir, readFile, writeFile }')
+s=s.replace('sdkCalls: 0,','sdkCalls: 0,\n providerHTTP: null as null | typeof fetch,\n defaultSDKHandler: null as null | object,\n decoderCreate: null as null | ((input: Record<string,unknown>) => Promise<unknown>),')
+s=s.replace('vi.stubGlobal("fetch", () => {','vi.stubGlobal("fetch", (...args: Parameters<typeof fetch>) => {').replace('value.httpCalls++;','value.httpCalls++;\n if(value.providerHTTP) return value.providerHTTP(...args);',1)
+s=s.replace('? config.requestHandler\n\t\t\t\t\t\t\t: {','? config.requestHandler\n : bound.defaultSDKHandler ?? {')
+assert ': bound.defaultSDKHandler ?? {' in s
+s=s.replace('return async () => {\n\t\t\t\t\t\tbound.sandboxCalls++;','return async (input: Record<string,unknown>) => {\n bound.sandboxCalls++;\n if(bound.decoderCreate) return bound.decoderCreate(input);')
+assert 'bound.decoderCreate(input)' in s
+s=s.replace('import { GET as capabilitiesRoute }','import { POST as runnerRoute } from "@/app/api/internal/creative/runner/route";\nimport { createControlledDecoderSandbox } from "./test-support/controlled-decoder-sandbox";\nimport { createControlledGenerationR2 } from "./test-support/controlled-generation-r2";\nimport { GET as capabilitiesRoute }',1)
+s=s.replace('"controlled-decoder-metadata-v1"','"controlled_default_decoder"')
+s=s[:s.index('it("actual default routes configure')]
+Path('default-output.postgres.test.ts').write_text(s)
+config=Path('default-native.config.mjs').read_text().replace("include:['default-admission.postgres.test.ts']","include:['default-output.postgres.test.ts']");Path('default-output-native.config.mjs').write_text(config)
+r=Path('run-default.py').read_text().replace("'default-admission-first'","'default-output-first'").replace("'default-native.config.mjs'","'default-output-native.config.mjs'");Path('run-default-output.py').write_text(r)

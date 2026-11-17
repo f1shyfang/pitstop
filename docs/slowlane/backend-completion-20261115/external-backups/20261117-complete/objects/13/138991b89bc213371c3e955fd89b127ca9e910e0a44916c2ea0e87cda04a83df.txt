@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { inspectAdvertisingPageEligibility } from "./page-eligibility-contract";
+
+const expected = { pageId: "234567", apiVersion: "v26.0" };
+const page = {
+  id: "234567",
+  name: "Actual selected Page",
+  tasks: ["ADVERTISE"],
+};
+
+describe("exact Page edge facts, without permission or dispatch authority", () => {
+  it("copies only exact Page identity and positive task facts without freezing caller objects", () => {
+    const tasks = ["ANALYZE", "ADVERTISE", "ADVERTISE"];
+    const raw = {
+      data: [{ ...page, tasks, access_token: "must-not-return" }],
+      paging: {
+        next: "https://graph.facebook.com/?access_token=must-not-return",
+      },
+    };
+    const result = inspectAdvertisingPageEligibility(expected, raw);
+    expect(result).toEqual({
+      state: "observed_eligible",
+      fact: {
+        policy: "meta-advertising-page-tasks-v26-v1",
+        apiVersion: "v26.0",
+        pageId: "234567",
+        userTasks: ["ADVERTISE", "ANALYZE"],
+      },
+    });
+    if (result.state !== "observed_eligible")
+      throw new Error("positive_required");
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.fact)).toBe(true);
+    expect(Object.isFrozen(result.fact.userTasks)).toBe(true);
+    expect(Object.isFrozen(tasks)).toBe(false);
+    expect(Object.isFrozen(raw)).toBe(false);
+    tasks.length = 0;
+    raw.data[0].id = "999";
+    expect(result.fact.pageId).toBe("234567");
+    expect(result.fact.userTasks).toEqual(["ADVERTISE", "ANALYZE"]);
+    expect(JSON.stringify(result)).not.toContain("must-not-return");
+    expect(result.fact).not.toHaveProperty("name");
+  });
+  it("does not borrow ADVERTISE from another returned Page", () => {
+    expect(
+      inspectAdvertisingPageEligibility(expected, {
+        data: [
+          { ...page, tasks: ["ANALYZE"] },
+          { id: "999", tasks: ["ADVERTISE"] },
+        ],
+      }),
+    ).toEqual({ state: "unavailable", reason: "advertise_task_missing" });
+  });
+  it.each(
+    [[], ["MANAGE"], ["CREATE_CONTENT"], ["ANALYZE", "MANAGE"]].map(
+      (tasks) => ({ tasks }),
+    ),
+  )("requires the actual positive ADVERTISE task: %j", ({ tasks }) => {
+    expect(
+      inspectAdvertisingPageEligibility(expected, {
+        data: [{ ...page, tasks }],
+      }),
+    ).toEqual({
+      state: "unavailable",
+      reason: "advertise_task_missing",
+    });
+  });
+  it.each([
+    undefined,
+    null,
+    {},
+    [],
+    { data: null },
+    { data: {} },
+    { data: [{ ...page, tasks: "ADVERTISE" }] },
+    { data: [{ ...page, tasks: [null, "ADVERTISE"] }] },
+    { data: [{ ...page, tasks: Array(101).fill("ADVERTISE") }] },
+    { data: [{ ...page, id: 234567 }] },
+    { data: [{ ...page, id: "0" }] },
+    { data: Array(26).fill(page) },
+  ])("fails closed on malformed bounded Page-edge response: %j", (raw) => {
+    expect(inspectAdvertisingPageEligibility(expected, raw)).toEqual({
+      state: "unavailable",
+      reason: "unverified_response",
+    });
+  });
+  it.each([{ data: [] }, { data: [{ id: "999", tasks: ["ADVERTISE"] }] }])(
+    "absence on one observed page is unavailable, without inferring private or revoked: %j",
+    (raw) => {
+      expect(inspectAdvertisingPageEligibility(expected, raw)).toEqual({
+        state: "unavailable",
+        reason: "selected_page_not_observed",
+      });
+    },
+  );
+  it("rejects ambiguous duplicate selected IDs instead of merging their tasks", () => {
+    expect(
+      inspectAdvertisingPageEligibility(expected, {
+        data: [page, { ...page, tasks: ["ANALYZE"] }],
+      }),
+    ).toEqual({ state: "unavailable", reason: "ambiguous_selected_page" });
+  });
+  it.each([
+    { ...expected, apiVersion: "v27.0" },
+    { ...expected, pageId: "act_234567" },
+    { ...expected, pageId: "0" },
+    { ...expected, granted: true },
+  ])(
+    "rejects unsupported or caller-asserted original context: %j",
+    (original) => {
+      expect(
+        inspectAdvertisingPageEligibility(original, { data: [page] }),
+      ).toEqual({
+        state: "unavailable",
+        reason: "unsupported_original",
+      });
+    },
+  );
+});

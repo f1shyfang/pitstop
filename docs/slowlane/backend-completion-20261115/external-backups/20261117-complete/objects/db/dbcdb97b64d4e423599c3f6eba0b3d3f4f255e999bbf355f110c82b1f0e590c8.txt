@@ -1,0 +1,201 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import type { S3ClientConfig } from "@aws-sdk/client-s3";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import type { AppDb } from "@/lib/db";
+
+const bound = vi.hoisted(() => {
+	const value = {
+		db: null as AppDb | null,
+		clerkId: "",
+		sessionId: "",
+		httpCalls: 0,
+		sdkCalls: 0,
+ providerHTTP: null as null | typeof fetch,
+ defaultSDKHandler: null as null | object,
+ decoderCreate: null as null | ((input: Record<string,unknown>) => Promise<unknown>),
+		sandboxCalls: 0,
+		allowedHandlers: new WeakSet<object>(),
+		observeSignedPart: null as
+			| null
+			| ((
+					url: string,
+					command: {
+						Bucket?: string;
+						Key?: string;
+						UploadId?: string;
+						PartNumber?: number;
+						ContentLength?: number;
+					},
+			  ) => void),
+	};
+	vi.stubGlobal("fetch", (...args: Parameters<typeof fetch>) => {
+		value.httpCalls++;
+ if(value.providerHTTP) return value.providerHTTP(...args);
+		throw Error("external_http_denied");
+	});
+	return value;
+});
+vi.mock("@clerk/nextjs/server", () => ({
+	auth: async () => ({ userId: bound.clerkId, sessionId: bound.sessionId }),
+}));
+vi.mock("@/lib/db", async (original) => ({
+	...(await original<object>()),
+	getDb: () => {
+		if (!bound.db) throw Error("owned_database_required");
+		return bound.db;
+	},
+}));
+vi.mock("@aws-sdk/client-s3", async (original) => {
+	const actual = await original<typeof import("@aws-sdk/client-s3")>();
+	return {
+		...actual,
+		S3Client: class extends actual.S3Client {
+			constructor(config: S3ClientConfig) {
+				super({
+					...config,
+					requestHandler:
+						config.requestHandler &&
+						typeof config.requestHandler === "object" &&
+						bound.allowedHandlers.has(config.requestHandler)
+							? config.requestHandler
+ : bound.defaultSDKHandler ?? {
+									async handle() {
+										bound.sdkCalls++;
+										throw Error(
+											"controlled_admission_no_storage_transport_expected",
+										);
+									},
+									destroy() {},
+								},
+				});
+			}
+		},
+	};
+});
+vi.mock("@aws-sdk/s3-request-presigner", async (original) => {
+	const actual =
+		await original<typeof import("@aws-sdk/s3-request-presigner")>();
+	return {
+		...actual,
+		async getSignedUrl(...args: Parameters<typeof actual.getSignedUrl>) {
+			const sdk = await import("@aws-sdk/client-s3");
+			if (
+				!(args[1] instanceof sdk.UploadPartCommand) ||
+				!bound.observeSignedPart
+			)
+				throw Error("uncontrolled_presigned_operation");
+			const value = await actual.getSignedUrl(...args);
+			bound.observeSignedPart(value, args[1].input);
+			return value;
+		},
+	};
+});
+vi.mock("@vercel/sandbox", async (original) => {
+	const actual = await original<typeof import("@vercel/sandbox")>();
+	return {
+		...actual,
+		Sandbox: new Proxy(actual.Sandbox, {
+			get(target, key, receiver) {
+				if (key === "create")
+					return async (input: Record<string,unknown>) => {
+ bound.sandboxCalls++;
+ if(bound.decoderCreate) return bound.decoderCreate(input);
+						throw Error("controlled_admission_no_paid_sandbox_expected");
+					};
+				return Reflect.get(target, key, receiver);
+			},
+		}),
+	};
+});
+
+import { POST as runnerRoute } from "@/app/api/internal/creative/runner/route";
+import { createControlledDecoderSandbox } from "./test-support/controlled-decoder-sandbox";
+import { createControlledGenerationR2 } from "./test-support/controlled-generation-r2";
+import { GET as capabilitiesRoute } from "@/app/api/workspaces/[workspaceId]/creative/capabilities/route";
+import { POST as approveRoute } from "@/app/api/workspaces/[workspaceId]/creative/jobs/route";
+import { GET as personasRoute } from "@/app/api/workspaces/[workspaceId]/creative/personas/route";
+import { POST as quoteRoute } from "@/app/api/workspaces/[workspaceId]/creative/quotes/route";
+import { requireActor } from "@/lib/auth/actor";
+import {
+	openResearchFixture,
+	type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { applyCreativePilotCandidate } from "./test-support/candidate";
+import { fullPublicState } from "./test-support/full-public-catalog";
+import { prepareGenuineBrandImage } from "./test-support/genuine-brand-image";
+import { openOwnedProductionAppDb } from "./test-support/production-app-db";
+
+const url = process.env.FREE_PILOT_CREATIVE_TEST_DATABASE_URL;
+if (!url) throw Error("explicit_owned_database_required");
+const work =
+	"/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation";
+let app: Awaited<ReturnType<typeof openOwnedProductionAppDb>> | undefined;
+let h: ResearchFixture,
+	before: Awaited<ReturnType<typeof fullPublicState>>,
+	dir: string;
+beforeAll(async () => {
+	h = await openResearchFixture(url, 26);
+	bound.db = h.db;
+	dir = work + "/runs/default-admission-" + randomUUID();
+	await mkdir(dir, { recursive: true });
+	before = await fullPublicState(h);
+	await applyCreativePilotCandidate(h);
+	app = await openOwnedProductionAppDb(h, url);
+	bound.db = app.database;
+	await writeFile(
+		dir + "/production-app-db-settings.json",
+		JSON.stringify(app.settings, null, 2) + "\n",
+	);
+	for (const [key, value] of Object.entries({
+		DATABASE_URL: url,
+		APP_ORIGIN: "https://default-included.test.invalid",
+		INTERNAL_JOB_TOKEN: "owned-default-creative-service-token-0000000000",
+		INTERNAL_JOB_SCOPES: "creative.jobs.run",
+		OPENAI_API_KEY: "controlled-no-live-openai-key",
+		CREATIVE_OPENAI_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
+		REPLICATE_API_TOKEN: "controlled-no-live-replicate-key",
+		CREATIVE_REPLICATE_VIDEO_VERSION: "1".repeat(64),
+		CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
+		CREATIVE_MEDIA_STORAGE_PROVIDER: "r2",
+		CREATIVE_MEDIA_R2_ACCOUNT_ID: "0".repeat(32),
+		CREATIVE_MEDIA_R2_BUCKET: "slowlane-verify-fixture",
+		CREATIVE_MEDIA_R2_ACCESS_KEY_ID: "fixture-access",
+		CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY: "fixture-secret",
+		CREATIVE_MEDIA_SESSION_SECRET:
+			"fixture-only-session-secret-at-least-32-characters",
+		CREATIVE_MEDIA_DECODER_PROVIDER: "sandbox",
+		CREATIVE_MEDIA_DECODER_SNAPSHOT_ID: "controlled_default_decoder",
+		VERCEL: "1",
+	}))
+		vi.stubEnv(key, value);
+}, 120000);
+afterAll(async () => {
+	try {
+		const after = await fullPublicState(h);
+		await writeFile(
+			dir + "/public-state.json",
+			JSON.stringify({ before, after }, null, 2) + "\n",
+		);
+		expect(after).toEqual(before);
+		for (const table of [
+			"billing_quotes",
+			"billing_operations",
+			"billing_credit_lots",
+		]) {
+			const [row] = await h.client.unsafe(
+				`SELECT count(*)::int AS n FROM ${table}`,
+			);
+			expect(row.n).toBe(0);
+		}
+	} finally {
+		bound.db = null;
+		await app?.close();
+		app = undefined;
+		await h.close();
+		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
+	}
+});

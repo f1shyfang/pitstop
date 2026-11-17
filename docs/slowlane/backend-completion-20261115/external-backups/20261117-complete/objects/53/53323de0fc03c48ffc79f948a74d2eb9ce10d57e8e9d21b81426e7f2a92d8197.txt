@@ -1,0 +1,24 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/page-eligibility-contract.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/page-eligibility-contract.test.ts [ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/page-eligibility-contract.test.ts ]
+Error: Cannot find module './page-eligibility-contract' imported from /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/page-eligibility-contract.test.ts
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/application/page-eligibility-contract.test.ts:2:1
+      1| import { describe, expect, it } from "vitest";
+      2| import { inspectAdvertisingPageEligibility } from "./page-eligibility-…
+       | ^
+      3|
+      4| const expected = { pageId: "234567", apiVersion: "v26.0" };
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  17:59:53
+   Duration  129ms (transform 21ms, setup 0ms, import 0ms, tests 0ms, environment 0ms)
+
