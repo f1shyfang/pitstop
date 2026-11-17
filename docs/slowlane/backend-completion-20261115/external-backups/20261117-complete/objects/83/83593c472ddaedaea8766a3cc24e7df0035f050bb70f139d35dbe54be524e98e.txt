@@ -1,0 +1,34 @@
+{
+  "scope": "EXTERNAL actual original lost-ACK status/seal recovery only, actual registered26+unregistered01\u201306 in two owned namespaces. No default/fullcontext/UI/successor-owner acceptance.",
+  "native": {
+    "passed": 2,
+    "files": 1,
+    "skips": 0,
+    "durationSeconds": 10.1,
+    "testSeconds": 8.79,
+    "sourcePins": 1340,
+    "allInputsUnchanged": true,
+    "public7988Catalog26LedgerSevenFieldsOIDExact": true,
+    "ownedNamespacesAbsent": true
+  },
+  "business": [
+    "LostprepareACK\u2192originalGETprepared0 remainsheld1; duplicate before actual read cadence busy/zeroHTTP; actual canonical valid grantactive\u2192revoked transition then same originalpermanentseal releasesexactly1, used0held0/no model/newgrant/reprepare.",
+    "LostcompletionACK\u2192actualcompletion1 butheld1/unknown; actualretry409+reconciliationmessage; sameoriginalrunbusy0newPOST; originalGETcapturesonecompletionandoneactualanswer.",
+    "Bothretainoriginalordinal1/reservation1/deadline1; knownterminalreplay0HTTP, no newActor/lease/grant; retiredgrantread/sealstrictlyreadonly."
+  ],
+  "failure": "First run2failed onlyshared helper stale expectedinternal INVALID_TRANSITION instead of actual canonical HTTP CONFLICT. Existing presentation/http.ts maps it explicitly; correctedonlyhelper expectedcode, still requires409/reconciliationmessage. Raw before/after and exact oldtest preserved; callback bodies/assertions unchanged between runs except that shared wire-helper expectation.",
+  "checks": {
+    "typeDiagnostics": 0,
+    "externalModules": 17,
+    "log": "source/contracts/original-read-native-typecheck-first.log",
+    "qualification": "Before testhelper expected-code constant correction; executable product unchanged for that correction."
+  },
+  "remaining": [
+    "Actual successor-owner source/Actor authorization and current read gates",
+    "Genuine member/source-loss and late-original cancellation controls",
+    "Funded explicit no-execution retry/native100th101st boundary",
+    "Identitylanguage/fullDatasetcontext/privatewhole-result/transitive read gates/invalidation consumer",
+    "VisibleGuido/recent-chat privacy/proposalaccept/edit/dismiss/archive/campaign10/defaultregistry",
+    "Main typed/catalog/adoption ownedbyroot"
+  ]
+}

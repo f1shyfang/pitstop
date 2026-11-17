@@ -1,0 +1,6 @@
+{
+  "exit": 1,
+  "loadedAndSQLSourceCount": 183,
+  "changed": [],
+  "scope": "Production-minted Actor via controlled Clerk/nativeDB; actual existing enrollment prerequisites, real configured producer, controlled provider/storage HTTP, explicit candidate SQL in owned namespace only."
+}

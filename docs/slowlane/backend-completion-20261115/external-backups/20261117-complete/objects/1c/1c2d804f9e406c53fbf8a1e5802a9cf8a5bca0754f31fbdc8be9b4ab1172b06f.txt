@@ -1,0 +1,79 @@
+diff --git a/.cursor/skills/verify-slowlane/features/brand.md b/.cursor/skills/verify-slowlane/features/brand.md
+index a203bac8..911adb55 100644
+--- a/.cursor/skills/verify-slowlane/features/brand.md
++++ b/.cursor/skills/verify-slowlane/features/brand.md
+@@ -20,6 +20,16 @@ The pronunciation section's current accessible heading is `How Guido says your
+ names`. Keep the verifier aligned with the actual rendered heading; a stale
+ selector can also prevent its hydrated failure capture.
+ 
++### Optional complete text-field controls
++
++Set `VERIFY_BRAND_FIELDS=1` on the `brand.mjs` drive to add all15 text-field
++save/cancel/oversize-rejection checks and an actual concurrent-tab stale/rebase
++journey after CORE/second-session setup. The flag does not configure any provider
++or worker. The verifier waits for the real reload GET/new revision and rendered
++concurrent field before retrying its preserved draft; a visible old draft alone
++does not prove reload finished. Require readonly persisted proof and retain
++failed runs. Logo/Assets text does not establish media upload.
++
+ ### Distinct-member access and revocation
+ 
+ Run this focused journey in a new isolated instance after enabling the disposable invitation signing key:
+diff --git a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/README.md b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/README.md
+index 30f7f26c..af375934 100644
+--- a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/README.md
++++ b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/README.md
+@@ -102,6 +102,24 @@ the archive was independently decoded and checked byte for byte.
+   answer insertion. All1,381 inputs, protected catalog/ledger/allocation and owned
+   cleanup match. This is bounded terminal recovery, not default/full-context or
+   complete unknown-outcome acceptance. Both predecessor and successor are retained.
++- `creative-static-boundary01`: the original business callback and all assertions
++  pass one selected static case with the video case explicitly filtered. Only
++  its aggregate test timeout changes120→240seconds after the unchanged120second
++  diagnostic proved40 individually successful approvals. The successor measures49
++  successful approvals (150.874seconds combined;2.625–4.134seconds each) and
++  passes50th/51st admission202/429 plus original-key replay after grant/config
++  loss. Exactly50 action/storage holds and500MiB storage remain, with no provider
++  HTTP, paid rows or ready outputs. All129 source/SQL pins, protected catalogs/
++  ledger/allocation and cleanup match. Per-request/production5s/10s settings and
++  guards remain unchanged; this is admission/replay, not default/output acceptance.
++- `advertising-a2-readonly05`: genuine controlled OAuth selection and private
++  fixed account GET pass one native case, including ADVERTISE-missing rejection
++  and post-COMMIT configuration removal causing zero Graph GET. All1,315 inputs,
++  protected catalog/26ledger/allocation and cleanup match. The selected account
++  remains state-error/unusable; no promotion or source version is minted. Source
++  review identifies that the old retained token lacks issued-app/version binding;
++  post-ACK config stability alone does not establish that binding. This immutable
++  precursor does not certify the later token-verification/promotion producer.
+ 
+ `CREATIVE-FAMILY-GAPS.md` and `creative-families.json` map all nine families and46
+ slugs to their source gaps; they do not certify those families. Persona training
+diff --git a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+index 88ac71f4..8215287e 100644
+--- a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
++++ b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+@@ -153,6 +153,24 @@
+       "members": 57,
+       "bytes": 351221,
+       "roundTripVerified": true
++    },
++    {
++      "packet": "creative-static-boundary01",
++      "source": "proposals/free-pilot-creative-implementation/revisions/static-boundary-01",
++      "originalManifestSha256": "b6ecadb9664b55aacefd0d52a933e77459d9e83cd2b49a7fb8455d99bc56af38",
++      "archiveSha256": "e3052c4115a90b21a8a47e77c467946bbcb065c4db67cec234cf0022bac9ec7d",
++      "members": 314,
++      "bytes": 901392,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "advertising-a2-readonly05",
++      "source": "proposals/advertising-pilot-implementation/checkpoints/a2-readonly-precursor-05",
++      "originalManifestSha256": "046d189cb18fed65e56706e609013f84f6c4573e9e94dbb55542e78885accbdd",
++      "archiveSha256": "32868264199f061fb2b0f8e9efc67b2e0c2382d581049b0b99d2dde8238e87c3",
++      "members": 119,
++      "bytes": 1034801,
++      "roundTripVerified": true
+     }
+   ]
+ }
