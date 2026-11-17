@@ -1,0 +1,26 @@
+export async function createCampaign(
+  tx: AppTx,
+  workspaceId: string,
+  input: CampaignDraftInput,
+) {
+  const accounts = await lockAccounts(tx, workspaceId, [input.accountId]);
+  const account = input.accountId
+    ? (accounts.get(input.accountId) ?? null)
+    : null;
+  const budget = getBudgetValues(input, account);
+  const [campaign] = await tx
+    .insert(advertisingCampaigns)
+    .values({
+      workspaceId,
+      accountId: account?.id ?? null,
+      name: input.name.trim(),
+      objective: input.objective ?? null,
+      lifecycle: "draft",
+      ...budget,
+      startsAt: dateOrNull(input.startsAt),
+      endsAt: dateOrNull(input.endsAt),
+      displayTimezone: input.timezone ?? account?.providerTimezone ?? null,
+    })
+    .returning();
+  return campaign;
+}

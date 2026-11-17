@@ -1,0 +1,142 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-producer-baseline",
+      "status": "passed"
+    },
+    {
+      "id": "instagram-owner-connection",
+      "status": "passed"
+    },
+    {
+      "id": "pilot-usage",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "passed"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "passed"
+    },
+    {
+      "id": "studio-private-video-preview",
+      "status": "passed"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "passed"
+    }
+  ],
+  "actions": [
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "before",
+      "path": "/home"
+    },
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "after",
+      "path": "/home"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Start Instagram connection through the owner UI",
+      "phase": "before",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Start Instagram connection through the owner UI",
+      "phase": "after",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Select the actual controlled Instagram professional account",
+      "phase": "before",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Select the actual controlled Instagram professional account",
+      "phase": "after",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Save draft",
+      "phase": "before",
+      "path": "/studio/create/ai"
+    },
+    {
+      "label": "Save draft",
+      "phase": "after",
+      "path": "/studio/create/ai"
+    },
+    {
+      "label": "Preview exact private video",
+      "phase": "before",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Preview exact private video",
+      "phase": "after",
+      "path": "/studio/library"
+    },
+    {
+      "label": "Add audience",
+      "phase": "before",
+      "path": "/strategy/new"
+    },
+    {
+      "label": "Add audience",
+      "phase": "after",
+      "path": "/strategy/new"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "scope": "SCOPED FIRST ADMISSION/RETRY NATIVE GREEN only; not default/workers/financial terminal/visibleGuido/100limit/campaign10 acceptance.",
+  "fixedSourceManifestSha256": "328daf09e7ed5795c01009fb1e36cd9d37673c434e3135cf65d044d7ff2ef15d",
+  "redManifestSha256": "d5840af7679856a6fbcbf80c70019be35550d05c8292d7b1f67fe6f10df9e997",
+  "nativeCases": 2,
+  "nativeResult": "2/2PASS,2.24s total1.14s tests,0skip;1312inputs before/after invariant",
+  "callbacks": "Both actual callback body hashes equal the failing RED source; expectation/assertion edits0.",
+  "actor": "Controlled Clerk\u2192production requireActor; real actual enrollment; ownerActor under member permission. No raw fixtureActor casts/fakecap.",
+  "proof": [
+    "mounted first100hold,actualmessage/original/audit/reservation tuple,exact1hold/op/reservation",
+    "samekeyoriginal acknowledgement after config/key loss",
+    "future marker saved-unavailable0held,explicitretryfirstfunding atactual ordinal2",
+    "permanent send and retry acknowledgement after disclosed mutable cache-loss,not a24hclock simulation",
+    "preallocated attempt/preparationIDs,actualattemptrows0,no fakeleases/providerHTTP"
+  ],
+  "catalog": {
+    "scope": "Read-only seven-field/OID and public DDL/routine/trigger/enum/index/ledger inventory; no public mutation",
+    "identity": {
+      "directory": "/home/micha/.cache/slowlane-backend-acceptance-20261116/native-data",
+      "version": "170012",
+      "database": "test_backend_publishing25_20261116",
+      "role": "micha",
+      "address": "127.0.0.1",
+      "port": 55493,
+      "oid": "561039"
+    },
+    "namespaces": 0,
+    "catalogCount": 7988,
+    "catalogSha256": "1688f6efd3753e02a271b32015a48f33a1c40c4febfdbc82664789c6b87807de",
+    "ledgerCount": 26,
+    "ledgerSha256": "dd29a04086fe4d4475420d1d58b491e957b87c2be1dcfffc300d875dd865be42"
+  },
+  "publicCatalogLedgerBeforeAfterExact": true,
+  "cleanup": "h.close and separate exact7field/OID auditresearch namespacecount0",
+  "qualifiedPriorEvidence": [
+    "First-admission-v1 native1 historical predecessor,not additiveunique3claim",
+    "Newcomponent52portable and oldPlanning52portable/1originalskip separate scopes",
+    "Type0on13interfaces before UUID-only SQLpredicate correction; native2validates actualUUIDquery; no freshtypeclaim"
+  ],
+  "remaining": [
+    "closed durable prepared execution/status/seal",
+    "actual private dispatch/terminal/capture/cancel/unknown/late/memberloss/100th101st",
+    "full authorized Brand/library/history context8192/2048 and visibleGuido",
+    "legacy paid/native preservation",
+    "campaign10/allcreate/lifecycle/defaultregistry"
+  ],
+  "mainEditedByAgent": false
+}

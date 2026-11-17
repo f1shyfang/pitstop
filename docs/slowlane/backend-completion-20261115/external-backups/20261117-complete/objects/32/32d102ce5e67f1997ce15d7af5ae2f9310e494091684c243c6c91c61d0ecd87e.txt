@@ -1,0 +1,176 @@
+-- EXTERNAL UNEXECUTED DRAFT: Ads source binding after existing common B1 guard.
+CREATE FUNCTION advertising_capacity_source_fingerprint(c advertising_campaigns) RETURNS text
+LANGUAGE sql STABLE SET TimeZone='UTC' AS $$
+ SELECT encode(digest(jsonb_build_object(
+  'protocol','advertising-capacity-source-v1','workspaceId',c.workspace_id,'id',c.id,
+  'revision',c.revision,'intentGeneration',c.intent_generation,'material',advertising_capacity_material(c),
+  'lifecycle',c.lifecycle,'cancellationState',c.cancellation_state,'cancelledAt',c.cancelled_at,
+  'remoteStopRequired',c.remote_stop_required,'acceptedOperationId',c.accepted_operation_id,
+  'activationState',c.activation_state,'acceptedActivationOperationId',c.accepted_activation_operation_id,
+  'stopState',c.stop_state,'currentStopId',c.current_stop_id,
+  'createRequestId',c.capacity_create_request_id,'archiveRequestId',c.capacity_archive_request_id,
+  'createdAt',c.created_at,'updatedAt',c.updated_at,'archivedAt',c.archived_at
+ )::text,'sha256'),'hex');
+$$;
+CREATE FUNCTION public.billing_pilot_validate_advertising_opening_entry(e billing_pilot_opening_entries)
+RETURNS billing_pilot_opening_entries LANGUAGE plpgsql AS $$
+DECLARE c advertising_campaigns%ROWTYPE;
+BEGIN
+ SELECT * INTO c FROM advertising_campaigns WHERE workspace_id=e.workspace_id AND id=e.source_id;
+ IF c.id IS NULL OR e.meter IS DISTINCT FROM 'advertising.campaigns' OR e.source_kind IS DISTINCT FROM 'advertising_campaign' OR e.resource_kind IS DISTINCT FROM 'advertising_campaign' OR e.resource_id IS DISTINCT FROM c.id OR e.source_version IS DISTINCT FROM c.revision::text OR e.source_fingerprint IS DISTINCT FROM advertising_capacity_source_fingerprint(c) OR e.backing_provenance->>'domain_receipt_id' IS NOT NULL THEN
+   RAISE EXCEPTION 'Advertising opening source does not match its actual current local identity' USING ERRCODE='23514';
+ END IF;
+ IF e.classification='unresolved' THEN RETURN e; END IF;
+ IF e.quantity IS DISTINCT FROM 1::bigint OR e.known_held_lower_bound IS DISTINCT FROM 0::bigint OR
+    (c.archived_at IS NULL AND (e.classification IS DISTINCT FROM 'used' OR e.known_used_lower_bound IS DISTINCT FROM 1::bigint)) OR
+    (c.archived_at IS NOT NULL AND (e.classification IS DISTINCT FROM 'released' OR e.known_used_lower_bound IS DISTINCT FROM 0::bigint OR advertising_capacity_archive_basis(e.workspace_id,c.id) IS NULL)) THEN
+   RAISE EXCEPTION 'Advertising opening classification is not exact original one-unit occupancy' USING ERRCODE='23514';
+ END IF;
+ RETURN e;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.billing_pilot_validate_opening_entry()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  receipt_ref record;
+  receipt_row intelligence_mutation_receipts%ROWTYPE;
+  domain_row intelligence_competitors%ROWTYPE;
+  header_row billing_pilot_opening_headers%ROWTYPE;
+  recovery_snapshot billing_pilot_opening_meter_snapshots%ROWTYPE;
+BEGIN
+  SELECT * INTO header_row FROM billing_pilot_opening_headers WHERE id=NEW.header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
+  IF header_row.provenance->>'protocol'='mvp-current-competitor-v1' THEN
+    SELECT * INTO recovery_snapshot FROM billing_pilot_opening_meter_snapshots WHERE header_id=NEW.header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter;
+    IF recovery_snapshot.header_id IS NULL OR NEW.entry_ordinal<0 OR NEW.entry_ordinal>=recovery_snapshot.entry_count THEN
+      RAISE EXCEPTION 'recovery entry ordinal is outside its immutable snapshot' USING ERRCODE='23514';
+    END IF;
+  END IF;
+  IF jsonb_typeof(NEW.backing_provenance) IS DISTINCT FROM 'object' OR
+     (SELECT count(*) FROM jsonb_object_keys(NEW.backing_provenance))<>21 OR
+     NOT (NEW.backing_provenance ?& ARRAY['protocol','kind','reason','allocation_id','generation','reservation_id','reservation_operation_id','reservation_line_version','opening_header_id','opening_entry_ordinal','opening_audit_id','current_effect_id','effect_operation_id','effect_audit_id','request_binding_id','domain_receipt_id','domain_operation_id','domain_audit_id','resource_version','backing_state','backing_quantity']) OR
+     NEW.backing_provenance->>'protocol' IS DISTINCT FROM 'mvp-opening-backing-v1' OR
+     coalesce(NEW.backing_provenance->>'kind','') NOT IN ('precutover_inventory','opening_allocation','pilot_allocation','unavailable','current_inventory') OR
+     EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE jsonb_typeof(j.value) NOT IN ('string','null')) THEN
+    RAISE EXCEPTION 'opening entry backing provenance is not a closed validated object' USING ERRCODE='23514';
+  END IF;
+  IF NEW.backing_provenance->>'kind'='unavailable' THEN
+    IF NEW.backing_provenance->>'reason' IS NULL OR
+       NEW.backing_provenance->>'reason' NOT IN ('missing_source_binding','ambiguous_backing','missing_measurement','unconfirmed_deletion','legacy_quota_mismatch','inventory_limit_exceeded','reconciliation_required','missing_baseline') OR
+       EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE j.key NOT IN ('protocol','kind','reason','domain_receipt_id') AND j.value <> 'null'::jsonb) OR
+       NEW.classification IS DISTINCT FROM 'unresolved' OR NEW.quantity IS NOT NULL OR
+       ((NEW.known_used_lower_bound>0 OR NEW.known_held_lower_bound>0) AND (
+         NEW.resource_kind IS NULL OR NEW.resource_id IS NULL OR
+         NEW.backing_provenance->>'reason' IS DISTINCT FROM 'reconciliation_required' OR
+         NOT (
+           (NEW.meter='intelligence.competitors' AND NEW.source_kind='intelligence_competitor' AND NEW.resource_kind='competitor') OR
+           (NEW.meter='planning.campaigns' AND NEW.source_kind='planning_campaign' AND NEW.resource_kind='planning_campaign') OR
+           (NEW.meter='advertising.campaigns' AND NEW.source_kind='advertising_campaign' AND NEW.resource_kind='advertising_campaign') OR
+           (NEW.meter='publishing.connections' AND NEW.source_kind IN ('publishing_account','publishing_oauth_flow') AND NEW.resource_kind='publishing_connection') OR
+           (NEW.meter='storage.bytes' AND NEW.source_kind IN ('creative_media','creative_media_effect','creative_job') AND NEW.resource_kind='creative_media')
+         )
+       )) OR
+       NEW.backing_provenance->>'backing_state' IS NOT NULL OR NEW.backing_provenance->>'backing_quantity' IS NOT NULL OR
+       (NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL) THEN
+      RAISE EXCEPTION 'unavailable opening backing contains unsupported claims' USING ERRCODE='23514';
+    END IF;
+  ELSIF NEW.backing_provenance->>'kind'='current_inventory' THEN
+    SELECT * INTO header_row FROM billing_pilot_opening_headers WHERE id=NEW.header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
+    SELECT * INTO domain_row FROM intelligence_competitors WHERE workspace_id=NEW.workspace_id AND id=NEW.source_id;
+    IF header_row.id IS NULL OR header_row.provenance->>'protocol' IS DISTINCT FROM 'mvp-current-competitor-v1' OR header_row.creation_transaction_id IS DISTINCT FROM txid_current() OR
+       NEW.meter IS DISTINCT FROM 'intelligence.competitors' OR NEW.source_kind IS DISTINCT FROM 'intelligence_competitor' OR NEW.resource_kind IS DISTINCT FROM 'competitor' OR NEW.resource_id IS DISTINCT FROM NEW.source_id OR
+       domain_row.id IS NULL OR NEW.source_version IS DISTINCT FROM domain_row.version::text OR NEW.source_fingerprint IS DISTINCT FROM public.billing_pilot_competitor_recovery_source_fingerprint(domain_row) OR
+       NEW.classification IS DISTINCT FROM (CASE WHEN domain_row.archived_at IS NULL THEN 'used' ELSE 'released' END) OR
+       NEW.quantity IS DISTINCT FROM 1::bigint OR NEW.known_held_lower_bound<>0 OR NEW.known_used_lower_bound IS DISTINCT FROM (CASE WHEN domain_row.archived_at IS NULL THEN 1::bigint ELSE 0::bigint END) OR NEW.known_lower_bound IS DISTINCT FROM NEW.known_used_lower_bound OR
+       NEW.backing_provenance->>'backing_state' IS DISTINCT FROM NEW.classification OR NEW.backing_provenance->>'backing_quantity' IS DISTINCT FROM '1' OR
+       EXISTS(SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE j.key NOT IN ('protocol','kind','backing_state','backing_quantity') AND j.value <> 'null'::jsonb) THEN
+      RAISE EXCEPTION 'current competitor entry does not match its exact observed source' USING ERRCODE='23514';
+    END IF;
+  ELSIF NEW.backing_provenance->>'kind'='precutover_inventory' THEN
+    IF NEW.backing_provenance->>'reason' IS NOT NULL OR
+       NEW.resource_id IS NULL OR
+       NEW.backing_provenance->>'backing_state' IS DISTINCT FROM (CASE
+         WHEN NEW.classification='unresolved' AND NEW.known_used_lower_bound>0 THEN 'used'
+         WHEN NEW.classification='unresolved' AND NEW.known_held_lower_bound>0 THEN 'held'
+         WHEN NEW.classification='unresolved' THEN NULL
+         ELSE NEW.classification
+       END) OR
+       NEW.backing_provenance->>'backing_quantity' IS DISTINCT FROM (CASE
+         WHEN NEW.classification='unresolved' AND NEW.known_used_lower_bound>0 THEN NEW.known_used_lower_bound::text
+         WHEN NEW.classification='unresolved' AND NEW.known_held_lower_bound>0 THEN NEW.known_held_lower_bound::text
+         WHEN NEW.classification='unresolved' THEN NULL
+         ELSE NEW.quantity::text
+       END) OR
+       NEW.classification NOT IN ('used','held','released') OR
+       EXISTS (SELECT 1 FROM jsonb_each(NEW.backing_provenance) j WHERE j.key NOT IN ('protocol','kind','reason','domain_receipt_id','resource_version','backing_state','backing_quantity') AND j.value <> 'null'::jsonb) OR
+       (NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL AND (NEW.meter<>'intelligence.competitors' OR NEW.source_kind<>'intelligence_competitor')) THEN
+      RAISE EXCEPTION 'precutover inventory backing does not match its observed source row' USING ERRCODE='23514';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'pilot opening backing kind is not registered for source collection' USING ERRCODE='23514';
+  END IF;
+  IF NEW.backing_provenance->>'domain_receipt_id' IS NULL AND
+     (NEW.backing_provenance->>'resource_version' IS NOT NULL OR NEW.backing_provenance->>'domain_operation_id' IS NOT NULL OR NEW.backing_provenance->>'domain_audit_id' IS NOT NULL) THEN
+    RAISE EXCEPTION 'opening entry has source receipt fields without a strict locator' USING ERRCODE='23514';
+  END IF;
+  IF NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL AND
+     (NEW.backing_provenance->>'resource_version' IS NULL OR NEW.backing_provenance->>'domain_operation_id' IS NOT NULL OR NEW.backing_provenance->>'domain_audit_id' IS NOT NULL) THEN
+    RAISE EXCEPTION 'opening entry receipt proof fields are incomplete or unsupported' USING ERRCODE='23514';
+  END IF;
+  IF NEW.classification='unresolved' AND (NEW.known_used_lower_bound>0 OR NEW.known_held_lower_bound>0) AND (
+    NEW.resource_kind IS NULL OR NEW.resource_id IS NULL OR
+    NEW.backing_provenance->>'kind' IS DISTINCT FROM 'unavailable' OR
+    NEW.backing_provenance->>'reason' IS DISTINCT FROM 'reconciliation_required'
+  ) THEN
+    RAISE EXCEPTION 'unresolved lower bounds require unavailable backing and a scoped source resource' USING ERRCODE='23514';
+  END IF;
+  IF NEW.backing_provenance->>'domain_receipt_id' IS NOT NULL THEN
+    SELECT * INTO receipt_ref
+    FROM public.billing_pilot_decode_intelligence_receipt_locator(NEW.backing_provenance->>'domain_receipt_id');
+    SELECT * INTO header_row FROM billing_pilot_opening_headers
+    WHERE id=NEW.header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id;
+    IF receipt_ref.workspace_id IS NULL OR receipt_ref.workspace_id IS DISTINCT FROM NEW.workspace_id OR
+       receipt_ref.actor_id IS DISTINCT FROM header_row.issuer_actor_id OR
+       receipt_ref.operation NOT IN ('competitor.create','competitor.archive') OR
+       NEW.meter<>'intelligence.competitors' OR NEW.source_kind<>'intelligence_competitor' OR
+       NEW.resource_kind<>'competitor' OR NEW.resource_id IS NULL OR NEW.source_id IS DISTINCT FROM NEW.resource_id OR
+       NEW.backing_provenance->>'resource_version' IS NULL OR
+       NEW.backing_provenance->>'resource_version' IS DISTINCT FROM NEW.source_version OR
+       NEW.backing_provenance->>'resource_version' !~ '^[1-9][0-9]{0,15}$' THEN
+      RAISE EXCEPTION 'opening Intelligence receipt locator is outside the exact source scope' USING ERRCODE='23514';
+    END IF;
+    SELECT * INTO receipt_row FROM intelligence_mutation_receipts
+    WHERE workspace_id=receipt_ref.workspace_id AND actor_id=receipt_ref.actor_id AND
+      operation=receipt_ref.operation AND key=receipt_ref.key;
+    SELECT * INTO domain_row FROM intelligence_competitors
+    WHERE workspace_id=NEW.workspace_id AND id=NEW.resource_id;
+    IF receipt_row.workspace_id IS NULL OR receipt_row.state IS DISTINCT FROM 'committed' OR
+       receipt_row.input_digest IS NULL OR receipt_row.expires_at<=now() OR domain_row.id IS NULL OR
+       domain_row.version::text IS DISTINCT FROM NEW.source_version OR
+       receipt_row.result->>'id' IS DISTINCT FROM NEW.resource_id::text OR
+       receipt_row.result->>'version' IS DISTINCT FROM NEW.source_version OR
+       (receipt_ref.operation='competitor.create' AND (NEW.classification<>'used' OR domain_row.archived_at IS NOT NULL OR receipt_row.result->>'outcome' IS DISTINCT FROM 'created')) OR
+       (receipt_ref.operation='competitor.archive' AND (NEW.classification<>'released' OR domain_row.archived_at IS NULL OR receipt_row.result->>'outcome' IS DISTINCT FROM 'archived')) THEN
+      RAISE EXCEPTION 'opening Intelligence receipt locator does not resolve to its exact current resource and operation' USING ERRCODE='23514';
+    END IF;
+  END IF;
+  IF NEW.resource_kind IS NOT NULL AND NEW.resource_id IS NOT NULL AND
+     (NEW.known_used_lower_bound>0 OR NEW.known_held_lower_bound>0) AND
+     EXISTS (SELECT 1 FROM billing_pilot_opening_entries e
+       WHERE e.header_id=NEW.header_id AND e.workspace_id=NEW.workspace_id AND e.grant_id=NEW.grant_id AND e.meter=NEW.meter
+         AND e.resource_kind=NEW.resource_kind AND e.resource_id=NEW.resource_id
+         AND (e.known_used_lower_bound>0 OR e.known_held_lower_bound>0)) THEN
+    RAISE EXCEPTION 'opening manifest duplicates confirmed logical occupancy' USING ERRCODE='23514';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM billing_pilot_opening_meter_snapshots
+    WHERE header_id=NEW.header_id AND workspace_id=NEW.workspace_id AND grant_id=NEW.grant_id AND meter=NEW.meter) THEN
+    RAISE EXCEPTION 'opening entry has no matching tenant snapshot' USING ERRCODE='23514';
+  END IF;
+  IF NEW.source_kind='advertising_campaign' OR NEW.meter='advertising.campaigns' THEN
+    RETURN public.billing_pilot_validate_advertising_opening_entry(NEW);
+  END IF;
+  RETURN NEW;
+END;
+$$;

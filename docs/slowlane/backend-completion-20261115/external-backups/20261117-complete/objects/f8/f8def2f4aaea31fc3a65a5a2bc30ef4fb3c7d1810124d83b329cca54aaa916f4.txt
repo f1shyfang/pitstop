@@ -1,0 +1,132 @@
+{
+  "results": [
+    {
+      "id": "auth-bootstrap",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-create-rename",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-selection-both-entries",
+      "status": "passed"
+    },
+    {
+      "id": "workspace-producer-baseline",
+      "status": "passed"
+    },
+    {
+      "id": "instagram-owner-connection",
+      "status": "failed",
+      "error": "page.unroute: Target page, context or browser has been closed"
+    },
+    {
+      "id": "pilot-usage",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "connections-service-http-auth",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "connections-pilot-empty",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "performance-pilot-consent",
+      "status": "not-run",
+      "reason": "Excluded by VERIFY_FOCUS=studio,planning,instagram"
+    },
+    {
+      "id": "studio-discovery",
+      "status": "failed",
+      "error": "page.goto: Target page, context or browser has been closed"
+    },
+    {
+      "id": "studio-draft-library",
+      "status": "failed",
+      "error": "page.goto: Target page, context or browser has been closed"
+    },
+    {
+      "id": "studio-private-video-preview",
+      "status": "failed",
+      "error": "page.goto: Target page, context or browser has been closed"
+    },
+    {
+      "id": "planning-create-audience-campaign",
+      "status": "failed",
+      "error": "page.goto: Target page, context or browser has been closed"
+    },
+    {
+      "id": "planning-five-angles-persist",
+      "status": "failed",
+      "error": "campaign creation failed"
+    },
+    {
+      "id": "planning-review-completion",
+      "status": "failed",
+      "error": "campaign missing"
+    },
+    {
+      "id": "planning-approval-availability",
+      "status": "failed",
+      "error": "campaign missing"
+    },
+    {
+      "id": "planning-audience-entry-incomplete-calendar",
+      "status": "failed",
+      "error": "audience missing"
+    },
+    {
+      "id": "instagram-compatible-copy-schedule",
+      "status": "failed",
+      "error": "The expression evaluated to a falsy value:\n\n  assert(producer?.accountId && producer.mediaId && producer.generationJobId)\n"
+    }
+  ],
+  "actions": [
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "before",
+      "path": "/home"
+    },
+    {
+      "label": "empty Home Create a workspace",
+      "phase": "after",
+      "path": "/home"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Create workspace",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "before",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Save name",
+      "phase": "after",
+      "path": "/settings/workspaces"
+    },
+    {
+      "label": "Start Instagram connection through the owner UI",
+      "phase": "before",
+      "path": "/settings/integrations"
+    },
+    {
+      "label": "Start Instagram connection through the owner UI",
+      "phase": "after",
+      "path": "/settings/integrations"
+    }
+  ]
+}

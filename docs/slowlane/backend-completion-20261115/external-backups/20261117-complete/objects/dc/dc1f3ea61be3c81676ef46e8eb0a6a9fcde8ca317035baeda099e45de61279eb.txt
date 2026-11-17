@@ -1,0 +1,190 @@
+{
+  "status": "SCOPED_EXTERNAL_TERMINAL_SLICE_GREEN_NOT_MAIN_ADOPTION",
+  "sourceFiles": [
+    {
+      "path": "overlay/apps/web/src/modules/billing/application/generated-output-terminal.ts",
+      "sha256": "8881dbd1c90aeeaf763cee7780135a358023227bbc2e07a6b5a78ac5885acf37",
+      "nativeLoaded": false,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/application/pilot-creative-action-contract.ts",
+      "sha256": "c246b04cd61c8a69081a22842789604a4e8d057d8e0cb55dc5b54e040bedc7be",
+      "nativeLoaded": false,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-repository.ts",
+      "sha256": "dfcfa08d9437ad07b8ee9293c909454f4a950bb8142eeed487274346f978d06b",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-runtime.ts",
+      "sha256": "fff3d0817f8f91329b74f96d676b51199903a91a8cefa47751ac6737a893058b",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-action-terminal.ts",
+      "sha256": "af5b2fe5b3e550a2739546258c5632ac51376be0fcdbf027378395d019ed159e",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-creative-funding-selection.ts",
+      "sha256": "02879a07a08c06351a9c3e1061e779627b2d6f3c14fbace2413f26fd3e57332e",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/billing/infrastructure/pilot-generated-output-quota.ts",
+      "sha256": "684001c6b35e94968455d1614f20e1d076fe265a86d817935da00e066c12361b",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/existing-effect-policy.ts",
+      "sha256": "d9cbdee2b92613b5ebc76020ebedaf67b23edcedc876e1dbaca2e0a4f153ff7e",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/generation-jobs.ts",
+      "sha256": "adb2febcfca9af855d4b57afa990e7898cf3ac0067d6184278b0474e57f28b09",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": true,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/application/pilot-existing-effect-policy.ts",
+      "sha256": "8033d7fc790cdff71880428cc1b4583cc79b08334192d63b64320284d53dcf7e",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/app-creative-sql.ts",
+      "sha256": "5022a539727039e2d0fa66ccd6efae924e72dffedeb37e380fe1619084e994e2",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generated-output-terminal-evidence.ts",
+      "sha256": "787d698f7f171f97c8c367d2bad950ff92252b8eee1f6721cf01b6e288a2cdb4",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generation-funding-quote.ts",
+      "sha256": "948a3ff38fddd6303e790e364742375936e2d2fc8f73c14b27a68de3ccf588e8",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/generation-terminal-runtime.ts",
+      "sha256": "604ed0d437f4975b0608f75893f3b51072bb9180cc9a15d40ad50e290662c81a",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+      "sha256": "a7f5e0bcd3a1f080c1e4d2b2fc49b7393b2f163764829a3dcf29018e8dfcef04",
+      "nativeLoaded": false,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/postgres-generation-repository.ts",
+      "sha256": "d270282d705e76891d778824424a33f8521e1262c24895689da2486a1b851392",
+      "nativeLoaded": true,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/infrastructure/runtime.ts",
+      "sha256": "f664be041bf65dd0915db8231bd7e4326ae58b1fa4d8bce5c318c50ee82bf209",
+      "nativeLoaded": false,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/presentation/generation-quote-price.ts",
+      "sha256": "0a251f0847eef7fa788d81b45f6803cff8dde504a40aef598c7bb79c11ea547d",
+      "nativeLoaded": false,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    },
+    {
+      "path": "overlay/apps/web/src/modules/creative/presentation/studio-builder.tsx",
+      "sha256": "1f02038cd01b5b2e12dcbb9d476b0b5ba44524e5501d2316c1af75782f1fad29",
+      "nativeLoaded": false,
+      "legacyPortableLoaded": false,
+      "qualification": "Typechecked source only where nativeLoaded=false; default/UI untested."
+    }
+  ],
+  "native": {
+    "tests": 3,
+    "passed": 3,
+    "skipped": 0,
+    "durationSeconds": 21.27,
+    "prefix": 26,
+    "manualCandidateSQL": [
+      "contracts/pilot-creative-action-foundation.sql",
+      "contracts/pilot-creative-action-terminal.sql"
+    ],
+    "allocationManifest": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json",
+    "databaseOID": 561039,
+    "loadedAndSQLSourceCount": 134,
+    "sourceChanged": [],
+    "scope": "Genuine production requireActor via controlled Clerk/nativeIdentity, actual enrollment prerequisites; actual configured service quotes/admission/replay/rollback, one video via real runner/provider adapter with controlled HTTP, actual localffprobe/fullffmpegdecode and actualSDKcontrolledPUT/HEAD/GET. ActualprivateV2terminal aggregate+original verifier atomically actionused1/exactbytesused/one readyoutput, no creditrows. No real provider/R2/paidSandbox/browserauth acceptance.",
+    "cleanup": [
+      "research_foundation_c29a30b10d8d4e508e96d8c17acedfb5 absent",
+      "research_foundation_2843b0c8a6984bb9b41c250f6c5a43f9 absent"
+    ],
+    "publicCatalogBoundary": "Three targeted canonical public guard definitions pinned before/after; not an entire-public-catalog certification."
+  },
+  "redGreen": {
+    "first": "42703 OLD.meter record field on shared trigger before terminal; nested table/delete branch repair",
+    "second": "Admission2pass; producer capture pending, exact23514 via safe pass-through cause hook identifies family-vs-terminal hash mismatch",
+    "fixed": "Existing ledger one-line canonical family hash checked from actual action/receiptsequence/id/rawhash in admission projection+settlement evidence+visibility; raw terminal/line hash preserved. ActualJS canonicalJson vectorsstatic/video\u00d7version1/MAX_SAFE_INTEGER matchSQL.",
+    "originalBusinessTestFilesByteExact": {
+      "admission.postgres.test.ts": {
+        "current": "75bfa37d4d2d34b452eda741efa4f37c6440e065994c28308bbe47e6de52783f",
+        "firstRun": "75bfa37d4d2d34b452eda741efa4f37c6440e065994c28308bbe47e6de52783f",
+        "unchanged": true
+      },
+      "producer.postgres.test.ts": {
+        "current": "4f2397287dedfa7e17b2293e723970fe020afb758581cba3d42492dc485aeddc",
+        "firstRun": "4f2397287dedfa7e17b2293e723970fe020afb758581cba3d42492dc485aeddc",
+        "unchanged": true
+      }
+    }
+  },
+  "portable": "Unchanged3files34passed;60loadedinputsunchanged, preceding terminal-slice native. Does not prove default or new negative paths.",
+  "typecheck": "Current composite0diagnostics/96externalmappedfiles; no main edits by this prototype.",
+  "open": [
+    "Original terminal after realmember/grant/configloss0newHTTP",
+    "Unknown vs definitive no-output release",
+    "Bad/crossjob/crossTx/forgedproof denial",
+    "Static50/video10 lastslot concurrency/replay",
+    "Actualdeletion frees onlystorage",
+    "Paid quote/job no funding promotion",
+    "Original wall+physicalbudget/COMMITguards",
+    "Actual default configured image/video route+UI",
+    "All9Creativefamilies/46slugs/persona training semantic gapmap and realbindings"
+  ],
+  "predecessors": "free-pilot-creative-v1,admission-01,terminal-source-01 remain immutable; sealedV4/rootmaincanonical unchanged by prototype."
+}

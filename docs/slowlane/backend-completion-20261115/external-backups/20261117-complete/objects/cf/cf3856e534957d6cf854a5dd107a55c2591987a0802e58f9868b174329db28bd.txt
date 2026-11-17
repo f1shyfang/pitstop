@@ -1,0 +1,77 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-advertising-capacity.ts:471:258 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    469 │   if (p.reservationId) {
+    470 │     await scope.tx.execute(
+  > 471 │ ...sourceId},evidence_revision=${"advertising-capacity-v1:" + p.requestId},result_hash=${receipt.result...
+        │                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    472 │     );
+    473 │     live(scope);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    469 469 │     if (p.reservationId) {
+    470 470 │       await scope.tx.execute(
+    471     │ - ...evidence_id=${p.resourceId},evidence_revision=${"advertising-capacity-v1:"·+·p.requestId},result_has...
+        471 │ + ...evidence_id=${p.resourceId},evidence_revision=${`advertising-capacity-v1:${p.requestId}`},result_has...
+    472 472 │       );
+    473 473 │       live(scope);
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/infrastructure/repository.ts:20:3 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! Several of these imports are unused.
+  
+    18 │   advertisingAds,
+    19 │   advertisingCampaigns,
+  > 20 │   advertisingConnections,
+       │   ^^^^^^^^^^^^^^^^^^^^^^
+    21 │   advertisingReviews,
+    22 │ } from "./schema";
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+     18  18 │     advertisingAds,
+     19  19 │     advertisingCampaigns,
+     20     │ - ··advertisingConnections,
+     21  20 │     advertisingReviews,
+     22  21 │   } from "./schema";
+  
+
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-advertising-capacity.ts:312:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    310 │   live(scope);
+    311 │   if (
+  > 312 │     !usage ||
+        │     ^^^^^^^^^
+  > 313 │     usage.totals_state !== "verified" ||
+        │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    314 │     usage.used === null ||
+    315 │     usage.held === null ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    310 310 │     live(scope);
+    311 311 │     if (
+    312     │ - ····!usage·||
+    313     │ - ····usage.totals_state·!==·"verified"·||
+        312 │ + ····usage?.totals_state·!==·"verified"·||
+    314 313 │       usage.used === null ||
+    315 314 │       usage.held === null ||
+  
+
+Skipped 3 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 3 files in 13ms. Fixed 2 files.
+Found 2 warnings.
+Found 1 info.
