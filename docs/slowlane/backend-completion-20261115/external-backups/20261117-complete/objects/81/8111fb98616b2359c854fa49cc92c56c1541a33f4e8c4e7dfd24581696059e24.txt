@@ -1,0 +1,453 @@
+default-output.postgres.test.ts:144:8 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    142 │ 	h = await openResearchFixture(url, 26);
+    143 │ 	bound.db = h.db;
+  > 144 │ 	dir = work + "/runs/default-admission-" + randomUUID();
+        │ 	      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    145 │ 	await mkdir(dir, { recursive: true });
+    146 │ 	before = await fullPublicState(h);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    142 142 │     h = await openResearchFixture(url, 26);
+    143 143 │     bound.db = h.db;
+    144     │ - → dir·=·work·+·"/runs/default-admission-"·+·randomUUID();
+        144 │ + → dir·=·`${work}/runs/default-admission-${randomUUID()}`;
+    145 145 │     await mkdir(dir, { recursive: true });
+    146 146 │     before = await fullPublicState(h);
+  
+
+default-output.postgres.test.ts:151:3 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    149 │ 	bound.db = app.database;
+    150 │ 	await writeFile(
+  > 151 │ 		dir + "/production-app-db-settings.json",
+        │ 		^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    152 │ 		JSON.stringify(app.settings, null, 2) + "\n",
+    153 │ 	);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    149 149 │     bound.db = app.database;
+    150 150 │     await writeFile(
+    151     │ - → → dir·+·"/production-app-db-settings.json",
+        151 │ + → → `${dir}/production-app-db-settings.json`,
+    152 152 │       JSON.stringify(app.settings, null, 2) + "\n",
+    153 153 │     );
+  
+
+default-output.postgres.test.ts:152:3 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    150 │ 	await writeFile(
+    151 │ 		dir + "/production-app-db-settings.json",
+  > 152 │ 		JSON.stringify(app.settings, null, 2) + "\n",
+        │ 		^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    153 │ 	);
+    154 │ 	for (const [key, value] of Object.entries({
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    150 150 │     await writeFile(
+    151 151 │       dir + "/production-app-db-settings.json",
+    152     │ - → → JSON.stringify(app.settings,·null,·2)·+·"\n",
+        152 │ + → → `${JSON.stringify(app.settings,·null,·2)}\n`,
+    153 153 │     );
+    154 154 │     for (const [key, value] of Object.entries({
+  
+
+default-output.postgres.test.ts:181:4 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    179 │ 		const after = await fullPublicState(h);
+    180 │ 		await writeFile(
+  > 181 │ 			dir + "/public-state.json",
+        │ 			^^^^^^^^^^^^^^^^^^^^^^^^^^
+    182 │ 			JSON.stringify({ before, after }, null, 2) + "\n",
+    183 │ 		);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    179 179 │       const after = await fullPublicState(h);
+    180 180 │       await writeFile(
+    181     │ - → → → dir·+·"/public-state.json",
+        181 │ + → → → `${dir}/public-state.json`,
+    182 182 │         JSON.stringify({ before, after }, null, 2) + "\n",
+    183 183 │       );
+  
+
+default-output.postgres.test.ts:182:4 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    180 │ 		await writeFile(
+    181 │ 			dir + "/public-state.json",
+  > 182 │ 			JSON.stringify({ before, after }, null, 2) + "\n",
+        │ 			^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    183 │ 		);
+    184 │ 		expect(after).toEqual(before);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    180 180 │       await writeFile(
+    181 181 │         dir + "/public-state.json",
+    182     │ - → → → JSON.stringify({·before,·after·},·null,·2)·+·"\n",
+        182 │ + → → → `${JSON.stringify({·before,·after·},·null,·2)}\n`,
+    183 183 │       );
+    184 184 │       expect(after).toEqual(before);
+  
+
+default-output.postgres.test.ts:207:20 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    205 │ 	const owner = await h.ownerFixture();
+    206 │ 	bound.clerkId = owner.actor.clerkUserId;
+  > 207 │ 	bound.sessionId = "default-output-" + randomUUID();
+        │ 	                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    208 │ 	const actor = await requireActor();
+    209 │ 	expect(actor.userId).toBe(owner.actor.userId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    205 205 │     const owner = await h.ownerFixture();
+    206 206 │     bound.clerkId = owner.actor.clerkUserId;
+    207     │ - → bound.sessionId·=·"default-output-"·+·randomUUID();
+        207 │ + → bound.sessionId·=·`default-output-${randomUUID()}`;
+    208 208 │     const actor = await requireActor();
+    209 209 │     expect(actor.userId).toBe(owner.actor.userId);
+  
+
+default-output.postgres.test.ts:251:4 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    249 │ 	for (const operation of ["image", "video"] as const) {
+    250 │ 		const file =
+  > 251 │ 			dir + "/controlled-output." + (operation === "image" ? "jpg" : "mp4");
+        │ 			^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    252 │ 		await promisify(execFile)(
+    253 │ 			"/usr/bin/ffmpeg",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    249 249 │     for (const operation of ["image", "video"] as const) {
+    250 250 │       const file =
+    251     │ - → → → dir·+·"/controlled-output."·+·(operation·===·"image"·?·"jpg"·:·"mp4");
+        251 │ + → → → `${dir}/controlled-output.${operation·===·"image"·?·"jpg"·:·"mp4"}`;
+    252 252 │       await promisify(execFile)(
+    253 253 │         "/usr/bin/ffmpeg",
+  
+
+default-output.postgres.test.ts:341:10 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    339 │ 				originalResponse = {
+    340 │ 					...sent,
+  > 341 │ 					id: "resp_controlled_" + jobId,
+        │ 					    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    342 │ 					status: "completed",
+    343 │ 					output: [
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    339 339 │           originalResponse = {
+    340 340 │             ...sent,
+    341     │ - → → → → → id:·"resp_controlled_"·+·jobId,
+        341 │ + → → → → → id:·`resp_controlled_${jobId}`,
+    342 342 │             status: "completed",
+    343 343 │             output: [
+  
+
+default-output.postgres.test.ts:345:12 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    343 │ 					output: [
+    344 │ 						{
+  > 345 │ 							id: "ig_controlled_" + jobId,
+        │ 							    ^^^^^^^^^^^^^^^^^^^^^^^^
+    346 │ 							type: "image_generation_call",
+    347 │ 							status: "completed",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    343 343 │             output: [
+    344 344 │               {
+    345     │ - → → → → → → → id:·"ig_controlled_"·+·jobId,
+        345 │ + → → → → → → → id:·`ig_controlled_${jobId}`,
+    346 346 │                 type: "image_generation_call",
+    347 347 │                 status: "completed",
+  
+
+default-output.postgres.test.ts:374:10 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    372 │ 				expect(JSON.parse(String(init?.body)).version).toBe("1".repeat(64));
+    373 │ 				return Response.json({
+  > 374 │ 					id: "controlled-" + jobId,
+        │ 					    ^^^^^^^^^^^^^^^^^^^^^
+    375 │ 					version: "1".repeat(64),
+    376 │ 					status: "succeeded",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    372 372 │           expect(JSON.parse(String(init?.body)).version).toBe("1".repeat(64));
+    373 373 │           return Response.json({
+    374     │ - → → → → → id:·"controlled-"·+·jobId,
+        374 │ + → → → → → id:·`controlled-${jobId}`,
+    375 375 │             version: "1".repeat(64),
+    376 376 │             status: "succeeded",
+  
+
+default-output.postgres.test.ts:412:5 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    410 │ 			results.push({ operation, pass, body, state });
+    411 │ 			await writeFile(
+  > 412 │ 				dir + "/default-output-progress.json",
+        │ 				^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    413 │ 				JSON.stringify(
+    414 │ 					{ results, storage: storage.calls, decoder: decoder.calls },
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    410 410 │         results.push({ operation, pass, body, state });
+    411 411 │         await writeFile(
+    412     │ - → → → → dir·+·"/default-output-progress.json",
+        412 │ + → → → → `${dir}/default-output-progress.json`,
+    413 413 │           JSON.stringify(
+    414 414 │             { results, storage: storage.calls, decoder: decoder.calls },
+  
+
+test-support/controlled-decoder-sandbox.ts:28:17 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    26 │ 			const signal = options.signal as AbortSignal;
+    27 │ 			signal.throwIfAborted();
+  > 28 │ 			const root = directory + "/decoder-" + randomUUID();
+       │ 			             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    29 │ 			await mkdir(root, { recursive: true });
+    30 │ 			let bytes: Uint8Array | undefined,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     26  26 │         const signal = options.signal as AbortSignal;
+     27  27 │         signal.throwIfAborted();
+     28     │ - → → → const·root·=·directory·+·"/decoder-"·+·randomUUID();
+         28 │ + → → → const·root·=·`${directory}/decoder-${randomUUID()}`;
+     29  29 │         await mkdir(root, { recursive: true });
+     30  30 │         let bytes: Uint8Array | undefined,
+  
+
+test-support/controlled-decoder-sandbox.ts:66:22 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    64 │ 					assert(files[0].content instanceof Uint8Array);
+    65 │ 					bytes = Uint8Array.from(files[0].content);
+  > 66 │ 					await writeFile(root + "/media", bytes, { mode: 0o600, flag: "wx" });
+       │ 					                ^^^^^^^^^^^^^^^
+    67 │ 					calls.push({ operation: "write" });
+    68 │ 				},
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     64  64 │             assert(files[0].content instanceof Uint8Array);
+     65  65 │             bytes = Uint8Array.from(files[0].content);
+     66     │ - → → → → → await·writeFile(root·+·"/media",·bytes,·{·mode:·0o600,·flag:·"wx"·});
+         66 │ + → → → → → await·writeFile(`${root}/media`,·bytes,·{·mode:·0o600,·flag:·"wx"·});
+     67  67 │             calls.push({ operation: "write" });
+     68  68 │           },
+  
+
+test-support/controlled-decoder-sandbox.ts:91:24 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    89 │ 						for (const name of ["worker.cjs", "launcher.c"])
+    90 │ 							hash.update(
+  > 91 │ 								await readFile(main + "/scripts/creative-decoder/" + name),
+       │ 								               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    92 │ 							);
+    93 │ 						assert.equal(hash.digest("hex"), policyId);
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     89  89 │               for (const name of ["worker.cjs", "launcher.c"])
+     90  90 │                 hash.update(
+     91     │ - → → → → → → → → await·readFile(main·+·"/scripts/creative-decoder/"·+·name),
+         91 │ + → → → → → → → → await·readFile(`${main}/scripts/creative-decoder/${name}`),
+     92  92 │                 );
+     93  93 │               assert.equal(hash.digest("hex"), policyId);
+  
+
+test-support/controlled-decoder-sandbox.ts:110:41 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    108 │ 							// Same actual policy arguments and owned immutable input; controlled local process transport, not paid VM isolation readiness.
+    109 │ 							const actual = args.map((part) =>
+  > 110 │ 								part.replaceAll("/input/media", root + "/media"),
+        │ 								                                ^^^^^^^^^^^^^^^
+    111 │ 							);
+    112 │ 							return execute("/usr/bin/" + program, actual, {
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    108 108 │                 // Same actual policy arguments and owned immutable input; controlled local process transport, not paid VM isolation readiness.
+    109 109 │                 const actual = args.map((part) =>
+    110     │ - → → → → → → → → part.replaceAll("/input/media",·root·+·"/media"),
+        110 │ + → → → → → → → → part.replaceAll("/input/media",·`${root}/media`),
+    111 111 │                 );
+    112 112 │                 return execute("/usr/bin/" + program, actual, {
+  
+
+test-support/controlled-decoder-sandbox.ts:112:23 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    110 │ 								part.replaceAll("/input/media", root + "/media"),
+    111 │ 							);
+  > 112 │ 							return execute("/usr/bin/" + program, actual, {
+        │ 							               ^^^^^^^^^^^^^^^^^^^^^
+    113 │ 								signal,
+    114 │ 								timeout: 15000,
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    110 110 │                   part.replaceAll("/input/media", root + "/media"),
+    111 111 │                 );
+    112     │ - → → → → → → → return·execute("/usr/bin/"·+·program,·actual,·{
+        112 │ + → → → → → → → return·execute(`/usr/bin/${program}`,·actual,·{
+    113 113 │                   signal,
+    114 114 │                   timeout: 15000,
+  
+
+test-support/controlled-generation-r2.ts:139:10 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    137 │ 							...Object.fromEntries(
+    138 │ 								Object.entries(object.meta).map(([key, value]) => [
+  > 139 │ 									"x-amz-meta-" + key,
+        │ 									^^^^^^^^^^^^^^^^^^^
+    140 │ 									value,
+    141 │ 								]),
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    137 137 │                 ...Object.fromEntries(
+    138 138 │                   Object.entries(object.meta).map(([key, value]) => [
+    139     │ - → → → → → → → → → "x-amz-meta-"·+·key,
+        139 │ + → → → → → → → → → `x-amz-meta-${key}`,
+    140 140 │                     value,
+    141 141 │                   ]),
+  
+
+default-output.postgres.test.ts:227:13 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    225 │ 	}
+    226 │ 	const brand = await prepareGenuineBrandImage({
+  > 227 │ 		database: app!.database,
+        │ 		          ^^^^
+    228 │ 		workspaceId: owner.workspaceId,
+    229 │ 		origin: "https://default-included.test.invalid",
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+  i Unsafe fix: Replace with optional chain operator ?. This operator includes runtime checks, so it is safer than the compile-only non-null assertion operator
+  
+    225 225 │     }
+    226 226 │     const brand = await prepareGenuineBrandImage({
+    227     │ - → → database:·app!.database,
+        227 │ + → → database:·app?.database,
+    228 228 │       workspaceId: owner.workspaceId,
+    229 229 │       origin: "https://default-included.test.invalid",
+  
+
+default-output.postgres.test.ts:231:18 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    229 │ 		origin: "https://default-included.test.invalid",
+    230 │ 		directory: dir,
+  > 231 │ 		sessionSecret: process.env.CREATIVE_MEDIA_SESSION_SECRET!,
+        │ 		               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    232 │ 		allowHandler: (handler) => bound.allowedHandlers.add(handler),
+    233 │ 		observeSignedPart: (observer) => {
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+default-output.postgres.test.ts:239:3 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    237 │ 	const storage = createControlledGenerationR2(
+    238 │ 		brand.sdkRequestHandler,
+  > 239 │ 		process.env.CREATIVE_MEDIA_SESSION_SECRET!,
+        │ 		^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    240 │ 	);
+    241 │ 	bound.defaultSDKHandler = storage.handler;
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 2.
+Checked 3 files in 8ms. No fixes applied.
+Found 4 warnings.
+Found 18 infos.

@@ -1,0 +1,18 @@
+{
+  "scope": "ATTEMPT target only; actual outcomes in raw/exitCode. Genuine registered26+unregistered01\u201306 actual local pre-prepare exclusion releases original1; explicit actual Actor/native parentproof ordinal2 completes once; actual3ordinal limit and same-key replay after configloss. No unknownrefund/default/fullcontext/UI acceptance",
+  "exitCode": 0,
+  "publicCatalogAndLedgerUnchanged": true,
+  "catalogAuditExitCode": 0,
+  "nativeCases": 2,
+  "inputsUnchanged": true,
+  "inputCount": 1345,
+  "command": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web/node_modules/vitest/vitest.mjs",
+    "run",
+    "--config",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation/vitest.funded-retry-native.config.mjs"
+  ],
+  "allocation": "/home/micha/.cache/slowlane-backend-acceptance-20261116/evidence/publishing25-allocation.json",
+  "cleanup": "Actual h.close succeeded; separate seven-field/OID before-after catalog audit confirms zero owned research namespaces."
+}

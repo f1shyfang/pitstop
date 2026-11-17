@@ -1,0 +1,55 @@
+{
+  "results": [
+    {
+      "operation": "image",
+      "pass": 0,
+      "body": {
+        "data": {
+          "claimed": 1,
+          "completed": 1
+        },
+        "meta": {
+          "requestId": "e0ea2172-7118-478a-afc3-0b8899380316"
+        }
+      },
+      "state": {
+        "execution_state": "failed_definitive",
+        "settlement_state": "release_pending",
+        "output_quota_state": "reserved"
+      }
+    },
+    {
+      "operation": "image",
+      "pass": 1,
+      "body": {
+        "data": {
+          "claimed": 1,
+          "completed": 1
+        },
+        "meta": {
+          "requestId": "0b60fc23-bd02-4cc0-89cc-d8fb270943d1"
+        }
+      },
+      "state": {
+        "execution_state": "failed_definitive",
+        "settlement_state": "released",
+        "output_quota_state": "released"
+      }
+    }
+  ],
+  "storage": [],
+  "decoder": [
+    {
+      "operation": "create"
+    },
+    {
+      "operation": "artifact_hash"
+    },
+    {
+      "operation": "write"
+    },
+    {
+      "operation": "stop"
+    }
+  ]
+}

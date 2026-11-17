@@ -1,0 +1,33 @@
+[96msrc/modules/creative/infrastructure/__pilot_action_tests/test-support/controlled-decoder-sandbox.ts[0m:[93m116[0m:[93m9[0m - [91merror[0m[90m TS2769: [0mNo overload matches this call.
+  Overload 1 of 8, '(file: string, args: readonly string[] | null | undefined, options: ExecFileOptionsWithBufferEncoding): PromiseWithChild<{ stdout: NonSharedBuffer; stderr: NonSharedBuffer; }>', gave the following error.
+    Property 'NODE_ENV' is missing in type '{ PATH: string; LANG: string; LC_ALL: string; MAGICK_THREAD_LIMIT: string; }' but required in type 'ProcessEnv'.
+  Overload 2 of 8, '(file: string, args: readonly string[] | null | undefined, options: ExecFileOptionsWithStringEncoding): PromiseWithChild<{ stdout: string; stderr: string; }>', gave the following error.
+    Property 'NODE_ENV' is missing in type '{ PATH: string; LANG: string; LC_ALL: string; MAGICK_THREAD_LIMIT: string; }' but required in type 'ProcessEnv'.
+  Overload 3 of 8, '(file: string, args: readonly string[] | null | undefined, options: ExecFileOptions | null | undefined): PromiseWithChild<{ stdout: string | NonSharedBuffer; stderr: string | NonSharedBuffer; }>', gave the following error.
+    Property 'NODE_ENV' is missing in type '{ PATH: string; LANG: string; LC_ALL: string; MAGICK_THREAD_LIMIT: string; }' but required in type 'ProcessEnv'.
+
+[7m116[0m         env: {
+[7m   [0m [91m        ~~~[0m
+
+  [96m../../node_modules/.pnpm/next@16.4.2_@types+node@24.19.2_react-dom@19.3.1_react@19.3.1__react@19.3.1/node_modules/next/types/global.d.ts[0m:[93m23[0m:[93m14[0m
+    [7m23[0m     readonly NODE_ENV: 'development' | 'production' | 'test'
+    [7m  [0m [96m             ~~~~~~~~[0m
+    'NODE_ENV' is declared here.
+  [96m../../node_modules/.pnpm/@types+node@24.19.2/node_modules/@types/node/child_process.d.ts[0m:[93m650[0m:[93m9[0m
+    [7m650[0m         env?: NodeJS.ProcessEnv | undefined;
+    [7m   [0m [96m        ~~~[0m
+    The expected type comes from property 'env' which is declared here on type 'ExecFileOptionsWithBufferEncoding'
+  [96m../../node_modules/.pnpm/next@16.4.2_@types+node@24.19.2_react-dom@19.3.1_react@19.3.1__react@19.3.1/node_modules/next/types/global.d.ts[0m:[93m23[0m:[93m14[0m
+    [7m23[0m     readonly NODE_ENV: 'development' | 'production' | 'test'
+    [7m  [0m [96m             ~~~~~~~~[0m
+    'NODE_ENV' is declared here.
+  [96m../../node_modules/.pnpm/@types+node@24.19.2/node_modules/@types/node/child_process.d.ts[0m:[93m650[0m:[93m9[0m
+    [7m650[0m         env?: NodeJS.ProcessEnv | undefined;
+    [7m   [0m [96m        ~~~[0m
+    The expected type comes from property 'env' which is declared here on type 'ExecFileOptionsWithStringEncoding'
+  [96m../../node_modules/.pnpm/next@16.4.2_@types+node@24.19.2_react-dom@19.3.1_react@19.3.1__react@19.3.1/node_modules/next/types/global.d.ts[0m:[93m23[0m:[93m14[0m
+    [7m23[0m     readonly NODE_ENV: 'development' | 'production' | 'test'
+    [7m  [0m [96m             ~~~~~~~~[0m
+    'NODE_ENV' is declared here.
+
+External Pilot Creative successor + frozen Creative V3: 1 diagnostics; 110 external files; main unmodified.

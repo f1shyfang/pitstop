@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { createHash, createHmac } from "node:crypto";
+import { Readable } from "node:stream";
+
+/** Controlled provider object transport only; actual approved job IDs are enrolled by the test after the genuine route returns them. */
+export function createControlledGenerationR2(
+	inputHandler: { handle: (request: never) => Promise<unknown> },
+	sessionSecret: string,
+) {
+	const pending = new Map<
+		string,
+		{ workspaceId: string; bytes: Uint8Array; mime: string; sha: string }
+	>();
+	const objects = new Map<
+		string,
+		{
+			bytes: Uint8Array;
+			meta: Record<string, string>;
+			mime: string;
+			sha: string;
+		}
+	>();
+	const calls: Array<{ method: string; jobId: string }> = [];
+	return {
+		calls,
+		allowOriginal(input: {
+			workspaceId: string;
+			jobId: string;
+			bytes: Uint8Array;
+			mime: "image/jpeg" | "video/mp4";
+		}) {
+			assert(/^[a-f0-9-]{36}$/.test(input.workspaceId));
+			assert(/^[a-f0-9-]{36}$/.test(input.jobId));
+			assert(!pending.has(input.jobId));
+			const bytes = Uint8Array.from(input.bytes);
+			pending.set(input.jobId, {
+				...input,
+				bytes,
+				sha: createHash("sha256").update(bytes).digest("hex"),
+			});
+		},
+		handler: {
+			async handle(request: {
+				method: string;
+				protocol: string;
+				hostname: string;
+				path: string;
+				headers: Record<string, string>;
+				body?: unknown;
+				query?: Record<string, string>;
+			}) {
+				if (request.path.includes("/uploads/"))
+					return inputHandler.handle(request as never);
+				assert.equal(request.protocol, "https:");
+				assert.equal(
+					request.hostname,
+					`${"0".repeat(32)}.r2.cloudflarestorage.com`,
+				);
+				const path = decodeURIComponent(request.path),
+					match =
+						/^\/slowlane-verify-fixture\/creative\/private\/([a-f0-9-]{36})\/generated-output\/([a-f0-9]{64})$/.exec(
+							path,
+						);
+				assert(match, "unexpected generated output object path");
+				const [, workspaceId] = match;
+				const known = objects.get(path),
+					jobId = request.headers["x-amz-meta-job"] ?? known?.meta.job;
+				if (!jobId && request.method === "HEAD") {
+					assert(
+						[...pending.values()].some((p) => p.workspaceId === workspaceId),
+					);
+					return {
+						response: {
+							statusCode: 404,
+							headers: {},
+							body: Readable.from([
+								Buffer.from("<Error><Code>NoSuchKey</Code></Error>"),
+							]),
+						},
+					};
+				}
+				assert(jobId);
+				const expected = pending.get(jobId);
+				assert(expected);
+				assert.equal(expected.workspaceId, workspaceId);
+				calls.push({ method: request.method, jobId });
+				if (request.method === "PUT") {
+					assert(!objects.has(path));
+					const attempt = request.headers["x-amz-meta-attempt"];
+					assert(attempt);
+					assert.equal(
+						path,
+						`/slowlane-verify-fixture/creative/private/${workspaceId}/generated-output/${createHmac(
+							"sha256",
+							sessionSecret,
+						)
+							.update(JSON.stringify([workspaceId, jobId, attempt]))
+							.digest("hex")}`,
+					);
+					assert(
+						Buffer.isBuffer(request.body) || request.body instanceof Uint8Array,
+					);
+					assert(Buffer.from(request.body).equals(expected.bytes));
+					assert.equal(request.headers["content-type"], expected.mime);
+					assert.equal(request.headers["x-amz-meta-workspace"], workspaceId);
+					assert.equal(request.headers["x-amz-meta-job"], jobId);
+					assert.equal(request.headers["x-amz-meta-sha256"], expected.sha);
+					assert(request.headers["x-amz-meta-attempt"]);
+					objects.set(path, {
+						...expected,
+						bytes: Uint8Array.from(expected.bytes),
+						meta: {
+							workspace: workspaceId,
+							job: jobId,
+							attempt: request.headers["x-amz-meta-attempt"],
+							sha256: expected.sha,
+						},
+					});
+				} else
+					assert(
+						["HEAD", "GET"].includes(request.method),
+						"unexpected generated SDK operation",
+					);
+				const object = objects.get(path);
+				assert(object);
+				const etag = `"${object.sha}"`;
+				if (request.method === "GET")
+					assert.equal(request.headers["if-match"], etag);
+				return {
+					response: {
+						statusCode: 200,
+						headers: {
+							"x-amz-request-id": `controlled-${request.method}-${jobId}`,
+							etag,
+							"content-type": object.mime,
+							"content-length": String(object.bytes.byteLength),
+							...Object.fromEntries(
+								Object.entries(object.meta).map(([key, value]) => [
+									"x-amz-meta-" + key,
+									value,
+								]),
+							),
+						},
+						body: Readable.from(
+							request.method === "GET" ? [Buffer.from(object.bytes)] : [],
+						),
+					},
+				};
+			},
+			destroy() {},
+		},
+	};
+}

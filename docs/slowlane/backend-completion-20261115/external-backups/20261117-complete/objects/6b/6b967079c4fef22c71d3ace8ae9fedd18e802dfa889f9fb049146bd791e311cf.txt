@@ -1,0 +1,456 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import type { S3ClientConfig } from "@aws-sdk/client-s3";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import type { AppDb } from "@/lib/db";
+
+const bound = vi.hoisted(() => {
+	const value = {
+		db: null as AppDb | null,
+		clerkId: "",
+		sessionId: "",
+		httpCalls: 0,
+		sdkCalls: 0,
+		providerHTTP: null as null | typeof fetch,
+		defaultSDKHandler: null as null | object,
+		decoderCreate: null as
+			| null
+			| ((input: Record<string, unknown>) => Promise<unknown>),
+		sandboxCalls: 0,
+		allowedHandlers: new WeakSet<object>(),
+		observeSignedPart: null as
+			| null
+			| ((
+					url: string,
+					command: {
+						Bucket?: string;
+						Key?: string;
+						UploadId?: string;
+						PartNumber?: number;
+						ContentLength?: number;
+					},
+			  ) => void),
+	};
+	vi.stubGlobal("fetch", (...args: Parameters<typeof fetch>) => {
+		value.httpCalls++;
+		if (value.providerHTTP) return value.providerHTTP(...args);
+		throw Error("external_http_denied");
+	});
+	return value;
+});
+vi.mock("@clerk/nextjs/server", () => ({
+	auth: async () => ({ userId: bound.clerkId, sessionId: bound.sessionId }),
+}));
+vi.mock("@/lib/db", async (original) => ({
+	...(await original<object>()),
+	getDb: () => {
+		if (!bound.db) throw Error("owned_database_required");
+		return bound.db;
+	},
+}));
+vi.mock("@aws-sdk/client-s3", async (original) => {
+	const actual = await original<typeof import("@aws-sdk/client-s3")>();
+	return {
+		...actual,
+		S3Client: class extends actual.S3Client {
+			constructor(config: S3ClientConfig) {
+				super({
+					...config,
+					requestHandler:
+						config.requestHandler &&
+						typeof config.requestHandler === "object" &&
+						bound.allowedHandlers.has(config.requestHandler)
+							? config.requestHandler
+							: (bound.defaultSDKHandler ?? {
+									async handle() {
+										bound.sdkCalls++;
+										throw Error(
+											"controlled_admission_no_storage_transport_expected",
+										);
+									},
+									destroy() {},
+								}),
+				});
+			}
+		},
+	};
+});
+vi.mock("@aws-sdk/s3-request-presigner", async (original) => {
+	const actual =
+		await original<typeof import("@aws-sdk/s3-request-presigner")>();
+	return {
+		...actual,
+		async getSignedUrl(...args: Parameters<typeof actual.getSignedUrl>) {
+			const sdk = await import("@aws-sdk/client-s3");
+			if (
+				!(args[1] instanceof sdk.UploadPartCommand) ||
+				!bound.observeSignedPart
+			)
+				throw Error("uncontrolled_presigned_operation");
+			const value = await actual.getSignedUrl(...args);
+			bound.observeSignedPart(value, args[1].input);
+			return value;
+		},
+	};
+});
+vi.mock("@vercel/sandbox", async (original) => {
+	const actual = await original<typeof import("@vercel/sandbox")>();
+	return {
+		...actual,
+		Sandbox: new Proxy(actual.Sandbox, {
+			get(target, key, receiver) {
+				if (key === "create")
+					return async (input: Record<string, unknown>) => {
+						bound.sandboxCalls++;
+						if (bound.decoderCreate) return bound.decoderCreate(input);
+						throw Error("controlled_admission_no_paid_sandbox_expected");
+					};
+				return Reflect.get(target, key, receiver);
+			},
+		}),
+	};
+});
+
+import { POST as runnerRoute } from "@/app/api/internal/creative/runner/route";
+import { createControlledDecoderSandbox } from "./test-support/controlled-decoder-sandbox";
+import { createControlledGenerationR2 } from "./test-support/controlled-generation-r2";
+import { GET as capabilitiesRoute } from "@/app/api/workspaces/[workspaceId]/creative/capabilities/route";
+import { POST as approveRoute } from "@/app/api/workspaces/[workspaceId]/creative/jobs/route";
+import { GET as personasRoute } from "@/app/api/workspaces/[workspaceId]/creative/personas/route";
+import { POST as quoteRoute } from "@/app/api/workspaces/[workspaceId]/creative/quotes/route";
+import { requireActor } from "@/lib/auth/actor";
+import {
+	openResearchFixture,
+	type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+import { applyCreativePilotCandidate } from "./test-support/candidate";
+import { fullPublicState } from "./test-support/full-public-catalog";
+import { prepareGenuineBrandImage } from "./test-support/genuine-brand-image";
+import { openOwnedProductionAppDb } from "./test-support/production-app-db";
+
+const url = process.env.FREE_PILOT_CREATIVE_TEST_DATABASE_URL;
+if (!url) throw Error("explicit_owned_database_required");
+const work =
+	"/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation";
+let app: Awaited<ReturnType<typeof openOwnedProductionAppDb>> | undefined;
+let h: ResearchFixture,
+	before: Awaited<ReturnType<typeof fullPublicState>>,
+	dir: string;
+beforeAll(async () => {
+	h = await openResearchFixture(url, 26);
+	bound.db = h.db;
+	dir = work + "/runs/default-admission-" + randomUUID();
+	await mkdir(dir, { recursive: true });
+	before = await fullPublicState(h);
+	await applyCreativePilotCandidate(h);
+	app = await openOwnedProductionAppDb(h, url);
+	bound.db = app.database;
+	await writeFile(
+		dir + "/production-app-db-settings.json",
+		JSON.stringify(app.settings, null, 2) + "\n",
+	);
+	for (const [key, value] of Object.entries({
+		DATABASE_URL: url,
+		APP_ORIGIN: "https://default-included.test.invalid",
+		INTERNAL_JOB_TOKEN: "owned-default-creative-service-token-0000000000",
+		INTERNAL_JOB_SCOPES: "creative.jobs.run",
+		OPENAI_API_KEY: "controlled-no-live-openai-key",
+		CREATIVE_OPENAI_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
+		REPLICATE_API_TOKEN: "controlled-no-live-replicate-key",
+		CREATIVE_REPLICATE_VIDEO_VERSION: "1".repeat(64),
+		CREATIVE_REPLICATE_MANUAL_UNCERTAINTY_RECONCILIATION: "enabled",
+		CREATIVE_MEDIA_STORAGE_PROVIDER: "r2",
+		CREATIVE_MEDIA_R2_ACCOUNT_ID: "0".repeat(32),
+		CREATIVE_MEDIA_R2_BUCKET: "slowlane-verify-fixture",
+		CREATIVE_MEDIA_R2_ACCESS_KEY_ID: "fixture-access",
+		CREATIVE_MEDIA_R2_SECRET_ACCESS_KEY: "fixture-secret",
+		CREATIVE_MEDIA_SESSION_SECRET:
+			"fixture-only-session-secret-at-least-32-characters",
+		CREATIVE_MEDIA_DECODER_PROVIDER: "sandbox",
+		CREATIVE_MEDIA_DECODER_SNAPSHOT_ID: "controlled_default_decoder",
+		VERCEL: "1",
+	}))
+		vi.stubEnv(key, value);
+}, 120000);
+afterAll(async () => {
+	try {
+		const after = await fullPublicState(h);
+		await writeFile(
+			dir + "/public-state.json",
+			JSON.stringify({ before, after }, null, 2) + "\n",
+		);
+		expect(after).toEqual(before);
+		for (const table of [
+			"billing_quotes",
+			"billing_operations",
+			"billing_credit_lots",
+		]) {
+			const [row] = await h.client.unsafe(
+				`SELECT count(*)::int AS n FROM ${table}`,
+			);
+			expect(row.n).toBe(0);
+		}
+	} finally {
+		bound.db = null;
+		await app?.close();
+		app = undefined;
+		await h.close();
+		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
+	}
+});
+it("actual default runner produces one image and one video using original Pilot actions and exact bytes without credits", async () => {
+	const owner = await h.ownerFixture();
+	bound.clerkId = owner.actor.clerkUserId;
+	bound.sessionId = "default-output-" + randomUUID();
+	const actor = await requireActor();
+	expect(actor.userId).toBe(owner.actor.userId);
+	function request(path: string, body?: unknown, key?: string) {
+		return new Request(
+			`https://default-included.test.invalid/api/workspaces/${owner.workspaceId}/creative/${path}`,
+			{
+				...(body === undefined
+					? {}
+					: { method: "POST", body: JSON.stringify(body) }),
+				headers: {
+					origin: "https://default-included.test.invalid",
+					"sec-fetch-site": "same-origin",
+					"content-type": "application/json",
+					...(key ? { "idempotency-key": key } : {}),
+				},
+			},
+		);
+	}
+	const brand = await prepareGenuineBrandImage({
+		database: app!.database,
+		workspaceId: owner.workspaceId,
+		origin: "https://default-included.test.invalid",
+		directory: dir,
+		sessionSecret: process.env.CREATIVE_MEDIA_SESSION_SECRET!,
+		allowHandler: (handler) => bound.allowedHandlers.add(handler),
+		observeSignedPart: (observer) => {
+			bound.observeSignedPart = observer;
+		},
+	});
+	const storage = createControlledGenerationR2(
+		brand.sdkRequestHandler,
+		process.env.CREATIVE_MEDIA_SESSION_SECRET!,
+	);
+	bound.defaultSDKHandler = storage.handler;
+	const decoder = createControlledDecoderSandbox(dir);
+	bound.decoderCreate = decoder.create;
+	// Only provider SDK transport is controlled. Actual default builder/runner/adapters/policy/private evidence remain real.
+	const caps = await capabilitiesRoute(request("capabilities"));
+	expect(caps.status).toBe(200);
+	const results = [];
+	let outputBytes = 0;
+	for (const operation of ["image", "video"] as const) {
+		const file =
+			dir + "/controlled-output." + (operation === "image" ? "jpg" : "mp4");
+		await promisify(execFile)(
+			"/usr/bin/ffmpeg",
+			[
+				"-nostdin",
+				"-v",
+				"error",
+				"-f",
+				"lavfi",
+				"-i",
+				operation === "image"
+					? "color=c=red:s=1024x1024"
+					: "testsrc2=size=64x64:rate=24",
+				...(operation === "image"
+					? ["-frames:v", "1"]
+					: ["-t", "1.1", "-c:v", "libx264", "-pix_fmt", "yuv420p"]),
+				"-threads",
+				"1",
+				file,
+			],
+			{ timeout: 10000, maxBuffer: 1048576 },
+		);
+		const bytes = Uint8Array.from(await readFile(file)),
+			mime =
+				operation === "image"
+					? ("image/jpeg" as const)
+					: ("video/mp4" as const);
+		outputBytes += bytes.byteLength;
+		const quoted = await quoteRoute(
+			request(
+				"quotes",
+				{
+					operation,
+					...(operation === "image" ? { brandRef: brand.brandRef } : {}),
+					formatKey: "ai",
+					modeKey: operation === "image" ? "ai:image" : "ai:video",
+					model:
+						operation === "image" ? "openai-brand-image" : "replicate-video",
+					prompt: "Actual controlled default output",
+					options: {},
+					inspiration: [],
+					media: [],
+					sets: [],
+				},
+				randomUUID(),
+			),
+		);
+		const quote = await quoted.json();
+		expect(quoted.status).toBe(201);
+		expect(quote.data.price).toEqual({
+			kind: "included",
+			action: operation === "image" ? "creative.static" : "creative.video",
+			units: "1",
+		});
+		const approved = await approveRoute(
+			request(
+				"jobs",
+				{ quoteId: quote.data.quoteId, approved: true },
+				randomUUID(),
+			),
+		);
+		expect(approved.status).toBe(202);
+		const { jobId } = (await approved.json()).data;
+		storage.allowOriginal({
+			workspaceId: owner.workspaceId,
+			jobId,
+			bytes,
+			mime,
+		});
+		let originalResponse: Record<string, unknown> | undefined,
+			submits = 0,
+			downloads = 0;
+		bound.providerHTTP = async (raw, init) => {
+			const url = String(raw),
+				method = init?.method ?? "GET";
+			if (
+				operation === "image" &&
+				url === "https://api.openai.com/v1/responses" &&
+				method === "POST"
+			) {
+				submits++;
+				expect(submits).toBe(1);
+				expect(init?.headers).toMatchObject({
+					Authorization: "Bearer controlled-no-live-openai-key",
+				});
+				const sent = JSON.parse(String(init?.body));
+				expect(sent.input[0].content[1].type).toBe("input_image");
+				expect(sent.metadata.creative_client_reference).toContain(jobId);
+				originalResponse = {
+					...sent,
+					id: "resp_controlled_" + jobId,
+					status: "completed",
+					output: [
+						{
+							id: "ig_controlled_" + jobId,
+							type: "image_generation_call",
+							status: "completed",
+							action: "edit",
+							result: Buffer.from(bytes).toString("base64"),
+						},
+					],
+				};
+				return Response.json(originalResponse);
+			}
+			if (
+				operation === "image" &&
+				url ===
+					`https://api.openai.com/v1/responses/resp_controlled_${jobId}` &&
+				method === "GET"
+			) {
+				expect(originalResponse).toBeDefined();
+				downloads++;
+				return Response.json(originalResponse);
+			}
+			if (
+				operation === "video" &&
+				url === "https://api.replicate.com/v1/predictions" &&
+				method === "POST"
+			) {
+				submits++;
+				expect(submits).toBe(1);
+				expect(JSON.parse(String(init?.body)).version).toBe("1".repeat(64));
+				return Response.json({
+					id: "controlled-" + jobId,
+					version: "1".repeat(64),
+					status: "succeeded",
+					output: `https://fixture.replicate.delivery/${jobId}.mp4`,
+				});
+			}
+			if (
+				operation === "video" &&
+				url === `https://fixture.replicate.delivery/${jobId}.mp4` &&
+				method === "GET"
+			) {
+				downloads++;
+				return new Response(Uint8Array.from(bytes).buffer, {
+					headers: { "content-type": mime },
+				});
+			}
+			throw Error("unexpected_controlled_default_provider_http");
+		};
+		for (let pass = 0; pass < 8; pass++) {
+			const response = await runnerRoute(
+				new Request(
+					"https://default-included.test.invalid/api/internal/creative/runner",
+					{
+						method: "POST",
+						headers: {
+							authorization: `Bearer ${process.env.INTERNAL_JOB_TOKEN}`,
+							"content-type": "application/json",
+						},
+						body: JSON.stringify({ limit: 1 }),
+					},
+				),
+			);
+			const body = await response.json();
+			expect(response.status).toBe(200);
+			const [state] =
+				await h.client`SELECT execution_state,settlement_state,output_quota_state FROM creative_jobs WHERE id=${jobId}`;
+			results.push({ operation, pass, body, state });
+			await writeFile(
+				dir + "/default-output-progress.json",
+				JSON.stringify(
+					{ results, storage: storage.calls, decoder: decoder.calls },
+					null,
+					2,
+				) + "\n",
+			);
+			if (state.settlement_state === "captured") break;
+			const [work] =
+				await h.client`SELECT count(*)::int AS n FROM creative_outbox WHERE job_id=${jobId} AND status='pending' AND next_attempt_at<=clock_timestamp()`;
+			expect(work.n).toBeGreaterThan(0);
+		}
+		const [media] =
+			await h.client`SELECT j.execution_state,j.settlement_state,j.output_quota_state,m.status,m.byte_size::text,m.checksum_sha256,billing_pilot_creative_assert_projection(j.workspace_id,j.pilot_action_operation_id) AS valid FROM creative_jobs j JOIN creative_media m ON m.source_job_id=j.id WHERE j.id=${jobId}`;
+		expect(media).toMatchObject({
+			execution_state: "output_verified",
+			settlement_state: "captured",
+			output_quota_state: "committed",
+			status: "ready",
+			byte_size: String(bytes.byteLength),
+			valid: true,
+		});
+		expect(submits).toBe(1);
+		expect(downloads).toBeGreaterThan(0);
+		bound.providerHTTP = null;
+	}
+	const usage =
+		await h.client`SELECT meter,used::text,held::text FROM billing_pilot_usage WHERE workspace_id=${owner.workspaceId} AND meter IN ('creative.static','creative.video','storage.bytes') ORDER BY meter`;
+	expect(usage).toEqual([
+		{ meter: "creative.static", used: "1", held: "0" },
+		{ meter: "creative.video", used: "1", held: "0" },
+		{
+			meter: "storage.bytes",
+			used: String(outputBytes + brand.inputBytes),
+			held: "0",
+		},
+	]);
+	expect(
+		decoder.calls.filter((x) => x.operation === "inspect").length,
+	).toBeGreaterThanOrEqual(3);
+	expect(decoder.calls.filter((x) => x.operation === "stop").length).toBe(
+		decoder.calls.filter((x) => x.operation === "create").length,
+	);
+	expect(bound.sdkCalls).toBe(0);
+}, 60000);
