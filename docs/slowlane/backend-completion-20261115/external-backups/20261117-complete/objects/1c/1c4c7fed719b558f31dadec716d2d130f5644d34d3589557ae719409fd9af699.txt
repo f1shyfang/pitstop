@@ -1,0 +1,103 @@
+import { z } from "zod";
+
+export const ADVERTISING_ACCOUNT_REVIEW_POLICY =
+  "meta-account-planning-v26-v1" as const;
+export const ADVERTISING_ACCOUNT_REVIEW_FIELDS =
+  "id,account_status,currency,timezone_name,user_tasks" as const;
+const remoteId = z.string().regex(/^act_[1-9][0-9]{0,31}$/u);
+const currency = z.string().regex(/^[A-Z]{3}$/u);
+const timezone = z
+  .string()
+  .min(1)
+  .max(128)
+  .refine((value) => {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+const original = z.strictObject({
+  externalAccountId: remoteId,
+  currency,
+  timezone,
+  apiVersion: z.literal("v26.0"),
+});
+const response = z.object({
+  id: remoteId,
+  account_status: z.number().int().nonnegative(),
+  currency,
+  timezone_name: timezone,
+  user_tasks: z.array(z.string().regex(/^[A-Z_]{1,64}$/u)).max(100),
+});
+
+export type AdvertisingAccountEligibilityFact = Readonly<{
+  policy: typeof ADVERTISING_ACCOUNT_REVIEW_POLICY;
+  apiVersion: "v26.0";
+  externalAccountId: string;
+  accountStatus: 1;
+  currency: string;
+  timezone: string;
+  userTasks: readonly string[];
+}>;
+export type AdvertisingAccountEligibilityResult =
+  | Readonly<{
+      state: "observed_eligible";
+      fact: AdvertisingAccountEligibilityFact;
+    }>
+  | Readonly<{
+      state: "unavailable";
+      reason:
+        | "unsupported_original"
+        | "unverified_response"
+        | "different_original"
+        | "account_not_active"
+        | "advertise_task_missing";
+    }>;
+const unavailable = (
+  reason: Extract<
+    AdvertisingAccountEligibilityResult,
+    { state: "unavailable" }
+  >["reason"],
+): AdvertisingAccountEligibilityResult =>
+  Object.freeze({ state: "unavailable", reason });
+
+/** Parsed provider facts ONLY, never an Actor, capability, entitlement, Page,
+ * media, funding or launch proof. A genuine private fixed-GET producer must bind
+ * these owned facts to actual current account/connection/credential/native rows.
+ * Currency/timezone changes require explicit new current material, not a silent
+ * rewrite of an already selected campaign's budget/schedule. */
+export function inspectAdvertisingAccountEligibility(
+  originalInput: unknown,
+  responseInput: unknown,
+): AdvertisingAccountEligibilityResult {
+  const expected = original.safeParse(originalInput);
+  if (!expected.success) return unavailable("unsupported_original");
+  const parsed = response.safeParse(responseInput);
+  if (!parsed.success) return unavailable("unverified_response");
+  const value = parsed.data;
+  if (
+    value.id !== expected.data.externalAccountId ||
+    value.currency !== expected.data.currency ||
+    value.timezone_name !== expected.data.timezone
+  )
+    return unavailable("different_original");
+  if (value.account_status !== 1) return unavailable("account_not_active");
+  // MANAGE, a connection or successful read is not silently treated as the
+  // explicit ADVERTISE task; require the actual field's positive evidence.
+  if (!value.user_tasks.includes("ADVERTISE"))
+    return unavailable("advertise_task_missing");
+  return Object.freeze({
+    state: "observed_eligible",
+    fact: Object.freeze({
+      policy: ADVERTISING_ACCOUNT_REVIEW_POLICY,
+      apiVersion: expected.data.apiVersion,
+      externalAccountId: value.id,
+      accountStatus: 1,
+      currency: value.currency,
+      timezone: value.timezone_name,
+      userTasks: Object.freeze([...new Set(value.user_tasks)].sort()),
+    }),
+  });
+}

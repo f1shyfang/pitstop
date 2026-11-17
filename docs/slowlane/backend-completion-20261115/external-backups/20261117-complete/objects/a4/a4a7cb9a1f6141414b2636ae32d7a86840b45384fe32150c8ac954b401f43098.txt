@@ -1,0 +1,11 @@
+{
+  "head": "3d98aa64e84d8a0d7d5e4a3d05578cc182608d20",
+  "status": [
+    {
+      "status": " M",
+      "path": ".cursor/skills/verify-slowlane/scripts/brand.mjs"
+    }
+  ],
+  "deletedPaths": [],
+  "committedHistoryBundle": "git-state/backend-worktree/committed-history.bundle"
+}

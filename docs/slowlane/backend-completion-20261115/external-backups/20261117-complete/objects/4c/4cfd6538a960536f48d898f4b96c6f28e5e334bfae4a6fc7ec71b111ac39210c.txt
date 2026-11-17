@@ -1,0 +1,12 @@
+{
+  "scope": "Brand CORE default; no paid/media/social/worker opt-ins; production Clerk DEVELOPMENT auth",
+  "sourceCommit": "bd30cb8138b03a87f3ac8783e3bc3e541233dd28",
+  "sourceCount": 1418,
+  "checks": {
+    "launch": 0,
+    "drive": 1,
+    "cleanup": 0
+  },
+  "runtimeInputsUnchanged": true,
+  "cleaned": true
+}

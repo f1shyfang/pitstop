@@ -1,31 +1,29 @@
 {
   "schema": "slowlane-external-backup-verification-v1",
-  "verifiedAtUtc": "2026-11-17T05:43:39.123048+00:00",
-  "capturedAtUtc": "2026-11-17T05:43:25.822430+00:00",
-  "capturePass": 55,
-  "manifestSha256": "10608c9ad8052ab60deb16edb1e15f1da5ecc553961cec0cf99d7596e71f5c04",
+  "verifiedAtUtc": "2026-11-17T05:46:12.423510+00:00",
+  "capturedAtUtc": "2026-11-17T05:45:56.910648+00:00",
+  "capturePass": 58,
+  "manifestSha256": "4bddebcf69a6b9009afca8f840371f35f162b27282a78e2f8b0cf289205e66e3",
   "summary": {
-    "currentFiles": 17516,
-    "sourceBytes": 1100163302,
-    "snapshot-blob": 7521,
-    "existing-tracked-blob": 9995,
+    "currentFiles": 17570,
+    "sourceBytes": 1104825198,
+    "snapshot-blob": 7570,
+    "existing-tracked-blob": 10000,
     "sanitizedFiles": 4
   },
-  "allHistoricalAndCurrentBlobsChecked": 7077,
-  "checkedUniqueBlobBytes": 771207814,
-  "privateIndexTree": "7fbea7eb44b6c6715a6bdd4b552f7e562f33b7fe",
+  "allHistoricalAndCurrentBlobsChecked": 7136,
+  "checkedUniqueBlobBytes": 805184590,
+  "privateIndexTree": "dda652095f20f1a7cd97e08c122e4cfd5c327250",
   "allStoragePathsReachableInTree": true,
-  "currentSourceFilesRescanned": 17493,
+  "currentSourceFilesRescanned": 17547,
   "sourceHashMismatches": [
-    "acceptance-cache/native-restored-20261117.log",
-    "backend-worktree/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/README.md",
-    "acceptance-cache/evidence/brand-core-current26-01/next.log"
+    "acceptance-cache/evidence/brand-core-current26-02/next.log",
+    "acceptance-cache/evidence/brand-core-current26-02/drive.log",
+    "acceptance-cache/proposals/planning-pilot-implementation/contracts/known-terminal-typecheck-first.log"
   ],
   "missingSourceFiles": [],
-  "changedGitStates": [
-    "git-state/backend-worktree/unstaged.patch"
-  ],
-  "restoredFilesChecked": 17516,
+  "changedGitStates": [],
+  "restoredFilesChecked": 17570,
   "restoreErrors": [],
   "unstableReads": [],
   "vanishedDuringScan": [],

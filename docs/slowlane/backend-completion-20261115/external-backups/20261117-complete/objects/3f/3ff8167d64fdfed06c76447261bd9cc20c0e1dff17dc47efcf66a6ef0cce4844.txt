@@ -1,0 +1,14 @@
+[
+  [
+    "advertising-a1-negatives04",
+    "proposals/advertising-pilot-implementation/checkpoints/a1-native-negatives-04",
+    "manifest.json",
+    "533257d6db36e41172c74ef77bdac68c729d8e4292e0c0ab0376fc060a1f8313"
+  ],
+  [
+    "planning-original-completion-native-v1",
+    "proposals/planning-pilot-implementation/revisions/original-completion-native-v1",
+    "manifest.json",
+    "e3bcabb623473b194201598362f197e5f06385f4e0ef2654136d8a6e1780d03d"
+  ]
+]

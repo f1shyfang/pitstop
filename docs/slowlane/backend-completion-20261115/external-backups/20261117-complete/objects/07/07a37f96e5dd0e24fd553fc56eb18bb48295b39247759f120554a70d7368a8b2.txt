@@ -1,0 +1,22 @@
+diff --git a/.cursor/skills/verify-slowlane/scripts/brand.mjs b/.cursor/skills/verify-slowlane/scripts/brand.mjs
+index 210197fa..9732d31e 100644
+--- a/.cursor/skills/verify-slowlane/scripts/brand.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/brand.mjs
+@@ -148,7 +148,7 @@ async function capture(name, targetPage = page, expectedBrand) {
+         .first(),
+       pronunciationSection = targetPage.locator("section").filter({
+         has: targetPage.getByRole("heading", {
+-          name: "How Relay says your names",
++          name: "How Guido says your names",
+           exact: true,
+         }),
+       }),
+@@ -401,7 +401,7 @@ try {
+     await capture("brand-profile-saved-reloaded");
+     const pronunciationSection = page.locator("section").filter({
+       has: page.getByRole("heading", {
+-        name: "How Relay says your names",
++        name: "How Guido says your names",
+         exact: true,
+       }),
+     });
