@@ -1,0 +1,325 @@
+{
+  "scope": "Complete selected text/JSON/ARIA/screenshots for actual distinct-member Brand01 and pre-run Clerk organization compatibility adjustment. Media/caches/owned pending state excluded. All raw retained externally; no long Clerk secrets/session JWTs/signed URL signatures matched scan.",
+  "entries": [
+    {
+      "source": "evidence/brand-members-current26-01/auth-cleanup.json",
+      "archive": "brand-members-current26-01/auth-cleanup.json",
+      "rawSha256": "5e6fc19831b0c5bcacb72f4b2a9bf5ff8ceb591786cd74eccb3a2b491c0fa7fe",
+      "archiveSha256": "5e6fc19831b0c5bcacb72f4b2a9bf5ff8ceb591786cd74eccb3a2b491c0fa7fe",
+      "rawBytes": 92,
+      "archiveBytes": 92,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/brand-multimember-network.json",
+      "archive": "brand-members-current26-01/brand-multimember-network.json",
+      "rawSha256": "e12109bf0dbfd76465be18a4b3d1d066032a5a770adba161127716b1c8403cce",
+      "archiveSha256": "e12109bf0dbfd76465be18a4b3d1d066032a5a770adba161127716b1c8403cce",
+      "rawBytes": 5574,
+      "archiveBytes": 5574,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/brand-multimember-result.json",
+      "archive": "brand-members-current26-01/brand-multimember-result.json",
+      "rawSha256": "9b64f69db286d4ed5df3df8aeb4cb5b5618321ba1af526e5cebee210f658be4c",
+      "archiveSha256": "9b64f69db286d4ed5df3df8aeb4cb5b5618321ba1af526e5cebee210f658be4c",
+      "rawBytes": 925,
+      "archiveBytes": 925,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/cleanup.log",
+      "archive": "brand-members-current26-01/cleanup.log",
+      "rawSha256": "50f9e09cb03cb730c51f7b0816762cc5b704fa4e78473b365fd4924ed4f5e4fd",
+      "archiveSha256": "50f9e09cb03cb730c51f7b0816762cc5b704fa4e78473b365fd4924ed4f5e4fd",
+      "rawBytes": 135,
+      "archiveBytes": 135,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/database.log",
+      "archive": "brand-members-current26-01/database.log",
+      "rawSha256": "835a5d34582cdaff2ddaeb1d1429bd9b87b1374531aa2e73929c9e00f48f59f9",
+      "archiveSha256": "835a5d34582cdaff2ddaeb1d1429bd9b87b1374531aa2e73929c9e00f48f59f9",
+      "rawBytes": 918,
+      "archiveBytes": 918,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/doctor.json",
+      "archive": "brand-members-current26-01/doctor.json",
+      "rawSha256": "4b4d9a3c851d3bf6a94b93af75b1d83b619733d80bb3d6cf4c60b77825fc1f8a",
+      "archiveSha256": "4b4d9a3c851d3bf6a94b93af75b1d83b619733d80bb3d6cf4c60b77825fc1f8a",
+      "rawBytes": 307,
+      "archiveBytes": 307,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/drive.log",
+      "archive": "brand-members-current26-01/drive.log",
+      "rawSha256": "13ff8d08c22aa98c73a4849735158ebd9c5ebd67edb470373f72b626b4853180",
+      "archiveSha256": "13ff8d08c22aa98c73a4849735158ebd9c5ebd67edb470373f72b626b4853180",
+      "rawBytes": 721,
+      "archiveBytes": 721,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/launch.log",
+      "archive": "brand-members-current26-01/launch.log",
+      "rawSha256": "388030205f81d9eec254f75acb330fc034b1b82b72729b7c49faef72c1f65e5b",
+      "archiveSha256": "388030205f81d9eec254f75acb330fc034b1b82b72729b7c49faef72c1f65e5b",
+      "rawBytes": 275,
+      "archiveBytes": 275,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/migrate.log",
+      "archive": "brand-members-current26-01/migrate.log",
+      "rawSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+      "archiveSha256": "8c45574a17813bf7950b2e5715fb84c0df96d1137542de453c735c69f6c77546",
+      "rawBytes": 6113,
+      "archiveBytes": 6113,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-accepted-brand.aria.txt",
+      "archive": "brand-members-current26-01/multimember-accepted-brand.aria.txt",
+      "rawSha256": "5f19453e2c28dde100af4fed2c92812c6576d2c2958a68c7ca02c357edcab893",
+      "archiveSha256": "5f19453e2c28dde100af4fed2c92812c6576d2c2958a68c7ca02c357edcab893",
+      "rawBytes": 4270,
+      "archiveBytes": 4270,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-accepted-brand.png",
+      "archive": "brand-members-current26-01/multimember-accepted-brand.png",
+      "rawSha256": "cf391b7b8d708175031a6548c563e7890bb9df9317ce2deee359c93febb2f2ab",
+      "archiveSha256": "cf391b7b8d708175031a6548c563e7890bb9df9317ce2deee359c93febb2f2ab",
+      "rawBytes": 200738,
+      "archiveBytes": 200738,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-brand-after-revocation.json",
+      "archive": "brand-members-current26-01/multimember-brand-after-revocation.json",
+      "rawSha256": "ee62b27b6088ebb09e8c7af675be30096b629ff693d8d769116a2d2622b6fb30",
+      "archiveSha256": "ee62b27b6088ebb09e8c7af675be30096b629ff693d8d769116a2d2622b6fb30",
+      "rawBytes": 680,
+      "archiveBytes": 680,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-brand-before-revocation.json",
+      "archive": "brand-members-current26-01/multimember-brand-before-revocation.json",
+      "rawSha256": "96ea1edb763ec3b2b48c6edb52bd8bec1225830a79e014347874267841fbbd08",
+      "archiveSha256": "96ea1edb763ec3b2b48c6edb52bd8bec1225830a79e014347874267841fbbd08",
+      "rawBytes": 792,
+      "archiveBytes": 792,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-member-denied.aria.txt",
+      "archive": "brand-members-current26-01/multimember-member-denied.aria.txt",
+      "rawSha256": "09ee294bf976582b81a3da1bd23dc901b8a091119c5b7a6d594aa2714cf27fed",
+      "archiveSha256": "09ee294bf976582b81a3da1bd23dc901b8a091119c5b7a6d594aa2714cf27fed",
+      "rawBytes": 1472,
+      "archiveBytes": 1472,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-member-denied.png",
+      "archive": "brand-members-current26-01/multimember-member-denied.png",
+      "rawSha256": "b90214386f72cde8322f32c1da8613f7025b81687264601be0f7dec88beaf09d",
+      "archiveSha256": "b90214386f72cde8322f32c1da8613f7025b81687264601be0f7dec88beaf09d",
+      "rawBytes": 129800,
+      "archiveBytes": 129800,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-owner-brand.aria.txt",
+      "archive": "brand-members-current26-01/multimember-owner-brand.aria.txt",
+      "rawSha256": "c25994e81724ab77f4786300fddcec10b780b47d3a33e0ae5a8f203801a93df4",
+      "archiveSha256": "c25994e81724ab77f4786300fddcec10b780b47d3a33e0ae5a8f203801a93df4",
+      "rawBytes": 4266,
+      "archiveBytes": 4266,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-owner-brand.png",
+      "archive": "brand-members-current26-01/multimember-owner-brand.png",
+      "rawSha256": "7facfedcdd2192e4ada6c4aa6aa9358f7e9640bd1360f601e843310ebfed3abd",
+      "archiveSha256": "7facfedcdd2192e4ada6c4aa6aa9358f7e9640bd1360f601e843310ebfed3abd",
+      "rawBytes": 200440,
+      "archiveBytes": 200440,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-owner-invitation.aria.txt",
+      "archive": "brand-members-current26-01/multimember-owner-invitation.aria.txt",
+      "rawSha256": "8fdcc65db2b978c193a882338a8ae32297ca64949c0126a56802df34f5440068",
+      "archiveSha256": "8fdcc65db2b978c193a882338a8ae32297ca64949c0126a56802df34f5440068",
+      "rawBytes": 1875,
+      "archiveBytes": 1875,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-owner-invitation.png",
+      "archive": "brand-members-current26-01/multimember-owner-invitation.png",
+      "rawSha256": "b453a09a5b95d72512d2df96e9efefc9b0d1511c60a2ab959b6b0098c295e603",
+      "archiveSha256": "b453a09a5b95d72512d2df96e9efefc9b0d1511c60a2ab959b6b0098c295e603",
+      "rawBytes": 166604,
+      "archiveBytes": 166604,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-owner-revoked.aria.txt",
+      "archive": "brand-members-current26-01/multimember-owner-revoked.aria.txt",
+      "rawSha256": "5ebeb7eceb74e31db1913121763abb26bb802c53a20ee580dd334942d8183ba9",
+      "archiveSha256": "5ebeb7eceb74e31db1913121763abb26bb802c53a20ee580dd334942d8183ba9",
+      "rawBytes": 1862,
+      "archiveBytes": 1862,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/multimember-owner-revoked.png",
+      "archive": "brand-members-current26-01/multimember-owner-revoked.png",
+      "rawSha256": "9b91d5810a611b9eb909585deb3bde604cdbf2152f6c46d79fb2ce89b6ba9d6f",
+      "archiveSha256": "9b91d5810a611b9eb909585deb3bde604cdbf2152f6c46d79fb2ce89b6ba9d6f",
+      "rawBytes": 155410,
+      "archiveBytes": 155410,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/next.log",
+      "archive": "brand-members-current26-01/next.log",
+      "rawSha256": "86f2c4c738b944ca0043936689d6f11e4bd4565b857bf6ac10e6eef940f01bf6",
+      "archiveSha256": "86f2c4c738b944ca0043936689d6f11e4bd4565b857bf6ac10e6eef940f01bf6",
+      "rawBytes": 20334,
+      "archiveBytes": 20334,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/postgres.log",
+      "archive": "brand-members-current26-01/postgres.log",
+      "rawSha256": "91f813bfd0560e25173f137d065ba0c5e890fb0a39564374f222156bacc8de66",
+      "archiveSha256": "91f813bfd0560e25173f137d065ba0c5e890fb0a39564374f222156bacc8de66",
+      "rawBytes": 1391,
+      "archiveBytes": 1391,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/run.json",
+      "archive": "brand-members-current26-01/run.json",
+      "rawSha256": "ef3a469366f656100b1f4ba1ececf7b8dbbce8699d5aa221011f4c911c49b01b",
+      "archiveSha256": "ef3a469366f656100b1f4ba1ececf7b8dbbce8699d5aa221011f4c911c49b01b",
+      "rawBytes": 921,
+      "archiveBytes": 921,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/runner-result.json",
+      "archive": "brand-members-current26-01/runner-result.json",
+      "rawSha256": "5c88b77a80403a6e1016e6c7f2c37f429847a07d93b666ec7fe98688dee4a0f1",
+      "archiveSha256": "5c88b77a80403a6e1016e6c7f2c37f429847a07d93b666ec7fe98688dee4a0f1",
+      "rawBytes": 349,
+      "archiveBytes": 349,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/runtime-source-after.json",
+      "archive": "brand-members-current26-01/runtime-source-after.json.gz",
+      "rawSha256": "622603c2ca89ca4671f08d9a255c89ec16a5f3e619d010b921bc6437dbc0b556",
+      "archiveSha256": "d8acc241d0a6917934e9aa13a2bab04564d6ca53dfa3d97b186222dd8ba486e5",
+      "rawBytes": 339789,
+      "archiveBytes": 76189,
+      "gzip": true,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/runtime-source-before.json",
+      "archive": "brand-members-current26-01/runtime-source-before.json.gz",
+      "rawSha256": "92f922f1f47d82f6532d952e855bbb73c833fbc9bff962591c1dba0cb5b67878",
+      "archiveSha256": "f28ce671d19d8332297395576f5546137af1144e1460c4e526a8a5c7c7d20e4d",
+      "rawBytes": 197889,
+      "archiveBytes": 68529,
+      "gzip": true,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-current26-01/runtime-source-copy.json",
+      "archive": "brand-members-current26-01/runtime-source-copy.json.gz",
+      "rawSha256": "622603c2ca89ca4671f08d9a255c89ec16a5f3e619d010b921bc6437dbc0b556",
+      "archiveSha256": "d8acc241d0a6917934e9aa13a2bab04564d6ca53dfa3d97b186222dd8ba486e5",
+      "rawBytes": 339789,
+      "archiveBytes": 76189,
+      "gzip": true,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-clerk-instance-compatibility/before.mjs.txt",
+      "archive": "brand-members-clerk-instance-compatibility/before.mjs.txt",
+      "rawSha256": "9da22d0c8241455c917361578e6d137ee614dc7d10182312e52edc08442daf12",
+      "archiveSha256": "9da22d0c8241455c917361578e6d137ee614dc7d10182312e52edc08442daf12",
+      "rawBytes": 18532,
+      "archiveBytes": 18532,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-clerk-instance-compatibility/biome.log",
+      "archive": "brand-members-clerk-instance-compatibility/biome.log",
+      "rawSha256": "2f93f32397ec492e1cc38ce5215e126d1d0bd2b9a8433f01747bac878f24658a",
+      "archiveSha256": "2f93f32397ec492e1cc38ce5215e126d1d0bd2b9a8433f01747bac878f24658a",
+      "rawBytes": 38,
+      "archiveBytes": 38,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "evidence/brand-members-clerk-instance-compatibility/repair.json",
+      "archive": "brand-members-clerk-instance-compatibility/repair.json",
+      "rawSha256": "367947ae66e0d1fd19f6548962f99a5f10cf06806bb82d99294f5c440e97b114",
+      "archiveSha256": "367947ae66e0d1fd19f6548962f99a5f10cf06806bb82d99294f5c440e97b114",
+      "rawBytes": 631,
+      "archiveBytes": 631,
+      "gzip": false,
+      "roundTripVerified": true
+    },
+    {
+      "source": "browser-brand-members-workflow.py",
+      "archive": "runners/browser-brand-members-workflow.py",
+      "rawSha256": "60e72558f683ec77939f3498a9fe29970b2307b7c4423a47b7f7f5c2c2350205",
+      "archiveSha256": "60e72558f683ec77939f3498a9fe29970b2307b7c4423a47b7f7f5c2c2350205",
+      "rawBytes": 4261,
+      "archiveBytes": 4261,
+      "gzip": false,
+      "roundTripVerified": true
+    }
+  ]
+}

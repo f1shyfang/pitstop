@@ -82,6 +82,17 @@ the archive was independently decoded and checked byte for byte.
   that response persistence and settlement need separate transactions so a
   settlement lock cannot erase observed facts. That successor is not accepted by
   this happy-path checkpoint; unknown/reconciliation/default/UI gates remain open.
+- `creative-video-boundary01`: the unchanged video boundary callback now passes
+  one selected native case with a separately filtered static case. Actual nine
+  original holds reach the tenth with a202/429 race; normal replay and the same
+  original key after grant revocation/configuration loss return202 with the same
+  job. Exactly ten action holds and500MiB storage are held, with no provider HTTP,
+  paid rows or ready outputs. A private immutable-binding lookup fixes the replay
+  ordering; fresh and legacy call order remains unchanged. Prior RED attempts
+  and corrected cause qualifications remain retained. The faithful test driver
+  uses production5s lock/10s statement settings. All129 loaded/SQL inputs,
+  protected catalogs/ledger/allocation and owned cleanup match. This does not
+  establish static50, default composition or all Creative families.
 
 `CREATIVE-FAMILY-GAPS.md` and `creative-families.json` map all nine families and46
 slugs to their source gaps; they do not certify those families. Persona training

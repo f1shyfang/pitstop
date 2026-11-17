@@ -1,0 +1,30 @@
+{
+  "ownerActorId": "feead776-6c90-4939-88b8-dfca547c3342",
+  "memberActorId": "81dc4995-9bc6-4f8a-987f-29e7e30db0e5",
+  "workspaceId": "c092e595-217e-4560-b69d-c8bd0840a758",
+  "profile": {
+    "workspaceId": "c092e595-217e-4560-b69d-c8bd0840a758",
+    "revision": 1,
+    "website": null,
+    "fields": {
+      "name": {
+        "value": "Shared Brand 35d6bf53",
+        "provenance": {
+          "source": "user",
+          "actorId": "feead776-6c90-4939-88b8-dfca547c3342"
+        }
+      }
+    },
+    "sellingMode": "products",
+    "serviceDescription": null,
+    "pronunciation": {
+      "confirmedAt": null,
+      "confirmedBy": null,
+      "confirmedFingerprint": null
+    },
+    "rules": [],
+    "promotion": null,
+    "products": [],
+    "updatedAt": "2026-11-17T05:55:07.864Z"
+  }
+}
