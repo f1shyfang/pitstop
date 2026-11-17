@@ -1,0 +1,322 @@
+-- EXTERNAL IN-PROGRESS candidate after registered0033. No canonical tag.
+-- First vertical only: genuine chat originals, server-owned thread history,
+-- zero library/Brand contexts. Broader context support remains unavailable.
+-- No legacy request promotion, backfill, default dispatch or paid conversion.
+ALTER TABLE planning_requests
+  ADD COLUMN pilot_protocol text,
+  ADD COLUMN pilot_operation_id uuid,
+  ADD COLUMN pilot_birth_transaction_id bigint,
+  ADD COLUMN pilot_request_key uuid,
+  ADD COLUMN pilot_request_digest text,
+  ADD CONSTRAINT planning_requests_pilot_tuple_ck CHECK ((
+    (pilot_protocol IS NULL AND pilot_operation_id IS NULL AND pilot_birth_transaction_id IS NULL AND pilot_request_key IS NULL AND pilot_request_digest IS NULL)
+    OR (pilot_protocol='pilot_planning_relay_v1' AND pilot_birth_transaction_id IS NOT NULL
+      AND pilot_request_key IS NOT NULL AND pilot_request_digest IS NOT NULL
+      AND pilot_request_digest~'^[0-9a-f]{64}$' AND pilot_request_digest=input_hash)
+  ) IS TRUE);
+--> statement-breakpoint
+CREATE UNIQUE INDEX planning_requests_pilot_original_key_uq ON planning_requests(workspace_id,actor_id,pilot_request_key);
+--> statement-breakpoint
+CREATE TABLE planning_pilot_relay_operations (
+  id uuid NOT NULL,
+  workspace_id uuid NOT NULL,
+  request_id uuid NOT NULL,
+  message_id uuid NOT NULL,
+  actor_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  actor_session_hash text NOT NULL,
+  session_key_ref text NOT NULL,
+  attempt_id uuid NOT NULL,
+  preparation_id uuid NOT NULL,
+  command_kind text NOT NULL,
+  command_key uuid NOT NULL,
+  command_digest text NOT NULL,
+  attempt_ordinal integer NOT NULL,
+  previous_operation_id uuid,
+  request_input_hash text NOT NULL,
+  prompt_text text NOT NULL,
+  prompt_sha256 text NOT NULL,
+  history_message_ids uuid[] NOT NULL,
+  gateway_configuration_hash text NOT NULL,
+  configured_model text NOT NULL,
+  grant_id uuid NOT NULL,
+  reservation_id uuid NOT NULL,
+  policy_hash text NOT NULL,
+  intent_canonical text NOT NULL,
+  intent_hash text NOT NULL,
+  audit_event_id uuid NOT NULL REFERENCES identity_audit_events(id) ON DELETE RESTRICT,
+  original_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  creation_transaction_id bigint NOT NULL,
+  CONSTRAINT planning_pilot_relay_operations_pk PRIMARY KEY(id,workspace_id),
+  CONSTRAINT planning_pilot_relay_operations_request_fk FOREIGN KEY(request_id,workspace_id)
+    REFERENCES planning_requests(id,workspace_id) ON DELETE RESTRICT,
+  CONSTRAINT planning_pilot_relay_operations_message_fk FOREIGN KEY(message_id,workspace_id)
+    REFERENCES planning_messages(id,workspace_id) ON DELETE RESTRICT,
+  CONSTRAINT planning_pilot_relay_operations_previous_fk FOREIGN KEY(previous_operation_id,workspace_id)
+    REFERENCES planning_pilot_relay_operations(id,workspace_id) ON DELETE RESTRICT,
+  CONSTRAINT planning_pilot_relay_operations_reservation_fk FOREIGN KEY(reservation_id,workspace_id,grant_id)
+    REFERENCES billing_pilot_reservations(id,workspace_id,grant_id) ON DELETE RESTRICT,
+  CONSTRAINT planning_pilot_relay_operations_ordinal_uq UNIQUE(workspace_id,request_id,attempt_ordinal),
+  CONSTRAINT planning_pilot_relay_operations_attempt_uq UNIQUE(workspace_id,attempt_id),
+  CONSTRAINT planning_pilot_relay_operations_preparation_uq UNIQUE(preparation_id),
+  CONSTRAINT planning_pilot_relay_operations_command_uq UNIQUE(workspace_id,request_id,command_kind,command_key),
+  CONSTRAINT planning_pilot_relay_operations_reservation_uq UNIQUE(reservation_id),
+  CONSTRAINT planning_pilot_relay_operations_request_identity_uq UNIQUE(id,workspace_id,request_id),
+  CONSTRAINT planning_pilot_relay_operations_bounds_ck CHECK ((
+    attempt_ordinal BETWEEN 1 AND 3
+    AND (previous_operation_id IS NULL OR attempt_ordinal>1)
+    AND command_kind IN ('send','retry') AND command_digest~'^[0-9a-f]{64}$'
+    AND actor_session_hash~'^[0-9a-f]{64}$' AND session_key_ref~'^[0-9a-f]{64}$'
+    AND request_input_hash~'^[0-9a-f]{64}$' AND prompt_sha256~'^[0-9a-f]{64}$'
+    AND gateway_configuration_hash~'^[0-9a-f]{64}$' AND policy_hash~'^[0-9a-f]{64}$'
+    AND intent_hash~'^[0-9a-f]{64}$' AND original_hash~'^[0-9a-f]{64}$'
+    AND octet_length(prompt_text) BETWEEN 1 AND 262144
+    AND octet_length(intent_canonical) BETWEEN 1 AND 32768
+    AND cardinality(history_message_ids) BETWEEN 0 AND 20
+    AND length(configured_model) BETWEEN 1 AND 120
+    AND configured_model~'^[A-Za-z0-9._:/-]+$'
+  ) IS TRUE)
+);
+--> statement-breakpoint
+CREATE INDEX planning_pilot_relay_operations_workspace_created_idx
+  ON planning_pilot_relay_operations(workspace_id,created_at,id);
+--> statement-breakpoint
+CREATE INDEX planning_pilot_relay_operations_previous_idx
+  ON planning_pilot_relay_operations(previous_operation_id,workspace_id);
+--> statement-breakpoint
+CREATE INDEX planning_pilot_relay_operations_message_idx
+  ON planning_pilot_relay_operations(message_id,workspace_id);
+--> statement-breakpoint
+ALTER TABLE planning_requests ADD CONSTRAINT planning_requests_pilot_operation_fk
+  FOREIGN KEY(pilot_operation_id,workspace_id,id)
+  REFERENCES planning_pilot_relay_operations(id,workspace_id,request_id)
+  ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_original_hash(r planning_pilot_relay_operations)
+RETURNS text LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT encode(digest(convert_to(jsonb_build_array(
+    'planning-pilot-relay-original-v1',r.id,r.workspace_id,r.request_id,r.message_id,
+    r.actor_user_id,r.actor_session_hash,r.session_key_ref,r.attempt_id,r.preparation_id,r.command_kind,r.command_key,r.command_digest,r.attempt_ordinal,
+    r.previous_operation_id,r.request_input_hash,r.prompt_text,r.prompt_sha256,r.history_message_ids,
+    r.gateway_configuration_hash,r.configured_model,r.grant_id,r.reservation_id,r.policy_hash,
+    r.intent_canonical,r.intent_hash,r.audit_event_id
+  )::text,'UTF8'),'sha256'),'hex')
+$$;
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_guard_request() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP='INSERT' THEN
+    IF NEW.pilot_protocol IS NULL THEN
+      IF NEW.pilot_operation_id IS NOT NULL OR NEW.pilot_birth_transaction_id IS NOT NULL
+        OR NEW.pilot_request_key IS NOT NULL OR NEW.pilot_request_digest IS NOT NULL THEN
+        RAISE EXCEPTION 'planning_pilot_original_required' USING ERRCODE='23514';
+      END IF;
+    ELSIF NEW.pilot_protocol='pilot_planning_relay_v1' THEN
+      NEW.pilot_birth_transaction_id:=txid_current();
+      IF NEW.kind<>'chat' OR NEW.attempt<>1
+        OR NEW.pilot_request_key IS NULL OR NEW.pilot_request_digest IS DISTINCT FROM NEW.input_hash
+        OR (NEW.pilot_operation_id IS NULL AND NEW.state<>'unavailable')
+        OR (NEW.pilot_operation_id IS NOT NULL AND NEW.state<>'pending')
+        OR NEW.lease_token IS NOT NULL OR NEW.lease_expires_at IS NOT NULL
+        OR NEW.provider_operation_id IS NOT NULL OR NEW.brand_snapshot IS NOT NULL
+        OR NEW.brand_snapshot_hash IS NOT NULL OR NEW.brand_knowledge_revision IS NOT NULL THEN
+        RAISE EXCEPTION 'planning_pilot_original_required' USING ERRCODE='23514';
+      END IF;
+    ELSE
+      RAISE EXCEPTION 'planning_pilot_original_required' USING ERRCODE='23514';
+    END IF;
+  ELSE
+    IF NEW.pilot_protocol IS DISTINCT FROM OLD.pilot_protocol
+      OR NEW.pilot_birth_transaction_id IS DISTINCT FROM OLD.pilot_birth_transaction_id
+      OR NEW.pilot_request_key IS DISTINCT FROM OLD.pilot_request_key
+      OR NEW.pilot_request_digest IS DISTINCT FROM OLD.pilot_request_digest THEN
+      RAISE EXCEPTION 'planning_pilot_legacy_promotion_denied' USING ERRCODE='23514';
+    END IF;
+    IF OLD.pilot_protocol IS NULL AND NEW.pilot_operation_id IS NOT NULL THEN
+      RAISE EXCEPTION 'planning_pilot_legacy_promotion_denied' USING ERRCODE='23514';
+    END IF;
+    -- Request retry/current-operation changes are unavailable in this first
+    -- admission vertical until the exact terminal outcome guards are installed.
+    IF OLD.pilot_protocol IS NOT NULL AND (
+      NEW.actor_id IS DISTINCT FROM OLD.actor_id OR NEW.created_by IS DISTINCT FROM OLD.created_by
+      OR NEW.kind IS DISTINCT FROM OLD.kind OR NEW.thread_id IS DISTINCT FROM OLD.thread_id
+      OR NEW.audience_id IS DISTINCT FROM OLD.audience_id
+      OR NEW.input_hash IS DISTINCT FROM OLD.input_hash OR NEW.brand_snapshot IS DISTINCT FROM OLD.brand_snapshot
+      OR NEW.brand_snapshot_hash IS DISTINCT FROM OLD.brand_snapshot_hash
+      OR NEW.brand_knowledge_revision IS DISTINCT FROM OLD.brand_knowledge_revision) THEN
+      RAISE EXCEPTION 'planning_pilot_request_original_immutable' USING ERRCODE='23514';
+    END IF;
+    IF OLD.pilot_protocol IS NOT NULL AND NEW.input IS DISTINCT FROM OLD.input THEN
+      -- Preserve the ACTUAL existing appendMessage two-statement initialization:
+      -- INSERT request(intent), INSERT real message, then bind its real ID.
+      -- This is not an original-proof rewrite and is allowed only during birth,
+      -- before any immutable operation exists. All later changes are denied.
+      IF OLD.pilot_birth_transaction_id IS DISTINCT FROM txid_current()
+        OR EXISTS(SELECT 1 FROM planning_pilot_relay_operations WHERE workspace_id=NEW.workspace_id AND request_id=NEW.id)
+        OR NOT EXISTS(SELECT 1 FROM planning_messages m WHERE m.workspace_id=NEW.workspace_id AND m.request_id=NEW.id
+          AND m.thread_id=NEW.thread_id AND m.created_by=NEW.actor_id AND m.role='user'
+          AND OLD.input=jsonb_build_object('intent',m.intent)
+          AND NEW.input=jsonb_build_object('messageId',m.id::text,'intent',m.intent)) THEN
+        RAISE EXCEPTION 'planning_pilot_request_original_immutable' USING ERRCODE='23514';
+      END IF;
+    END IF;
+    IF NEW.pilot_operation_id IS DISTINCT FROM OLD.pilot_operation_id THEN
+      IF NOT (OLD.pilot_protocol='pilot_planning_relay_v1' AND NEW.pilot_operation_id IS NOT NULL AND NEW.state='pending'
+        AND OLD.attempt BETWEEN 1 AND 2 AND NEW.attempt=OLD.attempt+1 AND OLD.lease_token IS NULL AND NEW.lease_token IS NULL
+        AND NEW.provider_operation_id IS NULL AND NEW.cancel_requested_at IS NULL
+        AND ((OLD.pilot_operation_id IS NULL AND OLD.state='unavailable' AND OLD.provider_operation_id IS NULL AND OLD.cancel_requested_at IS NULL)
+          OR (OLD.pilot_operation_id IS NOT NULL AND OLD.state IN ('unavailable','failed','denied')
+            AND planning_pilot_relay_original_is_released(OLD.workspace_id,OLD.pilot_operation_id,OLD.id)))) THEN
+        RAISE EXCEPTION 'planning_pilot_retry_original_required' USING ERRCODE='23514';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER planning_requests_pilot_insert_guard BEFORE INSERT ON planning_requests
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_request();
+--> statement-breakpoint
+CREATE TRIGGER planning_requests_pilot_update_guard BEFORE UPDATE ON planning_requests
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_request();
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_guard_original() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE q planning_requests; m planning_messages; doc jsonb; h record; n integer:=0;
+BEGIN
+  IF TG_OP<>'INSERT' THEN
+    RAISE EXCEPTION 'planning_pilot_original_immutable' USING ERRCODE='55000';
+  END IF;
+  -- Match actual admission lock order. VOLATILE trigger SQL sees current state
+  -- after the workspace lock wait; RR/SERIALIZABLE behavior needs native proof.
+  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  SELECT * INTO q FROM planning_requests WHERE id=NEW.request_id AND workspace_id=NEW.workspace_id FOR UPDATE;
+  SELECT * INTO m FROM planning_messages WHERE id=NEW.message_id AND workspace_id=NEW.workspace_id;
+  IF q.id IS NULL OR m.id IS NULL OR q.pilot_protocol IS DISTINCT FROM 'pilot_planning_relay_v1'
+    OR q.pilot_operation_id IS DISTINCT FROM NEW.id OR q.pilot_birth_transaction_id IS NULL
+    OR q.actor_id<>NEW.actor_user_id OR q.created_by<>NEW.actor_user_id OR q.kind<>'chat'
+    OR q.state<>'pending' OR q.attempt<>NEW.attempt_ordinal
+    OR q.input_hash<>NEW.request_input_hash OR q.input IS DISTINCT FROM jsonb_build_object('messageId',m.id::text,'intent',m.intent)
+    OR q.lease_token IS NOT NULL OR q.provider_operation_id IS NOT NULL
+    OR m.request_id IS DISTINCT FROM q.id OR m.thread_id IS DISTINCT FROM q.thread_id
+    OR m.role<>'user' OR m.created_by<>NEW.actor_user_id
+    OR NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=NEW.workspace_id AND user_id=NEW.actor_user_id)
+    OR NOT EXISTS(SELECT 1 FROM identity_audit_events a WHERE a.id=NEW.audit_event_id AND a.workspace_id=NEW.workspace_id
+      AND a.actor_user_id=NEW.actor_user_id AND a.actor_kind='user' AND a.action='planning.relay.pilot_admitted'
+      AND a.target_type='request' AND a.target_id=NEW.request_id::text AND a.metadata=jsonb_build_object('ordinal',NEW.attempt_ordinal)) THEN
+    RAISE EXCEPTION 'planning_pilot_original_required' USING ERRCODE='23514';
+  END IF;
+  IF NEW.previous_operation_id IS NOT NULL THEN
+    IF NEW.command_kind<>'retry' OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_operations p WHERE p.workspace_id=NEW.workspace_id
+      AND p.id=NEW.previous_operation_id AND p.request_id=NEW.request_id AND p.actor_user_id=NEW.actor_user_id AND p.attempt_ordinal=NEW.attempt_ordinal-1
+      AND planning_pilot_relay_original_is_released(p.workspace_id,p.id,p.request_id)) THEN
+      RAISE EXCEPTION 'planning_pilot_retry_parent_required' USING ERRCODE='23514'; END IF;
+  ELSIF EXISTS(SELECT 1 FROM planning_pilot_relay_operations p WHERE p.workspace_id=NEW.workspace_id AND p.request_id=NEW.request_id) THEN
+    RAISE EXCEPTION 'planning_pilot_retry_parent_required' USING ERRCODE='23514';
+  END IF;
+  IF (NEW.command_kind='send' AND (q.attempt<>1 OR NEW.command_key<>q.pilot_request_key OR NEW.command_digest<>q.pilot_request_digest))
+    OR (NEW.command_kind='retry' AND q.attempt<2)
+    OR NOT EXISTS(SELECT 1 FROM planning_idempotency i WHERE i.workspace_id=NEW.workspace_id
+      AND i.actor_id=NEW.actor_user_id AND i.key=NEW.command_key AND i.input_hash=NEW.command_digest
+      AND i.operation=CASE NEW.command_kind WHEN 'send' THEN 'thread.'||q.thread_id::text||'.message.create'
+        ELSE 'request.'||q.id::text||'.retry' END) THEN
+    RAISE EXCEPTION 'planning_pilot_original_command_required' USING ERRCODE='23514';
+  END IF;
+  doc:=NEW.prompt_text::jsonb;
+  IF jsonb_typeof(doc) IS DISTINCT FROM 'object'
+    OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(doc) k) IS DISTINCT FROM ARRAY['context','history','protocol','system','user']::text[]
+    OR doc->>'protocol' IS DISTINCT FROM 'slowlane-guido-full-prompt-v1'
+    OR jsonb_typeof(doc->'system') IS DISTINCT FROM 'string' OR length(doc->>'system') NOT BETWEEN 1 AND 16000
+    OR doc->>'user' IS DISTINCT FROM m.text OR doc->'context' IS DISTINCT FROM '[]'::jsonb
+    OR jsonb_typeof(doc->'history') IS DISTINCT FROM 'array'
+    OR jsonb_array_length(doc->'history')<>cardinality(NEW.history_message_ids)
+    OR NEW.prompt_sha256<>encode(digest(convert_to(NEW.prompt_text,'UTF8'),'sha256'),'hex')
+    OR NEW.intent_hash<>encode(digest(convert_to(NEW.intent_canonical,'UTF8'),'sha256'),'hex')
+    OR NEW.intent_canonical::jsonb IS DISTINCT FROM (jsonb_build_object(
+      'protocol','pilot_planning_relay_v1','workspaceId',NEW.workspace_id,'actorId',NEW.actor_user_id,
+      'operationId',NEW.id,'requestId',NEW.request_id,'attemptId',NEW.attempt_id,'preparationId',NEW.preparation_id,
+      'commandKind',NEW.command_kind,'commandKey',NEW.command_key,'commandDigest',NEW.command_digest,'attemptOrdinal',NEW.attempt_ordinal,
+      'inputHash',NEW.request_input_hash,'promptSha256',NEW.prompt_sha256,
+      'gatewayConfigurationHash',NEW.gateway_configuration_hash,'model',NEW.configured_model)
+      || CASE WHEN NEW.previous_operation_id IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('previousOperationId',NEW.previous_operation_id) END) THEN
+    RAISE EXCEPTION 'planning_pilot_prompt_binding_required' USING ERRCODE='23514';
+  END IF;
+  FOR h IN SELECT p.*,u.ordinality FROM unnest(NEW.history_message_ids) WITH ORDINALITY u(id,ordinality)
+    JOIN planning_messages p ON p.id=u.id AND p.workspace_id=NEW.workspace_id ORDER BY u.ordinality LOOP
+    IF h.thread_id<>m.thread_id OR h.sequence>=m.sequence OR h.role NOT IN ('user','assistant')
+      OR doc->'history'->n IS DISTINCT FROM jsonb_build_object('role',h.role,'text',h.text)
+      OR (n>0 AND h.sequence<=(SELECT sequence FROM planning_messages WHERE workspace_id=NEW.workspace_id AND id=NEW.history_message_ids[n])) THEN
+      RAISE EXCEPTION 'planning_pilot_history_binding_required' USING ERRCODE='23514';
+    END IF;
+    n:=n+1;
+  END LOOP;
+  IF n<>cardinality(NEW.history_message_ids) THEN
+    RAISE EXCEPTION 'planning_pilot_history_binding_required' USING ERRCODE='23514';
+  END IF;
+  NEW.creation_transaction_id:=txid_current();
+  NEW.created_at:=clock_timestamp();
+  NEW.original_hash:=planning_pilot_relay_original_hash(NEW);
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_operations_insert_guard BEFORE INSERT ON planning_pilot_relay_operations
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_original();
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_operations_immutable BEFORE UPDATE OR DELETE ON planning_pilot_relay_operations
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_original();
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_relay_operations_no_truncate BEFORE TRUNCATE ON planning_pilot_relay_operations
+  FOR EACH STATEMENT EXECUTE FUNCTION planning_pilot_relay_guard_original();
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_assert_original_bound() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE q planning_requests; o planning_pilot_relay_operations; r billing_pilot_reservations; l billing_pilot_reservation_lines;
+BEGIN
+  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.id;
+  IF q.pilot_protocol IS NULL THEN RETURN NULL; END IF;
+  IF q.pilot_operation_id IS NULL THEN
+    IF q.state NOT IN ('unavailable','cancelled') OR EXISTS(SELECT 1 FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND request_id=q.id) THEN
+      RAISE EXCEPTION 'planning_pilot_unfunded_state_required' USING ERRCODE='23514';
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF TG_OP='UPDATE' AND OLD.pilot_operation_id IS NOT DISTINCT FROM NEW.pilot_operation_id THEN RETURN NULL; END IF;
+  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND id=q.pilot_operation_id;
+  SELECT * INTO r FROM billing_pilot_reservations WHERE workspace_id=q.workspace_id AND id=o.reservation_id;
+  SELECT * INTO l FROM billing_pilot_reservation_lines WHERE reservation_id=r.id AND meter='planning.relay';
+  IF o.id IS NULL OR o.request_id<>q.id OR o.original_hash<>planning_pilot_relay_original_hash(o)
+    OR r.id IS NULL OR r.producer<>'planning' OR r.operation_id<>o.id OR r.job_or_resource_id<>q.id::text
+    OR r.grant_id<>o.grant_id OR r.policy_hash<>o.policy_hash OR r.intent_hash<>o.intent_hash
+    OR r.intent_json IS DISTINCT FROM o.intent_canonical::jsonb
+    OR r.state<>'held' OR l.reservation_id IS NULL OR l.workspace_id<>q.workspace_id
+    OR l.requested<>1 OR l.held<>1 OR l.committed<>0 OR l.released<>0 OR l.approved_growth<>0
+    OR (SELECT count(*) FROM billing_pilot_reservation_lines WHERE reservation_id=r.id)<>1 THEN
+    RAISE EXCEPTION 'planning_pilot_reservation_binding_required' USING ERRCODE='23514';
+  END IF;
+  RETURN NULL;
+END $$;
+--> statement-breakpoint
+-- New originals must commit bound. Unavailable future Pilot requests carry no
+-- hold; only their explicit first admission may change NULL to a real operation.
+-- Unchanged-operation terminal UPDATE never reimposes a held-line requirement.
+CREATE CONSTRAINT TRIGGER planning_requests_pilot_bound AFTER INSERT OR UPDATE ON planning_requests
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_assert_original_bound();
+
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_keep_original_request() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP='TRUNCATE' THEN
+    IF EXISTS(SELECT 1 FROM planning_requests WHERE pilot_protocol IS NOT NULL) THEN
+      RAISE EXCEPTION 'planning_pilot_original_request_retained' USING ERRCODE='55000';
+    END IF;
+    RETURN NULL;
+  END IF;
+  IF OLD.pilot_protocol IS NOT NULL THEN
+    RAISE EXCEPTION 'planning_pilot_original_request_retained' USING ERRCODE='55000';
+  END IF;
+  RETURN OLD;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER planning_requests_pilot_keep_original BEFORE DELETE ON planning_requests
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_keep_original_request();
+--> statement-breakpoint
+CREATE TRIGGER planning_requests_pilot_keep_all_originals BEFORE TRUNCATE ON planning_requests
+  FOR EACH STATEMENT EXECUTE FUNCTION planning_pilot_relay_keep_original_request();
