@@ -1,0 +1,95 @@
+import { z } from "zod";
+import { sha256, stableJson } from "./operations";
+
+const id = z.uuid().transform((value) => value.toLowerCase());
+const revision = z.number().int().positive().max(8_999_999_999_999_999);
+const instant = z.iso.datetime({ offset: true }).transform((value) => {
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) throw new Error("Invalid campaign instant.");
+  return new Date(time).toISOString();
+});
+export const advertisingCapacityRequestKey = z
+  .string()
+  .regex(/^[!-~]{16,128}$/u);
+
+/** This is server-resolved draft material, not an HTTP entitlement assertion.
+ * The actual repository must resolve account currency/exponent/timezone using
+ * its existing validation before preparation, then SQL compares the result to
+ * the exact actual new campaign. No provider permission/funding is claimed. */
+export const advertisingCampaignCapacityMaterial = z
+  .strictObject({
+    accountId: id.nullable(),
+    planningReference: id.nullable(),
+    planningVersion: z.string().min(1).max(128).nullable(),
+    name: z.string().trim().min(1).max(120),
+    objective: z.string().max(80).nullable(),
+    budgetMode: z.enum(["daily", "lifetime"]).nullable(),
+    amountMinor: z
+      .string()
+      .regex(/^(0|[1-9][0-9]*)$/u)
+      .nullable(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/u)
+      .nullable(),
+    startsAt: instant.nullable(),
+    endsAt: instant.nullable(),
+    displayTimezone: z.string().min(1).max(128).nullable(),
+  })
+  .superRefine((value, context) => {
+    if ((value.planningReference === null) !== (value.planningVersion === null))
+      context.addIssue({
+        code: "custom",
+        message: "Planning identity and version must be bound together.",
+      });
+    if (
+      (value.budgetMode === null) !== (value.amountMinor === null) ||
+      (value.budgetMode === null) !== (value.currency === null)
+    )
+      context.addIssue({
+        code: "custom",
+        message: "A resolved budget must have mode, minor units and currency.",
+      });
+  });
+
+const create = z.strictObject({
+  operation: z.literal("advertising.campaign.create"),
+  material: advertisingCampaignCapacityMaterial,
+});
+const archive = z.strictObject({
+  operation: z.literal("advertising.campaign.archive"),
+  campaignId: id,
+  expectedRevision: revision,
+  expectedIntentGeneration: revision,
+});
+export const advertisingCapacityIntent = z.discriminatedUnion("operation", [
+  create,
+  archive,
+]);
+export type AdvertisingCampaignCapacityMaterial = z.infer<
+  typeof advertisingCampaignCapacityMaterial
+>;
+export type AdvertisingCapacityIntent = z.infer<
+  typeof advertisingCapacityIntent
+>;
+
+/** Own all parsed primitives before any await. Same-key replay must compare
+ * these retained bytes, never mutable caller objects or current dependencies.
+ * A canonical digest is identity only; it never authorizes a slot/effect. */
+export function ownAdvertisingCapacityIntent(input: unknown) {
+  const parsed = advertisingCapacityIntent.parse(input);
+  const intent = Object.freeze(
+    parsed.operation === "advertising.campaign.create"
+      ? { ...parsed, material: Object.freeze({ ...parsed.material }) }
+      : { ...parsed },
+  );
+  const canonical = stableJson({
+    protocol: "advertising-pilot-owner-v1",
+    ...intent,
+  });
+  return Object.freeze({
+    intent,
+    canonical,
+    digest: sha256(canonical),
+  });
+}

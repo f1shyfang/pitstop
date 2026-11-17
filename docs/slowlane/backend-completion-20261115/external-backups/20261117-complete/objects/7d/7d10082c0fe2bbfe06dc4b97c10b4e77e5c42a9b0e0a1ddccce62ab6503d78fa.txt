@@ -1,0 +1,25 @@
+.cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs:147:39 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    145 │         };
+    146 │         try {
+  > 147 │           await writeFile(outputPath, JSON.stringify(payload, null, 2) + "\n", {
+        │                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    148 │             mode: 0o600,
+    149 │             flag: "wx",
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+    145 145 │           };
+    146 146 │           try {
+    147     │ - ··········await·writeFile(outputPath,·JSON.stringify(payload,·null,·2)·+·"\n",·{
+        147 │ + ··········await·writeFile(outputPath,·`${JSON.stringify(payload,·null,·2)}\n`,·{
+    148 148 │               mode: 0o600,
+    149 149 │               flag: "wx",
+  
+
+Checked 2 files in 10ms. No fixes applied.
+Found 1 info.

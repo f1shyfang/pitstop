@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import {
+  advertisingCapacityRequestKey,
+  ownAdvertisingCapacityIntent,
+} from "./campaign-capacity-contract";
+
+const campaignId = "10000000-0000-4000-8000-000000000001";
+const draft = () => ({
+  operation: "advertising.campaign.create",
+  material: {
+    accountId: null,
+    planningReference: null,
+    planningVersion: null,
+    name: " First draft ",
+    objective: null,
+    budgetMode: null,
+    amountMinor: null,
+    currency: null,
+    startsAt: null,
+    endsAt: null,
+    displayTimezone: null,
+  },
+});
+
+describe("original ten-campaign command identity", () => {
+  it("owns request material without freezing or retaining the caller object", () => {
+    const input = draft();
+    const original = ownAdvertisingCapacityIntent(input);
+    input.material.name = "Changed during an await";
+    expect(Object.isFrozen(input)).toBe(false);
+    expect(Object.isFrozen(input.material)).toBe(false);
+    expect(Object.isFrozen(original.intent)).toBe(true);
+    if (original.intent.operation !== "advertising.campaign.create")
+      throw new Error("create intent expected");
+    expect(Object.isFrozen(original.intent.material)).toBe(true);
+    expect(original.intent.material.name).toBe("First draft");
+    expect(ownAdvertisingCapacityIntent(input).digest).not.toBe(
+      original.digest,
+    );
+  });
+
+  it("canonicalizes equivalent property order, UUID case and schedule instants", () => {
+    const first = draft();
+    const material = {
+      ...first.material,
+      accountId: "ABCDEF00-0000-4000-8000-000000000001",
+      startsAt: "2027-01-01T10:00:00+10:00",
+    };
+    const a = ownAdvertisingCapacityIntent({ ...first, material });
+    const b = ownAdvertisingCapacityIntent({
+      material: {
+        ...material,
+        name: "First draft",
+        accountId: material.accountId.toLowerCase(),
+        startsAt: "2027-01-01T00:00:00.000Z",
+      },
+      operation: first.operation,
+    });
+    expect(a.canonical).toBe(b.canonical);
+    expect(a.digest).toBe(b.digest);
+  });
+
+  it("binds actual archive revision and original intent generation separately", () => {
+    const input = {
+      operation: "advertising.campaign.archive",
+      campaignId,
+      expectedRevision: 7,
+      expectedIntentGeneration: 2,
+    };
+    const a = ownAdvertisingCapacityIntent(input);
+    expect(
+      ownAdvertisingCapacityIntent({ ...input, expectedRevision: 8 }).digest,
+    ).not.toBe(a.digest);
+    expect(
+      ownAdvertisingCapacityIntent({ ...input, expectedIntentGeneration: 3 })
+        .digest,
+    ).not.toBe(a.digest);
+    expect(a.digest).not.toBe(ownAdvertisingCapacityIntent(draft()).digest);
+  });
+
+  it.each([
+    {
+      operation: "advertising.campaign.restore",
+      campaignId,
+      expectedRevision: 2,
+    },
+    { ...draft(), capacity: 10 },
+    { ...draft(), grantId: campaignId },
+    { ...draft(), approved: true },
+    {
+      operation: "advertising.campaign.archive",
+      campaignId,
+      expectedRevision: 2,
+      expectedIntentGeneration: 1,
+      remotePaused: true,
+    },
+    {
+      operation: "advertising.campaign.archive",
+      campaignId,
+      expectedRevision: 2,
+      expectedIntentGeneration: 1,
+      terminalReceiptId: campaignId,
+    },
+    {
+      operation: "advertising.campaign.archive",
+      campaignId,
+      expectedRevision: 0,
+      expectedIntentGeneration: 1,
+    },
+    {
+      operation: "advertising.campaign.archive",
+      campaignId,
+      expectedRevision: 2,
+      expectedIntentGeneration: 0,
+    },
+  ])(
+    "rejects authority assertions and unsupported lifecycle commands",
+    (input) => {
+      expect(() => ownAdvertisingCapacityIntent(input)).toThrow();
+    },
+  );
+
+  it.each([
+    { planningReference: campaignId, planningVersion: null },
+    { planningReference: null, planningVersion: "some-current-version" },
+    { budgetMode: "daily", amountMinor: null, currency: "USD" },
+    { budgetMode: null, amountMinor: "10", currency: "USD" },
+    { budgetMode: "daily", amountMinor: "01", currency: "USD" },
+  ])("rejects incomplete resolved material", (fields) => {
+    const input = draft();
+    expect(() =>
+      ownAdvertisingCapacityIntent({
+        ...input,
+        material: { ...input.material, ...fields },
+      }),
+    ).toThrow();
+  });
+
+  it.each(["", "has spaces in key", "a".repeat(129), "\n".repeat(16)])(
+    "rejects a non-retainable replay key",
+    (key) => expect(() => advertisingCapacityRequestKey.parse(key)).toThrow(),
+  );
+});

@@ -1,0 +1,37 @@
+{
+  "status": "HARNESS_DIAGNOSTIC_FROZEN_UNEXECUTED",
+  "files": {
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs": "24ebd5429c38cafbf7e8b4db3c3f2207e1a4ce568420c508776bc0f56de587f7",
+    "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs": "8538560ae62c5d2f903791622c7571237058f1e00b4ec9295e83d2a31b6bfe09"
+  },
+  "checks": [
+    {
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+        "--check",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs"
+      ],
+      "exit": 0
+    },
+    {
+      "command": [
+        "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/node/bin/node",
+        "--check",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs"
+      ],
+      "exit": 0
+    },
+    {
+      "command": [
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/node_modules/.bin/biome",
+        "check",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/produce-ready-video.mjs",
+        "/home/micha/dev/fastlane-backend-acceptance-20261115/.cursor/skills/verify-slowlane/scripts/seed-producer-fixtures.mjs"
+      ],
+      "exit": 0
+    }
+  ],
+  "productionAndDatesUnchanged": true,
+  "behavior": "Only controlledInstagram fixture supplies attested run manifest +fixed evidence filename. Same actual AppTx object; execute observer delegates exact this/args and returns same original result; descriptor restored finally. Capture allowlisted actualsubscription fields/app clocks synchronously on original SELECT result, no intervening query/await before real eligibility gate. After original error only, query DBclock and persist mode0600/wx, then rethrow original. No diagnostic on success/defaultYouTube.",
+  "remainingUnknown": "Browser01 data was retained only later and cleaned; exact original failure cause is not established. Actual browser02 needed; no runtime assertion from syntax/lint."
+}

@@ -1,0 +1,118 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import type { Actor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { AppTx } from "@/lib/db";
+import { rowsFromExecution } from "@/modules/planning/infrastructure/planning-sql-connection";
+import { createAdvertisingCredentialReference } from "@/modules/publishing/infrastructure/advertising-credential-reference";
+import { createConfiguredMetaCredentialKeyring } from "./meta-credentials";
+import { createMetaProvider } from "./meta-provider";
+
+export type PlanningAdvertisingAccounts = Readonly<{
+  available: boolean;
+  items: readonly Readonly<{
+    id: string;
+    label: string;
+    connected: boolean;
+    usable: boolean;
+    version: string;
+  }>[];
+}>;
+
+type CurrentAccount = {
+  id: string;
+  name: string;
+  account_state: string;
+  connection_state: string;
+  secret_ref: string | null;
+  source_hash: string;
+  current_metadata: boolean;
+};
+
+/** Paid account metadata for Planning, never write/activation authority. The
+ * actual passed transaction and current owner are required even for an
+ * unavailable result. The Actor argument must come from the genuine current
+ * requireActor caller; this facade rechecks it and cannot mint identity. */
+export async function listPlanningAdvertisingAccountsInTransaction(
+  tx: AppTx,
+  actor: Actor,
+  workspaceId: string,
+): Promise<PlanningAdvertisingAccounts> {
+  const current = await requireWorkspaceInTransaction(
+    tx,
+    actor,
+    workspaceId,
+    "owner",
+  );
+  const keyring = createConfiguredMetaCredentialKeyring();
+  const provider = createMetaProvider({
+    appId: process.env.META_ADS_APP_ID,
+    appSecret: process.env.META_ADS_APP_SECRET,
+    apiVersion: process.env.META_ADS_API_VERSION,
+  });
+  if (!keyring || provider.availability().status !== "available")
+    return Object.freeze({ available: false, items: Object.freeze([]) });
+
+  const accounts = rowsFromExecution<CurrentAccount>(
+    await tx.execute(sql`
+      SELECT a.id,a.name,a.state AS account_state,c.state AS connection_state,c.secret_ref,
+        (a.verified_at<=clock_timestamp() AND c.last_verified_at IS NOT NULL
+          AND c.last_verified_at<=clock_timestamp() AND c.revoked_at IS NULL) AS current_metadata,
+        encode(digest(jsonb_build_object(
+          'protocol','advertising-planning-account-v1',
+          'account',jsonb_build_object('id',a.id,'workspaceId',a.workspace_id,'connectionId',a.connection_id,'provider',a.provider,'externalAccountId',a.external_account_id,'name',a.name,'currency',a.currency,'minorUnitExponent',a.minor_unit_exponent,'providerTimezone',a.provider_timezone,'capabilities',a.capabilities,'state',a.state,'revision',a.account_revision,'verifiedAt',extract(epoch FROM a.verified_at)::text,'createdAt',extract(epoch FROM a.created_at)::text,'updatedAt',extract(epoch FROM a.updated_at)::text),
+          'connection',jsonb_build_object('id',c.id,'workspaceId',c.workspace_id,'provider',c.provider,'providerSubject',c.provider_connection_subject,'state',c.state,'revision',c.connection_revision,'verifiedAt',extract(epoch FROM c.last_verified_at)::text,'revokedAt',extract(epoch FROM c.revoked_at)::text,'createdAt',extract(epoch FROM c.created_at)::text,'updatedAt',extract(epoch FROM c.updated_at)::text),
+          'credential',CASE WHEN v.id IS NULL THEN NULL ELSE jsonb_build_object(
+            'id',v.id,'revision',v.revision,'keyId',v.key_id,
+            'fingerprint',encode(digest(v.sealed_payload,'sha256'),'hex'),
+            'expiresAt',extract(epoch FROM v.expires_at)::text,'revokedAt',extract(epoch FROM v.revoked_at)::text) END,
+          'appId',${process.env.META_ADS_APP_ID ?? ""}::text,
+          'apiVersion',${process.env.META_ADS_API_VERSION ?? "v26.0"}::text
+        )::text,'sha256'),'hex') AS source_hash
+      FROM advertising_accounts a
+      JOIN advertising_connections c ON c.workspace_id=a.workspace_id AND c.id=a.connection_id
+      LEFT JOIN publishing_credential_vault v ON v.workspace_id=c.workspace_id AND v.id::text=c.secret_ref
+        AND v.provider='meta' AND v.purpose='advertising'
+      WHERE a.workspace_id=${current.workspaceId}::uuid AND a.provider='meta' AND c.provider='meta'
+      ORDER BY a.id
+      LIMIT 101
+      FOR SHARE OF a,c
+    `),
+  );
+  // Match the finite real OAuth discovery bound rather than silently emitting
+  // an apparently complete list from an unbounded historical account set.
+  if (accounts.length > 100)
+    return Object.freeze({ available: false, items: Object.freeze([]) });
+  const credentials = createAdvertisingCredentialReference({ keyring });
+  const items = [];
+  for (const account of accounts) {
+    const connected =
+      account.account_state === "connected" &&
+      account.connection_state === "connected";
+    const credential =
+      connected && account.current_metadata && account.secret_ref
+        ? await credentials.readForOwner({
+            tx,
+            actor: current.actor,
+            workspaceId: current.workspaceId,
+            credentialRef: account.secret_ref,
+            requiredScope: "ads_management",
+          })
+        : null;
+    items.push(
+      Object.freeze({
+        id: account.id,
+        label: account.name,
+        connected,
+        usable:
+          connected &&
+          account.current_metadata &&
+          credential !== null &&
+          credential.scopes.includes("ads_read") &&
+          credential.scopes.includes("ads_management"),
+        version: `advertising-planning-account-v1:${account.source_hash}`,
+      }),
+    );
+  }
+  return Object.freeze({ available: true, items: Object.freeze(items) });
+}

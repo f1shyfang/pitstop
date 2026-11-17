@@ -1,0 +1,72 @@
+-- EXTERNAL A1 PROTOCOL DRAFT: unregistered, unexecuted. No canonical edits.
+-- Uses the existing original advertising.campaigns limit10 allocation tables.
+CREATE TABLE advertising_campaign_capacity_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL REFERENCES identity_workspaces(id) ON DELETE RESTRICT,
+  actor_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  operation varchar(48) NOT NULL,
+  request_key varchar(128) NOT NULL,
+  canonical_intent text NOT NULL,
+  request_digest varchar(64) NOT NULL,
+  campaign_id uuid NOT NULL,
+  grant_id uuid NOT NULL,
+  allocation_id uuid NOT NULL,
+  generation bigint NOT NULL,
+  meter varchar(80) NOT NULL DEFAULT 'advertising.campaigns',
+  capacity_operation_id uuid NOT NULL,
+  reservation_id uuid,
+  opening_header_id uuid,
+  opening_entry_ordinal integer,
+  expected_revision bigint,
+  expected_intent_generation bigint,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  created_transaction_id bigint NOT NULL DEFAULT txid_current(),
+  CONSTRAINT advertising_capacity_request_scope_uq UNIQUE(workspace_id,id),
+  CONSTRAINT advertising_capacity_request_identity_uq UNIQUE(workspace_id,actor_id,operation,request_key),
+  CONSTRAINT advertising_capacity_request_resource_fk FOREIGN KEY(workspace_id,campaign_id) REFERENCES advertising_campaigns(workspace_id,id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
+  CONSTRAINT advertising_capacity_request_grant_fk FOREIGN KEY(grant_id,workspace_id) REFERENCES billing_pilot_grants(id,workspace_id) ON DELETE RESTRICT,
+  CONSTRAINT advertising_capacity_request_allocation_fk FOREIGN KEY(allocation_id,workspace_id,grant_id,meter) REFERENCES billing_pilot_resource_allocations(id,workspace_id,grant_id,meter) ON DELETE RESTRICT,
+  CONSTRAINT advertising_capacity_request_generation_fk FOREIGN KEY(allocation_id,generation,workspace_id,grant_id,meter) REFERENCES billing_pilot_allocation_generations(allocation_id,generation,workspace_id,grant_id,meter) ON DELETE RESTRICT,
+  CONSTRAINT advertising_capacity_request_meter_ck CHECK ((meter='advertising.campaigns') IS TRUE),
+  CONSTRAINT advertising_capacity_request_hash_ck CHECK ((octet_length(canonical_intent) BETWEEN 2 AND 32768 AND request_digest=encode(digest(convert_to(canonical_intent,'UTF8'),'sha256'),'hex')) IS TRUE),
+  CONSTRAINT advertising_capacity_request_key_ck CHECK ((request_key ~ '^[!-~]{16,128}$') IS TRUE),
+  CONSTRAINT advertising_capacity_request_operation_ck CHECK (((operation='advertising.campaign.create' AND expected_revision IS NULL AND expected_intent_generation IS NULL) OR (operation='advertising.campaign.archive' AND expected_revision BETWEEN 1 AND 8999999999999999 AND expected_intent_generation BETWEEN 1 AND 8999999999999999)) IS TRUE),
+  CONSTRAINT advertising_capacity_request_generation_ck CHECK ((generation BETWEEN 1 AND 9000000000000000) IS TRUE),
+  CONSTRAINT advertising_capacity_request_backing_ck CHECK (((reservation_id IS NOT NULL AND opening_header_id IS NULL AND opening_entry_ordinal IS NULL) OR (reservation_id IS NULL AND opening_header_id IS NOT NULL AND opening_entry_ordinal>=0)) IS TRUE)
+);
+
+CREATE TABLE advertising_campaign_capacity_receipts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id uuid NOT NULL,
+  request_id uuid NOT NULL UNIQUE,
+  campaign_id uuid NOT NULL,
+  actor_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  previous_revision bigint,
+  current_revision bigint NOT NULL,
+  effect varchar(16) NOT NULL,
+  archive_basis jsonb,
+  result jsonb NOT NULL,
+  result_hash varchar(64) NOT NULL,
+  audit_id uuid NOT NULL UNIQUE REFERENCES identity_audit_events(id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  created_transaction_id bigint NOT NULL DEFAULT txid_current(),
+  CONSTRAINT advertising_capacity_receipt_scope_uq UNIQUE(workspace_id,id),
+  CONSTRAINT advertising_capacity_receipt_request_fk FOREIGN KEY(workspace_id,request_id) REFERENCES advertising_campaign_capacity_requests(workspace_id,id) ON DELETE RESTRICT,
+  CONSTRAINT advertising_capacity_receipt_campaign_fk FOREIGN KEY(workspace_id,campaign_id) REFERENCES advertising_campaigns(workspace_id,id) ON DELETE RESTRICT,
+  CONSTRAINT advertising_capacity_receipt_matrix_ck CHECK (((effect='create' AND previous_revision IS NULL AND current_revision=1 AND archive_basis IS NULL) OR (effect='archive' AND previous_revision BETWEEN 1 AND 8999999999999999 AND current_revision=previous_revision+1 AND jsonb_typeof(archive_basis)='object')) IS TRUE),
+  CONSTRAINT advertising_capacity_receipt_result_ck CHECK ((jsonb_typeof(result)='object' AND result->>'id'=campaign_id::text AND (result->>'revision')::bigint=current_revision AND result_hash ~ '^[a-f0-9]{64}$') IS TRUE)
+);
+
+ALTER TABLE advertising_campaigns ADD COLUMN capacity_create_request_id uuid, ADD COLUMN capacity_archive_request_id uuid;
+ALTER TABLE advertising_campaigns ADD CONSTRAINT advertising_capacity_create_request_fk FOREIGN KEY(workspace_id,capacity_create_request_id) REFERENCES advertising_campaign_capacity_requests(workspace_id,id) ON DELETE RESTRICT;
+ALTER TABLE advertising_campaigns ADD CONSTRAINT advertising_capacity_archive_request_fk FOREIGN KEY(workspace_id,capacity_archive_request_id) REFERENCES advertising_campaign_capacity_requests(workspace_id,id) ON DELETE RESTRICT;
+
+CREATE FUNCTION advertising_capacity_preserve_fact() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'Advertising capacity request and receipt facts are permanent' USING ERRCODE='55000';
+END;
+$$;
+CREATE TRIGGER advertising_capacity_requests_immutable BEFORE UPDATE OR DELETE ON advertising_campaign_capacity_requests FOR EACH ROW EXECUTE FUNCTION advertising_capacity_preserve_fact();
+CREATE TRIGGER advertising_capacity_requests_no_truncate BEFORE TRUNCATE ON advertising_campaign_capacity_requests FOR EACH STATEMENT EXECUTE FUNCTION advertising_capacity_preserve_fact();
+CREATE TRIGGER advertising_capacity_receipts_immutable BEFORE UPDATE OR DELETE ON advertising_campaign_capacity_receipts FOR EACH ROW EXECUTE FUNCTION advertising_capacity_preserve_fact();
+CREATE TRIGGER advertising_capacity_receipts_no_truncate BEFORE TRUNCATE ON advertising_campaign_capacity_receipts FOR EACH STATEMENT EXECUTE FUNCTION advertising_capacity_preserve_fact();

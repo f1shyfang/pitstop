@@ -1,0 +1,87 @@
+2026-11-17 12:04:11.848 AEDT [8726] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-17 12:04:11.848 AEDT [8726] LOG:  listening on IPv4 address "127.0.0.1", port 55493
+2026-11-17 12:04:11.850 AEDT [8726] LOG:  listening on Unix socket "/home/micha/.cache/slowlane-backend-acceptance-20261116/.s.PGSQL.55493"
+2026-11-17 12:04:11.856 AEDT [8729] LOG:  database system was interrupted; last known up at 2026-11-17 02:47:42 AEDT
+2026-11-17 12:04:12.900 AEDT [8729] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-11-17 12:04:12.904 AEDT [8729] LOG:  redo starts at 0/EF9E7BF8
+2026-11-17 12:04:13.043 AEDT [8729] LOG:  invalid record length at 0/F09D4AA0: expected at least 24, got 0
+2026-11-17 12:04:13.043 AEDT [8729] LOG:  redo done at 0/F09D4A68 system usage: CPU: user: 0.05 s, system: 0.07 s, elapsed: 0.13 s
+2026-11-17 12:04:13.051 AEDT [8727] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-11-17 12:04:13.077 AEDT [8727] LOG:  checkpoint complete: wrote 946 buffers (5.8%); 0 WAL file(s) added, 1 removed, 0 recycled; write=0.011 s, sync=0.010 s, total=0.027 s; sync files=77, longest=0.002 s, average=0.001 s; distance=16307 kB, estimate=16307 kB; lsn=0/F09D4AA0, redo lsn=0/F09D4AA0
+2026-11-17 12:04:13.081 AEDT [8726] LOG:  database system is ready to accept connections
+2026-11-17 12:09:13.171 AEDT [8727] LOG:  checkpoint starting: time
+2026-11-17 12:09:14.380 AEDT [8727] LOG:  checkpoint complete: wrote 12 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=1.203 s, sync=0.003 s, total=1.210 s; sync files=8, longest=0.002 s, average=0.001 s; distance=11 kB, estimate=14678 kB; lsn=0/F09D7928, redo lsn=0/F09D78D0
+2026-11-17 12:13:03.281 AEDT [8726] LOG:  received fast shutdown request
+2026-11-17 12:13:03.282 AEDT [8726] LOG:  aborting any active transactions
+2026-11-17 12:13:03.284 AEDT [8726] LOG:  background worker "logical replication launcher" (PID 8732) exited with exit code 1
+2026-11-17 12:13:03.284 AEDT [8727] LOG:  shutting down
+2026-11-17 12:13:03.285 AEDT [8727] LOG:  checkpoint starting: shutdown immediate
+2026-11-17 12:13:03.291 AEDT [8727] LOG:  checkpoint complete: wrote 0 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.007 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=13210 kB; lsn=0/F09D79D8, redo lsn=0/F09D79D8
+2026-11-17 12:13:03.297 AEDT [8726] LOG:  database system is shut down
+2026-11-17 12:13:10.036 AEDT [11284] LOG:  starting PostgreSQL 17.12 (Ubuntu 17.12-1.pgdg24.04+1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+2026-11-17 12:13:10.036 AEDT [11284] LOG:  listening on IPv4 address "127.0.0.1", port 55493
+2026-11-17 12:13:10.039 AEDT [11284] LOG:  listening on Unix socket "/home/micha/.cache/slowlane-backend-acceptance-20261116/.s.PGSQL.55493"
+2026-11-17 12:13:10.045 AEDT [11287] LOG:  database system was shut down at 2026-11-17 12:13:03 AEDT
+2026-11-17 12:13:10.050 AEDT [11284] LOG:  database system is ready to accept connections
+2026-11-17 12:15:49.428 AEDT [11511] ERROR:  Instagram derived approval is immutable
+2026-11-17 12:15:49.428 AEDT [11511] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 12:15:49.428 AEDT [11511] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-17 12:18:10.146 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 12:19:50.578 AEDT [11285] LOG:  checkpoint complete: wrote 1002 buffers (6.1%); 0 WAL file(s) added, 1 removed, 0 recycled; write=100.230 s, sync=0.182 s, total=100.433 s; sync files=1315, longest=0.002 s, average=0.001 s; distance=16280 kB, estimate=16280 kB; lsn=0/F19BED60, redo lsn=0/F19BDB68
+2026-11-17 12:23:10.676 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 12:26:52.359 AEDT [11285] LOG:  checkpoint complete: wrote 1513 buffers (9.2%); 0 WAL file(s) added, 1 removed, 0 recycled; write=221.149 s, sync=0.523 s, total=221.683 s; sync files=3602, longest=0.012 s, average=0.001 s; distance=14636 kB, estimate=16116 kB; lsn=0/F4A3D3F0, redo lsn=0/F2808E90
+2026-11-17 12:28:10.437 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 12:30:10.374 AEDT [11285] LOG:  checkpoint complete: wrote 1197 buffers (7.3%); 0 WAL file(s) added, 2 removed, 0 recycled; write=119.866 s, sync=0.020 s, total=119.938 s; sync files=94, longest=0.003 s, average=0.001 s; distance=35031 kB, estimate=35031 kB; lsn=0/F4A3ED70, redo lsn=0/F4A3ECE0
+2026-11-17 12:33:10.340 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 12:36:33.835 AEDT [11285] LOG:  checkpoint complete: wrote 1075 buffers (6.6%); 0 WAL file(s) added, 2 removed, 0 recycled; write=200.443 s, sync=3.026 s, total=203.495 s; sync files=25064, longest=0.024 s, average=0.001 s; distance=31334 kB, estimate=34661 kB; lsn=1/4657288, redo lsn=0/F68D8878
+2026-11-17 12:46:48.859 AEDT [23632] ERROR:  canceling statement due to statement timeout
+2026-11-17 12:46:48.859 AEDT [23632] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 12:46:48.859 AEDT [23632] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-17 12:48:11.020 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 12:52:42.978 AEDT [11285] LOG:  checkpoint complete: wrote 7005 buffers (42.8%); 0 WAL file(s) added, 0 removed, 20 recycled; write=269.996 s, sync=1.562 s, total=271.958 s; sync files=12510, longest=0.006 s, average=0.001 s; distance=324170 kB, estimate=324170 kB; lsn=1/CEE2040, redo lsn=1/A56B178
+2026-11-17 13:03:12.828 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 13:07:42.761 AEDT [11285] LOG:  checkpoint complete: wrote 2432 buffers (14.8%); 0 WAL file(s) added, 0 removed, 6 recycled; write=269.173 s, sync=0.672 s, total=269.933 s; sync files=4995, longest=0.021 s, average=0.001 s; distance=93326 kB, estimate=301085 kB; lsn=1/10BB9AC0, redo lsn=1/1008EBB0
+2026-11-17 13:38:13.829 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 13:38:53.544 AEDT [30783] ERROR:  canceling statement due to statement timeout
+2026-11-17 13:38:53.544 AEDT [30783] CONTEXT:  while locking tuple (0,23) in relation "billing_pilot_usage"
+2026-11-17 13:38:53.544 AEDT [30783] STATEMENT:  select "meter_kind", "meter_limit", "used", "held" from "billing_pilot_usage" where ("billing_pilot_usage"."grant_id" = $1 and "billing_pilot_usage"."meter" = $2) for update
+2026-11-17 13:39:52.100 AEDT [30783] ERROR:  Instagram derived approval is immutable
+2026-11-17 13:39:52.100 AEDT [30783] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 13:39:52.100 AEDT [30783] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-17 13:41:13.284 AEDT [30897] ERROR:  Instagram derived approval is immutable
+2026-11-17 13:41:13.284 AEDT [30897] CONTEXT:  PL/pgSQL function creative_instagram_derived_approval_guard() line 4 at RAISE
+2026-11-17 13:41:13.284 AEDT [30897] STATEMENT:  UPDATE creative_instagram_copy_approvals SET source_version=$1 WHERE id=$2
+2026-11-17 13:42:26.751 AEDT [11285] LOG:  checkpoint complete: wrote 1874 buffers (11.4%); 0 WAL file(s) added, 0 removed, 1 recycled; write=251.361 s, sync=1.523 s, total=252.922 s; sync files=5027, longest=0.009 s, average=0.001 s; distance=24724 kB, estimate=273449 kB; lsn=1/148AAF50, redo lsn=1/118B3D48
+2026-11-17 13:43:13.792 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 13:45:19.472 AEDT [32175] ERROR:  canceling statement due to statement timeout
+2026-11-17 13:45:19.472 AEDT [32175] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 13:45:19.472 AEDT [32175] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-17 13:47:45.208 AEDT [11285] LOG:  checkpoint complete: wrote 2409 buffers (14.7%); 0 WAL file(s) added, 0 removed, 3 recycled; write=269.196 s, sync=2.155 s, total=271.417 s; sync files=10043, longest=0.006 s, average=0.001 s; distance=49258 kB, estimate=251030 kB; lsn=1/1B994D80, redo lsn=1/148CE5E8
+2026-11-17 13:48:13.706 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 13:52:43.659 AEDT [11285] LOG:  checkpoint complete: wrote 3884 buffers (23.7%); 0 WAL file(s) added, 0 removed, 9 recycled; write=269.340 s, sync=0.477 s, total=269.953 s; sync files=3923, longest=0.006 s, average=0.001 s; distance=141872 kB, estimate=240114 kB; lsn=1/1F196810, redo lsn=1/1D35A788
+2026-11-17 14:18:13.909 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 14:20:31.878 AEDT [11285] LOG:  checkpoint complete: wrote 1396 buffers (8.5%); 0 WAL file(s) added, 0 removed, 3 recycled; write=137.750 s, sync=0.168 s, total=137.969 s; sync files=1379, longest=0.006 s, average=0.001 s; distance=45912 kB, estimate=220694 kB; lsn=1/20030A90, redo lsn=1/20030A00
+2026-11-17 14:24:39.657 AEDT [42719] ERROR:  record "old" has no field "meter"
+2026-11-17 14:24:39.657 AEDT [42719] CONTEXT:  SQL expression "TG_TABLE_NAME='billing_pilot_reservation_lines' AND TG_OP='DELETE' AND OLD.meter IN ('creative.static','creative.video')"
+	PL/pgSQL function billing_pilot_creative_reservation_complete() line 10 at IF
+2026-11-17 14:24:39.657 AEDT [42719] STATEMENT:  commit
+2026-11-17 14:24:40.912 AEDT [42719] ERROR:  record "old" has no field "meter"
+2026-11-17 14:24:40.912 AEDT [42719] CONTEXT:  SQL expression "TG_TABLE_NAME='billing_pilot_reservation_lines' AND TG_OP='DELETE' AND OLD.meter IN ('creative.static','creative.video')"
+	PL/pgSQL function billing_pilot_creative_reservation_complete() line 10 at IF
+2026-11-17 14:24:40.912 AEDT [42719] STATEMENT:  commit
+2026-11-17 14:24:43.526 AEDT [42733] ERROR:  record "old" has no field "meter"
+2026-11-17 14:24:43.526 AEDT [42733] CONTEXT:  SQL expression "TG_TABLE_NAME='billing_pilot_reservation_lines' AND TG_OP='DELETE' AND OLD.meter IN ('creative.static','creative.video')"
+	PL/pgSQL function billing_pilot_creative_reservation_complete() line 10 at IF
+2026-11-17 14:24:43.526 AEDT [42733] STATEMENT:  commit
+2026-11-17 14:28:13.094 AEDT [11285] LOG:  checkpoint starting: time
+2026-11-17 14:30:10.013 AEDT [11285] LOG:  checkpoint complete: wrote 1178 buffers (7.2%); 0 WAL file(s) added, 0 removed, 1 recycled; write=116.554 s, sync=0.336 s, total=116.919 s; sync files=2558, longest=0.011 s, average=0.001 s; distance=28434 kB, estimate=201468 kB; lsn=1/21BF5598, redo lsn=1/21BF5508
+2026-11-17 14:50:18.114 AEDT [54788] ERROR:  canceling statement due to statement timeout
+2026-11-17 14:50:18.114 AEDT [54788] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 14:50:18.114 AEDT [54788] STATEMENT:  SELECT id FROM identity_workspaces WHERE id=$1::uuid FOR UPDATE
+2026-11-17 14:50:45.004 AEDT [55442] ERROR:  pilot usage identity or compare-and-swap version changed
+2026-11-17 14:50:45.004 AEDT [55442] CONTEXT:  PL/pgSQL function billing_pilot_guard_usage_projection() line 14 at RAISE
+2026-11-17 14:50:45.004 AEDT [55442] STATEMENT:  update "billing_pilot_usage" set "held" = "billing_pilot_usage"."held" + $1, "version" = "billing_pilot_usage"."version" + 1, "updated_at" = $2, "known_held_lower_bound" = "billing_pilot_usage"."known_held_lower_bound" + $3 where ("billing_pilot_usage"."grant_id" = $4 and "billing_pilot_usage"."meter" = $5)
+2026-11-17 14:51:45.185 AEDT [57529] ERROR:  canceling statement due to statement timeout
+2026-11-17 14:51:45.185 AEDT [57529] CONTEXT:  while locking tuple (0,1) in relation "identity_workspaces"
+2026-11-17 14:51:45.185 AEDT [57529] STATEMENT:  select id from identity_workspaces where id = $1 for update
+2026-11-17 14:53:13.617 AEDT [11285] LOG:  checkpoint starting: time
