@@ -1,3 +1,10 @@
+import { sql } from "drizzle-orm";
+import {
+  assertServiceCapability,
+  requireServiceWorkspaceInTransaction,
+  type ServiceCapability,
+  type ServiceWorkspaceContext,
+} from "@/lib/jobs/service";
 import {
   YOUTUBE_READ_SCOPE_ALTERNATIVES,
   YOUTUBE_UPLOAD_SCOPE_ALTERNATIVES,
@@ -316,8 +323,14 @@ export async function listPlanningOrganicAccountsInTransaction(
   );
   const repository = new PublishingRepository(tx, context.workspaceId);
   const rows = await repository.listPlanningAccountOptions();
+  return projectPlanningOrganicAccounts(rows);
+}
+
+function projectPlanningOrganicAccounts(
+  rows: Awaited<ReturnType<PublishingRepository["listPlanningAccountOptions"]>>,
+) {
   return {
-    available: true,
+    available: true as const,
     items: rows.map((account) => {
       const accountCapabilities = capabilities(
         account.provider,
@@ -663,4 +676,61 @@ export async function recoverPilotConnectionOpening(
     workspaceId,
     input,
   );
+}
+
+/** A genuine claimed original Publishing job may read its own account version;
+ * this does not construct an Actor or expose a token/other account inventory. */
+export async function readClaimedInstagramAccountVersionInTransaction(
+  tx: AppTx,
+  capability: ServiceCapability,
+  context: ServiceWorkspaceContext,
+  input: {
+    operationId: string;
+    jobId: string;
+    fence: number;
+    intent: "content" | "read";
+  },
+) {
+  assertServiceCapability(capability, "publishing.jobs.run");
+  if (
+    context.service !== capability ||
+    !Number.isSafeInteger(input.fence) ||
+    input.fence < 1
+  )
+    throw new PublishingError(
+      "FORBIDDEN",
+      "A genuine original publication account read is required.",
+    );
+  const current = await requireServiceWorkspaceInTransaction(
+    tx,
+    capability,
+    {
+      workspaceId: context.workspaceId,
+      initiatorUserId: context.initiatorUserId,
+    },
+    context.role === "owner" ? "owner" : "member",
+  );
+  const [bound] =
+    await tx.execute(sql`SELECT o.account_id FROM publishing_pilot_post_operations o JOIN publishing_jobs j ON j.workspace_id=o.workspace_id AND j.id=o.job_id JOIN identity_workspaces w ON w.id=o.workspace_id
+ WHERE o.workspace_id=${current.workspaceId}::uuid AND o.id=${input.operationId}::uuid AND o.protocol='pilot_publishing_post_v3' AND o.provider='instagram' AND o.final_outcome_id IS NULL
+ AND j.id=${input.jobId}::uuid AND j.status='leased' AND j.fence=${input.fence} AND j.lease_until>clock_timestamp()
+ AND ((o.initiator_user_id=${current.initiatorUserId}::uuid AND (${input.intent}='read' OR o.observer_user_id IS NULL)) OR (${input.intent}='read' AND o.observer_user_id=${current.initiatorUserId}::uuid AND w.owner_user_id=${current.initiatorUserId}::uuid))`);
+  if (!bound)
+    throw new PublishingError(
+      "FORBIDDEN",
+      "The current original publication job is unavailable.",
+    );
+  const rows = await new PublishingRepository(
+    tx,
+    current.workspaceId,
+  ).listPlanningAccountOptions();
+  const item = projectPlanningOrganicAccounts(
+    rows.filter((row) => row.id === bound.account_id),
+  ).items[0];
+  if (!item)
+    throw new PublishingError(
+      "NOT_FOUND",
+      "The original account is unavailable.",
+    );
+  return Object.freeze({ accountId: item.id, sourceVersion: item.version });
 }

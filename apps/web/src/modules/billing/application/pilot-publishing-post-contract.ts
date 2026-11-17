@@ -6,7 +6,10 @@ declare const preparedPost: unique symbol;
 /** Locator view only. The factory retains transaction/principal identity privately. */
 export type PreparedPilotPost = Readonly<{
   [preparedPost]: true;
-  protocol: "pilot_publishing_post_v1" | "pilot_publishing_post_v2";
+  protocol:
+    | "pilot_publishing_post_v1"
+    | "pilot_publishing_post_v2"
+    | "pilot_publishing_post_v3";
   operationId: string;
   reservationId: string;
   grantId: string;

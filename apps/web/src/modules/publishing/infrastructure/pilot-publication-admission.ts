@@ -1,3 +1,4 @@
+import { PublishingError } from "../domain/errors";
 import { approvedTikTokContext } from "./tiktok-publication-context";
 import "server-only";
 import { randomUUID } from "node:crypto";
@@ -31,6 +32,10 @@ registerAuditActions("publishing", {
           "nonsubmitted",
           "cancelled",
           "unsent",
+          "prerequisites",
+          "container",
+          "container_status",
+          "media",
         ],
       },
     },
@@ -54,12 +59,27 @@ export async function admitConfirmedPilotPost(
     snapshot: PlacementSnapshot;
   },
 ) {
-  if (!(await hasPilotPostGrant(tx, current.workspaceId))) return; // genuine paid legacy facade remains separate
+  if (!(await hasPilotPostGrant(tx, current.workspaceId))) {
+    if (input.snapshot.mode === "instagram_reels")
+      throw new PublishingError(
+        "PROVIDER_UNAVAILABLE",
+        "This Instagram publication path requires the original pilot post grant.",
+      );
+    return; // genuine existing paid facade remains separate for its retained modes
+  }
   const tiktok =
     input.snapshot.mode === "tiktok_direct"
       ? approvedTikTokContext(input.snapshot)
       : null;
-  if (!tiktok) assertYouTubeSnapshot(input.snapshot);
+  let instagram: string | null = null;
+  if (input.snapshot.mode === "instagram_reels") {
+    const {
+      instagramReviewReceiptIdForSnapshot,
+      assertInstagramReviewStillApproved,
+    } = await import("./instagram-review-factory");
+    instagram = instagramReviewReceiptIdForSnapshot(input.snapshot);
+    await assertInstagramReviewStillApproved(tx, current, input.snapshot);
+  } else if (!tiktok) assertYouTubeSnapshot(input.snapshot);
   serviceCapabilityForCli("publishing.jobs.run");
   const audit = await appendAuditReturningId(tx, {
     workspaceId: current.workspaceId,
@@ -81,7 +101,10 @@ export async function admitConfirmedPilotPost(
       snapshotDigest: input.snapshotDigest,
       auditId: audit,
     });
-    if (tiktok) {
+    if (instagram) {
+      await tx.execute(sql`INSERT INTO publishing_pilot_post_operations(id,workspace_id,protocol,provider,instagram_review_id,placement_id,placement_revision,job_id,initiator_user_id,account_id,account_revision,provider_subject,credential_id,snapshot_digest,grant_id,reservation_id,intent_hash,policy_hash,audit_id)
+       SELECT ${operationId}::uuid,${current.workspaceId}::uuid,${prepared.protocol},'instagram',${instagram}::uuid,${input.placementId}::uuid,${input.revision},${input.jobId}::uuid,${current.actor.userId}::uuid,a.id,a.revision,a.provider_subject,a.credential_id,${input.snapshotDigest},${prepared.grantId}::uuid,${prepared.reservationId}::uuid,${prepared.intentHash},${prepared.policyHash},${audit}::uuid FROM publishing_accounts a WHERE a.workspace_id=${current.workspaceId}::uuid AND a.id=${input.snapshot.accountId}::uuid AND a.provider='instagram' AND a.status='connected'`);
+    } else if (tiktok) {
       await tx.execute(sql`INSERT INTO publishing_pilot_post_operations(id,workspace_id,protocol,provider,creator_receipt_id,placement_id,placement_revision,job_id,initiator_user_id,account_id,account_revision,provider_subject,credential_id,snapshot_digest,grant_id,reservation_id,intent_hash,policy_hash,audit_id)
        SELECT ${operationId}::uuid,${current.workspaceId}::uuid,${prepared.protocol},'tiktok',${tiktok.creatorReceiptId}::uuid,${input.placementId}::uuid,${input.revision},${input.jobId}::uuid,${current.actor.userId}::uuid,a.id,a.revision,a.provider_subject,a.credential_id,${input.snapshotDigest},${prepared.grantId}::uuid,${prepared.reservationId}::uuid,${prepared.intentHash},${prepared.policyHash},${audit}::uuid FROM publishing_accounts a WHERE a.workspace_id=${current.workspaceId}::uuid AND a.id=${input.snapshot.accountId}::uuid AND a.provider='tiktok' AND a.status='connected'`);
     } else {

@@ -26,3 +26,23 @@ export async function applyPublishingPostComponentTables(db: {
     throw new Error("publication_component_ddl_scope_changed");
   await db.exec(prefix.replaceAll("--> statement-breakpoint", ""));
 }
+
+/** Reuse the actual nullable canonical0033 snapshot column for historical
+ * component schemas. No Instagram receipts or producer guards are installed;
+ * these component tests do not claim V3 admission authority. */
+export async function applyPublishingSnapshotComponentColumns(db: {
+  exec: (sql: string) => Promise<unknown>;
+}) {
+  const canonical = await readFile(
+    new URL(
+      "../../../../drizzle/0033_instagram_publication_v3.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const statement =
+    "ALTER TABLE publishing_placement_snapshots ADD COLUMN instagram_review_id uuid;";
+  if (canonical.split(statement).length !== 2)
+    throw new Error("publishing_snapshot_component_column_changed");
+  await db.exec(statement);
+}

@@ -33,15 +33,27 @@ export function createPilotPublicationWorker(
     options: { signal?: AbortSignal } = {},
   ) => {
     assertServiceCapability(capability, "publishing.jobs.run");
-    const input = publicationBatchSchema.parse(raw),
-      budget = { deadlineAtMs: Date.now() + input.maxRuntimeMs, ...options },
-      result = {
-        scanned: 0,
-        advanced: 0,
-        unchanged: 0,
-        attention: 0,
-        budgetExhausted: false,
-      };
+    const input = publicationBatchSchema.parse(raw);
+    const callerSignal = options.signal;
+    if (callerSignal !== undefined && !(callerSignal instanceof AbortSignal))
+      throw new PublicationBudgetError();
+    const controller = new AbortController(),
+      abort = () => controller.abort();
+    const budget: PublicationBudget = Object.freeze({
+      deadlineAtMs: Date.now() + input.maxRuntimeMs,
+      monotonicDeadlineAtMs: performance.now() + input.maxRuntimeMs,
+      signal: controller.signal,
+    });
+    callerSignal?.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(abort, input.maxRuntimeMs);
+    if (callerSignal?.aborted) abort();
+    const result = {
+      scanned: 0,
+      advanced: 0,
+      unchanged: 0,
+      attention: 0,
+      budgetExhausted: false,
+    };
     try {
       assertPublicationBudget(budget);
       for (const locator of await deps.discover(
@@ -58,6 +70,10 @@ export function createPilotPublicationWorker(
       if (error instanceof PublicationBudgetError)
         result.budgetExhausted = true;
       else throw error;
+    } finally {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", abort);
+      controller.abort();
     }
     return result;
   };

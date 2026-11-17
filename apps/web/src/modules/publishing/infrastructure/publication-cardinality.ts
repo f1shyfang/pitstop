@@ -37,7 +37,21 @@ export async function publicationCardinalityAnomaly(
   WHERE jsonb_typeof(value)='string' AND value#>>'{}' ~ '^[0-9]{1,20}$'
   GROUP BY operation_id HAVING count(DISTINCT value#>>'{}')>1
  ) AS present`);
-  return row?.present === true;
+  if (row?.present === true) return true;
+  // Catalog detection keeps actual registered V1/V2-only databases usable.
+  // Absence never enables V3: its admission/phase protocol is unavailable.
+  const [schema] = await tx.execute(
+    sql`SELECT to_regprocedure('publishing_post_v3_has_workspace_locator_anomaly(uuid)') IS NOT NULL AS installed`,
+  );
+  if (schema?.installed !== true) return false;
+  const [instagram] = operationId
+    ? await tx.execute(
+        sql`SELECT publishing_post_v3_has_operation_locator_anomaly(${workspaceId}::uuid,${operationId}::uuid) AS present`,
+      )
+    : await tx.execute(
+        sql`SELECT publishing_post_v3_has_workspace_locator_anomaly(${workspaceId}::uuid) AS present`,
+      );
+  return instagram?.present === true;
 }
 export async function assertPublicationCardinalityAvailable(
   tx: AppTx,
@@ -46,6 +60,6 @@ export async function assertPublicationCardinalityAvailable(
   if (await publicationCardinalityAnomaly(tx, workspaceId))
     throw new PublishingError(
       "CONFLICT",
-      "TikTok reported multiple public posts for an original direct delivery. New confirmations and content dispatch are blocked while that delivery needs attention. Existing evidence and holds are preserved.",
+      "A prior delivery needs manual review before new posts can be confirmed or sent. Recorded evidence and usage are preserved.",
     );
 }

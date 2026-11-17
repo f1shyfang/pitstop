@@ -8,13 +8,28 @@ export const publicationBatchSchema = z.strictObject({
 export type PublicationBatchInput = z.input<typeof publicationBatchSchema>;
 export type PublicationBudget = Readonly<{
   deadlineAtMs: number;
+  monotonicDeadlineAtMs?: number;
   signal?: AbortSignal;
 }>;
 export function assertPublicationBudget(budget: PublicationBudget): number {
-  const remaining = Math.floor(budget.deadlineAtMs - Date.now());
+  const deadlineAtMs = budget.deadlineAtMs,
+    monotonicDeadlineAtMs = budget.monotonicDeadlineAtMs,
+    signal = budget.signal;
+  const remaining = Math.floor(
+    Math.min(
+      deadlineAtMs - Date.now(),
+      monotonicDeadlineAtMs === undefined
+        ? Infinity
+        : monotonicDeadlineAtMs - performance.now(),
+    ),
+  );
   if (
-    !Number.isSafeInteger(budget.deadlineAtMs) ||
-    budget.signal?.aborted ||
+    !Number.isSafeInteger(deadlineAtMs) ||
+    !Number.isFinite(remaining) ||
+    (monotonicDeadlineAtMs !== undefined &&
+      !Number.isFinite(monotonicDeadlineAtMs)) ||
+    (signal !== undefined && !(signal instanceof AbortSignal)) ||
+    signal?.aborted ||
     remaining <= 0
   )
     throw new PublicationBudgetError();

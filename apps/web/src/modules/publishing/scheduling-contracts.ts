@@ -1,3 +1,4 @@
+import type { InstagramReviewSelection } from "./application/instagram-review-contract";
 import type {
   DuplicateRiskAcknowledgement,
   DuplicateRiskWarning,
@@ -25,10 +26,12 @@ export type SchedulingOptions = {
     mime: string;
     byteSize: number;
     durationMs: number | null;
+    derivedApprovalId?: string;
   }>;
   mandatoryDisclosures: string[];
 };
 export type PlacementReviewRequest = {
+  instagramReview?: InstagramReviewSelection;
   duplicateRiskAcknowledgement?: DuplicateRiskAcknowledgement;
   tiktokDirectConsent?: TikTokDirectConsent;
   requestKey: string;
@@ -62,6 +65,7 @@ export type PlacementConfirmRequest = {
   reviewDigest: string;
 };
 export type PlacementRescheduleReviewRequest = {
+  instagramReview?: InstagramReviewSelection;
   duplicateRiskAcknowledgement?: DuplicateRiskAcknowledgement;
   tiktokDirectConsent?: TikTokDirectConsent;
   requestKey: string;

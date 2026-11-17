@@ -1,0 +1,71 @@
+{
+  "observedAt": "2026-11-17T03:35:53.926720+00:00",
+  "scope": "Root-authorized Publishing fixture/HTTP contract correction plus one production driver row-shape adapter",
+  "changes": [
+    "Three historical component fixtures gain exact nullable canonical0033 snapshot column via shared marker-checked extractor; no V3 receipt authority or guards removed",
+    "HTTP reschedule test checks exact request.signal forwarded in new third argument"
+  ],
+  "focusedResult": {
+    "exitCode": 0,
+    "files": 4,
+    "passed": 64,
+    "failed": 0,
+    "durationSeconds": 9.86,
+    "log": "publishing-fixture-focused-green.log",
+    "historical": "Original full-quality missing-column/HTTP-signature failures and focused63/64 noniterable-result RED retained; first CLI PATH setup failure retained"
+  },
+  "files": [
+    {
+      "path": "apps/web/src/modules/publishing/application/scheduling.test.ts",
+      "sha256": "8143188223d776a53862df849de23065ba0dab8c87b43f1d0f2f2e7392a86ea0"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/component-publication-tables.test-fixture.ts",
+      "sha256": "92f6299277610e01e17fb5cb4da1cc29b8cfae2ce9a10455684c3f617ae759e2"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/draft-detail-routes.integration.test.ts",
+      "sha256": "4dac88bca3fad3dcdf2e0270d99ce1812c0845f531876dc3a62b119a2ae6a758"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/draft-edit-routes.integration.test.ts",
+      "sha256": "c146d9434daa832426526c789137f65f1fabe3486983f76edc1eedca9750e193"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/presentation/scheduling-reschedule-route.test.ts",
+      "sha256": "14d3a4a6e43eebb5853305657386138fd412719ef6783218a55f59265b30306a"
+    }
+  ],
+  "limits": [
+    "No native/DB server/provider/browser run",
+    "No assertion or timeout removed; HTTP assertion additionally verifies exact signal forwarding",
+    "Shared helper reuses only actual canonical nullable column statement; not a V3 receipt/admission proof",
+    "Production Biome0errors/no fixes; test files0errors/one preexisting unused PGlite type-import warning",
+    "Native15 remains predecessor proof; this successor uses actual PGlite regression path; no duplicate native claim"
+  ],
+  "productionDelta": {
+    "path": "apps/web/src/modules/publishing/scheduling-composition.ts",
+    "function": "releaseSchedulingMedia",
+    "change": "Wrap same tx.execute SELECT in already imported rowsFromExecution<{mode:string;execution_approval_id:string|null}>; SQL and branch/policy unchanged",
+    "rootApproval": "Explicit narrow approval in parent message before production edit",
+    "sha256": "468c3ffb703f95ecfd5f24b98ca8a8a0480e08b1952768bb65413a2550e3a3fd"
+  },
+  "artifacts": [
+    {
+      "path": "publishing-fixture-focused-first.log",
+      "sha256": "b5aa18ec5c6e2f6c07e777f52ab2369eb274edb86660641a6d4f1cc69ee933b1"
+    },
+    {
+      "path": "publishing-fixture-focused-second.log",
+      "sha256": "467f1ec9cf74787a58b78a0fbf436919146c1a15e043dadbbea8ec7d372fd0df"
+    },
+    {
+      "path": "publishing-fixture-focused-green.log",
+      "sha256": "a5d34e1cc769e083ee29a3dfa47c6754fcf0b5f1ed0d66fb1cf8c21811cbfbac"
+    },
+    {
+      "path": "publishing-fixture-production-biome.log",
+      "sha256": "c09468b79a681cf7262b33a862d3dd6dddd4214940d467e089f475ab3f26ca5d"
+    }
+  ]
+}

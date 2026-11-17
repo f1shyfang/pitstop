@@ -57,6 +57,7 @@ export function PlacementEditor({
       null,
     ),
     [error, setError] = useState(""),
+    [freshInstagramReview, setFreshInstagramReview] = useState(false),
     [busy, setBusy] = useState(""),
     [risk, setRisk] = useState<{
       digest: string;
@@ -88,6 +89,7 @@ export function PlacementEditor({
     const captured = scope,
       n = ++ordinal.current;
     setOpened(scope);
+    setFreshInstagramReview(false);
     setBusy("load");
     setError("");
     setLoaded(null);
@@ -192,6 +194,16 @@ export function PlacementEditor({
           timeZone: form.timeZone,
           chosenOffset: offset,
           ...(consent ? { tiktokDirectConsent: consent } : {}),
+          ...(context.mode === "instagram_reels" &&
+          context.instagramReview &&
+          context.account.revision
+            ? {
+                instagramReview: {
+                  ...context.instagramReview,
+                  expectedAccountRevision: context.account.revision,
+                },
+              }
+            : {}),
           ...(risk?.ack
             ? {
                 duplicateRiskAcknowledgement: {
@@ -202,10 +214,15 @@ export function PlacementEditor({
             : {}),
         };
       } else {
-        if (!currentReview || Date.parse(currentReview.expiresAt) <= Date.now())
+        if (
+          !currentReview ||
+          Date.parse(currentReview.expiresAt) <= Date.now()
+        ) {
+          if (context.mode === "instagram_reels") setFreshInstagramReview(true);
           throw new Error(
             "This review expired. Review the current details again.",
           );
+        }
         path = "confirm";
         body = {
           placementId,
@@ -252,6 +269,8 @@ export function PlacementEditor({
           cause && typeof cause === "object" && "fields" in cause
             ? (cause.fields as Record<string, string> | undefined)
             : undefined;
+        if (fields?.instagramReview === "refresh_required")
+          setFreshInstagramReview(true);
         if (fields?.duplicateRisk) {
           const count = Number(fields.duplicateRiskCount),
             digest = fields.duplicateRiskDigest;
@@ -329,6 +348,20 @@ export function PlacementEditor({
                   Cancel saved placement
                 </button>
               )}
+              {freshInstagramReview && (
+                <button
+                  type="button"
+                  disabled={Boolean(busy)}
+                  onClick={() => {
+                    keys.current.delete("review");
+                    setReview(null);
+                    setFreshInstagramReview(false);
+                    setError("");
+                  }}
+                >
+                  Start fresh Instagram review
+                </button>
+              )}
               {context.canReschedule && (
                 <fieldset disabled={Boolean(busy)}>
                   <legend>New publishing review</legend>
@@ -337,6 +370,16 @@ export function PlacementEditor({
                     interactions. Review the current destination details before
                     confirming a new time.
                   </p>
+                  {context.mode === "instagram_reels" &&
+                    context.instagramReview && (
+                      <p>
+                        A fresh prerequisite review will use the original
+                        approved caption hashtag{" "}
+                        {context.instagramReview.selectedHashtag} and the
+                        distinct copy approval. It will not insert a hashtag or
+                        reuse an expired review receipt.
+                      </p>
+                    )}
                   {context.mode === "tiktok_direct" && (
                     <TikTokDirectReview
                       accountId={context.account.id}

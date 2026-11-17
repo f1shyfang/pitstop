@@ -1,0 +1,358 @@
+src/modules/creative/infrastructure/instagram-copy.ts:468:57 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    466 │         const probe = {
+    467 │           async inspect(bytes: Uint8Array) {
+  > 468 │             const proof = readNormalizedInstagramOutput(normalized!);
+        │                                                         ^^^^^^^^^^^
+    469 │             if (
+    470 │               sha(bytes) !== proof.facts.outputSha256 ||
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/instagram-distribution-media.ts:35:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    33 │     sql`SELECT r.id,r.technical_digest,r.technical_facts FROM creative_instagram_technical_receipts·...
+    34 │   );
+  > 35 │   if (!row || !row.technical_facts || typeof row.technical_facts !== "object")
+       │       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    36 │     throw new DistributionMediaUnavailableError();
+    37 │   const facts = row.technical_facts as Record<string, unknown>;
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    33 33 │   ...e_checksum_sha256,r.checksum_sha256,r.byte_size)`,
+    34 34 │     );
+    35    │ - ··if·(!row·||·!row.technical_facts·||·typeof·row.technical_facts·!==·"object")
+       35 │ + ··if·(!row?.technical_facts·||·typeof·row.technical_facts·!==·"object")
+    36 36 │       throw new DistributionMediaUnavailableError();
+    37 37 │     const facts = row.technical_facts as Record<string, unknown>;
+  
+
+src/modules/creative/infrastructure/media/app-media-recovery-sql.ts:16:13 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! This import is unused.
+  
+    14 │ } from "@/modules/billing/application/media-quota";
+    15 │ import type { MediaRecoveryAction } from "@/modules/creative/application/media-recovery";
+  > 16 │ import type { RecoverableMediaUpload } from "@/modules/creative/application/media-service";
+       │             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    17 │ import type { CreativeTransaction } from "@/modules/creative/domain/contracts";
+    18 │ import { appendCreativeAudit } from "@/modules/creative/infrastructure/audit";
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+     14  14 │   } from "@/modules/billing/application/media-quota";
+     15  15 │   import type { MediaRecoveryAction } from "@/modules/creative/application/media-recovery";
+     16     │ - import·type·{·RecoverableMediaUpload·}·from·"@/modules/creative/application/media-service";
+     17  16 │   import type { CreativeTransaction } from "@/modules/creative/domain/contracts";
+     18  17 │   import { appendCreativeAudit } from "@/modules/creative/infrastructure/audit";
+  
+
+src/modules/creative/infrastructure/media/app-media-recovery-sql.ts:577:11 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    575 │         });
+    576 │         if (
+  > 577 │           !liveEffect ||
+        │           ^^^^^^^^^^^^^^
+  > 578 │           liveEffect.outcome !== "deleted" ||
+        │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    579 │           liveEffect.provider_request_id !== providerRequestId ||
+    580 │           liveEffect.actor_id !== input.actorId ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    575 575 │           });
+    576 576 │           if (
+    577     │ - ··········!liveEffect·||
+    578     │ - ··········liveEffect.outcome·!==·"deleted"·||
+        577 │ + ··········liveEffect?.outcome·!==·"deleted"·||
+    579 578 │             liveEffect.provider_request_id !== providerRequestId ||
+    580 579 │             liveEffect.actor_id !== input.actorId ||
+  
+
+src/modules/creative/infrastructure/media/s3-private-storage.ts:178:7 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    176 │       ) ||
+    177 │       !Number.isSafeInteger(claim.byteSize) ||
+  > 178 │       claim.byteSize! < 1 ||
+        │       ^^^^^^^^^^^^^^^
+    179 │       claim.byteSize! >
+    180 │         (claim.mime.startsWith("image/")
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/media/s3-private-storage.ts:179:7 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    177 │       !Number.isSafeInteger(claim.byteSize) ||
+    178 │       claim.byteSize! < 1 ||
+  > 179 │       claim.byteSize! >
+        │       ^^^^^^^^^^^^^^^
+    180 │         (claim.mime.startsWith("image/")
+    181 │           ? 10 * 1024 * 1024
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/media/s3-private-storage.ts:316:27 lint/suspicious/noExplicitAny ━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    314 │     };
+    315 │   }
+  > 316 │   async function send<T = any>(
+        │                           ^^^
+    317 │     command: any,
+    318 │     budget?: MediaReadBudget,
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+src/modules/creative/infrastructure/media/s3-private-storage.ts:317:14 lint/suspicious/noExplicitAny ━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    315 │   }
+    316 │   async function send<T = any>(
+  > 317 │     command: any,
+        │              ^^^
+    318 │     budget?: MediaReadBudget,
+    319 │   ): Promise<T> {
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+src/modules/creative/infrastructure/media/s3-private-storage.ts:447:31 lint/suspicious/noExplicitAny ━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    445 │     let more = true;
+    446 │     while (more) {
+  > 447 │       const page = await send<any>(
+        │                               ^^^
+    448 │         new ListMultipartUploadsCommand({
+    449 │           Bucket: config.bucket,
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+src/modules/creative/infrastructure/media/s3-private-storage.ts:473:31 lint/suspicious/noExplicitAny ━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    471 │     let more = true;
+    472 │     while (more) {
+  > 473 │       const page = await send<any>(
+        │                               ^^^
+    474 │         new ListPartsCommand({
+    475 │           Bucket: config.bucket,
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+src/modules/creative/infrastructure/media/s3-private-storage.ts:508:25 lint/suspicious/noExplicitAny ━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    506 │   ) {
+    507 │     try {
+  > 508 │       return await send<any>(
+        │                         ^^^
+    509 │         new HeadObjectCommand({
+    510 │           Bucket: config.bucket,
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+src/modules/creative/infrastructure/media/s3-private-storage.ts:541:31 lint/suspicious/noExplicitAny ━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    539 │     let more = true;
+    540 │     while (more) {
+  > 541 │       const page = await send<any>(
+        │                               ^^^
+    542 │         new ListObjectVersionsCommand({
+    543 │           Bucket: config.bucket,
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+src/modules/creative/infrastructure/media/s3-private-storage.ts:571:36 lint/suspicious/noExplicitAny ━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    569 │           ...(item.VersionId ? { VersionId: item.VersionId } : {}),
+    570 │         }));
+  > 571 │         const deleted = await send<any>(
+        │                                    ^^^
+    572 │           new DeleteObjectsCommand({
+    573 │             Bucket: config.bucket,
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:335:25 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    333 │               id: row.script_id,
+    334 │               revision: Number(row.script_revision),
+  > 335 │               language: row.script_language!,
+        │                         ^^^^^^^^^^^^^^^^^^^^
+    336 │               body: row.script_body!,
+    337 │             }
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:336:21 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    334 │               revision: Number(row.script_revision),
+    335 │               language: row.script_language!,
+  > 336 │               body: row.script_body!,
+        │                     ^^^^^^^^^^^^^^^^
+    337 │             }
+    338 │           : null,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:343:24 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    341 │               revisionId: row.annotation_id,
+    342 │               revision: Number(row.annotation_revision),
+  > 343 │               caption: row.annotation_caption!,
+        │                        ^^^^^^^^^^^^^^^^^^^^^^^
+    344 │               feedback: row.annotation_feedback,
+    345 │               headVersion: Number(row.head_version),
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:346:35 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    344 │               feedback: row.annotation_feedback,
+    345 │               headVersion: Number(row.head_version),
+  > 346 │               createdAt: new Date(row.annotation_created_at!).toISOString(),
+        │                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    347 │             }
+    348 │           : null,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:352:31 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    350 │           ? {
+    351 │               id: row.job_id,
+  > 352 │               executionState: row.job_execution_state!,
+        │                               ^^^^^^^^^^^^^^^^^^^^^^^^
+    353 │               settlementState: row.job_settlement_state!,
+    354 │             }
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:353:32 lint/style/noNonNullAssertion ━━━━━━━━━━
+
+  ! Forbidden non-null assertion.
+  
+    351 │               id: row.job_id,
+    352 │               executionState: row.job_execution_state!,
+  > 353 │               settlementState: row.job_settlement_state!,
+        │                                ^^^^^^^^^^^^^^^^^^^^^^^^^
+    354 │             }
+    355 │           : null,
+  
+  i A non-null assertion tells TypeScript to ignore a possible null or undefined value. If the value is missing at runtime, the code fails with an error that the compiler could not catch.
+  
+  i Check that the value is defined before using it, for example with an if statement or optional chaining, instead of asserting it.
+  
+
+src/modules/creative/infrastructure/postgres-creative-repository.ts:3:3 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━
+
+  ! Several of these imports are unused.
+  
+    1 │ import { createHash } from "node:crypto";
+    2 │ import type {
+  > 3 │   CreateCreative,
+      │   ^^^^^^^^^^^^^^^
+  > 4 │   CreateVariant,
+  > 5 │   CreativePrincipal,
+      │   ^^^^^^^^^^^^^^^^^
+    6 │   CreativeRecord,
+    7 │   CreativeRepository,
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+      1   1 │   import { createHash } from "node:crypto";
+      2   2 │   import type {
+      3     │ - ··CreateCreative,
+      4     │ - ··CreateVariant,
+      5     │ - ··CreativePrincipal,
+      6   3 │     CreativeRecord,
+      7   4 │     CreativeRepository,
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 51.
+Checked 72 files in 72ms. No fixes applied.
+Found 71 warnings.

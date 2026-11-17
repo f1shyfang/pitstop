@@ -5,9 +5,14 @@ import {
   useWorkspaceApi,
 } from "@/modules/creative/client/workspace-client";
 import {
+  type InstagramEvidenceResponse,
+  instagramEvidenceResponseSchema,
+} from "../application/instagram-evidence-view";
+import {
   type PublicationEvidenceResponse,
   publicationEvidenceResponseSchema,
 } from "../application/publication-evidence-view";
+import { InstagramOriginalEvidence } from "./instagram-original-evidence";
 import { TikTokPublicEvidence } from "./tiktok-public-evidence";
 
 type Delivery = {
@@ -20,6 +25,7 @@ type Delivery = {
   canResume: boolean;
   accountingPending: boolean;
   publicEvidence?: PublicationEvidenceResponse | null;
+  instagramEvidence?: InstagramEvidenceResponse;
 };
 /** Current workspace/member reads supply display facts. Every command repeats
  * genuine server authority; no client flag authorizes content or settlement. */
@@ -79,6 +85,16 @@ export function PublicationDelivery({
           value.publicEvidence.page.version !== value.version
         )
           throw new Error("delivery_evidence_changed");
+      }
+      if (value.instagramEvidence) {
+        value.instagramEvidence = instagramEvidenceResponseSchema.parse(
+          value.instagramEvidence,
+        );
+        if (
+          value.instagramEvidence.page.operationId !== value.operationId ||
+          value.instagramEvidence.page.version !== value.version
+        )
+          throw new Error("original_evidence_changed");
       }
       setSnapshot({ scope: captured, value });
       setError("");
@@ -200,6 +216,12 @@ export function PublicationDelivery({
       {delivery && (
         <>
           <p>Delivery: {delivery.state.replaceAll("_", " ")}.</p>
+          {delivery.instagramEvidence && (
+            <InstagramOriginalEvidence
+              placementId={placementId}
+              initial={delivery.instagramEvidence}
+            />
+          )}
           {delivery.publicEvidence ? (
             <TikTokPublicEvidence
               page={delivery.publicEvidence.page}

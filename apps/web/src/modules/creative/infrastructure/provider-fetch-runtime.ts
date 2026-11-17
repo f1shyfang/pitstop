@@ -2,19 +2,20 @@ import "server-only";
 import { IdentityError } from "@/lib/api/errors";
 import { getDb } from "@/lib/db";
 import { serviceCapabilityForCli } from "@/lib/jobs/service";
-import { publishingKeyringFromEnvironment } from "@/modules/publishing/infrastructure/secrets";
 import {
   PROVIDER_FETCH_PATH,
   PROVIDER_FETCH_REQUEST_CAP_MS,
   providerFetchRange,
-} from "../application/provider-fetch-contract";
-import { createR2PrivateMediaStorageFromEnv } from "./media/r2-private-storage";
-import { providerFetchConfiguration } from "./provider-fetch-configuration";
-import { createProviderFetchMediaReader } from "./provider-fetch-media";
+} from "@/modules/creative/application/provider-fetch-contract";
+import { createR2PrivateMediaStorageFromEnv } from "@/modules/creative/infrastructure/media/r2-private-storage";
+import { providerFetchConfiguration } from "@/modules/creative/infrastructure/provider-fetch-configuration";
+import { createProviderFetchMediaReader } from "@/modules/creative/infrastructure/provider-fetch-media";
 import {
   authorizeProviderFetchToken,
   closeProviderFetchAuthority,
-} from "./provider-fetch-token";
+} from "@/modules/creative/infrastructure/provider-fetch-token";
+import { publishingKeyringFromEnvironment } from "@/modules/publishing/infrastructure/secrets";
+import { serveInstagramProviderMedia } from "./instagram-provider-fetch-runtime";
 
 /** Fixed anonymous transport endpoint; its encrypted bearer capability is the
  * sole entry authority. No caller tenant/media/provider URL is accepted. */
@@ -40,6 +41,8 @@ export async function serveProviderMedia(request: Request): Promise<Response> {
       status: 401,
       headers: { "cache-control": "private, no-store" },
     });
+  if (token.startsWith("ig1."))
+    return serveInstagramProviderMedia(request, token);
   const config = providerFetchConfiguration(),
     keyring = publishingKeyringFromEnvironment();
   if (!config || !keyring)

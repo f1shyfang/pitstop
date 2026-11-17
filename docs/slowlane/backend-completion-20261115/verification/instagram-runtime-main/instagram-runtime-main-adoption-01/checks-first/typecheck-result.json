@@ -1,0 +1,7 @@
+{
+  "exitCode": 0,
+  "command": [
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/node_modules/.bin/pnpm",
+    "typecheck"
+  ]
+}

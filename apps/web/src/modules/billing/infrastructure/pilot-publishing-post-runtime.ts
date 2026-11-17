@@ -1,3 +1,4 @@
+import { deriveInstagramReviewSession } from "@/modules/publishing/infrastructure/instagram-review-session";
 import { assertPublicationCardinalityAvailable } from "@/modules/publishing/infrastructure/publication-cardinality";
 import { deriveTikTokCreatorSessionBinding } from "@/modules/publishing/infrastructure/tiktok-creator-session";
 import "server-only";
@@ -143,7 +144,26 @@ export function createPilotPublishingPostFactory(): PilotPublishingPostFactory {
                 const protocol =
                   facts.mode === "tiktok_direct"
                     ? "pilot_publishing_post_v2"
-                    : "pilot_publishing_post_v1";
+                    : facts.mode === "instagram_reels"
+                      ? "pilot_publishing_post_v3"
+                      : facts.mode === "youtube_shorts"
+                        ? "pilot_publishing_post_v1"
+                        : invalidPost();
+                if (protocol === "pilot_publishing_post_v3") {
+                  const [sessionReceipt] =
+                    await tx.execute(sql`SELECT r.actor_session_hash,r.session_key_id
+                    FROM publishing_instagram_review_receipts r JOIN publishing_placement_snapshots s ON s.workspace_id=r.workspace_id AND s.instagram_review_id=r.id
+                    WHERE s.workspace_id=${current.workspaceId}::uuid AND s.placement_id=${input.placementId}::uuid AND s.revision=${input.revision}
+                    AND r.actor_user_id=${current.actor.userId}::uuid AND r.expires_at>clock_timestamp()
+                    AND r.result_hash=publishing_instagram_review_receipt_hash(r)`);
+                  if (!sessionReceipt) invalidPost();
+                  const actualSession = await deriveInstagramReviewSession(
+                    current,
+                    String(sessionReceipt.session_key_id),
+                  );
+                  if (actualSession.hash !== sessionReceipt.actor_session_hash)
+                    invalidPost();
+                }
                 if (protocol === "pilot_publishing_post_v2") {
                   const [sessionReceipt] = await tx.execute(
                     sql`SELECT r.actor_session_hash,r.session_key_id FROM publishing_tiktok_creator_reviews r JOIN publishing_placement_snapshots s ON s.workspace_id=r.workspace_id AND s.placement_id=${input.placementId}::uuid AND s.revision=${input.revision} WHERE r.workspace_id=${current.workspaceId}::uuid AND r.id::text=publishing_tiktok_snapshot_context(s.provider_options)->>'creatorReceiptId' AND r.actor_user_id=${current.actor.userId}::uuid AND r.expires_at>clock_timestamp()`,

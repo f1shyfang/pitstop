@@ -1,7 +1,14 @@
+import type { InstagramPublicationOutcome } from "../application/instagram-publication-contract";
 import type {
   TikTokPublicationOutcome,
   TikTokPublicationPhase,
 } from "../application/tiktok-publication-outcome";
+import { writeInstagramPostOutcomeInTransaction } from "./instagram-publication-outcome";
+import type {
+  InstagramDispatchObservation,
+  InstagramPostOperation,
+  InstagramPostPhase,
+} from "./instagram-publication-types";
 import { writeTikTokPostOutcomeInTransaction } from "./tiktok-publication-outcome";
 import "server-only";
 import { randomUUID } from "node:crypto";
@@ -33,15 +40,34 @@ export async function writePostOutcomeInTransaction(
   tx: AppTx,
   capability: ServiceCapability,
   operation: PostOperation,
-  phase: {
-    id: string;
-    kind: PublicationPhase | TikTokPublicationPhase;
-    fence: number;
-  } | null,
-  raw: PublicationOutcome | TikTokPublicationOutcome,
+  phase:
+    | {
+        id: string;
+        kind: PublicationPhase | TikTokPublicationPhase;
+        fence: number;
+      }
+    | InstagramPostPhase
+    | null,
+  raw:
+    | PublicationOutcome
+    | TikTokPublicationOutcome
+    | InstagramPublicationOutcome
+    | InstagramDispatchObservation,
   actorId: UserId | null = null,
 ) {
   assertServiceCapability(capability, "publishing.jobs.run");
+  if (operation.protocol === "pilot_publishing_post_v3") {
+    if (phase && !("requestDigest" in phase))
+      throw new Error("instagram_original_phase_digest_required");
+    return writeInstagramPostOutcomeInTransaction(
+      tx,
+      capability,
+      operation as InstagramPostOperation,
+      phase as InstagramPostPhase | null,
+      raw as InstagramPublicationOutcome | InstagramDispatchObservation,
+      actorId,
+    );
+  }
   if (operation.protocol === "pilot_publishing_post_v2") {
     if (phase?.kind === "upload")
       throw new Error("publication_protocol_phase_mismatch");

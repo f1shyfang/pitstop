@@ -27,10 +27,13 @@ import type {
   MultipartPart,
   PrivateObjectStoragePort,
   UploadContext,
-} from "../../application/media-service";
-import { MediaValidationError } from "../../application/media-service";
-import { MAX_MEDIA_UPLOAD_TOKEN_LENGTH } from "../../domain/media-upload-policy";
-import { type MediaReadBudget, withMediaReadBudget } from "./read-budget";
+} from "@/modules/creative/application/media-service";
+import { MediaValidationError } from "@/modules/creative/application/media-service";
+import { MAX_MEDIA_UPLOAD_TOKEN_LENGTH } from "@/modules/creative/domain/media-upload-policy";
+import {
+  type MediaReadBudget,
+  withMediaReadBudget,
+} from "@/modules/creative/infrastructure/media/read-budget";
 
 const STORAGE_PREFIX = "creative/private";
 const PART_SIZE = 8 * 1024 * 1024;
@@ -239,6 +242,7 @@ export type S3PrivateStorageConfig = {
   forcePathStyle?: boolean;
   presignSeconds?: number;
   client?: S3Client;
+  operationBudget?: MediaReadBudget;
 };
 
 type S3PrivateMediaStorage = PrivateObjectStoragePort & {
@@ -295,12 +299,26 @@ export function createS3PrivateMediaStorage(
   const presignSeconds = config.presignSeconds ?? 900;
   assertTtl(presignSeconds);
 
+  function inheritedBudget(
+    budget?: MediaReadBudget,
+  ): MediaReadBudget | undefined {
+    const original = config.operationBudget;
+    if (!original) return budget;
+    if (!budget) return original;
+    return {
+      deadlineAtMs: Math.min(original.deadlineAtMs, budget.deadlineAtMs),
+      signal: AbortSignal.any([
+        ...(original.signal ? [original.signal] : []),
+        ...(budget.signal ? [budget.signal] : []),
+      ]),
+    };
+  }
   async function send<T = any>(
     command: any,
     budget?: MediaReadBudget,
   ): Promise<T> {
     return withMediaReadBudget(
-      budget,
+      inheritedBudget(budget),
       S3_REQUEST_TIMEOUT_MS,
       async (signal) => {
         const result = await s3.send(command, { abortSignal: signal });
@@ -378,7 +396,7 @@ export function createS3PrivateMediaStorage(
       destroy?: (error?: Error) => void;
     };
     return withMediaReadBudget(
-      budget,
+      inheritedBudget(budget),
       S3_REQUEST_TIMEOUT_MS,
       async (signal) => {
         const chunks: Uint8Array[] = [];
@@ -604,6 +622,15 @@ export function createS3PrivateMediaStorage(
       head.ContentLength! > maxBytes
     )
       throw new Error("Stored media exceeds the configured byte limit.");
+    const strictR2Identity =
+      config.provider === "r2" && Boolean(config.operationBudget);
+    if (
+      strictR2Identity &&
+      (typeof head.ETag !== "string" ||
+        head.ETag.length < 1 ||
+        head.ETag.length > 256)
+    )
+      throw new Error("Bounded R2 object read lacks an immutable validator.");
     const result = await send<any>(
       new GetObjectCommand({
         Bucket: config.bucket,
@@ -611,7 +638,9 @@ export function createS3PrivateMediaStorage(
         ...(versionId || head.VersionId
           ? { VersionId: versionId ?? head.VersionId }
           : {}),
-        ...(config.provider === "r2" && expectedGenerated && head.ETag
+        ...(config.provider === "r2" &&
+        (expectedGenerated || strictR2Identity) &&
+        head.ETag
           ? { IfMatch: head.ETag }
           : {}),
       }),
@@ -620,6 +649,7 @@ export function createS3PrivateMediaStorage(
     const bytes = await readBody(result.Body, maxBytes, budget);
     if (
       bytes.byteLength !== head.ContentLength ||
+      (strictR2Identity && result.ETag !== head.ETag) ||
       (expectedGenerated &&
         (head.ContentLength !== expectedGenerated.byteSize ||
           head.ContentType !== expectedGenerated.mime ||
@@ -1375,6 +1405,7 @@ export function createS3PrivateMediaStorage(
 
 export function createS3PrivateMediaStorageFromEnv(
   env: NodeJS.ProcessEnv = process.env,
+  operationBudget?: MediaReadBudget,
 ): PrivateObjectStoragePort | null {
   const provider = env.CREATIVE_MEDIA_STORAGE_PROVIDER ?? "s3";
   if (provider !== "s3" && provider !== "r2")
@@ -1396,6 +1427,7 @@ export function createS3PrivateMediaStorageFromEnv(
     if (!/^[a-f0-9]{32}$/i.test(accountId))
       throw new Error("Invalid R2 account identifier.");
     return createS3PrivateMediaStorage({
+      operationBudget,
       provider,
       bucket,
       region: "auto",
@@ -1410,6 +1442,7 @@ export function createS3PrivateMediaStorageFromEnv(
   const sessionSecret = env.CREATIVE_MEDIA_SESSION_SECRET;
   if (!bucket || !region || !sessionSecret) return null;
   return createS3PrivateMediaStorage({
+    operationBudget,
     bucket,
     region,
     sessionSecret,

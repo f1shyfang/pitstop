@@ -1,0 +1,516 @@
+{
+  "status": "SOURCE_ADOPTED_FOCUSED_NATIVE_BROWSER_AND_WHOLEQUALITY_PENDING",
+  "beforeHead": "343686403e70b9a8a3ea37bbec90357cac4f154a",
+  "sourcePublishingManifestSha256": "1921fc736c24569dacd65d084eabb7705338b5233a15d3c7c015c2e9a0d325c3",
+  "sourceCreativeMapSha256": "50a171514a22a10a62ac0d590c79af9a23bf40443ce7aefb80f6790f348bf984",
+  "files": [
+    {
+      "path": "apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/instagram-evidence/route.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/app/api/publishing/workspaces/[workspaceId]/placements/[placementId]/instagram-evidence/route.ts",
+      "beforeSha256": null,
+      "afterSha256": "653b20857a261a803265e76abc7fc540302d4633412594100a580eeaa73193bf",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/billing/application/pilot-publishing-post-contract.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/billing/application/pilot-publishing-post-contract.ts",
+      "beforeSha256": "6c0ea4656b150d4c40087ac6e898d4e465ef99cd478d7d8ad8e385e95efb9f52",
+      "afterSha256": "bd6e0ffbfe2ea4c7d9c831b194aff06b82dd93e8b0550fb223581316fc0422c5",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-publishing-post-runtime.ts",
+      "beforeSha256": "6113ab29e7f217f2d838f2e61824f383860c2db0f8920b5a2ee5588d426f2275",
+      "afterSha256": "ef5b0c540bfb1c8fd1fc015e918379ff5f400f10874f40536f687e2a3228458a",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/instagram-evidence-view.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-evidence-view.ts",
+      "beforeSha256": null,
+      "afterSha256": "315011b7d1d3859fb55b17624eeea3d06544cf5e357874a16f3480d05e3eba0b",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "2160d0a16eccb38cb273c7dba07cf42aea4b3b0147ada67f31f51c05dc0df3f0",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/instagram-publication-contract.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-publication-contract.ts",
+      "beforeSha256": null,
+      "afterSha256": "17d5b1778c92b5e4414a53c9f63880f3531c3d18ba7974d3df22eb62dd34ef9c",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/instagram-review-contract.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-review-contract.ts",
+      "beforeSha256": null,
+      "afterSha256": "ef804d43ee01a40e1bf959cb502d7c7ff762980c46be82b4173a92077f19da17",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/instagram-worker-budget.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "8a1fe8b7fea24b52a73aceb33a42adb0b172c1ac1ee4104075f153c1a742d6ae",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/pilot-publication-contract.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/pilot-publication-contract.ts",
+      "beforeSha256": "e5858ef460346e05eaf59f11bf3296b6dfc434ba0005d09f5847e63eb72b8a50",
+      "afterSha256": "a22f92dbd8da946d679c5cc3629a5620dbe220bd13eb8ba115f803630fa534e2",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/pilot-publication-worker.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/pilot-publication-worker.ts",
+      "beforeSha256": "770d91211003231397eb01ed98b225e43f20618279cbde351aa70eabc7c90bb4",
+      "afterSha256": "af30d12732e4d13b9ac17e45f20d577f1e2cc009b2e32f23717d6d312c1714d3",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/placement-editor-contract.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/placement-editor-contract.ts",
+      "beforeSha256": "cc44845d6ce6f9f791456854fb2db118d2f07cd0fa4bba81f195717adb92ee86",
+      "afterSha256": "3c99b9410e3c8d2c12a3016a8373471444411f8866c832d0c208befa99ebe087",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/application/scheduling.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/application/scheduling.ts",
+      "beforeSha256": "3a3ba3e1c3fb63c0b2603f1acbd73983e607810c2113de58aa0d7732011ccdf3",
+      "afterSha256": "203f94e6eab0715725157552961222bc8d228361e760b68fdba28450d4a5425f",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.test.tsx",
+      "beforeSha256": null,
+      "afterSha256": "97b327d12e6e407efef8fb277a23a23883e971dc408549132d5fd338fe8e13e9",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/client/instagram-copy-review.tsx",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-copy-review.tsx",
+      "beforeSha256": null,
+      "afterSha256": "650622af908cab157c910948270fc2894f41108d78a50ebd6599a3dab6062871",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/client/instagram-original-evidence.tsx",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-original-evidence.tsx",
+      "beforeSha256": null,
+      "afterSha256": "99330d1657132002a4347d21e42fc66cad943169b2768b9fe1a08357be94fde6",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/client/instagram-schedule.test.tsx",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/instagram-schedule.test.tsx",
+      "beforeSha256": null,
+      "afterSha256": "76d23a717ef8101769ae073498ae7c932d80580f27e53dd82d2735d8c35442bd",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/client/placement-editor.tsx",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/placement-editor.tsx",
+      "beforeSha256": "a9261a94a6321c770a467dd6423991d7658b1268a7dfd814975defb0d9970ab4",
+      "afterSha256": "6aaf2fa2c4eb6c1740290d0d8047b8ea4bb72e8db1e40b5162e10075bd0124e3",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/client/publication-delivery.tsx",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/publication-delivery.tsx",
+      "beforeSha256": "f817483f6b589c65e79f7c0fdac19f687d4aea1d43e07b981b068ee7fd9f81e0",
+      "afterSha256": "c5150eff707e35aa58c37c4c048c02a858cdc79fa51bb8d5f31eb4c40db96e5d",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/client/schedule-placement.tsx",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/client/schedule-placement.tsx",
+      "beforeSha256": "ba76847e5c3d7064800dc90411f93693df705a197653b858f66da7ef2122f42e",
+      "afterSha256": "cbb9b9c2b442e999efb4aa94d85a1120631bfc90b093d665c611c6e9542bceeb",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/composition.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/composition.ts",
+      "beforeSha256": "267890e8f707b9366efe835c64479b36e21e36412fc45d6ae5975391e02673ff",
+      "afterSha256": "7e7a1add7a85e60a40ea44ffa9811e363cb763fea21ba30d80b230f65a4b496b",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-evidence-read.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-evidence-read.ts",
+      "beforeSha256": null,
+      "afterSha256": "d540c5e447a9942b78834a72399cb8e737416ff3c770f4a14d6329f147759050",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-authority.ts",
+      "beforeSha256": null,
+      "afterSha256": "6b42d8ac539f0e3f4091a493bb70d5acd0e962b0e2b8feadbfae9c435d769231",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-candidate.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-candidate.ts",
+      "beforeSha256": null,
+      "afterSha256": "a186054291b4c7377f81d5d9bfbe0c73686d0726b8bae86069ee5ca740026adf",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-configuration.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-configuration.ts",
+      "beforeSha256": null,
+      "afterSha256": "4da747697f9ed7559e7feb36aefd2a171b37d285c4ce926d39ee6b8bdb0bcc88",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "8713fafb861b7a6b7faf4dbd4c927adf8023fb4140f4e7de84bbd3091696caa0",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-outcome.ts",
+      "beforeSha256": null,
+      "afterSha256": "7651a7c0cda50c27312bd2ff87ae8352e9bf172645ac4e2cc46f3b910750896a",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-publication-types.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-publication-types.ts",
+      "beforeSha256": null,
+      "afterSha256": "a29ad39f3be8bd99fc9e35933a6876e5deaee006617340a1bdfde43b9ce47f25",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-budget.ts",
+      "beforeSha256": null,
+      "afterSha256": "defea7fd3276b5639da89a3c27c2b77850bfc3c0282865251851a7520ffffa99",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-factory.ts",
+      "beforeSha256": null,
+      "afterSha256": "23fc4b55d26bccce01306e5e737d95f6ef57d07aca941e9de3f21e1f7f3f3306",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-review-material.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-material.ts",
+      "beforeSha256": null,
+      "afterSha256": "ba5d642c40daaedcbffe09800f02afc42ff821f7652c0c909fbd9936e5ee09f8",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-review-repository.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-repository.ts",
+      "beforeSha256": null,
+      "afterSha256": "7531a2089b0ec8dbf70db593ccb8876dcfb9664884fd32c5e22c1c9871778180",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-review-session.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-review-session.ts",
+      "beforeSha256": null,
+      "afterSha256": "d15a58dea5fd281a05d2c5d9bc9d5be2c822286212a74a78f1ea01e85ed15fbd",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/instagram-worker-transaction.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/instagram-worker-transaction.ts",
+      "beforeSha256": null,
+      "afterSha256": "09e11fb7bb11c8b48fc4365f553f48a7dfefc845a71527f3c08f54afa0549405",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-admission.ts",
+      "beforeSha256": "7401513451267bebf8d22faf6483deed7cd80977504e04e4b6652b85c43a27e7",
+      "afterSha256": "2ed29b73364f9494fa3177eb72d1388aca39e168b241414723c3a1e15b4eaee0",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-cancellation.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-cancellation.ts",
+      "beforeSha256": "6432ac24692aa8ca347dc9707b278865b0801b8621ad6f708c220c917872510c",
+      "afterSha256": "565af28635b0b8765482873d014be4b1494e64b9c03e1bfcfcf66d5f9fe93815",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-outcome.ts",
+      "beforeSha256": "665fcb2ce16830c00dce1280b5c1fb0643e18f81b0b791ceeb63146f0e0bcf29",
+      "afterSha256": "27e62d7e4ebcb353186a6309d6d47c90ae6e9b09d755ea50fb2d15f040a56074",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-recovery.ts",
+      "beforeSha256": "445db3ce545d52967ecaa478aec94c4a41b54e3b3996129a49830fb1571621d9",
+      "afterSha256": "74b4f0d034f7d1ea5a85abb84a8cfc5b26c88bb0c3fa3180c1f0311b91f45553",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-repository.ts",
+      "beforeSha256": "77f63b629119c9045554d981da3e97671d73933ca7aad033f090e4e305e4e0f6",
+      "afterSha256": "e22f1766915f3a234b68a9c1eea6a5ff70506099e14c3a03def9558f5cc75eff",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/pilot-publication-runtime.ts",
+      "beforeSha256": "f3931df6e5f3b2e63ef85781e74fba52d1864c0040e350bd3c72802ccf3df80b",
+      "afterSha256": "3bc56b30425c0567817e180c8af129db43af150b2518300904cc753b7b72a299",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/placement-editor-read.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/placement-editor-read.ts",
+      "beforeSha256": "715d9007ac5ac745e185bd5a7fc21ecd1a01afc2abab09f61c3282f5b99cb283",
+      "afterSha256": "29606f1267a20fc97779e45c01ad4644fdb4127bc372a631b5679a936ca91042",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/instagram-response.test.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-response.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "ee6c5bf3293e290a2767e12c1ba680eb8229da80bca4d2e9f21ab1802ca85c92",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/instagram-response.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-response.ts",
+      "beforeSha256": null,
+      "afterSha256": "4c7543346f8fe3cc2414af7c953623220c8a11fe771da3ec83baaf422014f790",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "1cdf6415bc06691ee4d51abfeb7892861703aea3c1c4cb87d800dcd31595ee53",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/providers/instagram-review.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/providers/instagram-review.ts",
+      "beforeSha256": null,
+      "afterSha256": "875002af01f8d90febc063890be306dd95041a0f78e8adb332b85a9e8c607234",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/infrastructure/publication-cardinality.ts",
+      "beforeSha256": "a3bb7770d751b76c2606bce246654586b0619194141bef8a553ff12661689a80",
+      "afterSha256": "f438c970c791bb968b358d103e8ad55f1b315a08ee27349a21aadc185ddcb193",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/presentation/instagram-review-response.test.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/presentation/instagram-review-response.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "ad0993a6a8e573cd154f771a119c8ecf77b016312695c678e596994f14d6e5b1",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/presentation/instagram-review-response.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/presentation/instagram-review-response.ts",
+      "beforeSha256": null,
+      "afterSha256": "48e2b47424180734a2c5754a90b7bafba134efad7b8776deb2be1ffd3e5b4fd2",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/presentation/scheduling-handlers.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/presentation/scheduling-handlers.ts",
+      "beforeSha256": "e3a9c4e97ee0ced0ce1408b98258e4c8059b1ff0004989d773d2f6e74ad93f7a",
+      "afterSha256": "c6029c9f8772a2e93ae3d5cd331769c6f703908b4b8264abe28e05df8e397d40",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/scheduling-composition.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/scheduling-composition.ts",
+      "beforeSha256": "04b80fc6165dbd69edbe0703bd768ec0ba1877977a1fd1a807adce82bcc5d75c",
+      "afterSha256": "0125789f998b99b8cf305d64594d80bfd37b2851022e3b5034fcdde0bceecede",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/modules/publishing/scheduling-contracts.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-v3-implementation/overlay/apps/web/src/modules/publishing/scheduling-contracts.ts",
+      "beforeSha256": "8a35cc53361a9e4d417ccbc7c38465eb20709199d945b3ef27b2549384d91845",
+      "afterSha256": "6fabbb4b2a928af7888e37d2400f4fc9acbc0a864ff6c4767083a9ae9e230544",
+      "owner": "Publishing"
+    },
+    {
+      "path": "apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/approval/route.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/approval/route.ts",
+      "beforeSha256": null,
+      "afterSha256": "c44cad8a0483bf81dae25609bda813bdb963ff22cd857ba7ce565cbb534441fd",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/route.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/app/api/workspaces/[workspaceId]/creative/media/[mediaId]/instagram-copy/route.ts",
+      "beforeSha256": null,
+      "afterSha256": "504998f8aba8aeaf611b48ffbad0a6771b2b0bd9f5cf9a4f9a2720cd2c7d9b3a",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/application/instagram-provider-fetch-contract.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/application/instagram-provider-fetch-contract.ts",
+      "beforeSha256": null,
+      "afterSha256": "6ce2717445988521b42bbd9aabf647348686cadfda1feec692edd161a56fffdf",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy-approval.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-approval.ts",
+      "beforeSha256": null,
+      "afterSha256": "1c1f46213f6e0493efa967872cf1d22fb5919cf3821b311c2012c33098ee209b",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy-budget.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-budget.ts",
+      "beforeSha256": null,
+      "afterSha256": "4fa21f65f5dc5654853f59b40940fefa66656b790ce3fe198b32400335a9c02f",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy-identity.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-identity.ts",
+      "beforeSha256": null,
+      "afterSha256": "fa73c3f479c663a826187034394901df2d017eb09e54b1596606336245bd33eb",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy-parent.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-parent.ts",
+      "beforeSha256": null,
+      "afterSha256": "d3dc504016f36d826e9dbb56e339f2eddda87b1e18f87fd7785ac1cda5a9ec99",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy-upload.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy-upload.ts",
+      "beforeSha256": null,
+      "afterSha256": "6508217a7719a6ae06ca6a217f5ee864fe2a6f4c35ad37a18dcde8a3c735fa2c",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-copy.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-copy.ts",
+      "beforeSha256": null,
+      "afterSha256": "52deed616a6b962f14bf6b8bbbbf84e4021a76ef3c5adf00b2f757820983358c",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-derived-distribution.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-derived-distribution.ts",
+      "beforeSha256": null,
+      "afterSha256": "190f32cf6c4fc4e9c7f84b9e312badd40dc84d74976e5a1d2515c70c842d16c3",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-distribution-media.ts",
+      "beforeSha256": null,
+      "afterSha256": "9c4055e2d097c64d6752a8c3a50bd3d177f3dff5260a90d986a4195dd439b5e3",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-authorization.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-authorization.ts",
+      "beforeSha256": null,
+      "afterSha256": "1c58b7a7d87b767fc3d4715195ef46bd8a809de65571f6678f94ad83cf6e12ec",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-configuration.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-configuration.ts",
+      "beforeSha256": null,
+      "afterSha256": "1cfe45dedec5f447151d180f375ae3af73f9631affe73aec883494eb53169a9b",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-media.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-media.ts",
+      "beforeSha256": null,
+      "afterSha256": "c9c786d6c2b1eb4e5f6b30148ad1096133961ad5693bef6a5e6a97e2647f9dd5",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-runtime.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-runtime.ts",
+      "beforeSha256": null,
+      "afterSha256": "6a44e9be8286613696408c1627a066181ecb40534eacf6457a2954c54b6f14fd",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-token.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/instagram-provider-fetch-token.ts",
+      "beforeSha256": null,
+      "afterSha256": "344667503fc33db652db84600084381ef9632846c139f46b18984232696d371f",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/media/app-media-recovery-sql.ts",
+      "beforeSha256": "3d9d1f5b233b526b44d4c3186de4eac917a919b23868594c3aa83d6b0f7f35fa",
+      "afterSha256": "34f5a695792f1326fa6b25203c0e05018e246d51714aedf04f9fb1d88dc92ff9",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/media/instagram-normalizer.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/media/instagram-normalizer.ts",
+      "beforeSha256": null,
+      "afterSha256": "8b9b33f25f92558e0f71ac96741d24c6c4d52fa8f9bd4fc2845a156d9be84e30",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/media/r2-private-storage.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/media/r2-private-storage.ts",
+      "beforeSha256": "e4318ca878b03a2b8d50178e30052d89e5e54376662bb8a0b031c7d2c194c16d",
+      "afterSha256": "6c6ca549aa6fc2c7519799ea646819ef44d6932c68a881056cc1dae2753a2567",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/media/s3-private-storage.ts",
+      "beforeSha256": "6897d3c58579a118a639a5b952a85996e8b142e1cdd60cfddb6fda6369879c2d",
+      "afterSha256": "5edca5bf1e7062959b404d382f556a4a9aa05d72a17641d307291915e4daf70a",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/postgres-creative-repository.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/postgres-creative-repository.ts",
+      "beforeSha256": "1aadbc14630a117358bca2d58b25491f308ae204a6ad7d63f545253c7cc77c3e",
+      "afterSha256": "971d0efd2bc930aadfcd7bf9ecfc80a9a987f959342b7bfe05bf8975e1ce92dd",
+      "owner": "Creative"
+    },
+    {
+      "path": "apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts",
+      "external": "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/instagram-creative-v3/overlay/apps/web/src/modules/creative/infrastructure/provider-fetch-runtime.ts",
+      "beforeSha256": "e8e193e33b79280de5680bb739debb43bf9f104e931416c96cef9beb274c9a48",
+      "afterSha256": "0368e64cb9baed72d33d31580995c80afaf9f3e0f1f88f9ec3da7754a889fcdb",
+      "owner": "Creative"
+    }
+  ],
+  "alreadyAdoptedExactSkipped": [
+    "apps/web/src/modules/creative/infrastructure/instagram-schema.ts"
+  ],
+  "scope": "Exact50Publishing+23Creativeproduction proposal sources; fulltypedrootmodel retained. DefaultV3availability remains conditional on genuine currentconfiguration/grants/evidence, not an unconditional readiness claim."
+}

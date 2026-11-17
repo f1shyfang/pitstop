@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { IdentityError } from "@/lib/api/errors";
 import { requireActor } from "@/lib/auth/actor";
 import { withWorkspaceMutation } from "@/lib/auth/workspace";
@@ -189,10 +189,24 @@ export async function placementEditorContext(
         } catch {
           reason ??= "The original TikTok review is unavailable.";
         }
+      let instagramReview:
+        | { derivedApprovalId: string; selectedHashtag: string }
+        | undefined;
+      if (snapshot?.mode === "instagram_reels" && stored.instagramReviewId) {
+        const [original] = await tx.execute(
+          sql`SELECT derived_approval_id,approved_hashtag FROM publishing_instagram_review_receipts r WHERE workspace_id=${workspaceId}::uuid AND id=${stored.instagramReviewId}::uuid AND result_hash=publishing_instagram_review_receipt_hash(r)`,
+        );
+        if (original)
+          instagramReview = {
+            derivedApprovalId: String(original.derived_approval_id),
+            selectedHashtag: String(original.approved_hashtag),
+          };
+      }
       const enabled = process.env.PUBLISHING_RESCHEDULE_ENABLED === "true";
       const canReschedule =
         snapshot?.mode !== "tiktok_inbox" &&
         canCancel &&
+        (snapshot?.mode !== "instagram_reels" || Boolean(instagramReview)) &&
         !placement.automationRequested &&
         enabled &&
         mediaReady &&
@@ -235,6 +249,7 @@ export async function placementEditorContext(
         canReschedule,
         reason,
         tiktokChoices,
+        ...(instagramReview ? { instagramReview } : {}),
       });
     },
   );

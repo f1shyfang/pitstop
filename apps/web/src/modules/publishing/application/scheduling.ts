@@ -2,6 +2,7 @@ import type {
   DuplicateRiskAcknowledgement,
   DuplicateRiskWarning,
 } from "../application/pilot-publication-risk-contract";
+import type { InstagramReviewReceiptHandle } from "./instagram-review-contract";
 import type { TikTokDirectConsent } from "./tiktok-publication-contract";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
@@ -61,6 +62,10 @@ export type SchedulingCampaign = {
 };
 export type SchedulingDependencies = {
   creative: CreativePort;
+  creativeForMode?(
+    mode: PlacementSnapshot["mode"],
+    approvalId?: string,
+  ): CreativePort;
   accounts(tx: AppTx, context: WorkspaceContext): Promise<SchedulingAccount[]>;
   campaign(
     tx: AppTx,
@@ -75,6 +80,7 @@ export type SchedulingDependencies = {
     ack?: DuplicateRiskAcknowledgement,
     excludePlacementId?: string,
     tiktokConsent?: TikTokDirectConsent,
+    instagramReceipt?: InstagramReviewReceiptHandle,
   ): Promise<PlacementSnapshot["providerOptions"]>;
   assertReviewStillApproved?(
     tx: AppTx,
@@ -82,6 +88,8 @@ export type SchedulingDependencies = {
     snapshot: PlacementSnapshot,
     placementId: string,
   ): Promise<void>;
+  reviewReceiptId?(snapshot: PlacementSnapshot): string | null;
+  reviewExpiry?(snapshot: PlacementSnapshot, defaultExpiry: Date): Date;
   duplicateRiskWarning?(
     snapshot: PlacementSnapshot,
   ): DuplicateRiskWarning | undefined;
@@ -121,7 +129,7 @@ function canonical(value: unknown): unknown {
       .map(([key, v]) => [key, canonical(v)]),
   );
 }
-function intentDigest(kind: string, actorId: string, input: unknown) {
+export function intentDigest(kind: string, actorId: string, input: unknown) {
   return createHash("sha256")
     .update(JSON.stringify(canonical({ kind, actorId, input })))
     .digest("hex");
@@ -492,16 +500,17 @@ export async function validateCurrentDependencies(
       );
   }
   await dependencies.requireEntitlement(tx, context);
-  const media = await dependencies.creative.loadReadyVersion(
-    tx,
-    ownerContext(context),
-    {
-      creativeVersionId: snapshot.creativeVersionId,
-      assetId: snapshot.mediaId,
-      assetVersion: snapshot.assetVersion,
-      requiredUsage: "publishing_video",
-    },
-  );
+  const media = await (
+    dependencies.creativeForMode?.(
+      snapshot.mode,
+      snapshot.executionApprovalId,
+    ) ?? dependencies.creative
+  ).loadReadyVersion(tx, ownerContext(context), {
+    creativeVersionId: snapshot.creativeVersionId,
+    assetId: snapshot.mediaId,
+    assetVersion: snapshot.assetVersion,
+    requiredUsage: "publishing_video",
+  });
   if (media.workspaceId !== context.workspaceId)
     throw new PublishingError("NOT_FOUND", "Media not found.");
   assertSameMedia(snapshot, media);
@@ -509,11 +518,253 @@ export async function validateCurrentDependencies(
 }
 
 export function createSchedulingService(dependencies: SchedulingDependencies) {
+  async function inspectNewReviewMaterial(
+    tx: AppTx,
+    context: WorkspaceContext,
+    input: PlacementReviewRequest,
+  ) {
+    let now = await databaseNow(tx);
+    const chosen = chooseLocalInstant(
+      input.localDateTime,
+      input.timeZone,
+      input.chosenOffset,
+    );
+    assertScheduleWindow(
+      chosen.instant,
+      Temporal.Instant.from(now.toISOString()),
+    );
+    if (Date.parse(chosen.instant) <= now.getTime())
+      throw new PublishingError(
+        "VALIDATION_ERROR",
+        "Choose a future publishing time.",
+      );
+    validateProviderOptions(input);
+    const account = currentAccount(
+      await dependencies.accounts(tx, context),
+      input.accountId,
+      input.mode,
+    );
+    await dependencies.requireEntitlement(tx, context);
+    const media = await (
+      dependencies.creativeForMode?.(
+        input.mode,
+        input.instagramReview?.derivedApprovalId,
+      ) ?? dependencies.creative
+    ).loadReadyVersion(tx, ownerContext(context), {
+      creativeVersionId: input.creativeVersionId,
+      assetId: input.mediaId,
+      assetVersion: input.assetVersion,
+      requiredUsage: "publishing_video",
+    });
+    if (media.workspaceId !== context.workspaceId)
+      throw new PublishingError("NOT_FOUND", "Media not found.");
+    const campaign = input.campaignId
+      ? await dependencies.campaign(tx, context, input.campaignId)
+      : null;
+    if (
+      media.mandatoryDisclosures.some(
+        (required) => !input.disclosures.includes(required),
+      )
+    )
+      throw new PublishingError(
+        "VALIDATION_ERROR",
+        "Acknowledge all required media disclosures before review.",
+      );
+    const proposedSnapshot: PlacementSnapshot = {
+      creativeVersionId: media.creativeVersionId,
+      mediaId: media.mediaId,
+      mediaSha256: media.sha256,
+      mediaBytes: media.byteLength,
+      mediaContentType: media.contentType,
+      accountId: account.id,
+      mode: input.mode,
+      caption: input.caption,
+      audience: input.audience,
+      disclosures: [...new Set(input.disclosures)].sort(),
+      disclosurePolicyRevision: media.disclosurePolicyRevision,
+      sourceRevision: media.sourceRevision,
+      providerOptions: input.providerOptions,
+      scheduledAt: new Date(chosen.instant).toISOString(),
+      timeZone: input.timeZone,
+      chosenOffset: chosen.offset,
+      assetVersion: media.assetVersion,
+      immutableObjectVersion: media.immutableObjectVersion,
+      executionApprovalId: media.executionApprovalId,
+      provenanceSourceId: media.provenance.sourceId,
+      provenanceApprovalDigest: media.provenance.approvalDigest,
+      accountSourceVersion: account.sourceVersion,
+      campaignId: campaign?.id ?? null,
+      campaignVersion: campaign?.version ?? null,
+      campaignBriefId: campaign?.briefId ?? null,
+    };
+    return { account, media, campaign, proposedSnapshot };
+  }
+  async function inspectRescheduleReviewMaterial(
+    tx: AppTx,
+    context: WorkspaceContext,
+    input: PlacementRescheduleReviewRequest,
+  ) {
+    const [placement] = await tx
+      .select()
+      .from(publishingPlacements)
+      .where(
+        and(
+          eq(publishingPlacements.workspaceId, context.workspaceId),
+          eq(publishingPlacements.id, input.placementId),
+        ),
+      )
+      .for("update");
+    if (!placement)
+      throw new PublishingError("NOT_FOUND", "Placement not found.");
+    if (
+      placement.currentRevision !== input.expectedRevision ||
+      !["scheduled", "draft"].includes(placement.state)
+    )
+      throw new PublishingError(
+        "CONFLICT",
+        "Placement changed. Review its current revision again.",
+      );
+    if (placement.automationRequested)
+      throw new PublishingError(
+        "CONFLICT",
+        "Automated placements cannot use manual reschedule review.",
+      );
+    const [stored] = await tx
+      .select()
+      .from(publishingPlacementSnapshots)
+      .where(
+        and(
+          eq(publishingPlacementSnapshots.workspaceId, context.workspaceId),
+          eq(publishingPlacementSnapshots.placementId, placement.id),
+          eq(publishingPlacementSnapshots.revision, placement.currentRevision),
+        ),
+      )
+      .for("share");
+    if (!stored)
+      throw new PublishingError(
+        "CONFLICT",
+        "The current placement snapshot is missing.",
+      );
+    const oldSnapshot = toSnapshot(stored);
+    if (snapshotDigest(oldSnapshot) !== stored.snapshotDigest)
+      throw new PublishingError(
+        "CONFLICT",
+        "The current placement snapshot changed after review.",
+      );
+    const history = await inspectPlacementJobs(
+      tx,
+      placement,
+      stored,
+      dependencies.inspectUnusedPostJob,
+    );
+    const approvedDigest = placement.approvedDigest;
+    if (placement.state === "draft" && history.historical.length === 0)
+      throw new PublishingError(
+        "CONFLICT",
+        "Only a pending reschedule review can be refreshed.",
+      );
+    if (
+      placement.state === "draft" &&
+      (placement.currentRevision <= 1 ||
+        placement.approvedDigest !== null ||
+        placement.reason !== "reschedule_requires_approval" ||
+        stored.reviewAuthorUserId === null)
+    )
+      throw new PublishingError(
+        "CONFLICT",
+        "The pending review is not a reschedule-created draft.",
+      );
+    if (
+      placement.state === "scheduled" &&
+      (!approvedDigest || stored.snapshotDigest !== approvedDigest)
+    )
+      throw new PublishingError(
+        "CONFLICT",
+        "The approved placement snapshot changed.",
+      );
+    const now = await databaseNow(tx);
+    const chosen = chooseLocalInstant(
+      input.localDateTime,
+      input.timeZone,
+      input.chosenOffset,
+    );
+    const nextCandidate: PlacementSnapshot & { assetVersion: string } = {
+      ...oldSnapshot,
+      scheduledAt: new Date(chosen.instant).toISOString(),
+      timeZone: input.timeZone,
+      chosenOffset: chosen.offset,
+    };
+    assertScheduleWindow(
+      nextCandidate.scheduledAt,
+      Temporal.Instant.from(now.toISOString()),
+    );
+    if (Date.parse(nextCandidate.scheduledAt) <= now.getTime())
+      throw new PublishingError(
+        "VALIDATION_ERROR",
+        "Choose a future publishing time.",
+      );
+    assertPlacementCanBeApproved(nextCandidate);
+    const [oldHold] = await tx
+      .select()
+      .from(publishingReviewRetentions)
+      .where(
+        and(
+          eq(publishingReviewRetentions.workspaceId, context.workspaceId),
+          eq(publishingReviewRetentions.placementId, placement.id),
+          eq(publishingReviewRetentions.revision, placement.currentRevision),
+        ),
+      )
+      .for("update");
+    if (placement.state === "draft" && !oldHold)
+      throw new PublishingError(
+        "CONFLICT",
+        "The pending review media hold is missing.",
+      );
+    const { account, media } = await validateCurrentDependencies(
+      tx,
+      context,
+      dependencies,
+      nextCandidate,
+    );
+    return {
+      placement,
+      stored,
+      oldSnapshot,
+      history,
+      approvedDigest,
+      now,
+      nextCandidate,
+      oldHold,
+      account,
+      media,
+    };
+  }
   return {
+    async inspectReviewMaterial(
+      tx: AppTx,
+      context: WorkspaceContext,
+      input: PlacementReviewRequest,
+    ) {
+      const material = await inspectNewReviewMaterial(tx, context, input);
+      return material.proposedSnapshot;
+    },
+    async inspectRescheduleMaterial(
+      tx: AppTx,
+      context: WorkspaceContext,
+      input: PlacementRescheduleReviewRequest,
+    ) {
+      const material = await inspectRescheduleReviewMaterial(
+        tx,
+        context,
+        input,
+      );
+      return material.nextCandidate;
+    },
     async review(
       tx: AppTx,
       context: WorkspaceContext,
       input: PlacementReviewRequest,
+      instagramReceipt?: InstagramReviewReceiptHandle,
     ): Promise<PlacementReviewResult> {
       ensurePublishingAuditActionsRegistered();
       const digest = intentDigest("review", context.actor.userId, input);
@@ -525,79 +776,8 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       );
       if (prior) return prior;
       await expirePlacementReviews(tx, context.workspaceId);
-      let now = await databaseNow(tx);
-      const chosen = chooseLocalInstant(
-        input.localDateTime,
-        input.timeZone,
-        input.chosenOffset,
-      );
-      assertScheduleWindow(
-        chosen.instant,
-        Temporal.Instant.from(now.toISOString()),
-      );
-      if (Date.parse(chosen.instant) <= now.getTime())
-        throw new PublishingError(
-          "VALIDATION_ERROR",
-          "Choose a future publishing time.",
-        );
-      validateProviderOptions(input);
-      const account = currentAccount(
-        await dependencies.accounts(tx, context),
-        input.accountId,
-        input.mode,
-      );
-      await dependencies.requireEntitlement(tx, context);
-      const media = await dependencies.creative.loadReadyVersion(
-        tx,
-        ownerContext(context),
-        {
-          creativeVersionId: input.creativeVersionId,
-          assetId: input.mediaId,
-          assetVersion: input.assetVersion,
-          requiredUsage: "publishing_video",
-        },
-      );
-      if (media.workspaceId !== context.workspaceId)
-        throw new PublishingError("NOT_FOUND", "Media not found.");
-      const campaign = input.campaignId
-        ? await dependencies.campaign(tx, context, input.campaignId)
-        : null;
-      if (
-        media.mandatoryDisclosures.some(
-          (required) => !input.disclosures.includes(required),
-        )
-      )
-        throw new PublishingError(
-          "VALIDATION_ERROR",
-          "Acknowledge all required media disclosures before review.",
-        );
-      const proposedSnapshot: PlacementSnapshot = {
-        creativeVersionId: media.creativeVersionId,
-        mediaId: media.mediaId,
-        mediaSha256: media.sha256,
-        mediaBytes: media.byteLength,
-        mediaContentType: media.contentType,
-        accountId: account.id,
-        mode: input.mode,
-        caption: input.caption,
-        audience: input.audience,
-        disclosures: [...new Set(input.disclosures)].sort(),
-        disclosurePolicyRevision: media.disclosurePolicyRevision,
-        sourceRevision: media.sourceRevision,
-        providerOptions: input.providerOptions,
-        scheduledAt: new Date(chosen.instant).toISOString(),
-        timeZone: input.timeZone,
-        chosenOffset: chosen.offset,
-        assetVersion: media.assetVersion,
-        immutableObjectVersion: media.immutableObjectVersion,
-        executionApprovalId: media.executionApprovalId,
-        provenanceSourceId: media.provenance.sourceId,
-        provenanceApprovalDigest: media.provenance.approvalDigest,
-        accountSourceVersion: account.sourceVersion,
-        campaignId: campaign?.id ?? null,
-        campaignVersion: campaign?.version ?? null,
-        campaignBriefId: campaign?.briefId ?? null,
-      };
+      const { account, media, campaign, proposedSnapshot } =
+        await inspectNewReviewMaterial(tx, context, input);
       const snapshot: PlacementSnapshot = {
         ...proposedSnapshot,
         providerOptions:
@@ -608,6 +788,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
             input.duplicateRiskAcknowledgement,
             undefined,
             input.tiktokDirectConsent,
+            instagramReceipt,
           )) ?? proposedSnapshot.providerOptions,
       };
       if (campaign && !campaign.accountIds.includes(account.id))
@@ -616,7 +797,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
           "The selected account is not part of the approved campaign.",
         );
       assertPlacementCanBeApproved(snapshot);
-      now = await databaseNow(tx);
+      const now = await databaseNow(tx);
       assertScheduleWindow(
         snapshot.scheduledAt,
         Temporal.Instant.from(now.toISOString()),
@@ -624,7 +805,11 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       const placementId = randomUUID(),
         revision = 1,
         reviewDigest = snapshotDigest(snapshot),
-        expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
+        expiresAt =
+          dependencies.reviewExpiry?.(
+            snapshot,
+            new Date(now.getTime() + 15 * 60 * 1000),
+          ) ?? new Date(now.getTime() + 15 * 60 * 1000);
       await tx.insert(publishingPlacements).values({
         id: placementId,
         workspaceId: context.workspaceId,
@@ -641,6 +826,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       });
       await tx.insert(publishingPlacementSnapshots).values({
         ...snapshot,
+        instagramReviewId: dependencies.reviewReceiptId?.(snapshot) ?? null,
         workspaceId: context.workspaceId,
         placementId,
         revision,
@@ -683,6 +869,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       tx: AppTx,
       context: WorkspaceContext,
       input: PlacementRescheduleReviewRequest,
+      instagramReceipt?: InstagramReviewReceiptHandle,
     ): Promise<PlacementRescheduleReviewResult> {
       ensurePublishingAuditActionsRegistered();
       const digest = intentDigest(
@@ -698,131 +885,18 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
       );
       if (prior) return prior;
       await expirePlacementReviews(tx, context.workspaceId);
-      const [placement] = await tx
-        .select()
-        .from(publishingPlacements)
-        .where(
-          and(
-            eq(publishingPlacements.workspaceId, context.workspaceId),
-            eq(publishingPlacements.id, input.placementId),
-          ),
-        )
-        .for("update");
-      if (!placement)
-        throw new PublishingError("NOT_FOUND", "Placement not found.");
-      if (
-        placement.currentRevision !== input.expectedRevision ||
-        !["scheduled", "draft"].includes(placement.state)
-      )
-        throw new PublishingError(
-          "CONFLICT",
-          "Placement changed. Review its current revision again.",
-        );
-      if (placement.automationRequested)
-        throw new PublishingError(
-          "CONFLICT",
-          "Automated placements cannot use manual reschedule review.",
-        );
-      const [stored] = await tx
-        .select()
-        .from(publishingPlacementSnapshots)
-        .where(
-          and(
-            eq(publishingPlacementSnapshots.workspaceId, context.workspaceId),
-            eq(publishingPlacementSnapshots.placementId, placement.id),
-            eq(
-              publishingPlacementSnapshots.revision,
-              placement.currentRevision,
-            ),
-          ),
-        )
-        .for("share");
-      if (!stored)
-        throw new PublishingError(
-          "CONFLICT",
-          "The current placement snapshot is missing.",
-        );
-      const oldSnapshot = toSnapshot(stored);
-      if (snapshotDigest(oldSnapshot) !== stored.snapshotDigest)
-        throw new PublishingError(
-          "CONFLICT",
-          "The current placement snapshot changed after review.",
-        );
-      const history = await inspectPlacementJobs(
-        tx,
+      const {
         placement,
         stored,
-        dependencies.inspectUnusedPostJob,
-      );
-      const approvedDigest = placement.approvedDigest;
-      if (placement.state === "draft" && history.historical.length === 0)
-        throw new PublishingError(
-          "CONFLICT",
-          "Only a pending reschedule review can be refreshed.",
-        );
-      if (
-        placement.state === "draft" &&
-        (placement.currentRevision <= 1 ||
-          placement.approvedDigest !== null ||
-          placement.reason !== "reschedule_requires_approval" ||
-          stored.reviewAuthorUserId === null)
-      )
-        throw new PublishingError(
-          "CONFLICT",
-          "The pending review is not a reschedule-created draft.",
-        );
-      if (
-        placement.state === "scheduled" &&
-        (!approvedDigest || stored.snapshotDigest !== approvedDigest)
-      )
-        throw new PublishingError(
-          "CONFLICT",
-          "The approved placement snapshot changed.",
-        );
-      const now = await databaseNow(tx);
-      const chosen = chooseLocalInstant(
-        input.localDateTime,
-        input.timeZone,
-        input.chosenOffset,
-      );
-      const nextCandidate: PlacementSnapshot & { assetVersion: string } = {
-        ...oldSnapshot,
-        scheduledAt: new Date(chosen.instant).toISOString(),
-        timeZone: input.timeZone,
-        chosenOffset: chosen.offset,
-      };
-      assertScheduleWindow(
-        nextCandidate.scheduledAt,
-        Temporal.Instant.from(now.toISOString()),
-      );
-      if (Date.parse(nextCandidate.scheduledAt) <= now.getTime())
-        throw new PublishingError(
-          "VALIDATION_ERROR",
-          "Choose a future publishing time.",
-        );
-      assertPlacementCanBeApproved(nextCandidate);
-      const [oldHold] = await tx
-        .select()
-        .from(publishingReviewRetentions)
-        .where(
-          and(
-            eq(publishingReviewRetentions.workspaceId, context.workspaceId),
-            eq(publishingReviewRetentions.placementId, placement.id),
-            eq(publishingReviewRetentions.revision, placement.currentRevision),
-          ),
-        )
-        .for("update");
-      if (placement.state === "draft" && !oldHold)
-        throw new PublishingError(
-          "CONFLICT",
-          "The pending review media hold is missing.",
-        );
-      const { account, media } = await validateCurrentDependencies(
-        tx,
-        context,
-        dependencies,
+        oldSnapshot,
+        history,
+        approvedDigest,
+        now,
         nextCandidate,
-      );
+        oldHold,
+        account,
+        media,
+      } = await inspectRescheduleReviewMaterial(tx, context, input);
       const nextSnapshot = {
         ...nextCandidate,
         providerOptions:
@@ -833,6 +907,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
             input.duplicateRiskAcknowledgement,
             placement.id,
             input.tiktokDirectConsent,
+            instagramReceipt,
           )) ?? nextCandidate.providerOptions,
       };
       const revision = placement.currentRevision + 1;
@@ -885,7 +960,12 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
           placement.id,
           placement.currentRevision,
         );
-        await dependencies.creative.release(tx, ownerContext(context), {
+        await (
+          dependencies.creativeForMode?.(
+            oldSnapshot.mode,
+            oldSnapshot.executionApprovalId,
+          ) ?? dependencies.creative
+        ).release(tx, ownerContext(context), {
           placementId: placement.id,
           revision: placement.currentRevision,
           assetId: media.mediaId,
@@ -902,7 +982,11 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
           "VALIDATION_ERROR",
           "Choose a future publishing time.",
         );
-      const expiresAt = new Date(commitNow.getTime() + 15 * 60 * 1000);
+      const expiresAt =
+        dependencies.reviewExpiry?.(
+          nextSnapshot,
+          new Date(commitNow.getTime() + 15 * 60 * 1000),
+        ) ?? new Date(commitNow.getTime() + 15 * 60 * 1000);
       if (oldHold && !oldHold.releasedAt)
         await tx
           .update(publishingReviewRetentions)
@@ -943,6 +1027,7 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
         );
       await tx.insert(publishingPlacementSnapshots).values({
         ...nextSnapshot,
+        instagramReviewId: dependencies.reviewReceiptId?.(nextSnapshot) ?? null,
         workspaceId: context.workspaceId,
         placementId: placement.id,
         revision,
@@ -1125,7 +1210,12 @@ export function createSchedulingService(dependencies: SchedulingDependencies) {
             eq(publishingPlacements.id, placement.id),
           ),
         );
-      await dependencies.creative.retain(tx, ownerContext(context), {
+      await (
+        dependencies.creativeForMode?.(
+          snapshot.mode,
+          snapshot.executionApprovalId,
+        ) ?? dependencies.creative
+      ).retain(tx, ownerContext(context), {
         placementId: placement.id,
         revision: stored.revision,
         assetId: media.mediaId,
@@ -1342,12 +1432,14 @@ export async function cancelSchedulingPlacement(
         "CONFLICT",
         "The approved placement has no current delivery job.",
       );
-    await release(tx, ownerContext(context), {
-      placementId: placement.id,
-      revision: input.expectedRevision,
-      assetId: stored.mediaId,
-      assetVersion: currentSnapshot.assetVersion,
-    });
+    if (currentSnapshot.mode !== "instagram_reels") {
+      await release(tx, ownerContext(context), {
+        placementId: placement.id,
+        revision: input.expectedRevision,
+        assetId: stored.mediaId,
+        assetVersion: currentSnapshot.assetVersion,
+      });
+    }
     const [completedJob] = await tx
       .update(publishingJobs)
       .set({ status: "complete", reason: "cancelled_by_member" })
@@ -1381,6 +1473,13 @@ export async function cancelSchedulingPlacement(
       placement.id,
       input.expectedRevision,
     );
+  if (scheduled && currentSnapshot.mode === "instagram_reels")
+    await release(tx, ownerContext(context), {
+      placementId: placement.id,
+      revision: input.expectedRevision,
+      assetId: stored.mediaId,
+      assetVersion: currentSnapshot.assetVersion,
+    });
   const now = await databaseNow(tx);
   await tx
     .update(publishingReviewRetentions)

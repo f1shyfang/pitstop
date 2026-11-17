@@ -1,9 +1,15 @@
 # Incremental GitHub backup
 
 The integration is preserved on `MichaelF/backend-acceptance-20261115` and
-[draft PR #119](https://github.com/f1shyfang/fastlane-proj/pull/119). The latest green
-registered25 runtime/UI checkpoint is `3e5c0ba1`; bounded implementation and evidence
-backups continue. No merge or deployment is authorized by this record.
+[draft PR #119](https://github.com/f1shyfang/fastlane-proj/pull/119). Registered26
+schema checkpoint34368640 and the conditional Instagram runtime/native proof
+are preserved incrementally. Current source passes lint, typecheck and2,807tests;
+the normal build passes on retry after a retained Next.js security reminder.
+Upgrading installed Next.js16.4.2 remains recommended. The first Instagram
+browser run failed at its synthetic paid-generation prerequisite before
+connection, with fixtures cleaned. See [the qualified current proof](verification/instagram-runtime-main/README.md).
+No merge or deployment is authorized by this record. Counts below retain their
+historical source scope.
 
 At `3e5c0ba1`, lint,typecheck,complete recursive tests with two workers,and build pass:2,687passed,687gated skips,7todo,1,504unchanged committed inputs. The mounted Pilot usage page separately passes5focused realClerk/browser checks on byte-identical production UI/runtime (only two test fixtures differ). Initial failures, exact test-only repairs and later green logs remain retained. HostedCI at this source has zero steps in all three jobs, with payment/spending-limit annotations. See [Pilot UI quality](pilot-usage-quality.md). Earlier1fc865eb proofs below retain their original scope.
 
@@ -32,14 +38,15 @@ Exact current run/job identities and annotations are in
 checkpoint remains in `verification/github119-hosted-ci.json`.
 
 This remains partial acceptance of the 112-obligation inventory. Inbox is gated
-under the user's decision. Instagram remains included unfinished work. The conditional provider reader
+under the user's decision. Instagram integration acceptance remains included unfinished work. The conditional provider reader
 is now separately adopted without a default binding, after 88 focused and eleven
 independent actual-source cases passed. Its defective predecessor bytes and RED
 evidence remain archived. Facebook User credential retention is now adopted with Page-only generic reads and
 private exchange snapshot binding:38 focused cases,31 author native compatibility
 cases and an independent34portable/five-native actual-main replay pass. Counts
-overlap and are not summed. Its User callback stays unavailable. The V3 publication
-factory remains external implementation work; no default Instagram readiness
+overlap and are not summed. Those credential-only proofs did not establish default readiness. The V3 publication
+factory is now integrated conditionally with15 actual-main native cases; its
+realClerk browser and current26 legacy acceptance continue. No live provider readiness
 is inferred. See `instagram-credential-retention.md`. Commercial, supplier, advanced Identity and
 separate Brand/LinkedIn outbound deferrals remain unchanged.
 

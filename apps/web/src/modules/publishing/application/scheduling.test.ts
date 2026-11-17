@@ -7,7 +7,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { AppTx } from "@/lib/db";
 import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { setupPgliteTestPool } from "@/test/pglite-pool";
-import { applyPublishingPostComponentTables } from "../infrastructure/component-publication-tables.test-fixture";
+import {
+  applyPublishingPostComponentTables,
+  applyPublishingSnapshotComponentColumns,
+} from "../infrastructure/component-publication-tables.test-fixture";
 import * as schema from "../infrastructure/schema";
 import type {
   PlacementCancelRequest,
@@ -64,6 +67,7 @@ async function createDatabase() {
     await client.exec(await readFile(path, "utf8"));
   await applyPublishingConnectionComponentColumns(client);
   await applyPublishingPostComponentTables(client);
+  await applyPublishingSnapshotComponentColumns(client);
   await client.query(
     `INSERT INTO publishing_accounts(id,workspace_id,provider,provider_subject,display_name)
      VALUES ($1,$2,'tiktok','synthetic-account','Studio account')`,

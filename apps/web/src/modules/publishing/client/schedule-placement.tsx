@@ -16,6 +16,11 @@ import type {
   PlacementReviewResult,
   SchedulingOptions,
 } from "../scheduling-contracts";
+import {
+  createInstagramCopyRequestIdentity,
+  type InstagramCopyRequestIdentity,
+  InstagramCopyReview,
+} from "./instagram-copy-review";
 import { PublicationDelivery } from "./publication-delivery";
 import { TikTokDirectReview } from "./tiktok-direct-review";
 
@@ -38,6 +43,7 @@ type FormState = {
   localDateTime: string;
   timeZone: string;
   chosenOffset: string;
+  instagramHashtag: string;
 };
 
 const modes: PublishingMode[] = [
@@ -143,6 +149,7 @@ export function SchedulePlacement({
     "loading" | "ready" | "error"
   >("loading");
   const [error, setError] = useState("");
+  const [freshInstagramReview, setFreshInstagramReview] = useState(false);
   const [riskWarning, setRiskWarning] = useState<{
       scope: string;
       context: string;
@@ -163,6 +170,7 @@ export function SchedulePlacement({
     localDateTime: "",
     timeZone: "UTC",
     chosenOffset: "",
+    instagramHashtag: "",
   }));
   const [tiktokConsent, setTikTokConsent] = useState<
     TikTokDirectConsent | undefined
@@ -178,6 +186,16 @@ export function SchedulePlacement({
     confirm: uuid(),
   });
   const requestOrdinal = useRef(0);
+  const copyRequests = useRef(new Map<string, InstagramCopyRequestIdentity>());
+  function copyRequestFor(source: { id: string; assetVersion: string }) {
+    const key = `${scopeKey}:${source.id}:${source.assetVersion}`;
+    let identity = copyRequests.current.get(key);
+    if (!identity) {
+      identity = createInstagramCopyRequestIdentity();
+      copyRequests.current.set(key, identity);
+    }
+    return identity;
+  }
 
   const resetKeys = useCallback(() => {
     keys.current = { scope: scopeKey, review: uuid(), confirm: uuid() };
@@ -197,6 +215,7 @@ export function SchedulePlacement({
       setReview(null);
       setConfirmed(null);
       setError("");
+      setFreshInstagramReview(false);
       resetKeys();
     },
     [resetKeys],
@@ -240,6 +259,7 @@ export function SchedulePlacement({
     setBusy("");
     setError("");
     setOptionsState("loading");
+    setFreshInstagramReview(false);
     setForm((current) => ({ ...current, caption }));
     if (keys.current.scope !== scopeKey)
       keys.current = { scope: scopeKey, review: uuid(), confirm: uuid() };
@@ -313,6 +333,15 @@ export function SchedulePlacement({
         account.status === "connected" &&
         account.capabilities.some((capability) => capability.available),
     ) ?? [];
+  const effectiveCaption =
+    form.mode === "instagram_reels" ? caption : form.caption;
+  const instagramHashtags = [
+    ...new Set(
+      effectiveCaption
+        .split(/\s+/u)
+        .filter((value) => /^#[A-Za-z0-9_]{1,100}$/u.test(value)),
+    ),
+  ];
   const selectedMedia = eligibleMedia.find(
     (media) => media.id === form.mediaId,
   );
@@ -323,6 +352,12 @@ export function SchedulePlacement({
   );
   const incomplete =
     form.mode === "tiktok_inbox" ||
+    (form.mode === "instagram_reels" &&
+      (!selectedMedia?.derivedApprovalId ||
+        !form.campaignId ||
+        !instagramHashtags.includes(form.instagramHashtag) ||
+        !selectedAccount?.revision ||
+        freshInstagramReview)) ||
     !form.mediaId ||
     !selectedMedia ||
     !form.accountId ||
@@ -401,13 +436,24 @@ export function SchedulePlacement({
       ...(form.mode === "tiktok_direct" && tiktokConsent
         ? { tiktokDirectConsent: tiktokConsent }
         : {}),
+      ...(form.mode === "instagram_reels" &&
+      selectedMedia.derivedApprovalId &&
+      selectedAccount?.revision
+        ? {
+            instagramReview: {
+              derivedApprovalId: selectedMedia.derivedApprovalId,
+              selectedHashtag: form.instagramHashtag,
+              expectedAccountRevision: selectedAccount.revision,
+            },
+          }
+        : {}),
       creativeVersionId,
       mediaId: form.mediaId,
       assetVersion: selectedMedia.assetVersion,
       campaignId: form.campaignId || null,
       accountId: form.accountId,
       mode: form.mode as PublishingMode,
-      caption: form.caption,
+      caption: effectiveCaption,
       audience: form.mode === "tiktok_inbox" ? "inbox_user_choice" : "public",
       disclosures: [...form.disclosures],
       providerOptions:
@@ -447,6 +493,16 @@ export function SchedulePlacement({
       }
     } catch (cause) {
       if (valid() && !(cause instanceof Error && cause.name === "AbortError")) {
+        if (
+          cause &&
+          typeof cause === "object" &&
+          "fields" in cause &&
+          cause.fields &&
+          typeof cause.fields === "object" &&
+          "instagramReview" in cause.fields &&
+          cause.fields.instagramReview === "refresh_required"
+        )
+          setFreshInstagramReview(true);
         acceptRiskFields(cause);
         setError(message(cause));
       }
@@ -617,9 +673,15 @@ export function SchedulePlacement({
                   </label>
                   {options.campaigns.length > 0 && (
                     <label>
-                      Approved campaign (optional)
+                      {form.mode === "instagram_reels"
+                        ? "Approved campaign (required)"
+                        : "Approved campaign (optional)"}
                       <select
-                        aria-label="Approved campaign (optional)"
+                        aria-label={
+                          form.mode === "instagram_reels"
+                            ? "Approved campaign (required)"
+                            : "Approved campaign (optional)"
+                        }
                         value={form.campaignId}
                         onChange={(event) =>
                           updateForm({ campaignId: event.target.value })
@@ -638,12 +700,75 @@ export function SchedulePlacement({
                     Caption
                     <textarea
                       aria-label="Caption"
-                      value={form.caption}
+                      value={effectiveCaption}
+                      readOnly={form.mode === "instagram_reels"}
                       onChange={(event) =>
                         updateForm({ caption: event.target.value })
                       }
                     />
                   </label>
+                  {form.mode === "instagram_reels" && (
+                    <section aria-label="Instagram publication prerequisites">
+                      <p>
+                        Instagram uses the current Creative caption. Edit and
+                        approve its annotation in Creative to change it.
+                        Instagram requires an approved campaign and a new
+                        compatible copy with its own approval. Select a hashtag
+                        already present in the approved caption; no hashtag is
+                        inserted automatically.
+                      </p>
+                      <label>
+                        Existing approved caption hashtag
+                        <select
+                          aria-label="Existing approved caption hashtag"
+                          value={form.instagramHashtag}
+                          onChange={(event) =>
+                            updateForm({ instagramHashtag: event.target.value })
+                          }
+                        >
+                          <option value="">Choose an existing hashtag</option>
+                          {instagramHashtags.map((tag) => (
+                            <option key={tag} value={tag}>
+                              {tag}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {selectedMedia && !selectedMedia.derivedApprovalId && (
+                        <InstagramCopyReview
+                          creativeVersionId={creativeVersionId}
+                          source={selectedMedia}
+                          requestIdentity={copyRequestFor(selectedMedia)}
+                          onApproved={(media) => {
+                            setLoadedOptions((value) =>
+                              value?.scope === scopeKey
+                                ? {
+                                    scope: scopeKey,
+                                    value: {
+                                      ...value.value,
+                                      media: [
+                                        ...value.value.media.filter(
+                                          (item) => item.id !== media.id,
+                                        ),
+                                        media,
+                                      ],
+                                    },
+                                  }
+                                : value,
+                            );
+                            updateForm({ mediaId: media.id });
+                          }}
+                        />
+                      )}
+                      {selectedMedia?.derivedApprovalId && (
+                        <p>
+                          The selected new copy has a distinct current approval.
+                          Its provider prerequisites will be checked during
+                          review.
+                        </p>
+                      )}
+                    </section>
+                  )}
                   {form.mode === "tiktok_direct" && selectedMedia && (
                     <section aria-label="Approved TikTok video preview">
                       {/* biome-ignore lint/a11y/useMediaCaption: The original approved media has no separately authored caption track. */}
@@ -803,6 +928,19 @@ export function SchedulePlacement({
                 </section>
               )}
               {error && <p role="alert">{error}</p>}
+              {freshInstagramReview && (
+                <button
+                  type="button"
+                  disabled={Boolean(busy)}
+                  onClick={() => {
+                    resetKeys();
+                    setFreshInstagramReview(false);
+                    setError("");
+                  }}
+                >
+                  Start fresh Instagram review
+                </button>
+              )}
               {review && (
                 <section aria-label="Review snapshot">
                   <h3>Review snapshot</h3>

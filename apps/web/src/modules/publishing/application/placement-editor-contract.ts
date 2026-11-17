@@ -26,6 +26,12 @@ export const placementEditorContextSchema = z.strictObject({
   canCancel: z.boolean(),
   canReschedule: z.boolean(),
   reason: z.string().nullable(),
+  instagramReview: z
+    .strictObject({
+      derivedApprovalId: z.uuid(),
+      selectedHashtag: z.string().regex(/^#[A-Za-z0-9_]{1,100}$/u),
+    })
+    .optional(),
   tiktokChoices: z
     .strictObject({
       allowComment: z.boolean(),

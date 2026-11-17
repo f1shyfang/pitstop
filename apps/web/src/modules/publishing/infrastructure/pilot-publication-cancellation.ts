@@ -44,6 +44,28 @@ export async function inspectUnusedTikTokPostJob(
       sql`SELECT protocol FROM publishing_pilot_post_operations WHERE workspace_id=${workspaceId}::uuid AND job_id=${job.id}::uuid FOR UPDATE`,
     ),
   );
+  if (cohort?.protocol === "pilot_publishing_post_v3") {
+    const [proof] = resultRows(
+      await tx.execute(sql`SELECT o.id,o.final_outcome_id,o.state,
+      NOT EXISTS(SELECT 1 FROM publishing_pilot_post_phases p WHERE p.workspace_id=o.workspace_id AND p.operation_id=o.id AND p.kind<>'preflight') AS only_preflight
+      FROM publishing_pilot_post_operations o WHERE o.workspace_id=${workspaceId}::uuid AND o.job_id=${job.id}::uuid
+      AND o.protocol='pilot_publishing_post_v3' AND o.provider='instagram' AND o.placement_id=${job.placementId}::uuid AND o.placement_revision=${job.placementRevision}
+      AND o.snapshot_digest=${job.snapshotDigest} AND o.provider_operation_id IS NULL AND o.remote_id IS NULL AND o.sealed_session IS NULL AND o.next_offset=0 FOR UPDATE`),
+    );
+    if (proof?.only_preflight !== true) return false;
+    if (!historical)
+      return (
+        proof.final_outcome_id === null &&
+        ["ready", "unknown", "dispatched"].includes(String(proof.state))
+      );
+    if (proof.state !== "cancelled" || !proof.final_outcome_id) return false;
+    const [terminal] = resultRows(
+      await tx.execute(
+        sql`SELECT publishing_post_assert_terminal(${workspaceId}::uuid,${proof.id}::uuid,${proof.final_outcome_id}::uuid) AS decision`,
+      ),
+    );
+    return terminal?.decision === "release";
+  }
   if (cohort?.protocol !== "pilot_publishing_post_v2") return false;
   const [proof] = resultRows(
     await tx.execute(sql`SELECT o.id,o.final_outcome_id,o.state,
@@ -92,7 +114,9 @@ export async function releaseUnusedPilotPost(
   );
   if (!operation) throw new Error("publication_operation_missing");
   if (
-    (operation.protocol !== "pilot_publishing_post_v2" &&
+    (!["pilot_publishing_post_v2", "pilot_publishing_post_v3"].includes(
+      operation.protocol,
+    ) &&
       (operation.state !== "ready" || operation.current_phase_id !== null)) ||
     operation.final_outcome_id !== null
   )
@@ -102,7 +126,9 @@ export async function releaseUnusedPilotPost(
     serviceCapabilityForCli("publishing.jobs.run"),
     operation,
     null,
-    operation.protocol === "pilot_publishing_post_v2"
+    ["pilot_publishing_post_v2", "pilot_publishing_post_v3"].includes(
+      operation.protocol,
+    )
       ? { kind: "cancelled", reason: "cancelled_before_content" }
       : { kind: "cancelled", reason: "cancelled_before_claim" },
     current.actor.userId,

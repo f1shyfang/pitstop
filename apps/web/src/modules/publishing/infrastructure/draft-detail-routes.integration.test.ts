@@ -11,6 +11,7 @@ import {
 import type { AppDb, AppTx } from "@/lib/db";
 import { applyPublishingConnectionComponentColumns } from "@/modules/publishing/infrastructure/component-connection-columns.test-fixture";
 import { createSchedulingService } from "../application/scheduling";
+import { applyPublishingSnapshotComponentColumns } from "./component-publication-tables.test-fixture";
 
 const fixture = vi.hoisted(() => ({
   db: undefined as unknown,
@@ -193,6 +194,7 @@ beforeEach(async () => {
   await applyPublishingConnectionComponentColumns(engine);
   await engine.exec(await readFile(schedulingMigrationPath, "utf8"));
   await engine.exec(await readFile(authorMigrationPath, "utf8"));
+  await applyPublishingSnapshotComponentColumns(engine);
 });
 
 afterEach(async () => {

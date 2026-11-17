@@ -9,9 +9,12 @@ import { publishingPlacementSnapshots } from "./schema";
 export type PostOperation = {
   id: string;
   protocol: string;
-  provider?: "youtube" | "tiktok";
+  provider?: "youtube" | "tiktok" | "instagram";
   provider_operation_id?: string | null;
   creator_receipt_id?: string | null;
+  instagram_review_id?: string | null;
+  instagram_container_outcome_id?: string | null;
+  instagram_media_outcome_id?: string | null;
   workspace_id: string;
   placement_id: string;
   placement_revision: number;
