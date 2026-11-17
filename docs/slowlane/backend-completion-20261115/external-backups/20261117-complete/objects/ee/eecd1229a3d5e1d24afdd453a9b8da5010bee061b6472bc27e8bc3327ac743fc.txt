@@ -1,0 +1,31 @@
+/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/billing/infrastructure/pilot-advertising-capacity.ts:341:5 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    339 │   live(scope);
+    340 │   if (
+  > 341 │     !usage ||
+        │     ^^^^^^^^^
+  > 342 │     usage.totals_state !== "verified" ||
+        │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    343 │     usage.used === null ||
+    344 │     usage.held === null ||
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    339 339 │     live(scope);
+    340 340 │     if (
+    341     │ - ····!usage·||
+    342     │ - ····usage.totals_state·!==·"verified"·||
+        341 │ + ····usage?.totals_state·!==·"verified"·||
+    343 342 │       usage.used === null ||
+    344 343 │       usage.held === null ||
+  
+
+Skipped 1 suggested fixes.
+If you wish to apply the suggested (unsafe) fixes, use the command biome check --write --unsafe
+
+Checked 2 files in 10ms. Fixed 2 files.
+Found 1 warning.

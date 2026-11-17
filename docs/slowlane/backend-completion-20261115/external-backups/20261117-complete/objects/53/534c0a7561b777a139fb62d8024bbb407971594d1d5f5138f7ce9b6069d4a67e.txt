@@ -1,0 +1,91 @@
+
+ RUN  v4.1.12 /home/micha/dev/fastlane-backend-acceptance-20261115/apps/web
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts (12 tests | 12 failed) 22ms
+     × requires a retainable original request key before auth/producer 16ms
+     × requires a retainable original request key before auth/producer 1ms
+     × requires a retainable original request key before auth/producer 1ms
+     × requires a retainable original request key before auth/producer 1ms
+     × rejects caller authority/material on ordinary creation 1ms
+     × rejects caller authority/material on ordinary creation 0ms
+     × rejects caller authority/material on ordinary creation 0ms
+     × rejects caller authority/material on ordinary creation 0ms
+     × accepts neither an omitted intent fence nor an asserted archive proof 1ms
+     × accepts neither an omitted intent fence nor an asserted archive proof 0ms
+     × accepts neither an omitted intent fence nor an asserted archive proof 0ms
+     × accepts neither an omitted intent fence nor an asserted archive proof 0ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > requires a retainable original request key before auth/producer
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > requires a retainable original request key before auth/producer
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > requires a retainable original request key before auth/producer
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > requires a retainable original request key before auth/producer
+AssertionError: expected 403 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 403
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts:43:31
+     41|     async (key) => {
+     42|       const response = await POST(request({ name: "My draft" }, key));
+     43|       expect(response.status).toBe(400);
+       |                               ^
+     44|       expect(await response.json()).toMatchObject({
+     45|         error: { code: "VALIDATION_ERROR" },
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/12]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > rejects caller authority/material on ordinary creation
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > rejects caller authority/material on ordinary creation
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > rejects caller authority/material on ordinary creation
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > rejects caller authority/material on ordinary creation
+AssertionError: expected 403 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 403
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts:61:31
+     59|     async (fields) => {
+     60|       const response = await POST(request({ name: "My draft", ...field…
+     61|       expect(response.status).toBe(400);
+       |                               ^
+     62|       expect(calls.actor).not.toHaveBeenCalled();
+     63|       expect(calls.binding).not.toHaveBeenCalled();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/12]⎯
+
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > accepts neither an omitted intent fence nor an asserted archive proof
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > accepts neither an omitted intent fence nor an asserted archive proof
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > accepts neither an omitted intent fence nor an asserted archive proof
+ FAIL  ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts > actual mounted capacity HTTP command boundary (negative-only) > accepts neither an omitted intent fence nor an asserted archive proof
+AssertionError: expected 403 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 403
+
+ ❯ ../../../../.cache/slowlane-backend-acceptance-20261116/proposals/advertising-pilot-implementation/overlay/apps/web/src/modules/advertising/presentation/campaign-capacity-handlers.test.ts:79:31
+     77|     async (body) => {
+     78|       const response = await DELETE(request(body, undefined, "DELETE")…
+     79|       expect(response.status).toBe(400);
+       |                               ^
+     80|       expect(calls.actor).not.toHaveBeenCalled();
+     81|       expect(calls.binding).not.toHaveBeenCalled();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/12]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  12 failed | 27 passed (39)
+   Start at  15:32:20
+   Duration  1.20s (transform 413ms, setup 0ms, import 979ms, tests 36ms, environment 0ms)
+

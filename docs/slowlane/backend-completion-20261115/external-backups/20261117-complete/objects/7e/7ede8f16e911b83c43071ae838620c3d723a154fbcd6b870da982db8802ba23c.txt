@@ -1,0 +1,6 @@
+{
+  "accountId": "632e31d8-435c-4667-ad85-54899c060999",
+  "flowId": "1d69d751-0922-4000-9c6f-1fd4ecb38938",
+  "controlledProviderConsentRedirects": 1,
+  "qualification": "Actual Clerk and owner UI; controlled provider consent/code and Meta HTTP. No real Meta login, App Review, operator approval or publication."
+}

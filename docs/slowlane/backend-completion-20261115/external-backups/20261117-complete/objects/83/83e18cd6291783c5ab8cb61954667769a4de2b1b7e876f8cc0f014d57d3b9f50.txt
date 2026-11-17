@@ -1,0 +1,31 @@
+import { createHash } from "node:crypto";
+import type { ResearchFixture } from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+export async function fullPublicState(h: ResearchFixture) {
+  const identity =
+    await h.client`SELECT current_database() AS name,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS oid,current_user AS role,host(inet_server_addr()) AS address,inet_server_port() AS port,current_setting('server_version_num') AS version,current_setting('data_directory') AS directory`;
+  const catalog = await h.client`SELECT kind,identity,definition FROM (
+    SELECT 'relation'::text AS kind,c.relname::text AS identity,jsonb_build_object('kind',c.relkind,'rls',c.relrowsecurity,'forcerls',c.relforcerowsecurity,'owner',c.relowner::text,'persistence',c.relpersistence) AS definition FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'
+    UNION ALL SELECT 'column',c.relname||'.'||a.attnum,jsonb_build_object('name',a.attname,'type',format_type(a.atttypid,a.atttypmod),'notnull',a.attnotnull,'default',pg_get_expr(d.adbin,d.adrelid),'identity',a.attidentity,'generated',a.attgenerated) FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE n.nspname='public' AND a.attnum>0 AND NOT a.attisdropped
+    UNION ALL SELECT 'constraint',c.relname||'.'||x.conname,jsonb_build_object('kind',x.contype,'definition',pg_get_constraintdef(x.oid),'deferred',x.condeferred,'deferrable',x.condeferrable,'validated',x.convalidated) FROM pg_constraint x JOIN pg_class c ON c.oid=x.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'
+    UNION ALL SELECT 'routine',p.proname||'('||pg_get_function_identity_arguments(p.oid)||')',to_jsonb(pg_get_functiondef(p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prokind IN('f','p')
+    UNION ALL SELECT 'trigger',c.relname||'.'||t.tgname,jsonb_build_object('definition',pg_get_triggerdef(t.oid),'enabled',t.tgenabled,'internal',t.tgisinternal) FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public'
+    UNION ALL SELECT 'index',tablename||'.'||indexname,to_jsonb(indexdef) FROM pg_indexes WHERE schemaname='public'
+  ) x ORDER BY kind,identity`;
+  const ledger: Record<string, unknown> = {};
+  for (const schema of ["public", "drizzle"]) {
+    const [table] =
+      await h.client`SELECT to_regclass(${schema + ".__drizzle_migrations"})::text AS name`;
+    if (table.name)
+      ledger[schema] = await h.client.unsafe(
+        `SELECT to_jsonb(t) AS row FROM "${schema}"."__drizzle_migrations" t ORDER BY created_at,id`,
+      );
+  }
+  return {
+    identity,
+    catalogCount: catalog.length,
+    catalogSHA: createHash("sha256")
+      .update(JSON.stringify(catalog))
+      .digest("hex"),
+    ledger,
+  };
+}

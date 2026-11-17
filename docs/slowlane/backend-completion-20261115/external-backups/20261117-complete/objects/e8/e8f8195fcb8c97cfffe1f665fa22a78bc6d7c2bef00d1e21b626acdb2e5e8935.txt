@@ -1,0 +1,19 @@
+{
+  "status": "PREPARED_UNEXECUTED",
+  "fourControls": [
+    "invokedunknownretains",
+    "unsubmittedoriginalreleaseaftermembergrantconfigloss",
+    "knownverifiedoutputcaptureafterloss0newHTTP",
+    "authenticatedterminalnooutputreleaseafterloss"
+  ],
+  "production19AndTwoSQL": "unchanged from revisions/terminal-01; no main/canonical edits",
+  "source": {
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/terminal-negatives.postgres.test.ts": "3133a2cb7d88e65c74f5592eedbbbee9529b5b1326aef81646e984c1ccd12b44",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/full-public-catalog.ts": "83e18cd6291783c5ab8cb61954667769a4de2b1b7e876f8cc0f014d57d3b9f50",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/prepare-included-generation.mjs": "ab4ea9aeb0bc54b8e6a5c8ae4c48aca592e0f08d5e35719c90a4aa66891f8788",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/negative-native.config.mjs": "b37b0f54facbc861cb98d88197b5f7564d71bc244d5ead754c63a82b597e02ed",
+    "/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/run-negatives.py": "1714bb8465115474b999aafab600c430e8dc2a9ddcc967d10a10602e7d6b070c"
+  },
+  "typecheck": "0/99before final afterEach zero-paid-count assertion; assertion uses same existing h.client pattern; final fulltypecheck follows native if no source issue",
+  "attestation": "actual26fixture with originalallocationmanifest; percasefullpubliccatalog+ledger+7fields/OID beforeafter; allfetchdefaultdenied; realActor and Identity commands, administrativeexistinggrantrevocation input explicitly qualified"
+}

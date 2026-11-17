@@ -1,29 +1,28 @@
 {
   "schema": "slowlane-external-backup-verification-v1",
-  "verifiedAtUtc": "2026-11-17T04:28:08.451235+00:00",
-  "capturedAtUtc": "2026-11-17T04:27:59.690400+00:00",
-  "capturePass": 27,
-  "manifestSha256": "6a025b1d7509161ac54066eeabff0f8e1ae9c93877c2b433701ab6ac787de17a",
+  "verifiedAtUtc": "2026-11-17T04:33:07.064434+00:00",
+  "capturedAtUtc": "2026-11-17T04:32:57.613050+00:00",
+  "capturePass": 30,
+  "manifestSha256": "3866ed16805b8f777a934fcbdfc7e6322b5856f78bcb27e25b8acfcb492f592f",
   "summary": {
-    "currentFiles": 11745,
-    "sourceBytes": 845605260,
-    "snapshot-blob": 4605,
-    "existing-tracked-blob": 7140
+    "currentFiles": 13115,
+    "sourceBytes": 885688385,
+    "snapshot-blob": 4737,
+    "existing-tracked-blob": 8378,
+    "sanitizedFiles": 4
   },
-  "allHistoricalAndCurrentBlobsChecked": 5137,
-  "checkedUniqueBlobBytes": 561105680,
-  "privateIndexTree": "c9f6ff17975a82e9d9a3b31b9fe3384b5fc41899",
+  "allHistoricalAndCurrentBlobsChecked": 6156,
+  "checkedUniqueBlobBytes": 577440370,
+  "privateIndexTree": "e7a15c9113c7a9e8b33a449ad3dfaeda33143cf4",
   "allStoragePathsReachableInTree": true,
-  "currentSourceFilesRescanned": 11722,
-  "sourceHashMismatches": [
-    "acceptance-cache/evidence/instagram-browser-main-09/next.log"
-  ],
+  "currentSourceFilesRescanned": 13092,
+  "sourceHashMismatches": [],
   "missingSourceFiles": [],
   "changedGitStates": [],
-  "restoredFilesChecked": 11745,
+  "restoredFilesChecked": 13115,
   "restoreErrors": [],
   "unstableReads": [],
   "vanishedDuringScan": [],
-  "status": "PASS_WITH_NEWER_SOURCE",
+  "status": "PASS",
   "scope": "Point-in-time source, proposals and evidence backup; credentials, dependencies, live database runtime, uploaded application media and generated caches excluded. No implementation acceptance, merge or deployment."
 }
