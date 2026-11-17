@@ -1,0 +1,19 @@
+{
+  "status": "EXTERNAL_SOURCE_ONLY_READINESS_COPY_PENDING_TEST",
+  "decision": "Nov17 explicit user answer: keep training gated until its accounting rule is defined. No training meter/allowance mapping; technical lifecycle remains included.",
+  "scope": "Only existing string reasons atservice availability and3actual public response branches change. All available:false, actor/roles/CSRF/DTO shape/provider/state/billing/job/lifecycle logic byte-preserved. Main unchanged.",
+  "changes": [
+    {
+      "path": "src/modules/creative/application/persona-service.ts",
+      "mainBeforeSHA": "5a84e15f40df36cdaa964912636e8159dc86dd8ca042e8ef55ef27c19d48882f",
+      "externalAfterSHA": "16020640893e2433c7287b8c2d06404393e87ab959e55a7f97f6fadd681fab5f",
+      "stringReplacements": 1
+    },
+    {
+      "path": "src/modules/creative/presentation/media-handlers.ts",
+      "mainBeforeSHA": "bc5a1c240fe6a9cde1226736a654c26d88e64a398df4a8c488625d3ea721435d",
+      "externalAfterSHA": "07facc472e5c68e962877055e9a2059c1281601c7bbb725a5689d1ec691b2c43",
+      "stringReplacements": 3
+    }
+  ]
+}

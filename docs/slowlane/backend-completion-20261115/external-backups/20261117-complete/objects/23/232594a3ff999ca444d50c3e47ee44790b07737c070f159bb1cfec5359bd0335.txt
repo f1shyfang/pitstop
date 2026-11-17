@@ -1,0 +1,48 @@
+-- EXTERNAL successor, no tag/main adoption. Old historical NULL messages are
+-- retained exactly; only future assistant INSERTs for marked originals require
+-- their actual immutable original completion receipt. No backfill/promotion.
+ALTER TABLE planning_messages ADD COLUMN pilot_observation_id uuid,
+  ADD CONSTRAINT planning_messages_pilot_observation_fk FOREIGN KEY(pilot_observation_id,workspace_id)
+    REFERENCES planning_pilot_relay_observations(id,workspace_id) ON DELETE RESTRICT;
+--> statement-breakpoint
+CREATE INDEX planning_messages_pilot_observation_idx ON planning_messages(pilot_observation_id,workspace_id);
+--> statement-breakpoint
+CREATE UNIQUE INDEX planning_messages_pilot_one_answer_uq ON planning_messages(workspace_id,request_id)
+  WHERE pilot_observation_id IS NOT NULL;
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_guard_message() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE q planning_requests; o planning_pilot_relay_operations; r planning_pilot_relay_observations;
+BEGIN
+  IF TG_OP='UPDATE' THEN
+    IF NEW.pilot_observation_id IS DISTINCT FROM OLD.pilot_observation_id THEN
+      RAISE EXCEPTION 'planning_pilot_result_promotion_denied' USING ERRCODE='23514'; END IF;
+    -- Same-invocation immutable comparison, never a persisted whole-row hash.
+    IF OLD.pilot_observation_id IS NOT NULL AND to_jsonb(NEW) IS DISTINCT FROM to_jsonb(OLD) THEN
+      RAISE EXCEPTION 'planning_pilot_original_answer_immutable' USING ERRCODE='55000'; END IF;
+    RETURN NEW;
+  END IF;
+  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id;
+  IF q.pilot_protocol IS NULL OR NEW.role<>'assistant' THEN
+    IF NEW.pilot_observation_id IS NOT NULL THEN RAISE EXCEPTION 'planning_pilot_original_answer_required' USING ERRCODE='23514'; END IF;
+    RETURN NEW;
+  END IF;
+  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id FOR UPDATE;
+  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND id=q.pilot_operation_id;
+  SELECT * INTO r FROM planning_pilot_relay_observations WHERE workspace_id=q.workspace_id AND id=NEW.pilot_observation_id AND operation_id=o.id;
+  IF o.id IS NULL OR r.id IS NULL OR planning_pilot_relay_assert_terminal(o.workspace_id,o.id,r.id) IS DISTINCT FROM 'capture'
+    OR r.facts->'status'->>'outputStatus' IS DISTINCT FROM 'valid'
+    OR NEW.text IS DISTINCT FROM r.facts->'status'->'output'->>'text' OR NEW.thread_id IS DISTINCT FROM q.thread_id
+    OR NEW.created_by IS DISTINCT FROM o.actor_user_id OR NEW.intent IS DISTINCT FROM 'general'
+    OR q.state IS DISTINCT FROM 'running' OR q.lease_expires_at<=clock_timestamp() OR q.cancel_requested_at IS NOT NULL
+    OR NOT EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=o.workspace_id AND user_id=o.actor_user_id)
+    OR NOT EXISTS(SELECT 1 FROM billing_pilot_grants WHERE workspace_id=o.workspace_id AND id=o.grant_id AND state='active') THEN
+    RAISE EXCEPTION 'planning_pilot_original_answer_required' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_message_insert_guard BEFORE INSERT ON planning_messages
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_message();
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_message_update_guard BEFORE UPDATE ON planning_messages
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_message();

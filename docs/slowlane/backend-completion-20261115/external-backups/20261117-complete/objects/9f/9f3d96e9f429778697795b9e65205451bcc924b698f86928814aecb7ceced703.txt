@@ -1,0 +1,11 @@
+import {createRequire} from 'node:module';
+import {existsSync,statSync} from 'node:fs';
+import path from 'node:path';
+const web='/home/micha/dev/fastlane-backend-acceptance-20261115/apps/web';
+const work='/home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/planning-pilot-implementation';
+const overlay=work+'/overlay/apps/web';
+const require=createRequire(web+'/package.json');
+if(process.env.PLANNING_PILOT_NATIVE_REQUIRED!=='true'||!process.env.PLANNING_PILOT_TEST_DATABASE_URL||!process.env.NATIVE_TEST_DATABASE_ALLOCATION_MANIFEST)throw new Error('explicit_owned_planning_native_allocation_required');
+function file(candidate){for(const p of [candidate,candidate+'.ts',candidate+'.tsx',candidate+'/index.ts',candidate+'/index.tsx'])if(existsSync(p)&&statSync(p).isFile())return p;}
+function sourceFile(candidate){if(candidate.startsWith(web+'/src/'))return file(overlay+candidate.slice(web.length))??file(candidate);if(candidate.startsWith(overlay+'/src/'))return file(candidate)??file(web+candidate.slice(overlay.length));}
+export default {root:web,resolve:{alias:{'@':web+'/src','server-only':web+'/src/test/server-only.ts'}},plugins:[{name:'faithful-external-planning-source-view',enforce:'pre',resolveId(source,importer){if(source==='@clerk/nextjs/server')return web+'/node_modules/@clerk/nextjs/dist/esm/server/index.js';if(['zod','drizzle-orm','postgres'].includes(source))return require.resolve(source);if(source.startsWith('@/'))return sourceFile(web+'/src/'+source.slice(2));if(source.startsWith(web+'/src/')||source.startsWith(overlay+'/src/'))return sourceFile(source);if(source.startsWith('.')&&importer){const candidate=path.resolve(path.dirname(importer.split('?')[0]),source);return sourceFile(candidate);}}}],test:{environment:'node',maxWorkers:1,fileParallelism:false,include:[work+'/completion.native.test.ts'],hookTimeout:120000,testTimeout:25000,passWithNoTests:false}};

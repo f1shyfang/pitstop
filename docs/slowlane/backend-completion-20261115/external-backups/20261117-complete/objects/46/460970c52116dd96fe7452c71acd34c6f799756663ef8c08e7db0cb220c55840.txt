@@ -1,0 +1,22 @@
+overlay/apps/web/src/modules/planning/infrastructure/pilot-relay-executor.ts:519:13 lint/suspicious/noAssignInExpressions ━━━━━━━━━━
+
+  × The assignment should not be in an expression.
+  
+    517 │ 					if (budget.remainingMs() >= 1000) return budget;
+    518 │ 				} catch {}
+  > 519 │ 				return (rescue ??= createPilotRelayBudget(Date.now() + 2000));
+        │ 				        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    520 │ 			};
+    521 │ 			try {
+  
+  i The use of assignments in expressions is confusing.
+    Expressions are often considered as side-effect free.
+  
+
+Checked 2 files in 13ms. Fixed 2 files.
+Found 1 error.
+check ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Some errors were emitted while applying fixes.
+  
+

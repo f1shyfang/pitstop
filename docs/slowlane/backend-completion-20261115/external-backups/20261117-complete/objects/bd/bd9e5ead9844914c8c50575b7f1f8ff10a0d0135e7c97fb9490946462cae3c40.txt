@@ -1,0 +1,327 @@
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs
+index ba0458e3..f2e50db0 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs
+@@ -1,6 +1,7 @@
+ /** Controlled verification boundary only, never an application capability. */
+-import { createHash } from "node:crypto";
++
+ import { execFileSync } from "node:child_process";
++import { createHash } from "node:crypto";
+ import { readFileSync, realpathSync } from "node:fs";
+ import path from "node:path";
+ 
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs
+index c6e0e451..7065bea7 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs
+@@ -1,12 +1,14 @@
+ /** Optional isolated verification process only; no business authority is minted. */
+-import http from "node:http";
+-import https from "node:https";
++
+ import dns from "node:dns";
+ import dnsPromises from "node:dns/promises";
+ import { appendFileSync } from "node:fs";
++import http from "node:http";
++import https from "node:https";
+ import { syncBuiltinESMExports } from "node:module";
+ import { attestControlledInstagram } from "./controlled-instagram-attestation.mjs";
+ import { controlledMetaResponse } from "./controlled-meta.mjs";
++
+ const host = (value) =>
+   String(value ?? "")
+     .toLowerCase()
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs
+index 2475f9ed..b7b4b121 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs
+@@ -1,4 +1,5 @@
+ // Keep the matching R2 guard first: Meta delegates all non-Meta traffic to it.
+ import "./fixture-r2-network-guard.mjs";
+ import { installControlledInstagramNetwork } from "./controlled-instagram-network.mjs";
++
+ installControlledInstagramNetwork();
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs
+index ade2680c..fe686805 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs
+@@ -78,7 +78,9 @@ export function controlledMetaResponse(input, init = {}, { origin } = {}) {
+   const headers = new Headers(
+     input instanceof Request ? input.headers : undefined,
+   );
+-  new Headers(init.headers).forEach((value, key) => headers.set(key, value));
++  new Headers(init.headers).forEach((value, key) => {
++    headers.set(key, value);
++  });
+   if (headers.get("authorization") !== `Bearer ${fixtureMeta.userToken}`)
+     deny("retained_user_bearer");
+   switch (url.pathname) {
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs
+index 0388ee9d..7a2ea884 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs
+@@ -1,9 +1,10 @@
+-import { test } from "node:test";
+ import assert from "node:assert/strict";
++import { test } from "node:test";
+ import {
+   controlledMetaResponse,
+   fixtureMeta as f,
+ } from "./controlled-meta.mjs";
++
+ const options = { origin: "http://127.0.0.1:54321" };
+ const init = { headers: { authorization: `Bearer ${f.userToken}` } };
+ const url = (p) => `https://graph.facebook.com/${f.version}/${p}`;
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs
+index c8a8a434..7598e58a 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs
+@@ -1,8 +1,8 @@
+-import { fixtureR2Paths, readFixtureObject } from "./fixture-r2-state.mjs";
+-import { isAbsolute, sep } from "node:path";
+-import { realpathSync } from "node:fs";
+ import { createHash } from "node:crypto";
++import { realpathSync } from "node:fs";
+ import { readFile } from "node:fs/promises";
++import { isAbsolute, sep } from "node:path";
++import { fixtureR2Paths, readFixtureObject } from "./fixture-r2-state.mjs";
+ 
+ export const fixtureR2BrowserArgs = [
+   "--no-proxy-server",
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs
+index d99b3ac2..3cd92982 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs
+@@ -1,7 +1,7 @@
+-import { fixtureR2PresignedPut } from "./fixture-r2-transport.mjs";
+-import https from "node:https";
+ import { appendFileSync } from "node:fs";
++import https from "node:https";
+ import { syncBuiltinESMExports } from "node:module";
++import { fixtureR2PresignedPut } from "./fixture-r2-transport.mjs";
+ 
+ // If the isolated SDK alias is absent or wrong, fail before contacting R2.
+ // Clerk and loopback application traffic keep their original transports.
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs
+index 546a7c9a..a891db7a 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs
+@@ -1,30 +1,31 @@
+-import test from "node:test";
+ import assert from "node:assert/strict";
++import { createHash } from "node:crypto";
++import dns from "node:dns";
++import dnsPromises from "node:dns/promises";
+ import {
+-  mkdtempSync,
++  chmodSync,
++  copyFileSync,
+   mkdirSync,
++  mkdtempSync,
+   readFileSync,
+-  writeFileSync,
+-  copyFileSync,
+-  chmodSync,
+   rmSync,
++  writeFileSync,
+ } from "node:fs";
++import https from "node:https";
+ import { tmpdir } from "node:os";
+ import path from "node:path";
+-import { createHash } from "node:crypto";
+-import https from "node:https";
+-import dns from "node:dns";
+-import dnsPromises from "node:dns/promises";
++import test from "node:test";
+ import {
+   attestControlledInstagram,
+-  controlledPgQuery,
+   controlledFixtureQualification,
+   controlledFixtureUse,
++  controlledPgQuery,
+ } from "./controlled-instagram-attestation.mjs";
++import { combinedControlledInstagramBrowserArgs } from "./controlled-instagram-browser-args.mjs";
+ import { installControlledInstagramNetwork } from "./controlled-instagram-network.mjs";
+ import { fixtureMeta as f } from "./controlled-meta.mjs";
+ import { fixtureR2BrowserArgs } from "./fixture-r2-browser.mjs";
+-import { combinedControlledInstagramBrowserArgs } from "./controlled-instagram-browser-args.mjs";
++
+ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+ const helpers = [
+   "controlled-meta.mjs",
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs
+index cc6b7942..14a1c7f9 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs
+@@ -1,35 +1,34 @@
+-import test, { after } from "node:test";
+ import assert from "node:assert/strict";
+-import { createRequire } from "node:module";
+ import { randomUUID } from "node:crypto";
+ import {
+   mkdirSync,
+   mkdtempSync,
+   readFileSync,
+-  writeFileSync,
+   rmSync,
++  writeFileSync,
+ } from "node:fs";
+-import path from "node:path";
+-import { tmpdir } from "node:os";
+ import https from "node:https";
+-import { syncBuiltinESMExports } from "node:module";
++import { createRequire, syncBuiltinESMExports } from "node:module";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import test, { after } from "node:test";
+ import {
+-  fixtureR2Transport,
+-  fixtureR2PresignedPut,
+-} from "./fixture-r2-transport.mjs";
++  fixtureR2BrowserArgs,
++  installFixtureR2Browser,
++} from "./fixture-r2-browser.mjs";
+ import { fixtureR2GetSignedUrl } from "./fixture-r2-presigner.mjs";
+ import {
+-  fixtureR2Origin,
+   fixtureR2Bucket,
++  fixtureR2Origin,
+   fixtureR2Paths,
+   fixtureSha256,
+-  readFixtureObjects,
+   readFixtureObject,
++  readFixtureObjects,
+ } from "./fixture-r2-state.mjs";
+ import {
+-  installFixtureR2Browser,
+-  fixtureR2BrowserArgs,
+-} from "./fixture-r2-browser.mjs";
++  fixtureR2PresignedPut,
++  fixtureR2Transport,
++} from "./fixture-r2-transport.mjs";
+ 
+ const require = createRequire(
+   process.env.VERIFY_CONTROLLED_APP_PACKAGE ??
+diff --git a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/README.md b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/README.md
+index d02c05ae..04b50554 100644
+--- a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/README.md
++++ b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/README.md
+@@ -40,7 +40,41 @@ the archive was independently decoded and checked byte for byte.
+   revoked-grant release concerns for the successor. This is not source approval
+   of the complete factory or permission to activate it.
+ 
+-The archives contain306,331,46,768,41 and14 members respectively, including their
+-original manifests. Counts describe archive membership, not unique coverage.
++- `creative-terminal-negatives01`: four native cases cover invoked uncertainty,
++  original unsent release, known-output capture and authenticated no-output release
++  after actual authority/configuration loss. Initial failures remain included.
++  All136 source pins, the protected public catalog/ledger and owned cleanup were
++  checked. This does not establish default composition or finite limits.
++- `creative-terminal-proof01`: one native case rejects cloned, cross-transaction,
++  cross-job, escaped and forged private terminal proofs. A prior setup failure is
++  retained: its actual database clock was225.290ms behind the stored usage time,
++  so the existing timestamp guard correctly rejected the transaction. No timestamp,
++  guard, retry or shared-repository correction was made.
++- `planning-prepared-execution-v1` and `planning-permanent-rejection-v1`:
++  respectively69 and72 portable component cases, with overlap, cover the negotiated
++  gateway protocol, original execution/seal races, full-prompt token bounds and
++  irreversible rejection. These are component proofs, not default app acceptance.
++- `advertising-a1-source02`: coherent external source,52 portable cases and an
++  overlay typecheck; native SQL had not yet executed at this checkpoint.
++- `advertising-a1-native03`: three unique native cases pass across two filtered
++  batches (one plus two). Genuine owner creation/edit/cancel/archive/replay,
++  ten-campaign admission and original cleanup after grant revocation are covered.
++  All1,309 source pins, protected public catalog/26-entry ledger and owned cleanup
++  match. Three SQL-setup failures remain retained; the successor changes only two
++  SQL CASE parentheses. Advertising A2–A4 and broader negative coverage remain open.
++- `planning-original-preparation-native-v1`: two native cases pass actual original
++  request/attempt/preparation and original irreversible token-limit rejection.
++  The first holds one unit without execution; the second seals its original UUID
++  and releases exactly one unit through the native verifier. No completion POST
++  occurs. All1,328 source pins and protected catalog/ledger/allocation match, and
++  owned namespaces are absent. Two setup-only failures remain retained.
++
++`CREATIVE-FAMILY-GAPS.md` and `creative-families.json` map all nine families and46
++slugs to their source gaps; they do not certify those families. Persona training
++remains gated under the user's accounting-rule decision, while technical lifecycle
++work remains included.
++
++Exact archive member counts, hashes and round-trip checks are in `archive-map.json`.
++Counts describe archive membership, not unique coverage.
+ Current successor work may differ; no lost unpublished PR bytes are represented
+ as recovered. Commercial and other agreed deferrals are unchanged.
+diff --git a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+index 57edf2bb..ceefc4c6 100644
+--- a/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
++++ b/docs/slowlane/backend-completion-20261115/proposals/pilot-producer-checkpoints-20261117/archive-map.json
+@@ -54,6 +54,69 @@
+       "members": 14,
+       "bytes": 21518,
+       "roundTripVerified": true
++    },
++    {
++      "packet": "creative-terminal-negatives01",
++      "source": "proposals/free-pilot-creative-implementation/revisions/terminal-negatives-01",
++      "originalManifestSha256": "b8fd7775c5824b2d9891e75da79b334ba2c005e4e7bb18f7f7616256a28250c0",
++      "archiveSha256": "48eb59e1c5537afbde2aeaceb5a475c2c83b143abdbdbbd1923c5652d624966e",
++      "members": 338,
++      "bytes": 942000,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "creative-terminal-proof01",
++      "source": "proposals/free-pilot-creative-implementation/revisions/terminal-proof-01",
++      "originalManifestSha256": "ff18442a5c0b55a4bd0ef5db701d474c0aa21bcf6637a3b8fcfe5a1fa7a508b5",
++      "archiveSha256": "b8fc9e030669364c44e0661d661564f3f9115a3387e87ebe5098554a058b0884",
++      "members": 321,
++      "bytes": 929601,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "planning-prepared-execution-v1",
++      "source": "proposals/planning-pilot-implementation/revisions/prepared-execution-component-v1",
++      "originalManifestSha256": "6ccc167cfd3d836c6cdbb074867b414688476280422d96fe597201e820f61cd8",
++      "archiveSha256": "39ac2e575a016c0b1a816ebfe39f114c6bdb89eb552cda8f5bbb85bd18bf69f3",
++      "members": 34,
++      "bytes": 60399,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "planning-permanent-rejection-v1",
++      "source": "proposals/planning-pilot-implementation/revisions/permanent-rejection-component-v1",
++      "originalManifestSha256": "70b91ffe55ee93100aa8bf9e3ae81261e74e564ebd62ae97db47bca201bedac4",
++      "archiveSha256": "4c5d7857e335e01e89ee829e5ebb8939b54b445e8a0129ac915e98e34d9d7db4",
++      "members": 34,
++      "bytes": 66428,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "advertising-a1-source02",
++      "source": "proposals/advertising-pilot-implementation/checkpoints/a1-implementation-source-02",
++      "originalManifestSha256": "8cb7971ca5fd9197282bfc9bb29de66b0a9b6a795b71795ba21c0d730632dfe7",
++      "archiveSha256": "62b9367033d477698ae99aa19fdf499675d7ad6950b51380574dd77fb926dcfc",
++      "members": 59,
++      "bytes": 70609,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "advertising-a1-native03",
++      "source": "proposals/advertising-pilot-implementation/checkpoints/a1-native-initial-03",
++      "originalManifestSha256": "37cb1f7e5fcdee9d7596d475127a13df2a6878dd3da421a680293f0caac9ff6f",
++      "archiveSha256": "ffabc42fd4247a41601bac1582cecd945c81eb32c0132f65c5bdaed93262fbc2",
++      "members": 134,
++      "bytes": 4510707,
++      "roundTripVerified": true
++    },
++    {
++      "packet": "planning-original-preparation-native-v1",
++      "source": "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1",
++      "originalManifestSha256": "a6c9cc70c5c57c862bddf2ac00961225d5e99fcdc0be7f76707b08e58ebde0b0",
++      "archiveSha256": "7e36ec780620898170ba2c3a5a7f1c5059edcb65e4fd98c2ddc24a811fac5426",
++      "members": 66,
++      "bytes": 481414,
++      "roundTripVerified": true
+     }
+   ]
+ }

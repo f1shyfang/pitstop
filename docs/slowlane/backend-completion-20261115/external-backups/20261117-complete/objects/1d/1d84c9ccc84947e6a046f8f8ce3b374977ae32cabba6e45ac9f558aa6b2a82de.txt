@@ -1,0 +1,11 @@
+[96msrc/test/external-advertising-campaign-capacity.native.ts[0m:[93m412[0m:[93m18[0m - [91merror[0m[90m TS18048: [0m'saved' is possibly 'undefined'.
+
+[7m412[0m     expect(() => saved.readPrepared(prepared)).toThrow("no longer live");
+[7m   [0m [91m                 ~~~~~[0m
+[96msrc/test/external-advertising-campaign-capacity.native.ts[0m:[93m412[0m:[93m37[0m - [91merror[0m[90m TS2345: [0mArgument of type 'AdvertisingCapacityPreparation | undefined' is not assignable to parameter of type 'AdvertisingCapacityPreparation'.
+  Type 'undefined' is not assignable to type 'AdvertisingCapacityPreparation'.
+
+[7m412[0m     expect(() => saved.readPrepared(prepared)).toThrow("no longer live");
+[7m   [0m [91m                                    ~~~~~~~~[0m
+
+External Advertising overlay TypeScript: 2 diagnostics; 25 external files; main unmodified.

@@ -1,0 +1,205 @@
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs
+index ba0458e3..f2e50db0 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-attestation.mjs
+@@ -1,6 +1,7 @@
+ /** Controlled verification boundary only, never an application capability. */
+-import { createHash } from "node:crypto";
++
+ import { execFileSync } from "node:child_process";
++import { createHash } from "node:crypto";
+ import { readFileSync, realpathSync } from "node:fs";
+ import path from "node:path";
+ 
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs
+index c6e0e451..7065bea7 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-network.mjs
+@@ -1,12 +1,14 @@
+ /** Optional isolated verification process only; no business authority is minted. */
+-import http from "node:http";
+-import https from "node:https";
++
+ import dns from "node:dns";
+ import dnsPromises from "node:dns/promises";
+ import { appendFileSync } from "node:fs";
++import http from "node:http";
++import https from "node:https";
+ import { syncBuiltinESMExports } from "node:module";
+ import { attestControlledInstagram } from "./controlled-instagram-attestation.mjs";
+ import { controlledMetaResponse } from "./controlled-meta.mjs";
++
+ const host = (value) =>
+   String(value ?? "")
+     .toLowerCase()
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs
+index 2475f9ed..b7b4b121 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-instagram-preload.mjs
+@@ -1,4 +1,5 @@
+ // Keep the matching R2 guard first: Meta delegates all non-Meta traffic to it.
+ import "./fixture-r2-network-guard.mjs";
+ import { installControlledInstagramNetwork } from "./controlled-instagram-network.mjs";
++
+ installControlledInstagramNetwork();
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs
+index ade2680c..fe686805 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.mjs
+@@ -78,7 +78,9 @@ export function controlledMetaResponse(input, init = {}, { origin } = {}) {
+   const headers = new Headers(
+     input instanceof Request ? input.headers : undefined,
+   );
+-  new Headers(init.headers).forEach((value, key) => headers.set(key, value));
++  new Headers(init.headers).forEach((value, key) => {
++    headers.set(key, value);
++  });
+   if (headers.get("authorization") !== `Bearer ${fixtureMeta.userToken}`)
+     deny("retained_user_bearer");
+   switch (url.pathname) {
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs
+index 0388ee9d..7a2ea884 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/controlled-meta.test.mjs
+@@ -1,9 +1,10 @@
+-import { test } from "node:test";
+ import assert from "node:assert/strict";
++import { test } from "node:test";
+ import {
+   controlledMetaResponse,
+   fixtureMeta as f,
+ } from "./controlled-meta.mjs";
++
+ const options = { origin: "http://127.0.0.1:54321" };
+ const init = { headers: { authorization: `Bearer ${f.userToken}` } };
+ const url = (p) => `https://graph.facebook.com/${f.version}/${p}`;
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs
+index c8a8a434..7598e58a 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-browser.mjs
+@@ -1,8 +1,8 @@
+-import { fixtureR2Paths, readFixtureObject } from "./fixture-r2-state.mjs";
+-import { isAbsolute, sep } from "node:path";
+-import { realpathSync } from "node:fs";
+ import { createHash } from "node:crypto";
++import { realpathSync } from "node:fs";
+ import { readFile } from "node:fs/promises";
++import { isAbsolute, sep } from "node:path";
++import { fixtureR2Paths, readFixtureObject } from "./fixture-r2-state.mjs";
+ 
+ export const fixtureR2BrowserArgs = [
+   "--no-proxy-server",
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs
+index d99b3ac2..3cd92982 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/fixture-r2-network-guard.mjs
+@@ -1,7 +1,7 @@
+-import { fixtureR2PresignedPut } from "./fixture-r2-transport.mjs";
+-import https from "node:https";
+ import { appendFileSync } from "node:fs";
++import https from "node:https";
+ import { syncBuiltinESMExports } from "node:module";
++import { fixtureR2PresignedPut } from "./fixture-r2-transport.mjs";
+ 
+ // If the isolated SDK alias is absent or wrong, fail before contacting R2.
+ // Clerk and loopback application traffic keep their original transports.
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs
+index 546a7c9a..a891db7a 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/launcher.test.mjs
+@@ -1,30 +1,31 @@
+-import test from "node:test";
+ import assert from "node:assert/strict";
++import { createHash } from "node:crypto";
++import dns from "node:dns";
++import dnsPromises from "node:dns/promises";
+ import {
+-  mkdtempSync,
++  chmodSync,
++  copyFileSync,
+   mkdirSync,
++  mkdtempSync,
+   readFileSync,
+-  writeFileSync,
+-  copyFileSync,
+-  chmodSync,
+   rmSync,
++  writeFileSync,
+ } from "node:fs";
++import https from "node:https";
+ import { tmpdir } from "node:os";
+ import path from "node:path";
+-import { createHash } from "node:crypto";
+-import https from "node:https";
+-import dns from "node:dns";
+-import dnsPromises from "node:dns/promises";
++import test from "node:test";
+ import {
+   attestControlledInstagram,
+-  controlledPgQuery,
+   controlledFixtureQualification,
+   controlledFixtureUse,
++  controlledPgQuery,
+ } from "./controlled-instagram-attestation.mjs";
++import { combinedControlledInstagramBrowserArgs } from "./controlled-instagram-browser-args.mjs";
+ import { installControlledInstagramNetwork } from "./controlled-instagram-network.mjs";
+ import { fixtureMeta as f } from "./controlled-meta.mjs";
+ import { fixtureR2BrowserArgs } from "./fixture-r2-browser.mjs";
+-import { combinedControlledInstagramBrowserArgs } from "./controlled-instagram-browser-args.mjs";
++
+ const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+ const helpers = [
+   "controlled-meta.mjs",
+diff --git a/.cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs b/.cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs
+index cc6b7942..14a1c7f9 100644
+--- a/.cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs
++++ b/.cursor/skills/verify-slowlane/scripts/instagram/storage.test.mjs
+@@ -1,35 +1,34 @@
+-import test, { after } from "node:test";
+ import assert from "node:assert/strict";
+-import { createRequire } from "node:module";
+ import { randomUUID } from "node:crypto";
+ import {
+   mkdirSync,
+   mkdtempSync,
+   readFileSync,
+-  writeFileSync,
+   rmSync,
++  writeFileSync,
+ } from "node:fs";
+-import path from "node:path";
+-import { tmpdir } from "node:os";
+ import https from "node:https";
+-import { syncBuiltinESMExports } from "node:module";
++import { createRequire, syncBuiltinESMExports } from "node:module";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import test, { after } from "node:test";
+ import {
+-  fixtureR2Transport,
+-  fixtureR2PresignedPut,
+-} from "./fixture-r2-transport.mjs";
++  fixtureR2BrowserArgs,
++  installFixtureR2Browser,
++} from "./fixture-r2-browser.mjs";
+ import { fixtureR2GetSignedUrl } from "./fixture-r2-presigner.mjs";
+ import {
+-  fixtureR2Origin,
+   fixtureR2Bucket,
++  fixtureR2Origin,
+   fixtureR2Paths,
+   fixtureSha256,
+-  readFixtureObjects,
+   readFixtureObject,
++  readFixtureObjects,
+ } from "./fixture-r2-state.mjs";
+ import {
+-  installFixtureR2Browser,
+-  fixtureR2BrowserArgs,
+-} from "./fixture-r2-browser.mjs";
++  fixtureR2PresignedPut,
++  fixtureR2Transport,
++} from "./fixture-r2-transport.mjs";
+ 
+ const require = createRequire(
+   process.env.VERIFY_CONTROLLED_APP_PACKAGE ??

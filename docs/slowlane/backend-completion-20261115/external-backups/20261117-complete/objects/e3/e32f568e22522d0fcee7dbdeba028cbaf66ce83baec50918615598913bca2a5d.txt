@@ -1,0 +1,26 @@
+
+ RUN  v4.1.12 /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation
+
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  boundary.postgres.test.ts [ boundary.postgres.test.ts ]
+Error: Cannot find package 'drizzle-orm/postgres-js' imported from /home/micha/.cache/slowlane-backend-acceptance-20261116/proposals/free-pilot-creative-implementation/test-support/production-app-db.ts
+ ❯ test-support/production-app-db.ts:2:1
+      1| import assert from "node:assert/strict";
+      2| import { drizzle } from "drizzle-orm/postgres-js";
+       | ^
+      3| import postgres from "postgres";
+      4| import * as schema from "@/lib/db/schema";
+ ❯ boundary.postgres.test.ts:46:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'ERR_MODULE_NOT_FOUND' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  16:38:05
+   Duration  1.49s (transform 884ms, setup 0ms, import 0ms, tests 0ms, environment 0ms)
+

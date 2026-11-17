@@ -1,0 +1,506 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as cancelCampaign } from "@/app/api/advertising/[workspaceId]/campaigns/[campaignId]/cancel/route";
+import {
+  DELETE as archiveCampaign,
+  PUT as editCampaign,
+  GET as readCampaign,
+} from "@/app/api/advertising/[workspaceId]/campaigns/[campaignId]/route";
+import { POST as createCampaign } from "@/app/api/advertising/[workspaceId]/campaigns/route";
+import { requireActor } from "@/lib/auth/actor";
+import { requireWorkspaceInTransaction } from "@/lib/auth/workspace";
+import type { AppDb } from "@/lib/db";
+import { resolveCampaignDraftMaterialInTransaction } from "@/modules/advertising/infrastructure/repository";
+import {
+  type AdvertisingCapacityCommandPorts,
+  type AdvertisingCapacityPreparation,
+  withAdvertisingCapacityCommandInTransaction,
+} from "@/modules/billing/infrastructure/pilot-advertising-capacity";
+import { transferOwnershipWithDb } from "@/modules/identity/application/workspaces";
+import { enrollWorkspaceOwnerInFreePilot } from "@/modules/identity/infrastructure/pilot-enrollment";
+import {
+  openResearchFixture,
+  type ResearchFixture,
+} from "@/modules/intelligence/infrastructure/pilot-research-protocol.test-fixture";
+
+const bound = vi.hoisted(() => ({
+  db: undefined as AppDb | undefined,
+  clerkUserId: "",
+  sessionId: "",
+}));
+vi.mock("@/lib/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db")>()),
+  getDb() {
+    if (!bound.db) throw new Error("owned_ads_native_fixture_not_open");
+    return bound.db;
+  },
+}));
+// Only Clerk's controlled session transport is replaced. The actual requireActor
+// still reads the persisted user through the actual current bounded AppTx.
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({ userId: bound.clerkUserId, sessionId: bound.sessionId }),
+  currentUser: async () => {
+    throw new Error("unexpected_profile_provisioning");
+  },
+}));
+
+const databaseUrl = process.env.ADVERTISING_CAPACITY_TEST_DATABASE_URL;
+if (process.env.ADVERTISING_CAPACITY_NATIVE_OPT_IN !== "1" || !databaseUrl)
+  throw new Error(
+    "explicit_owned_Advertising_native_opt_in_and_allocation_required",
+  );
+const origin = "https://ads-native.invalid";
+let h: ResearchFixture;
+let cleanup: ResearchFixture | undefined;
+let workspaceId: string;
+let ownerId: string;
+
+function url(id?: string, suffix = "") {
+  return `${origin}/api/advertising/${workspaceId}/campaigns${id ? `/${id}` : ""}${suffix}`;
+}
+function request(
+  method: string,
+  body: unknown,
+  id?: string,
+  key = randomUUID(),
+  suffix = "",
+) {
+  return new Request(url(id, suffix), {
+    method,
+    headers: {
+      origin,
+      "sec-fetch-site": "same-origin",
+      "content-type": "application/json",
+      "Idempotency-Key": key,
+    },
+    body: JSON.stringify(body),
+  });
+}
+async function create(name: string, key = randomUUID()) {
+  const response = await createCampaign(
+    request("POST", { name }, undefined, key),
+  );
+  const result = await response.json();
+  return { response, result, key };
+}
+async function detail(id: string) {
+  const response = await readCampaign(new Request(url(id)));
+  const result = await response.json();
+  expect(response.status).toBe(200);
+  return result.data;
+}
+async function usage() {
+  const [row] =
+    await h.client`SELECT used::text,held::text,version::text,totals_state FROM billing_pilot_usage WHERE workspace_id=${workspaceId} AND meter='advertising.campaigns'`;
+  if (!row) throw new Error("actual_Ads_usage_missing");
+  return row;
+}
+async function counts() {
+  const [row] =
+    await h.client`SELECT (SELECT count(*)::int FROM advertising_campaigns WHERE workspace_id=${workspaceId}) AS campaigns,(SELECT count(*)::int FROM advertising_campaign_capacity_requests WHERE workspace_id=${workspaceId}) AS requests,(SELECT count(*)::int FROM advertising_campaign_capacity_receipts WHERE workspace_id=${workspaceId}) AS receipts,(SELECT count(*)::int FROM billing_pilot_resource_allocations WHERE workspace_id=${workspaceId} AND meter='advertising.campaigns') AS allocations,(SELECT count(*)::int FROM billing_pilot_reservations WHERE workspace_id=${workspaceId} AND producer='advertising') AS reservations`;
+  return row;
+}
+async function archive(
+  id: string,
+  revision: number,
+  intentGeneration: number,
+  key = randomUUID(),
+) {
+  const response = await archiveCampaign(
+    request(
+      "DELETE",
+      {
+        expectedRevision: revision,
+        expectedIntentGeneration: intentGeneration,
+      },
+      id,
+      key,
+    ),
+  );
+  return { response, result: await response.json(), key };
+}
+
+beforeEach(async () => {
+  h = await openResearchFixture(databaseUrl, 26);
+  cleanup = h;
+  bound.db = h.db;
+  // Registered26 is the baseline. ONLY these unregistered Ads drafts are applied
+  // to this freshly owned namespace; public/canonical ledger is never modified.
+  for (const name of [
+    "01-advertising-capacity-protocol.sql",
+    "02-advertising-capacity-producers.sql",
+    "03-advertising-capacity-billing.sql",
+    "04-advertising-capacity-opening.sql",
+  ]) {
+    const source = await readFile(
+      new URL(`../sql/${name}`, import.meta.url),
+      "utf8",
+    );
+    try {
+      await h.client.unsafe(
+        source
+          .replaceAll('"public".', `"${h.namespace}".`)
+          .replaceAll("public.", `"${h.namespace}".`),
+      );
+    } catch (error) {
+      const record = error && typeof error === "object" ? error : {};
+      console.error("Ads candidate SQL setup", {
+        file: name,
+        code: "code" in record ? record.code : null,
+        position: "position" in record ? record.position : null,
+        internalPosition:
+          "internalPosition" in record ? record.internalPosition : null,
+        internalQuery: "internalQuery" in record ? record.internalQuery : null,
+      });
+      throw error;
+    }
+  }
+  ownerId = randomUUID();
+  workspaceId = randomUUID();
+  bound.clerkUserId = `ads-capacity-native-${randomUUID()}`;
+  bound.sessionId = `ads-capacity-session-${randomUUID()}`;
+  await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${ownerId},${bound.clerkUserId})`;
+  await h.client.begin(async (tx) => {
+    await tx`INSERT INTO identity_workspaces(id,name,owner_user_id) VALUES(${workspaceId},'Actual Ads owner capacity fixture',${ownerId})`;
+    await tx`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${ownerId})`;
+  });
+  vi.stubEnv("APP_ORIGIN", origin);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new Error("Ads_capacity_unit_has_no_provider_transport");
+    }),
+  );
+  const actor = await requireActor();
+  expect(actor.userId).toBe(ownerId);
+  const enrolled = await enrollWorkspaceOwnerInFreePilot(
+    actor,
+    workspaceId,
+    randomUUID(),
+  );
+  // Legacy Pilot summary remains false until Migration adopts its separate
+  // actual-bundle registry projection; no function-name readiness shortcut.
+  expect(enrolled.meters["advertising.campaigns"]).toMatchObject({
+    totals: { state: "verified", used: "0", held: "0" },
+    remaining: "10",
+    mutationBindingReady: false,
+  });
+}, 60_000);
+afterEach(async () => {
+  bound.db = undefined;
+  const current = cleanup;
+  cleanup = undefined;
+  if (current) await current.close();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("actual default Ads original10 producer (external unregistered candidate)", () => {
+  it("owns one local identity through ordinary edits and cancel, then releases only actual safe archive and replays exact stored outcomes", async () => {
+    const first = await create("An actual local draft");
+    expect(first.response.status).toBe(200);
+    const id = first.result.data.id;
+    expect(first.result.data).toMatchObject({
+      workspaceId,
+      name: "An actual local draft",
+      lifecycle: "draft",
+      revision: 1,
+      intentGeneration: 1,
+    });
+    expect(first.result.data).not.toHaveProperty("capacityCreateRequestId");
+    expect(first.result.data).not.toHaveProperty("capacity_create_request_id");
+    expect(await usage()).toMatchObject({
+      used: "1",
+      held: "0",
+      totals_state: "verified",
+    });
+    const edited = await editCampaign(
+      request(
+        "PUT",
+        { expectedRevision: 1, campaign: { name: "Edited actual draft" } },
+        id,
+      ),
+    );
+    expect(edited.status).toBe(200);
+    const current = (await edited.json()).data;
+    expect(current.name).toBe("Edited actual draft");
+    expect(await usage()).toMatchObject({ used: "1", held: "0" });
+    const cancelled = await cancelCampaign(
+      request(
+        "POST",
+        {
+          expectedRevision: current.revision,
+          expectedIntentGeneration: current.intentGeneration,
+          requestKey: randomUUID(),
+        },
+        id,
+        randomUUID(),
+        "/cancel",
+      ),
+    );
+    expect(cancelled.status).toBe(200);
+    expect((await cancelled.json()).data).toMatchObject({
+      cancellationState: "local_cancelled",
+      remotePaused: false,
+    });
+    expect(await usage()).toMatchObject({ used: "1", held: "0" });
+    const beforeRead = await counts(),
+      beforeUsage = await usage();
+    const view = await detail(id);
+    expect(view.capacityLifecycle).toMatchObject({
+      canArchive: true,
+      reason: "ready",
+    });
+    expect(await counts()).toEqual(beforeRead);
+    expect(await usage()).toEqual(beforeUsage);
+    const removed = await archive(id, view.revision, view.intentGeneration);
+    expect(removed.response.status).toBe(200);
+    expect(removed.result.data).toMatchObject({ id, lifecycle: "archived" });
+    expect(await usage()).toMatchObject({ used: "0", held: "0" });
+    const after = await counts();
+    const replayArchive = await archive(
+      id,
+      view.revision,
+      view.intentGeneration,
+      removed.key,
+    );
+    expect(replayArchive.response.status).toBe(200);
+    expect(replayArchive.result.data).toEqual(removed.result.data);
+    const replayCreate = await create("An actual local draft", first.key);
+    expect(replayCreate.response.status).toBe(200);
+    expect(replayCreate.result.data).toEqual(first.result.data);
+    expect(await counts()).toEqual(after);
+    expect(await usage()).toMatchObject({ used: "0", held: "0" });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it("admits exactly the tenth of two concurrent original local identities and never charges a replay or an extra submit slot", async () => {
+    const originals = [];
+    for (let i = 0; i < 9; i++) {
+      const item = await create(`Actual draft ${i}`);
+      expect(item.response.status).toBe(200);
+      originals.push(item.result.data);
+    }
+    expect(await usage()).toMatchObject({ used: "9", held: "0" });
+    const keys = [randomUUID(), randomUUID()];
+    const results = await Promise.all([
+      create("Race draft A", keys[0]),
+      create("Race draft B", keys[1]),
+    ]);
+    expect(results.map((r) => r.response.status).sort()).toEqual([200, 429]);
+    const winner = results.find((r) => r.response.status === 200),
+      denied = results.find((r) => r.response.status === 429);
+    if (!winner || !denied)
+      throw new Error("one_actual_admission_winner_required");
+    expect(denied.result).toMatchObject({
+      error: {
+        code: "RATE_LIMITED",
+        fields: { adsCampaignCreate: "fresh_request_required" },
+      },
+    });
+    expect(await counts()).toMatchObject({
+      campaigns: 10,
+      requests: 10,
+      receipts: 10,
+      allocations: 10,
+      reservations: 10,
+    });
+    expect(await usage()).toMatchObject({ used: "10", held: "0" });
+    const name = winner.key === keys[0] ? "Race draft A" : "Race draft B";
+    const before = await counts();
+    expect((await create(name, winner.key)).response.status).toBe(200);
+    expect(await counts()).toEqual(before);
+    const first = originals[0];
+    if (!first) throw new Error("actual_original_required");
+    expect(
+      (await archive(first.id, first.revision, first.intentGeneration)).response
+        .status,
+    ).toBe(200);
+    expect(await usage()).toMatchObject({ used: "9", held: "0" });
+    const deniedName = denied.key === keys[0] ? "Race draft A" : "Race draft B";
+    expect((await create(deniedName, denied.key)).response.status).toBe(200);
+    expect(await usage()).toMatchObject({ used: "10", held: "0" });
+    expect(await counts()).toMatchObject({
+      campaigns: 11,
+      requests: 12,
+      receipts: 12,
+      allocations: 11,
+      reservations: 11,
+    });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it("denies new capacity after genuine original grant revocation but still releases the exact safe original without regrant or redispatch", async () => {
+    const first = await create("Original before revocation");
+    expect(first.response.status).toBe(200);
+    const original = first.result.data;
+    // Explicit administrative revocation is lifecycle input, not a seeded grant,
+    // reservation, usage total, native receipt or fabricated domain terminal.
+    await h.client`UPDATE billing_pilot_grants SET state='revoked',revoked_at=clock_timestamp() WHERE workspace_id=${workspaceId} AND state='active'`;
+    const before = await counts();
+    const denied = await create("New content must be denied");
+    expect(denied.response.status).toBe(503);
+    expect(await counts()).toEqual(before);
+    expect(await usage()).toMatchObject({ used: "1", held: "0" });
+    const removed = await archive(
+      original.id,
+      original.revision,
+      original.intentGeneration,
+    );
+    expect(removed.response.status).toBe(200);
+    expect(await usage()).toMatchObject({ used: "0", held: "0" });
+    const after = await counts();
+    const replay = await create("Original before revocation", first.key);
+    expect(replay.response.status).toBe(200);
+    expect(replay.result.data).toEqual(first.result.data);
+    expect(await counts()).toEqual(after);
+    expect(
+      await h.client`SELECT state FROM billing_pilot_grants WHERE workspace_id=${workspaceId}`,
+    ).toEqual([{ state: "revoked" }]);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  }, 60_000);
+  it("rolls back an actual incomplete preparation and denies every escaped original port after its real transaction ends", async () => {
+    const before = await counts(),
+      beforeUsage = await usage();
+    const actor = await requireActor();
+    let saved: AdvertisingCapacityCommandPorts | undefined;
+    let prepared: AdvertisingCapacityPreparation | undefined;
+    await expect(
+      h.db.transaction(async (tx) => {
+        const current = await requireWorkspaceInTransaction(
+          tx,
+          actor,
+          workspaceId,
+          "owner",
+        );
+        await withAdvertisingCapacityCommandInTransaction(
+          tx,
+          current,
+          randomUUID(),
+          {
+            operation: "advertising.campaign.create",
+            input: { name: "Incomplete real original" },
+          },
+          async (ports) => {
+            saved = ports;
+            const material = await resolveCampaignDraftMaterialInTransaction(
+              tx,
+              workspaceId,
+              { name: "Incomplete real original" },
+            );
+            prepared = await ports.prepare({
+              ...material,
+              planningReference: null,
+              planningVersion: null,
+              amountMinor: material.amountMinor?.toString() ?? null,
+              startsAt: material.startsAt?.toISOString() ?? null,
+              endsAt: material.endsAt?.toISOString() ?? null,
+            });
+            expect(ports.readPrepared(prepared).resourceId).toMatch(
+              /^[0-9a-f-]{36}$/u,
+            );
+            // An ordinary successful callback return cannot stand in for the actual
+            // domain mutation/audit/native receipt/Billing effect and mapping.
+          },
+        );
+      }),
+    ).rejects.toThrow("did not settle its exact original effect");
+    expect(await counts()).toEqual(before);
+    expect(await usage()).toEqual(beforeUsage);
+    if (!saved || !prepared) throw new Error("actual_prepared_scope_required");
+    const actualPorts = saved,
+      actualPrepared = prepared;
+    expect(() => actualPorts.readPrepared(actualPrepared)).toThrow(
+      "no longer live",
+    );
+    await expect(saved.prepare()).rejects.toThrow("no longer live");
+    expect(await counts()).toEqual(before);
+    expect(await usage()).toEqual(beforeUsage);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it("rejects changed-key bodies, stale CAS and member writes, then safely archives under the actual successor owner without new enrollment", async () => {
+    const original = await create("Owned original");
+    expect(original.response.status).toBe(200);
+    const data = original.result.data,
+      before = await counts();
+    const conflict = await create("Changed same-key input", original.key);
+    expect(conflict.response.status).toBe(409);
+    const stale = await archive(
+      data.id,
+      data.revision + 1,
+      data.intentGeneration,
+    );
+    expect(stale.response.status).toBe(409);
+    expect(stale.result).toMatchObject({
+      error: { fields: { adsCampaignArchive: "fresh_review_required" } },
+    });
+    expect(await counts()).toEqual(before);
+    expect(await usage()).toMatchObject({ used: "1", held: "0" });
+    const ownerActor = await requireActor(),
+      ownerClerkId = bound.clerkUserId;
+    const successorId = randomUUID(),
+      successorClerkId = `ads-successor-${randomUUID()}`;
+    await h.client`INSERT INTO users(id,clerk_user_id) VALUES(${successorId},${successorClerkId})`;
+    await h.client`INSERT INTO identity_memberships(workspace_id,user_id) VALUES(${workspaceId},${successorId})`;
+    bound.clerkUserId = successorClerkId;
+    const memberView = await detail(data.id);
+    expect(memberView.capacityLifecycle).toMatchObject({
+      canArchive: false,
+      reason: "owner_required",
+    });
+    expect(
+      (await archive(data.id, data.revision, data.intentGeneration)).response
+        .status,
+    ).toBe(403);
+    expect((await create("Member cannot create")).response.status).toBe(403);
+    expect(await counts()).toEqual(before);
+    bound.clerkUserId = ownerClerkId;
+    const [ws] =
+      await h.client`SELECT version FROM identity_workspaces WHERE id=${workspaceId}`;
+    if (!ws) throw new Error("actual_workspace_required");
+    await transferOwnershipWithDb(
+      h.db,
+      ownerActor,
+      workspaceId,
+      successorId,
+      ws.version,
+    );
+    expect((await create("Owned original", original.key)).response.status).toBe(
+      403,
+    );
+    expect(
+      (await archive(data.id, data.revision, data.intentGeneration)).response
+        .status,
+    ).toBe(403);
+    bound.clerkUserId = successorClerkId;
+    expect((await requireActor()).userId).toBe(successorId);
+    const successorView = await detail(data.id);
+    expect(successorView.capacityLifecycle).toMatchObject({
+      canArchive: true,
+      reason: "ready",
+    });
+    const released = await archive(
+      data.id,
+      data.revision,
+      data.intentGeneration,
+    );
+    expect(released.response.status).toBe(200);
+    expect(await usage()).toMatchObject({ used: "0", held: "0" });
+    expect(
+      await h.client`SELECT issued_by,state FROM billing_pilot_grants WHERE workspace_id=${workspaceId}`,
+    ).toEqual([{ issued_by: ownerId, state: "active" }]);
+    expect(
+      await h.client`SELECT count(*)::int AS n FROM billing_pilot_actor_slots WHERE actor_id=${successorId}`,
+    ).toEqual([{ n: 0 }]);
+    expect(await counts()).toMatchObject({
+      campaigns: 1,
+      requests: 2,
+      receipts: 2,
+      allocations: 1,
+      reservations: 1,
+    });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  }, 60_000);
+});

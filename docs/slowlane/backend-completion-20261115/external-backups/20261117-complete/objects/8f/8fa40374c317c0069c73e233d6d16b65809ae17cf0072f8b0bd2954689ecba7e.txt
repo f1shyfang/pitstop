@@ -1,0 +1,715 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { appendAuditReturningId, registerAuditActions } from "@/lib/audit";
+import { type AppDb, getDb } from "@/lib/db";
+import {
+	assertServiceCapability,
+	requireServiceWorkspaceInTransaction,
+	type ServiceCapability,
+} from "@/lib/jobs/service";
+import { canonicalJson } from "@/modules/billing/domain/pilot-policy";
+import { createPilotPlanningRelayFactory } from "@/modules/billing/infrastructure/pilot-planning-relay-runtime";
+import { workspaceId } from "@/modules/identity/domain/ids";
+import {
+	assertFundedPilotRelayPreparation,
+	assertPilotRelayOriginalPlan,
+	assertPilotRelayOriginalStatus,
+	fundedPilotRelayPreparationSchema,
+	type PilotRelayExecutionCapability,
+	type PilotRelayOriginalPlan,
+	type PilotRelayOriginalStatus,
+	pilotRelayExecutionCapabilityHash,
+	pilotRelayExecutionCapabilitySchema,
+} from "../application/pilot-relay-execution-contract";
+import {
+	createPilotRelayBudget,
+	type PilotRelayBudget,
+} from "./pilot-relay-budget";
+import {
+	pilotRelaySessionSecret,
+	readPilotRelayConfiguration,
+} from "./pilot-relay-configuration";
+import { withPilotRelayTransaction } from "./pilot-relay-transaction";
+
+registerAuditActions("planning", {
+	"relay.pilot_effect": {
+		targetType: "request",
+		metadata: {
+			kind: {
+				kind: "enum",
+				values: ["prepare", "execute", "reconcile", "seal"],
+			},
+		},
+	},
+	"relay.pilot_observed": {
+		targetType: "request",
+		metadata: {
+			kind: {
+				kind: "enum",
+				values: [
+					"prepared",
+					"status",
+					"transport_unknown",
+					"local_no_execution",
+				],
+			},
+		},
+	},
+});
+const uuid = z.uuid(),
+	sha = z.string().regex(/^[0-9a-f]{64}$/u),
+	locator = z.strictObject({ workspaceId: uuid, operationId: uuid });
+const originalRow = z.object({
+	id: uuid,
+	workspace_id: uuid,
+	request_id: uuid,
+	actor_user_id: uuid,
+	attempt_id: uuid,
+	preparation_id: uuid,
+	attempt_ordinal: z.number().int().min(1).max(3),
+	request_input_hash: sha,
+	original_hash: sha,
+	prompt_text: z.string().min(1).max(262144),
+	prompt_sha256: sha,
+	gateway_configuration_hash: sha,
+	configured_model: z.string().min(1).max(120),
+	session_key_ref: sha,
+	reservation_id: uuid,
+});
+type Original = z.infer<typeof originalRow>;
+type Settings = NonNullable<ReturnType<typeof readPilotRelayConfiguration>>;
+type Claim = Readonly<{
+	original: Readonly<Original>;
+	leaseToken: string;
+	settings: Settings;
+	sessionKeyRef: string;
+	budget: PilotRelayBudget;
+}>;
+type Effect = Readonly<{ id: string; effect_hash: string }>;
+type Observation = Readonly<{
+	id: string;
+	observation_hash: string;
+	producer_version: number;
+}>;
+type Fact = Readonly<
+	| { kind: "prepared"; plan: PilotRelayOriginalPlan }
+	| {
+			kind: "status";
+			plan: PilotRelayOriginalPlan;
+			status: PilotRelayOriginalStatus;
+	  }
+	| { kind: "transport_unknown" }
+	| { kind: "local_no_execution" }
+>;
+function rows(value: unknown): unknown[] {
+	if (Array.isArray(value)) return value;
+	if (
+		value &&
+		typeof value === "object" &&
+		"rows" in value &&
+		Array.isArray(value.rows)
+	)
+		return value.rows;
+	throw new Error("planning_pilot_driver_unavailable");
+}
+function originalOf(o: Original) {
+	return {
+		workspaceId: o.workspace_id,
+		requestId: o.request_id,
+		operationId: o.id,
+		attemptId: o.attempt_id,
+		preparationId: o.preparation_id,
+		attemptOrdinal: o.attempt_ordinal,
+		requestInputHash: o.request_input_hash,
+	};
+}
+function unchanged(
+	capability: ServiceCapability,
+	claim: Claim,
+	budget: PilotRelayBudget,
+) {
+	assertServiceCapability(capability, "planning.jobs.run");
+	budget.remainingMs();
+	if (
+		readPilotRelayConfiguration()?.fingerprint !== claim.settings.fingerprint ||
+		pilotRelaySessionSecret()?.keyRef !== claim.sessionKeyRef
+	)
+		throw new Error("planning_pilot_original_configuration_changed");
+}
+/** INTERNAL first preparation slice. No completion POST method exists yet.
+ * Source facts never cross an exported DTO-to-writer boundary: only this actual
+ * purpose-first claimed executor can call its nested observer. The later complete
+ * worker/default builder must add original execution/reconcile/answer read gates. */
+function buildPilotPlanningRelayExecutor(
+	capability: ServiceCapability,
+	database: AppDb | undefined,
+	allowCompletion: boolean,
+) {
+	assertServiceCapability(capability, "planning.jobs.run");
+	const db = database ?? getDb();
+	const billing = createPilotPlanningRelayFactory();
+	async function claimOriginal(
+		input: z.infer<typeof locator>,
+		budget: PilotRelayBudget,
+	): Promise<Claim | null> {
+		return withPilotRelayTransaction(db, budget, async (tx) => {
+			assertServiceCapability(capability, "planning.jobs.run");
+			const [raw] = rows(
+				await tx.execute(
+					sql`SELECT * FROM planning_pilot_relay_operations WHERE workspace_id=${input.workspaceId}::uuid AND id=${input.operationId}::uuid`,
+				),
+			);
+			if (!raw) return null;
+			const original = originalRow.parse(raw);
+			await requireServiceWorkspaceInTransaction(
+				tx,
+				capability,
+				{
+					workspaceId: original.workspace_id,
+					initiatorUserId: original.actor_user_id,
+				},
+				"member",
+			);
+			const settings = readPilotRelayConfiguration(),
+				session = pilotRelaySessionSecret();
+			if (
+				!settings ||
+				!session ||
+				settings.fingerprint !== original.gateway_configuration_hash ||
+				session.keyRef !== original.session_key_ref ||
+				settings.configuration.model !== original.configured_model
+			)
+				throw new Error("planning_pilot_original_configuration_unavailable");
+			await tx.execute(
+				sql`SELECT id FROM planning_requests WHERE workspace_id=${original.workspace_id}::uuid AND id=${original.request_id}::uuid FOR UPDATE`,
+			);
+			const [clock] = rows(
+				await tx.execute(sql`SELECT clock_timestamp()::text AS at_now`),
+			);
+			const at = z.object({ at_now: z.string() }).parse(clock).at_now,
+				leaseToken = randomUUID();
+			const [claimed] = rows(
+				await tx.execute(sql`UPDATE planning_requests q SET state='running',lease_token=${leaseToken}::uuid,
+        lease_expires_at=${at}::timestamptz+interval '60 seconds',updated_at=${at}::timestamptz,version=version+1,error_code=NULL
+        WHERE q.workspace_id=${original.workspace_id}::uuid AND q.id=${original.request_id}::uuid AND q.pilot_operation_id=${original.id}::uuid
+          AND q.pilot_protocol='pilot_planning_relay_v1' AND q.state='pending' AND q.actor_id=${original.actor_user_id}::uuid
+          AND q.cancel_requested_at IS NULL AND q.attempt=${original.attempt_ordinal} AND q.lease_token IS NULL
+          AND q.next_attempt_at<=${at}::timestamptz AND q.created_at<=${at}::timestamptz AND q.updated_at<=${at}::timestamptz
+          AND NOT EXISTS(SELECT 1 FROM planning_request_attempts WHERE workspace_id=q.workspace_id AND request_id=q.id AND ordinal=q.attempt)
+          AND EXISTS(SELECT 1 FROM planning_pilot_relay_operations o WHERE o.workspace_id=q.workspace_id AND o.id=q.pilot_operation_id
+            AND o.original_hash=planning_pilot_relay_original_hash(o) AND o.created_at<=${at}::timestamptz)
+        RETURNING id`),
+			);
+			if (!claimed) return null;
+			await tx.execute(sql`INSERT INTO planning_request_attempts(id,workspace_id,request_id,ordinal,lease_token,phase,billing_reservation_id,settlement_state)
+        VALUES(${original.attempt_id}::uuid,${original.workspace_id}::uuid,${original.request_id}::uuid,${original.attempt_ordinal},${leaseToken}::uuid,
+          'prepared',${original.reservation_id},'reserved')`);
+			return Object.freeze({
+				original: Object.freeze(original),
+				leaseToken,
+				settings,
+				sessionKeyRef: session.keyRef,
+				budget,
+			});
+		});
+	}
+	async function request(
+		claim: Claim,
+		path: string,
+		body: unknown,
+		budget: PilotRelayBudget,
+		maxBytes: number,
+		onInvoke?: () => void,
+	) {
+		const controller = new AbortController(),
+			abort = () => controller.abort();
+		const left = budget.remainingMs();
+		budget.signal.addEventListener("abort", abort, { once: true });
+		if (budget.signal.aborted) abort();
+		const timer = setTimeout(abort, Math.max(1, Math.floor(left)));
+		let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+		try {
+			// Synchronous final post-COMMIT gate; no awaited hop occurs before fetch.
+			unchanged(capability, claim, budget);
+			onInvoke?.();
+			const response = await fetch(
+				claim.settings.configuration.endpoint + path,
+				{
+					method: body === undefined ? "GET" : "POST",
+					redirect: "error",
+					signal: controller.signal,
+					headers: {
+						authorization: `Bearer ${claim.settings.configuration.credential}`,
+						accept: "application/json",
+						...(body === undefined
+							? {}
+							: { "content-type": "application/json" }),
+					},
+					...(body === undefined ? {} : { body: JSON.stringify(body) }),
+				},
+			);
+			if (
+				!response.ok ||
+				!/^application\/json(?:\s*;|\s*$)/iu.test(
+					response.headers.get("content-type") ?? "",
+				)
+			)
+				throw new Error("planning_pilot_remote_unknown");
+			reader = response.body?.getReader();
+			if (!reader) throw new Error("planning_pilot_remote_unknown");
+			const chunks: Uint8Array[] = [];
+			let bytes = 0;
+			while (true) {
+				budget.remainingMs();
+				const chunk = await reader.read();
+				if (chunk.done) break;
+				bytes += chunk.value.byteLength;
+				if (bytes > maxBytes) throw new Error("planning_pilot_remote_unknown");
+				chunks.push(chunk.value);
+			}
+			return JSON.parse(
+				new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
+			) as unknown;
+		} finally {
+			clearTimeout(timer);
+			budget.signal.removeEventListener("abort", abort);
+			controller.abort();
+			if (reader) void reader.cancel().catch(() => {});
+		}
+	}
+	async function prepareEffect(
+		claim: Claim,
+		profile: PilotRelayExecutionCapability,
+		budget: PilotRelayBudget,
+	): Promise<Effect> {
+		const { capabilityVersion, ...body } = profile;
+		return withPilotRelayTransaction(db, budget, async (tx) => {
+			assertServiceCapability(capability, "planning.jobs.run");
+			const o = claim.original;
+			await requireServiceWorkspaceInTransaction(
+				tx,
+				capability,
+				{ workspaceId: o.workspace_id, initiatorUserId: o.actor_user_id },
+				"member",
+			);
+			unchanged(capability, claim, budget);
+			const audit = await appendAuditReturningId(tx, {
+				workspaceId: workspaceId(o.workspace_id),
+				actorUserId: null,
+				actorKind: "system",
+				action: "planning.relay.pilot_effect",
+				targetType: "request",
+				targetId: o.request_id,
+				metadata: { kind: "prepare" },
+			});
+			const [raw] = rows(
+				await tx.execute(sql`INSERT INTO planning_pilot_relay_effects(id,workspace_id,operation_id,attempt_id,lease_token,kind,original_hash,
+        gateway_configuration_hash,capability_body_canonical,capability_version,original_deadline_at,request_deadline_at,audit_event_id)
+        VALUES(${randomUUID()}::uuid,${o.workspace_id}::uuid,${o.id}::uuid,${o.attempt_id}::uuid,${claim.leaseToken}::uuid,'prepare',${o.original_hash},
+          ${o.gateway_configuration_hash},${canonicalJson(body)},${capabilityVersion},${new Date(budget.deadlineAtMs).toISOString()}::timestamptz,
+          ${new Date(budget.deadlineAtMs).toISOString()}::timestamptz,${audit}::uuid) RETURNING id,effect_hash`),
+			);
+			const effect = z.object({ id: uuid, effect_hash: sha }).parse(raw);
+			await tx.execute(sql`UPDATE planning_requests SET provider_operation_id=${o.preparation_id},version=version+1,updated_at=clock_timestamp()
+        WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.request_id}::uuid AND lease_token=${claim.leaseToken}::uuid`);
+			return Object.freeze(effect);
+		});
+	}
+	async function executeEffect(
+		claim: Claim,
+		profile: PilotRelayExecutionCapability,
+		prepare: Effect,
+		preparedObservation: Observation,
+		budget: PilotRelayBudget,
+	): Promise<Effect> {
+		const { capabilityVersion, ...body } = profile,
+			o = claim.original;
+		return withPilotRelayTransaction(db, budget, async (tx) => {
+			assertServiceCapability(capability, "planning.jobs.run");
+			await requireServiceWorkspaceInTransaction(
+				tx,
+				capability,
+				{ workspaceId: o.workspace_id, initiatorUserId: o.actor_user_id },
+				"member",
+			);
+			unchanged(capability, claim, budget);
+			const audit = await appendAuditReturningId(tx, {
+				workspaceId: workspaceId(o.workspace_id),
+				actorUserId: null,
+				actorKind: "system",
+				action: "planning.relay.pilot_effect",
+				targetType: "request",
+				targetId: o.request_id,
+				metadata: { kind: "execute" },
+			});
+			const [raw] = rows(
+				await tx.execute(sql`INSERT INTO planning_pilot_relay_effects(id,workspace_id,operation_id,attempt_id,lease_token,kind,
+        prepare_effect_id,prepared_observation_id,original_hash,gateway_configuration_hash,capability_body_canonical,capability_version,
+        original_deadline_at,request_deadline_at,audit_event_id)
+        VALUES(${randomUUID()}::uuid,${o.workspace_id}::uuid,${o.id}::uuid,${o.attempt_id}::uuid,${claim.leaseToken}::uuid,'execute',
+          ${prepare.id}::uuid,${preparedObservation.id}::uuid,${o.original_hash},${o.gateway_configuration_hash},${canonicalJson(body)},${capabilityVersion},
+          ${new Date(budget.deadlineAtMs).toISOString()}::timestamptz,${new Date(budget.deadlineAtMs).toISOString()}::timestamptz,${audit}::uuid)
+        RETURNING id,effect_hash`),
+			);
+			const created = z.object({ id: uuid, effect_hash: sha }).parse(raw);
+			const [marked] = rows(
+				await tx.execute(sql`UPDATE planning_request_attempts SET phase='dispatch_possible',safe_evidence=NULL
+        WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.attempt_id}::uuid AND lease_token=${claim.leaseToken}::uuid AND phase='prepared' RETURNING id`),
+			);
+			if (!marked)
+				throw new Error("planning_pilot_original_execute_fence_lost");
+			return Object.freeze(created);
+		});
+	}
+
+	async function observe(
+		claim: Claim,
+		effect: Effect | null,
+		fact: Fact,
+		knownFactsBudget: PilotRelayBudget,
+	): Promise<Observation> {
+		assertServiceCapability(capability, "planning.jobs.run");
+		return withPilotRelayTransaction(db, knownFactsBudget, async (tx) => {
+			assertServiceCapability(capability, "planning.jobs.run");
+			const o = claim.original,
+				kind = fact.kind;
+			const audit = await appendAuditReturningId(tx, {
+				workspaceId: workspaceId(o.workspace_id),
+				actorUserId: null,
+				actorKind: "system",
+				action: "planning.relay.pilot_observed",
+				targetType: "request",
+				targetId: o.request_id,
+				metadata: { kind },
+			});
+			let facts: string | null = null,
+				preparationBody: string | null = null,
+				statusBody: string | null = null;
+			if (fact.kind === "prepared" || fact.kind === "status") {
+				const { preparationHash: _preparationHash, ...body } = fact.plan;
+				preparationBody = canonicalJson(body);
+				facts = canonicalJson(
+					fact.kind === "prepared"
+						? { preparation: fact.plan }
+						: { preparation: fact.plan, status: fact.status },
+				);
+				if (fact.kind === "status") {
+					const { statusHash: _statusHash, ...status } = fact.status;
+					statusBody = canonicalJson(status);
+				}
+			}
+			const [raw] = rows(
+				await tx.execute(sql`INSERT INTO planning_pilot_relay_observations(id,workspace_id,operation_id,source_effect_id,source_effect_hash,kind,http_invoked,
+        facts,preparation_body_canonical,status_body_canonical,audit_event_id)
+        VALUES(${randomUUID()}::uuid,${o.workspace_id}::uuid,${o.id}::uuid,${effect?.id ?? null}::uuid,${effect?.effect_hash ?? null},${kind},${kind !== "local_no_execution"},
+          ${facts}::jsonb,${preparationBody},${statusBody},${audit}::uuid) RETURNING id,observation_hash,producer_version`),
+			);
+			const observation = z
+				.object({
+					id: uuid,
+					observation_hash: sha,
+					producer_version: z.number().int().positive(),
+				})
+				.parse(raw);
+			if (
+				kind === "transport_unknown" ||
+				(fact.kind === "status" &&
+					!["completed", "sealed_no_execution"].includes(fact.status.state))
+			) {
+				await tx.execute(sql`UPDATE planning_request_attempts SET phase='unknown',safe_evidence='OUTCOME_UNKNOWN',remote_operation_id=${o.preparation_id}
+          WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.attempt_id}::uuid AND phase IN ('prepared','dispatch_possible','unknown')`);
+				await tx.execute(sql`UPDATE planning_requests SET state='failed',error_code='OUTCOME_UNKNOWN',lease_token=NULL,lease_expires_at=NULL,
+          updated_at=clock_timestamp(),version=version+1 WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.request_id}::uuid
+          AND pilot_operation_id=${o.id}::uuid AND lease_token=${claim.leaseToken}::uuid`);
+			} else if (
+				kind === "local_no_execution" ||
+				(fact.kind === "status" && fact.status.state === "sealed_no_execution")
+			) {
+				await billing.settleOriginalInTransaction(tx, capability, {
+					operationId: o.id,
+					observationId: observation.id,
+				});
+				await tx.execute(sql`UPDATE planning_request_attempts SET phase='confirmed_no_execution',settlement_state='released',delivery_reference=${observation.id},
+          billable_units=0,safe_evidence='CONFIRMED_NO_EXECUTION' WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.attempt_id}::uuid`);
+				await tx.execute(sql`UPDATE planning_requests SET state='unavailable',error_code='PROVIDER_UNAVAILABLE',lease_token=NULL,lease_expires_at=NULL,
+          updated_at=clock_timestamp(),version=version+1 WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.request_id}::uuid AND pilot_operation_id=${o.id}::uuid`);
+			}
+			if (fact.kind === "status" && fact.status.state === "completed") {
+				await billing.settleOriginalInTransaction(tx, capability, {
+					operationId: o.id,
+					observationId: observation.id,
+				});
+				const output =
+					fact.status.outputStatus === "valid" && fact.status.output
+						? { kind: "chat", text: fact.status.output.text }
+						: null;
+				await tx.execute(sql`UPDATE planning_request_attempts SET phase='completed',settlement_state='captured',delivery_reference=${observation.id},
+          billable_units=1,validated_output=${output ? canonicalJson(output) : null}::jsonb,safe_evidence='ORIGINAL_COMPLETION',remote_operation_id=${o.preparation_id}
+          WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.attempt_id}::uuid`);
+				const [current] = rows(
+					await tx.execute(sql`SELECT q.thread_id,q.actor_id FROM planning_requests q
+          WHERE q.workspace_id=${o.workspace_id}::uuid AND q.id=${o.request_id}::uuid AND q.pilot_operation_id=${o.id}::uuid
+            AND q.state='running' AND q.lease_token=${claim.leaseToken}::uuid AND q.lease_expires_at>clock_timestamp() AND q.cancel_requested_at IS NULL
+            AND EXISTS(SELECT 1 FROM identity_memberships WHERE workspace_id=q.workspace_id AND user_id=q.actor_id)
+            AND EXISTS(SELECT 1 FROM billing_pilot_grants g JOIN billing_pilot_reservations held ON held.grant_id=g.id
+              WHERE held.id=${o.reservation_id}::uuid AND g.workspace_id=q.workspace_id AND g.state='active') FOR UPDATE`),
+				);
+				let attached = false;
+				if (output && current) {
+					const target = z
+						.object({ thread_id: uuid, actor_id: uuid })
+						.parse(current);
+					await requireServiceWorkspaceInTransaction(
+						tx,
+						capability,
+						{ workspaceId: o.workspace_id, initiatorUserId: o.actor_user_id },
+						"member",
+					);
+					const [sequenceRaw] = rows(
+						await tx.execute(sql`UPDATE planning_threads SET next_sequence=next_sequence+1,updated_at=clock_timestamp()
+            WHERE workspace_id=${o.workspace_id}::uuid AND id=${target.thread_id}::uuid RETURNING (next_sequence-1)::text AS sequence`),
+					);
+					const sequence = z
+						.object({ sequence: z.string().regex(/^[1-9][0-9]*$/u) })
+						.parse(sequenceRaw).sequence;
+					let currentConfiguration = false;
+					try {
+						unchanged(capability, claim, claim.budget);
+						currentConfiguration = true;
+					} catch {}
+					if (currentConfiguration)
+						await tx.execute(sql`INSERT INTO planning_messages(workspace_id,thread_id,sequence,role,text,intent,request_id,created_by,pilot_observation_id)
+            VALUES(${o.workspace_id}::uuid,${target.thread_id}::uuid,${sequence}::bigint,'assistant',${output.text},'general',${o.request_id}::uuid,
+              ${o.actor_user_id}::uuid,${observation.id}::uuid)`);
+					attached = currentConfiguration;
+				}
+				const state = attached ? "succeeded" : "failed",
+					code = attached
+						? null
+						: output
+							? "RESULT_UNAVAILABLE"
+							: "INVALID_PROVIDER_RESULT";
+				await tx.execute(sql`UPDATE planning_requests SET state=${state},error_code=${code},lease_token=NULL,lease_expires_at=NULL,
+          updated_at=clock_timestamp(),version=version+1 WHERE workspace_id=${o.workspace_id}::uuid AND id=${o.request_id}::uuid AND pilot_operation_id=${o.id}::uuid`);
+			}
+
+			return Object.freeze(observation);
+		});
+	}
+	return Object.freeze({
+		async run(
+			raw: Readonly<{ workspaceId: string; operationId: string }>,
+			budgetMs = 25000,
+		) {
+			assertServiceCapability(capability, "planning.jobs.run");
+			const input = locator.parse(raw),
+				duration = z.number().int().min(1).max(60000).parse(budgetMs),
+				budget = createPilotRelayBudget(Date.now() + duration);
+			let claim: Claim | null = null,
+				effect: Effect | null = null,
+				phaseHttpInvoked = false,
+				obtainedFact: Fact | undefined,
+				rescue: PilotRelayBudget | undefined;
+			const factsBudget = () => {
+				try {
+					if (budget.remainingMs() >= 1000) return budget;
+				} catch {}
+				if (!rescue) rescue = createPilotRelayBudget(Date.now() + 2000);
+				return rescue;
+			};
+			try {
+				claim = await claimOriginal(input, budget);
+				if (!claim) return { kind: "busy" as const };
+				const profile = pilotRelayExecutionCapabilitySchema.parse(
+					await request(
+						claim,
+						"/v1/relay/capabilities",
+						undefined,
+						budget,
+						16384,
+					),
+				);
+				const { capabilityVersion, ...body } = profile;
+				if (
+					profile.model !== claim.settings.configuration.model ||
+					capabilityVersion !== pilotRelayExecutionCapabilityHash(body)
+				)
+					throw new Error("planning_pilot_remote_profile_unavailable");
+				effect = await prepareEffect(claim, profile, budget);
+				unchanged(capability, claim, budget);
+				const o = claim.original;
+				// This bit is set in the SAME synchronous invocation as the real request,
+				// conservatively before fetch. Any exception after here stays unknown.
+				const rawPlan = await request(
+					claim,
+					"/v1/relay/preparations",
+					{
+						protocol: "planning_relay_prepare_request_v1",
+						preparationId: o.preparation_id,
+						original: originalOf(o),
+						prompt: o.prompt_text,
+						promptSha256: o.prompt_sha256,
+						promptFormat: profile.promptFormat,
+						capabilityVersion,
+						model: o.configured_model,
+						maximumInputTokens: 8192,
+						maximumOutputTokens: 2048,
+						maximumCompletions: 1,
+						deadlineAt: new Date(budget.deadlineAtMs).toISOString(),
+					},
+					budget,
+					131072,
+					() => {
+						phaseHttpInvoked = true;
+					},
+				);
+				let fact: Fact;
+				if (
+					rawPlan !== null &&
+					typeof rawPlan === "object" &&
+					"preparation" in rawPlan
+				) {
+					const envelope = z
+						.strictObject({ preparation: z.unknown(), status: z.unknown() })
+						.parse(rawPlan);
+					const plan = assertPilotRelayOriginalPlan(
+						envelope.preparation,
+						originalOf(o),
+						profile,
+						o.prompt_sha256,
+						budget.deadlineAtMs,
+					);
+					fact = Object.freeze({
+						kind: "status",
+						plan,
+						status: assertPilotRelayOriginalStatus(envelope.status, plan),
+					});
+				} else {
+					const plan = assertPilotRelayOriginalPlan(
+						rawPlan,
+						originalOf(o),
+						profile,
+						o.prompt_sha256,
+						budget.deadlineAtMs,
+					);
+					fundedPilotRelayPreparationSchema.parse(plan);
+					fact = Object.freeze({ kind: "prepared", plan });
+				}
+				obtainedFact = fact;
+				const saved = await observe(claim, effect, fact, factsBudget());
+				if (allowCompletion && fact.kind === "prepared") {
+					assertFundedPilotRelayPreparation(
+						fact.plan,
+						originalOf(o),
+						profile,
+						o.prompt_sha256,
+						budget.deadlineAtMs,
+						Date.now(),
+					);
+					const execute = await executeEffect(
+						claim,
+						profile,
+						effect,
+						saved,
+						budget,
+					);
+					effect = execute;
+					obtainedFact = undefined;
+					phaseHttpInvoked = false;
+					const remote = await request(
+						claim,
+						"/v1/relay/requests",
+						{
+							protocol: "planning_relay_prepared_execute_v1",
+							original: originalOf(o),
+							preparationId: o.preparation_id,
+							preparationHash: fact.plan.preparationHash,
+							executeId: execute.id,
+						},
+						budget,
+						131072,
+						() => {
+							phaseHttpInvoked = true;
+						},
+					);
+					const envelope = z
+						.strictObject({ preparation: z.unknown(), status: z.unknown() })
+						.parse(remote);
+					const plan = assertPilotRelayOriginalPlan(
+						envelope.preparation,
+						originalOf(o),
+						profile,
+						o.prompt_sha256,
+						budget.deadlineAtMs,
+					);
+					const status = assertPilotRelayOriginalStatus(envelope.status, plan),
+						actual = Object.freeze({ kind: "status" as const, plan, status });
+					obtainedFact = actual;
+					const completion = await observe(
+						claim,
+						effect,
+						actual,
+						factsBudget(),
+					);
+					return {
+						kind:
+							status.state === "completed"
+								? ("completion_observed" as const)
+								: status.state === "sealed_no_execution"
+									? ("sealed_observed" as const)
+									: ("unknown" as const),
+						observationId: completion.id,
+					};
+				}
+				return {
+					kind:
+						fact.kind === "prepared"
+							? ("prepared_observed" as const)
+							: ("sealed_observed" as const),
+					observationId: saved.id,
+				};
+			} catch (error) {
+				if (!claim) throw error;
+				if (obtainedFact) return { kind: "unknown" as const };
+				// No caller result/status controls this branch. The bit belongs to the
+				// actual closed executor, and SQL independently checks the whole prefix.
+				const kind = phaseHttpInvoked
+					? ("transport_unknown" as const)
+					: ("local_no_execution" as const);
+				try {
+					const saved = await observe(claim, effect, { kind }, factsBudget());
+					return {
+						kind:
+							kind === "local_no_execution"
+								? ("no_execution_observed" as const)
+								: ("unknown" as const),
+						observationId: saved.id,
+					};
+				} catch {
+					return { kind: "unknown" as const };
+				}
+			} finally {
+				budget.dispose();
+				rescue?.dispose();
+			}
+		},
+	});
+}
+
+/** Preparation-only witness remains separate; it cannot send a completion POST. */
+export function createPilotPlanningRelayPreparationExecutor(
+	capability: ServiceCapability,
+	database?: AppDb,
+) {
+	return buildPilotPlanningRelayExecutor(capability, database, false);
+}
+/** External single-completion first slice only. No default binding/readiness or
+ * full context acceptance until status/seal/privacy and visible UI gates close. */
+export function createPilotPlanningRelayExecutor(
+	capability: ServiceCapability,
+	database?: AppDb,
+) {
+	return buildPilotPlanningRelayExecutor(capability, database, true);
+}

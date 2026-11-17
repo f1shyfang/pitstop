@@ -1,0 +1,20 @@
+[
+  [
+    "advertising-a1-source02",
+    "proposals/advertising-pilot-implementation/checkpoints/a1-implementation-source-02",
+    "manifest.json",
+    "8cb7971ca5fd9197282bfc9bb29de66b0a9b6a795b71795ba21c0d730632dfe7"
+  ],
+  [
+    "advertising-a1-native03",
+    "proposals/advertising-pilot-implementation/checkpoints/a1-native-initial-03",
+    "manifest.json",
+    "37cb1f7e5fcdee9d7596d475127a13df2a6878dd3da421a680293f0caac9ff6f"
+  ],
+  [
+    "planning-original-preparation-native-v1",
+    "proposals/planning-pilot-implementation/revisions/original-preparation-native-v1",
+    "manifest.json",
+    "a6c9cc70c5c57c862bddf2ac00961225d5e99fcdc0be7f76707b08e58ebde0b0"
+  ]
+]

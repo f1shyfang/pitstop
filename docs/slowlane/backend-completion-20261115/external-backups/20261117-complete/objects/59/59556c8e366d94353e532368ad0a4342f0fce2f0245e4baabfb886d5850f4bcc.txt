@@ -1,0 +1,132 @@
+-- EXTERNAL IN-PROGRESS. Closes future Pilot attempt/request mutations while
+-- returning old NULL-family rows unchanged. No historical row promotion.
+CREATE FUNCTION planning_pilot_relay_guard_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE q planning_requests; o planning_pilot_relay_operations; at_now timestamptz;
+  proof planning_pilot_relay_observations; decision text;
+BEGIN
+  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id;
+  IF q.pilot_protocol IS NULL THEN RETURN NEW; END IF;
+  PERFORM id FROM identity_workspaces WHERE id=NEW.workspace_id FOR UPDATE;
+  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.request_id FOR UPDATE;
+  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=NEW.workspace_id AND id=q.pilot_operation_id FOR UPDATE;
+  at_now:=clock_timestamp();
+  IF o.id IS NULL OR o.original_hash<>planning_pilot_relay_original_hash(o)
+    OR NEW.id IS DISTINCT FROM o.attempt_id OR NEW.ordinal IS DISTINCT FROM o.attempt_ordinal
+    OR NEW.billing_reservation_id IS DISTINCT FROM o.reservation_id::text
+    OR NEW.brand_snapshot IS NOT NULL OR NEW.brand_snapshot_hash IS NOT NULL OR NEW.brand_knowledge_revision IS NOT NULL THEN
+    RAISE EXCEPTION 'planning_pilot_attempt_original_required' USING ERRCODE='23514'; END IF;
+  IF TG_OP='INSERT' THEN
+    IF q.state IS DISTINCT FROM 'running' OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now
+      OR q.cancel_requested_at IS NOT NULL OR NEW.phase IS DISTINCT FROM 'prepared' OR NEW.settlement_state IS DISTINCT FROM 'reserved'
+      OR NEW.dispatch_marked_at IS NOT NULL OR NEW.completed_at IS NOT NULL OR NEW.ended_at IS NOT NULL
+      OR NEW.remote_operation_id IS NOT NULL OR NEW.safe_evidence IS NOT NULL
+      OR NEW.delivery_reference IS NOT NULL OR NEW.billable_units IS NOT NULL OR NEW.validated_output IS NOT NULL THEN
+      RAISE EXCEPTION 'planning_pilot_attempt_claim_required' USING ERRCODE='23514'; END IF;
+    NEW.started_at:=at_now; RETURN NEW;
+  END IF;
+  IF NEW.id IS DISTINCT FROM OLD.id OR NEW.workspace_id IS DISTINCT FROM OLD.workspace_id OR NEW.request_id IS DISTINCT FROM OLD.request_id
+    OR NEW.ordinal IS DISTINCT FROM OLD.ordinal OR NEW.lease_token IS DISTINCT FROM OLD.lease_token OR NEW.started_at IS DISTINCT FROM OLD.started_at
+    OR NEW.billing_reservation_id IS DISTINCT FROM OLD.billing_reservation_id THEN
+    RAISE EXCEPTION 'planning_pilot_attempt_identity_immutable' USING ERRCODE='23514'; END IF;
+  IF NEW.remote_operation_id IS NOT NULL AND NEW.remote_operation_id IS DISTINCT FROM o.preparation_id::text THEN
+    RAISE EXCEPTION 'planning_pilot_attempt_locator_required' USING ERRCODE='23514'; END IF;
+  IF OLD.phase IN ('completed','confirmed_no_execution') AND NEW.phase IS DISTINCT FROM OLD.phase THEN
+    RAISE EXCEPTION 'planning_pilot_attempt_terminal_immutable' USING ERRCODE='23514'; END IF;
+  IF NEW.phase='dispatch_possible' THEN
+    IF OLD.phase NOT IN ('prepared','dispatch_possible') OR NEW.settlement_state IS DISTINCT FROM 'reserved'
+      OR q.state IS DISTINCT FROM 'running' OR q.lease_token IS DISTINCT FROM NEW.lease_token OR q.lease_expires_at<=at_now
+      OR q.cancel_requested_at IS NOT NULL OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects
+        WHERE workspace_id=o.workspace_id AND operation_id=o.id AND kind='execute'
+          AND attempt_id=NEW.id AND lease_token=NEW.lease_token
+          AND (OLD.phase='dispatch_possible' OR creation_transaction_id=txid_current())) THEN
+      RAISE EXCEPTION 'planning_pilot_attempt_execute_effect_required' USING ERRCODE='23514'; END IF;
+    IF OLD.phase='prepared' THEN NEW.dispatch_marked_at:=at_now;
+    ELSIF NEW.dispatch_marked_at IS DISTINCT FROM OLD.dispatch_marked_at THEN
+      RAISE EXCEPTION 'planning_pilot_attempt_dispatch_immutable' USING ERRCODE='23514'; END IF;
+  ELSIF NEW.phase='unknown' THEN
+    IF OLD.phase NOT IN ('prepared','dispatch_possible','unknown') OR NEW.settlement_state NOT IN ('reserved','unknown')
+      OR NOT EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id) THEN
+      RAISE EXCEPTION 'planning_pilot_attempt_unknown_original_required' USING ERRCODE='23514'; END IF;
+  ELSIF NEW.phase IN ('completed','confirmed_no_execution') THEN
+    SELECT * INTO proof FROM planning_pilot_relay_observations WHERE workspace_id=o.workspace_id AND operation_id=o.id AND id::text=NEW.delivery_reference;
+    IF proof.id IS NULL THEN RAISE EXCEPTION 'planning_pilot_attempt_terminal_receipt_required' USING ERRCODE='23514'; END IF;
+    decision:=planning_pilot_relay_assert_terminal(o.workspace_id,o.id,proof.id);
+    IF NEW.phase='completed' THEN
+      IF decision IS DISTINCT FROM 'capture' OR NEW.billable_units IS DISTINCT FROM 1::numeric
+        OR NEW.settlement_state NOT IN ('capture_pending','captured')
+        OR NEW.validated_output IS DISTINCT FROM (CASE WHEN proof.facts->'status'->>'outputStatus'='valid'
+          THEN jsonb_build_object('kind','chat','text',proof.facts->'status'->'output'->>'text') ELSE NULL END) THEN
+        RAISE EXCEPTION 'planning_pilot_attempt_completion_required' USING ERRCODE='23514'; END IF;
+    ELSE
+      IF decision IS DISTINCT FROM 'release' OR NEW.billable_units IS DISTINCT FROM 0::numeric
+        OR NEW.validated_output IS NOT NULL OR NEW.settlement_state NOT IN ('release_pending','released') THEN
+        RAISE EXCEPTION 'planning_pilot_attempt_no_execution_required' USING ERRCODE='23514'; END IF;
+    END IF;
+    IF OLD.phase NOT IN ('completed','confirmed_no_execution') THEN NEW.completed_at:=at_now; NEW.ended_at:=at_now;
+    ELSIF NEW.completed_at IS DISTINCT FROM OLD.completed_at OR NEW.ended_at IS DISTINCT FROM OLD.ended_at
+      OR NEW.delivery_reference IS DISTINCT FROM OLD.delivery_reference OR NEW.billable_units IS DISTINCT FROM OLD.billable_units
+      OR NEW.validated_output IS DISTINCT FROM OLD.validated_output THEN
+      RAISE EXCEPTION 'planning_pilot_attempt_terminal_immutable' USING ERRCODE='23514'; END IF;
+  ELSIF NEW.phase IS DISTINCT FROM 'prepared' OR OLD.phase IS DISTINCT FROM 'prepared' OR NEW.settlement_state IS DISTINCT FROM 'reserved' THEN
+    RAISE EXCEPTION 'planning_pilot_attempt_phase_required' USING ERRCODE='23514';
+  END IF;
+  IF NEW.phase NOT IN ('completed','confirmed_no_execution') AND (NEW.delivery_reference IS NOT NULL OR NEW.billable_units IS NOT NULL
+    OR NEW.validated_output IS NOT NULL OR NEW.completed_at IS NOT NULL OR NEW.ended_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'planning_pilot_attempt_terminal_receipt_required' USING ERRCODE='23514'; END IF;
+  IF NEW.settlement_state IN ('captured','released') AND NOT EXISTS(SELECT 1 FROM billing_pilot_reservation_lines l
+    JOIN billing_pilot_reservations r ON r.id=l.reservation_id WHERE l.reservation_id=o.reservation_id AND l.workspace_id=o.workspace_id
+      AND l.meter='planning.relay' AND l.requested=1 AND l.held=0
+      AND ((NEW.settlement_state='captured' AND r.state='captured' AND l.committed=1 AND l.released=0)
+        OR (NEW.settlement_state='released' AND r.state='released' AND l.committed=0 AND l.released=1))) THEN
+    RAISE EXCEPTION 'planning_pilot_attempt_settlement_required' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_attempt_insert_guard BEFORE INSERT ON planning_request_attempts
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_attempt();
+--> statement-breakpoint
+CREATE TRIGGER planning_pilot_attempt_update_guard BEFORE UPDATE ON planning_request_attempts
+  FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_guard_attempt();
+--> statement-breakpoint
+CREATE FUNCTION planning_pilot_relay_assert_progress() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE q planning_requests; o planning_pilot_relay_operations; a planning_request_attempts; at_now timestamptz;
+BEGIN
+  SELECT * INTO q FROM planning_requests WHERE workspace_id=NEW.workspace_id AND id=NEW.id;
+  IF q.pilot_protocol IS NULL OR q.pilot_operation_id IS NULL THEN RETURN NULL; END IF;
+  SELECT * INTO o FROM planning_pilot_relay_operations WHERE workspace_id=q.workspace_id AND id=q.pilot_operation_id;
+  SELECT * INTO a FROM planning_request_attempts WHERE workspace_id=q.workspace_id AND id=o.attempt_id;
+  at_now:=clock_timestamp();
+  IF q.attempt IS DISTINCT FROM o.attempt_ordinal OR (q.provider_operation_id IS NOT NULL AND q.provider_operation_id IS DISTINCT FROM o.preparation_id::text) THEN
+    RAISE EXCEPTION 'planning_pilot_request_progress_original_required' USING ERRCODE='23514'; END IF;
+  IF q.state='pending' THEN
+    IF a.id IS NOT NULL OR q.lease_token IS NOT NULL OR EXISTS(SELECT 1 FROM planning_pilot_relay_effects WHERE workspace_id=o.workspace_id AND operation_id=o.id) THEN
+      RAISE EXCEPTION 'planning_pilot_original_cannot_redispatch' USING ERRCODE='23514'; END IF;
+  ELSIF q.state='running' THEN
+    IF a.id IS NULL OR q.lease_token IS NULL OR q.lease_expires_at IS NULL OR q.lease_expires_at<=at_now THEN
+      RAISE EXCEPTION 'planning_pilot_actual_attempt_required' USING ERRCODE='23514'; END IF;
+  ELSIF q.state='failed' AND q.error_code='OUTCOME_UNKNOWN' THEN
+    IF a.id IS NULL OR a.phase NOT IN ('dispatch_possible','unknown') OR a.settlement_state NOT IN ('reserved','unknown') THEN
+      RAISE EXCEPTION 'planning_pilot_unknown_original_required' USING ERRCODE='23514'; END IF;
+  ELSIF q.state='succeeded' THEN
+    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NULL
+      OR NOT EXISTS(SELECT 1 FROM planning_messages m WHERE m.workspace_id=q.workspace_id AND m.request_id=q.id
+        AND m.thread_id=q.thread_id AND m.role='assistant' AND m.text=a.validated_output->>'text') THEN
+      RAISE EXCEPTION 'planning_pilot_original_answer_required' USING ERRCODE='23514'; END IF;
+  ELSIF q.state='failed' AND q.error_code='RESULT_UNAVAILABLE' THEN
+    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NULL THEN
+      RAISE EXCEPTION 'planning_pilot_unattached_completion_required' USING ERRCODE='23514'; END IF;
+  ELSIF q.state='failed' AND q.error_code='INVALID_PROVIDER_RESULT' THEN
+    IF a.phase IS DISTINCT FROM 'completed' OR a.validated_output IS NOT NULL THEN
+      RAISE EXCEPTION 'planning_pilot_invalid_completion_required' USING ERRCODE='23514'; END IF;
+  ELSIF q.state IN ('cancelled','denied','unavailable') THEN
+    IF NOT EXISTS(SELECT 1 FROM planning_pilot_relay_observations r WHERE r.workspace_id=o.workspace_id AND r.operation_id=o.id
+      AND planning_pilot_relay_assert_terminal(o.workspace_id,o.id,r.id)='release') THEN
+      RAISE EXCEPTION 'planning_pilot_original_no_execution_required' USING ERRCODE='23514'; END IF;
+  ELSE RAISE EXCEPTION 'planning_pilot_request_state_required' USING ERRCODE='23514'; END IF;
+  RETURN NULL;
+END $$;
+--> statement-breakpoint
+CREATE CONSTRAINT TRIGGER planning_pilot_request_progress AFTER INSERT OR UPDATE ON planning_requests
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION planning_pilot_relay_assert_progress();
+-- Funded explicit retry remains closed by01 until the actual original release
+-- proof and new ordinal/previous-operation coupling are installed together.
